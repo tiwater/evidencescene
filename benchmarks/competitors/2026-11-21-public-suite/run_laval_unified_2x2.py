@@ -14,7 +14,7 @@ import random
 import subprocess
 import sys
 import time
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 
 import cv2
@@ -688,64 +688,42 @@ def main() -> int:
 def _run_suite(args, paths, captured_jacobians):
     raw_results: dict[str, dict[str, Any]] = {}
 
+    receipt_dir = Path(mkdtemp(prefix="laval-gate-results-", dir=paths["run_cache"]))
+    print(f"[Laval-2x2] Completed gate receipts: {receipt_dir}", flush=True)
     for action in args.actions:
-        print(f"[Laval-2x2] Running {action} (Gate OFF)...", flush=True)
-        res_off = _run_action_with_gate(
-            action=action, device=args.device, enable_gate=False, paths=paths, captured_jacobians=captured_jacobians
-        )
-        print(f"[Laval-2x2] Running {action} (Gate ON)...", flush=True)
-        res_on = _run_action_with_gate(
-            action=action, device=args.device, enable_gate=True, paths=paths, captured_jacobians=captured_jacobians
-        )
+        metrics = {}
+        trajectories = {}
+        for gate, enabled in (("gate_off", False), ("gate_on", True)):
+            print(f"[Laval-2x2] Running {action} ({gate})...", flush=True)
+            result = _run_action_with_gate(action=action, device=args.device, enable_gate=enabled,
+                                           paths=paths, captured_jacobians=captured_jacobians)
+            trajectory = [p.tolist() if p is not None else None for p in result["committed_poses"]]
+            trajectories[gate] = trajectory
+            gate_metrics = {}
+            for surface in ("s_off", "s_on"):
+                arm = {
+                    "pose": result["pose"],
+                    "terminal_surface": result[f"{surface}_terminal_surface"],
+                    "cookiejar_f150_surface": result["cookiejar_f150_surface"][surface]
+                    if result["cookiejar_f150_surface"] else None,
+                    "gate_stats": result["gate_stats"],
+                }
+                if surface == "s_on":
+                    arm["delta_revision_count"] = result["delta_revision_count"]
+                    arm["delta_revision_median_ms"] = result["delta_revision_median_ms"]
+                gate_metrics[f"{gate}_{surface}"] = arm
+            metrics.update(gate_metrics)
+            receipt = receipt_dir / action / f"{gate}.json"
+            temporary = receipt.with_suffix(".tmp")
+            write_json(temporary, {"action": action, "gate": gate, "tracker_device": args.device,
+                                   "point2pose_commit": EXPECTED_P2P_COMMIT,
+                                   "poses": trajectory, "metrics": gate_metrics})
+            temporary.replace(receipt)
 
-        raw_results[action] = {
-            "gate_off_s_off": {
-                "pose": res_off["pose"],
-                "terminal_surface": res_off["s_off_terminal_surface"],
-                "cookiejar_f150_surface": res_off["cookiejar_f150_surface"]["s_off"]
-                if res_off["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_off["gate_stats"],
-            },
-            "gate_off_s_on": {
-                "pose": res_off["pose"],
-                "terminal_surface": res_off["s_on_terminal_surface"],
-                "cookiejar_f150_surface": res_off["cookiejar_f150_surface"]["s_on"]
-                if res_off["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_off["gate_stats"],
-                "delta_revision_count": res_off["delta_revision_count"],
-                "delta_revision_median_ms": res_off["delta_revision_median_ms"],
-            },
-            "gate_on_s_off": {
-                "pose": res_on["pose"],
-                "terminal_surface": res_on["s_off_terminal_surface"],
-                "cookiejar_f150_surface": res_on["cookiejar_f150_surface"]["s_off"]
-                if res_on["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_on["gate_stats"],
-            },
-            "gate_on_s_on": {
-                "pose": res_on["pose"],
-                "terminal_surface": res_on["s_on_terminal_surface"],
-                "cookiejar_f150_surface": res_on["cookiejar_f150_surface"]["s_on"]
-                if res_on["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_on["gate_stats"],
-                "delta_revision_count": res_on["delta_revision_count"],
-                "delta_revision_median_ms": res_on["delta_revision_median_ms"],
-            },
-        }
-        # Save per-frame gate OFF/ON poses to cache for downstream cross-method scoring
+        raw_results[action] = metrics
         pose_cache = paths["run_cache"] / "laval-2x2-poses" / action
-        write_json(pose_cache / "metrics.json", raw_results[action])
-        write_json(
-            pose_cache / "poses.json",
-            {
-                "gate_off": [p.tolist() if p is not None else None for p in res_off["committed_poses"]],
-                "gate_on": [p.tolist() if p is not None else None for p in res_on["committed_poses"]],
-            },
-        )
+        write_json(pose_cache / "metrics.json", metrics)
+        write_json(pose_cache / "poses.json", trajectories)
 
     schur_bench = _benchmark_captured_schur_updates(captured_jacobians)
     aggregates: dict[str, Any] = {}
