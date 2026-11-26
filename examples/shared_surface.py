@@ -56,7 +56,9 @@ def export_entity(snapshot: SpatialSnapshot, entity_id: str, ply_path: Path):
         "source_id": pose.source_id, "pose_observation": pose.observation_id,
         "sensor_clock_id": pose.sensor_clock_id, "observation_ns": pose.observation_ns,
         "vertex_count": len(points),
+        "category": asdict(snapshot.entity_category(entity_id)),
     }
+    query["category"]["evidence"] = list(query["category"]["evidence"])
     with ply_path.open("w", encoding="ascii") as stream:
         stream.write("ply\nformat ascii 1.0\n")
         stream.write(f"comment {json.dumps(query)}\n")

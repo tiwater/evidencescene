@@ -370,3 +370,10 @@ Florence detection pass on the mask's bounding rectangle. Full-image proposals
 remain queryable. Each local proposal records the crop bounds, mask digest and
 its box in full-image pixel coordinates. Overlapping proposals may describe the
 same object and require association before counting entities.
+
+`snapshot.entity_category(entity_id)` returns the category evidence associated
+with an active entity across the latest camera views. Its status is `unknown`
+without an associated label, `consistent` when labels agree after case and
+whitespace normalization, and `conflict` when they differ. Each claim retains
+its association, original label spelling, observation time, model version and
+any operator correction. The scene-frame object PLY includes this query.

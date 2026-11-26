@@ -391,6 +391,26 @@ class DepthComparison:
 
 
 @dataclass(frozen=True)
+class CategoryEvidence:
+    label: str
+    association: EntityAssociation
+    model_id: str
+    model_revision: str
+    sensor_clock_id: str | None
+    observation_ns: int | None
+    correction: LabelCorrection | None
+
+
+@dataclass(frozen=True)
+class EntityCategory:
+    cursor: SceneCursor
+    entity_id: str
+    status: str
+    label: str | None
+    evidence: tuple[CategoryEvidence, ...]
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -401,6 +421,27 @@ class SpatialSnapshot:
     semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
     retired_entities: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
+
+    def entity_category(self, entity_id: str) -> EntityCategory:
+        """Report agreement among currently associated labels for an active entity."""
+        if entity_id not in self.entity_poses:
+            raise KeyError(entity_id)
+        evidence = []
+        labels = set()
+        for view, _, candidate in self.iter_candidates():
+            link = candidate.association
+            if link is None or link.entity_id != entity_id:
+                continue
+            labels.add(candidate.label.strip().casefold())
+            evidence.append(CategoryEvidence(candidate.label, link, view.model_id, view.model_revision,
+                                             view.sensor_clock_id, view.observation_ns, candidate.label_correction))
+        if not labels:
+            status, label = "unknown", None
+        elif len(labels) == 1:
+            status, label = "consistent", next(iter(labels))
+        else:
+            status, label = "conflict", None
+        return EntityCategory(self.cursor, entity_id, status, label, tuple(evidence))
 
     def compare_candidate_depths(self, source_id: str, observation_id: str, first_index: int,
                                  second_index: int) -> DepthComparison:

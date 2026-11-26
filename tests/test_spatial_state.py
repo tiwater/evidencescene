@@ -542,3 +542,28 @@ def test_same_mask_proposal_cannot_confirm_its_own_association():
     alias = replace(local, crop_mask_id=opts["mask_id"])
     mixed = replace(view, candidates=(local, independent, alias)).match_owner_mask(mask, **opts)
     assert (mixed.candidate_index, mixed.best_iou, mixed.excluded_prompted_indices) == (1, .75, (0, 2))
+
+
+def test_entity_category_conflicts_keep_both_sources_until_review():
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    snapshot = store.publish_pose(store.snapshot().cursor, "obj", np.eye(4), frame_id="room", source_id="tracker",
+                                  observation_id="first", sensor_clock_id="cam", observation_ns=1,
+                                  gate=evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0))
+    assert snapshot.entity_category("obj").status == "unknown"
+    for camera, label in (("left", "Cup"), ("right", "bowl")):
+        view = SemanticObservation(camera, "frame", "model", "v1", 5, 5, (ImageCandidate(label, (0, 0, 5, 5)),))
+        snapshot = store.publish_semantics(snapshot.cursor, view)
+        snapshot = store.associate_candidate(snapshot.cursor, camera, "frame", 0, entity_id="obj",
+                                             association_source="tracker", evidence_id=camera + "-mask")
+    conflict = snapshot.entity_category("obj")
+    assert conflict.status == "conflict" and conflict.label is None
+    assert {e.association.view_source_id for e in conflict.evidence} == {"left", "right"}
+    updated = store.correct_candidate_label(snapshot.cursor, "right", "frame", 0, label="cup",
+                                            reviewer_id="operator", reason="inspected handle")
+    category = updated.entity_category("obj")
+    assert category.cursor == updated.cursor and (category.status, category.label) == ("consistent", "cup")
+    assert category.evidence[1].correction.model_label == "bowl"
+    assert snapshot.entity_category("obj") == conflict
