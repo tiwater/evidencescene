@@ -91,7 +91,7 @@ cmp category-check.json "$r/coco128/by-category.json"
 OPENBLAS_NUM_THREADS=1 python "$suite/score_sparse_laval.py" "$LAVAL" \
   "$r/laval-sparse" pose-check.json
 cmp pose-check.json "$r/laval-sparse/vicon.json"
-for action in clock-hard clock-full; do
+for action in clock-hard clock-full cookiejar; do
   python "$suite/summarize_laval_semantics.py" "$LAVAL/$action" \
     "$r/laval-semantics/$action.json.gz" > "$action-check.json" || exit 1
   cmp "$action-check.json" "$r/laval-semantics/$action-summary.json" || exit 1
@@ -560,6 +560,18 @@ only the rectangular test and 69 failed both. On Clock full the corresponding
 counts were 114, 30 and 60, with one additional mask-only hit. Thus box
 localization and overlap with the owner pixels measure different outcomes.
 The SAM owner masks supply a recorded proxy for object extent.
+
+**Cookiejar, complete.** All 296 unprompted exact-category queries for
+`cookie jar` were empty. Phrase grounding returned one proposal on each frame:
+202 passed IoU ≥0.5 against recorded owner pixels, and 94 fell below it.
+Using the enclosing rectangle instead gave 283/296 hits. The first query was
+available after 8.01 s. Median and p95 total updates took 7.99 and 8.59 s
+on CPU, with 2,246 MiB peak process RSS. The three-action service exited
+with status 0 under a 4 GiB cap and zero swap. All 704 journal rows matched
+the final outputs exactly. Across these correlated frames the named query
+localized 383/704 by the mask criterion and 561/704 by the rectangle
+criterion. The reference is a recorded SAM owner mask. This experiment
+assesses image localization, with no independent 3D or instance-name truth.
 
 [Per-frame candidates and rechecked scores](../../benchmarks/receipts/v3/laval-semantics/)
 

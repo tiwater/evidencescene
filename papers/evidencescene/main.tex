@@ -644,7 +644,11 @@ frames. Explicit grounding localized the clock on 115 frames and returned
 a box below threshold on 90. Both scores use the recorded owner masks
 and an IoU threshold of 0.5. Using the tight bounding rectangle of each
 mask as the reference raised the counts to 134/203 and 144/205 with
-identical predictions.
+identical predictions. On all 296 Cookiejar frames the unprompted inventory
+also lacked the exact category. An explicit query localized the jar on
+202/296 frames against the owner mask and 283/296 against its enclosing
+rectangle. Total update time on Cookiejar was 8.59 s at $p_{95}$ on CPU,
+with a peak process RSS of 2,246 MiB.
 
 We also evaluated task-conditioned observability at 68 non-initial optimizer
 updates in the archived Laval graph captures. For object-origin depth within
