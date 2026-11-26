@@ -277,3 +277,27 @@ the run. Input decoding, camera movement and model loading are outside the
 per-query boundary. Two successes had IoU below 0.525, so the exact threshold
 matters. This small preselected sequence evaluates localization given the
 object name. [Boxes, hashes, per-frame scores and times](../../benchmarks/receipts/v3/clock-semantic-acquisition.json)
+
+### Additional recorded view for surface inspection
+
+Run `PYTHONPATH=. python benchmarks/surface_mesh/check_view_acquisition.py "$SAMPLES" output.json`
+on the calibrated tabletop export. For each of 37 timestamp-ordered views,
+inspect 25 fixed targets spread across the reference cloud. Success requires an
+unmasked depth sample within 10 mm of the target in the common table frame.
+A request receives the first later sample from a different camera within 2 s;
+unsuccessful requests wait until the deadline or end of the recording. Each
+task begins with only the current view. Wait times use recorded timestamps.
+
+| Policy | Successful inspections / 925 | Requests | Additional samples acquired | Mean wait per task |
+|---|---:|---:|---:|---:|
+| Current view only | 456 | 0 | 0 | 0 ms |
+| Always request another camera | 590 | 925 | 575 | 1,188 ms |
+| Request when current evidence is missing | 590 | 469 | 376 | 521 ms |
+
+Both acquisition policies preserve current support and use the same next
+camera, so they necessarily agree on success. The measured quantities of
+interest are the 134 inspections recovered and the cost of obtaining them.
+These are 925 correlated target/view pairs from one static scene. Recorded
+waiting time covers the available sample schedule. Robot travel, a commanded
+camera trajectory and grasp completion were outside this experiment.
+[Per-view measured distances, targets, timestamps and policy totals](../../benchmarks/receipts/v3/tabletop-view-acquisition.json)
