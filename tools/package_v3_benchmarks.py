@@ -17,8 +17,9 @@ def main():
         "benchmarks/competitors/2026-11-21-public-suite/README.md",
         "benchmarks/competitors/2026-11-21-public-suite/results/laval_3seq_competitors_and_unified_2x2.json",
         "benchmarks/surface_mesh/recorded-persistent-planar-v3-phase0.json",
+        "benchmarks/surface_mesh/recorded-persistent-planar-20261125-v230.json",
         "benchmarks/plot_v3_*.py", "tools/check_arch.py", "docs/benchmarks/v3-baseline.md",
-        "docs/benchmarks/v3-laval-inputs.sha256",
+        "docs/benchmarks/v3-laval-inputs.sha256", "docs/benchmarks/v3-*.json",
     ]
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", *patterns], cwd=ROOT)
     files = {ROOT / name for name in tracked.decode().split("\0") if name}
