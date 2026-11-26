@@ -248,3 +248,18 @@ recurrent-state digest matched the earlier comparison. New CPU replays request
 this release after each persisted pose on platforms providing `malloc_trim`.
 Full-run memory, throughput and Cookiejar accuracy with this change remain
 unmeasured. [Clock tracker memory samples](../../benchmarks/receipts/v3-phase0/clock-tracker-trim.json)
+
+### Development acceptance on the recorded tabletop
+
+At commit `2688028`, the v2.8 owner path and v3 shared-state path replayed
+the 37 verified inputs on the same host. The quality harness reproduced all
+four exported PLY files byte for byte across versions, including the occluded
+and final surfaces. The reference footprint RMSE stayed at 4.497 mm. All five
+lifecycle checks passed. Five alternating-order process pairs then ran the
+publication harness with one writer and two readers. Across those processes,
+writer p95 ranged from 6.48 to 6.64 ms for v2 and 7.77 to 8.45 ms for v3.
+Both readers received every revision. The highest v3 reader p95 was 8.59 ms
+and the highest v3 process peak was 111.45 MiB. Shared-state publication
+incurred measurable latency while meeting the established 9 ms and 140 MiB
+budgets in these five runs. This comparison covers local CPU reader completion.
+[Raw runs, mesh hashes, revisions and settings](../../benchmarks/receipts/v3/tabletop-paired.json)
