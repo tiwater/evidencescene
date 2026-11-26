@@ -371,3 +371,31 @@ def test_late_vlm_result_cannot_replace_newer_frame_by_retrying_with_latest_curs
     assert later.semantic_views["left"].observation_ns == 21
     reset = store.reset(later.cursor)
     assert store.publish_semantics(reset.cursor, late).semantic_views["left"] == late
+
+
+def test_retirement_unbinds_geometry_and_reserves_identity_until_epoch_reset():
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import ObjectSurface, GeometryRef
+
+    store = SceneStore("room", max_entities=2, max_history=1)
+    pose_args = dict(frame_id="room", source_id="camera", observation_id="frame1",
+                     observation_ns=1, sensor_clock_id="sensor",
+                     gate=evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0))
+    geometry = ObjectSurface.from_points("cup", GeometryRef("surface", 0, 1), ("frame1",), [[0, 0, 1]], [1])
+    current = store.publish_pose(store.snapshot().cursor, "cup", np.eye(4), geometry=geometry, **pose_args)
+    retired = store.retire_entity(current.cursor, "cup")
+    change, = store.changes_since(current.cursor).changes
+    assert (change.cause, change.subject_id, change.previous_geometry, change.current_geometry) == (
+        "removal", "cup", geometry.reference, None)
+    assert current.entity_poses["cup"].geometry == geometry
+    assert retired.retired_entities == {"cup": retired.cursor.revision} and not retired.entity_poses
+    other = store.publish_pose(retired.cursor, "other", np.eye(4), **pose_args)
+    assert store.changes_since(current.cursor).resnapshot_required
+    with pytest.raises(RevisionConflict):
+        store.publish_pose(other.cursor, "cup", np.eye(4), **pose_args)
+    with pytest.raises(SceneCapacityError):
+        store.publish_pose(other.cursor, "third", np.eye(4), **pose_args)
+    assert store.snapshot() is other
+    reset = store.reset(other.cursor)
+    assert not reset.retired_entities
+    assert "cup" in store.publish_pose(reset.cursor, "cup", np.eye(4), **pose_args).entity_poses

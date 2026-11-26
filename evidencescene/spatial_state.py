@@ -282,6 +282,7 @@ class SpatialSnapshot:
     surfaces: Mapping[str, MeasuredSurface]
     entity_poses: Mapping[str, EntityPose] = field(default_factory=lambda: MappingProxyType({}))
     semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
+    retired_entities: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
 
     def compare_candidate_depths(self, source_id: str, observation_id: str, first_index: int,
@@ -482,7 +483,10 @@ class SceneStore:
             raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
         if not gate.admitted:
             raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
-        if entity_id not in head.entity_poses and len(head.entity_poses) >= self._max_entities:
+        if entity_id in head.retired_entities:
+            raise RevisionConflict("Entity identity has been retired in this epoch")
+        known_count = len(head.entity_poses) + len(head.retired_entities)
+        if entity_id not in head.entity_poses and known_count >= self._max_entities:
             raise SceneCapacityError("Entity count exceeds scene capacity")
         previous = head.entity_poses.get(entity_id)
         old = previous.geometry if previous is not None else None
@@ -511,6 +515,23 @@ class SceneStore:
         change = SceneChange(cursor, "entity_pose", entity_id, cause, old.reference if old else None,
                              geometry.reference if geometry else None)
         return self._commit(head, cursor, head.surfaces, MappingProxyType(poses), change=change)
+
+    def retire_entity(self, expected: SceneCursor, entity_id: str) -> SpatialSnapshot:
+        """Remove the entity's pose and local geometry and retain its retirement revision."""
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before entity retirement")
+        if entity_id not in head.entity_poses:
+            raise RevisionConflict("Entity is absent or already retired")
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        poses = dict(head.entity_poses)
+        old = poses.pop(entity_id)
+        retired = dict(head.retired_entities)
+        retired[entity_id] = cursor.revision
+        change = SceneChange(cursor, "entity_pose", entity_id, "removal",
+                             previous_geometry=old.geometry.reference if old.geometry else None)
+        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses),
+                            retired=MappingProxyType(retired), change=change)
 
     def publish_semantics(self, expected: SceneCursor, view: SemanticObservation, *,
                           cause: str = "observation") -> SpatialSnapshot:
@@ -637,16 +658,17 @@ class SceneStore:
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset")
         return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}),
-                            MappingProxyType({}), MappingProxyType({}), change=None)
+                            MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), change=None)
 
     def _commit(
         self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
         poses: Mapping[str, EntityPose], views: Mapping[str, SemanticObservation] | None = None,
-        *, change: SceneChange | None,
+        *, change: SceneChange | None, retired: Mapping[str, int] | None = None,
     ) -> SpatialSnapshot:
         id_bytes = 0
         if change is not None:
-            if change.cause not in ("observation", "historical_correction", "physical_motion"):
+            allowed_causes = ("removal",) if retired is not None else ("observation", "historical_correction", "physical_motion")
+            if change.cause not in allowed_causes:
                 raise ValueError("Unknown publication cause")
             id_bytes = len(change.subject_id.encode()) + sum(
                 len(ref.owner_id.encode()) for ref in (change.previous_geometry, change.current_geometry)
@@ -663,7 +685,8 @@ class SceneStore:
             ):
                 raise RevisionConflict("Correction transaction already committed")
             snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
-                                       surfaces, poses, head.semantic_views if views is None else views)
+                                       surfaces, poses, head.semantic_views if views is None else views,
+                                       head.retired_entities if retired is None else retired)
             if change is None:  # The new epoch starts at revision zero.
                 self._history.clear()
                 self._history_id_bytes = 0

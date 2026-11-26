@@ -325,3 +325,9 @@ each RGB-D record. The optional `camera_frame` names its optical frame and
 defaults to `<source_id>_optical`. The sequence loads SAM 2 on the first
 matching RGB-D record, reuses its weights and recomputes image embeddings and
 masks for each new view. RGB-only records can appear in the same manifest.
+
+Use `store.retire_entity(snapshot.cursor, entity_id)` when an entity's lifetime
+ends. The new snapshot removes its pose and local geometry together and records
+the retirement revision in `retired_entities`. The change stream carries the
+previous geometry reference. Active and retired identities share the per-epoch
+`max_entities` budget. An epoch reset releases those identity reservations.
