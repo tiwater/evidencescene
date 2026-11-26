@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import resource
 import sys
+from tempfile import NamedTemporaryFile, TemporaryFile
 from time import perf_counter
 
 import numpy as np
@@ -18,15 +19,18 @@ from explore_rgb import MODEL, REVISION, detect_view, generate_for_image, load_f
 from evidencescene.spatial_state import ImageCandidate, SceneStore
 
 
-def measure(action, phrase, frames, stream=None):
+def measure(action, phrase, frames, stream):
     if not phrase.strip():
         raise ValueError("Expected a nonempty target phrase")
     records = json.loads((action / "sam-owner/results.json").read_bytes())["records"]
     if frames is None:
         frames = range(len(records))
-    if not frames or len(set(frames)) != len(frames) or any(i < 0 or i >= len(records) for i in frames):
+    elif len(set(frames)) != len(frames) or any(i < 0 or i >= len(records) for i in frames):
         raise ValueError("Expected distinct frame indices within the action")
-    rows = []
+    if not frames:
+        raise ValueError("Expected at least one frame")
+    localized = dict.fromkeys(("disabled", "passive", "conditional"), 0)
+    phrase_requests = 0
     enabled = SceneStore("rgb")
     disabled = SceneStore("rgb")
     first_queryable_s = None
@@ -82,17 +86,43 @@ def measure(action, phrase, frames, stream=None):
         assignment = detected.match_owner_mask(mask, mask_id=digest, minimum_iou=.5, minimum_margin=0)
         owner_label = (None if assignment.candidate_index is None else
                        detected.candidates[assignment.candidate_index].label)
-        rows.append({"frame": i, "rgb_sha256": detected.observation_id, "mask_sha256": digest,
+        row = {"frame": i, "rgb_sha256": detected.observation_id, "mask_sha256": digest,
                      "disabled": score(unknown), "inventory": inventory["candidates"],
                      "owner_label": owner_label, "owner_label_iou": assignment.best_iou,
                      "update_ms": update_ms, "passive": score(passive), "conditional": score(active), "detection_ms": passive_ms,
-                     "requested_phrase": len(passive) != 1, "extra_query_ms": extra_ms})
-        if stream is not None:
-            print(json.dumps(rows[-1], allow_nan=False), file=stream, flush=True)
+                     "requested_phrase": len(passive) != 1, "extra_query_ms": extra_ms}
+        print(json.dumps(row, allow_nan=False), file=stream, flush=True)
+        for policy in localized:
+            localized[policy] += row[policy]["localized"]
+        phrase_requests += row["requested_phrase"]
     return {"first_queryable_s": first_queryable_s, "action": action.name, "query": phrase, "model": MODEL, "model_revision": REVISION,
             "load_s": load_s, "peak_rss_KiB_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-            "rows": rows, "denominator": len(rows), "phrase_requests": sum(r["requested_phrase"] for r in rows),
-            "localized": {key: sum(r[key]["localized"] for r in rows) for key in ("disabled", "passive", "conditional")}}
+            "denominator": len(frames), "phrase_requests": phrase_requests, "localized": localized}
+
+
+def write_receipt(output, summary, stream):
+    """Publish a complete JSON receipt without loading the journal back into RAM."""
+    stream.seek(0)
+    target = NamedTemporaryFile(mode="w", dir=output.parent, delete=False, encoding="utf-8")
+    temporary = Path(target.name)
+    try:
+        with target:
+            target.write('{"rows":[')
+            count = 0
+            for line in stream:
+                if count:
+                    target.write(",")
+                target.write(line)
+                count += 1
+            if count != summary["denominator"]:
+                raise ValueError("Journal length differs from measured frame count")
+            target.write("]")
+            for key, value in summary.items():
+                target.write("," + json.dumps(key) + ":" + json.dumps(value, allow_nan=False))
+            target.write("}\n")
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
@@ -103,9 +133,9 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=int, nargs="+", help="Default: all frames in source order")
     parser.add_argument("--journal", type=Path, help="Write each scored frame to a new JSONL file")
     args = parser.parse_args()
-    if args.journal:
-        with args.journal.open("x") as stream:
-            result = measure(args.action, args.phrase.strip(), args.frames, stream)
-    else:
-        result = measure(args.action, args.phrase.strip(), args.frames)
-    args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+    if args.journal and args.journal.resolve() == args.output.resolve():
+        parser.error("The journal and final receipt require separate paths")
+    with (args.journal.open("x+", encoding="utf-8") if args.journal else
+          TemporaryFile(mode="w+", dir=args.output.parent, encoding="utf-8")) as stream:
+        summary = measure(args.action, args.phrase.strip(), args.frames, stream)
+        write_receipt(args.output, summary, stream)

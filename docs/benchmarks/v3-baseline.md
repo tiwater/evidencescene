@@ -470,6 +470,17 @@ OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 "$FLORENCE_PYTHON" \
   "$LAVAL/$ACTION" "$OUT/$ACTION.json" --phrase "$PHRASE" --journal "$OUT/$ACTION.jsonl"
 ```
 
+The acquisition CLI now emits one JSONL row per frame and keeps running
+counts in memory. It streams the journal into the final JSON, then atomically
+replaces the output. Without a named journal it uses a temporary disk file.
+The input owner manifest is still loaded as metadata. A fresh two-frame
+Clock-hard CPU replay reproduced the archived proposals, masks and decisions.
+Finalizing the full 203-row journal reproduced all original fields. A
+20,000-row repeated-journal check wrote 131,220,194 bytes with 45,048 bytes
+of peak traced Python allocations during finalization (model inference and
+the filesystem cache excluded). The original three-action inference run used
+the earlier logger that also accumulated output rows in memory.
+
 **Clock hard, complete.** The VLM-off and unprompted exact-category queries
 both returned empty on all 203 frames. All 203 triggered phrase grounding;
 66 yielded a unique box with reference IoU ≥0.5 and 137 yielded one box
