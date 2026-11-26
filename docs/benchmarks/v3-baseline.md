@@ -134,6 +134,17 @@ On 2026-11-26 the same process advanced beyond frame 182 after its soft memory l
 
 The runner previously kept every connected gate-off update's dense pose and landmark Jacobians in a Python list until after gate-on. The capture now writes the matrices losslessly to a temporary directory under the run cache and reads one update at a time in the original order. Archive I/O occurs outside the timed Schur call. This change removes one sequence-length-dependent allocation from the runner. The failed run had no allocation profile attributing its peak to that list. Tracker/keyframe state, maps and the current dense linearization still consume memory. Full-sequence peak RSS and trajectory parity remain unmeasured for this change. A process killed by SIGKILL may leave its temporary directory on disk.
 
+The surface-revision path also retained one float64 camera point cloud for
+each integrated keyframe. It now writes those arrays in NumPy format to a
+per-gate temporary directory, mapping one read-only array at a time when a
+historical pose changes. The map still receives the entire batch of revised
+object-frame observations in the original order. In a development check on
+the seven admitted Clock-full source frames (23, 27, 30, 43, 46, 73, 191),
+the arrays totaled 3,031,992 bytes. Both camera points and points transformed
+with the captured poses matched the in-memory calculation byte for byte.
+This check covers surface inputs only. The earlier Cookiejar failure has no
+allocation profile, and the new full-run peak RSS is still unknown.
+
 As of the per-gate receipt change, a new invocation prints its own `laval-gate-results-*/` directory inside the run cache. Each completed gate publishes one JSON file under the action name containing the full committed trajectory (including unavailable frames), both surface arms' metrics, the device and the Point2Pose commit. An interruption in the second gate leaves the first gate's receipt available. Only completed gates have a final `.json` receipt. Scoring all three sequences still requires both gates.
 
 Fresh rescoring validates the frame count against Vicon and checks every supplied transform before evaluating either gate. JSON null represents an unavailable estimate after frame zero. If the action has a runner metrics file, rescoring checks each independent metric against both surface arms for that gate and records the file digest. The `runner_scores_verified` field is false when those metrics are unavailable, as with the retained Clock trajectories.

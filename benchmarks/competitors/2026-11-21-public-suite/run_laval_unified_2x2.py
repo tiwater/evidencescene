@@ -252,6 +252,7 @@ def _run_action_with_gate(
     device: str,
     paths: dict[str, Path],
     captured_jacobians: CapturedJacobians,
+    keyframe_directory: Path,
 ) -> dict[str, Any]:
     """Run real Point2Pose (F1+F2) with Gate OFF or ON and parallel S OFF / S ON RevisableSurfelMap."""
     p2p_root = paths["point2pose_root"]
@@ -328,7 +329,6 @@ def _run_action_with_gate(
         "depth_m": None,
         "pre_obj_pose": None,
         "rejected_current_kf": False,
-        "raw_kf_obs": {},  # kf_idx -> (frame_id, pts_cam)
         "last_integrated_poses": {},  # kf_idx -> 4x4 camera_from_object
         "delta_revision_times_ms": [],
         "gate_stats": {"updates": 0, "admitted": 0, "rejected_disconnected": 0, "rejected_rank_or_schur": 0},
@@ -434,12 +434,12 @@ def _run_action_with_gate(
             cur_new_kfs = {int(k.kf_idx) for k in keyframes}
             for _fid, kf_ref in pipe.kf_graph._keyframes_by_obj_frame.get(obj.id, {}).items():
                 kidx = int(kf_ref.kf_idx)
-                if kidx in cur_new_kfs or kidx not in state["raw_kf_obs"]:
+                if kidx in cur_new_kfs or kidx not in state["last_integrated_poses"]:
                     continue
                 new_p = np.asarray(kf_ref.pose, dtype=np.float64)
                 old_p = state["last_integrated_poses"].get(kidx)
                 if old_p is not None and not np.allclose(old_p, new_p, rtol=0.0, atol=1e-12):
-                    pts_cam = state["raw_kf_obs"][kidx]
+                    pts_cam = np.load(keyframe_directory / f"{kidx}.npy", mmap_mode="r", allow_pickle=False)
                     t_oc = _invert_se3(new_p)
                     pts_obj = pts_cam @ t_oc[:3, :3].T + t_oc[:3, 3]
                     revision_batch[f"kf_{kidx:04d}"] = ("chest", pts_obj)
@@ -463,8 +463,10 @@ def _run_action_with_gate(
 
         # Integrate into RevisableSurfelMap unified surface branch using promoted keyframe's own RGB-D frame
         kidx = int(keyframe.kf_idx)
+        if kidx in state["last_integrated_poses"]:
+            return sdf_ok
         kf_f = frames[int(keyframe.frame_id)]
-        if kidx not in state["raw_kf_obs"] and kf_f["status"] == "available" and kf_f["mask"].any():
+        if kf_f["status"] == "available" and kf_f["mask"].any():
             kf_eroded = erode_mask_3x3(kf_f["mask"])
             if kf_eroded.any():
                 pts_cam = backproject_masked_depth_points(
@@ -480,7 +482,7 @@ def _run_action_with_gate(
                     t_oc = _invert_se3(pose_kf)
                     pts_obj = pts_cam @ t_oc[:3, :3].T + t_oc[:3, 3]
                     kf_name = f"kf_{kidx:04d}"
-                    state["raw_kf_obs"][kidx] = pts_cam
+                    np.save(keyframe_directory / f"{kidx}.npy", pts_cam, allow_pickle=False)
                     state["last_integrated_poses"][kidx] = pose_kf
                     map_s_off.update({kf_name: ("chest", pts_obj)})
                     map_s_on.update({kf_name: ("chest", pts_obj)})
@@ -697,8 +699,10 @@ def _run_suite(args, paths, captured_jacobians):
         trajectories = {}
         for gate, enabled in (("gate_off", False), ("gate_on", True)):
             print(f"[Laval-2x2] Running {action} ({gate})...", flush=True)
-            result = _run_action_with_gate(action=action, device=args.device, enable_gate=enabled,
-                                           paths=paths, captured_jacobians=captured_jacobians)
+            with TemporaryDirectory(prefix="laval-keyframes-", dir=paths["run_cache"]) as directory:
+                result = _run_action_with_gate(action=action, device=args.device, enable_gate=enabled,
+                                               paths=paths, captured_jacobians=captured_jacobians,
+                                               keyframe_directory=Path(directory))
             trajectory = [p.tolist() if p is not None else None for p in result["committed_poses"]]
             trajectories[gate] = trajectory
             gate_metrics = {}
