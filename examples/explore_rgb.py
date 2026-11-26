@@ -57,7 +57,6 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
     snapshot = store.publish_semantics(snapshot.cursor, replace(observation, registered_depth=binding))
     if not indices:
         return snapshot
-    depth_m = depth_mm.astype(np.float32) / 1000
     with torch.inference_mode():
         predictor.set_image(np.array(image))
         for index in indices:
@@ -68,7 +67,7 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
             mask_id = f"{SAM_MODEL}@{SAM_REVISION}/{observation.observation_id}/{index}/{mask_hash}/depth/{depth_id}"
             snapshot = store.ground_candidate(
                 snapshot.cursor, observation.source_id, observation.observation_id, index,
-                mask_id=mask_id, mask=mask, depth_m=depth_m, camera_matrix=intrinsics,
+                mask_id=mask_id, mask=mask, depth_mm=depth_mm, camera_matrix=intrinsics,
                 camera_frame=camera_frame, calibration_id=calibration_id,
             )
     return snapshot

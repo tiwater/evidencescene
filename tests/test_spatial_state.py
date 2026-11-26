@@ -631,3 +631,25 @@ def test_free_space_queries_require_bound_depth_and_positive_local_ray_evidence(
     pixels[0, 0] += 1
     with pytest.raises(RevisionConflict):
         snapshot.free_space_at_points("rgb", "frame1", points, pixels, **args)
+
+
+def test_grounding_uses_the_same_depth_and_calibration_as_planner():
+    import hashlib
+    from evidencescene.spatial_state import ImageCandidate, RegisteredDepth, SemanticObservation
+
+    pixels = np.full((4, 4), 1000, dtype=np.uint16)
+    binding = RegisteredDepth("optical", "K", hashlib.sha256(pixels.tobytes()).hexdigest(), (1, 1, 0, 0))
+    view = SemanticObservation("rgb", "frame", "vlm", "rev", 4, 4, (ImageCandidate("cup", (0, 0, 2, 2)),),
+                               registered_depth=binding)
+    store = SceneStore("room")
+    snapshot = store.publish_semantics(store.snapshot().cursor, view)
+    args = dict(mask_id="mask", mask=np.ones_like(pixels, dtype=bool), depth_mm=pixels,
+                camera_matrix=np.eye(3), camera_frame="optical", calibration_id="K")
+    for mismatch in (dict(depth_mm=pixels + 1), dict(camera_matrix=2 * np.eye(3)), dict(camera_frame="other"),
+                     dict(calibration_id="old")):
+        with pytest.raises(RevisionConflict):
+            store.ground_candidate(snapshot.cursor, "rgb", "frame", 0, **(args | mismatch))
+        assert store.snapshot() is snapshot
+    updated = store.ground_candidate(snapshot.cursor, "rgb", "frame", 0, **args)
+    location = updated.find_candidates("cup")[0][1].surface_location
+    assert location.valid_pixel_count == 4 and location.median_xyz_m[2] == 1.0

@@ -318,6 +318,16 @@ class RegisteredDepth:
             raise ValueError("Invalid rectified pinhole intrinsics")
         object.__setattr__(self, "intrinsics", values)
 
+    def verified_pixels(self, depth_mm, image_shape):
+        depth = np.asarray(depth_mm)
+        if depth.dtype != np.uint16 or depth.shape != image_shape:
+            raise ValueError("Expected uint16 millimetres in the registered image grid")
+        # Pin the caller-owned bytes for both the digest and the measurement.
+        data = depth.tobytes()
+        if hashlib.sha256(data).hexdigest() != self.depth_mm_sha256:
+            raise RevisionConflict("Depth pixels differ from the published binding")
+        return np.frombuffer(data, np.uint16).reshape(depth.shape)
+
 
 @dataclass(frozen=True)
 class SemanticObservation:
@@ -501,19 +511,13 @@ class SpatialSnapshot:
         binding = view.registered_depth
         if binding is None:
             raise ValueError("No registered depth binding for this observation")
-        depth = np.asarray(depth_mm)
-        if depth.dtype != np.uint16 or depth.shape != (view.image_height, view.image_width):
-            raise ValueError("Expected uint16 millimetres in the registered image grid")
-        # Pin the caller-owned bytes for both the digest and the measurement.
-        data = depth.tobytes()
-        if hashlib.sha256(data).hexdigest() != binding.depth_mm_sha256:
-            raise RevisionConflict("Depth pixels differ from the published binding")
+        depth = binding.verified_pixels(depth_mm, (view.image_height, view.image_width))
         if not np.isfinite(uncertainty_m) or uncertainty_m < 0:
             raise ValueError("Expected finite nonnegative depth uncertainty")
         fx, fy, cx, cy = binding.intrinsics
         points = np.array(camera_points_m, dtype=np.float64, copy=True)
         known, margins = measured_free_space_margin(
-            points, np.frombuffer(data, np.uint16).reshape(depth.shape), [[fx, 0, cx], [0, fy, cy], [0, 0, 1]],
+            points, depth, [[fx, 0, cx], [0, fy, cy], [0, 0, 1]],
             np.eye(4), minimum_depth_m=minimum_depth_m, maximum_depth_m=maximum_depth_m, depth_scale_m=.001)
         samples = []
         for point, valid, margin in zip(points, known, margins, strict=True):
@@ -937,7 +941,8 @@ class SceneStore:
 
     def ground_candidate(
         self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
-        mask_id: str, mask: np.ndarray, depth_m: np.ndarray, camera_matrix: np.ndarray,
+        mask_id: str, mask: np.ndarray, depth_m: np.ndarray | None = None, depth_mm: np.ndarray | None = None,
+        camera_matrix: np.ndarray,
         camera_frame: str, calibration_id: str, minimum_valid_pixels: int = 1,
     ) -> SpatialSnapshot:
         """Use the registered mask produced for this exact image candidate.
@@ -952,11 +957,24 @@ class SceneStore:
         mask = np.asarray(mask)
         if mask.dtype != np.bool_ or mask.shape != (view.image_height, view.image_width):
             raise ValueError("Expected a boolean mask in the RGB image grid")
+        matrix = np.array(camera_matrix, dtype=np.float64, copy=True)
+        binding = view.registered_depth
+        if binding is not None:
+            fx, fy, cx, cy = binding.intrinsics
+            if ((camera_frame, calibration_id) != (binding.camera_frame, binding.calibration_id)
+                    or not np.array_equal(matrix, [[fx, 0, cx], [0, fy, cy], [0, 0, 1]])):
+                raise RevisionConflict("Grounding calibration differs from the published depth binding")
+            if depth_mm is None or depth_m is not None:
+                raise ValueError("Ground a depth-bound observation with its registered uint16 depth_mm")
+            pixels = binding.verified_pixels(depth_mm, mask.shape)
+            depth_m = pixels.astype(np.float32) / 1000
+        elif depth_m is None or depth_mm is not None:
+            raise ValueError("Supply metric depth for an observation without a registered depth binding")
         candidate = view.candidates[candidate_index]
         x0, y0, x1, y1 = np.ceil(candidate.bbox_xyxy).astype(int)
         region = np.zeros_like(mask)
         region[y0:y1, x0:x1] = mask[y0:y1, x0:x1]
-        points = backproject_masked_depth_points(depth_m, region, camera_matrix, pixel_stride=1)
+        points = backproject_masked_depth_points(depth_m, region, matrix, pixel_stride=1)
         location = None
         if len(points) >= minimum_valid_pixels:
             location = SurfaceLocation(camera_frame, calibration_id, mask_id, len(points),
