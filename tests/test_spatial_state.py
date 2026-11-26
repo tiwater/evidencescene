@@ -105,3 +105,34 @@ def test_observability_conditioned_pose_shares_the_mesh_revision_boundary():
     assert moved.entity_poses["cup"].revision == moved.cursor.revision
     assert moved.entity_poses["cup"].scene_from_entity[0, 3] == 2
     assert not store.reset(moved.cursor).entity_poses
+
+
+def test_corrected_local_surface_and_pose_become_visible_together():
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import GeometryRef, ObjectSurface
+    from evidencescene.surface.object_surface_fusion import RevisableSurfelMap
+
+    owner = RevisableSurfelMap(voxel_size_m=.005, maximum_voxels=8, maximum_live_bytes=1 << 20)
+    store = SceneStore("table", max_mesh_bytes=32)
+    source = dict(frame_id="table", source_id="tracker", observation_id="rgbd",
+                  sensor_clock_id="sensor", observation_ns=100,
+                  gate=evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0))
+
+    def capture(version, point):
+        owner.update({"rgbd": ("camera", np.array([point]))})
+        points, support, _ = owner.snapshot(minimum_observation_support=1, maximum_point_count=8)
+        return ObjectSurface.from_points("cup", GeometryRef("fusion", 0, version), ("rgbd",), points, support)
+
+    first = capture(1, [0., 0., 0.])
+    old = store.publish_pose(store.snapshot().cursor, "cup", np.eye(4), geometry=first, **source)
+    second = capture(2, [.03, 0., 0.])
+    transform = np.eye(4)
+    transform[0, 3] = .2
+    corrected = store.publish_pose(old.cursor, "cup", transform, geometry=second, **source)
+    np.testing.assert_allclose(old.entity_poses["cup"].geometry.points_m, [[0, 0, 0]])
+    np.testing.assert_allclose(corrected.entity_poses["cup"].geometry.points_m, [[.03, 0, 0]])
+    assert corrected.entity_poses["cup"].scene_from_entity[0, 3] == .2
+    with pytest.raises(RevisionConflict):
+        store.publish_pose(corrected.cursor, "cup", transform, geometry=first, **source)
+    unbound = store.publish_pose(corrected.cursor, "cup", transform, **source)
+    assert unbound.entity_poses["cup"].geometry is None

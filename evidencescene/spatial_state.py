@@ -63,6 +63,60 @@ class MeasuredSurface:
 
 
 @dataclass(frozen=True)
+class ObjectSurface:
+    """Measured surfels in an entity frame, pinned to a producer revision."""
+
+    entity_id: str
+    reference: GeometryRef
+    observation_ids: tuple[str, ...]
+    _points: bytes = field(repr=False)
+    _support: bytes = field(repr=False)
+
+    def __post_init__(self):
+        if not isinstance(self.entity_id, str) or not self.entity_id.strip():
+            raise ValueError("Entity frame is required")
+        ref = self.reference
+        if not isinstance(ref.owner_id, str) or not ref.owner_id.strip() or any(
+            type(i) is not int or i < 0 for i in (ref.owner_epoch, ref.owner_version)
+        ):
+            raise ValueError("Invalid geometry reference")
+        if type(self.observation_ids) is not tuple or any(
+            not isinstance(i, str) or not i.strip() for i in self.observation_ids
+        ):
+            raise ValueError("Expected immutable observation identifiers")
+        if type(self._points) is not bytes or type(self._support) is not bytes:
+            raise ValueError("Expected immutable surfel buffers")
+        if len(self.points_m) != len(self.support) or (len(self.support) and not self.observation_ids):
+            raise ValueError("Each surfel needs support and a traceable source")
+        if not np.isfinite(self.points_m).all() or (self.support < 1).any():
+            raise ValueError("Invalid measured surfels")
+
+    @classmethod
+    def from_points(cls, entity_id, reference, observation_ids, points_m, support):
+        """Freeze the points and support arrays exported by a surface owner."""
+        points = np.asarray(points_m, dtype=np.float64)
+        counts = np.asarray(support)
+        if points.ndim != 2 or points.shape[1] != 3 or counts.shape != (len(points),):
+            raise ValueError("Expected Nx3 points and N support counts")
+        if counts.dtype.kind not in "iu":
+            raise ValueError("Support counts must be integers")
+        return cls(entity_id, reference, tuple(observation_ids), points.tobytes(),
+                   counts.astype(np.int64, copy=False).tobytes())
+
+    @property
+    def points_m(self) -> np.ndarray:
+        return np.frombuffer(self._points, dtype=np.float64).reshape(-1, 3)
+
+    @property
+    def support(self) -> np.ndarray:
+        return np.frombuffer(self._support, dtype=np.int64)
+
+    @property
+    def mesh_bytes(self) -> int:
+        return len(self._points) + len(self._support)
+
+
+@dataclass(frozen=True)
 class EntityPose:
     """Committed scene_from_entity transform with the observation used for admission."""
 
@@ -75,6 +129,7 @@ class EntityPose:
     marginal_pose_rank: int
     admission_reason: str
     _transform: bytes = field(repr=False)
+    geometry: ObjectSurface | None = None
 
     @property
     def scene_from_entity(self) -> np.ndarray:
@@ -156,6 +211,7 @@ class SceneStore:
             raise ValueError("Expected Mx3 triangles")
         size = vertices.nbytes + colors.nbytes + triangles.nbytes
         retained = sum(surface.mesh_bytes for key, surface in head.surfaces.items() if key != owner_id)
+        retained += sum(p.geometry.mesh_bytes for p in head.entity_poses.values() if p.geometry is not None)
         if retained + size > self._max_mesh_bytes:
             raise SceneCapacityError("Mesh payload exceeds scene capacity")
         if not np.isfinite(vertices).all() or (
@@ -185,6 +241,7 @@ class SceneStore:
         self, expected: SceneCursor, entity_id: str, scene_from_entity: np.ndarray, *,
         frame_id: str, gate: SchurObservabilityReport, source_id: str,
         observation_id: str, sensor_clock_id: str, observation_ns: int,
+        geometry: ObjectSurface | None = None,
     ) -> SpatialSnapshot:
         """Publish a gated pose in the declared scene frame. Rejection leaves the cursor intact."""
         head = self.snapshot()
@@ -201,6 +258,21 @@ class SceneStore:
             raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
         if entity_id not in head.entity_poses and len(head.entity_poses) >= self._max_entities:
             raise SceneCapacityError("Entity count exceeds scene capacity")
+        if geometry is not None:
+            if geometry.entity_id != entity_id:
+                raise ValueError("Geometry must use the entity frame")
+            previous = head.entity_poses.get(entity_id)
+            old = previous.geometry if previous is not None else None
+            if old is not None and old.reference.owner_id == geometry.reference.owner_id:
+                if (geometry.reference.owner_epoch, geometry.reference.owner_version) < (
+                    old.reference.owner_epoch, old.reference.owner_version
+                ) or (geometry.reference == old.reference and geometry != old):
+                    raise RevisionConflict("Obsolete or inconsistent object geometry")
+            retained = sum(s.mesh_bytes for s in head.surfaces.values())
+            retained += sum(p.geometry.mesh_bytes for k, p in head.entity_poses.items()
+                            if k != entity_id and p.geometry is not None)
+            if retained + geometry.mesh_bytes > self._max_mesh_bytes:
+                raise SceneCapacityError("Object geometry exceeds scene capacity")
         transform = _validate_rigid_transform(scene_from_entity, name="scene_from_entity")
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         poses = dict(head.entity_poses)
@@ -208,7 +280,7 @@ class SceneStore:
             entity_id=entity_id, revision=cursor.revision, source_id=source_id,
             observation_id=observation_id, sensor_clock_id=sensor_clock_id,
             observation_ns=observation_ns, marginal_pose_rank=gate.marginal_pose_rank,
-            admission_reason=gate.reason, _transform=transform.tobytes(),
+            admission_reason=gate.reason, _transform=transform.tobytes(), geometry=geometry,
         )
         return self._commit(head, cursor, head.surfaces, MappingProxyType(poses))
 
