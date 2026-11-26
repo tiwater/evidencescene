@@ -319,3 +319,9 @@ Each input line describes one image, e.g.
 Image paths are relative to the manifest. Clock and timestamp may both be omitted.
 The model is loaded once. Each output line contains the new observation and the
 matches across the latest views of all cameras at that scene revision.
+
+For a sequence with registered depth, add `depth_npz` and `camera` paths to
+each RGB-D record. The optional `camera_frame` names its optical frame and
+defaults to `<source_id>_optical`. The sequence loads SAM 2 on the first
+matching RGB-D record, reuses its weights and recomputes image embeddings and
+masks for each new view. RGB-only records can appear in the same manifest.
