@@ -149,6 +149,7 @@ def main():
         tracker = [json.loads(line) for line in args.capture.with_name("partial.jsonl").read_text().splitlines()]
         detector = load_florence()
     store = SceneStore(f"{action}/tracker_camera")
+    previous_assessment = None
     for row, update in zip(report["rows"], capture["optimizations"], strict=True):
         if any(row[k] != update[k] for k in ("sequence_index", "current_frame", "source_frame")):
             raise ValueError("Reduced matrix and optimizer update identify different frames")
@@ -157,6 +158,7 @@ def main():
         snapshot = store.snapshot()
         output = {"source_frame": row["source_frame"], "current_frame": row["current_frame"],
                   "graph_status": row["status"], "published": False}
+        current_assessment = None
         if row["status"] == "connected_to_prior":
             artifact = row["matrix_artifact"]
             matrix = args.observability / action / Path(artifact["path"]).name
@@ -195,14 +197,22 @@ def main():
                 if task_rows is not None:
                     output["published_task_observability"] = asdict(snapshot.task_observability(entity, task_rows))
                 if args.maximum_frame_lag is not None:
-                    output["requirements"] = asdict(snapshot.assess_spatial_requirements(
+                    current_assessment = snapshot.assess_spatial_requirements(
                         entity, task_rows, reference_clock_id=f"{action}/logical_frame_index",
                         reference_ns=row["current_frame"], maximum_age_ns=args.maximum_frame_lag,
-                    ))
+                    )
+                    output["requirements"] = asdict(current_assessment)
                 pose = snapshot.entity_poses[entity]
                 output.update(published=True, entity_id=entity, admission=asdict(pose.admission),
                               scene_from_entity=pose.scene_from_entity.tolist(), matrix_sha256=artifact["sha256"],
                               observation_id=pose.observation_id)
+        if previous_assessment is not None:
+            output["previous_requirements"] = asdict(snapshot.revalidate_spatial_requirements(
+                previous_assessment, reference_clock_id=f"{action}/logical_frame_index",
+                reference_ns=row["current_frame"],
+            ))
+        if current_assessment is not None:
+            previous_assessment = current_assessment
         output["cursor"] = asdict(snapshot.cursor)
         print(json.dumps(output))
 

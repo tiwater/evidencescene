@@ -495,6 +495,14 @@ class SpatialRequirementAssessment:
 
 
 @dataclass(frozen=True)
+class RequirementRevalidation:
+    cursor: SceneCursor
+    status: str
+    reason: str
+    assessment: SpatialRequirementAssessment | None
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -559,6 +567,31 @@ class SpatialSnapshot:
         return SpatialRequirementAssessment(status, tuple(tuple(map(float, row)) for row in rows),
                                             maximum_age_ns, reference_clock_id, reference_ns,
                                             freshness, evidence, tuple(missing))
+
+    def revalidate_spatial_requirements(self, previous: SpatialRequirementAssessment, *,
+                                        reference_clock_id: str, reference_ns: int) -> RequirementRevalidation:
+        """Recheck a pinned local linearization before a planner uses its result."""
+        old = previous.evidence
+        origin = old.cursor
+        if (self.cursor.scene_id, self.cursor.epoch) != (origin.scene_id, origin.epoch):
+            return RequirementRevalidation(self.cursor, "unknown", "scene_scope_changed", None)
+        if self.cursor.revision < origin.revision:
+            raise RevisionConflict("Revalidation requires the original revision or a newer snapshot")
+        if reference_clock_id == previous.reference_clock_id and reference_ns < previous.reference_ns:
+            raise ValueError("Revalidation time predates the original assessment")
+        if old.entity_id in self.retired_entities:
+            return RequirementRevalidation(self.cursor, "unsatisfied", "entity_retired", None)
+        pose = self.entity_poses.get(old.entity_id)
+        if pose is None:
+            missing = self.unavailable_poses.get(old.entity_id)
+            reason = missing.reason if missing is not None else "entity_absent"
+            return RequirementRevalidation(self.cursor, "unknown", reason, None)
+        if pose.revision != old.pose_revision:
+            return RequirementRevalidation(self.cursor, "unknown", "task_requires_new_linearization", None)
+        current = self.assess_spatial_requirements(old.entity_id, previous.task_jacobian,
+                                                   reference_ns=reference_ns, reference_clock_id=reference_clock_id,
+                                                   maximum_age_ns=previous.maximum_age_ns)
+        return RequirementRevalidation(self.cursor, current.status, "same_pose_revision", current)
 
     def entity_category(self, entity_id: str) -> EntityCategory:
         """Report agreement among currently associated labels for an active entity."""

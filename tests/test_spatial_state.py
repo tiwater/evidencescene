@@ -680,3 +680,31 @@ def test_grounding_uses_the_same_depth_and_calibration_as_planner():
     updated = store.ground_candidate(snapshot.cursor, "rgb", "frame", 0, **args)
     location = updated.find_candidates("cup")[0][1].surface_location
     assert location.valid_pixel_count == 4 and location.median_xyz_m[2] == 1.0
+
+
+def test_requirement_revalidation_tracks_pose_revision_even_after_history_eviction():
+    from evidencescene.observability import evaluate_schur_observability_gate
+
+    store = SceneStore("table", max_history=1)
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+    source = dict(frame_id="table", source_id="tracker", sensor_clock_id="sensor", observation_ns=10,
+                  observation_id="frame", gate=gate)
+    first = store.publish_pose(store.snapshot().cursor, "cup", np.eye(4), **source)
+    clock = dict(reference_ns=11, reference_clock_id="sensor")
+    requirement = first.assess_spatial_requirements("cup", np.eye(6)[3:], maximum_age_ns=2, **clock)
+    other = store.publish_pose(first.cursor, "bowl", np.eye(4), **source)
+    store.publish_surface(other.cursor, "table", mesh(), sensor_clock_id="sensor")
+    batch = store.changes_since(first.cursor)
+    assert batch.resnapshot_required
+    same = batch.snapshot.revalidate_spatial_requirements(requirement, **clock)
+    assert same.status == "satisfied" and same.assessment.evidence.cursor == batch.snapshot.cursor
+    expired = batch.snapshot.revalidate_spatial_requirements(requirement, **(clock | {"reference_ns": 13}))
+    assert expired.status == "unsatisfied" and expired.assessment.freshness.age_ns == 3
+    with pytest.raises(ValueError):
+        batch.snapshot.revalidate_spatial_requirements(expired.assessment, **clock)
+    moved = store.publish_pose(batch.snapshot.cursor, "cup", np.eye(4), **(source | {"observation_ns": 11}))
+    assert moved.revalidate_spatial_requirements(requirement, **clock).reason == "task_requires_new_linearization"
+    retired = store.retire_entity(moved.cursor, "cup")
+    assert retired.revalidate_spatial_requirements(requirement, **clock).status == "unsatisfied"
+    reset = store.reset(retired.cursor)
+    assert reset.revalidate_spatial_requirements(requirement, **clock).reason == "scene_scope_changed"

@@ -420,6 +420,12 @@ support and freshness, use
 The reference time must use the acquisition clock. An expired observation
 fails the age requirement. Incomparable clocks yield an unknown assessment.
 The result retains the gradients, age limit, evidence and missing requirements.
+Before acting, pass that result to
+`store.snapshot().revalidate_spatial_requirements(previous, reference_clock_id=clock, reference_ns=now)`.
+An unrelated edit preserves the pose reference, while elapsed time can still
+expire it. A replacement pose requires task gradients evaluated at the new
+linearization. Revalidation compares the pinned pose revision directly, so
+it also works with the snapshot returned after change-history eviction.
 A tracking-loss revision reports
 the recorded reason. For connected updates the replay output includes the gradient's relative projection
 onto the null space, numerical cutoffs, and the matrix digest. These results
