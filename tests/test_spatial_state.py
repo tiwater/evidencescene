@@ -247,3 +247,29 @@ def test_filtered_candidate_indices_preserve_duplicate_regions_and_source():
     snapshot = store.publish_semantics(store.snapshot().cursor, left)
     snapshot = store.publish_semantics(snapshot.cursor, right)
     assert list(snapshot.iter_candidates("chair")) == [(left, 1, chair), (left, 2, chair), (right, 0, chair)]
+
+
+def test_operator_relabels_a_pinned_candidate_without_losing_model_evidence():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation, SurfaceLocation
+
+    location = SurfaceLocation("camera", "cal", "mask", 10, (0, 0, 1))
+    candidate = ImageCandidate("bag", (0, 0, 5, 5), location, "blue")
+    view = SemanticObservation("left", "rgb1", "model", "v1", 10, 10, (candidate,), "sensor", 13)
+    store = SceneStore("room")
+    original = store.publish_semantics(store.snapshot().cursor, view)
+    args = dict(label="box", reviewer_id="operator", reason="Inspected front edge")
+    with pytest.raises(RevisionConflict):
+        store.correct_candidate_label(original.cursor, "left", "rgb2", 0, **args)
+    corrected = store.correct_candidate_label(original.cursor, "left", "rgb1", 0, **args)
+    with pytest.raises(RevisionConflict):
+        store.correct_candidate_label(original.cursor, "left", "rgb1", 0, **args)
+    assert original.find_candidates("bag") == ((view, candidate),)
+    assert not corrected.find_candidates("bag")
+    source, item = corrected.find_candidates("box", mentions="blue")[0]
+    assert source.observation_ns == 13 and item.surface_location == location
+    assert (item.label_correction.model_label, item.label_correction.reviewer_id,
+            item.label_correction.reason) == ("bag", "operator", "Inspected front edge")
+    revised = store.correct_candidate_label(corrected.cursor, "left", "rgb1", 0,
+                                            **{**args, "label": "case"})
+    assert revised.find_candidates("case")[0][1].label_correction.model_label == "bag"
+    assert store.changes_since(original.cursor).changes[0].cause == "historical_correction"

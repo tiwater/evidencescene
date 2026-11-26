@@ -161,11 +161,23 @@ class SurfaceLocation:
 
 
 @dataclass(frozen=True)
+class LabelCorrection:
+    model_label: str
+    reviewer_id: str
+    reason: str
+
+    def __post_init__(self):
+        if not all(isinstance(s, str) and s.strip() for s in (self.model_label, self.reviewer_id, self.reason)):
+            raise ValueError("Original model label, reviewer and correction reason are required")
+
+
+@dataclass(frozen=True)
 class ImageCandidate:
     label: str
     bbox_xyxy: tuple[float, float, float, float]
     surface_location: SurfaceLocation | None = None
     description: str | None = None
+    label_correction: LabelCorrection | None = None
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
@@ -174,6 +186,8 @@ class ImageCandidate:
             raise ValueError("Invalid surface location")
         if self.description is not None and (not isinstance(self.description, str) or not self.description.strip()):
             raise ValueError("Expected a non-empty region description")
+        if self.label_correction is not None and not isinstance(self.label_correction, LabelCorrection):
+            raise ValueError("Invalid label correction")
         coords = tuple(float(value) for value in self.bbox_xyxy)
         if len(coords) != 4 or not np.isfinite(coords).all():
             raise ValueError("Expected four finite pixel coordinates")
@@ -424,7 +438,8 @@ class SceneStore:
                              geometry.reference if geometry else None)
         return self._commit(head, cursor, head.surfaces, MappingProxyType(poses), change=change)
 
-    def publish_semantics(self, expected: SceneCursor, view: SemanticObservation) -> SpatialSnapshot:
+    def publish_semantics(self, expected: SceneCursor, view: SemanticObservation, *,
+                          cause: str = "observation") -> SpatialSnapshot:
         """Replace the latest image hypotheses for one camera in a single commit."""
         head = self.snapshot()
         if expected != head.cursor:
@@ -437,7 +452,32 @@ class SceneStore:
         views[view.source_id] = view
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views),
-                            change=SceneChange(cursor, "semantic_view", view.source_id, "observation"))
+                            change=SceneChange(cursor, "semantic_view", view.source_id, cause))
+
+    def _candidate_view(self, expected, source_id, observation_id, candidate_index):
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed since the candidate was read")
+        view = head.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Candidate must refer to the published RGB observation")
+        if type(candidate_index) is not int or not 0 <= candidate_index < len(view.candidates):
+            raise ValueError("Invalid candidate index")
+        return view
+
+    def correct_candidate_label(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        label: str, reviewer_id: str, reason: str,
+    ) -> SpatialSnapshot:
+        """Revise one category after human review of a pinned source region."""
+        view = self._candidate_view(expected, source_id, observation_id, candidate_index)
+        candidates = list(view.candidates)
+        item = candidates[candidate_index]
+        model_label = item.label_correction.model_label if item.label_correction else item.label
+        correction = LabelCorrection(model_label, reviewer_id, reason)
+        candidates[candidate_index] = replace(item, label=label, label_correction=correction)
+        return self.publish_semantics(expected, replace(view, candidates=tuple(candidates)),
+                                      cause="historical_correction")
 
     def ground_candidate(
         self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
@@ -450,14 +490,7 @@ class SceneStore:
         Only mask pixels inside the candidate box with valid RGB-D range are used.
         Missing support clears the previous location. A location does not admit a pose.
         """
-        head = self.snapshot()
-        if expected != head.cursor:
-            raise RevisionConflict("Scene changed before grounding")
-        view = head.semantic_views.get(source_id)
-        if view is None or view.observation_id != observation_id:
-            raise RevisionConflict("Mask and depth must refer to the published RGB observation")
-        if type(candidate_index) is not int or not 0 <= candidate_index < len(view.candidates):
-            raise ValueError("Invalid candidate index")
+        view = self._candidate_view(expected, source_id, observation_id, candidate_index)
         if type(minimum_valid_pixels) is not int or minimum_valid_pixels < 1:
             raise ValueError("minimum_valid_pixels must be positive")
         mask = np.asarray(mask)

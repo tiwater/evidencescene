@@ -271,3 +271,16 @@ Add `--evidence-png view.png` to draw exactly the query matches on the source
 image. Each box shows the observation-local candidate index from the JSON
 and the camera-frame median depth when available. The PNG's `EvidenceScene`
 metadata records the scene cursor, source, RGB digest and displayed indices.
+
+After inspecting a source region, an operator can revise its category using
+the cursor and index returned by the query. Both readers can pin the returned
+revision. The candidate retains its original model label, region description
+and depth support, alongside the latest reviewer's identifier and reason.
+
+```python
+updated = store.correct_candidate_label(
+    snapshot.cursor, view.source_id, view.observation_id, index,
+    label="stool", reviewer_id="operator-1", reason="Seat has no backrest",
+)
+matches = updated.find_candidates("stool")
+```
