@@ -8,8 +8,6 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, PngImagePlugin
-import torch
-from transformers import AutoModelForCausalLM, AutoProcessor
 
 from evidencescene.spatial_state import ImageCandidate, RegisteredDepth, SceneStore, SemanticObservation
 
@@ -40,6 +38,8 @@ def load_sam_predictor():
 def ground_matches(store, snapshot, observation, image, *, camera_path, depth_npz, camera_frame,
                    predictor, indices):
     """Predict a fresh mask per selected box on this image and its registered depth."""
+    import torch
+
     calibration = camera_path.read_bytes()
     camera = json.loads(calibration)
     if (camera["width"], camera["height"]) != image.size or any(camera.get("distortion", [])):
@@ -75,6 +75,8 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
 
 def generate_for_image(model, processor, image, prompts):
     """Share the pinned Florence vision encoder output only within this exact image."""
+    import torch
+
     results = {}
     features = None
     with torch.inference_mode():
@@ -118,6 +120,8 @@ def write_evidence_view(path, image, cursor, observation, matches, region_compar
 
 
 def load_florence():
+    from transformers import AutoModelForCausalLM, AutoProcessor
+
     options = dict(revision=REVISION, local_files_only=True, trust_remote_code=True)
     processor = AutoProcessor.from_pretrained(MODEL, **options)
     model = AutoModelForCausalLM.from_pretrained(MODEL, **options).eval()
