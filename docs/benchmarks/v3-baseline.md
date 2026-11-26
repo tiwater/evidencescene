@@ -17,6 +17,40 @@ complete trajectory. The separate [streaming CPU experiment](#streaming-cpu-odom
 has complete Vicon scores on all three sequences. Results below identify
 the tracker, hardware, input coverage and measurement boundaries.
 
+## Recheck results from the project-page ZIP
+
+Extract the archive and run these commands from its root with Python 3.10+
+in an isolated environment. The ZIP includes the runtime source, scorer
+scripts and saved outputs. Supply the original dataset files separately.
+The COCO128 archive and class config are linked in the
+[multi-category protocol](#multi-category-image-inventory-protocol).
+Set `COCO` to the directory containing those two files and `LAVAL` to the
+three-action directory described in the [streaming protocol](#streaming-cpu-odometry-on-laval).
+
+```sh
+python -m pip install . PyYAML trimesh
+r=benchmarks/receipts/v3
+suite=benchmarks/competitors/2026-11-21-public-suite
+python benchmarks/semantics/verify_coco_inventory.py "$COCO/coco128.zip" \
+  "$COCO/coco128.yaml" "$r/coco128/frames.jsonl.gz" "$r/coco128/summary.json" \
+  --by-category category-check.json
+cmp category-check.json "$r/coco128/by-category.json"
+OPENBLAS_NUM_THREADS=1 python "$suite/score_sparse_laval.py" "$LAVAL" \
+  "$r/laval-sparse" pose-check.json
+cmp pose-check.json "$r/laval-sparse/vicon.json"
+for action in clock-hard clock-full; do
+  python "$suite/summarize_laval_semantics.py" "$LAVAL/$action" \
+    "$r/laval-semantics/$action.json.gz" > "$action-check.json" || exit 1
+  cmp "$action-check.json" "$r/laval-semantics/$action-summary.json" || exit 1
+done
+```
+
+The three checks reproduced the archived JSON byte-for-byte from the extracted
+ZIP on CPython 3.12.13 with NumPy 2.5.5, SciPy 1.18.1, OpenCV headless
+5.1.0.95, Pillow 13.0.0, PyYAML 6.0.4 and trimesh 5.2.2. They read the
+saved predictions and original inputs. For full inference and comparisons involving other
+checkouts or external trackers, see the individual experiment protocols below.
+
 ## Scope and source
 
 Host: `rtx5090`; repository `/home/hugh/tc/evidencescene`; starting commit `e9dc396bd6352a40ca80e845708a0bc13e7c1143`; package 2.8.0. Worktree includes documentation changes and the development dependency fix described below. RTX 5090 32607 MiB; NVIDIA driver 580.126.09.

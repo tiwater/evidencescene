@@ -1,20 +1,31 @@
-"""Package versioned v3 receipts and replay protocols for the static project site."""
+"""Package v3 benchmark evidence and the corresponding replay source for the site."""
 from pathlib import Path
+import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    files = list((ROOT / "benchmarks/receipts/v3").rglob("*"))
-    files += [ROOT / name for name in (
-        "docs/benchmarks/v3-baseline.md",
-        "docs/benchmarks/v3-laval-inputs.sha256",
-        "benchmarks/surface_mesh/recorded-persistent-planar-v3-phase0.json",
+    # Use tracked sources so local builds, caches and downloaded models stay out.
+    patterns = [
+        "LICENSE", "README.md", "setup.py", "pyproject.toml", "evidencescene",
+        "examples/*.py", "benchmarks/semantics/*.py", "benchmarks/performance/*.py",
+        "benchmarks/planning/*.py", "benchmarks/surface_mesh/*.py",
+        "benchmarks/competitors/2026-11-21-public-suite/*.py",
+        "benchmarks/competitors/2026-11-21-public-suite/README.md",
         "benchmarks/competitors/2026-11-21-public-suite/results/laval_3seq_competitors_and_unified_2x2.json",
-    )]
+        "benchmarks/surface_mesh/recorded-persistent-planar-v3-phase0.json",
+        "tools/check_arch.py", "docs/benchmarks/v3-baseline.md",
+        "docs/benchmarks/v3-laval-inputs.sha256",
+    ]
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "--", *patterns], cwd=ROOT)
+    files = {ROOT / name for name in tracked.decode().split("\0") if name}
+    for directory in ("v3", "v3-phase0"):
+        files.update(path for path in (ROOT / "benchmarks/receipts" / directory).rglob("*")
+                     if path.is_file())
     with ZipFile(ROOT / "docs/benchmarks/v3-results.zip", "w") as archive:
-        for path in sorted(p for p in files if p.is_file()):
+        for path in sorted(files):
             info = ZipInfo(path.relative_to(ROOT).as_posix())
             info.compress_type = ZIP_DEFLATED
             archive.writestr(info, path.read_bytes())
