@@ -23,6 +23,8 @@ def run(archive, config, receipts):
     names = yaml.safe_load(config.read_bytes())["names"]
     categories = [names[i] for i in range(80)]
     store = SceneStore("coco-image")
+    precision = metadata.get("cpu_precision")
+    recorded_precision = {"bfloat16": "cpu_bfloat16_autocast", "float32": "cpu_float32", None: None}[precision]
     rows = []
     with ZipFile(archive) as data, gzip.open(receipts / "frames.jsonl.gz", "rt") as stream:
         for line in stream:
@@ -33,7 +35,8 @@ def run(archive, config, receipts):
             width, height = Image.open(io.BytesIO(rgb)).size
             view = SemanticObservation("current-image", row["rgb_sha256"], metadata["model"],
                                        metadata["revision"], width, height,
-                                       tuple(ImageCandidate(label, tuple(box)) for label, box in row["predictions"]))
+                                       tuple(ImageCandidate(label, tuple(box)) for label, box in row["predictions"]),
+                                       inference_precision=recorded_precision)
             start = perf_counter_ns()
             published = store.publish_semantics(store.snapshot().cursor, view)
             publication = perf_counter_ns() - start

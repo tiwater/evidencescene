@@ -73,13 +73,15 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
     return snapshot
 
 
-def generate_for_image(model, processor, image, prompts):
+def generate_for_image(model, processor, image, prompts, *, cpu_precision="float32"):
     """Share the pinned Florence vision encoder output only within this exact image."""
     import torch
 
     results = {}
     features = None
-    with torch.inference_mode():
+    if cpu_precision not in ("float32", "bfloat16"):
+        raise ValueError("Expected float32 or bfloat16 CPU inference")
+    with torch.inference_mode(), torch.autocast("cpu", dtype=torch.bfloat16, enabled=cpu_precision == "bfloat16"):
         for task, text_input in prompts.items():
             inputs = processor(text=task + text_input, images=image, return_tensors="pt")
             if len(prompts) > 1:
@@ -113,6 +115,7 @@ def write_evidence_view(path, image, cursor, observation, matches, region_compar
         "cursor": asdict(cursor), "source_id": observation.source_id,
         "observation_id": observation.observation_id,
         "scene_caption": observation.scene_caption, "model_revision": observation.model_revision,
+        "inference_precision": observation.inference_precision,
         **({"image_region_comparison": region_comparison} if region_comparison else {}),
         "candidate_indices": [match["candidate_index"] for match in matches],
     }))
@@ -129,7 +132,8 @@ def load_florence():
 
 
 def detect_view(model, processor, image, content, *, source_id, category=None, describe=False,
-                sensor_clock=None, observation_ns=None, owner_mask_npz=None, scene_caption=False, locate=None):
+                sensor_clock=None, observation_ns=None, owner_mask_npz=None, scene_caption=False, locate=None,
+                cpu_precision="float32"):
     prompts = {"<OD>": ""}
     if locate is not None:
         if not locate.strip():
@@ -137,7 +141,7 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
         prompts["<CAPTION_TO_PHRASE_GROUNDING>"] = locate
     if scene_caption:
         prompts["<CAPTION>"] = ""
-    results = generate_for_image(model, processor, image, prompts)
+    results = generate_for_image(model, processor, image, prompts, cpu_precision=cpu_precision)
     result = results["<OD>"]
     candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
                        zip(result["labels"], result["bboxes"], strict=True))
@@ -157,7 +161,7 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
             top, bottom = int(rows[0]), int(rows[-1]) + 1
             crop = (left, top, right, bottom)
             mask_id = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
-            local = generate_for_image(model, processor, image.crop(crop), {"<OD>": ""})["<OD>"]
+            local = generate_for_image(model, processor, image.crop(crop), {"<OD>": ""}, cpu_precision=cpu_precision)["<OD>"]
             candidates += tuple(
                 ImageCandidate(label, (left + x0, top + y0, left + x1, top + y1),
                                crop_xyxy=crop, crop_mask_id=mask_id)
@@ -170,18 +174,21 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
             if (label is None or candidate.label.casefold() == label) and (locate is None or candidate.query_phrase == locate):
                 x0, y0, x1, y1 = candidate.bbox_xyxy
                 crop = image.crop((int(x0), int(y0), int(np.ceil(x1)), int(np.ceil(y1))))
-                caption = generate_for_image(model, processor, crop, {"<DETAILED_CAPTION>": ""})["<DETAILED_CAPTION>"]
+                caption = generate_for_image(model, processor, crop, {"<DETAILED_CAPTION>": ""}, cpu_precision=cpu_precision)["<DETAILED_CAPTION>"]
                 candidate = replace(candidate, description=caption.strip() or None)
             described.append(candidate)
         candidates = tuple(described)
     overview = results.get("<CAPTION>", "").strip()
     return SemanticObservation(source_id, hashlib.sha256(content).hexdigest(), MODEL, REVISION,
-                               image.width, image.height, candidates, sensor_clock, observation_ns, scene_caption=overview or None)
+                               image.width, image.height, candidates, sensor_clock, observation_ns, scene_caption=overview or None,
+                               inference_precision="cpu_bfloat16_autocast" if cpu_precision == "bfloat16" else "cpu_float32")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
+    parser.add_argument("--cpu-precision", choices=("float32", "bfloat16"), default="float32",
+                        help="CPU precision for Florence inference")
     parser.add_argument("--category", help="Filter detections by exact case-insensitive label")
     parser.add_argument("--locate", help="Locate a phrase in the full image and return its proposed regions")
     parser.add_argument("--scene-caption", action="store_true", help="Describe the full image once, independently of candidate labels")
@@ -211,7 +218,8 @@ def main():
     model, processor = load_florence()
     observation = detect_view(model, processor, image, content, source_id="rgb", category=args.category,
                               describe=args.describe or bool(args.mentions), sensor_clock=args.sensor_clock,
-                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz, scene_caption=args.scene_caption, locate=args.locate)
+                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz, scene_caption=args.scene_caption,
+                              locate=args.locate, cpu_precision=args.cpu_precision)
     if args.compare_depth and any(not 0 <= i < len(observation.candidates) for i in args.compare_depth):
         parser.error("--compare-depth index outside the detected candidate list")
     store = SceneStore("scene")

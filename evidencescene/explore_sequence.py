@@ -14,6 +14,8 @@ from evidencescene.explore_rgb import detect_view, ground_matches, load_florence
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--cpu-precision", choices=("float32", "bfloat16"), default="float32",
+                        help="CPU precision for Florence inference")
     parser.add_argument("--category")
     parser.add_argument("--locate", help="Find regions proposed for this phrase in each frame")
     parser.add_argument("--scene-caption", action="store_true", help="Describe each full camera view with Florence")
@@ -33,7 +35,7 @@ def main():
             image = Image.open(io.BytesIO(content)).convert("RGB")
             view = detect_view(model, processor, image, content, source_id=record["source_id"],
                                sensor_clock=record.get("sensor_clock_id"), observation_ns=record.get("observation_ns"),
-                               scene_caption=args.scene_caption, locate=args.locate)
+                               scene_caption=args.scene_caption, locate=args.locate, cpu_precision=args.cpu_precision)
             try:
                 snapshot = store.publish_semantics(store.snapshot().cursor, view)
             except RevisionConflict as exc:

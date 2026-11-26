@@ -301,6 +301,12 @@ segments the proposed boxes before computing their visible surface locations.
 A phrase supplied by the caller does not independently establish the tracked
 entity's category. Empty results indicate that the model proposed no region.
 
+Both RGB exploration commands default to float32 on CPU. Pass
+`--cpu-precision bfloat16` to use CPU autocast for Florence. Observations,
+category evidence and exported PNG metadata record the precision. Older
+observations can have an unspecified precision. The [CPU comparison](benchmarks/receipts/v3/cpu-precision/)
+records timing and prediction changes on the benchmark host.
+
 Add `--scene-caption` to either RGB exploration example for a short Florence
 description of the entire image. Detection, phrase grounding and captioning
 reuse one Florence visual encoding of that frame. Each prompt still runs

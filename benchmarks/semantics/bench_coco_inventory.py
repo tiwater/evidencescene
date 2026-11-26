@@ -63,7 +63,6 @@ def score(boxes, reference, classes, matches):
 
 
 def run(archive, config, journal, precision="float32"):
-    import torch
     from evidencescene.explore_rgb import MODEL, REVISION, detect_view, load_florence
 
     names = yaml.safe_load(config.read_bytes())["names"]
@@ -87,8 +86,7 @@ def run(archive, config, journal, precision="float32"):
             frame_start = perf_counter()
             rgb = data.read(path)
             image = Image.open(io.BytesIO(rgb)).convert("RGB")
-            with torch.autocast(device_type="cpu", dtype=torch.bfloat16, enabled=precision == "bfloat16"):
-                view = detect_view(model, processor, image, rgb, source_id="current-image")
+            view = detect_view(model, processor, image, rgb, source_id="current-image", cpu_precision=precision)
             snap = enabled.publish_semantics(enabled.snapshot().cursor, view)
             queries = {name: tuple(snap.iter_candidates(name)) for name in vocabulary}
             update_ms = 1000 * (perf_counter()-frame_start)

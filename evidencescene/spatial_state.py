@@ -366,11 +366,14 @@ class SemanticObservation:
     observation_ns: int | None = None
     registered_depth: RegisteredDepth | None = None
     scene_caption: str | None = None
+    inference_precision: str | None = None
 
     def __post_init__(self):
         if not all(isinstance(x, str) and x.strip() for x in
                    (self.source_id, self.observation_id, self.model_id, self.model_revision)):
             raise ValueError("Observation and model provenance are required")
+        if self.inference_precision is not None and (not isinstance(self.inference_precision, str) or not self.inference_precision.strip()):
+            raise ValueError("Expected nonempty inference precision")
         if self.scene_caption is not None and (not isinstance(self.scene_caption, str) or not self.scene_caption.strip()):
             raise ValueError("Expected nonempty model-generated scene caption")
         if any(type(n) is not int or n <= 0 for n in (self.image_width, self.image_height)):
@@ -438,7 +441,7 @@ class SemanticObservation:
     @cached_property
     def text_bytes(self) -> int:
         """UTF-8 payload charged to the current scene for this immutable view."""
-        texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id, self.scene_caption]
+        texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id, self.scene_caption, self.inference_precision]
         if self.registered_depth is not None:
             depth = self.registered_depth
             texts.extend((depth.camera_frame, depth.calibration_id, depth.depth_mm_sha256))
@@ -485,6 +488,7 @@ class CategoryEvidence:
     correction: LabelCorrection | None
     query_phrase: str | None = None
     last_current_cursor: SceneCursor | None = None
+    inference_precision: str | None = None
 
 
 @dataclass(frozen=True)
@@ -786,7 +790,7 @@ class SpatialSnapshot:
                 labels.add(candidate.label.strip().casefold())
             evidence.append(CategoryEvidence(candidate.label, link, view.model_id, view.model_revision,
                                              view.sensor_clock_id, view.observation_ns, candidate.label_correction,
-                                             candidate.query_phrase))
+                                             candidate.query_phrase, inference_precision=view.inference_precision))
         if include_review_history:
             for past, _, candidate in self.past_candidates(entity_id=entity_id):
                 if candidate.label_correction is None:
@@ -796,7 +800,7 @@ class SpatialSnapshot:
                 evidence.append(CategoryEvidence(candidate.label, candidate.association, view.model_id,
                                                  view.model_revision, view.sensor_clock_id, view.observation_ns,
                                                  candidate.label_correction, candidate.query_phrase,
-                                                 past.last_current_cursor))
+                                                 past.last_current_cursor, view.inference_precision))
         if not labels:
             status, label = "unknown", None
         elif len(labels) == 1:

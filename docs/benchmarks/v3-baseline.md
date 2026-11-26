@@ -1032,3 +1032,8 @@ install executed the dual-interface demo and both exploration help commands
 without PyTorch. The same wheel in the vision environment ran Florence plus
 SAM 2 on the registered Clock-full RGB-D image; the PNG and query shared
 the revision and 39,577 supported depth pixels for the returned chair.
+
+On Clock-full frame 23, both installed RGB exploration commands reproduced
+the archived bfloat16 candidates exactly. The default single-image command
+reproduced the float32 candidates. The exported PNG carried the same cursor,
+image digest and precision as its API observation. [Installed-wheel checks](../../benchmarks/receipts/v3/cpu-precision/installed.json)

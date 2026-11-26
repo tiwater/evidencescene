@@ -25,8 +25,8 @@ def run(action, frames, phrase, precision):
         content = (action / "sample" / f"{frame}.png").read_bytes()
         image = Image.open(io.BytesIO(content)).convert("RGB")
         start = perf_counter()
-        with torch.autocast(device_type="cpu", dtype=torch.bfloat16, enabled=precision == "bfloat16"):
-            view = detect_view(model, processor, image, content, source_id=action.name, locate=phrase)
+        view = detect_view(model, processor, image, content, source_id=action.name, locate=phrase,
+                           cpu_precision=precision)
         elapsed = perf_counter() - start
         record = records[frame]
         mask_bytes = (action / "sam-owner" / record["mask_artifact"]).read_bytes()
