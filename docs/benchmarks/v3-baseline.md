@@ -412,6 +412,26 @@ OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 taskset -c 0-3 \
 
 [Four per-frame CPU precision receipts](../../benchmarks/receipts/v3/cpu-precision/)
 
+On all 128 COCO128 images the bfloat16 CPU inventory returned 281 of
+362 annotated image/category pairs and 281 of its 301 positive answers had
+label support. FP32 returned 282 of 362, with 282 supported among 304
+positive answers. Exact in-vocabulary category sets changed on five images:
+one supported and three unsupported answers disappeared, and one unsupported
+answer appeared. Distinct same-category instance matches at IoU ≥0.5 increased
+from 564 to 571 of 929. Macro category recall was 74.80% versus 74.96% for FP32.
+The bfloat16 run took 2.93 s until the first queryable inventory and
+1.45/3.51 s median/p95 per update, compared with 4.18 s and 3.32/6.26 s for
+the archived FP32 run. Peak process RSS was 2,121 versus 2,198 MiB.
+Both runs use the same pinned model, images and scoring protocol.
+Timing is descriptive across separate full-split runs with shared-host load.
+
+Use the [COCO inventory protocol](#multi-category-image-inventory-protocol)
+with `--cpu-precision bfloat16` for the second run, and apply
+`verify_coco_inventory.py` independently to each journal. The paired verifier
+takes the dataset ZIP, class YAML, FP32 and bfloat16 gzip journals, and an output
+JSON path, in that order.
+[Raw predictions, independent class scores and paired changes](../../benchmarks/receipts/v3/coco128-bf16/)
+
 ### Additional recorded view for surface inspection
 
 Run `PYTHONPATH=. python benchmarks/surface_mesh/check_view_acquisition.py "$SAMPLES" output.json`
