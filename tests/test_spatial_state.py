@@ -769,3 +769,31 @@ def test_task_precision_limits_use_marginal_information_and_survive_revalidation
         assert snap.revalidate_spatial_requirements(result, **clock).assessment == result
     with pytest.raises(ValueError):
         snap.assess_spatial_requirements("item", rows, maximum_age_ns=1, maximum_model_stddev=[.006], **clock)
+
+
+def test_independent_observation_forecasts_only_supported_task_directions():
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import PoseTangent
+
+    store = SceneStore("camera")
+    tangent = PoseTangent("entity_from_scene", "right")
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.diag([0., 1, 1, 1, 1, 1]),
+                                             candidate_pose_index=0, required_pose_rank=5)
+    snap = store.publish_pose(store.snapshot().cursor, "cup", np.eye(4), frame_id="camera", gate=gate,
+                              tangent=tangent, source_id="tracker", observation_id="a",
+                              sensor_clock_id="sensor", observation_ns=10)
+    rows = np.eye(6)[[0, 3]]
+    requirements = snap.assess_spatial_requirements("cup", rows, reference_clock_id="sensor",
+                                                     reference_ns=10, maximum_age_ns=2, required_tangent=tangent)
+    forecast = snap.evaluate_observation(requirements, candidate_id="handle", tangent=tangent,
+                                         whitened_pose_jacobian=5 * rows[:1])
+    assert forecast.current.status == "unsatisfied" and forecast.predicted.status_by_row == ("observable", "observable")
+    np.testing.assert_allclose(forecast.predicted.model_stddev_by_row, [.2, 1.])
+    other = snap.evaluate_observation(requirements, candidate_id="body", tangent=tangent,
+                                      whitened_pose_jacobian=5 * rows[1:])
+    assert other.predicted.status_by_row == ("unobservable", "observable")
+    assert other.predicted.model_stddev_by_row[1] == pytest.approx(1 / np.sqrt(26))
+    assert store.snapshot() is snap and requirements.evidence.assessment.model_stddev_by_row == (None, 1.)
+    with pytest.raises(RevisionConflict):
+        store.reset(snap.cursor).evaluate_observation(requirements, candidate_id="handle", tangent=tangent,
+                                                      whitened_pose_jacobian=rows)

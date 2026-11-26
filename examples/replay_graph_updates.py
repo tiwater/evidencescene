@@ -131,7 +131,11 @@ def main():
     parser.add_argument("--task-jacobian", type=Path, help="JSON Nx6 local task gradients in optimizer tangent coordinates")
     parser.add_argument("--maximum-frame-lag", type=int, help="Evaluate task freshness in logical replay frames")
     parser.add_argument("--maximum-model-stddev", type=float, nargs="+", help="One local model deviation limit per task row")
+    parser.add_argument("--observation-models", type=Path, help="JSON object mapping candidate IDs to independent whitened pose Jacobians")
     args = parser.parse_args()
+    if args.observation_models and args.maximum_frame_lag is None:
+        parser.error("--observation-models requires --maximum-frame-lag")
+    models = json.loads(args.observation_models.read_text()) if args.observation_models else {}
     if args.maximum_model_stddev is not None and args.maximum_frame_lag is None:
         parser.error("--maximum-model-stddev requires --maximum-frame-lag")
     if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or not args.task_jacobian):
@@ -208,6 +212,12 @@ def main():
                         required_tangent=PoseTangent("entity_from_scene", "right"),
                     )
                     output["requirements"] = asdict(current_assessment)
+                    if models:
+                        output["observation_forecasts"] = [
+                            asdict(snapshot.evaluate_observation(current_assessment, candidate_id=name,
+                                   tangent=PoseTangent("entity_from_scene", "right"), whitened_pose_jacobian=matrix))
+                            for name, matrix in models.items()
+                        ]
                 pose = snapshot.entity_poses[entity]
                 output.update(published=True, entity_id=entity, admission=asdict(pose.admission),
                               scene_from_entity=pose.scene_from_entity.tolist(), matrix_sha256=artifact["sha256"],

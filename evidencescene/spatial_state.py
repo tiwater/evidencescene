@@ -514,6 +514,16 @@ class SpatialRequirementAssessment:
 
 
 @dataclass(frozen=True)
+class ObservationForecast:
+    candidate_id: str
+    tangent: PoseTangent
+    whitened_pose_jacobian: tuple[tuple[float, ...], ...]
+    current: SpatialRequirementAssessment
+    predicted: TaskObservability | None
+    reason: str
+
+
+@dataclass(frozen=True)
 class RequirementRevalidation:
     cursor: SceneCursor
     status: str
@@ -615,6 +625,41 @@ class SpatialSnapshot:
         return SpatialRequirementAssessment(status, tuple(tuple(map(float, row)) for row in rows),
                                             maximum_age_ns, reference_clock_id, reference_ns,
                                             freshness, evidence, tuple(missing), limits, required_tangent)
+
+    def evaluate_observation(self, requirements: SpatialRequirementAssessment, *, candidate_id: str,
+                             tangent: PoseTangent, whitened_pose_jacobian) -> ObservationForecast:
+        """Predict local task support if an independent pose-only measurement succeeds.
+
+        The producer supplies the observation Jacobian whitened with its expected
+        sensor noise, at this exact revision. A factor sharing uncertain landmarks
+        requires joint marginalization before it can supply independent information.
+        """
+        if requirements.evidence.cursor != self.cursor:
+            raise RevisionConflict("Observation forecast requires the assessed snapshot")
+        if not isinstance(candidate_id, str) or not candidate_id.strip() or not isinstance(tangent, PoseTangent):
+            raise ValueError("A candidate observation ID and tangent convention are required")
+        matrix = np.array(whitened_pose_jacobian, dtype=float, copy=True)
+        if matrix.ndim != 2 or matrix.shape[1] != 6 or not len(matrix) or not np.isfinite(matrix).all():
+            raise ValueError("Expected a finite nonempty Nx6 whitened pose Jacobian")
+        rows = tuple(tuple(map(float, row)) for row in matrix)
+        evidence = requirements.evidence
+        current = evidence.assessment
+        if current is None:
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, evidence.missing_evidence)
+        if requirements.freshness.status != "fresh":
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, requirements.freshness.reason)
+        if evidence.tangent != tangent:
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, "unverified_tangent_convention")
+        pose = self.entity_poses[evidence.entity_id]
+        rank_bound = min(rank for _, rank in pose.admission.rank_by_tolerance_scale)
+        if current.pose_rank > rank_bound:
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, "inconsistent_marginal_rank")
+        information = np.frombuffer(pose._pose_information, dtype=np.float64).reshape(6, 6)
+        augmented = information + matrix.T @ matrix
+        predicted = evaluate_task_information(augmented, 6, requirements.task_jacobian,
+                                              relative_information_cutoff=current.relative_information_cutoff,
+                                              null_fraction_tolerance=current.null_fraction_tolerance)
+        return ObservationForecast(candidate_id, tangent, rows, requirements, predicted, "conditional_on_independent_measurement")
 
     def revalidate_spatial_requirements(self, previous: SpatialRequirementAssessment, *,
                                         reference_clock_id: str, reference_ns: int) -> RequirementRevalidation:
