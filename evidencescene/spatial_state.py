@@ -9,7 +9,7 @@ from functools import cached_property
 import hashlib
 import json
 import re
-from threading import Lock
+from threading import Condition, Lock
 from time import monotonic_ns
 from types import MappingProxyType
 from uuid import uuid4
@@ -424,6 +424,7 @@ class SceneStore:
                 raise ValueError("Capacity limits must be positive integers")
         scene_id = str(uuid4())
         self._lock = Lock()
+        self._published = Condition(self._lock)
         self._max_history = max_history
         self._max_history_id_bytes = max_history_id_bytes
         self._history: deque[tuple[SceneChange, int]] = deque()
@@ -444,13 +445,23 @@ class SceneStore:
     def changes_since(self, cursor: SceneCursor) -> ChangeBatch:
         """Return contiguous changes and the exact head they describe."""
         with self._lock:
-            head = self._head
-            first_parent = head.cursor.revision - len(self._history)
-            if (cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch
-                    or type(cursor.revision) is not int or not first_parent <= cursor.revision <= head.cursor.revision):
-                return ChangeBatch(head, (), True)
-            changes = tuple(change for change, _ in self._history if change.cursor.revision > cursor.revision)
-            return ChangeBatch(head, changes, False)
+            return self._changes_since_locked(cursor)
+
+    def wait_for_changes(self, cursor: SceneCursor, timeout: float | None = None) -> ChangeBatch:
+        """Wait up to timeout seconds for a commit. Return an empty batch on timeout."""
+        with self._published:
+            if type(cursor.revision) is int:
+                self._published.wait_for(lambda: self._head.cursor != cursor, timeout=timeout)
+            return self._changes_since_locked(cursor)
+
+    def _changes_since_locked(self, cursor: SceneCursor) -> ChangeBatch:
+        head = self._head
+        first_parent = head.cursor.revision - len(self._history)
+        if (cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch
+                or type(cursor.revision) is not int or not first_parent <= cursor.revision <= head.cursor.revision):
+            return ChangeBatch(head, (), True)
+        changes = tuple(change for change, _ in self._history if change.cursor.revision > cursor.revision)
+        return ChangeBatch(head, changes, False)
 
     def publish_surface(
         self, expected: SceneCursor, owner_id: str, source: PersistentSurfaceSnapshot, *, sensor_clock_id: str,
@@ -775,4 +786,5 @@ class SceneStore:
                     _, evicted = self._history.popleft()
                     self._history_id_bytes -= evicted
             self._head = snapshot
+            self._published.notify_all()
             return self._head

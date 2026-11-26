@@ -463,3 +463,27 @@ def test_candidate_association_links_exact_region_to_scoped_entity_across_frames
     reset = store.reset(retired.cursor)
     with pytest.raises(RevisionConflict):
         store.publish_semantics(reset.cursor, historical)
+
+
+def test_waiting_readers_share_the_commit_and_observe_timeouts_and_epoch_reset():
+    store = SceneStore("table")
+    initial = store.snapshot()
+    barrier = Barrier(3)
+
+    def read():
+        barrier.wait()
+        return store.wait_for_changes(initial.cursor, timeout=2)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        readers = [pool.submit(read) for _ in range(2)]
+        barrier.wait()
+        current = store.publish_surface(initial.cursor, "surface", mesh(), sensor_clock_id="camera")
+        for reader in readers:
+            batch = reader.result(timeout=3)
+            assert batch.snapshot is current and [change.cursor for change in batch.changes] == [current.cursor]
+            assert not batch.resnapshot_required
+    idle = store.wait_for_changes(current.cursor, timeout=.001)
+    assert idle.snapshot is current and not idle.changes and not idle.resnapshot_required
+    reset = store.reset(current.cursor)
+    batch = store.wait_for_changes(current.cursor, timeout=None)
+    assert batch.snapshot is reset and batch.resnapshot_required

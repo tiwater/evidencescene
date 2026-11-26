@@ -56,7 +56,10 @@ points, support counts and observation IDs to the same pose revision. Omitting
 geometry clears that binding. Poll `store.changes_since(cursor)` for changes and the matching snapshot.
 When `resnapshot_required` is true, rebuild the consumer view from that
 snapshot and advance its cursor. Publishers can mark a historical correction
-with `cause="historical_correction"`. Push subscriptions remain under development. EvidenceScene owns spatial evidence,
+with `cause="historical_correction"`. In-process readers can call
+`store.wait_for_changes(cursor, timeout=seconds)` to sleep until a commit or reset.
+It returns the same change batch as polling, including an empty batch on timeout.
+Readers render or plan after the call returns. EvidenceScene owns spatial evidence,
 Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
 
 - [Discussion and complete handoff](EvidenceScene-v3.0.md)
