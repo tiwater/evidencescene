@@ -157,6 +157,23 @@ allocator overhead. It is not a measurement of the failed process.
 The CPU runner now logs current RSS, process high-water RSS and deduplicated
 causal-context bytes every ten frames and at the final frame on Linux.
 
+The CPU replay now reuses disjoint query slices of the previous causal
+context after TAPIR finishes reading each slice. It keeps the pinned model's
+original query order and chunk size and uses the original path for shared
+initial buffers. The development probe
+[`check_tapir_context.py`](../../benchmarks/competitors/2026-11-21-public-suite/check_tapir_context.py)
+uses Clock-full frames 0–3 and explicit query coordinates (30 then 385
+tracks). Run the two modes in separate processes with the same replay
+interpreter, Point2Pose/TAPNet import paths, cache root,
+`OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=2`. The `original` and `reuse`
+runs both produced SHA-256
+`d3be2dcb81f11ed77a255f4338f8df2c66b4a7b5d9a3c2e6476b175d70534bc9`
+over three frames' coordinates, uncertainties, visibility flags and all
+recurrent tensors. Peak process RSS was 3,289,404 and 2,489,208 KiB,
+respectively. This is a tracker-only development comparison with fixed
+queries. End-to-end accuracy and memory on the complete Cookiejar trajectory
+still require measurement.
+
 As of the per-gate receipt change, a new invocation prints its own `laval-gate-results-*/` directory inside the run cache. Each completed gate publishes one JSON file under the action name containing the full committed trajectory (including unavailable frames), both surface arms' metrics, the device and the Point2Pose commit. An interruption in the second gate leaves the first gate's receipt available. Only completed gates have a final `.json` receipt. Scoring all three sequences still requires both gates.
 
 Fresh rescoring validates the frame count against Vicon and checks every supplied transform before evaluating either gate. JSON null represents an unavailable estimate after frame zero. If the action has a runner metrics file, rescoring checks each independent metric against both surface arms for that gate and records the file digest. The `runner_scores_verified` field is false when those metrics are unavailable, as with the retained Clock trajectories.

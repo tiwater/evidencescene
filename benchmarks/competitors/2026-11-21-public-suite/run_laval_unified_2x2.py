@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from functools import partial
 import gc
 import hashlib
 import json
@@ -71,6 +72,44 @@ class CapturedJacobians:
         for index in range(self.count):
             with np.load(self.directory / f"{index}.npz", allow_pickle=False) as data:
                 yield {"ax": data["ax"], "ay": data["ay"], "cand_slot": int(data["cand_slot"].item())}
+
+
+def _predict_tapir_chunks(estimate, video_size, *, query_features, causal_context, query_chunk_size, **options):
+    """Consume the runner's private CPU context in disjoint query slices."""
+    import torch
+
+    count = query_features.lowres[0].shape[1]
+    tensors = [tensor for layer in causal_context or () for tensor in layer.values()]
+    # The initial context can share storage between refinement iterations.
+    # Such inputs must be passed intact to TAPIR's default allocator.
+    reusable = (tensors and all(t.is_contiguous() and t.device.type == "cpu" for t in tensors)
+                and len({t.untyped_storage().data_ptr() for t in tensors}) == len(tensors))
+    if (not reusable or count <= query_chunk_size or not options.get("get_causal_context")
+            or options.get("is_training") or options.get("query_points_in_video") is not None):
+        return estimate(video_size, query_features=query_features, causal_context=causal_context,
+                        query_chunk_size=query_chunk_size, **options)
+
+    predictions = {}
+    for start in range(0, count, query_chunk_size):
+        span = slice(start, min(count, start + query_chunk_size))
+        features = query_features._replace(lowres=[level[:, span] for level in query_features.lowres],
+                                           hires=[level[:, span] for level in query_features.hires])
+        context = [{key: tensor[:, span] for key, tensor in layer.items()} for layer in causal_context]
+        chunk = estimate(video_size, query_features=features, causal_context=context,
+                         query_chunk_size=query_chunk_size, **options)
+        # The original method has finished reading this span. Later chunks
+        # access different queries and see their original temporal history.
+        for source, target in zip(chunk.pop("causal_context"), context, strict=True):
+            for key, tensor in source.items():
+                target[key].copy_(tensor)
+        for name, levels in chunk.items():
+            if name not in predictions:
+                predictions[name] = [[] for _ in levels]
+            for parts, level in zip(predictions[name], levels, strict=True):
+                parts.append(level)
+    output = {name: [torch.cat(parts, dim=1) for parts in levels] for name, levels in predictions.items()}
+    output["causal_context"] = causal_context
+    return output
 
 
 def _cpu_memory_sample(tracker):
@@ -318,6 +357,9 @@ def _run_action_with_gate(
     model_pts_frame0 = model_samples @ gt0[:3, :3].T + gt0[:3, 3]
 
     pipe = ModularPipeline(cfg)
+    if device == "cpu":
+        model = pipe.frontend.tracker._model
+        model.estimate_trajectories = partial(_predict_tapir_chunks, model.estimate_trajectories)
 
     # F2 repair: make SVDClusterRANSACRegister return refined_T when applied and not reverted
     orig_register = pipe.frontend.register.register
