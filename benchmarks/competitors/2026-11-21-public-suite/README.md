@@ -109,3 +109,18 @@ export EVIDENCESCENE_RUN_CACHE_ROOT=/path/to/run_cache
 
 - Video frames within each continuous manipulation clip remain temporally correlated; circular moving-block bootstrap CIs (`b = 20`) account for short-range autocorrelation within sequences, not cross-clip domain shift across nine/three clips.
 - All benchmark scores remain offline development evaluations conditioned on depth intrinsics, initial masks, and offline CAD/Vicon reference poses; physical live-system site acceptance remains `0/6`.
+
+### Sparse CPU RGB-D trajectory
+
+Run `python run_sparse_laval.py ACTION_DIR NEW_OUTPUT_DIR --maximum-points 128`
+with NumPy and OpenCV. The streaming estimator retains one reference grayscale
+image, capped 2D/3D feature arrays and a transform. It uses the recorded owner
+mask, reference depth, pyramidal optical flow and PnP with RANSAC. A lost frame
+has a null pose and the last usable reference stays available for recovery. The
+estimator requires a usable frame zero to establish the evaluation gauge.
+Each JSONL row records the estimate in current-camera-from-initial-camera
+coordinates, reference frame, support and tracking time. The final summary
+records end-to-end wall time and Linux process peak RSS. Ground truth is read
+separately by evaluation. This odometry baseline has no Schur gate or global
+pose optimization; compare its pose accuracy and availability separately from
+the Point2Pose gate ablation.
