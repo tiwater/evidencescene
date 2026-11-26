@@ -345,3 +345,10 @@ The candidate's `association` identifies the evidence and the entity in its
 scene epoch. Resolve its ID in the same snapshot's `entity_poses` for the
 committed pose, or `retired_entities` for its retirement revision. A new
 frame needs its own correspondence even when the category matches.
+
+For a tracked object, `snapshot.entity_poses[entity_id].surface_points_in_scene()`
+returns its bound surfels in scene coordinates, or `None` when geometry is
+unavailable. The development example's `export_entity(snapshot, entity_id,
+ply_path)` writes those points as a viewer-ready PLY and returns a query record.
+The same record is embedded in the PLY header, including the transform,
+entity revision, geometry version and contributing observation IDs.

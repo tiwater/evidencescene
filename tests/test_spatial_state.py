@@ -107,7 +107,9 @@ def test_observability_conditioned_pose_shares_the_mesh_revision_boundary():
     assert not store.reset(moved.cursor).entity_poses
 
 
-def test_corrected_local_surface_and_pose_become_visible_together():
+def test_corrected_local_surface_and_pose_become_visible_together(tmp_path):
+    import json
+    from examples.shared_surface import export_entity
     from evidencescene.observability import evaluate_schur_observability_gate
     from evidencescene.spatial_state import GeometryRef, ObjectSurface
     from evidencescene.surface.object_surface_fusion import RevisableSurfelMap
@@ -132,10 +134,22 @@ def test_corrected_local_surface_and_pose_become_visible_together():
     np.testing.assert_allclose(old.entity_poses["cup"].geometry.points_m, [[0, 0, 0]])
     np.testing.assert_allclose(corrected.entity_poses["cup"].geometry.points_m, [[.03, 0, 0]])
     assert corrected.entity_poses["cup"].scene_from_entity[0, 3] == .2
+    for snapshot, x in ((corrected, .23), (old, 0)):
+        path = tmp_path / f"cup-{snapshot.cursor.revision}.ply"
+        query = export_entity(snapshot, "cup", path)
+        lines = path.read_text().splitlines()
+        assert json.loads(lines[2].removeprefix("comment ")) == query
+        assert query["cursor"]["revision"] == snapshot.cursor.revision
+        assert query["geometry_ref"]["owner_version"] == snapshot.entity_poses["cup"].geometry.reference.owner_version
+        np.testing.assert_allclose(np.fromstring(lines[-1], sep=" "), [x, 0, 0])
+
     with pytest.raises(RevisionConflict):
         store.publish_pose(corrected.cursor, "cup", transform, geometry=first, **source)
     unbound = store.publish_pose(corrected.cursor, "cup", transform, **source)
-    assert unbound.entity_poses["cup"].geometry is None
+    assert unbound.entity_poses["cup"].surface_points_in_scene() is None
+    with pytest.raises(ValueError, match="no bound surface"):
+        export_entity(unbound, "cup", tmp_path / "absent.ply")
+    assert not (tmp_path / "absent.ply").exists()
 
 
 def test_semantic_observations_are_queryable_before_localization_and_revision_pinned():

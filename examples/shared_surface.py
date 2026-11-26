@@ -42,6 +42,31 @@ def export(snapshot: SpatialSnapshot, owner_id: str, output: Path):
     (output / "query.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
+def export_entity(snapshot: SpatialSnapshot, entity_id: str, ply_path: Path):
+    """Export a scene-frame point cloud and return the machine query embedded in its header."""
+    pose = snapshot.entity_poses[entity_id]
+    points = pose.surface_points_in_scene()
+    if points is None:
+        raise ValueError("The selected pose has no bound surface")
+    geometry = pose.geometry
+    query = {
+        "cursor": asdict(snapshot.cursor), "frame_id": snapshot.frame_id, "entity_id": entity_id,
+        "entity_revision": pose.revision, "scene_from_entity": pose.scene_from_entity.tolist(),
+        "geometry_ref": asdict(geometry.reference), "surface_observations": list(geometry.observation_ids),
+        "source_id": pose.source_id, "pose_observation": pose.observation_id,
+        "sensor_clock_id": pose.sensor_clock_id, "observation_ns": pose.observation_ns,
+        "vertex_count": len(points),
+    }
+    with ply_path.open("w", encoding="ascii") as stream:
+        stream.write("ply\nformat ascii 1.0\n")
+        stream.write(f"comment {json.dumps(query)}\n")
+        stream.write(f"element vertex {len(points)}\n")
+        stream.write("property double x\nproperty double y\nproperty double z\nend_header\n")
+        for xyz in points:
+            print(*xyz, file=stream)
+    return query
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)

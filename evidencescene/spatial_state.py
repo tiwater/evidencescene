@@ -18,7 +18,7 @@ import numpy as np
 
 from evidencescene.observability.factor_graph_observability import SchurObservabilityReport
 from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
-from evidencescene.primitives.geometry import _validate_rigid_transform
+from evidencescene.primitives.geometry import _transform_points, _validate_rigid_transform
 from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
 
 
@@ -168,6 +168,12 @@ class EntityPose:
     @property
     def scene_from_entity(self) -> np.ndarray:
         return np.frombuffer(self._transform, dtype=np.float64).reshape(4, 4)
+
+    def surface_points_in_scene(self) -> np.ndarray | None:
+        """Return a transformed copy of the local surfels bound to this pose revision."""
+        if self.geometry is None:
+            return None
+        return _transform_points(self.geometry.points_m, self.scene_from_entity)
 
 
 @dataclass(frozen=True)
