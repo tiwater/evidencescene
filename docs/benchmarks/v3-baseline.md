@@ -433,3 +433,39 @@ PYTHONPATH="$CHECKOUT" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 taskset -c 5-7 \
 
 Use the v2.8 checkout on PYTHONPATH and omit `--scene-store` for the owner run.
 [Per-cycle RSS, latency, throughput and final mesh hashes](../../benchmarks/receipts/v3/tabletop-endurance/)
+
+### Shared versus duplicated reconstruction (E2)
+
+Both modes must deliver a render buffer and a machine query before the next
+frame starts. In shared mode one v3 owner integrates the frame and publishes
+a snapshot to both worker threads. In duplicated mode each thread decodes
+the same input, integrates it in a separate reconstructor, publishes to its
+own store, and produces one output. The transform, resolution, observation
+history policy, CPU affinity (5–7) and thread limits match. For each of the
+37 revisions, all ten processes returned identical render-buffer hashes and
+machine metadata (revision, owner version, readiness, mesh sizes and evidence
+count). The in-process comparison excludes network transfer and display.
+
+| Five-process median | Shared | Duplicated |
+|---|---:|---:|
+| Decode/integrate calls per run | 37 | 74 |
+| Compressed bytes requested per run | 21,851,875 | 43,703,750 |
+| Process CPU time | 244 ms | 496 ms |
+| Wall time | 244 ms | 307 ms |
+| Time until both outputs, p95 | 8.96 ms | 11.89 ms |
+| Peak process RSS | 111.5 MiB | 136.1 MiB |
+
+Five pairs alternated order, starting with shared mode. Across runs paired by
+order, shared mode used less CPU time and memory in every pair. Compressed
+bytes count logical file reads; the warm page cache can serve those reads.
+The per-frame barrier and render digest computation differ from the
+latest-revision publication benchmark. Use these timings within this pair
+of modes.
+
+```sh
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 5-7 \
+  .venv/bin/python benchmarks/surface_mesh/bench_shared_computation.py "$SAMPLES" shared "$OUT"
+```
+
+Use `duplicated` for the independent pair of reconstructors.
+[Per-frame output hashes, queries and latency for ten runs](../../benchmarks/receipts/v3/shared-computation/)

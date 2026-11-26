@@ -18,6 +18,37 @@ from evidencescene.surface import (
 )
 
 
+def make_owner():
+    config = PersistentPlanarSurfaceConfig(
+        mesh=SurfaceMeshConfig(cell_size_m=.008, maximum_edge_m=.024,
+                               maximum_plane_residual_m=.008, maximum_normal_step_m=.008,
+                               minimum_support=80),
+        min_observations_to_commit=2, pixel_step=2, max_retained_observations=64,
+    )
+    return PersistentPlanarSurfaceReconstructor(config=config)
+
+
+def integrate(owner, path, cycle=0, period_ns=0):
+    with np.load(path, allow_pickle=False) as data:
+        timestamp = int(data["timestamp_ns"]) + cycle * period_ns
+        observation = str(data["observation_id"])
+        if cycle:
+            observation = f"cycle-{cycle}/{observation}"
+        update = owner.integrate_rgbd(
+            data["depth_m"], data["rgb_u8"], data["K"],
+            frame_from_camera=data["frame_from_camera"], plane_normal=data["plane_normal"],
+            plane_offset_m=float(data["plane_offset_m"]),
+            plane_support_count=int(data["plane_support_count"]),
+            plane_rmse_m=float(data["plane_rmse_m"]), timestamp_ns=timestamp,
+            coordinate_frame=str(data["coordinate_frame"]), camera_id=str(data["camera_id"]),
+            observation_id=observation,
+            exclude_mask=data.get("exclude_mask"),
+        )
+    if not update.accepted:
+        raise ValueError(f"{path.name}: {update.reason}")
+    return timestamp
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("samples", type=Path)
@@ -41,13 +72,7 @@ def main():
             raise ValueError(f"Input digest mismatch for {path.name}")
     with np.load(frames[0][0]) as first, np.load(frames[-1][0]) as last:
         period_ns = int(last["timestamp_ns"]) - int(first["timestamp_ns"]) + 1
-    config = PersistentPlanarSurfaceConfig(
-        mesh=SurfaceMeshConfig(cell_size_m=.008, maximum_edge_m=.024,
-                               maximum_plane_residual_m=.008, maximum_normal_step_m=.008,
-                               minimum_support=80),
-        min_observations_to_commit=2, pixel_step=2, max_retained_observations=64,
-    )
-    owner = PersistentPlanarSurfaceReconstructor(config=config)
+    owner = make_owner()
     store = None
     if args.scene_store:
         from evidencescene.spatial_state import SceneStore
@@ -114,23 +139,7 @@ def main():
                 index = offset + 1
                 path, reference = frames[frame]
                 start = time.perf_counter_ns()
-                with np.load(path, allow_pickle=False) as data:
-                    timestamp = int(data["timestamp_ns"]) + cycle * period_ns
-                    observation = str(data["observation_id"])
-                    if cycle:
-                        observation = f"cycle-{cycle}/{observation}"
-                    update = owner.integrate_rgbd(
-                        data["depth_m"], data["rgb_u8"], data["K"],
-                        frame_from_camera=data["frame_from_camera"], plane_normal=data["plane_normal"],
-                        plane_offset_m=float(data["plane_offset_m"]),
-                        plane_support_count=int(data["plane_support_count"]),
-                        plane_rmse_m=float(data["plane_rmse_m"]), timestamp_ns=timestamp,
-                        coordinate_frame=str(data["coordinate_frame"]), camera_id=str(data["camera_id"]),
-                        observation_id=observation,
-                        exclude_mask=data.get("exclude_mask"),
-                    )
-                if not update.accepted:
-                    raise ValueError(f"{path.name}: {update.reason}")
+                timestamp = integrate(owner, path, cycle, period_ns)
                 if args.profile_stages:
                     integrated = time.perf_counter_ns()
                 snap = owner.snapshot(reference_timestamp_ns=timestamp)

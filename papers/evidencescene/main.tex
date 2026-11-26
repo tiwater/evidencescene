@@ -528,6 +528,15 @@ achieved the same coverage. Conditional requests reduced mean waiting time
 from 1,188 to 521 ms on the recorded camera schedule. The pairs share targets
 and camera frames. Physical camera travel was outside the measurement.
 
+We compared one shared reconstructor with two independently updated
+reconstructors, one per consumer. Each frame waited for both a render
+buffer and a machine query. All 37 output hashes and metadata records
+matched across all ten processes. Across five alternating-order pairs,
+median process CPU time was 244 ms with shared reconstruction and 496 ms
+with duplication. Median peak RSS was 111.5 versus 136.1 MiB, and median
+within-run $p_{95}$ time to both outputs was 8.96 versus 11.89 ms.
+The comparison measures two readers in one process on this capture.
+
 To test sustained publication, we repeated the 37 inputs for 200 cycles with
 fresh IDs and increasing timestamps. The renderer and machine reader each
 observed all 7,400 updates in both implementations and final geometry hashes

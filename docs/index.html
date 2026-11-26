@@ -603,6 +603,10 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         increased supported inspections from 456 to 590 of 925 target/view pairs.
         It matched the coverage of always requesting a view and reduced mean recorded
         wait from 1,188 to 521 ms.</p>
+      <p>On the same 37 tabletop frames, a shared reconstructor used 244 ms of CPU
+        time for both interfaces, compared with 496 ms for two independent reconstructors
+        (medians of five runs per mode). Both produced identical render buffers and machine
+        query metadata at every revision.</p>
       <p>A streaming CPU tracker processed all 296 Cookiejar frames at 204 MiB peak RSS.
         Of 295 post-initial poses, 31 met the Vicon 10 mm and 10° thresholds.
         <a href="benchmarks/v3-results.zip" download>Download the protocols and raw results (ZIP)</a></p>
