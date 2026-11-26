@@ -596,6 +596,18 @@ PYTHONPATH="$CHECKOUT" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 taskset -c 5-7 \
 Use the v2.8 checkout on PYTHONPATH and omit `--scene-store` for the owner run.
 [Per-cycle RSS, latency, throughput and final mesh hashes](../../benchmarks/receipts/v3/tabletop-endurance/)
 
+For the paced endurance run, append `--scene-store --rate-hz 15 --cycles 1461`
+to the single-process v3 harness command (replace the earlier cycle count).
+This schedules 54,057 updates over just over one hour on the monotonic clock,
+under a 512 MiB service limit with swap disabled. Each frame is due at its
+original scheduled time even after a stall. The receipt reports frame-start
+lag, the number of publications later than the next scheduled frame, both
+reader counts, per-cycle resident memory, peak RSS and final geometry checks.
+A 74-frame smoke run at 30 Hz verified both readers received every revision
+and the final owner and scene matched. This repeated local-sensor replay
+measures publication endurance; physical capture and display require
+separate tests.
+
 ### Shared versus duplicated reconstruction (E2)
 
 Both modes must deliver a render buffer and a machine query before the next

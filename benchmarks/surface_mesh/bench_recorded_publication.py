@@ -61,7 +61,10 @@ def main():
                         help="Record per-frame wall times and overlapping Python garbage collections")
     parser.add_argument("--cycles", type=int, default=1,
                         help="Repeat the capture with fresh observation IDs and monotonic timestamps")
+    parser.add_argument("--rate-hz", type=float, help="Schedule frame starts against a monotonic clock")
     args = parser.parse_args()
+    if args.rate_hz is not None and (not np.isfinite(args.rate_hz) or args.rate_hz <= 0):
+        parser.error("Expected a positive finite frame rate")
     if args.cycles < 1 or (args.check_baseline and args.cycles != 1):
         parser.error("Expected positive cycles. Baseline budgets apply to a single capture.")
     receipt = Path(__file__).with_name("recorded-persistent-planar-v3-phase0.json")
@@ -126,6 +129,8 @@ def main():
         elif generation in collection_starts:
             collections.append((collection_starts.pop(generation), now, generation))
 
+    start_lag_ms = []
+    publish_deadline_misses = 0
     start_cpu = time.process_time()
     start_wall = time.perf_counter()
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -138,7 +143,14 @@ def main():
                 cycle, frame = divmod(offset, len(frames))
                 index = offset + 1
                 path, reference = frames[frame]
+                if args.rate_hz is not None:
+                    scheduled = start_wall + offset / args.rate_hz
+                    delay = scheduled - time.perf_counter()
+                    if delay > 0:
+                        time.sleep(delay)
                 start = time.perf_counter_ns()
+                if args.rate_hz is not None:
+                    start_lag_ms.append(max(0., (start / 1e9 - scheduled) * 1000))
                 timestamp = integrate(owner, path, cycle, period_ns)
                 if args.profile_stages:
                     integrated = time.perf_counter_ns()
@@ -158,11 +170,15 @@ def main():
                     changed.notify_all()
                 end = time.perf_counter_ns()
                 writer_ms.append((end - start) / 1e6)
+                if args.rate_hz is not None:
+                    publish_deadline_misses += end / 1e9 > scheduled + 1 / args.rate_hz
                 if args.cycles > 1 and frame + 1 == len(frames):
                     status = Path("/proc/self/status").read_text().splitlines()
                     rss_kib = int(next(line for line in status if line.startswith("VmRSS:")).split()[1])
                     cycle_receipts.append({"cycle": cycle + 1, "rss_kib": rss_kib,
                                            "writer_p95_ms": float(np.percentile(writer_ms[-len(frames):], 95))})
+                    if args.rate_hz is not None and (cycle + 1) % 20 == 0:
+                        print(json.dumps(cycle_receipts[-1]), flush=True)
                 if args.profile_stages:
                     stages.append({"frame": index, "sample": path.name,
                                    "decode_and_integrate_ms": (integrated - start) / 1e6,
@@ -185,6 +201,11 @@ def main():
               "frames_per_second": len(writer_ms) / wall_s, "decode_to_publish_p95_ms": float(np.percentile(writer_ms, 95)),
               "render": render.result(), "machine": machine.result(),
               "process_peak_rss_kib_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    if args.rate_hz is not None:
+        report["schedule"] = {
+            "requested_hz": args.rate_hz, "frame_start_lag_p95_ms": float(np.percentile(start_lag_ms, 95)),
+            "frame_start_lag_max_ms": max(start_lag_ms), "late_publications": publish_deadline_misses,
+        }
     if args.cycles > 1:
         final = owner.snapshot(reference_timestamp_ns=timestamp)
         report.update(cycles=cycle_receipts, final_mesh_sha256={
