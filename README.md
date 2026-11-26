@@ -408,6 +408,16 @@ cursor. The transform comes from the optimized source keyframe, which can
 precede the frame that triggered the update. Its replay clock uses one
 nanosecond per source frame index solely to preserve logical ordering.
 
+For a local observability query, add `--task-jacobian rows.json`. Each row
+of the JSON array describes one task coordinate's derivative in the same
+rotation-then-translation tangent frame as the optimizer. For example,
+`[[0,0,0,0,0,1]]` checks sensitivity along the local translation Z coordinate.
+For connected updates the output includes the gradient's relative projection
+onto the null space, numerical cutoffs, and the matrix digest. These results
+describe first-order sensitivity at that estimate. An application needing
+metric accuracy, freshness, or collision clearance must assess those
+requirements separately.
+
 Add `--geometry-dir DIR` to the graph replay to publish each accepted
 keyframe's finite, positive-depth registration inliers with its optimized
 pose. Each PLY contains that frame's sparse measurements in camera coordinates

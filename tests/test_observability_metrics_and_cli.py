@@ -715,3 +715,20 @@ def test_adds_query_batches_bound_memory_and_preserve_missing_frame_slots(monkey
     actual = pose_metrics.per_frame_auc_contributions(estimates, truth, points)
     np.testing.assert_allclose(actual, reference, atol=1e-14, rtol=0)
     assert query_sizes == [34, 34, 34]
+
+
+def test_task_observability_respects_coupled_null_direction_and_row_units():
+    from evidencescene.observability.factor_graph_observability import evaluate_schur_observability_gate
+    from evidencescene.observability.task_observability import evaluate_task_observability
+
+    # Rotation about a coupled x/y axis is unobservable; orthogonal rotation
+    # and all three translations still have support in this linearization.
+    missing = np.array([1., 1., 0., 0., 0., 0.]) / np.sqrt(2)
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6) - np.outer(missing, missing),
+                                             candidate_pose_index=0)
+    assert not gate.admitted
+    direction = np.array([1., -1., 0., 0., 0., 0.])
+    result = evaluate_task_observability(gate, [direction * 1e200, missing * 1e-200, np.zeros(6)])
+    assert result.pose_rank == 5
+    assert result.status_by_row == ("observable", "unobservable", "unknown")
+    np.testing.assert_allclose(result.null_fraction_by_row[:2], [0, 1], atol=1e-12)

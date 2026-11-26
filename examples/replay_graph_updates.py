@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from evidencescene.observability import evaluate_schur_observability_gate
+from evidencescene.observability.task_observability import evaluate_task_observability
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, SceneStore
 from shared_surface import export_entity
 
@@ -127,7 +128,9 @@ def main():
     parser.add_argument("--geometry-dir", type=Path, help="Publish and export each admitted update's measured inliers")
     parser.add_argument("--laval-action", type=Path, help="Run Florence on the admitted keyframes of this Laval action")
     parser.add_argument("--reviewer", help="Open an interactive review window for each associated region")
+    parser.add_argument("--task-jacobian", type=Path, help="JSON Nx6 local task gradients in optimizer tangent coordinates")
     args = parser.parse_args()
+    task_rows = json.loads(args.task_jacobian.read_text()) if args.task_jacobian else None
     if args.reviewer is not None and (not args.reviewer.strip() or not args.laval_action):
         parser.error("--reviewer needs a non-empty reviewer ID and --laval-action")
     if args.geometry_dir:
@@ -157,6 +160,10 @@ def main():
             with np.load(BytesIO(verified_bytes(matrix, artifact["sha256"])), allow_pickle=False) as data:
                 slot = data["pose_frames"].tolist().index(row["source_frame"])
                 gate = evaluate_schur_observability_gate(pose_jacobian_ax=data["a"], candidate_pose_index=slot)
+            if task_rows is not None:
+                assessment = evaluate_task_observability(gate, task_rows)
+                output["task_observability"] = dict(**asdict(assessment), jacobian=task_rows,
+                                                    matrix_sha256=artifact["sha256"])
             output["gate_reason"] = gate.reason
             if gate.admitted:
                 entity = str(update["object"])
