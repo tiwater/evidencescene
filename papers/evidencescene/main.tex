@@ -528,6 +528,13 @@ achieved the same coverage. Conditional requests reduced mean waiting time
 from 1,188 to 521 ms on the recorded camera schedule. The pairs share targets
 and camera frames. Physical camera travel was outside the measurement.
 
+For the 14 admitted publications among 71 archived Laval optimizer updates,
+we independently parsed the viewer PLY files and the spatial queries. All
+14 matched the source entity, frame, pose and geometry revision. Across
+175 exported vertices, the maximum absolute coordinate discrepancy from
+the source camera inliers was $6.04\times10^{-16}$ m. This consistency
+check concerns sparse measured points at admitted updates.
+
 We compared one shared reconstructor with two independently updated
 reconstructors, one per consumer. Each frame waited for both a render
 buffer and a machine query. All 37 output hashes and metadata records

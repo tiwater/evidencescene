@@ -541,3 +541,40 @@ MUJOCO_GL=egl __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_me
 
 TRAX revision e6f4cce40d4b6da6e88b2bec82cba0a63259928f; MuJoCo 3.3.0.
 [Per-trial selections, decisions, endpoints and simulation times](../../benchmarks/receipts/v3/so101-planning.json)
+
+### Human and machine interface consistency (E3)
+
+Replay the three archived Laval graph captures through the v3 publication API.
+For each admitted update, parse the actual viewer PLY and the machine JSON.
+Check the scene cursor, entity, coordinate frame, pose matrix, observation
+and geometry owner revision against the original optimizer capture. Compare
+every rendered XYZ to its measured inlier in camera coordinates. This last
+check uses the source NPZ instead of relying on agreement between two
+serializations produced by the same application.
+
+| Sequence | Optimizer updates | Admitted publications checked | Vertices checked |
+|---|---:|---:|---:|
+| Clock hard | 22 | 4 | 42 |
+| Clock full | 16 | 7 | 102 |
+| Cookiejar | 33 | 3 | 31 |
+
+All 14 publications agreed on pose and provenance. Across 175 vertices the
+largest absolute coordinate discrepancy was 6.04e-16 m. Deliberately pairing
+the previous exported view with the current machine query produced different
+cursors in all 11 available consecutive pairs. This is a constructed
+one-publication delay; it gives no estimate of lag frequency in a live viewer.
+These PLYs represent admitted sparse inliers. The graph captures were
+recorded in the historical evaluation.
+
+```sh
+for action in clock-hard clock-full cookiejar; do
+  mkdir -p "$OUT/$action"
+  OPENBLAS_NUM_THREADS=1 .venv/bin/python examples/replay_graph_updates.py \
+    "$OBSERVABILITY" "$CAPTURES/$action/graph-feedback.json" --geometry-dir "$OUT/$action" \
+    > "$OUT/$action/machine.jsonl" || exit 1
+done
+.venv/bin/python benchmarks/competitors/2026-11-21-public-suite/check_interface_replay.py \
+  "$OUT" "$CAPTURES" "$OUT/verification.json"
+```
+
+[Rendered geometry, machine outputs and source checks](../../benchmarks/receipts/v3/interface-replay/)
