@@ -1,6 +1,8 @@
 # EvidenceScene v3.0 研发交接
 
-> 来源：原会话「论文价值评价」(6b07edfd-b1e8-83e9-8af1-3995a709f31a) 按用户要求直接总结，2026-11-26。以下是原会话恢复的讨论总结及 Epic 整合稿，不是逐字聊天导出。原始 Epic 的逐字版本未单独恢复。研究假设、示例 API 和未来路线不代表已经实现。历史数字须核对原始证据。
+> 本文保留原会话整理的研发交接与 Epic 整合稿。要查看项目定位如何形成、当时画的架构图，以及第一次拟定的 Epic，请按时间顺序阅读[《论文价值评价》原始讨论](docs/architecture/sources/original-discussion.html)。其中[第三轮](docs/architecture/sources/original-discussion.html#turn-3)是项目发起人对两项使命的定义，[第四轮](docs/architecture/sources/original-discussion.html#turn-4)讨论 v3 与 v2 的分界，[第六轮](docs/architecture/sources/original-discussion.html#turn-6)保留最初的 Epic 正文。
+>
+> 设计契约见[系统架构](docs/architecture/evidencescene-v3.md)。下文的研究假设、示例 API 与路线图是讨论时的方案。实验数字须核对对应证据。
 >
 > 状态更新：原会话 GitHub Integration 创建 Issue 返回 403，原会话没有执行 `ssh tims`；本接手会话已成功连接 `rtx5090`，项目 `/home/hugh/tc/evidencescene`，已初始化本地 beads，开始 Phase 0。GitHub Issue 尚未创建。
 
@@ -861,3 +863,4 @@ Potential publication venues discussed included ICRA, IROS and RA-L, with RSS, C
 No publication acceptance probability was established.
 
 ---
+

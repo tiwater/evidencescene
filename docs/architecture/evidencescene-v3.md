@@ -18,6 +18,18 @@ v2 提供可观测性约束下的位姿跟踪和可修订重建。v3 将这些�
 
 EvidenceScene 可以独立运行和评估。系统边界允许在遥操作、辅助和自主操作之间转移决策权，无需更换空间状态的定义。
 
+### 两项使命为什么需要同一个状态
+
+在第三轮讨论中，项目发起人把两项任务放在一起：让观察者看到现场物体的重建、在需要时介入，同时让上层 orchestrator 读取物体位姿等信息、规划动作。两者都需要统一多相机坐标、关联物体身份、跟踪位姿、融合表面和修正历史。位姿决定新观测应融入哪一块表面，已经积累的几何又能约束下一次位姿估计。两端还须能指认同一物体，并知道各自使用了哪一次修正。人的选择、标注和纠正也能成为带来源的观测证据。[第三轮原话与架构图](sources/original-discussion.html#turn-3)
+
+由此产生了第四轮讨论中的版本分界。v2 的可观测性用于决定一个位姿能否被采纳，历史修正用于恢复重建的一致性。v3 将同一能力开放给状态的消费者。规划器可以询问杯柄的方向是否足以支持一次抓取，也能在历史估计改变后识别需要复核的空间假设。随着系统从遥操作走向自主操作，谁来决定下一步可以改变，人和机器引用物体、几何、证据与修订的方式可以保持稳定。[九项 v2/v3 对照、五条设计原则与实验构想](sources/original-discussion.html#turn-4)
+
+![共享感知管线经空间状态管理向操作者和机器提供同一现场的两种接口](figures/unified-state.svg)
+
+图为依据原讨论整理的矢量重绘。原图文布局、图签和论证顺序保存在原讨论中。其余三幅重绘分别呈现[系统边界](figures/system-boundaries.pdf)、[历史修正如何传递至计划复核](figures/revision-lineage.pdf)和[从遥操作到自主操作](figures/shared-autonomy.pdf)。[统一架构矢量 PDF](figures/unified-state.pdf)
+
+论文写作可从[原论文评价](sources/original-discussion.html#turn-1)、[五层查询能力](sources/original-discussion.html#turn-2)和[项目命名与论文问题](sources/original-discussion.html#turn-5)恢复论证脉络。开发交接和验收沿用[研发 handoff](../../EvidenceScene-v3.0.md)；[最初拟定的 Epic](sources/original-discussion.html#turn-6)保留当时的目标与措辞。
+
 ## 2. 逻辑结构与依赖方向
 
 ```text
