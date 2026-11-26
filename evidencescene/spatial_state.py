@@ -359,11 +359,14 @@ class SemanticObservation:
     sensor_clock_id: str | None = None
     observation_ns: int | None = None
     registered_depth: RegisteredDepth | None = None
+    scene_caption: str | None = None
 
     def __post_init__(self):
         if not all(isinstance(x, str) and x.strip() for x in
                    (self.source_id, self.observation_id, self.model_id, self.model_revision)):
             raise ValueError("Observation and model provenance are required")
+        if self.scene_caption is not None and (not isinstance(self.scene_caption, str) or not self.scene_caption.strip()):
+            raise ValueError("Expected nonempty model-generated scene caption")
         if any(type(n) is not int or n <= 0 for n in (self.image_width, self.image_height)):
             raise ValueError("Positive image dimensions are required")
         if (self.observation_ns is None) != (self.sensor_clock_id is None):
@@ -429,7 +432,7 @@ class SemanticObservation:
     @cached_property
     def text_bytes(self) -> int:
         """UTF-8 payload charged to the current scene for this immutable view."""
-        texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id]
+        texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id, self.scene_caption]
         if self.registered_depth is not None:
             depth = self.registered_depth
             texts.extend((depth.camera_frame, depth.calibration_id, depth.depth_mm_sha256))

@@ -280,6 +280,13 @@ more than the requested margin at that observation. Missing rays, points at
 or behind the visible surface, and out-of-range points return `unknown`.
 Clearance along a continuous path requires additional evidence.
 
+Add `--scene-caption` to either RGB exploration example for a short Florence
+description of the entire image. Each requested frame adds one whole-image
+caption pass. The text stays with the camera observation and model revision,
+including when a category query returns no candidates. An exported evidence
+PNG displays and embeds the same caption. For a location or entity query,
+use the separately indexed regions and their mask, depth or tracker evidence.
+
 Use `--category chair --describe` for a Florence region description of each
 chair candidate. With `--category chair --mentions black`, the query returns
 descriptions containing the word “black”. In Python the equivalent query is

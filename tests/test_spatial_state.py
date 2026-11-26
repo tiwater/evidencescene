@@ -797,3 +797,21 @@ def test_independent_observation_forecasts_only_supported_task_directions():
     with pytest.raises(RevisionConflict):
         store.reset(snap.cursor).evaluate_observation(requirements, candidate_id="handle", tangent=tangent,
                                                       whitened_pose_jacobian=rows)
+
+
+def test_full_view_caption_keeps_its_source_and_shares_the_text_budget():
+    from evidencescene.spatial_state import SemanticObservation
+
+    empty = SemanticObservation("cam", "one", "model", "version", 4, 4, ())
+    caption = "房间里有一张桌子"
+    view = replace(empty, scene_caption=caption)
+    assert view.text_bytes - empty.text_bytes == len(caption.encode())
+    store = SceneStore("room", max_semantic_text_bytes=view.text_bytes)
+    published = store.publish_semantics(store.snapshot().cursor, view)
+    assert published.semantic_views["cam"].scene_caption == caption
+    assert not published.find_candidates("桌子")
+    with pytest.raises(SceneCapacityError):
+        store.publish_semantics(published.cursor, replace(view, scene_caption=caption + "。"))
+    assert store.snapshot() is published
+    with pytest.raises(ValueError):
+        replace(view, scene_caption=" ")

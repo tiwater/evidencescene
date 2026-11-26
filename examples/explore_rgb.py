@@ -92,10 +92,13 @@ def write_evidence_view(path, image, cursor, observation, matches):
         if location is not None:
             label += f'  Z={location["median_xyz_m"][2]:.2f} m'
         draw.text((x + 3, y + 3), label, fill="white", stroke_width=2, stroke_fill="black")
+    if observation.scene_caption:
+        draw.text((8, 8), observation.scene_caption, fill="white", stroke_width=2, stroke_fill="black")
     metadata = PngImagePlugin.PngInfo()
     metadata.add_text("EvidenceScene", json.dumps({
         "cursor": asdict(cursor), "source_id": observation.source_id,
         "observation_id": observation.observation_id,
+        "scene_caption": observation.scene_caption, "model_revision": observation.model_revision,
         "candidate_indices": [match["candidate_index"] for match in matches],
     }))
     preview.save(path, format="PNG", pnginfo=metadata)
@@ -109,7 +112,7 @@ def load_florence():
 
 
 def detect_view(model, processor, image, content, *, source_id, category=None, describe=False,
-                sensor_clock=None, observation_ns=None, owner_mask_npz=None):
+                sensor_clock=None, observation_ns=None, owner_mask_npz=None, scene_caption=False):
     result = generate(model, processor, image, "<OD>")
     candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
                        zip(result["labels"], result["bboxes"], strict=True))
@@ -142,14 +145,16 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
                 candidate = replace(candidate, description=caption.strip() or None)
             described.append(candidate)
         candidates = tuple(described)
+    overview = generate(model, processor, image, "<CAPTION>").strip() if scene_caption else None
     return SemanticObservation(source_id, hashlib.sha256(content).hexdigest(), MODEL, REVISION,
-                               image.width, image.height, candidates, sensor_clock, observation_ns)
+                               image.width, image.height, candidates, sensor_clock, observation_ns, scene_caption=overview or None)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--category", help="Filter detections by exact case-insensitive label")
+    parser.add_argument("--scene-caption", action="store_true", help="Describe the full image once, independently of candidate labels")
     parser.add_argument("--describe", action="store_true", help="Generate descriptions for selected boxes")
     parser.add_argument("--mentions", help="Generate descriptions and return those mentioning this phrase")
     parser.add_argument("--depth-npz", type=Path, help="Same-frame registered Laval depth_mm archive")
@@ -174,7 +179,7 @@ def main():
     model, processor = load_florence()
     observation = detect_view(model, processor, image, content, source_id="rgb", category=args.category,
                               describe=args.describe or bool(args.mentions), sensor_clock=args.sensor_clock,
-                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz)
+                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz, scene_caption=args.scene_caption)
     if args.compare_depth and any(not 0 <= i < len(observation.candidates) for i in args.compare_depth):
         parser.error("--compare-depth index outside the detected candidate list")
     store = SceneStore("scene")

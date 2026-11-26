@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--category")
+    parser.add_argument("--scene-caption", action="store_true", help="Describe each full camera view with Florence")
     parser.add_argument("--include-history", action="store_true", help="Include matching regions from superseded views")
     args = parser.parse_args()
     model, processor = load_florence()
@@ -30,7 +31,8 @@ def main():
             content = (args.manifest.parent / record["image"]).read_bytes()
             image = Image.open(io.BytesIO(content)).convert("RGB")
             view = detect_view(model, processor, image, content, source_id=record["source_id"],
-                               sensor_clock=record.get("sensor_clock_id"), observation_ns=record.get("observation_ns"))
+                               sensor_clock=record.get("sensor_clock_id"), observation_ns=record.get("observation_ns"),
+                               scene_caption=args.scene_caption)
             try:
                 snapshot = store.publish_semantics(store.snapshot().cursor, view)
             except RevisionConflict as exc:
