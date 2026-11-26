@@ -189,6 +189,8 @@ def main():
                     path = args.geometry_dir / f"{action}-update-{row['sequence_index']:04d}.ply"
                     output["surface_query"] = export_entity(snapshot, entity, path)
                     output["ply"] = str(path)
+                if task_rows is not None:
+                    output["published_task_observability"] = asdict(snapshot.task_observability(entity, task_rows))
                 pose = snapshot.entity_poses[entity]
                 output.update(published=True, entity_id=entity, admission=asdict(pose.admission),
                               scene_from_entity=pose.scene_from_entity.tolist(), matrix_sha256=artifact["sha256"],

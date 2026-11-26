@@ -17,6 +17,7 @@ from uuid import uuid4
 import numpy as np
 
 from evidencescene.observability.factor_graph_observability import SchurGateCriteria, SchurObservabilityReport
+from evidencescene.observability.task_observability import TaskObservability, evaluate_task_information
 from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
 from evidencescene.primitives.geometry import _transform_points, _validate_rigid_transform
 from evidencescene.surface.object_surface_fusion import measured_free_space_margin
@@ -175,6 +176,7 @@ class EntityPose:
     _transform: bytes = field(repr=False)
     geometry: ObjectSurface | None = None
     admission: PoseAdmission | None = None
+    _pose_information: bytes | None = field(default=None, repr=False)
 
     @property
     def scene_from_entity(self) -> np.ndarray:
@@ -466,6 +468,19 @@ class EntityCategory:
 
 
 @dataclass(frozen=True)
+class EntityTaskObservability:
+    cursor: SceneCursor
+    entity_id: str
+    pose_revision: int
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    assessment: TaskObservability | None
+    missing_evidence: str | None
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -480,6 +495,29 @@ class SpatialSnapshot:
 
     def is_active(self, entity_id: str) -> bool:
         return entity_id in self.entity_poses or entity_id in self.unavailable_poses
+
+    def task_observability(self, entity_id: str, task_jacobian, *, relative_information_cutoff=1e-10,
+                           null_fraction_tolerance=1e-8) -> EntityTaskObservability:
+        """Query local task gradients in the optimizer tangent coordinates of this pose."""
+        pose = self.entity_poses.get(entity_id)
+        assessment = None
+        if pose is None:
+            record = self.unavailable_poses[entity_id]
+            missing = record.reason
+        else:
+            record = pose
+            missing = "missing_marginal_information"
+            if pose._pose_information is not None and pose.admission is not None:
+                ranks = (rank for _, rank in pose.admission.rank_by_tolerance_scale)
+                assessment = evaluate_task_information(
+                    np.frombuffer(pose._pose_information, dtype=np.float64).reshape(6, 6),
+                    min(ranks), task_jacobian, relative_information_cutoff=relative_information_cutoff,
+                    null_fraction_tolerance=null_fraction_tolerance,
+                )
+                missing = None
+        return EntityTaskObservability(self.cursor, entity_id, record.revision, record.source_id,
+                                       record.observation_id, record.sensor_clock_id, record.observation_ns,
+                                       assessment, missing)
 
     def entity_category(self, entity_id: str) -> EntityCategory:
         """Report agreement among currently associated labels for an active entity."""
@@ -766,10 +804,15 @@ class SceneStore:
         transform = _validate_rigid_transform(scene_from_entity, name="scene_from_entity")
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         poses = dict(head.entity_poses)
+        information = np.asarray(gate.pose_marginal_information_6x6, dtype=np.float64)
+        if (information.shape != (6, 6) or not np.isfinite(information).all()
+                or not np.array_equal(information, information.T) or not gate.rank_by_tolerance_scale):
+            raise ValueError("Expected symmetric finite 6x6 pose information and rank evidence")
         poses[entity_id] = EntityPose(
             entity_id=entity_id, revision=cursor.revision, source_id=source_id,
             observation_id=observation_id, sensor_clock_id=sensor_clock_id,
             observation_ns=observation_ns, marginal_pose_rank=gate.marginal_pose_rank,
+            _pose_information=information.tobytes(),
             admission_reason=gate.reason, _transform=transform.tobytes(), geometry=geometry,
             admission=PoseAdmission(gate.candidate_pose_index, tuple(gate.rank_by_tolerance_scale.items()),
                                     gate.translational_min_singular_value, gate.translational_condition_number,

@@ -611,6 +611,17 @@ def test_pose_admission_preserves_actual_gate_thresholds_and_rank_evidence():
     assert report.translational_min_singular_value == report.translational_condition_number == 1
     gate.rank_by_tolerance_scale.clear()
     assert dict(report.rank_by_tolerance_scale)["1x"] == 5
+    gate.pose_marginal_information_6x6.fill(0)
+    rows = np.eye(6)[[0, 3]]
+    result = snapshot.task_observability("obj", rows)
+    assert result.assessment.status_by_row == ("unobservable", "observable")
+    assert result.pose_revision == snapshot.cursor.revision and result.observation_id == "frame"
+    lost = store.report_pose_unavailable(snapshot.cursor, "obj", source_id="tracker", observation_id="frame2",
+                                         sensor_clock_id="sensor", observation_ns=2, reason="occluded")
+    missing = lost.task_observability("obj", rows)
+    assert missing.cursor == lost.cursor and missing.assessment is None
+    assert missing.missing_evidence == "occluded" and missing.observation_id == "frame2"
+    assert snapshot.task_observability("obj", rows) == result
 
 
 def test_free_space_queries_require_bound_depth_and_positive_local_ray_evidence():

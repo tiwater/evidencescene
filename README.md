@@ -412,7 +412,10 @@ For a local observability query, add `--task-jacobian rows.json`. Each row
 of the JSON array describes one task coordinate's derivative in the same
 rotation-then-translation tangent frame as the optimizer. For example,
 `[[0,0,0,0,0,1]]` checks sensitivity along the local translation Z coordinate.
-For connected updates the output includes the gradient's relative projection
+For an admitted entity the planner can call
+`snapshot.task_observability(entity_id, rows)` to obtain the assessment, scene
+cursor, pose revision and source observation. A tracking-loss revision reports
+the recorded reason. For connected updates the replay output includes the gradient's relative projection
 onto the null space, numerical cutoffs, and the matrix digest. These results
 describe first-order sensitivity at that estimate. An application needing
 metric accuracy, freshness, or collision clearance must assess those

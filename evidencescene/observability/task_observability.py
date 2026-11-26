@@ -18,6 +18,14 @@ class TaskObservability:
 
 def evaluate_task_observability(report: SchurObservabilityReport, task_jacobian, *,
                                 relative_information_cutoff=1e-10, null_fraction_tolerance=1e-8):
+    return evaluate_task_information(report.pose_marginal_information_6x6,
+                                     min(report.rank_by_tolerance_scale.values()), task_jacobian,
+                                     relative_information_cutoff=relative_information_cutoff,
+                                     null_fraction_tolerance=null_fraction_tolerance)
+
+
+def evaluate_task_information(information, rank_bound, task_jacobian, *,
+                              relative_information_cutoff=1e-10, null_fraction_tolerance=1e-8):
     """Test each task gradient against the null space in the graph's own tangent coordinates.
 
     Rows use the producer's local rotation-then-translation convention and units.
@@ -29,7 +37,7 @@ def evaluate_task_observability(report: SchurObservabilityReport, task_jacobian,
         raise ValueError("Expected a finite nonempty Nx6 task Jacobian")
     if not 0 < relative_information_cutoff < 1 or not 0 <= null_fraction_tolerance < 1:
         raise ValueError("Invalid relative observability tolerances")
-    h = np.asarray(report.pose_marginal_information_6x6, dtype=float)
+    h = np.asarray(information, dtype=float)
     if h.shape != (6, 6) or not np.isfinite(h).all() or not np.array_equal(h, h.T):
         raise ValueError("Expected a symmetric finite 6x6 marginalized pose information matrix")
     values, basis = np.linalg.eigh(h)
@@ -46,7 +54,7 @@ def evaluate_task_observability(report: SchurObservabilityReport, task_jacobian,
     fractions = np.linalg.norm(normalized @ basis[:, ~observable], axis=1)
     statuses = []
     for scale, fraction in zip(scales[:, 0], fractions, strict=True):
-        if scale == 0 or rank > min(report.rank_by_tolerance_scale.values()):
+        if scale == 0 or rank > rank_bound:
             statuses.append("unknown")
         elif fraction > null_fraction_tolerance:
             statuses.append("unobservable")
