@@ -297,3 +297,11 @@ arguments above. The result includes both mask references, the pinned cursor,
 and the signed difference in median optical-axis depths (second minus first,
 in metres). Missing depth or incompatible camera geometry yields an unknown
 order. The comparison describes measured visible surfaces in the camera view.
+
+If the acquisition timestamp is known, pass `--sensor-clock` and
+`--observation-ns` with the RGB input. A planning client can evaluate a
+matched view or a committed entity pose with
+`observation_freshness(view, reference_ns=now, reference_clock_id=clock, maximum_age_ns=budget)`
+from `evidencescene.spatial_state`. The result reports the age in nanoseconds
+when the reference and source times are comparable. An untimed RGB input,
+a different clock domain, or a reference before acquisition yields `unknown`.

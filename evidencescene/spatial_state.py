@@ -29,6 +29,34 @@ class SceneCursor:
 
 
 @dataclass(frozen=True)
+class ObservationFreshness:
+    status: str
+    reason: str
+    age_ns: int | None
+
+
+def observation_freshness(observation: SemanticObservation | EntityPose, *, reference_ns: int,
+                          reference_clock_id: str, maximum_age_ns: int) -> ObservationFreshness:
+    """Evaluate the age of the source observation for a pinned semantic view or pose."""
+    if type(reference_ns) is not int or reference_ns < 0:
+        raise ValueError("Reference time must be a non-negative integer in nanoseconds")
+    if type(maximum_age_ns) is not int or maximum_age_ns < 0:
+        raise ValueError("Maximum age must be a non-negative integer in nanoseconds")
+    if not isinstance(reference_clock_id, str) or not reference_clock_id.strip():
+        raise ValueError("A reference clock domain is required")
+    if observation.observation_ns is None:
+        return ObservationFreshness("unknown", "missing_observation_time", None)
+    if reference_clock_id != observation.sensor_clock_id:
+        return ObservationFreshness("unknown", "different_clock_domains", None)
+    age = reference_ns - observation.observation_ns
+    if age < 0:
+        return ObservationFreshness("unknown", "reference_precedes_observation", None)
+    if age > maximum_age_ns:
+        return ObservationFreshness("stale", "maximum_age_exceeded", age)
+    return ObservationFreshness("fresh", "within_maximum_age", age)
+
+
+@dataclass(frozen=True)
 class GeometryRef:
     owner_id: str
     owner_epoch: int

@@ -109,7 +109,13 @@ def main():
     parser.add_argument("--compare-depth", type=int, nargs=2, metavar=("FIRST", "SECOND"),
                         help="Compare median visible-surface Z for two observation-local indices")
     parser.add_argument("--evidence-png", type=Path, help="Draw the query matches on the source RGB view")
+    parser.add_argument("--sensor-clock", help="Clock domain of the supplied RGB acquisition timestamp")
+    parser.add_argument("--observation-ns", type=int, help="RGB acquisition time in sensor-clock nanoseconds")
     args = parser.parse_args()
+    if (args.sensor_clock is None) != (args.observation_ns is None):
+        parser.error("--sensor-clock and --observation-ns must be supplied together")
+    if args.observation_ns is not None and (args.observation_ns < 0 or not args.sensor_clock.strip()):
+        parser.error("Expected a non-negative acquisition time and a non-empty clock domain")
     if args.evidence_png and args.evidence_png.resolve() == args.image.resolve():
         parser.error("Choose a separate path for the evidence view")
     if bool(args.depth_npz) != bool(args.camera):
@@ -136,7 +142,7 @@ def main():
             described.append(candidate)
         candidates = tuple(described)
     observation = SemanticObservation("rgb", hashlib.sha256(content).hexdigest(), MODEL, REVISION,
-                                      image.width, image.height, candidates)
+                                      image.width, image.height, candidates, args.sensor_clock, args.observation_ns)
     store = SceneStore("scene")
     snapshot = store.publish_semantics(store.snapshot().cursor, observation)
     if args.depth_npz:

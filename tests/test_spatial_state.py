@@ -328,3 +328,25 @@ def test_depth_comparison_requires_measured_compatible_surfaces_in_a_pinned_view
         compare("rgb", "previous-frame", 0, 1)
     with pytest.raises(ValueError):
         compare("rgb", "frame", -1, 0)
+
+
+def test_freshness_uses_acquisition_clock_even_after_a_human_correction():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation, observation_freshness
+
+    store = SceneStore("room")
+    item = ImageCandidate("bag", (0, 0, 5, 5))
+    view = SemanticObservation("left", "rgb1", "model", "v1", 10, 10, (item,), "sensor", 10)
+    snapshot = store.publish_semantics(store.snapshot().cursor, view)
+    reviewed = store.correct_candidate_label(snapshot.cursor, "left", "rgb1", 0,
+                                             label="case", reviewer_id="r", reason="inspection")
+    source, _ = reviewed.find_candidates("case")[0]
+    def assess(clock, time, observation=source):
+        return observation_freshness(observation, reference_ns=time, reference_clock_id=clock, maximum_age_ns=4)
+    assert assess("sensor", 14).status == "fresh"
+    stale = assess("sensor", 15)
+    assert (stale.status, stale.age_ns) == ("stale", 5)
+    for unknown in (assess("sensor", 9), assess(reviewed.publication_clock_id, 14),
+                    assess("sensor", 14, replace(source, observation_ns=None, sensor_clock_id=None))):
+        assert (unknown.status, unknown.age_ns) == ("unknown", None)
+    with pytest.raises(ValueError):
+        assess("sensor", -1)
