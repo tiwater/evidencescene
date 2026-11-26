@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 import torch
 from transformers import AutoModelForCausalLM, AutoProcessor
@@ -17,11 +18,67 @@ MODEL = "microsoft/Florence-2-base-ft"
 REVISION = "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e"
 
 
+SAM_MODEL = "facebook/sam2.1-hiera-tiny"
+SAM_REVISION = "de431c4043854a71d8101e17995dfe596bf101a5"
+
+
+def ground_matches(store, snapshot, observation, image, args):
+    """Consume registered Laval depth and predict fresh masks for matching boxes."""
+    from huggingface_hub import hf_hub_download
+    from sam2.build_sam import build_sam2
+    from sam2.sam2_image_predictor import SAM2ImagePredictor
+
+    calibration = args.camera.read_bytes()
+    camera = json.loads(calibration)
+    if (camera["width"], camera["height"]) != image.size or any(camera.get("distortion", [])):
+        raise ValueError("Expected rectified calibration matching the RGB image")
+    intrinsics = np.array([[camera["focalX"], 0, camera["centerX"]],
+                           [0, camera["focalY"], camera["centerY"]], [0, 0, 1]])
+    with np.load(args.depth_npz, allow_pickle=False) as data:
+        depth_mm = data["depth_mm"]
+    if depth_mm.shape != (image.height, image.width) or depth_mm.dtype != np.uint16:
+        raise ValueError("Expected registered uint16 depth_mm in the RGB grid")
+    depth_m = depth_mm.astype(np.float32) / 1000
+    depth_id = hashlib.sha256(depth_mm.tobytes()).hexdigest()
+    calibration_id = hashlib.sha256(calibration).hexdigest()
+    label = args.category.strip().casefold() if args.category is not None else None
+    indices = [i for i, candidate in enumerate(observation.candidates)
+               if label is None or candidate.label.casefold() == label]
+    if not indices:
+        return snapshot
+    checkpoint = hf_hub_download(SAM_MODEL, "sam2.1_hiera_tiny.pt", revision=SAM_REVISION,
+                                 local_files_only=True)
+    sam = build_sam2("configs/sam2.1/sam2.1_hiera_t.yaml", checkpoint, device="cpu",
+                     apply_postprocessing=False, hydra_overrides_extra=[
+                         "++model.image_encoder.neck.position_encoding.warmup_cache=false",
+                         "++model.memory_encoder.position_encoding.warmup_cache=false",
+                     ])
+    predictor = SAM2ImagePredictor(sam)
+    with torch.inference_mode():
+        predictor.set_image(np.array(image))
+        for index in indices:
+            box = np.array(observation.candidates[index].bbox_xyxy)
+            masks, _, _ = predictor.predict(box=box, multimask_output=False)
+            mask = masks[0].astype(bool)
+            mask_hash = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
+            mask_id = f"{SAM_MODEL}@{SAM_REVISION}/{observation.observation_id}/{index}/{mask_hash}/depth/{depth_id}"
+            snapshot = store.ground_candidate(
+                snapshot.cursor, observation.source_id, observation.observation_id, index,
+                mask_id=mask_id, mask=mask, depth_m=depth_m, camera_matrix=intrinsics,
+                camera_frame="rgb_optical", calibration_id=calibration_id,
+            )
+    return snapshot
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--category", help="Filter detections by exact case-insensitive label")
+    parser.add_argument("--depth-npz", type=Path, help="Same-frame registered Laval depth_mm archive")
+    parser.add_argument("--camera", type=Path, help="Rectified Laval camera.json")
     args = parser.parse_args()
+    if bool(args.depth_npz) != bool(args.camera):
+        parser.error("--depth-npz and --camera must be supplied together")
     content = args.image.read_bytes()
     image = Image.open(io.BytesIO(content)).convert("RGB")
     options = dict(revision=REVISION, local_files_only=True, trust_remote_code=True)
@@ -39,6 +96,10 @@ def main():
                                       image.width, image.height, candidates)
     store = SceneStore("scene")
     snapshot = store.publish_semantics(store.snapshot().cursor, observation)
+    if args.depth_npz:
+        del model
+        snapshot = ground_matches(store, snapshot, observation, image, args)
+        observation = snapshot.semantic_views[observation.source_id]
     print(json.dumps({"cursor": asdict(snapshot.cursor), "observation": asdict(observation),
                       "matches": [asdict(c) for _, c in snapshot.find_candidates(args.category)]}, indent=2))
 

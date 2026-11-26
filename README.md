@@ -249,3 +249,14 @@ The candidate's `surface_location` reports the median camera-frame XYZ and
 valid pixel count from the mask inside the box (default depth range 0.15–3 m).
 Insufficient depth leaves the category queryable with an unknown location.
 A persistent object ID and a committed object pose require separate evidence.
+
+To predict SAM 2.1 masks for matching Florence boxes and query their visible
+surface locations, use the same frame's registered Laval depth archive and
+rectified calibration. The example reads only the archive's uint16
+`depth_mm` array and computes a new mask for each matching box. Run it in a
+vision environment with SAM 2 and the cached `facebook/sam2.1-hiera-tiny` weights.
+
+```sh
+PYTHONPATH=. python examples/explore_rgb.py sample/0.png --category chair \
+  --depth-npz sam-owner/masks/000000.npz --camera sample/camera.json
+```
