@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from evidencescene.metrics import evaluate_pose_sequence
+from evidencescene.primitives.geometry import _validate_rigid_transform
 from suite_common import (
     LAVAL_ACTION_IDS,
     default_paths,
@@ -14,6 +15,34 @@ from suite_common import (
     sample_mesh_surface_points,
     write_json,
 )
+
+
+def validate_trajectories(action, committed, frame_count):
+    """Reject corrupt estimates before the metric treats an invalid pose as missing."""
+    if not isinstance(committed, dict):
+        raise ValueError(f"{action} requires an object with gate_on and gate_off trajectories")
+    trajectories = {}
+    for gate in ("gate_on", "gate_off"):
+        rows = committed.get(gate)
+        if not isinstance(rows, list) or len(rows) != frame_count:
+            raise ValueError(f"{action}/{gate} requires a list of {frame_count} frame estimates")
+        if not rows or rows[0] is None:
+            raise ValueError(f"{action}/{gate} requires a frame-zero pose for alignment")
+        trajectories[gate] = [
+            None if pose is None else _validate_rigid_transform(pose, name=f"{action}/{gate}/frame-{index}")
+            for index, pose in enumerate(rows)
+        ]
+    return trajectories
+
+
+def verify_runner_scores(action, scores, receipt):
+    for gate, independent in scores.items():
+        for surface in ("s_off", "s_on"):
+            arm = f"{gate}_{surface}"
+            recorded = receipt[arm]["pose"]
+            for metric, value in independent.items():
+                if recorded[metric] != value:
+                    raise ValueError(f"{action}/{arm}/{metric}: independently scored {value}, runner {recorded[metric]}")
 
 
 def main():
@@ -32,16 +61,15 @@ def main():
         model = directory / "geometry.ply"
         truth = directory / "sample/poses.npy"
         trajectory = paths["run_cache"] / "laval-2x2-poses" / action / "poses.json"
-        inputs = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (model, truth, trajectory)}
-        points = sample_mesh_surface_points(model, num_samples=100_000, seed=17)
+        inputs = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (model, truth)}
+        trajectory_bytes = trajectory.read_bytes()
+        inputs[trajectory.name] = hashlib.sha256(trajectory_bytes).hexdigest()
         poses = [laval_vicon_to_opencv(p) for p in np.load(truth).reshape(-1, 4, 4)]
-        committed = json.loads(trajectory.read_text())
+        committed = validate_trajectories(action, json.loads(trajectory_bytes), len(poses))
+        points = sample_mesh_surface_points(model, num_samples=100_000, seed=17)
         scores = {}
         differences = {}
-        for gate in ("gate_on", "gate_off"):
-            estimates = [None if p is None else np.asarray(p) for p in committed[gate]]
-            if len(estimates) != len(poses):
-                raise ValueError(f"{action}/{gate} has {len(estimates)} estimates for {len(poses)} frames")
+        for gate, estimates in committed.items():
             score = evaluate_pose_sequence(estimates, poses, points)
             scores[gate] = {
                 "denominator": score.denominator_excluding_initial,
@@ -60,6 +88,14 @@ def main():
         results[action] = {"inputs_sha256": inputs, "scores": scores}
         if args.fresh:
             results[action]["delta_from_archived_cuda"] = differences
+            metrics = trajectory.with_name("metrics.json")
+            if metrics.is_file():
+                payload = metrics.read_bytes()
+                verify_runner_scores(action, scores, json.loads(payload))
+                inputs[metrics.name] = hashlib.sha256(payload).hexdigest()
+                results[action]["runner_scores_verified"] = True
+            else:
+                results[action]["runner_scores_verified"] = False
     write_json(args.output, results)
 
 
