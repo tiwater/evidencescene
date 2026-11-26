@@ -273,3 +273,32 @@ def test_operator_relabels_a_pinned_candidate_without_losing_model_evidence():
                                             **{**args, "label": "case"})
     assert revised.find_candidates("case")[0][1].label_correction.model_label == "bag"
     assert store.changes_since(original.cursor).changes[0].cause == "historical_correction"
+
+
+def test_concurrent_operator_retry_returns_original_receipt_until_history_eviction():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room", max_history=2)
+    item = ImageCandidate("bag", (0, 0, 5, 5))
+    frame = SemanticObservation("left", "rgb1", "model", "v1", 10, 10, (item,))
+    before = store.publish_semantics(store.snapshot().cursor, frame)
+    kwargs = dict(label="box", reviewer_id="r", reason="inspected", transaction_id="1")
+    def submit(**changes):
+        return store.submit_label_correction(before.cursor, "left", "rgb1", 0, **{**kwargs, **changes})
+
+    barrier = Barrier(4)
+    def retry(_):
+        barrier.wait()
+        return submit()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        receipts = list(pool.map(retry, range(4)))
+    assert receipts == [store.snapshot().cursor] * 4
+    assert len(store.changes_since(before.cursor).changes) == 1
+    with pytest.raises(RevisionConflict):
+        submit(reason="different")
+    newer = store.publish_semantics(receipts[0], replace(frame, observation_id="rgb2"))
+    assert submit() == receipts[0]
+    store.publish_semantics(newer.cursor, replace(frame, observation_id="rgb3"))
+    with pytest.raises(RevisionConflict):
+        submit()

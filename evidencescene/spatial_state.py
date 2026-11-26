@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+import hashlib
+import json
 import re
 from threading import Lock
 from time import monotonic_ns
@@ -268,6 +270,8 @@ class SceneChange:
     cause: str
     previous_geometry: GeometryRef | None = None
     current_geometry: GeometryRef | None = None
+    transaction_key: str | None = None
+    request_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -441,6 +445,9 @@ class SceneStore:
     def publish_semantics(self, expected: SceneCursor, view: SemanticObservation, *,
                           cause: str = "observation") -> SpatialSnapshot:
         """Replace the latest image hypotheses for one camera in a single commit."""
+        return self._publish_semantics(expected, view, cause)
+
+    def _publish_semantics(self, expected, view, cause, *, transaction_key=None, request_digest=None):
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before semantic publication")
@@ -452,7 +459,8 @@ class SceneStore:
         views[view.source_id] = view
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views),
-                            change=SceneChange(cursor, "semantic_view", view.source_id, cause))
+                            change=SceneChange(cursor, "semantic_view", view.source_id, cause,
+                                               transaction_key=transaction_key, request_digest=request_digest))
 
     def _candidate_view(self, expected, source_id, observation_id, candidate_index):
         head = self.snapshot()
@@ -470,14 +478,54 @@ class SceneStore:
         label: str, reviewer_id: str, reason: str,
     ) -> SpatialSnapshot:
         """Revise one category after human review of a pinned source region."""
+        return self._correct_label(expected, source_id, observation_id, candidate_index, label, reviewer_id, reason)
+
+    def submit_label_correction(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        label: str, reviewer_id: str, reason: str, transaction_id: str,
+    ) -> SceneCursor:
+        """Submit a retryable correction. Its receipt is the committed cursor."""
+        if not isinstance(transaction_id, str) or not transaction_id.strip():
+            raise ValueError("A correction transaction ID is required")
+        key = hashlib.sha256(json.dumps([reviewer_id, transaction_id]).encode()).hexdigest()
+        content = [expected.scene_id, expected.epoch, expected.revision, source_id, observation_id,
+                   candidate_index, label, reviewer_id, reason]
+        digest = hashlib.sha256(json.dumps(content).encode()).hexdigest()
+
+        def lookup():
+            with self._lock:
+                if (expected.scene_id, expected.epoch) == (self._head.cursor.scene_id, self._head.cursor.epoch):
+                    for change, _ in reversed(self._history):
+                        if change.transaction_key == key:
+                            if change.request_digest != digest:
+                                raise RevisionConflict("Correction transaction ID reused with different content")
+                            return change.cursor
+            return None
+
+        receipt = lookup()
+        if receipt is not None:
+            return receipt
+        try:
+            snapshot = self._correct_label(expected, source_id, observation_id, candidate_index,
+                                           label, reviewer_id, reason, transaction_key=key, request_digest=digest)
+        except RevisionConflict:
+            # A concurrent submission may have committed this exact request.
+            receipt = lookup()
+            if receipt is None:
+                raise
+            return receipt
+        return snapshot.cursor
+
+    def _correct_label(self, expected, source_id, observation_id, candidate_index, label, reviewer_id,
+                       reason, *, transaction_key=None, request_digest=None):
         view = self._candidate_view(expected, source_id, observation_id, candidate_index)
         candidates = list(view.candidates)
         item = candidates[candidate_index]
         model_label = item.label_correction.model_label if item.label_correction else item.label
         correction = LabelCorrection(model_label, reviewer_id, reason)
         candidates[candidate_index] = replace(item, label=label, label_correction=correction)
-        return self.publish_semantics(expected, replace(view, candidates=tuple(candidates)),
-                                      cause="historical_correction")
+        return self._publish_semantics(expected, replace(view, candidates=tuple(candidates)), "historical_correction",
+                                       transaction_key=transaction_key, request_digest=request_digest)
 
     def ground_candidate(
         self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
@@ -529,11 +577,16 @@ class SceneStore:
                 len(ref.owner_id.encode()) for ref in (change.previous_geometry, change.current_geometry)
                 if ref is not None
             )
+            id_bytes += len(change.transaction_key or "") + len(change.request_digest or "")
             if id_bytes > self._max_history_id_bytes:
                 raise SceneCapacityError("Change identifiers exceed history capacity")
         with self._lock:
             if self._head is not head:
                 raise RevisionConflict("Scene changed while preparing publication")
+            if change is not None and change.transaction_key is not None and any(
+                previous.transaction_key == change.transaction_key for previous, _ in self._history
+            ):
+                raise RevisionConflict("Correction transaction already committed")
             snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
                                        surfaces, poses, head.semantic_views if views is None else views)
             if change is None:  # The new epoch starts at revision zero.

@@ -284,3 +284,9 @@ updated = store.correct_candidate_label(
 )
 matches = updated.find_candidates("stool")
 ```
+
+Clients that may lose a write response can call `store.submit_label_correction`
+with the same arguments and a `transaction_id`. The receipt is the committed
+scene cursor. Retry with the original expected cursor and identical arguments.
+IDs are scoped to the scene epoch and reviewer. Receipts are available while
+their change fits in the store's bounded history. A reset clears that window.
