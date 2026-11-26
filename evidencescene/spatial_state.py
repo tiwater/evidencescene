@@ -521,6 +521,11 @@ class SceneStore:
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before semantic publication")
+        previous = head.semantic_views.get(view.source_id)
+        if (previous is not None and view.observation_ns is not None
+                and view.sensor_clock_id == previous.sensor_clock_id
+                and view.observation_ns < previous.observation_ns):
+            raise RevisionConflict("An observation with a later acquisition time is already published")
         if len(view.candidates) > self._max_candidates or (
             view.source_id not in head.semantic_views and len(head.semantic_views) >= self._max_views
         ):

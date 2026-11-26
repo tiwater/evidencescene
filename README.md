@@ -305,3 +305,9 @@ matched view or a committed entity pose with
 from `evidencescene.spatial_state`. The result reports the age in nanoseconds
 when the reference and source times are comparable. An untimed RGB input,
 a different clock domain, or a reference before acquisition yields `unknown`.
+
+For successive timed results from one camera on the same clock, the latest
+view uses acquisition order. A late VLM result with an earlier timestamp
+raises `RevisionConflict`, including when the producer retries with the current
+scene cursor. Equal timestamps allow same-frame refinements. Views with no
+comparable clock still follow the order of successful commits.

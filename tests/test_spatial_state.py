@@ -350,3 +350,24 @@ def test_freshness_uses_acquisition_clock_even_after_a_human_correction():
         assert (unknown.status, unknown.age_ns) == ("unknown", None)
     with pytest.raises(ValueError):
         assess("sensor", -1)
+
+
+def test_late_vlm_result_cannot_replace_newer_frame_by_retrying_with_latest_cursor():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    item = ImageCandidate("chair", (0, 0, 5, 5))
+    frame = SemanticObservation("left", "rgb2", "model", "v1", 10, 10, (item,), "sensor", 20)
+    current = store.publish_semantics(store.snapshot().cursor, frame)
+    late = replace(frame, observation_id="rgb1", observation_ns=10)
+    with pytest.raises(RevisionConflict, match="acquisition time"):
+        store.publish_semantics(current.cursor, late)
+    assert store.snapshot() is current and store.changes_since(current.cursor).changes == ()
+    independent = store.publish_semantics(current.cursor, replace(late, source_id="right"))
+    corrected = store.correct_candidate_label(independent.cursor, "left", "rgb2", 0,
+                                             label="stool", reviewer_id="r", reason="reviewed")
+    assert corrected.find_candidates("stool")[0][0].observation_ns == 20
+    later = store.publish_semantics(corrected.cursor, replace(frame, observation_ns=21))
+    assert later.semantic_views["left"].observation_ns == 21
+    reset = store.reset(later.cursor)
+    assert store.publish_semantics(reset.cursor, late).semantic_views["left"] == late
