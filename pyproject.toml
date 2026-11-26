@@ -32,6 +32,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+vision = [
+    "torch>=2.1",
+    "torchvision",
+    "transformers==4.49.0",
+    "einops",
+    "timm",
+]
 dev = [
     "setuptools>=68",
     "pytest>=8.0.0",
@@ -42,6 +49,8 @@ test = [
 
 [project.scripts]
 evidencescene = "evidencescene.cli:main"
+evidencescene-explore = "evidencescene.explore_rgb:main"
+evidencescene-explore-sequence = "evidencescene.explore_sequence:main"
 
 [project.urls]
 Homepage = "https://tiwater.github.io/evidencescene/"

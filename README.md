@@ -233,16 +233,25 @@ evidencescene/
 
 ### Explore an RGB view
 
-The optional Florence-2 example uses a locally cached model to produce image
+The installed `evidencescene-explore` command uses a locally cached model to produce image
 regions and category labels. Each candidate belongs to a source observation
 and model revision. Use `snapshot.find_candidates("chair")` to query the
 pinned view before a 3D association exists. A new observation from the same
 camera replaces its candidate list. This example was exercised with
-Transformers 4.49.0, PyTorch and Pillow in the local vision environment.
+Transformers 4.49.0 and PyTorch 2.13.0 in the local CPU vision environment. Install the vision extra and cache the pinned model before running offline.
 
 ```sh
-PYTHONPATH=. python examples/explore_rgb.py frame.png --category chair
+python -m pip install '.[vision]'
+huggingface-cli download microsoft/Florence-2-base-ft --revision f6c1a25888ffc1d945ee8a1a77ac833c7303d46e
+evidencescene-explore frame.png --category chair
 ```
+
+For a timestamped JSONL sequence, use `evidencescene-explore-sequence MANIFEST`
+with the same category or phrase. Source-checkout wrappers remain available
+in `examples/`. For registered depth grounding, the tested SAM 2 source
+revision was `2b90b9f5ceec907a1c18123530e92e794ad901a4`; cache the
+`sam2.1_hiera_tiny.pt` file from `facebook/sam2.1-hiera-tiny` at revision
+`de431c4043854a71d810e17995dfe596bf101a5`.
 
 For a mask produced by prompting a segmenter with one candidate box, call
 `store.ground_candidate` with the source snapshot cursor, camera source ID,
