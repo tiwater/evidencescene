@@ -233,3 +233,17 @@ def test_region_description_query_remains_attached_to_source_revision():
     assert revised.find_candidates(mentions="red") == ()
     assert revised.find_candidates("chair") == ((unknown, unknown.candidates[0]),)
     assert described.find_candidates(mentions="red") == ((view, item),)
+
+
+def test_filtered_candidate_indices_preserve_duplicate_regions_and_source():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    box = (1, 1, 5, 5)
+    chair = ImageCandidate("chair", box)
+    left = SemanticObservation("left", "abc", "model", "v1", 10, 10,
+                               (ImageCandidate("table", box), chair, chair))
+    right = replace(left, source_id="right", candidates=(chair,))
+    snapshot = store.publish_semantics(store.snapshot().cursor, left)
+    snapshot = store.publish_semantics(snapshot.cursor, right)
+    assert list(snapshot.iter_candidates("chair")) == [(left, 1, chair), (left, 2, chair), (right, 0, chair)]

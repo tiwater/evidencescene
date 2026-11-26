@@ -226,19 +226,24 @@ class SpatialSnapshot:
     semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
 
-    def find_candidates(self, category: str | None = None, *, mentions: str | None = None):
-        """Filter a pinned view by label and a literal phrase in its model description."""
+    def iter_candidates(self, category: str | None = None, *, mentions: str | None = None):
+        """Yield source view, observation-local index and matching candidate."""
         label = category.strip().casefold() if category is not None else None
         phrase = None
         if mentions is not None:
             if not mentions.strip():
                 raise ValueError("Expected a non-empty description phrase")
             phrase = re.compile(r"(?<!\w)" + re.escape(mentions.strip().casefold()) + r"(?!\w)")
-        return tuple((view, candidate) for view in self.semantic_views.values()
-                     for candidate in view.candidates
-                     if (label is None or candidate.label.casefold() == label)
-                     and (phrase is None or phrase.search((candidate.description or "").casefold())))
+        for view in self.semantic_views.values():
+            for index, candidate in enumerate(view.candidates):
+                if label is not None and candidate.label.casefold() != label:
+                    continue
+                if phrase is None or phrase.search((candidate.description or "").casefold()):
+                    yield view, index, candidate
 
+    def find_candidates(self, category: str | None = None, *, mentions: str | None = None):
+        """Filter a pinned view by label and a literal phrase in its model description."""
+        return tuple((view, candidate) for view, _, candidate in self.iter_candidates(category, mentions=mentions))
 
 
 @dataclass(frozen=True)

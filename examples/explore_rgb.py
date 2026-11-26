@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, PngImagePlugin
 import torch
 from transformers import AutoModelForCausalLM, AutoProcessor
 
@@ -78,6 +78,26 @@ def generate(model, processor, image, task):
     return processor.post_process_generation(text, task=task, image_size=image.size)[task]
 
 
+def write_evidence_view(path, image, cursor, observation, matches):
+    preview = image.copy()
+    draw = ImageDraw.Draw(preview)
+    for match in matches:
+        x, y, x1, y1 = match["bbox_xyxy"]
+        draw.rectangle((x, y, x1, y1), outline="yellow", width=3)
+        label = f'#{match["candidate_index"]} {match["label"]}'
+        location = match["surface_location"]
+        if location is not None:
+            label += f'  Z={location["median_xyz_m"][2]:.2f} m'
+        draw.text((x + 3, y + 3), label, fill="white", stroke_width=2, stroke_fill="black")
+    metadata = PngImagePlugin.PngInfo()
+    metadata.add_text("EvidenceScene", json.dumps({
+        "cursor": asdict(cursor), "source_id": observation.source_id,
+        "observation_id": observation.observation_id,
+        "candidate_indices": [match["candidate_index"] for match in matches],
+    }))
+    preview.save(path, format="PNG", pnginfo=metadata)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
@@ -86,7 +106,10 @@ def main():
     parser.add_argument("--mentions", help="Generate descriptions and return those mentioning this phrase")
     parser.add_argument("--depth-npz", type=Path, help="Same-frame registered Laval depth_mm archive")
     parser.add_argument("--camera", type=Path, help="Rectified Laval camera.json")
+    parser.add_argument("--evidence-png", type=Path, help="Draw the query matches on the source RGB view")
     args = parser.parse_args()
+    if args.evidence_png and args.evidence_png.resolve() == args.image.resolve():
+        parser.error("Choose a separate path for the evidence view")
     if bool(args.depth_npz) != bool(args.camera):
         parser.error("--depth-npz and --camera must be supplied together")
     content = args.image.read_bytes()
@@ -116,8 +139,12 @@ def main():
         del model
         snapshot = ground_matches(store, snapshot, observation, image, args)
         observation = snapshot.semantic_views[observation.source_id]
+    matches = [{"candidate_index": index, **asdict(candidate)}
+               for _, index, candidate in snapshot.iter_candidates(args.category, mentions=args.mentions)]
+    if args.evidence_png:
+        write_evidence_view(args.evidence_png, image, snapshot.cursor, observation, matches)
     print(json.dumps({"cursor": asdict(snapshot.cursor), "observation": asdict(observation),
-                      "matches": [asdict(c) for _, c in snapshot.find_candidates(args.category, mentions=args.mentions)]}, indent=2))
+                      "matches": matches}, indent=2))
 
 
 if __name__ == "__main__":

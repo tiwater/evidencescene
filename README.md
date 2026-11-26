@@ -266,3 +266,8 @@ chair candidate. With `--category chair --mentions black`, the query returns
 descriptions containing the word “black”. In Python the equivalent query is
 `snapshot.find_candidates("chair", mentions="black")`. Matches report what
 the model said about that image region, including any errors or negations.
+
+Add `--evidence-png view.png` to draw exactly the query matches on the source
+image. Each box shows the observation-local candidate index from the JSON
+and the camera-frame median depth when available. The PNG's `EvidenceScene`
+metadata records the scene cursor, source, RGB digest and displayed indices.
