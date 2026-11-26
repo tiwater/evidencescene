@@ -103,8 +103,33 @@ EVIDENCESCENE_RUN_CACHE_ROOT="$PWD/benchmarks/receipts/v3-phase0" EVIDENCESCENE_
 
 A host restart interrupted the original all-action process during Cookiejar. Both Clock trajectory pairs survived. The process had only written the Clock trajectories at the time of restart, so the Clock surface metrics from that invocation are unavailable. The recovered Cookiejar process runs the complete sequence with gradients disabled for CPU inference to avoid retaining keyframe feature computation graphs. The original Point2Pose checkout and recorded inputs are shared with the initial run. [CPU trajectory scores and deltas against archived CUDA](v3-laval-fresh-scores.json)
 
-## Remaining Phase 0 gates
+## Phase 0 acceptance and handoff
 
-- Full tracker inference on CPU is running from the frozen Laval inputs. Retain the result and compare it with the historical CUDA scorecard.
+The active v3 worktree is `/home/hugh/tc/evidencescene-v3.0` on branch `v3.0/es-8e6`. The shared beads database is in `/home/hugh/tc/evidencescene`. The [original Epic](../architecture/sources/original-discussion.html#turn-6) defines Phase 0. The [system architecture](../architecture/evidencescene-v3.md) and [engineering handoff](../../EvidenceScene-v3.0.md) describe the target and subsequent phases.
 
-Phase 0 is deliberately not marked complete. v3 runtime and P1/P2 research have not been implemented or validated. GitHub issue creation previously returned 403; no issue was created here. Original-session SSH was not executed; this session successfully used `ssh tims`.
+| Phase 0 item | Evidence on 5090 |
+| --- | --- |
+| Repository, paper, interfaces and reusable owners | [Documentation audit](../documentation-audit-v3.md), architecture, and implementation roadmap in handoff §8 |
+| Frozen code, environment and recorded inputs | Starting commit and dependency lock above. All 1,420 Laval manifest entries verified again on the handoff date. |
+| Existing regressions and computational kernels | 84 tests passed in 6.10 s on this handoff. Strict dependency check passed. Seven saved kernel output digests matched their reference. |
+| Recorded reconstruction | 37 ordered tabletop frame names and hashes matched the previous receipt, as did the reference cloud hash. Five lifecycle checks passed. |
+| Dual-consumer baseline and budgets | Both readers received 37/37 revisions in each of six saved runs. All six met the 9 ms p95 and 140 MiB peak RSS budgets for the documented workload. |
+| Laval archived trajectories | Independent rescoring matched the historical values across three sequences and 701 post-initialization frames per gate setting. |
+| Raw Laval inference | Fresh CPU Clock-hard and Clock-full trajectories retained and rescored. Cookiejar remains open. |
+
+### Continue the Cookiejar run
+
+At handoff, the existing `es-v3-cookiejar-phase0.service` was running gate-off. The same process runs gate-on next. Check the unit and `.venv/replay/laval/cookiejar-recovery.log` before considering a retry. There are 295 post-initialization frames per gate. This recovery process was invoked for Cookiejar alone. Its summary covers one action; previously completed Clock trajectories are retained separately.
+
+After a successful process exit, check `.venv/replay/laval/laval-2x2-poses/cookiejar/{poses,metrics}.json` and `.venv/replay/laval/laval_unified_2x2_raw.json`. In a fresh output path, rescore all three actions from the run cache with the command below. Compare both Clock entries with the retained fresh scores and both Cookiejar gate scores with the runner metrics. Compare frozen configuration, pose and available surface metrics with the archived CUDA scorecard. Record measured differences and any unavailable Clock surface metrics from the interrupted invocation. Preserve the Cookiejar trajectories, action receipt, scoring inputs and independent scorecard with the baseline. Close `es-8e6.1` after recording the comparison and its limitations in beads.
+
+```sh
+cd /home/hugh/tc/evidencescene-v3.0
+export EVIDENCESCENE_RUN_CACHE_ROOT="$PWD/.venv/replay/laval"
+OPENBLAS_NUM_THREADS=1 PYTHONPATH=. \
+  "$EVIDENCESCENE_RUN_CACHE_ROOT/links/bt-venv/bin/python" \
+  benchmarks/competitors/2026-11-21-public-suite/rescore_laval_poses.py \
+  "$EVIDENCESCENE_RUN_CACHE_ROOT/fresh-all-independent.json" --fresh
+```
+
+The original ChatGPT session received GitHub 403 and did not execute `ssh tims`. The 5090 handoff and this verification used that SSH connection.
