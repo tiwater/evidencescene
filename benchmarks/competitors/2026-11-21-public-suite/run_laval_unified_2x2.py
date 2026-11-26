@@ -73,6 +73,24 @@ class CapturedJacobians:
                 yield {"ax": data["ax"], "ay": data["ay"], "cand_slot": int(data["cand_slot"].item())}
 
 
+def _cpu_memory_sample(tracker):
+    """Count distinct live TAPIR causal-context storages without copying tensors."""
+    storages = {}
+    for layer in tracker._causal_state or ():
+        for tensor in layer.values():
+            storage = tensor.untyped_storage()
+            storages[storage.data_ptr()] = storage.nbytes()
+    sample = {"tracks": len(tracker.query_points) if tracker.query_points is not None else 0,
+              "causal_storage_bytes": sum(storages.values())}
+    status = Path("/proc/self/status")
+    if status.exists():
+        for line in status.read_text().splitlines():
+            field, _, value = line.partition(":")
+            if field in ("VmRSS", "VmHWM"):
+                sample[field + "_KiB"] = int(value.split()[0])
+    return sample
+
+
 def _invert_se3(pose: np.ndarray) -> np.ndarray:
     inv = np.eye(4, dtype=np.float64)
     r_t = pose[:3, :3].T
@@ -539,6 +557,10 @@ def _run_action_with_gate(
                 else:
                     committed_poses.append(None)
                     retained_poses.append(last_verified_pose)
+
+        if device == "cpu" and (idx % 10 == 0 or idx == len(frames) - 1):
+            sample = _cpu_memory_sample(pipe.frontend.tracker)
+            print(f"[Laval-2x2] memory {json.dumps(dict(frame=idx, gate_on=enable_gate, **sample))}", flush=True)
 
         if action == "cookiejar" and idx == 150:
             state["mid_snapshot"]["s_off"] = _snapshot_surface_metrics(map_s_off, model_pts_frame0)

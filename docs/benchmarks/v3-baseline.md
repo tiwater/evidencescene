@@ -145,6 +145,18 @@ with the captured poses matched the in-memory calculation byte for byte.
 This check covers surface inputs only. The earlier Cookiejar failure has no
 allocation profile, and the new full-run peak RSS is still unknown.
 
+The failed Cookiejar log reported 840 tracks by frame 200, compared with
+30 at startup. A CPU probe with the same TAPIR weights, 480×480 resize, and
+Clock-full image 0 counted distinct tensor backing storages immediately
+after prediction. With one query the eight refinement contexts occupied
+1,966,080 bytes across 192 storages. With four queries they occupied
+7,864,320 bytes. At 840 queries that layout predicts 1,651,507,200 bytes
+(1.54 GiB) for one retained generation of causal context. The estimate
+excludes features, weights, intermediate tensors, other processes and
+allocator overhead. It is not a measurement of the failed process.
+The CPU runner now logs current RSS, process high-water RSS and deduplicated
+causal-context bytes every ten frames and at the final frame on Linux.
+
 As of the per-gate receipt change, a new invocation prints its own `laval-gate-results-*/` directory inside the run cache. Each completed gate publishes one JSON file under the action name containing the full committed trajectory (including unavailable frames), both surface arms' metrics, the device and the Point2Pose commit. An interruption in the second gate leaves the first gate's receipt available. Only completed gates have a final `.json` receipt. Scoring all three sequences still requires both gates.
 
 Fresh rescoring validates the frame count against Vicon and checks every supplied transform before evaluating either gate. JSON null represents an unavailable estimate after frame zero. If the action has a runner metrics file, rescoring checks each independent metric against both surface arms for that gate and records the file digest. The `runner_scores_verified` field is false when those metrics are unavailable, as with the retained Clock trajectories.
