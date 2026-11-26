@@ -14,6 +14,7 @@ import random
 import subprocess
 import sys
 import time
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import cv2
@@ -49,6 +50,27 @@ from suite_common import (  # noqa: E402
 )
 
 EXPECTED_P2P_COMMIT = "51856226610df75e5c06e8de545bd27f7c4ba99c"
+
+
+class CapturedJacobians:
+    """Replay gate-off inputs in order while keeping only the current pair in RAM."""
+
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.count = 0
+
+    def append(self, ax: np.ndarray, ay: np.ndarray, candidate_slot: int):
+        path = self.directory / f"{self.count}.npz"
+        np.savez_compressed(path, ax=ax, ay=ay, cand_slot=candidate_slot)
+        self.count += 1
+
+    def __len__(self):
+        return self.count
+
+    def __iter__(self):
+        for index in range(self.count):
+            with np.load(self.directory / f"{index}.npz", allow_pickle=False) as data:
+                yield {"ax": data["ax"], "ay": data["ay"], "cand_slot": int(data["cand_slot"].item())}
 
 
 def _invert_se3(pose: np.ndarray) -> np.ndarray:
@@ -227,7 +249,7 @@ def _run_action_with_gate(
     enable_gate: bool,
     device: str,
     paths: dict[str, Path],
-    captured_jacobians: list[dict[str, Any]],
+    captured_jacobians: CapturedJacobians,
 ) -> dict[str, Any]:
     """Run real Point2Pose (F1+F2) with Gate OFF or ON and parallel S OFF / S ON RevisableSurfelMap."""
     p2p_root = paths["point2pose_root"]
@@ -371,17 +393,7 @@ def _run_action_with_gate(
                     else ("insufficient_anchored_landmarks" if obs["anchored_landmarks"] < 3 else gate_rep.reason)
                 )
                 if not enable_gate:
-                    captured_jacobians.append(
-                        {
-                            "action": action,
-                            "frame_id": int(kf.frame_id),
-                            "ax": obs["ax"],
-                            "ay": obs["ay"],
-                            "cand_slot": int(obs["cand_slot"]),
-                            "expected_admitted": bool(gate_rep.admitted),
-                            "expected_rank": int(gate_rep.marginal_pose_rank),
-                        }
-                    )
+                    captured_jacobians.append(obs["ax"], obs["ay"], int(obs["cand_slot"]))
 
             if admitted:
                 state["gate_stats"]["admitted"] += 1
@@ -576,7 +588,7 @@ def _run_action_with_gate(
     }
 
 
-def _benchmark_captured_schur_updates(captured: list[dict[str, Any]]) -> dict[str, Any]:
+def _benchmark_captured_schur_updates(captured: CapturedJacobians) -> dict[str, Any]:
     """Compare C11 native vs pure-NumPy evaluate_schur_observability_gate across real Laval updates."""
     if not captured:
         return {"count": 0}
@@ -668,7 +680,12 @@ def main() -> int:
     if head != EXPECTED_P2P_COMMIT:
         raise RuntimeError(f"Unexpected Point2Pose commit {head} != {EXPECTED_P2P_COMMIT}")
 
-    captured_jacobians: list[dict[str, Any]] = []
+    paths["run_cache"].mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="schur-inputs-", dir=paths["run_cache"]) as directory:
+        return _run_suite(args, paths, CapturedJacobians(Path(directory)))
+
+
+def _run_suite(args, paths, captured_jacobians):
     raw_results: dict[str, dict[str, Any]] = {}
 
     for action in args.actions:
