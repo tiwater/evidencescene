@@ -9,10 +9,10 @@ from pathlib import Path
 import numpy as np
 
 from evidencescene.observability import evaluate_schur_observability_gate
-from evidencescene.observability.task_observability import evaluate_task_observability
+from evidencescene.observability.task_observability import evaluate_task_observability, inspection_point_jacobian
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, RegisteredDepth, SceneStore
 from shared_surface import export_entity
-from inspection_target import choose_observation, inspect_point, inspection_point_jacobian
+from inspection_target import choose_observation, inspect_point
 
 
 def verified_bytes(path, expected):
@@ -203,6 +203,7 @@ def main():
     parser.add_argument("--inspect-point", nargs=3, type=float, metavar=("X", "Y", "Z"),
                         help="Resolve an entity-fixed inspection target in metres after plan revalidation")
     args = parser.parse_args()
+    follow_selection = bool(args.reviewer and args.inspect_point is None and args.task_jacobian is None)
     if args.inspect_point is not None and args.maximum_frame_lag is None:
         parser.error("--inspect-point requires --maximum-frame-lag")
     if args.required_category is not None and (not args.required_category.strip() or not args.laval_action or args.maximum_frame_lag is None):
@@ -219,8 +220,8 @@ def main():
         parser.error("Observation times must cover the supplied model IDs exactly")
     if args.maximum_model_stddev is not None and args.maximum_frame_lag is None:
         parser.error("--maximum-model-stddev requires --maximum-frame-lag")
-    if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or (not args.task_jacobian and args.inspect_point is None)):
-        parser.error("--maximum-frame-lag requires a nonnegative frame count and --task-jacobian or --inspect-point")
+    if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or (not follow_selection and not args.task_jacobian and args.inspect_point is None)):
+        parser.error("--maximum-frame-lag requires a nonnegative frame count and --task-jacobian, --inspect-point or --reviewer")
     configured_rows = json.loads(args.task_jacobian.read_text()) if args.task_jacobian else None
     if args.reviewer is not None and (not args.reviewer.strip() or not args.laval_action):
         parser.error("--reviewer needs a non-empty reviewer ID and --laval-action")
@@ -288,13 +289,22 @@ def main():
                     output["ply"] = str(path)
                 if task_rows is not None:
                     output["published_task_observability"] = asdict(snapshot.task_observability(entity, task_rows))
-                if args.maximum_frame_lag is not None:
+                if args.maximum_frame_lag is not None and follow_selection:
+                    current_assessment = snapshot.assess_selected_point(
+                        reference_clock_id=f"{action}/logical_frame_index", reference_ns=row["current_frame"],
+                        maximum_age_ns=args.maximum_frame_lag, maximum_model_stddev=args.maximum_model_stddev,
+                        required_category=args.required_category)
+                    if current_assessment is None:
+                        output["current_inspection"] = {"decision": "hold", "reason": "no_locatable_selection",
+                                                        "scene_point_m": None, "cursor": asdict(snapshot.cursor)}
+                elif args.maximum_frame_lag is not None:
                     current_assessment = snapshot.assess_spatial_requirements(
                         entity, task_rows, reference_clock_id=f"{action}/logical_frame_index",
                         reference_ns=row["current_frame"], maximum_age_ns=args.maximum_frame_lag,
                         maximum_model_stddev=args.maximum_model_stddev, required_category=args.required_category,
                         required_tangent=PoseTangent("entity_from_scene", "right"),
                     )
+                if current_assessment is not None:
                     output["requirements"] = asdict(current_assessment)
                     if models or costs is not None:
                         forecasts = [
@@ -314,12 +324,12 @@ def main():
                 previous_assessment, reference_clock_id=f"{action}/logical_frame_index",
                 reference_ns=row["current_frame"],
             ))
-        if args.inspect_point is not None:
+        if args.inspect_point is not None or follow_selection:
             clock = dict(reference_clock_id=f"{action}/logical_frame_index", reference_ns=row["current_frame"])
-            if previous_assessment is not None:
-                output["previous_inspection"] = inspect_point(snapshot, previous_assessment, args.inspect_point, **clock)
-            if current_assessment is not None:
-                output["current_inspection"] = inspect_point(snapshot, current_assessment, args.inspect_point, **clock)
+            for name, assessed in (("previous_inspection", previous_assessment), ("current_inspection", current_assessment)):
+                if assessed is not None:
+                    point = assessed.surface_selection.entity_point_m if follow_selection else args.inspect_point
+                    output[name] = inspect_point(snapshot, assessed, point, **clock)
         if current_assessment is not None:
             previous_assessment = current_assessment
         selection = snapshot.selected_surface_target()

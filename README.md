@@ -534,3 +534,8 @@ limits, provided the current freshness and category requirements hold. Ties
 use the candidate ID. A satisfied task needs no acquisition. Each decision
 retains the snapshot cursor and unmet row indices alongside the full forecasts.
 The prediction assumes a successful independent measurement at this pose.
+
+With `--reviewer` and `--maximum-frame-lag`, omit explicit task rows and XYZ
+to plan for the point picked in the viewer. The planner derives its XYZ task
+rows at each new pose and checks the selection commit on every revalidation.
+Picking again invalidates earlier plans even when the object pose stayed fixed.

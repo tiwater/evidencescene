@@ -17,7 +17,7 @@ from uuid import uuid4
 import numpy as np
 
 from evidencescene.observability.factor_graph_observability import SchurGateCriteria, SchurObservabilityReport
-from evidencescene.observability.task_observability import TaskObservability, evaluate_task_information
+from evidencescene.observability.task_observability import TaskObservability, evaluate_task_information, inspection_point_jacobian
 from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
 from evidencescene.primitives.geometry import _transform_points, _validate_rigid_transform
 from evidencescene.surface.object_surface_fusion import measured_free_space_margin
@@ -526,6 +526,7 @@ class SpatialRequirementAssessment:
     required_tangent: PoseTangent | None = None
     required_category: str | None = None
     category_evidence: EntityCategory | None = None
+    surface_selection: SurfaceSelection | None = None
 
 
 @dataclass(frozen=True)
@@ -634,6 +635,20 @@ class SpatialSnapshot:
                                        record.observation_id, record.sensor_clock_id, record.observation_ns,
                                        assessment, missing, tangent)
 
+    def assess_selected_point(self, *, reference_ns, reference_clock_id, maximum_age_ns,
+                              maximum_model_stddev=None, required_category=None):
+        """Assess the XYZ of the reviewed target and bind the plan to that selection."""
+        pick = self.selected_point
+        if pick is None or pick.entity_id not in self.entity_poses:
+            return None
+        pose = self.entity_poses[pick.entity_id]
+        rows = inspection_point_jacobian(pose.scene_from_entity, pick.entity_point_m)
+        assessment = self.assess_spatial_requirements(
+            pick.entity_id, rows, reference_ns=reference_ns, reference_clock_id=reference_clock_id,
+            maximum_age_ns=maximum_age_ns, maximum_model_stddev=maximum_model_stddev,
+            required_category=required_category, required_tangent=PoseTangent("entity_from_scene", "right"))
+        return replace(assessment, surface_selection=pick)
+
     def assess_spatial_requirements(self, entity_id: str, task_jacobian, *, reference_ns: int,
                                     reference_clock_id: str, maximum_age_ns: int,
                                     maximum_model_stddev=None, required_tangent: PoseTangent | None = None,
@@ -736,6 +751,8 @@ class SpatialSnapshot:
             raise RevisionConflict("Revalidation requires the original revision or a newer snapshot", cursor=self.cursor)
         if reference_clock_id == previous.reference_clock_id and reference_ns < previous.reference_ns:
             raise ValueError("Revalidation time predates the original assessment")
+        if previous.surface_selection is not None and previous.surface_selection != self.selected_point:
+            return RequirementRevalidation(self.cursor, "unknown", "surface_selection_changed", None)
         if old.entity_id in self.retired_entities:
             return RequirementRevalidation(self.cursor, "unsatisfied", "entity_retired", None)
         pose = self.entity_poses.get(old.entity_id)
@@ -751,6 +768,8 @@ class SpatialSnapshot:
                                                    maximum_model_stddev=previous.maximum_model_stddev,
                                                    required_tangent=previous.required_tangent,
                                                    required_category=previous.required_category)
+        if previous.surface_selection is not None:
+            current = replace(current, surface_selection=previous.surface_selection)
         return RequirementRevalidation(self.cursor, current.status, "same_pose_revision", current)
 
     def entity_category(self, entity_id: str, *, include_review_history: bool = False) -> EntityCategory:

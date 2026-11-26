@@ -18,6 +18,16 @@ class TaskObservability:
     model_stddev_by_row: tuple[float | None, ...] = ()
 
 
+def inspection_point_jacobian(scene_from_entity, entity_point_m):
+    """Differentiate scene XYZ under a right perturbation of the inverse pose (omega, v)."""
+    point = np.asarray(entity_point_m, dtype=float)
+    if point.shape != (3,) or not np.isfinite(point).all():
+        raise ValueError("Expected a finite XYZ inspection point in entity coordinates")
+    x, y, z = scene_from_entity[:3, :3] @ point + scene_from_entity[:3, 3]
+    # Inverting T exp(xi) left-multiplies the scene point by exp(-xi).
+    return np.array([[0, -z, y, -1, 0, 0], [z, 0, -x, 0, -1, 0], [-y, x, 0, 0, 0, -1]])
+
+
 def evaluate_task_observability(report: SchurObservabilityReport, task_jacobian, *,
                                 relative_information_cutoff=1e-10, null_fraction_tolerance=1e-8):
     return evaluate_task_information(report.pose_marginal_information_6x6,

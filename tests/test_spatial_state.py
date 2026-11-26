@@ -138,10 +138,19 @@ def test_corrected_local_surface_and_pose_become_visible_together(tmp_path):
     assert store.changes_since(old.cursor).changes[0].kind == "surface_selection"
     with pytest.raises(RevisionConflict):
         store.select_surface_point(old.cursor, "cup", 0, reviewer_id="operator", reason="stale view")
+    from examples.inspection_target import inspect_point
+    clock = dict(reference_ns=100, reference_clock_id="sensor")
+    plan = selected.assess_selected_point(maximum_age_ns=2, **clock)
+    assert plan.surface_selection == selected.selected_point
+    assert selected.revalidate_spatial_requirements(plan, **clock).assessment.surface_selection == plan.surface_selection
+    reselected = store.select_surface_point(selected.cursor, "cup", 0, reviewer_id="other", reason="new intent")
+    decision = inspect_point(reselected, plan, plan.surface_selection.entity_point_m, **clock)
+    assert decision["decision"] == "invalidate_plan" and decision["scene_point_m"] is None
+    assert decision["reason"] == "surface_selection_changed"
     second = capture(2, [.03, 0., 0.])
     transform = np.eye(4)
     transform[0, 3] = .2
-    corrected = store.publish_pose(selected.cursor, "cup", transform, geometry=second, **source)
+    corrected = store.publish_pose(reselected.cursor, "cup", transform, geometry=second, **source)
     target = corrected.selected_surface_target()
     assert target.selection.geometry == first.reference and target.selection.observation_ids == ("rgbd",)
     np.testing.assert_allclose(target.scene_point_m, [.2, 0, 0])
@@ -923,7 +932,7 @@ def test_rgb_region_order_uses_box_edges_in_the_pinned_observation():
 
 
 def test_inspection_rows_match_inverse_pose_right_perturbations():
-    from examples.inspection_target import inspection_point_jacobian
+    from evidencescene.observability.task_observability import inspection_point_jacobian
     from scipy.linalg import expm
 
     transform = np.array([[0, -1, 0, .3], [1, 0, 0, -.2], [0, 0, 1, .5], [0, 0, 0, 1.]])
