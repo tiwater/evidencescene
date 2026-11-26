@@ -68,6 +68,21 @@ dispatch each reached both targets. Only the assisted override counted as a
 takeover. The stopped trial retained the unrecovered interval. Noninteractive
 operator input requires an explicit scripted label. These trials validate the
 collector; estimating human performance still requires participants.
+Recompute attempted trials, completions, takeovers per attempt, median recovery
+among recovered trials and the individual unrecovered observation windows:
+
+```sh
+python benchmarks/planning/score_so101_operator.py \
+  benchmarks/receipts/v3/so101-operator-protocol/*.jsonl > trial-summary.json
+cmp trial-summary.json benchmarks/receipts/v3/so101-operator-protocol/summary.json
+```
+
+The scorer groups terminal, scripted and planner inputs separately and checks
+configuration, cloud, target geometry and timestamps. An interrupted trial with
+a recorded start remains in the denominator. Its last complete event bounds
+the observed interval. In the protocol checks, one of two scripted assisted
+attempts completed and the other stopped after the target changed.
+
 [Raw protocol-check events](../../benchmarks/receipts/v3/so101-operator-protocol/)
 
 ## Recheck results from the project-page ZIP
