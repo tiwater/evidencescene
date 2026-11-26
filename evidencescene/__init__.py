@@ -12,12 +12,13 @@ from evidencescene import (
     observability,
     primitives,
     runtime,
+    spatial_state,
     surface,
     teleop,
     tracking,
 )
 
-__version__ = "2.8.0"
+__version__ = "3.0.0.dev0"
 __all__ = [
     "__version__",
     "datasets",
@@ -25,6 +26,7 @@ __all__ = [
     "observability",
     "primitives",
     "runtime",
+    "spatial_state",
     "surface",
     "teleop",
     "tracking",

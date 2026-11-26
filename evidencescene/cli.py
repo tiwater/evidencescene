@@ -542,7 +542,15 @@ def main(argv: list[str] | None = None) -> int:
     demo_p.add_argument("--json", action="store_true", help="Emit JSON output")
     demo_p.add_argument("--out", type=Path, default=None, help="Write JSON report to file")
 
+    scene = sub.add_parser("scene-demo", help="Export a shared synthetic scene as a 3D PLY and spatial query")
+    scene.add_argument("output", type=Path, help="Directory for surface.ply and query.json")
+
     args = parser.parse_args(argv)
+
+    if args.command == "scene-demo":
+        from evidencescene.spatial_export import run_shared_surface_demo
+        run_shared_surface_demo(args.output)
+        return 0
 
     if args.command == "info":
         import scipy

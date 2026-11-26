@@ -45,10 +45,10 @@ environment to write a PLY for a 3D viewer and a machine-readable JSON query
 with matching scene cursors.
 
 ```sh
-python examples/shared_surface.py /tmp/evidencescene-shared-surface
+evidencescene scene-demo /tmp/evidencescene-shared-surface
 ```
 
-The released package version is **2.8.0**. `SceneStore.publish_pose` accepts an entity transform in the scene frame, the
+The v3 development distribution identifies itself as **3.0.0.dev0**. The latest release represented by the v2 comparison checkout is **2.8.0**. `SceneStore.publish_pose` accepts an entity transform in the scene frame, the
 producer's Schur gate report and its clock-tagged observation. Read the accepted
 pose from `snapshot.entity_poses[entity_id]`. Rejected updates leave the prior
 revision and observation time intact. Supply an `ObjectSurface` via `geometry=` to bind measured entity-frame
@@ -131,7 +131,7 @@ No host-application, simulation, or browser dependency is required. See
 
 ## 🛠️ Installation & Quick Start
 
-**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$.
+**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$, Pillow $\ge 10$.
 
 ```bash
 git clone https://github.com/tiwater/evidencescene.git
