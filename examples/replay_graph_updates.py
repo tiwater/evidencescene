@@ -129,7 +129,10 @@ def main():
     parser.add_argument("--laval-action", type=Path, help="Run Florence on the admitted keyframes of this Laval action")
     parser.add_argument("--reviewer", help="Open an interactive review window for each associated region")
     parser.add_argument("--task-jacobian", type=Path, help="JSON Nx6 local task gradients in optimizer tangent coordinates")
+    parser.add_argument("--maximum-frame-lag", type=int, help="Evaluate task freshness in logical replay frames")
     args = parser.parse_args()
+    if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or not args.task_jacobian):
+        parser.error("--maximum-frame-lag requires --task-jacobian and a nonnegative frame count")
     task_rows = json.loads(args.task_jacobian.read_text()) if args.task_jacobian else None
     if args.reviewer is not None and (not args.reviewer.strip() or not args.laval_action):
         parser.error("--reviewer needs a non-empty reviewer ID and --laval-action")
@@ -191,6 +194,11 @@ def main():
                     output["ply"] = str(path)
                 if task_rows is not None:
                     output["published_task_observability"] = asdict(snapshot.task_observability(entity, task_rows))
+                if args.maximum_frame_lag is not None:
+                    output["requirements"] = asdict(snapshot.assess_spatial_requirements(
+                        entity, task_rows, reference_clock_id=f"{action}/logical_frame_index",
+                        reference_ns=row["current_frame"], maximum_age_ns=args.maximum_frame_lag,
+                    ))
                 pose = snapshot.entity_poses[entity]
                 output.update(published=True, entity_id=entity, admission=asdict(pose.admission),
                               scene_from_entity=pose.scene_from_entity.tolist(), matrix_sha256=artifact["sha256"],

@@ -576,6 +576,10 @@ def test_explicit_pose_loss_preserves_identity_until_recovery_or_retirement():
     source = dict(source_id="tracker", observation_id="frame", sensor_clock_id="sensor", observation_ns=10)
     gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
     first = store.publish_pose(store.snapshot().cursor, "obj", np.eye(4), frame_id="room", gate=gate, **source)
+    with pytest.raises(RevisionConflict):
+        store.publish_pose(first.cursor, "obj", np.eye(4), frame_id="room", gate=gate,
+                           **(source | {"observation_ns": 9}))
+    assert store.snapshot() is first
     lost = store.report_pose_unavailable(first.cursor, "obj", **{**source, "observation_ns": 11}, reason="occluded")
     assert first.is_active("obj") and lost.is_active("obj") and "obj" not in lost.entity_poses
     assert lost.unavailable_poses["obj"].reason == "occluded"
@@ -622,6 +626,18 @@ def test_pose_admission_preserves_actual_gate_thresholds_and_rank_evidence():
     assert missing.cursor == lost.cursor and missing.assessment is None
     assert missing.missing_evidence == "occluded" and missing.observation_id == "frame2"
     assert snapshot.task_observability("obj", rows) == result
+    policy = dict(reference_clock_id="sensor", reference_ns=4, maximum_age_ns=3)
+    allowed = snapshot.assess_spatial_requirements("obj", rows[1:], **policy)
+    assert allowed.status == "satisfied" and allowed.freshness.age_ns == 3
+    rejected = snapshot.assess_spatial_requirements("obj", rows, **policy)
+    assert rejected.status == "unsatisfied" and rejected.missing_evidence == ("task_row_0_unobservable",)
+    stale = snapshot.assess_spatial_requirements("obj", rows[1:], **(policy | {"reference_ns": 5}))
+    assert stale.status == "unsatisfied" and stale.missing_evidence == ("maximum_age_exceeded",)
+    unknown = snapshot.assess_spatial_requirements("obj", rows[1:], **(policy | {"reference_clock_id": "host"}))
+    assert unknown.status == "unknown" and unknown.missing_evidence == ("different_clock_domains",)
+    unavailable = lost.assess_spatial_requirements("obj", rows[1:], **policy)
+    assert unavailable.status == "unknown" and unavailable.missing_evidence == ("occluded",)
+
 
 
 def test_free_space_queries_require_bound_depth_and_positive_local_ray_evidence():

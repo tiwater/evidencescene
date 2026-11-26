@@ -38,7 +38,7 @@ class ObservationFreshness:
     age_ns: int | None
 
 
-def observation_freshness(observation: SemanticObservation | EntityPose, *, reference_ns: int,
+def observation_freshness(observation: SemanticObservation | EntityPose | UnavailablePose, *, reference_ns: int,
                           reference_clock_id: str, maximum_age_ns: int) -> ObservationFreshness:
     """Evaluate the age of the source observation for a pinned semantic view or pose."""
     if type(reference_ns) is not int or reference_ns < 0:
@@ -481,6 +481,20 @@ class EntityTaskObservability:
 
 
 @dataclass(frozen=True)
+class SpatialRequirementAssessment:
+    """Whether all declared local directions have current observation support."""
+
+    status: str
+    task_jacobian: tuple[tuple[float, ...], ...]
+    maximum_age_ns: int
+    reference_clock_id: str
+    reference_ns: int
+    freshness: ObservationFreshness
+    evidence: EntityTaskObservability
+    missing_evidence: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -518,6 +532,33 @@ class SpatialSnapshot:
         return EntityTaskObservability(self.cursor, entity_id, record.revision, record.source_id,
                                        record.observation_id, record.sensor_clock_id, record.observation_ns,
                                        assessment, missing)
+
+    def assess_spatial_requirements(self, entity_id: str, task_jacobian, *, reference_ns: int,
+                                    reference_clock_id: str, maximum_age_ns: int) -> SpatialRequirementAssessment:
+        """Require a fresh tracked pose and first-order support for every requested gradient."""
+        rows = np.array(task_jacobian, dtype=float, copy=True)
+        if rows.ndim != 2 or rows.shape[1] != 6 or not len(rows) or not np.isfinite(rows).all():
+            raise ValueError("Expected a finite nonempty Nx6 task Jacobian")
+        evidence = self.task_observability(entity_id, rows)
+        record = self.entity_poses.get(entity_id) or self.unavailable_poses[entity_id]
+        freshness = observation_freshness(record, reference_ns=reference_ns,
+                                          reference_clock_id=reference_clock_id, maximum_age_ns=maximum_age_ns)
+        missing = []
+        if freshness.status != "fresh":
+            missing.append(freshness.reason)
+        if evidence.missing_evidence is not None:
+            missing.append(evidence.missing_evidence)
+        status = "unsatisfied" if freshness.status == "stale" else "unknown"
+        if freshness.status == "fresh" and evidence.assessment is not None:
+            statuses = evidence.assessment.status_by_row
+            if "unobservable" in statuses:
+                status = "unsatisfied"
+            elif all(value == "observable" for value in statuses):
+                status = "satisfied"
+            missing.extend(f"task_row_{i}_{value}" for i, value in enumerate(statuses) if value != "observable")
+        return SpatialRequirementAssessment(status, tuple(tuple(map(float, row)) for row in rows),
+                                            maximum_age_ns, reference_clock_id, reference_ns,
+                                            freshness, evidence, tuple(missing))
 
     def entity_category(self, entity_id: str) -> EntityCategory:
         """Report agreement among currently associated labels for an active entity."""
@@ -783,10 +824,10 @@ class SceneStore:
         known_count = len(head.entity_poses) + len(head.unavailable_poses) + len(head.retired_entities)
         if not head.is_active(entity_id) and known_count >= self._max_entities:
             raise SceneCapacityError("Entity count exceeds scene capacity")
-        missing = head.unavailable_poses.get(entity_id)
-        if missing and sensor_clock_id == missing.sensor_clock_id and observation_ns < missing.observation_ns:
-            raise RevisionConflict("Pose predates the recorded tracking loss")
         previous = head.entity_poses.get(entity_id)
+        prior = previous or head.unavailable_poses.get(entity_id)
+        if prior and sensor_clock_id == prior.sensor_clock_id and observation_ns < prior.observation_ns:
+            raise RevisionConflict("Pose predates the current observation")
         old = previous.geometry if previous is not None else None
         if geometry is not None:
             if geometry.entity_id != entity_id:

@@ -414,7 +414,13 @@ rotation-then-translation tangent frame as the optimizer. For example,
 `[[0,0,0,0,0,1]]` checks sensitivity along the local translation Z coordinate.
 For an admitted entity the planner can call
 `snapshot.task_observability(entity_id, rows)` to obtain the assessment, scene
-cursor, pose revision and source observation. A tracking-loss revision reports
+cursor, pose revision and source observation. To require both directional
+support and freshness, use
+`snapshot.assess_spatial_requirements(entity_id, rows, reference_clock_id=clock, reference_ns=now, maximum_age_ns=age)`.
+The reference time must use the acquisition clock. An expired observation
+fails the age requirement. Incomparable clocks yield an unknown assessment.
+The result retains the gradients, age limit, evidence and missing requirements.
+A tracking-loss revision reports
 the recorded reason. For connected updates the replay output includes the gradient's relative projection
 onto the null space, numerical cutoffs, and the matrix digest. These results
 describe first-order sensitivity at that estimate. An application needing
