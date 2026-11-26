@@ -609,8 +609,10 @@ queries each. These development images may overlap model training.
 On the separate 203-frame Laval Clock-hard sequence the unprompted
 detector never returned the exact category clock. Phrase grounding
 localized it on 66 frames and returned a single subthreshold box on the
-other 137. A proposed region thus remains distinct from a verified
-association in the scene state.
+other 137. On Clock-full the exact category was also absent on all 205
+frames. Explicit grounding localized the clock on 115 frames and returned
+a box below threshold on 90. Both scores use the recorded owner masks
+and an IoU threshold of 0.5.
 
 We also evaluated task-conditioned observability at 68 non-initial optimizer
 updates in the archived Laval graph captures. For object-origin depth within

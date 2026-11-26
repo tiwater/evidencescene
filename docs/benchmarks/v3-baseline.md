@@ -427,7 +427,16 @@ local model loading through the first category query was 5.97 s. Median
 and p95 total per-frame update times were 7.81 and 8.75 s on CPU. Peak RSS
 was 2,209 MiB. Scoring independently reopened the 203 source images and
 masks, checked their digests and recomputed overlaps from the retained boxes.
-[Per-frame candidates and rechecked score](../../benchmarks/receipts/v3/laval-semantics/)
+
+**Clock full, complete.** All 205 disabled and passive exact-category queries
+were empty. Phrase grounding returned one box per frame. Independent replay
+against all 205 original RGB images and masks verified 115 boxes at IoU ≥0.5
+and 90 below threshold. Full-image inventory assigned a different label to
+52 owner regions and left 153 without a unique sufficient overlap. The first
+query was available after 6.79 s. Median and p95 updates took 7.81 and 8.68 s
+on CPU. Peak RSS was 2,236 MiB.
+
+[Per-frame candidates and rechecked scores](../../benchmarks/receipts/v3/laval-semantics/)
 
 ### Long-running publication with two concurrent readers
 
