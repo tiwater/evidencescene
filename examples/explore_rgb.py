@@ -73,12 +73,24 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
     return snapshot
 
 
-def generate(model, processor, image, task, text_input=""):
-    inputs = processor(text=task + text_input, images=image, return_tensors="pt")
+def generate_for_image(model, processor, image, prompts):
+    """Share the pinned Florence vision encoder output only within this exact image."""
+    results = {}
+    features = None
     with torch.inference_mode():
-        tokens = model.generate(**inputs, max_new_tokens=512, do_sample=False, num_beams=3)
-    text = processor.batch_decode(tokens, skip_special_tokens=False)[0]
-    return processor.post_process_generation(text, task=task, image_size=image.size)[task]
+        for task, text_input in prompts.items():
+            inputs = processor(text=task + text_input, images=image, return_tensors="pt")
+            if len(prompts) > 1:
+                pixels = inputs.pop("pixel_values")
+                if features is None:
+                    features = model._encode_image(pixels)
+                text_embeddings = model.get_input_embeddings()(inputs["input_ids"])
+                embeddings, _ = model._merge_input_ids_with_image_features(features, text_embeddings)
+                inputs["inputs_embeds"] = embeddings
+            tokens = model.generate(**inputs, max_new_tokens=512, do_sample=False, num_beams=3)
+            text = processor.batch_decode(tokens, skip_special_tokens=False)[0]
+            results[task] = processor.post_process_generation(text, task=task, image_size=image.size)[task]
+    return results
 
 
 def write_evidence_view(path, image, cursor, observation, matches):
@@ -113,13 +125,19 @@ def load_florence():
 
 def detect_view(model, processor, image, content, *, source_id, category=None, describe=False,
                 sensor_clock=None, observation_ns=None, owner_mask_npz=None, scene_caption=False, locate=None):
-    result = generate(model, processor, image, "<OD>")
-    candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
-                       zip(result["labels"], result["bboxes"], strict=True))
+    prompts = {"<OD>": ""}
     if locate is not None:
         if not locate.strip():
             raise ValueError("Expected a nonempty phrase to locate")
-        regions = generate(model, processor, image, "<CAPTION_TO_PHRASE_GROUNDING>", locate)
+        prompts["<CAPTION_TO_PHRASE_GROUNDING>"] = locate
+    if scene_caption:
+        prompts["<CAPTION>"] = ""
+    results = generate_for_image(model, processor, image, prompts)
+    result = results["<OD>"]
+    candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
+                       zip(result["labels"], result["bboxes"], strict=True))
+    if locate is not None:
+        regions = results["<CAPTION_TO_PHRASE_GROUNDING>"]
         candidates += tuple(ImageCandidate(label, tuple(box), query_phrase=locate) for label, box in
                             zip(regions["labels"], regions["bboxes"], strict=True))
     if owner_mask_npz is not None:
@@ -134,7 +152,7 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
             top, bottom = int(rows[0]), int(rows[-1]) + 1
             crop = (left, top, right, bottom)
             mask_id = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
-            local = generate(model, processor, image.crop(crop), "<OD>")
+            local = generate_for_image(model, processor, image.crop(crop), {"<OD>": ""})["<OD>"]
             candidates += tuple(
                 ImageCandidate(label, (left + x0, top + y0, left + x1, top + y1),
                                crop_xyxy=crop, crop_mask_id=mask_id)
@@ -147,11 +165,11 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
             if (label is None or candidate.label.casefold() == label) and (locate is None or candidate.query_phrase == locate):
                 x0, y0, x1, y1 = candidate.bbox_xyxy
                 crop = image.crop((int(x0), int(y0), int(np.ceil(x1)), int(np.ceil(y1))))
-                caption = generate(model, processor, crop, "<DETAILED_CAPTION>")
+                caption = generate_for_image(model, processor, crop, {"<DETAILED_CAPTION>": ""})["<DETAILED_CAPTION>"]
                 candidate = replace(candidate, description=caption.strip() or None)
             described.append(candidate)
         candidates = tuple(described)
-    overview = generate(model, processor, image, "<CAPTION>").strip() if scene_caption else None
+    overview = results.get("<CAPTION>", "").strip()
     return SemanticObservation(source_id, hashlib.sha256(content).hexdigest(), MODEL, REVISION,
                                image.width, image.height, candidates, sensor_clock, observation_ns, scene_caption=overview or None)
 

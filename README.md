@@ -288,8 +288,10 @@ A phrase supplied by the caller does not independently establish the tracked
 entity's category. Empty results indicate that the model proposed no region.
 
 Add `--scene-caption` to either RGB exploration example for a short Florence
-description of the entire image. Each requested frame adds one whole-image
-caption pass. The text stays with the camera observation and model revision,
+description of the entire image. Detection, phrase grounding and captioning
+reuse one Florence visual encoding of that frame. Each prompt still runs
+its own text generation. Cropped regions use their own image features.
+The caption stays with the camera observation and model revision,
 including when a category query returns no candidates. An exported evidence
 PNG displays and embeds the same caption. For a location or entity query,
 use the separately indexed regions and their mask, depth or tracker evidence.
