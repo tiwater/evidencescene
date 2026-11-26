@@ -94,6 +94,16 @@ reconstructor's final mesh and provenance, and peaked at or below 112.34 MiB
 RSS. The initial overrun remains part of the result. These processes cover
 recorded tabletop publication only. [Individual and paired runs](../../benchmarks/receipts/v3-phase0/scene-store-publication.json)
 
+Use `--profile-stages` for per-frame decode/integration, owner snapshot and
+scene commit timings. The optional Python GC callback reports overlap by
+generation. A diagnostic run observed 0.037 ms p95 inside scene publication.
+Frame 24 took 13.67 ms end to end, including 7.49 ms overlapping a generation-2
+collection. An adjacent owner-only run had no generation-2 collection in the
+37-frame timed loop. Profiling changes scheduling and allocation timing; the
+earlier budget overrun was recorded without this instrumentation, so its cause
+is unknown. Keep the original uninstrumented runs for the budget comparison.
+
+
 
 
 ## Raw Laval tracker protocol

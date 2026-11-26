@@ -1,6 +1,7 @@
 """Time recorded RGB-D decode through two local consumers of the latest owner snapshot."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import gc
 import hashlib
 import json
 from pathlib import Path
@@ -25,6 +26,8 @@ def main():
                         help="Apply the Phase 0 local replay budgets to this run")
     parser.add_argument("--scene-store", action="store_true",
                         help="Publish each owner update into the shared v3 scene before both consumers read it")
+    parser.add_argument("--profile-stages", action="store_true",
+                        help="Record per-frame wall times and overlapping Python garbage collections")
     args = parser.parse_args()
     receipt = Path(__file__).with_name("recorded-persistent-planar-v3-phase0.json")
     expected = json.loads(receipt.read_text())
@@ -79,9 +82,23 @@ def main():
                 "decode_to_read_p95_ms": float(np.percentile(latency_ms, 95))}
 
     writer_ms = []
+    stages = []
+    collections = []
+    collection_starts = {}
+
+    def record_collection(phase, info):
+        now = time.perf_counter_ns()
+        generation = info["generation"]
+        if phase == "start":
+            collection_starts[generation] = now
+        elif generation in collection_starts:
+            collections.append((collection_starts.pop(generation), now, generation))
+
     with ThreadPoolExecutor(max_workers=2) as pool:
         render = pool.submit(consume, True)
         machine = pool.submit(consume, False)
+        if args.profile_stages:
+            gc.callbacks.append(record_collection)
         try:
             for index, (path, _) in enumerate(frames, 1):
                 start = time.perf_counter_ns()
@@ -99,21 +116,42 @@ def main():
                     )
                 if not update.accepted:
                     raise ValueError(f"{path.name}: {update.reason}")
+                if args.profile_stages:
+                    integrated = time.perf_counter_ns()
                 snap = owner.snapshot(reference_timestamp_ns=timestamp)
+                if args.profile_stages:
+                    materialized = time.perf_counter_ns()
                 if store is not None:
                     snap = store.publish_surface(store.snapshot().cursor, "tabletop", snap,
                                                  sensor_clock_id="recorded_teleop_0804")
+                if args.profile_stages:
+                    published = time.perf_counter_ns()
                 with changed:
                     latest = (index, start, snap)
                     changed.notify_all()
-                writer_ms.append((time.perf_counter_ns() - start) / 1e6)
+                end = time.perf_counter_ns()
+                writer_ms.append((end - start) / 1e6)
+                if args.profile_stages:
+                    stages.append({"frame": index, "sample": path.name,
+                                   "decode_and_integrate_ms": (integrated - start) / 1e6,
+                                   "owner_snapshot_ms": (materialized - integrated) / 1e6,
+                                   "scene_publish_ms": (published - materialized) / 1e6 if store is not None else None,
+                                   "decode_to_publish_ms": writer_ms[-1],
+                                   "gc_overlap_ms_by_generation": [
+                                       sum(max(0, min(end, stop) - max(start, begin))
+                                           for begin, stop, gen in collections if gen == g) / 1e6
+                                       for g in range(3)]})
         finally:
+            if args.profile_stages:
+                gc.callbacks.remove(record_collection)
             with changed:
                 finished = True
                 changed.notify_all()
     report = {"frames": len(frames), "decode_to_publish_p95_ms": float(np.percentile(writer_ms, 95)),
               "render": render.result(), "machine": machine.result(),
               "process_peak_rss_kib_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    if args.profile_stages:
+        report["stages"] = stages
     if store is not None:
         source = owner.snapshot(reference_timestamp_ns=timestamp)
         surface = store.snapshot().surfaces["tabletop"]
