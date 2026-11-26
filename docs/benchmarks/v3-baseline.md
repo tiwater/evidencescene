@@ -382,6 +382,36 @@ per-query boundary. Two successes had IoU below 0.525, so the exact threshold
 matters. This small preselected sequence evaluates localization given the
 object name. [Boxes, hashes, per-frame scores and times](../../benchmarks/receipts/v3/clock-semantic-acquisition.json)
 
+### CPU inference precision on seven Clock keyframes
+
+The installed Florence model supports a shared image encoding for full-image
+detection plus a named query. On the same seven previously admitted Clock-full
+frames, we compared standard FP32 with CPU bfloat16 autocast on a Ryzen 7
+9800X3D. Four fresh processes ran in FP32, bfloat16, bfloat16, FP32 order,
+with identical model revision, two OpenMP threads, one OpenBLAS thread, CPUs
+0–3, 4 GiB memory limit and swap disabled. Times cover both prompts and
+postprocessing after image decoding and model loading. This differs from
+the conditional benchmark that first publishes the inventory and then decides
+whether to request phrase grounding.
+
+| Precision | Per-run median (s/image) | Peak RSS (MiB) | Named boxes meeting mask IoU ≥0.5 |
+|---|---|---|---|
+| FP32 | 6.025, 6.226 | 2,233, 2,238 | 3/7 in both runs |
+| bfloat16 autocast | 3.970, 3.935 | 2,119, 2,119 | 3/7 in both runs |
+
+Both precisions passed on frames 23, 27 and 73. Their unprompted category
+sets differed on frames 30 and 43. The records retain every candidate and
+mask score. Lower latency on this small sequence does not establish category
+or box parity. The published product timings above use FP32.
+
+```sh
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 taskset -c 0-3 \
+  "$FLORENCE_PYTHON" benchmarks/semantics/bench_cpu_precision.py "$LAVAL/clock-full" \
+  "$OUT" --precision bfloat16 --phrase clock --frames 23 27 30 43 46 73 191
+```
+
+[Four per-frame CPU precision receipts](../../benchmarks/receipts/v3/cpu-precision/)
+
 ### Additional recorded view for surface inspection
 
 Run `PYTHONPATH=. python benchmarks/surface_mesh/check_view_acquisition.py "$SAMPLES" output.json`

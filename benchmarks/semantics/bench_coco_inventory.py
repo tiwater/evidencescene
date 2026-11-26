@@ -62,7 +62,8 @@ def score(boxes, reference, classes, matches):
     return counts
 
 
-def run(archive, config, journal):
+def run(archive, config, journal, precision="float32"):
+    import torch
     from evidencescene.explore_rgb import MODEL, REVISION, detect_view, load_florence
 
     names = yaml.safe_load(config.read_bytes())["names"]
@@ -86,7 +87,8 @@ def run(archive, config, journal):
             frame_start = perf_counter()
             rgb = data.read(path)
             image = Image.open(io.BytesIO(rgb)).convert("RGB")
-            view = detect_view(model, processor, image, rgb, source_id="current-image")
+            with torch.autocast(device_type="cpu", dtype=torch.bfloat16, enabled=precision == "bfloat16"):
+                view = detect_view(model, processor, image, rgb, source_id="current-image")
             snap = enabled.publish_semantics(enabled.snapshot().cursor, view)
             queries = {name: tuple(snap.iter_candidates(name)) for name in vocabulary}
             update_ms = 1000 * (perf_counter()-frame_start)
@@ -105,7 +107,7 @@ def run(archive, config, journal):
             row = dict(image=path, rgb_sha256=view.observation_id, label_sha256=hashlib.sha256(labels).hexdigest(),
                        label_file_present=label_path in members, predictions=boxes, counts=result, update_ms=update_ms)
             print(json.dumps(row, allow_nan=False), file=stream, flush=True)
-    return dict(model=MODEL, revision=REVISION, images=len(images), counts=totals,
+    return dict(model=MODEL, revision=REVISION, cpu_precision=precision, images=len(images), counts=totals,
                 archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
                 class_config_sha256=hashlib.sha256(config.read_bytes()).hexdigest(),
                 load_s=load_s, first_queryable_s=first_queryable_s,
@@ -119,6 +121,7 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("journal", type=Path)
     parser.add_argument("summary", type=Path)
+    parser.add_argument("--cpu-precision", choices=("float32", "bfloat16"), default="float32")
     args = parser.parse_args()
-    results = run(args.archive, args.config, args.journal)
+    results = run(args.archive, args.config, args.journal, args.cpu_precision)
     args.summary.write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
