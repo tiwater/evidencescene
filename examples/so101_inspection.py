@@ -36,14 +36,15 @@ def execute(driver, store, plan):
     return record
 
 
-def reconstruct_tabletop(driver):
+def reconstruct_tabletop(driver, *, store=None):
     if driver.evidence_source != "simulator":
         raise ValueError("This example requires the MuJoCo simulator")
     reconstruction = driver.reconstruct_scene_evidencescene()
     surfels = np.array(reconstruction["surfels"])
     points = surfels[:, :3]
     digest = hashlib.sha256(surfels.astype("<f8").tobytes()).hexdigest()
-    store = SceneStore("sim_world")
+    if store is None:
+        store = SceneStore("sim_world")
     # The inspected workspace frame is the known simulator world, fixed by construction.
     # Use an explicit frame prior, independent of the driver's camera observability report.
     prior = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)

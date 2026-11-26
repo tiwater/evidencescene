@@ -716,6 +716,16 @@ MUJOCO_GL=egl __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_me
 TRAX revision e6f4cce40d4b6da6e88b2bec82cba0a63259928f; MuJoCo 3.3.0.
 [Per-trial selections, decisions, endpoints and simulation times](../../benchmarks/receipts/v3/so101-planning.json)
 
+A separate three-policy check resets the scene after planning, rebuilds the
+same measured tabletop from the stationary simulator, and selects the alternate
+vertex. Entity ID, scene ID and numeric revision (2) match the old plan, but
+the epoch advances from 0 to 1. The planning API reports
+`scene_scope_changed`. Cached dispatch missed the current goal by 183.10 mm.
+Both full-cursor comparison and dependency revalidation replanned and
+reached within 2.57 mm. To reproduce, add `--events reset_and_reselect`
+to the command above with a new output path.
+[Pre-reset and dispatch cursors, source hashes and measured endpoints](../../benchmarks/receipts/v3/so101-reset.json)
+
 ### Human and machine interface consistency (E3)
 
 Replay the three archived Laval graph captures through the v3 publication API.

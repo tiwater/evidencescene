@@ -27,7 +27,12 @@ def trial(driver, event, policy):
     before = inspect_point(snap, plan, plan.surface_selection.entity_point_m, **clock)
     if before["decision"] != "target_available":
         raise ValueError("Initial target unavailable")
-    if event == "change_target":
+    if event == "reset_and_reselect":
+        store.reset(snap.cursor)
+        store, snap, rebuilt_entity, rebuilt_points, _, rebuilt_digest, _ = reconstruct_tabletop(driver, store=store)
+        if rebuilt_digest != digest or rebuilt_entity != entity or not np.array_equal(points, rebuilt_points):
+            raise ValueError("Reconstruction changed across a stationary simulator reset")
+    if event in ("change_target", "reset_and_reselect"):
         snap = store.select_surface_point(snap.cursor, entity, second, reviewer_id="scripted_operator",
                                           reason="move inspection to alternate point")
     elif event == "unrelated_reference":
@@ -36,6 +41,7 @@ def trial(driver, event, policy):
         snap = store.publish_pose(snap.cursor, "sim_world_origin", np.eye(4), frame_id=snap.frame_id, gate=prior,
                                   source_id="known_sim_world_frame", observation_id="fixed_origin",
                                   sensor_clock_id="mujoco-time", observation_ns=clock["reference_ns"])
+    planned_cursor = asdict(plan.evidence.cursor)
     current = inspect_point(snap, plan, plan.surface_selection.entity_point_m, **sim_clock(driver))
     if policy == "dependencies":
         replan = current["decision"] != "target_available"
@@ -50,14 +56,14 @@ def trial(driver, event, policy):
     if target["decision"] != "target_available":
         raise ValueError("Target unavailable after replan")
     offset = np.array([0., 0., .07])
-    goal = points[second if event == "change_target" else first] + offset
+    goal = points[second if event in ("change_target", "reset_and_reselect") else first] + offset
     command = np.asarray(target["scene_point_m"]) + offset
     feedback = driver.low_level_move_ee(*command, steps=80)
     end = driver.low_level_get_robot_state()["ee_pos_m"]
     error = float(np.linalg.norm(end - goal))
     return dict(event=event, policy=policy, cloud_sha256=digest, cameras=cameras,
                 first_vertex=first, second_vertex=second, reviewer="scripted_operator",
-                current_selection=asdict(snap.selected_point), dispatch_cursor=asdict(snap.cursor),
+                planned_cursor=planned_cursor, current_selection=asdict(snap.selected_point), dispatch_cursor=asdict(snap.cursor),
                 validation=current["decision"], reason=current["reason"], replan=replan,
                 goal_m=goal.tolist(), command_m=command.tolist(), end_m=end,
                 stale_dispatch=bool(np.linalg.norm(goal-command) > 1e-9),
@@ -69,9 +75,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--events", nargs="+", choices=("unchanged", "unrelated_reference", "change_target",
+                                                       "reset_and_reselect"),
+                        default=("unchanged", "unrelated_reference", "change_target"))
     args = parser.parse_args()
     rows = []
-    for event in ("unchanged", "unrelated_reference", "change_target"):
+    for event in args.events:
         for policy in ("cached", "any_revision", "dependencies"):
             driver = create_host_driver("mujoco_so101", SceneConfig.from_file(args.config))
             try:
