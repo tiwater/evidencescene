@@ -575,6 +575,35 @@ assesses image localization, with no independent 3D or instance-name truth.
 
 [Per-frame candidates and rechecked scores](../../benchmarks/receipts/v3/laval-semantics/)
 
+### Query cadence on the recorded Laval sequences
+
+This causal replay asks how long a previously observed image box remains
+useful when inference is skipped. Starting at frame zero, refresh every
+1, 2, 4 or 8 frames. On frame `i` use only the named-query result from frame
+`i - i % interval`, in its original pixel coordinates. Score it against
+the *current* owner mask at IoU ≥0.5. The reference mask never chooses
+the refresh or moves the box. Every interval includes all 704 target frames.
+
+| Refresh interval | Query updates | Clock hard /203 | Clock full /205 | Cookiejar /296 | Pooled hits /704 | Fresh hits lost / new hits gained |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 704 | 66 | 115 | 202 | 383 | 0 / 0 |
+| 2 | 353 | 64 | 108 | 201 | 373 | 25 / 15 |
+| 4 | 177 | 66 | 97 | 198 | 361 | 55 / 33 |
+| 8 | 89 | 56 | 77 | 155 | 288 | 136 / 41 |
+
+Four-frame refresh retained 198 hits on Cookiejar and 97 on Clock full.
+The pooled difference of 22 hides 88 frames whose classifications changed.
+The receipt sums the original per-update CPU-run wall times for scheduled
+frames. It excludes the cost of serving a cached answer, and provides no
+online timing or evidence that an old box identifies the same 3D entity.
+
+```sh
+python "$suite/score_laval_query_interval.py" "$LAVAL" \
+  benchmarks/receipts/v3/laval-semantics query-interval.json
+```
+
+[Per-sequence paired outcomes and source hashes](../../benchmarks/receipts/v3/laval-semantics/query-interval.json)
+
 ### Long-running publication with two concurrent readers
 
 A single process replays the same 37 verified samples for 100 or 200 cycles.

@@ -641,7 +641,9 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         frames at IoU ≥0.5 against the recorded owner pixels. Scoring the same predictions
         against the enclosing rectangles gave 134/203 and 144/205. On Cookiejar the unprompted
         inventory also missed the exact target name on all 296 frames. Explicit grounding localized
-        the jar on 202/296 frames against owner pixels and 283/296 against enclosing rectangles.</p>
+        the jar on 202/296 frames against owner pixels and 283/296 against enclosing rectangles.
+        In a replay of all three sequences, holding the last box for up to three intervening frames
+        reduced query updates from 704 to 177 and mask hits from 383 to 361.</p>
       <p>A streaming CPU tracker processed all 296 Cookiejar frames at 204 MiB peak RSS.
         Of 295 post-initial poses, 31 met the Vicon 10 mm and 10° thresholds. Even among
         the 237 poses with at least 90% local inliers, only 30 met both thresholds.
