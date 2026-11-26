@@ -363,3 +363,9 @@ intersection-over-union scores. A unique winner meeting both thresholds returns
 its index, which the producer can pass to `associate_candidate` with the
 tracked entity ID and mask evidence. An ambiguous or weak overlap leaves the
 candidate index unknown.
+
+Use `--owner-mask-npz` with a registered binary `mask` array to run a second
+Florence detection pass on the mask's bounding rectangle. Full-image proposals
+remain queryable. Each local proposal records the crop bounds, mask digest and
+its box in full-image pixel coordinates. Overlapping proposals may describe the
+same object and require association before counting entities.

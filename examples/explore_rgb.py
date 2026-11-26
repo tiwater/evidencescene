@@ -105,10 +105,28 @@ def load_florence():
 
 
 def detect_view(model, processor, image, content, *, source_id, category=None, describe=False,
-                sensor_clock=None, observation_ns=None):
+                sensor_clock=None, observation_ns=None, owner_mask_npz=None):
     result = generate(model, processor, image, "<OD>")
     candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
                        zip(result["labels"], result["bboxes"], strict=True))
+    if owner_mask_npz is not None:
+        with np.load(owner_mask_npz, allow_pickle=False) as archive:
+            mask = archive["mask"]
+        if mask.shape != (image.height, image.width) or mask.dtype.kind not in "bui" or not np.isin(mask, (0, 1)).all():
+            raise ValueError("Expected a binary registered owner mask in the RGB grid")
+        rows = np.flatnonzero(mask.any(axis=1))
+        cols = np.flatnonzero(mask.any(axis=0))
+        if rows.size:
+            left, right = int(cols[0]), int(cols[-1]) + 1
+            top, bottom = int(rows[0]), int(rows[-1]) + 1
+            crop = (left, top, right, bottom)
+            mask_id = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
+            local = generate(model, processor, image.crop(crop), "<OD>")
+            candidates += tuple(
+                ImageCandidate(label, (left + x0, top + y0, left + x1, top + y1),
+                               crop_xyxy=crop, crop_mask_id=mask_id)
+                for label, (x0, y0, x1, y1) in zip(local["labels"], local["bboxes"], strict=True)
+            )
     if describe:
         label = category.strip().casefold() if category is not None else None
         described = []
@@ -131,6 +149,7 @@ def main():
     parser.add_argument("--describe", action="store_true", help="Generate descriptions for selected boxes")
     parser.add_argument("--mentions", help="Generate descriptions and return those mentioning this phrase")
     parser.add_argument("--depth-npz", type=Path, help="Same-frame registered Laval depth_mm archive")
+    parser.add_argument("--owner-mask-npz", type=Path, help="Run a second detection pass inside a registered owner mask bounding box")
     parser.add_argument("--camera", type=Path, help="Rectified Laval camera.json")
     parser.add_argument("--compare-depth", type=int, nargs=2, metavar=("FIRST", "SECOND"),
                         help="Compare median visible-surface Z for two observation-local indices")
@@ -151,7 +170,7 @@ def main():
     model, processor = load_florence()
     observation = detect_view(model, processor, image, content, source_id="rgb", category=args.category,
                               describe=args.describe or bool(args.mentions), sensor_clock=args.sensor_clock,
-                              observation_ns=args.observation_ns)
+                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz)
     if args.compare_depth and any(not 0 <= i < len(observation.candidates) for i in args.compare_depth):
         parser.error("--compare-depth index outside the detected candidate list")
     store = SceneStore("scene")

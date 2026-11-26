@@ -237,6 +237,8 @@ class ImageCandidate:
     description: str | None = None
     label_correction: LabelCorrection | None = None
     association: EntityAssociation | None = None
+    crop_xyxy: tuple[int, int, int, int] | None = None
+    crop_mask_id: str | None = None
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
@@ -252,6 +254,15 @@ class ImageCandidate:
         coords = tuple(float(value) for value in self.bbox_xyxy)
         if len(coords) != 4 or not np.isfinite(coords).all():
             raise ValueError("Expected four finite pixel coordinates")
+        if self.crop_xyxy is not None or self.crop_mask_id is not None:
+            if not isinstance(self.crop_mask_id, str) or not self.crop_mask_id.strip():
+                raise ValueError("A mask-prompted crop needs a source mask ID")
+            if self.crop_xyxy is None or len(self.crop_xyxy) != 4 or any(type(x) is not int for x in self.crop_xyxy):
+                raise ValueError("Expected an integer crop rectangle")
+            left, top, right, bottom = self.crop_xyxy
+            if not (0 <= left <= coords[0] < coords[2] <= right and 0 <= top <= coords[1] < coords[3] <= bottom):
+                raise ValueError("Detection must lie within its source crop")
+            object.__setattr__(self, "crop_xyxy", tuple(self.crop_xyxy))
         object.__setattr__(self, "bbox_xyxy", coords)
 
 
@@ -297,6 +308,10 @@ class SemanticObservation:
         for candidate in candidates:
             if not isinstance(candidate, ImageCandidate):
                 raise ValueError("Expected image candidates")
+            if candidate.crop_xyxy is not None and (
+                candidate.crop_xyxy[2] > self.image_width or candidate.crop_xyxy[3] > self.image_height
+            ):
+                raise ValueError("Detection crop must lie within the source image")
             x0, y0, x1, y1 = candidate.bbox_xyxy
             if not (0 <= x0 < x1 <= self.image_width and 0 <= y0 < y1 <= self.image_height):
                 raise ValueError("Candidate region must lie within the source image")
@@ -335,7 +350,7 @@ class SemanticObservation:
         """UTF-8 payload charged to the current scene for this immutable view."""
         texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id]
         for candidate in self.candidates:
-            texts.extend((candidate.label, candidate.description))
+            texts.extend((candidate.label, candidate.description, candidate.crop_mask_id))
             association = candidate.association
             if association is not None:
                 texts.extend((association.entity_id, association.source_id, association.evidence_id,

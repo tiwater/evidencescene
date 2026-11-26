@@ -512,3 +512,15 @@ def test_tracked_mask_selects_region_only_with_sufficient_unique_overlap():
     assert ambiguous.candidate_index is None and ambiguous.reason == "ambiguous_overlap"
     assert view.match_owner_mask(~mask, **{**options, "minimum_iou": .9}).candidate_index is None
     assert view.match_owner_mask(np.zeros_like(mask), **options).candidate_index is None
+
+
+def test_mask_prompted_detection_keeps_crop_and_full_image_coordinates():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    item = ImageCandidate("clock", (21, 12, 39, 35), crop_xyxy=(20, 10, 40, 40), crop_mask_id="mask")
+    view = SemanticObservation("rgb", "frame", "detector", "v1", 50, 50, (item,))
+    assert view.text_bytes == replace(view, candidates=(replace(item, crop_xyxy=None, crop_mask_id=None),)).text_bytes + 4
+    with pytest.raises(ValueError):
+        replace(view, image_width=39)
+    with pytest.raises(ValueError):
+        replace(item, bbox_xyxy=(0, 0, 18, 30))
