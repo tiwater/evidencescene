@@ -93,7 +93,7 @@ def generate_for_image(model, processor, image, prompts):
     return results
 
 
-def write_evidence_view(path, image, cursor, observation, matches):
+def write_evidence_view(path, image, cursor, observation, matches, region_comparison=None):
     preview = image.copy()
     draw = ImageDraw.Draw(preview)
     for match in matches:
@@ -111,6 +111,7 @@ def write_evidence_view(path, image, cursor, observation, matches):
         "cursor": asdict(cursor), "source_id": observation.source_id,
         "observation_id": observation.observation_id,
         "scene_caption": observation.scene_caption, "model_revision": observation.model_revision,
+        **({"image_region_comparison": region_comparison} if region_comparison else {}),
         "candidate_indices": [match["candidate_index"] for match in matches],
     }))
     preview.save(path, format="PNG", pnginfo=metadata)
@@ -185,6 +186,8 @@ def main():
     parser.add_argument("--depth-npz", type=Path, help="Same-frame registered Laval depth_mm archive")
     parser.add_argument("--owner-mask-npz", type=Path, help="Run a second detection pass inside a registered owner mask bounding box")
     parser.add_argument("--camera", type=Path, help="Rectified Laval camera.json")
+    parser.add_argument("--compare-regions", type=int, nargs=2, metavar=("FIRST", "SECOND"),
+                        help="Compare two detection boxes along the RGB image axes")
     parser.add_argument("--compare-depth", type=int, nargs=2, metavar=("FIRST", "SECOND"),
                         help="Compare median visible-surface Z for two observation-local indices")
     parser.add_argument("--evidence-png", type=Path, help="Draw the query matches on the source RGB view")
@@ -219,9 +222,21 @@ def main():
         observation = snapshot.semantic_views[observation.source_id]
     matches = [{"candidate_index": index, **asdict(candidate)}
                for _, index, candidate in snapshot.iter_candidates(args.category, mentions=args.mentions, query_phrase=args.locate)]
-    if args.evidence_png:
-        write_evidence_view(args.evidence_png, image, snapshot.cursor, observation, matches)
     output = {"cursor": asdict(snapshot.cursor), "observation": asdict(observation), "matches": matches}
+    region_comparison = None
+    preview_matches = matches
+    if args.compare_regions:
+        try:
+            region_comparison = snapshot.compare_image_regions(observation.source_id, observation.observation_id,
+                                                               *args.compare_regions)
+        except ValueError as error:
+            parser.error(str(error))
+        region_comparison["cursor"] = asdict(region_comparison["cursor"])
+        output["image_region_comparison"] = region_comparison
+        preview_matches = [{"candidate_index": i, **asdict(observation.candidates[i])}
+                           for i in dict.fromkeys(args.compare_regions)]
+    if args.evidence_png:
+        write_evidence_view(args.evidence_png, image, snapshot.cursor, observation, preview_matches, region_comparison)
     if args.locate is not None:
         output["query_phrase"] = args.locate
     if args.compare_depth:

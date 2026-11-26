@@ -866,3 +866,22 @@ def test_phrase_grounding_is_query_evidence_until_independently_reviewed():
     snap = store.correct_candidate_label(snap.cursor, "rgb", "frame", 1, label="wall clock",
                                          reviewer_id="operator", reason="dial visible")
     assert snap.entity_category("obj").label == "wall clock"
+
+
+def test_rgb_region_order_uses_box_edges_in_the_pinned_observation():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    items = tuple(ImageCandidate("cup", box) for box in [(0, 2, 3, 4), (3, 0, 5, 2), (1, 1, 4, 3)])
+    view = SemanticObservation("rgb", "frame1", "model", "v1", 5, 5, items)
+    snap = store.publish_semantics(store.snapshot().cursor, view)
+    for pair, expected in [((0, 1), ("left", "below")), ((1, 0), ("right", "above")),
+                           ((0, 2), ("overlap", "overlap"))]:
+        result = snap.compare_image_regions("rgb", "frame1", *pair)
+        assert (result["first_relative_to_second_x"], result["first_relative_to_second_y"]) == expected
+        assert result["cursor"] == snap.cursor and result["first_bbox_xyxy"] == items[pair[0]].bbox_xyxy
+    newer = store.publish_semantics(snap.cursor, replace(view, observation_id="frame2"))
+    with pytest.raises(RevisionConflict):
+        newer.compare_image_regions("rgb", "frame1", 0, 1)
+    with pytest.raises(ValueError):
+        snap.compare_image_regions("rgb", "frame1", -1, 0)

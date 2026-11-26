@@ -778,17 +778,32 @@ class SpatialSnapshot:
                 "minimum_depth_m": minimum_depth_m, "maximum_depth_m": maximum_depth_m,
                 "uncertainty_m": uncertainty_m, "samples": samples}
 
-    def compare_candidate_depths(self, source_id: str, observation_id: str, first_index: int,
-                                 second_index: int) -> DepthComparison:
-        """Compare median optical-axis depths of visible surfaces in a single view."""
+    def _candidate_pair(self, source_id, observation_id, first_index, second_index):
         view = self.semantic_views.get(source_id)
         if view is None or view.observation_id != observation_id:
-            raise RevisionConflict("Depth query must refer to the published RGB observation", cursor=self.cursor)
+            raise RevisionConflict("Query requires the pinned RGB observation", cursor=self.cursor)
         for index in (first_index, second_index):
             if type(index) is not int or not 0 <= index < len(view.candidates):
                 raise ValueError("Invalid candidate index")
-        first = view.candidates[first_index].surface_location
-        second = view.candidates[second_index].surface_location
+        return view.candidates[first_index], view.candidates[second_index]
+
+    def compare_image_regions(self, source_id, observation_id, first_index, second_index):
+        """Order the full detection intervals along the image's rightward and downward axes."""
+        first, second = self._candidate_pair(source_id, observation_id, first_index, second_index)
+        a, b = first.bbox_xyxy, second.bbox_xyxy
+        horizontal = "left" if a[2] <= b[0] else "right" if b[2] <= a[0] else "overlap"
+        vertical = "above" if a[3] <= b[1] else "below" if b[3] <= a[1] else "overlap"
+        return {"cursor": self.cursor, "source_id": source_id, "observation_id": observation_id,
+                "first_index": first_index, "second_index": second_index,
+                "first_bbox_xyxy": a, "second_bbox_xyxy": b,
+                "first_relative_to_second_x": horizontal, "first_relative_to_second_y": vertical}
+
+    def compare_candidate_depths(self, source_id: str, observation_id: str, first_index: int,
+                                 second_index: int) -> DepthComparison:
+        """Compare median optical-axis depths of visible surfaces in a single view."""
+        a, b = self._candidate_pair(source_id, observation_id, first_index, second_index)
+        first = a.surface_location
+        second = b.surface_location
         delta = None
         order = "unknown"
         if first is None or second is None:
