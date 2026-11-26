@@ -1,6 +1,6 @@
 """Replay captured Laval optimizer updates and their reduced Jacobians into a scene."""
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import hashlib
 from io import BytesIO
 import json
@@ -10,7 +10,7 @@ import numpy as np
 
 from evidencescene.observability import evaluate_schur_observability_gate
 from evidencescene.observability.task_observability import evaluate_task_observability
-from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, SceneStore
+from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, RegisteredDepth, SceneStore
 from shared_surface import export_entity
 
 
@@ -42,7 +42,7 @@ def measured_geometry(directory, row, update, camera_from_entity):
     return ObjectSurface.from_points(str(update["object"]), ref, (digest,), local, np.ones(len(local), dtype=int))
 
 
-def publish_keyframe_view(store, snapshot, entity, frame, directory, record, tracker, detector):
+def publish_keyframe_view(store, snapshot, entity, frame, directory, record, tracker, detector, locate=None):
     import cv2
     from PIL import Image
     from explore_rgb import detect_view
@@ -56,15 +56,34 @@ def publish_keyframe_view(store, snapshot, entity, frame, directory, record, tra
         raise ValueError("RGB pixels differ from the archived tracker input")
     archive = verified_bytes(directory / "sam-owner" / record["mask_artifact"], record["mask_sha256"])
     with np.load(BytesIO(archive), allow_pickle=False) as data:
+        depth_mm = data["depth_mm"]
         mask = cv2.erode(data["mask"].astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     if hashlib.sha256(mask.tobytes()).hexdigest() != entry["mask_sha256"]:
         raise ValueError("Owner mask differs from the archived tracker input")
+    if depth_mm.dtype != np.uint16 or depth_mm.shape != (image.height, image.width):
+        raise ValueError("Expected registered uint16 depth in the RGB image grid")
+    if hashlib.sha256((depth_mm.astype(np.float32) / 1000).tobytes()).hexdigest() != entry["depth_m_sha256"]:
+        raise ValueError("Depth pixels differ from the archived tracker input")
+    calibration = (directory / "sample/camera.json").read_bytes()
+    camera = json.loads(calibration)
+    fx, fy, cx, cy = (camera[k] for k in ("focalX", "focalY", "centerX", "centerY"))
+    matrix = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]])
+    if (not np.array_equal(matrix, entry["intrinsics"]) or any(camera.get("distortion", []))
+            or (camera["width"], camera["height"]) != image.size):
+        raise ValueError("RGB calibration differs from the rectified tracker grid")
+    binding = RegisteredDepth(snapshot.frame_id, hashlib.sha256(calibration).hexdigest(),
+                              hashlib.sha256(depth_mm.tobytes()).hexdigest(), (fx, fy, cx, cy))
     pose = snapshot.entity_poses[entity]
     view = detect_view(*detector, image, content, source_id="tracker_rgb", sensor_clock=pose.sensor_clock_id,
-                       observation_ns=pose.observation_ns)
+                       observation_ns=pose.observation_ns, locate=locate)
+    view = replace(view, registered_depth=binding)
     snapshot = store.publish_semantics(snapshot.cursor, view)
     match = view.match_owner_mask(mask, mask_id=entry["mask_sha256"], minimum_iou=.5, minimum_margin=.1)
     if match.candidate_index is not None:
+        snapshot = store.ground_candidate(snapshot.cursor, view.source_id, view.observation_id, match.candidate_index,
+                                          mask_id=entry["mask_sha256"], mask=mask, depth_mm=depth_mm,
+                                          camera_frame=binding.camera_frame, camera_matrix=matrix,
+                                          calibration_id=binding.calibration_id)
         snapshot = store.associate_candidate(snapshot.cursor, view.source_id, view.observation_id,
                                              match.candidate_index, entity_id=entity,
                                              association_source="tracker_mask_iou", evidence_id=match.mask_id)
@@ -89,7 +108,9 @@ def review_keyframe(store, snapshot, entity, match, image_path, reviewer):
     rgb.imshow(image)
     left, top, right, bottom = candidate.bbox_xyxy
     rgb.add_patch(Rectangle((left, top), right - left, bottom - top, fill=False, edgecolor="yellow"))
-    rgb.set_title(f"#{index} {candidate.label}")
+    location = candidate.surface_location
+    depth_label = f" · Z={location.median_xyz_m[2]:.3f} m" if location else ""
+    rgb.set_title(f"#{index} {candidate.label}{depth_label}")
     rgb.set_axis_off()
     cloud = fig.add_subplot(122, projection="3d")
     if points is not None and len(points):
@@ -127,12 +148,15 @@ def main():
     parser.add_argument("capture", type=Path, help="Action-specific graph-feedback.json")
     parser.add_argument("--geometry-dir", type=Path, help="Publish and export each admitted update's measured inliers")
     parser.add_argument("--laval-action", type=Path, help="Run Florence on the admitted keyframes of this Laval action")
+    parser.add_argument("--locate", help="Add full-image phrase grounding to the tracked keyframe views")
     parser.add_argument("--reviewer", help="Open an interactive review window for each associated region")
     parser.add_argument("--task-jacobian", type=Path, help="JSON Nx6 local task gradients in optimizer tangent coordinates")
     parser.add_argument("--maximum-frame-lag", type=int, help="Evaluate task freshness in logical replay frames")
     parser.add_argument("--maximum-model-stddev", type=float, nargs="+", help="One local model deviation limit per task row")
     parser.add_argument("--observation-models", type=Path, help="JSON object mapping candidate IDs to independent whitened pose Jacobians")
     args = parser.parse_args()
+    if args.locate is not None and (not args.laval_action or not args.locate.strip()):
+        parser.error("--locate requires --laval-action and a nonempty phrase")
     if args.observation_models and args.maximum_frame_lag is None:
         parser.error("--observation-models requires --maximum-frame-lag")
     models = json.loads(args.observation_models.read_text()) if args.observation_models else {}
@@ -191,7 +215,7 @@ def main():
                 if args.laval_action:
                     frame = row["source_frame"]
                     snapshot, match = publish_keyframe_view(store, snapshot, entity, frame, args.laval_action,
-                                                            masks[frame], tracker[frame], detector)
+                                                            masks[frame], tracker[frame], detector, locate=args.locate)
                     if args.reviewer and match.candidate_index is not None:
                         snapshot = review_keyframe(store, snapshot, entity, match,
                                                    args.laval_action / "sample" / f"{frame}.png", args.reviewer)

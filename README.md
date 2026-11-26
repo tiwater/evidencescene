@@ -477,8 +477,12 @@ verified optimizer input digest. Each point has one frame of support.
 
 With the optional vision environment, pass `--laval-action ACTION_DIR` to
 join keyframe detections to the same scene as the captured graph poses. The
-example checks the decoded RGB and eroded tracking mask against the native
-tracker entry digests before running Florence. It reports the image candidates
+example checks the decoded RGB, metric depth, eroded tracking mask and
+rectified intrinsics against the native tracker input before running Florence.
+Use `--locate clock` to include proposals prompted by the word “clock”. For a
+unique mask match, the selected region carries the median 3D position of
+valid tracker-mask pixels inside its box. Its optical frame and calibration
+are the ones used in the replay. The output reports the image candidates
 and mask match even when the entity category stays unknown. The example uses
 an IoU threshold of 0.5 and requires a 0.1 gap over the next box. These are
 development settings. When exporting PLY, the category query uses the same
