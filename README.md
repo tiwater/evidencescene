@@ -564,3 +564,16 @@ distance in metres, contributing observation IDs, and support within the
 requested radius. A stale target or missing local measurement returns unknown.
 A historical correction can move surface evidence away from the original
 picked point, even if the pose still satisfies its task requirements.
+
+The optional `examples/so101_inspection.py SIM_CONFIG OUTPUT.json` exercises
+the execution boundary with TRAX's MuJoCo SO-101 host driver. In an
+environment with MuJoCo 3.3.0 and TRAX commit
+`e6f4cce40d4b6da6e88b2bec82cba0a63259928f`, set `PYTHONPATH` to the
+EvidenceScene root and the TRAX `src` directory. Use the TRAX
+`examples/single_cup_coffee_config.json` configuration. The fixture picks
+two reconstructed tabletop vertices via the operator selection API, rechecks
+the plan on the simulator clock, and dispatches a 7 cm overhead approach to
+the simulator only. It verifies a 15 mm end-effector tolerance from robot
+state and checks that a stale selection produces no motion command.
+The tabletop/world transform is a known fixed fixture prior. The vertex
+inputs are scripted. This experiment covers simulated reaching.
