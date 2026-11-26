@@ -479,6 +479,9 @@ def _run_action_with_gate(
     retained_poses: list[np.ndarray | None] = []
     last_verified_pose: np.ndarray | None = None
 
+    # CPU query features survive keyframe insertion; retaining the backward graphs
+    # for those features exhausts host memory on the longer recorded trajectories.
+    step = torch.no_grad()(pipe.step) if device == "cpu" else pipe.step
     for f in frames:
         idx = int(f["index"])
         state["frame_id"] = idx
@@ -507,7 +510,7 @@ def _run_action_with_gate(
                     depth_factor=1.0,
                     timestamp=(idx + 1) / 1e9,
                 )
-                pose = pipe.step(frame)
+                pose = step(frame)
                 lost = bool(pipe.objects[0].lost)
                 pose_mat = polar_so3(np.asarray(pose[0], dtype=np.float64)) if (pose is not None and not lost) else None
                 if enable_gate and state["rejected_current_kf"]:
@@ -718,6 +721,7 @@ def main() -> int:
         }
         # Save per-frame gate OFF/ON poses to cache for downstream cross-method scoring
         pose_cache = paths["run_cache"] / "laval-2x2-poses" / action
+        write_json(pose_cache / "metrics.json", raw_results[action])
         write_json(
             pose_cache / "poses.json",
             {
