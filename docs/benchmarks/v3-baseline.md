@@ -78,6 +78,13 @@ For matched-host comparisons, allow 25% above the worst of the five runs, rounde
 .venv/bin/python benchmarks/surface_mesh/bench_recorded_publication.py "$SAMPLES" /tmp/es-v3-replay/publication.json --check-baseline
 ```
 
+For the v3 implementation path, add `--scene-store`. Both consumers then read
+the published scene revision. The replay checks the final published vertices,
+indices, colors and contributing observations against the reconstructor. The
+condition variable used to dispatch the two consumers is shared with the v2
+harness, so this workload isolates the publication and snapshot read paths.
+
+
 ## Raw Laval tracker protocol
 
 Use the public suite's `bt-venv` with Python 3.12.13, PyTorch 2.8.0+cu128, NumPy 2.5.0, SciPy 1.18.0, OpenCV 4.13.0, GTSAM 4.3.0 and trimesh 4.12.2. The runner checks the Point2Pose revision. The checkpoint SHA-256 is `87c1e752cf5ce56e3e2f7da460aeb4d40fc826d04ef2939bade86a5c7495377f`. Input hashes cover every decoded RGB image, depth/mask input, calibration, Vicon trajectory and evaluation mesh. Masks come from the cached SAM owner. The tracker computes new keypoints, poses and surfaces from the recorded inputs. [Laval input manifest](v3-laval-inputs.sha256)

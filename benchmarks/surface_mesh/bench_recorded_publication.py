@@ -23,6 +23,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--check-baseline", action="store_true",
                         help="Apply the Phase 0 local replay budgets to this run")
+    parser.add_argument("--scene-store", action="store_true",
+                        help="Publish each owner update into the shared v3 scene before both consumers read it")
     args = parser.parse_args()
     receipt = Path(__file__).with_name("recorded-persistent-planar-v3-phase0.json")
     expected = json.loads(receipt.read_text())
@@ -37,6 +39,11 @@ def main():
         min_observations_to_commit=2, pixel_step=2, max_retained_observations=64,
     )
     owner = PersistentPlanarSurfaceReconstructor(config=config)
+    store = None
+    if args.scene_store:
+        from evidencescene.spatial_state import SceneStore
+        with np.load(frames[0][0], allow_pickle=False) as first:
+            store = SceneStore(str(first["coordinate_frame"]))
     changed = threading.Condition()
     latest = None
     finished = False
@@ -53,12 +60,19 @@ def main():
             # Both adapters read outside the publication lock. One packs render buffers,
             # the other checks versioned geometry metadata against the recorded receipt.
             row = frames[previous - 1][1]["persistent"]
+            if store is not None:
+                if snap.cursor.revision != previous:
+                    raise ValueError(f"Unexpected scene revision at {previous}")
+                snap = snap.surfaces["tabletop"]
+                version = snap.reference.owner_version
+            else:
+                version = snap.version
             if mesh_reader:
                 vertices = snap.vertices_m.astype(np.float32).tobytes()
                 indices = snap.triangles.tobytes()
                 if len(vertices) != 12 * row["vertices"] or len(indices) != 12 * row["triangles"]:
                     raise ValueError(f"Unexpected render buffer size at {previous}")
-            elif (snap.version, snap.ready) != (row["version"], row["ready"]):
+            elif (version, snap.ready) != (row["version"], row["ready"]):
                 raise ValueError(f"Unexpected owner state at {previous}")
             latency_ms.append((time.perf_counter_ns() - start) / 1e6)
         return {"received": len(latency_ms), "last_frame": previous,
@@ -86,6 +100,9 @@ def main():
                 if not update.accepted:
                     raise ValueError(f"{path.name}: {update.reason}")
                 snap = owner.snapshot(reference_timestamp_ns=timestamp)
+                if store is not None:
+                    snap = store.publish_surface(store.snapshot().cursor, "tabletop", snap,
+                                                 sensor_clock_id="recorded_teleop_0804")
                 with changed:
                     latest = (index, start, snap)
                     changed.notify_all()
@@ -97,6 +114,16 @@ def main():
     report = {"frames": len(frames), "decode_to_publish_p95_ms": float(np.percentile(writer_ms, 95)),
               "render": render.result(), "machine": machine.result(),
               "process_peak_rss_kib_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    if store is not None:
+        source = owner.snapshot(reference_timestamp_ns=timestamp)
+        surface = store.snapshot().surfaces["tabletop"]
+        for name in ("vertices_m", "triangles", "colors_rgb_u8"):
+            np.testing.assert_array_equal(getattr(surface, name), getattr(source, name))
+        if surface.evidence != tuple(source.contributing_observations):
+            raise ValueError("Published surface observation provenance differs from the final owner snapshot")
+        report["final_mesh_and_evidence_match"] = True
+        report["publication_api"] = "SceneStore.publish_surface"
+        report["last_scene_revision"] = store.snapshot().cursor.revision
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     if args.check_baseline:
         baseline = Path(__file__).resolve().parents[2] / "docs/benchmarks/v3-recorded-publication.json"
