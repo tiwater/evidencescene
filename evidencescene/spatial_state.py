@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from threading import Lock
@@ -203,6 +204,23 @@ class SpatialSnapshot:
                      for candidate in view.candidates if label is None or candidate.label.casefold() == label)
 
 
+@dataclass(frozen=True)
+class SceneChange:
+    cursor: SceneCursor
+    kind: str
+    subject_id: str
+    cause: str
+    previous_geometry: GeometryRef | None = None
+    current_geometry: GeometryRef | None = None
+
+
+@dataclass(frozen=True)
+class ChangeBatch:
+    snapshot: SpatialSnapshot
+    changes: tuple[SceneChange, ...]
+    resnapshot_required: bool
+
+
 class RevisionConflict(ValueError):
     """The expected scene cursor or the supplied owner version is obsolete."""
 
@@ -215,14 +233,20 @@ class SceneStore:
     """Atomically publish owner snapshots. Readers may retain an earlier revision."""
 
     def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
-                 max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512):
+                 max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512,
+                 max_history: int = 256, max_history_id_bytes: int = 1 << 20):
         if not isinstance(frame_id, str) or not frame_id.strip():
             raise ValueError("A scene frame ID is required")
-        for limit in (max_surfaces, max_mesh_bytes, max_entities, max_semantic_views, max_candidates_per_view):
+        for limit in (max_surfaces, max_mesh_bytes, max_entities, max_semantic_views, max_candidates_per_view,
+                      max_history, max_history_id_bytes):
             if type(limit) is not int or limit <= 0:
                 raise ValueError("Capacity limits must be positive integers")
         scene_id = str(uuid4())
         self._lock = Lock()
+        self._max_history = max_history
+        self._max_history_id_bytes = max_history_id_bytes
+        self._history: deque[tuple[SceneChange, int]] = deque()
+        self._history_id_bytes = 0
         self._max_views = max_semantic_views
         self._max_candidates = max_candidates_per_view
         self._max_entities = max_entities
@@ -235,8 +259,20 @@ class SceneStore:
         with self._lock:
             return self._head
 
+    def changes_since(self, cursor: SceneCursor) -> ChangeBatch:
+        """Return contiguous changes and the exact head they describe."""
+        with self._lock:
+            head = self._head
+            first_parent = head.cursor.revision - len(self._history)
+            if (cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch
+                    or type(cursor.revision) is not int or not first_parent <= cursor.revision <= head.cursor.revision):
+                return ChangeBatch(head, (), True)
+            changes = tuple(change for change, _ in self._history if change.cursor.revision > cursor.revision)
+            return ChangeBatch(head, changes, False)
+
     def publish_surface(
-        self, expected: SceneCursor, owner_id: str, source: PersistentSurfaceSnapshot, *, sensor_clock_id: str
+        self, expected: SceneCursor, owner_id: str, source: PersistentSurfaceSnapshot, *, sensor_clock_id: str,
+        cause: str = "observation",
     ) -> SpatialSnapshot:
         """Bind a measured mesh and its evidence from one reconstructor snapshot."""
         if not all(isinstance(x, str) and x.strip() for x in (owner_id, sensor_clock_id)):
@@ -293,13 +329,15 @@ class SceneStore:
         surfaces = dict(head.surfaces)
         surfaces[owner_id] = surface
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
-        return self._commit(head, cursor, MappingProxyType(surfaces), head.entity_poses)
+        change = SceneChange(cursor, "surface", owner_id, cause,
+                             previous.reference if previous else None, surface.reference)
+        return self._commit(head, cursor, MappingProxyType(surfaces), head.entity_poses, change=change)
 
     def publish_pose(
         self, expected: SceneCursor, entity_id: str, scene_from_entity: np.ndarray, *,
         frame_id: str, gate: SchurObservabilityReport, source_id: str,
         observation_id: str, sensor_clock_id: str, observation_ns: int,
-        geometry: ObjectSurface | None = None,
+        geometry: ObjectSurface | None = None, cause: str = "observation",
     ) -> SpatialSnapshot:
         """Publish a gated pose in the declared scene frame. Rejection leaves the cursor intact."""
         head = self.snapshot()
@@ -316,11 +354,11 @@ class SceneStore:
             raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
         if entity_id not in head.entity_poses and len(head.entity_poses) >= self._max_entities:
             raise SceneCapacityError("Entity count exceeds scene capacity")
+        previous = head.entity_poses.get(entity_id)
+        old = previous.geometry if previous is not None else None
         if geometry is not None:
             if geometry.entity_id != entity_id:
                 raise ValueError("Geometry must use the entity frame")
-            previous = head.entity_poses.get(entity_id)
-            old = previous.geometry if previous is not None else None
             if old is not None and old.reference.owner_id == geometry.reference.owner_id:
                 if (geometry.reference.owner_epoch, geometry.reference.owner_version) < (
                     old.reference.owner_epoch, old.reference.owner_version
@@ -340,7 +378,9 @@ class SceneStore:
             observation_ns=observation_ns, marginal_pose_rank=gate.marginal_pose_rank,
             admission_reason=gate.reason, _transform=transform.tobytes(), geometry=geometry,
         )
-        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses))
+        change = SceneChange(cursor, "entity_pose", entity_id, cause, old.reference if old else None,
+                             geometry.reference if geometry else None)
+        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses), change=change)
 
     def publish_semantics(self, expected: SceneCursor, view: SemanticObservation) -> SpatialSnapshot:
         """Replace the latest image hypotheses for one camera in a single commit."""
@@ -354,21 +394,44 @@ class SceneStore:
         views = dict(head.semantic_views)
         views[view.source_id] = view
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
-        return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views))
+        return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views),
+                            change=SceneChange(cursor, "semantic_view", view.source_id, "observation"))
 
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset")
-        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}), MappingProxyType({}), MappingProxyType({}))
+        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}),
+                            MappingProxyType({}), MappingProxyType({}), change=None)
 
     def _commit(
         self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
         poses: Mapping[str, EntityPose], views: Mapping[str, SemanticObservation] | None = None,
+        *, change: SceneChange | None,
     ) -> SpatialSnapshot:
+        id_bytes = 0
+        if change is not None:
+            if change.cause not in ("observation", "historical_correction", "physical_motion"):
+                raise ValueError("Unknown publication cause")
+            id_bytes = len(change.subject_id.encode()) + sum(
+                len(ref.owner_id.encode()) for ref in (change.previous_geometry, change.current_geometry)
+                if ref is not None
+            )
+            if id_bytes > self._max_history_id_bytes:
+                raise SceneCapacityError("Change identifiers exceed history capacity")
         with self._lock:
             if self._head is not head:
                 raise RevisionConflict("Scene changed while preparing publication")
-            self._head = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
-                                         surfaces, poses, head.semantic_views if views is None else views)
+            snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
+                                       surfaces, poses, head.semantic_views if views is None else views)
+            if change is None:  # The new epoch starts at revision zero.
+                self._history.clear()
+                self._history_id_bytes = 0
+            else:
+                self._history.append((change, id_bytes))
+                self._history_id_bytes += id_bytes
+                while len(self._history) > self._max_history or self._history_id_bytes > self._max_history_id_bytes:
+                    _, evicted = self._history.popleft()
+                    self._history_id_bytes -= evicted
+            self._head = snapshot
             return self._head

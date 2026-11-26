@@ -155,3 +155,40 @@ def test_semantic_observations_are_queryable_before_localization_and_revision_pi
     assert not store.reset(empty.cursor).semantic_views
     with pytest.raises(ValueError):
         replace(frame, image_width=20)
+
+
+def test_revision_history_returns_matching_head_and_detects_eviction_and_reset():
+    store = SceneStore("room", max_history=2)
+    initial = store.snapshot()
+    source = replace(mesh(), coordinate_frame="room")
+    one = store.publish_surface(initial.cursor, "table", source, sensor_clock_id="cam")
+    two = store.publish_surface(one.cursor, "table", replace(source, version=2), sensor_clock_id="cam",
+                                cause="historical_correction")
+    three = store.publish_surface(two.cursor, "table", replace(source, version=3), sensor_clock_id="cam")
+    batch = store.changes_since(one.cursor)
+    assert batch.snapshot is three and not batch.resnapshot_required
+    assert [c.cursor for c in batch.changes] == [two.cursor, three.cursor]
+    correction = batch.changes[0]
+    assert (correction.subject_id, correction.cause) == ("table", "historical_correction")
+    assert correction.previous_geometry == one.surfaces["table"].reference
+    assert correction.current_geometry == two.surfaces["table"].reference
+    for invalid in (initial.cursor, replace(three.cursor, revision=4), replace(three.cursor, scene_id="other")):
+        assert store.changes_since(invalid).resnapshot_required
+    assert store.changes_since(three.cursor).changes == ()
+    empty = store.reset(three.cursor)
+    assert store.changes_since(three.cursor).resnapshot_required
+    assert store.changes_since(empty.cursor).resnapshot_required is False
+    assert batch.snapshot is three
+
+
+def test_history_byte_budget_evicts_or_rejects_before_publication():
+    store = SceneStore("table", max_history_id_bytes=5)
+    initial = store.snapshot()
+    one = store.publish_surface(initial.cursor, "aa", mesh(), sensor_clock_id="cam")
+    two = store.publish_surface(one.cursor, "bb", mesh(), sensor_clock_id="cam")
+    assert store.changes_since(initial.cursor).resnapshot_required
+    assert [c.subject_id for c in store.changes_since(one.cursor).changes] == ["bb"]
+    with pytest.raises(SceneCapacityError):
+        store.publish_surface(two.cursor, "bb", replace(mesh(), version=2), sensor_clock_id="cam")
+    assert store.snapshot() is two
+    assert not store.changes_since(two.cursor).changes

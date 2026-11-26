@@ -53,7 +53,10 @@ producer's Schur gate report and its clock-tagged observation. Read the accepted
 pose from `snapshot.entity_poses[entity_id]`. Rejected updates leave the prior
 revision and observation time intact. Supply an `ObjectSurface` via `geometry=` to bind measured entity-frame
 points, support counts and observation IDs to the same pose revision. Omitting
-geometry clears that binding. Revision subscriptions remain under development. EvidenceScene owns spatial evidence,
+geometry clears that binding. Poll `store.changes_since(cursor)` for changes and the matching snapshot.
+When `resnapshot_required` is true, rebuild the consumer view from that
+snapshot and advance its cursor. Publishers can mark a historical correction
+with `cause="historical_correction"`. Push subscriptions remain under development. EvidenceScene owns spatial evidence,
 Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
 
 - [Discussion and complete handoff](EvidenceScene-v3.0.md)
