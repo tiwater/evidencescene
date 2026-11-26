@@ -53,6 +53,29 @@ from suite_common import (  # noqa: E402
 EXPECTED_P2P_COMMIT = "51856226610df75e5c06e8de545bd27f7c4ba99c"
 
 
+def _save_frame_pose(directory: Path, index: int, pose):
+    path = directory / f"{index:06d}.json"
+    temporary = path.with_suffix(".tmp")
+    write_json(temporary, {"frame": index, "pose": None if pose is None else pose.tolist()})
+    temporary.replace(path)
+
+
+def _read_frame_poses(directory: Path, count: int):
+    committed = []
+    retained = []
+    last = None
+    for index in range(count):
+        record = json.loads((directory / f"{index:06d}.json").read_text())
+        if record["frame"] != index:
+            raise ValueError(f"Unexpected frame {record['frame']} in pose file for {index}")
+        pose = record["pose"]
+        if pose is not None:
+            pose = last = np.asarray(pose, dtype=np.float64)
+        committed.append(pose)
+        retained.append(last)
+    return committed, retained
+
+
 class CapturedJacobians:
     """Replay gate-off inputs in order while keeping only the current pair in RAM."""
 
@@ -310,6 +333,7 @@ def _run_action_with_gate(
     paths: dict[str, Path],
     captured_jacobians: CapturedJacobians,
     keyframe_directory: Path,
+    pose_directory: Path,
 ) -> dict[str, Any]:
     """Run real Point2Pose (F1+F2) with Gate OFF or ON and parallel S OFF / S ON RevisableSurfelMap."""
     p2p_root = paths["point2pose_root"]
@@ -551,10 +575,6 @@ def _run_action_with_gate(
     pipe.kf_graph.update = hooked_update
     pipe.sdf_builder.integrate_keyframe = hooked_integrate
 
-    committed_poses: list[np.ndarray | None] = []
-    retained_poses: list[np.ndarray | None] = []
-    last_verified_pose: np.ndarray | None = None
-
     # CPU query features survive keyframe insertion; retaining the backward graphs
     # for those features exhausts host memory on the longer recorded trajectories.
     step = torch.no_grad()(pipe.step) if device == "cpu" else pipe.step
@@ -562,18 +582,15 @@ def _run_action_with_gate(
         idx = int(f["index"])
         state["frame_id"] = idx
         state["rejected_current_kf"] = False
+        committed_pose = None
         if f["status"] != "available" or not f["mask"].any():
             state["eroded_mask"] = None
             state["depth_m"] = None
-            committed_poses.append(None)
-            retained_poses.append(last_verified_pose)
         else:
             eroded = erode_mask_3x3(f["mask"])
             if not eroded.any():
                 state["eroded_mask"] = None
                 state["depth_m"] = None
-                committed_poses.append(None)
-                retained_poses.append(last_verified_pose)
             else:
                 state["eroded_mask"] = eroded
                 state["depth_m"] = f["depth_m"]
@@ -589,17 +606,10 @@ def _run_action_with_gate(
                 pose = step(frame)
                 lost = bool(pipe.objects[0].lost)
                 pose_mat = polar_so3(np.asarray(pose[0], dtype=np.float64)) if (pose is not None and not lost) else None
-                if enable_gate and state["rejected_current_kf"]:
-                    committed_poses.append(None)
-                    retained_poses.append(last_verified_pose)
-                elif pose_mat is not None:
-                    committed_poses.append(pose_mat)
-                    last_verified_pose = pose_mat
-                    retained_poses.append(last_verified_pose)
-                else:
-                    committed_poses.append(None)
-                    retained_poses.append(last_verified_pose)
+                if not (enable_gate and state["rejected_current_kf"]):
+                    committed_pose = pose_mat
 
+        _save_frame_pose(pose_directory, idx, committed_pose)
         if device == "cpu" and (idx % 10 == 0 or idx == len(frames) - 1):
             sample = _cpu_memory_sample(pipe.frontend.tracker)
             print(f"[Laval-2x2] memory {json.dumps(dict(frame=idx, gate_on=enable_gate, **sample))}", flush=True)
@@ -608,6 +618,7 @@ def _run_action_with_gate(
             state["mid_snapshot"]["s_off"] = _snapshot_surface_metrics(map_s_off, model_pts_frame0)
             state["mid_snapshot"]["s_on"] = _snapshot_surface_metrics(map_s_on, model_pts_frame0)
 
+    committed_poses, retained_poses = _read_frame_poses(pose_directory, len(frames))
     comm_sc_10 = evaluate_pose_sequence(committed_poses, gt_poses, model_samples, threshold_m=0.010)
     comm_sc_20 = evaluate_pose_sequence(committed_poses, gt_poses, model_samples, threshold_m=0.020)
     ret_sc_10 = evaluate_pose_sequence(retained_poses, gt_poses, model_samples, threshold_m=0.010)
@@ -766,7 +777,8 @@ def _run_suite(args, paths, captured_jacobians):
             with TemporaryDirectory(prefix="laval-keyframes-", dir=paths["run_cache"]) as directory:
                 result = _run_action_with_gate(action=action, device=args.device, enable_gate=enabled,
                                                paths=paths, captured_jacobians=captured_jacobians,
-                                               keyframe_directory=Path(directory))
+                                               keyframe_directory=Path(directory),
+                                               pose_directory=receipt_dir / action / f"{gate}-frames")
             trajectory = [p.tolist() if p is not None else None for p in result["committed_poses"]]
             trajectories[gate] = trajectory
             gate_metrics = {}
