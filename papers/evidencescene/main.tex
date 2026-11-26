@@ -114,7 +114,25 @@
 \end{figure}
 
 \begin{abstract}
-Model-free 6-DoF tracking and online 3D surface reconstruction from RGB-D streams remain brittle under sparse depth, hand occlusion, and degeneracy. Contrary to the assumption that returning more poses improves reconstruction, repairing two Point2Pose defects ($F=F_1+F_2$) on Laval Cookiejar raises availability ($207\to 239/295$) and ADD AUC ($0.574\to 0.635$), yet cuts $20\,\mathrm{mm}$ hits ($136\to 120$) and drops Frame-150 coverage $C_{10}$ from $76.82\%$ to $61.79\%$ ($79.6\%$ on fixed $16$ keyframes). We trace this paradox to unanchored $\mathrm{SE}(3)$ gauge drift, nuisance-coupled rank deficiency, and pose-version desynchronization in fused surfaces. We present \textbf{EvidenceScene} (\texttt{v2.8.0}), a standalone, causal framework uniting: (i) \emph{Schur-complement observability gating} ($F,G,R,M,S$) and subspace regularization; (ii) \emph{deterministic native BundleTrack repairs} eliminating run-to-run spread ($18.4\,\mathrm{mm}/4.72^\circ\to 0.00\,\mathrm{mm}/0.00^\circ$), lifting Laval Clock/Jar strict hits ($135/107\to 191/136$), and saving $0.93$--$1.99\,\mathrm{GiB}$ RSS; (iii) \emph{lineage-indexed revisable and persistent surfaces}, pairing an RGB \texttt{RevisableSurfelMap} ($C_{10}$ $40.6\%/52.3\%\to 85.1\%$; unified $2\times 2$ $F_{95}$ $15.55\to 4.48\,\mathrm{mm}$) with multi-plane persistent static meshes ($\cos\theta/z^2$ weighting, dirty-tile meshing, carving, $1.42\times$ area gain, $101.6\%$ occlusion retention); and (iv) \emph{portable C11/AVX-512 kernels and bit-exact overlap adapters}, delivering \textbf{$191.31\times$ \texttt{kernel-v1} geomean speed-up} ($0.005\,\mathrm{ms}$ snapshot, $0.334\,\mathrm{ms}$ update; $6/7$ bit-identical) and $-27.54/-65.66\,\mathrm{ms}$ ($p_{50}/p_{95}$) endpoint reduction at $499/499$ parity. The v3 runtime shares versioned geometry between a human viewer and a planner. On one 37-frame tabletop replay, sharing reconstruction reduced median process CPU time from 496 to 244 ms while preserving both outputs on every revision. Physical site acceptance remains pending.
+A manipulation planner can keep using an obsolete target after an operator
+corrects it in a 3D view. EvidenceScene v3 exposes one revisioned spatial
+state to both consumers. Each publication binds an entity and its measured
+geometry to a coordinate frame, observation history and pose. A planner can
+check which of these assumptions an edit changed before dispatching an action.
+The underlying v2.8 reconstruction uses Schur-complement observability tests
+to admit pose updates and keyframe lineage to revise earlier surface measurements.
+In five paired CPU replays of a 37-frame tabletop sequence, sharing reconstruction
+between the two interfaces reduced median process CPU time from 496 to 244 ms.
+Both interfaces reproduced their respective outputs at every revision.
+In a separate comparison on the same inputs, writer latency at $p_{95}$
+increased from 6.48--6.64 ms for v2.8 to 7.77--8.45 ms for v3.
+An RGB inventory using a vision-language model returned 282 of 362 annotated
+image/category pairs on COCO128, with annotation support for 282 of its
+304 positive answers. In a scripted MuJoCo inspection, a cached plan missed
+the edited target by 183.1 mm. Checking its dependencies triggered a replan
+that reached within 2.6 mm. These experiments measure replay cost,
+semantic coverage and simulated response to edits. Comparative human
+performance and physical closed-loop task success remain open.
 \end{abstract}
 
 \section{Introduction}
@@ -124,7 +142,7 @@ Online 6-DoF object pose tracking and 3D surface reconstruction from onboard RGB
 
 A common assumption in model-free tracking benchmarks is that returning a higher fraction of non-lost poses---or achieving a lower internal optimization residual---naturally yields a more reliable 3D reconstruction. Our empirical investigation refutes this assumption. Under sparse depth support, self-occlusion, or locally degenerate geometry, long-horizon 2D point trajectories and dense correspondences frequently constrain only a subspace of the joint pose-landmark state. Admitting unconstrained or unanchored updates into persistent object maps and volumetric/surfel surfaces corrupts previously verified geometry even while increasing frame-level pose availability.
 
-To prevent implementation artifacts from being conflated with algorithmic gains, we introduce \textbf{EvidenceScene} and strictly distinguish three entities across our study: (1) upstream BundleTrack~\cite{bundletrack} (pinned to \texttt{ffa67d425240}), (2) upstream Point2Pose~\cite{point2pose} (pinned to \texttt{51856226610d}), and (3) our proposed standalone \textbf{EvidenceScene} framework (\texttt{v2.8.0}). Throughout, \emph{causal} means that an estimate at time $t$ depends solely on observations up to $t$ with no future-frame lookahead.
+To prevent implementation artifacts from being conflated with algorithmic gains, we introduce \textbf{EvidenceScene} and strictly distinguish three entities across our study: (1) upstream BundleTrack~\cite{bundletrack} (pinned to \texttt{ffa67d425240}), (2) upstream Point2Pose~\cite{point2pose} (pinned to \texttt{51856226610d}), and (3) the EvidenceScene tracking and reconstruction implementation (\texttt{v2.8.0}). Section~\ref{sec:v3_runtime} evaluates the v3 shared-state runtime built on that implementation. Throughout, \emph{causal} means that an estimate at time $t$ depends solely on observations up to $t$ with no future-frame lookahead.
 
 \paragraph{Evidence Scope and Provenance.} We distinguish five evidence settings: (i) \emph{public development benchmarks} (YCBInEOAT and Laval Vicon, scored with reference masks, Frame-0 gauge alignment, and measured sensor surfels only, $\texttt{is\_prior}=\texttt{False}$); (ii) \emph{controlled synthetic stress sequences} (three $30$-frame RGB-D trajectories with analytic ground truth and frozen thresholds for the unified $\text{Gate}\times S$ factorial); (iii) \emph{recorded multi-camera hardware replays} (synchronized 4-camera bimanual pouring, persistent static planar validation, bilateral kinematic closure, and 32-framework RTX~5090 audits); (iv) \emph{scripted SO-101 MuJoCo trials} of revision-aware inspection; and (v) \emph{live physical site acceptance} (currently pending; no offline benchmark or replay is claimed as live hardware cutover approval).
 
@@ -654,7 +672,17 @@ across the three modes.
 
 \paragraph{Evidence Boundaries and Deployment Gap.} We explicitly distinguish offline mechanism verification from live production site acceptance. Public YCBInEOAT and Laval results evaluate development recordings under reference masks and Frame-0 gauge alignment; the unified $2\times 2$ factorial uses procedurally synthesized RGB-D stress sequences with exact analytic references; and multi-camera persistent planar, calibration, and pouring evaluations operate on recorded hardware streams rather than closed-loop physical robot qualification. For continuous live deployment under a strict $\le 100\,\mathrm{ms}$ $p_{95}$ callback-to-render budget, one-hour $\ge 15\,\mathrm{Hz}$ update cadence, and $\le 64\,\mathrm{MiB}$ RSS drift, end-to-end physical site acceptance remains pending: although host surface and RLE kernels now execute in sub-millisecond time ($0.005$--$0.35\,\mathrm{ms}$ via C11/AVX-512), sequential GPU inference across SAM~2 and native BundleTrack ($97.98/122.21\,\mathrm{ms}$ $p_{50}/p_{95}$) remains the primary bottleneck before transport and rendering.
 
-\paragraph{Conclusion.} EvidenceScene demonstrates that reliable 3D manipulation perception requires conditioning both pose commits and surface updates on geometric observability and causal version lineage. By uniting Schur-complement observability gating and subspace regularization, deterministic native BundleTrack governance, birth-indexed RGB \texttt{RevisableSurfelMap} transactions, physics-weighted persistent multi-plane static meshes, and portable C11/AVX-512 kernels ($191.31\times$ \texttt{kernel-v1} geomean), the framework establishes reproducible, bit-exact gains across tracking accuracy, surface corroboration, memory stability, and host latency. Future work pairs TensorRT FP16 vision encoding with held-out physical robot qualification across diverse materials and lighting conditions.
+\paragraph{Conclusion.} Sharing reconstruction let an operator view and a
+planner consume the same measured geometry while avoiding a second pass over
+the RGB-D inputs. On the recorded tabletop this saved CPU time and memory.
+Publishing the shared revision added writer latency relative to the v2.8 path.
+The simulator demonstrated a separate benefit: a planner detected a changed
+target and retained its plan across an unrelated edit. The quality of the
+underlying observations still limits both interfaces. On Laval Cookiejar the
+streaming CPU tracker used 204 MiB of peak process memory and returned all
+295 post-initial poses, but only 31 met the joint 10 mm and 10 degree Vicon
+threshold. The data support sharing evidence and revalidating plans while
+keeping observations, uncertainty and missing results visible to both consumers.
 
 \paragraph{Reproducibility.} Project page: \url{https://tiwater.github.io/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The v3 development checkout passed 127 tests and a separate strict architecture DAG check. SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
 
