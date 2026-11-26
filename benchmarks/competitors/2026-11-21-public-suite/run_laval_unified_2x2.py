@@ -149,8 +149,8 @@ def _extract_gtsam_observability(
     cand_slot = pose_keys.index(cand_key)
 
     anchored_lms: set[int] = set()
-    rows_ax: list[np.ndarray] = []
-    rows_ay: list[np.ndarray] = []
+    linearized: list[tuple[list[int], np.ndarray]] = []
+    row_count = 0
 
     for factor in factors:
         fkeys = [int(k) for k in factor.keys()]
@@ -167,8 +167,15 @@ def _extract_gtsam_observability(
         container = gtsam.GaussianFactorGraph()
         container.push_back(linear)
         a_f, _ = container.jacobian(gtsam.Ordering(lkeys))
-        ax_f = np.zeros((a_f.shape[0], 6 * len(pose_keys)), dtype=np.float64)
-        ay_f = np.zeros((a_f.shape[0], 3 * len(lm_keys)), dtype=np.float64)
+        linearized.append((lkeys, a_f))
+        row_count += a_f.shape[0]
+
+    ax = np.zeros((row_count, 6 * len(pose_keys)), dtype=np.float64)
+    ay = np.zeros((row_count, 3 * len(lm_keys)), dtype=np.float64)
+    row_start = 0
+    for lkeys, a_f in linearized:
+        rows = slice(row_start, row_start + a_f.shape[0])
+        row_start += a_f.shape[0]
         off = 0
         for k in lkeys:
             w = 6 if chr(k >> 56) == "x" else 3
@@ -178,15 +185,10 @@ def _extract_gtsam_observability(
                 continue
             if k in pose_offsets:
                 c0 = pose_offsets[k]
-                ax_f[:, c0 : c0 + 6] = blk
+                ax[rows, c0 : c0 + 6] = blk
             elif k in lm_offsets:
                 c0 = lm_offsets[k]
-                ay_f[:, c0 : c0 + 3] = blk
-        rows_ax.append(ax_f)
-        rows_ay.append(ay_f)
-
-    ax = np.vstack(rows_ax) if rows_ax else np.empty((0, 6 * len(pose_keys)), dtype=np.float64)
-    ay = np.vstack(rows_ay) if rows_ay else np.empty((0, 3 * len(lm_keys)), dtype=np.float64)
+                ay[rows, c0 : c0 + 3] = blk
     return {
         "connected": True,
         "is_root": False,
@@ -342,28 +344,28 @@ def _run_action_with_gate(
         if not keyframes:
             return orig_update(keyframes)
         obj = pipe.objects[0]
-        opt = pipe.kf_graph._get_optimizer(obj.id)
-        snap_graph = gtsam.NonlinearFactorGraph(opt._graph)
-        snap_values = gtsam.Values(opt._values)
-        snap_ins_poses = set(opt._inserted_poses)
-        snap_ins_lms = set(opt._inserted_landmarks)
-        snap_ins_lm_ids = list(opt.inserted_landmark_ids)
-        snap_init = bool(opt._initialized)
-        snap_prev_pose_inv = opt._prev_pose_inv.copy()
-        snap_prev_fid = int(opt._prev_frame_id)
-        snap_xo = opt.Xo
-        snap_last_kf_pose = {k: v.copy() for k, v in pipe.kf_graph._last_kf_pose.items()}
-        snap_last_kf_idx = dict(pipe.kf_graph._last_kf_idx)
-        snap_kfs_by_frame = {oid: dict(fmap) for oid, fmap in pipe.kf_graph._keyframes_by_obj_frame.items()}
-
         state["pre_obj_pose"] = obj.pose.copy()
         state["rejected_current_kf"] = False
-        # Snapshot existing keyframe poses before optimization
-        pre_kf_poses = {
-            int(k): np.asarray(kf_obj.pose, dtype=np.float64).copy()
-            for k, kf_obj in pipe.kf_graph._keyframes_by_obj_frame.get(obj.id, {}).items()
-        }
-        pre_new_kf_poses = {id(k): np.asarray(k.pose, dtype=np.float64).copy() for k in keyframes}
+        if enable_gate:
+            opt = pipe.kf_graph._get_optimizer(obj.id)
+            snap_graph = gtsam.NonlinearFactorGraph(opt._graph)
+            snap_values = gtsam.Values(opt._values)
+            snap_ins_poses = set(opt._inserted_poses)
+            snap_ins_lms = set(opt._inserted_landmarks)
+            snap_ins_lm_ids = list(opt.inserted_landmark_ids)
+            snap_init = bool(opt._initialized)
+            snap_prev_pose_inv = opt._prev_pose_inv.copy()
+            snap_prev_fid = int(opt._prev_frame_id)
+            snap_xo = opt.Xo
+            snap_last_kf_pose = {k: v.copy() for k, v in pipe.kf_graph._last_kf_pose.items()}
+            snap_last_kf_idx = dict(pipe.kf_graph._last_kf_idx)
+            snap_kfs_by_frame = {oid: dict(fmap) for oid, fmap in pipe.kf_graph._keyframes_by_obj_frame.items()}
+            # Snapshot existing keyframe poses before optimization
+            pre_kf_poses = {
+                int(k): np.asarray(kf_obj.pose, dtype=np.float64).copy()
+                for k, kf_obj in pipe.kf_graph._keyframes_by_obj_frame.get(obj.id, {}).items()
+            }
+            pre_new_kf_poses = {id(k): np.asarray(k.pose, dtype=np.float64).copy() for k in keyframes}
         updated_poses, updated_landmarks = orig_update(keyframes)
         state["gate_stats"]["updates"] += len(keyframes)
 
