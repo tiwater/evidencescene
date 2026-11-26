@@ -494,3 +494,21 @@ def test_waiting_readers_share_the_commit_and_observe_timeouts_and_epoch_reset(m
     reset = store.reset(current.cursor)
     batch = store.wait_for_changes(current.cursor, timeout=None)
     assert batch.snapshot is reset and batch.resnapshot_required
+
+
+def test_tracked_mask_selects_region_only_with_sufficient_unique_overlap():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    left = ImageCandidate("cup", (0, 0, 4, 4))
+    right = replace(left, bbox_xyxy=(4, 0, 8, 4))
+    view = SemanticObservation("camera", "frame", "model", "v1", 8, 4, (left, right))
+    mask = np.zeros((4, 8), bool)
+    mask[:, 4:7] = True
+    options = dict(mask_id="trackmask", minimum_iou=.75, minimum_margin=.1)
+    match = view.match_owner_mask(mask, **options)
+    assert (match.candidate_index, match.best_iou, match.runner_up_iou) == (1, .75, 0)
+    assert match.observation_id == "frame" and match.mask_id == "trackmask"
+    ambiguous = replace(view, candidates=(right, right)).match_owner_mask(mask, **options)
+    assert ambiguous.candidate_index is None and ambiguous.reason == "ambiguous_overlap"
+    assert view.match_owner_mask(~mask, **{**options, "minimum_iou": .9}).candidate_index is None
+    assert view.match_owner_mask(np.zeros_like(mask), **options).candidate_index is None

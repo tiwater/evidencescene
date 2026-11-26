@@ -355,3 +355,11 @@ unavailable. The development example's `export_entity(snapshot, entity_id,
 ply_path)` writes those points as a viewer-ready PLY and returns a query record.
 The same record is embedded in the PLY header, including the transform,
 entity revision, geometry version and contributing observation IDs.
+
+For a tracked object's same-frame mask registered to RGB, call
+`view.match_owner_mask(mask, mask_id=..., minimum_iou=..., minimum_margin=...)`.
+It compares the mask with every candidate rectangle and reports the two highest
+intersection-over-union scores. A unique winner meeting both thresholds returns
+its index, which the producer can pass to `associate_candidate` with the
+tracked entity ID and mask evidence. An ambiguous or weak overlap leaves the
+candidate index unknown.
