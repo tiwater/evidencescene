@@ -746,6 +746,17 @@ def test_task_precision_limits_use_marginal_information_and_survive_revalidation
     gate = evaluate_schur_observability_gate(pose_jacobian_ax=jacobian, candidate_pose_index=0, required_pose_rank=5)
     snap = store.publish_pose(store.snapshot().cursor, "item", np.eye(4), gate=gate, frame_id="room",
                               source_id="graph", observation_id="one", sensor_clock_id="sensor", observation_ns=1)
+    from evidencescene.spatial_state import PoseTangent
+    tangent = PoseTangent("entity_from_scene", "right")
+    required = dict(reference_ns=1, reference_clock_id="sensor", maximum_age_ns=1, required_tangent=tangent)
+    unknown = snap.assess_spatial_requirements("item", np.eye(6)[3:], **required)
+    assert unknown.missing_evidence == ("missing_tangent_convention",)
+    snap = store.publish_pose(snap.cursor, "item", np.eye(4), gate=gate, frame_id="room", tangent=tangent,
+                              source_id="graph", observation_id="one", sensor_clock_id="sensor", observation_ns=1)
+    compatible = snap.assess_spatial_requirements("item", np.eye(6)[3:], **required)
+    assert compatible.status == "satisfied" and compatible.evidence.tangent == tangent
+    wrong = snap.task_observability("item", np.eye(6), required_tangent=PoseTangent("scene_from_entity", "right"))
+    assert wrong.assessment is None and wrong.missing_evidence == "incompatible_tangent_convention"
     clock = dict(reference_ns=1, reference_clock_id="sensor")
     rows = [[0, 0, 0, 1, 1, 0], [1, 0, 0, 0, 0, 0]]
     measured = snap.task_observability("item", rows).assessment

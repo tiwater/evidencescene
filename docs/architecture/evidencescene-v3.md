@@ -116,3 +116,9 @@ Each successful revision emits one Change record with the new cursor, affected i
 Changes since a cursor start at its next revision. Return an empty sequence at the head. A stale epoch, different scene, future revision or evicted interval returns resnapshot_required with the current cursor. A reset publishes an empty snapshot in the new epoch and invalidates old cursors. Publish revision-ordered change data to a bounded history; run all serialization, rendering and notifications after releasing the writer lock. Test boundary cases at capacity, on the last retained cursor, after eviction and after reset.
 
 **坐标适配。** 地标观测因子对 world_from_camera 使用相机坐标下的右扰动，内部顺序为旋转在前、平移在后。上表的对外协方差采用平移在前，并须声明切空间坐标系和扰动侧。同一坐标系与扰动侧内，以置换矩阵 P 转换为 P Σ Pᵀ；改变坐标系或扰动侧还须使用相应的坐标变换。
+
+### 当前 Python 接口中的证据与保留边界
+
+- 位姿发布者通过 `PoseTangent` 声明优化变量的变换方向和左、右扰动。任务雅可比使用优化器列顺序 `[rx, ry, rz, tx, ty, tz]`，旋转以弧度计，平移以米计。Laval 发布的变换为 `scene_from_entity`，信息矩阵对应其逆变换的右扰动。规划端可通过 `required_tangent` 指定梯度所用的约定。来源未声明或约定不同时，查询返回未知及具体原因。旧生产者可以继续提交位姿。
+- 同一快照内，`iter_candidates` 查询各相机的当前观测，`past_candidates` 查询已被替换的观测，后者保留采集时刻和最后一次可见的场景游标。帧内人工修订随该帧一起保留。历史视图与当前视图共用文本预算，并受历史条数上限约束；淘汰计数随 epoch 重置。
+- 规划端可以在执行前把既有评估交给新快照复核。复核使用实体位姿自身的修订号和采集时间。无关实体更新后仍可复核原梯度；目标位姿改变后，需在新的线性化点重算梯度。历史变更记录淘汰后，这项检查仍可在当前快照上执行。

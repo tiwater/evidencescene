@@ -39,6 +39,9 @@ def main():
         if not 0 < frame < len(raw):
             raise ValueError("Published source frame outside the Vicon trajectory")
         evidence = row["requirements"]["evidence"]
+        expected_basis = dict(transform="entity_from_scene", perturbation_side="right", order="rx_ry_rz_tx_ty_tz")
+        if evidence.get("tangent") != expected_basis:
+            raise ValueError("Laval Vicon comparison requires the right tangent of entity_from_scene")
         pose = np.array(update["poses"][update["pose_frame_ids"].index(frame)])
         if (evidence["observation_id"] != update["input_artifact"]["sha256"]
                 or evidence["cursor"] != row["cursor"] or evidence["observation_ns"] != frame

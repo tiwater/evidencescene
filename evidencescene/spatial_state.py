@@ -153,12 +153,28 @@ class ObjectSurface:
 
 
 @dataclass(frozen=True)
+class PoseTangent:
+    """Basis of the graph's marginal information; angular units rad, linear units m."""
+
+    transform: str
+    perturbation_side: str
+    order: str = field(default="rx_ry_rz_tx_ty_tz", init=False)
+
+    def __post_init__(self):
+        if self.transform not in ("scene_from_entity", "entity_from_scene"):
+            raise ValueError("Unknown pose tangent transform")
+        if self.perturbation_side not in ("left", "right"):
+            raise ValueError("Unknown pose perturbation side")
+
+
+@dataclass(frozen=True)
 class PoseAdmission:
     candidate_pose_index: int
     rank_by_tolerance_scale: tuple[tuple[str, int], ...]
     translational_min_singular_value: float
     translational_condition_number: float
     criteria: SchurGateCriteria | None
+    tangent: PoseTangent | None = None
 
 
 @dataclass(frozen=True)
@@ -478,6 +494,7 @@ class EntityTaskObservability:
     observation_ns: int
     assessment: TaskObservability | None
     missing_evidence: str | None
+    tangent: PoseTangent | None = None
 
 
 @dataclass(frozen=True)
@@ -493,6 +510,7 @@ class SpatialRequirementAssessment:
     evidence: EntityTaskObservability
     missing_evidence: tuple[str, ...]
     maximum_model_stddev: tuple[float, ...] | None = None
+    required_tangent: PoseTangent | None = None
 
 
 @dataclass(frozen=True)
@@ -528,9 +546,12 @@ class SpatialSnapshot:
         return entity_id in self.entity_poses or entity_id in self.unavailable_poses
 
     def task_observability(self, entity_id: str, task_jacobian, *, relative_information_cutoff=1e-10,
-                           null_fraction_tolerance=1e-8) -> EntityTaskObservability:
+                           null_fraction_tolerance=1e-8, required_tangent: PoseTangent | None = None) -> EntityTaskObservability:
         """Query local task gradients in the optimizer tangent coordinates of this pose."""
+        if required_tangent is not None and not isinstance(required_tangent, PoseTangent):
+            raise ValueError("Expected a pose tangent descriptor")
         pose = self.entity_poses.get(entity_id)
+        tangent = pose.admission.tangent if pose and pose.admission else None
         assessment = None
         if pose is None:
             record = self.unavailable_poses[entity_id]
@@ -538,7 +559,9 @@ class SpatialSnapshot:
         else:
             record = pose
             missing = "missing_marginal_information"
-            if pose._pose_information is not None and pose.admission is not None:
+            if required_tangent is not None and tangent != required_tangent:
+                missing = "missing_tangent_convention" if tangent is None else "incompatible_tangent_convention"
+            elif pose._pose_information is not None and pose.admission is not None:
                 ranks = (rank for _, rank in pose.admission.rank_by_tolerance_scale)
                 assessment = evaluate_task_information(
                     np.frombuffer(pose._pose_information, dtype=np.float64).reshape(6, 6),
@@ -548,11 +571,11 @@ class SpatialSnapshot:
                 missing = None
         return EntityTaskObservability(self.cursor, entity_id, record.revision, record.source_id,
                                        record.observation_id, record.sensor_clock_id, record.observation_ns,
-                                       assessment, missing)
+                                       assessment, missing, tangent)
 
     def assess_spatial_requirements(self, entity_id: str, task_jacobian, *, reference_ns: int,
                                     reference_clock_id: str, maximum_age_ns: int,
-                                    maximum_model_stddev=None) -> SpatialRequirementAssessment:
+                                    maximum_model_stddev=None, required_tangent: PoseTangent | None = None) -> SpatialRequirementAssessment:
         """Require a fresh tracked pose and first-order support for every requested gradient."""
         rows = np.array(task_jacobian, dtype=float, copy=True)
         if rows.ndim != 2 or rows.shape[1] != 6 or not len(rows) or not np.isfinite(rows).all():
@@ -563,7 +586,7 @@ class SpatialSnapshot:
             if values.shape != (len(rows),) or not np.isfinite(values).all() or np.any(values < 0):
                 raise ValueError("Expected one finite nonnegative model standard deviation limit per task row")
             limits = tuple(map(float, values))
-        evidence = self.task_observability(entity_id, rows)
+        evidence = self.task_observability(entity_id, rows, required_tangent=required_tangent)
         record = self.entity_poses.get(entity_id) or self.unavailable_poses[entity_id]
         freshness = observation_freshness(record, reference_ns=reference_ns,
                                           reference_clock_id=reference_clock_id, maximum_age_ns=maximum_age_ns)
@@ -591,7 +614,7 @@ class SpatialSnapshot:
                         status = "unsatisfied"
         return SpatialRequirementAssessment(status, tuple(tuple(map(float, row)) for row in rows),
                                             maximum_age_ns, reference_clock_id, reference_ns,
-                                            freshness, evidence, tuple(missing), limits)
+                                            freshness, evidence, tuple(missing), limits, required_tangent)
 
     def revalidate_spatial_requirements(self, previous: SpatialRequirementAssessment, *,
                                         reference_clock_id: str, reference_ns: int) -> RequirementRevalidation:
@@ -616,7 +639,8 @@ class SpatialSnapshot:
         current = self.assess_spatial_requirements(old.entity_id, previous.task_jacobian,
                                                    reference_ns=reference_ns, reference_clock_id=reference_clock_id,
                                                    maximum_age_ns=previous.maximum_age_ns,
-                                                   maximum_model_stddev=previous.maximum_model_stddev)
+                                                   maximum_model_stddev=previous.maximum_model_stddev,
+                                                   required_tangent=previous.required_tangent)
         return RequirementRevalidation(self.cursor, current.status, "same_pose_revision", current)
 
     def entity_category(self, entity_id: str) -> EntityCategory:
@@ -875,7 +899,7 @@ class SceneStore:
         self, expected: SceneCursor, entity_id: str, scene_from_entity: np.ndarray, *,
         frame_id: str, gate: SchurObservabilityReport, source_id: str,
         observation_id: str, sensor_clock_id: str, observation_ns: int,
-        geometry: ObjectSurface | None = None, cause: str = "observation",
+        geometry: ObjectSurface | None = None, cause: str = "observation", tangent: PoseTangent | None = None,
     ) -> SpatialSnapshot:
         """Publish a gated pose in the declared scene frame. Rejection leaves the cursor intact."""
         head = self.snapshot()
@@ -888,6 +912,8 @@ class SceneStore:
             raise ValueError("Entity and observation identifiers are required")
         if type(observation_ns) is not int or observation_ns < 0:
             raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
+        if tangent is not None and not isinstance(tangent, PoseTangent):
+            raise ValueError("Expected a pose tangent descriptor")
         if not gate.admitted:
             raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
         if entity_id in head.retired_entities:
@@ -928,7 +954,7 @@ class SceneStore:
             admission_reason=gate.reason, _transform=transform.tobytes(), geometry=geometry,
             admission=PoseAdmission(gate.candidate_pose_index, tuple(gate.rank_by_tolerance_scale.items()),
                                     gate.translational_min_singular_value, gate.translational_condition_number,
-                                    gate.criteria),
+                                    gate.criteria, tangent),
         )
         change = SceneChange(cursor, "entity_pose", entity_id, cause, old.reference if old else None,
                              geometry.reference if geometry else None)

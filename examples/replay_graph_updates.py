@@ -10,7 +10,7 @@ import numpy as np
 
 from evidencescene.observability import evaluate_schur_observability_gate
 from evidencescene.observability.task_observability import evaluate_task_observability
-from evidencescene.spatial_state import GeometryRef, ObjectSurface, SceneStore
+from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, SceneStore
 from shared_surface import export_entity
 
 
@@ -182,6 +182,7 @@ def main():
                     snapshot.cursor, entity, transform, frame_id=snapshot.frame_id, gate=gate, geometry=geometry,
                     source_id="archived_point2pose_graph", observation_id=row["captured_input_sha256"],
                     sensor_clock_id=f"{action}/logical_frame_index", observation_ns=row["source_frame"],
+                    tangent=PoseTangent("entity_from_scene", "right"),
                 )
                 if args.laval_action:
                     frame = row["source_frame"]
@@ -204,6 +205,7 @@ def main():
                         entity, task_rows, reference_clock_id=f"{action}/logical_frame_index",
                         reference_ns=row["current_frame"], maximum_age_ns=args.maximum_frame_lag,
                         maximum_model_stddev=args.maximum_model_stddev,
+                        required_tangent=PoseTangent("entity_from_scene", "right"),
                     )
                     output["requirements"] = asdict(current_assessment)
                 pose = snapshot.entity_poses[entity]
