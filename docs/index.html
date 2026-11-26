@@ -627,6 +627,13 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         time for both interfaces, compared with 496 ms for two independent reconstructors
         (medians of five runs per mode). Both produced identical render buffers and machine
         query metadata at every revision.</p>
+      <figure>
+        <img src="assets/figures/fig_v3_shared_publication.png" width="1278" height="540"
+             style="width:min(100%, 46rem);height:auto" loading="lazy"
+             alt="Sharing reconstruction reduced median CPU time from 496 to 244 ms. Median writer p95 rose from 6.54 to 8.02 ms with scene publication.">
+        <figcaption>Each line connects a pair of runs on the same 37 frames. Diamonds mark medians.
+          The left experiment measures total CPU work for two readers. The right measures writer latency per revision.</figcaption>
+      </figure>
       <p>On COCO128, the RGB inventory found 282 of 362 annotated image/category pairs.
         Of 304 positive category queries, 282 were supported by the labels. The first inventory
         took 4.18 seconds on CPU. On two Laval sequences the unprompted inventory never returned the exact category clock.

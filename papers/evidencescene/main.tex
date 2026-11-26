@@ -564,7 +564,17 @@ matched across all ten processes. Across five alternating-order pairs,
 median process CPU time was 244 ms with shared reconstruction and 496 ms
 with duplication. Median peak RSS was 111.5 versus 136.1 MiB, and median
 within-run $p_{95}$ time to both outputs was 8.96 versus 11.89 ms.
-The comparison measures two readers in one process on this capture.
+The comparison measures two readers in one process on this capture (Figure~\ref{fig:v3_shared_publication}).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\linewidth]{../figures/fig_v3_shared_publication.pdf}
+    \caption{Two experiments on 37 recorded tabletop frames. Each line connects
+    paired processes and diamonds mark the medians. Sharing reconstruction
+    reduced total CPU work. In the separate publication experiment, adding
+    scene revisions increased the writer's per-run 95th percentile latency.}
+    \label{fig:v3_shared_publication}
+\end{figure}
 
 To test sustained publication, we repeated the 37 inputs for 200 cycles with
 fresh IDs and increasing timestamps. The renderer and machine reader each
