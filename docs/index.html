@@ -636,6 +636,11 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         <figcaption>Each line connects a pair of runs on the same 37 frames. Diamonds mark medians.
           The left experiment measures total CPU work for two readers. The right measures writer latency per revision.</figcaption>
       </figure>
+      <p>At 15 Hz for one hour, the v3 renderer and machine reader each received all
+        54,057 updates from a repeated 37-frame tabletop capture. Decode-to-read
+        p95 was 7.76 ms for the renderer and 7.72 ms for the machine reader.
+        Cycle-end resident memory rose by 34.91 MiB. This local CPU replay
+        ends before network transport or physical display.</p>
       <p>On COCO128, the RGB inventory found 282 of 362 annotated image/category pairs.
         Of 304 positive category queries, 282 were supported by the labels. The first inventory
         took 4.18 seconds on CPU. With bfloat16 CPU inference, update p95 fell from 6.26 to 3.51 seconds

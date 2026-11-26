@@ -585,6 +585,15 @@ of 140.12 and 139.01 MiB. This single pair measures repeated-scene CPU load.
 On five fresh 37-frame replay pairs, writer $p_{95}$ was 6.48--6.64 ms for
 v2.8 and 7.77--8.45 ms for v3. Both paths met the 9 ms budget in those pairs.
 
+In a paced run of the same 37-frame recording, v3 published 54,057 revisions
+over 3,603.75 seconds at 15 Hz, with zero publications past the next frame
+deadline. Both local readers received every revision. Decode-to-publication
+$p_{95}$ was 7.69 ms; decode-to-read $p_{95}$ was 7.76 ms for the renderer
+and 7.72 ms for the machine reader. Cycle-end RSS rose from 112.48 to
+147.39 MiB (+34.91 MiB), with a 36.62 MiB range. Final mesh buffers and
+contributing observations matched the owner. Timing covers local decode
+through CPU consumption, before network transfer or physical display.
+
 A separate streaming CPU tracking experiment used at most 128 sparse RGB-D
 features per frame with owner masks. Against Laval Vicon, strict 10 mm and
 10 degree successes were 14/202 (Clock hard), 8/204 (Clock full), and 31/295

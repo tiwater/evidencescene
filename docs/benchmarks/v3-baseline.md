@@ -4,7 +4,7 @@
 
 | Question | Measured result and scope |
 |---|---|
-| E1. Does shared publication preserve tracking and reconstruction performance? | [Tabletop regression](#development-acceptance-on-the-recorded-tabletop) reproduced four v2.8 meshes byte-for-byte; publication had higher writer latency. [Long replay](#long-running-publication-with-two-concurrent-readers) retained both readers over 7,400 updates. [Object reconstruction](#object-reconstruction-from-streaming-odometry) compares sparse CPU poses with matched Vicon controls. |
+| E1. Does shared publication preserve tracking and reconstruction performance? | [Tabletop regression](#development-acceptance-on-the-recorded-tabletop) reproduced four v2.8 meshes byte-for-byte; publication had higher writer latency. [Long replay](#long-running-publication-with-two-concurrent-readers) retained both readers over 7,400 updates in the paired replay and all 54,057 updates in the one-hour v3 run. [Object reconstruction](#object-reconstruction-from-streaming-odometry) compares sparse CPU poses with matched Vicon controls. |
 | E2. Does sharing reconstruction save work? | [Five matched pairs](#shared-versus-duplicated-reconstruction-e2) produced identical render and query outputs on 37 frames with median CPU time of 244 ms shared and 496 ms duplicated. |
 | E3. Do humans and machines receive consistent evidence? | [Independent source checks](#human-and-machine-interface-consistency-e3) verified all 14 admitted publications in three graph captures against the original entity, pose and measured points. |
 | E4. When does task-conditioned observability help? | [Vicon checks](#task-conditioned-observability-against-vicon-e4) found identical full-pose and task-row decisions for depth and XYZ at all 68 non-initial optimizer updates. [Additional recorded views](#additional-recorded-view-for-surface-inspection) recovered 134 inspections on one tabletop. |
@@ -709,10 +709,23 @@ under a 512 MiB service limit with swap disabled. Each frame is due at its
 original scheduled time even after a stall. The receipt reports frame-start
 lag, the number of publications later than the next scheduled frame, both
 reader counts, per-cycle resident memory, peak RSS and final geometry checks.
-A 74-frame smoke run at 30 Hz verified both readers received every revision
-and the final owner and scene matched. This repeated local-sensor replay
-measures publication endurance; physical capture and display require
-separate tests.
+The paced v3 replay completed 1,461 cycles in 3,603.746 seconds (15.0002
+updates/s). All 54,057 publications finished before the next scheduled frame.
+Start lag was 0.065 ms at p95 and 4.944 ms at maximum. Decode-to-publication
+p95 was 7.695 ms. The render and machine readers each consumed 54,057 revisions
+through revision 54,057, with decode-to-read p95 of 7.757 and 7.719 ms.
+The final published mesh and contributing observations matched the owner.
+
+Cycle-end VmRSS rose from 112.48 to 147.39 MiB (+34.91 MiB). The full
+cycle-end range was 36.62 MiB, with a maximum sample of 149.10 MiB.
+Linux getrusage reported 147.76 MiB peak RSS separately. Sampling includes
+the measurement harness and its timing lists. The process used 347.86 CPU
+seconds and exited with status 0. The observer recorded zero cgroup OOM
+events. This is repeated local CPU replay of 37 measured tabletop frames
+with two in-process readers. Sensor acquisition, GPU inference, network
+transport and physical display are outside the measured interval.
+[Per-cycle samples, final mesh hashes](../../benchmarks/receipts/v3/tabletop-endurance/v3-hour.json)
+and [service exit](../../benchmarks/receipts/v3/tabletop-endurance/v3-hour-exit.json).
 
 A separate deterministic reader check replayed the 128 saved COCO128
 inventories with an eight-entry change history. A reader polling every
