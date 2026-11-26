@@ -559,6 +559,16 @@ devices qualify the resource comparison. Commands, trajectories,
 timing boundaries and input hashes are recorded in
 \path{docs/benchmarks/v3-baseline.md}.
 
+We also evaluated task-conditioned observability at 68 non-initial optimizer
+updates in the archived Laval graph captures. For object-origin depth within
+10 mm, unconditional acceptance gave 42 correct and 26 erroneous accepts.
+The full-pose and depth-row gates each accepted 12 accurate and two inaccurate
+estimates, rejecting 30 additional accurate estimates. For object-origin XYZ
+within 10 mm, unconditional acceptance gave 15 correct and 53 erroneous
+accepts. Both gates gave ten correct and four erroneous accepts. The
+task-row and full-pose decisions coincided on every captured update for
+these tasks. These observations do not establish a task-row advantage.
+
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.82\linewidth]{../figures/fig_v3_laval_streaming.pdf}

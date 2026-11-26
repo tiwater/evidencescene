@@ -469,3 +469,40 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 5-7 \
 
 Use `duplicated` for the independent pair of reconstructors.
 [Per-frame output hashes, queries and latency for ten runs](../../benchmarks/receipts/v3/shared-computation/)
+
+### Task-conditioned observability against Vicon (E4)
+
+Score every non-initial optimizer update in the archived three-action Laval
+graph capture (21 Clock hard, 15 Clock full, 32 Cookiejar). Each task queries
+the object origin defined by the common frame-zero Vicon alignment. The
+depth task uses its camera Z coordinate; the position task uses its XYZ
+location. Ground truth at the source keyframe supplies the outcome: absolute
+depth error or Euclidean position error ≤10 mm. Threshold and tasks are
+fixed across policies. A full-pose decision uses the standard Schur gate. A
+task-row decision requires connection to the prior and local observability
+of all requested Jacobian rows. These decisions use the stored graph
+linearization and the initial alignment only.
+
+| Task / policy | Correct accept | False accept | False reject | Correct reject |
+|---|---:|---:|---:|---:|
+| Depth, unconditional | 42 | 26 | 0 | 0 |
+| Depth, full pose | 12 | 2 | 30 | 24 |
+| Depth, task rows | 12 | 2 | 30 | 24 |
+| XYZ, unconditional | 15 | 53 | 0 | 0 |
+| XYZ, full pose | 10 | 4 | 5 | 49 |
+| XYZ, task rows | 10 | 4 | 5 | 49 |
+
+The two gates agree on every update for both tasks. Gating reduces erroneous
+acceptances and also discards accurate estimates, especially on depth.
+This capture supplies no evidence of improved task acceptance over the full
+pose gate. Counts describe 68 selected optimizer updates, with repeated
+observations of each object. They do not estimate frame-level population
+recall, operator success or observation acquisition time.
+
+```sh
+OPENBLAS_NUM_THREADS=1 "$BT_VENV/bin/python" \
+  benchmarks/competitors/2026-11-21-public-suite/bench_task_gates.py \
+  "$OBSERVABILITY" "$CAPTURES" "$LAVAL" "$OUT"
+```
+
+[Per-update errors, acceptances and input hashes](../../benchmarks/receipts/v3/task-gates.json)
