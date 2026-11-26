@@ -12,7 +12,7 @@ from evidencescene.observability import evaluate_schur_observability_gate
 from evidencescene.observability.task_observability import evaluate_task_observability
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, RegisteredDepth, SceneStore
 from shared_surface import export_entity
-from inspection_target import inspect_point, inspection_point_jacobian
+from inspection_target import choose_observation, inspect_point, inspection_point_jacobian
 
 
 def verified_bytes(path, expected):
@@ -156,6 +156,8 @@ def main():
     parser.add_argument("--maximum-frame-lag", type=int, help="Evaluate task freshness in logical replay frames")
     parser.add_argument("--maximum-model-stddev", type=float, nargs="+", help="One local model deviation limit per task row")
     parser.add_argument("--observation-models", type=Path, help="JSON object mapping candidate IDs to independent whitened pose Jacobians")
+    parser.add_argument("--observation-times-ms", type=Path,
+                        help="JSON mapping observation model IDs to estimated acquisition times in milliseconds")
     parser.add_argument("--inspect-point", nargs=3, type=float, metavar=("X", "Y", "Z"),
                         help="Resolve an entity-fixed inspection target in metres after plan revalidation")
     args = parser.parse_args()
@@ -167,7 +169,12 @@ def main():
         parser.error("--locate requires --laval-action and a nonempty phrase")
     if args.observation_models and args.maximum_frame_lag is None:
         parser.error("--observation-models requires --maximum-frame-lag")
+    if args.observation_times_ms and not args.observation_models:
+        parser.error("--observation-times-ms requires --observation-models")
+    costs = json.loads(args.observation_times_ms.read_text()) if args.observation_times_ms else None
     models = json.loads(args.observation_models.read_text()) if args.observation_models else {}
+    if costs is not None and (not isinstance(costs, dict) or set(costs) != set(models)):
+        parser.error("Observation times must cover the supplied model IDs exactly")
     if args.maximum_model_stddev is not None and args.maximum_frame_lag is None:
         parser.error("--maximum-model-stddev requires --maximum-frame-lag")
     if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or (not args.task_jacobian and args.inspect_point is None)):
@@ -247,12 +254,15 @@ def main():
                         required_tangent=PoseTangent("entity_from_scene", "right"),
                     )
                     output["requirements"] = asdict(current_assessment)
-                    if models:
-                        output["observation_forecasts"] = [
-                            asdict(snapshot.evaluate_observation(current_assessment, candidate_id=name,
-                                   tangent=PoseTangent("entity_from_scene", "right"), whitened_pose_jacobian=matrix))
+                    if models or costs is not None:
+                        forecasts = [
+                            snapshot.evaluate_observation(current_assessment, candidate_id=name,
+                                   tangent=PoseTangent("entity_from_scene", "right"), whitened_pose_jacobian=matrix)
                             for name, matrix in models.items()
                         ]
+                        output["observation_forecasts"] = [asdict(forecast) for forecast in forecasts]
+                        if costs is not None:
+                            output["observation_choice"] = choose_observation(current_assessment, forecasts, costs)
                 pose = snapshot.entity_poses[entity]
                 output.update(published=True, entity_id=entity, admission=asdict(pose.admission),
                               scene_from_entity=pose.scene_from_entity.tolist(), matrix_sha256=artifact["sha256"],

@@ -831,6 +831,17 @@ def test_independent_observation_forecasts_only_supported_task_directions():
                                       whitened_pose_jacobian=5 * rows[1:])
     assert other.predicted.status_by_row == ("unobservable", "observable")
     assert other.predicted.model_stddev_by_row[1] == pytest.approx(1 / np.sqrt(26))
+    from examples.inspection_target import choose_observation
+
+    cheaper_handle = replace(forecast, candidate_id="alternate")
+    costs = {"body": 0, "alternate": 4, "handle": 10}
+    choice = choose_observation(requirements, [forecast, cheaper_handle, other], costs)
+    assert choice["selected_candidate"] == "alternate"
+    assert choice["candidates"][-1]["unmet_task_rows"] == [0]
+    tighter = replace(requirements, maximum_model_stddev=(.1, 2.))
+    assert choose_observation(tighter, [replace(forecast, current=tighter)], {"handle": 10})["selected_candidate"] is None
+    with pytest.raises(ValueError):
+        choose_observation(requirements, [forecast], {"handle": -1})
     assert store.snapshot() is snap and requirements.evidence.assessment.model_stddev_by_row == (None, 1.)
     with pytest.raises(RevisionConflict):
         store.reset(snap.cursor).evaluate_observation(requirements, candidate_id="handle", tangent=tangent,

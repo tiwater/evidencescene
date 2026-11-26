@@ -518,3 +518,12 @@ before transforming the point into the scene frame. A changed pose invalidates
 the old local plan; missing evidence withholds its target. The JSON records the
 planned and checked cursors. The returned position is a spatial planning input
 for that snapshot. Robot reachability and motion execution belong to the caller.
+
+For active observation selection, supply `--observation-models models.json`
+and `--observation-times-ms costs.json`. The second file maps the same IDs
+to estimated acquisition times in milliseconds. The reference client picks
+the cheapest single candidate predicted to satisfy all task rows and precision
+limits, provided the current freshness and category requirements hold. Ties
+use the candidate ID. A satisfied task needs no acquisition. Each decision
+retains the snapshot cursor and unmet row indices alongside the full forecasts.
+The prediction assumes a successful independent measurement at this pose.
