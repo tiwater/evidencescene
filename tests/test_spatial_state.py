@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from threading import Barrier
+from threading import Barrier, Event
 
 import numpy as np
 import pytest
@@ -465,18 +465,25 @@ def test_candidate_association_links_exact_region_to_scoped_entity_across_frames
         store.publish_semantics(reset.cursor, historical)
 
 
-def test_waiting_readers_share_the_commit_and_observe_timeouts_and_epoch_reset():
+def test_waiting_readers_share_the_commit_and_observe_timeouts_and_epoch_reset(monkeypatch):
     store = SceneStore("table")
     initial = store.snapshot()
-    barrier = Barrier(3)
+    both_waiting = Event()
+    wait = store._published.wait
+    waiting = 0
 
-    def read():
-        barrier.wait()
-        return store.wait_for_changes(initial.cursor, timeout=2)
+    def observed_wait(timeout):
+        # Condition.wait is entered with the publication lock held.
+        nonlocal waiting
+        waiting += 1
+        if waiting == 2:
+            both_waiting.set()
+        return wait(timeout)
 
+    monkeypatch.setattr(store._published, "wait", observed_wait)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        readers = [pool.submit(read) for _ in range(2)]
-        barrier.wait()
+        readers = [pool.submit(store.wait_for_changes, initial.cursor, 10) for _ in range(2)]
+        assert both_waiting.wait(timeout=3)
         current = store.publish_surface(initial.cursor, "surface", mesh(), sensor_clock_id="camera")
         for reader in readers:
             batch = reader.result(timeout=3)
