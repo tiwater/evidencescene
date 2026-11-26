@@ -9,13 +9,39 @@
 | E3. Do humans and machines receive consistent evidence? | [Independent source checks](#human-and-machine-interface-consistency-e3) verified all 14 admitted publications in three graph captures against the original entity, pose and measured points. |
 | E4. When does task-conditioned observability help? | [Vicon checks](#task-conditioned-observability-against-vicon-e4) found identical full-pose and task-row decisions for depth and XYZ at all 68 non-initial optimizer updates. [Additional recorded views](#additional-recorded-view-for-surface-inspection) recovered 134 inspections on one tabletop. |
 | E5. Do plan dependencies detect relevant edits? | [Nine simulation trials](#revision-aware-dispatch-in-the-so-101-simulator-e5) produced one stale dispatch with cached execution. Dependency-aware execution replanned once and satisfied all three goals. |
-| E6. How do teleoperation, assistance and autonomy compare? | Scripted simulator edits and recorded teleoperation provide component evidence. A matched three-mode operator study with completion, intervention and recovery measures remains open. |
+| E6. How do teleoperation, assistance and autonomy compare? | [Archive audit](#operator-evidence-for-e6) covers recorded teleoperation, assistance replay and autonomous simulator trials. A matched three-mode operator study with completion, intervention and recovery measures remains open. |
 | What can the RGB inventory answer? | [COCO128](#multi-category-image-inventory-protocol) measures category coverage; [Laval](#full-laval-semantic-replay-protocol) measures named-object localization. [Published inventory reads](#reading-an-already-published-semantic-inventory) measure query latency after inference. |
 
 The [original Cookiejar CPU gate pair](#cookiejar-cpu-retry-outcome) has no
 complete trajectory. The separate [streaming CPU experiment](#streaming-cpu-odometry-on-laval)
 has complete Vicon scores on all three sequences. Results below identify
 the tracker, hardware, input coverage and measurement boundaries.
+
+### Operator evidence for E6
+
+The available recordings do not form a matched human-in-the-loop experiment.
+The physical teleoperation MCAP has 17 channels with RGB-D, calibration,
+transforms, robot state and IMU data. Its channel index has no explicit
+trial mode, operator takeover or task-completion event. The recorded
+assistance browser endurance run replayed 1,130 responses over 26 cycles
+with zero writes. The corresponding route shadow logged 1,130 responses
+and authorized publication on zero.
+A separate coffee simulation compared three autonomous policies on six
+scenarios (18 trials). Two trials logged a request for operator confirmation.
+One ended paused and the other rejected the observation. Neither result
+provides a timestamped operator response or a recovery interval. The SO-101
+revision experiment below measures the effect of scripted edits on dispatch.
+
+For a matched comparison use the same task, initial scene, disturbance and
+success tolerance across manual, assisted and autonomous trials. Record the
+operator and trial IDs, mode, scene cursors, command authority, task outcome
+and monotonic timestamps for disturbance, operator takeover and restored task
+progress. Count completion over all attempted trials and interventions per
+trial. Report time to restored progress for recovered trials alongside the
+number of unrecovered trials and their observation windows. A routine manual
+control command is part of teleoperation; a takeover changes who controls the
+task. None of the above archives supplies all three modes under this protocol.
+[Checked archive hashes and evidence fields](../../benchmarks/receipts/v3/operator-evidence.json)
 
 ## Recheck results from the project-page ZIP
 
