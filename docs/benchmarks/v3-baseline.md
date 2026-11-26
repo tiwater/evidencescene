@@ -1,4 +1,21 @@
-# v3 Phase 0 baseline — 2026-11-26
+# EvidenceScene v3 benchmarks and Phase 0 baseline
+
+## Experiment coverage
+
+| Question | Measured result and scope |
+|---|---|
+| E1. Does shared publication preserve tracking and reconstruction performance? | [Tabletop regression](#development-acceptance-on-the-recorded-tabletop) reproduced four v2.8 meshes byte-for-byte; publication had higher writer latency. [Long replay](#long-running-publication-with-two-concurrent-readers) retained both readers over 7,400 updates. [Object reconstruction](#object-reconstruction-from-streaming-odometry) compares sparse CPU poses with matched Vicon controls. |
+| E2. Does sharing reconstruction save work? | [Five matched pairs](#shared-versus-duplicated-reconstruction-e2) produced identical render and query outputs on 37 frames with median CPU time of 244 ms shared and 496 ms duplicated. |
+| E3. Do humans and machines receive consistent evidence? | [Independent source checks](#human-and-machine-interface-consistency-e3) verified all 14 admitted publications in three graph captures against the original entity, pose and measured points. |
+| E4. When does task-conditioned observability help? | [Vicon checks](#task-conditioned-observability-against-vicon-e4) found identical full-pose and task-row decisions for depth and XYZ at all 68 non-initial optimizer updates. [Additional recorded views](#additional-recorded-view-for-surface-inspection) recovered 134 inspections on one tabletop. |
+| E5. Do plan dependencies detect relevant edits? | [Nine simulation trials](#revision-aware-dispatch-in-the-so-101-simulator-e5) produced one stale dispatch with cached execution. Dependency-aware execution replanned once and satisfied all three goals. |
+| E6. How do teleoperation, assistance and autonomy compare? | Scripted simulator edits and recorded teleoperation provide component evidence. A matched three-mode operator study with completion, intervention and recovery measures remains open. |
+| What can the RGB inventory answer? | [COCO128](#multi-category-image-inventory-protocol) measures category coverage; [Laval](#full-laval-semantic-replay-protocol) measures named-object localization. [Published inventory reads](#reading-an-already-published-semantic-inventory) measure query latency after inference. |
+
+The [original Cookiejar CPU gate pair](#cookiejar-cpu-retry-outcome) has no
+complete trajectory. The separate [streaming CPU experiment](#streaming-cpu-odometry-on-laval)
+has complete Vicon scores on all three sequences. Results below identify
+the tracker, hardware, input coverage and measurement boundaries.
 
 ## Scope and source
 
@@ -727,3 +744,37 @@ sequences and yielded the same or fewer strict successes. Its tracking p95
 was 17.89 ms on Clock hard and 22.48 ms on Clock full. Tracker process peaks
 ranged from 200.8 to 208.6 MiB. Interval one remains the default.
 [Trajectories, RSS and independent Vicon scoring](../../benchmarks/receipts/v3/laval-sparse-anchor8/)
+
+### Matched pose-publication regression
+
+Replayed the same three captured Laval graphs with the v2.8 full-pose gate
+(e9dc396) and the v3 gate (d177219). Each run verified the capture and
+reduced-matrix digests and the source and current frame indices. Across 71
+optimizer records, 34 were connected non-initial updates. All 34 produced
+identical ranks, decision reasons and bitwise 6×6 marginal-information
+matrices. Both versions admitted the same four Clock-hard, seven Clock-full
+and three Cookiejar poses, with identical transforms. Fixed roots and
+disconnected records retain their recorded connectivity status. This
+regression covers pose admission given recorded optimizer outputs; it
+does not rerun the upstream neural correspondence frontend.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 4 .venv/bin/python \
+  benchmarks/competitors/2026-11-21-public-suite/check_pose_publication_regression.py \
+  "$CHECKOUT" "$OBSERVABILITY" "$CAPTURES" "$OUT"
+```
+
+[Both checkouts' complete decision records](../../benchmarks/receipts/v3/pose-publication/)
+
+### Installation and Python compatibility
+
+At d177219, local source checkouts passed all 127 tests on CPython 3.10.12,
+3.11.15 and 3.12.13. Each pure-Python backend run passed 126 tests and skipped
+the native-only case. The 3.10 run used NumPy 1.26.0, SciPy 1.11.4, OpenCV
+4.8.0 and Pillow 10.0.0; the 3.11 run used NumPy 2.4.6, SciPy 1.17.1,
+OpenCV 5.1.0 and Pillow 13.0.0. Both environments executed the installed
+`evidencescene scene-demo` command. A separate clean Python 3.12 wheel
+install executed the dual-interface demo and both exploration help commands
+without PyTorch. The same wheel in the vision environment ran Florence plus
+SAM 2 on the registered Clock-full RGB-D image; the PNG and query shared
+the revision and 39,577 supported depth pixels for the returned chair.
