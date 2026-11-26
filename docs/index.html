@@ -205,10 +205,16 @@
           check whether that selection still supports its next action.
           <a href="#shared-spatial-state">See the v3 replay and simulation results</a>.</p>
         <p>
-          In contact-rich robotic manipulation (grasping, pouring, bimanual handovers), hands frequently occlude the manipulated object and transparent or specular surfaces return fewer than <code>1%</code> valid depth pixels. Existing model-free trackers (such as <strong>Point2Pose</strong> and unmodified <strong>BundleTrack</strong>) either lose tracking, commit rank-deficient pose updates that jump by <code>70–330 mm</code>, or suffer from GPU atomic RANSAC non-determinism and single-precision <code>SE(3)</code> drift. Meanwhile, static voxel grids (such as <strong>TSDF / nvblox</strong>) permanently bake early noisy keyframes into ghost double-wall surfaces.
+          Hands can obscure the target during a grasp or pour. Transparent surfaces also leave gaps
+          in measured depth. A tracker can still return a pose in these conditions, so we measure
+          pose accuracy, availability and the quality of the surface reconstructed from those poses.
         </p>
         <p>
-          <strong>EvidenceScene</strong> (<code>v2.8.0</code>) solves both problems jointly: (1) we make native C++/CUDA correspondence and pose optimization <strong>100% deterministic</strong> (<code>0.00 mm / 0.00°</code> repeat spread) with full-precision <code>SE(3)</code> caching and contiguous frame retirement (<code>-1.99 GiB</code> peak RSS); (2) we gate every pose update on <strong>Schur-complement marginal observability</strong> and subspace regularization so occluded frames cannot corrupt the trajectory; (3) we replace static voxel fusion with a columnar RGB-fused <strong><code>RevisableSurfelMap</code></strong> plus <strong>persistent multi-plane measured static meshes</strong> with free-space carving; and (4) we accelerate core geometry kernels with portable runtime-dispatched <strong>C11/AVX-512</strong> (<strong><code>191.31×</code></strong> 7-kernel geomean speed-up, <code>0.005 ms</code> 60k-point snapshot).
+          In the v2.8 development experiments, repeated native tracking runs had a measured
+          spread of 0.00 mm / 0.00° at report precision. Schur-complement tests determine which
+          candidate poses the gated branch admits. The revisable surfel map updates earlier
+          measurements when their poses change. The C11/AVX-512 kernels achieved a 191.31×
+          geometric-mean speedup over the historical kernel baseline in the seven published cases.
         </p>
       </div>
 
@@ -223,9 +229,9 @@
 
         <div class="value-card">
           <div class="value-metric">100% vs. 21.7% Duty</div>
-          <h3>Zero Tracking Loss on Motion Capture</h3>
+          <h3>Returned poses on two Laval recordings</h3>
           <p>
-            On <code>Laval Vicon Clock</code> (203 frames) and <code>Cookiejar</code> (296 frames), <strong>EvidenceScene</strong> tracks <code>100%</code> of frames (<code>8.7 mm</code> mean error on Clock), whereas <strong>Point2Pose</strong> loses tracking on <code>78.3%</code> and <code>29.7%</code> of frames.
+            On <code>Laval Vicon Clock</code> (203 frames) and <code>Cookiejar</code> (296 frames), <strong>EvidenceScene</strong> returned a pose on <code>100%</code> of frames in the October 29 replay (<code>8.7 mm</code> mean error on Clock), whereas <strong>Point2Pose</strong> loses tracking on <code>78.3%</code> and <code>29.7%</code> of frames.
           </p>
         </div>
 
@@ -258,14 +264,14 @@
         </button>
         <button class="comp-btn"
           data-video="assets/videos/compare_laval_clock_ours_vs_baselines.mp4"
-          data-ours="<strong>EvidenceScene (Ours):</strong> Tracks <code>202 / 202</code> transitions (<code>100%</code> duty cycle) with <code>8.7 mm</code> mean Vicon error (ADD AUC <code>0.887</code>, <code>119 / 202</code> within <code>10 mm</code>) via full-precision <code>CUDACache::storeFrame</code> SE(3) inverse caching and deterministic RANSAC."
-          data-base="<strong>Point2Pose Baselines (Upstream P &amp; Repair Fork F):</strong> Upstream Point2Pose <code>P</code> loses tracking on <code>159 / 202</code> frames (<code>78.3%</code> failure, red strip), while Point2Pose Repair Fork <code>F</code> (orange box &amp; curve) still loses <code>45 / 202</code> frames with only <code>27 / 202</code> within <code>10 mm</code>.">
+          data-ours="October 29 native replay: 203/203 pose candidates, with 8.7 mm mean translation error at the aligned tracker origin."
+          data-base="Upstream Point2Pose returned 44/203 poses. The repair fork returned 158/203. Counts include initialization.">
           Laval Clock
         </button>
         <button class="comp-btn"
           data-video="assets/videos/compare_laval_cookiejar_ours_vs_baselines.mp4"
-          data-ours="<strong>EvidenceScene (Ours):</strong> Tracks <code>296 / 296</code> frames (<code>100%</code> duty cycle, <code>16.8 mm</code> median Vicon error) during two-handed 360° rotation while cutting peak GPU/host RSS by <code>1,994 MiB</code>."
-          data-base="<strong>Point2Pose (Baseline):</strong> Loses tracking on <code>88 / 296</code> frames (<code>29.7%</code> failure) whenever the operator's hands occlude the cookie jar during rotation.">
+          data-ours="October 29 native replay: 296/296 pose candidates, with 16.8 mm median translation error at the aligned tracker origin."
+          data-base="Upstream Point2Pose returned 208/296 poses. The 88 missing poses account for 29.7% of the recording.">
           Laval Cookiejar
         </button>
         <button class="comp-btn"
@@ -315,7 +321,7 @@
             <source src="assets/videos/compare_laval_clock_ours_vs_baselines.mp4" type="video/mp4" />
           </video>
           <p class="caption">
-            <strong>Zero tracking loss:</strong> Upstream Point2Pose <code>P</code> loses 159/202 frames and Repair Fork <code>F</code> (orange) loses 45/202 frames, while EvidenceScene tracks 100% of frames at 8.7 mm mean error.
+            The October 29 native replay returned 203/203 candidates, with 8.7 mm mean translation error. Upstream Point2Pose returned 44/203 poses and the repair fork returned 158/203. Counts include frame zero.
           </p>
         </div>
 
@@ -325,7 +331,7 @@
             <source src="assets/videos/compare_laval_cookiejar_ours_vs_baselines.mp4" type="video/mp4" />
           </video>
           <p class="caption">
-            <strong>Continuous occlusion tracking:</strong> EvidenceScene tracks all 296 frames across two-handed grasps while retiring contiguous non-BA frames (<code>-1.99 GiB</code> RSS).
+            The native replay returned 296/296 candidates with 16.8 mm median translation error. Upstream Point2Pose returned 208/296 poses on the same recording.
           </p>
         </div>
 
@@ -553,7 +559,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
               <td><strong>EvidenceScene (Ours)</strong></td>
               <td><strong>100.0% (296/296)</strong></td>
               <td><strong>16.8 mm Median Vicon Error</strong></td>
-              <td><strong>-1,994 MiB Peak RSS</strong></td>
+              <td>56.2 mm translation error, p95</td>
               <td><strong>0.00 mm / 0.00°</strong></td>
             </tr>
             <tr>

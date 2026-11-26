@@ -114,6 +114,11 @@ No host-application, simulation, or browser dependency is required. See
 | **Laval Vicon `Cookiejar`** *(296f)* | Tracked Duty / $C_{10}$ Surface | 46.0% / 52.34% | 70.3% (88 Lost) / 83.60% | **100.0% (296/296)** / **85.05%** |
 | **Repeatability & Memory** *(All Runs)* | Run-to-Run Spread / Peak RSS $\Delta$ | 18.4 mm / 4.72° | **0.00 mm / 0.00°** | **0.00 mm / 0.00°** (**-1.99 GiB**) |
 
+The historical Laval video counts include initialization. The October 29 native replay
+returned 203 Clock and 296 Cookiejar candidates. The original Point2Pose replay
+returned 44 and 208, respectively. The latest v3 streaming experiments use a
+different tracker and score post-initial poses. [Per-frame clip verification](benchmarks/receipts/v3/site-laval-clips.json)
+
 <div align="center">
   <table>
     <tr>
