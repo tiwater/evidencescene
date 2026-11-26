@@ -117,6 +117,8 @@ The active v3 worktree is `/home/hugh/tc/evidencescene-v3.0` on branch `v3.0/es-
 | Laval archived trajectories | Independent rescoring matched the historical values across three sequences and 701 post-initialization frames per gate setting. |
 | Raw Laval inference | Fresh CPU Clock-hard and Clock-full trajectories retained and rescored. Cookiejar remains open. |
 
+The batched ADD-S scorer was independently re-run on the two retained Clock trajectory files against Vicon at commit `b5d0d04`. Both gates on each sequence reproduced all five recorded score fields at the scorecard precision, all input digests, and all archived-CUDA deltas. There were 202 post-initialization frames on Clock-hard and 204 on Clock-full per gate. The scoring process alone used 433,508 KiB peak RSS and exited in 19.15 s. The earlier interruption left no Clock runner metrics files for a second comparison. [Independent Clock recheck](../../benchmarks/receipts/v3-phase0/clock-vicon-batched-rescore.json)
+
 ### Continue the Cookiejar run
 
 At handoff, the existing `es-v3-cookiejar-phase0.service` was running gate-off. The same process runs gate-on next. Check the unit and `.venv/replay/laval/cookiejar-recovery.log` before considering a retry. There are 295 post-initialization frames per gate. This recovery process was invoked for Cookiejar alone. Its summary covers one action; previously completed Clock trajectories are retained separately.
