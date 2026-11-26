@@ -134,6 +134,12 @@ code {
   margin-bottom: 0.9rem;
 }
 
+.hero-description {
+  max-width: 65ch;
+  margin: 0 auto 1rem;
+  color: var(--text-muted);
+}
+
 .authors-block {
   margin-bottom: 1.1rem;
 }

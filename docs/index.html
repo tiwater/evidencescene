@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EvidenceScene: Observability-Conditioned 3D Scene Reconstruction for Robot Manipulation</title>
-  <meta name="description" content="EvidenceScene: Model-free 6-DoF object tracking and revisable 3D surface reconstruction for robot manipulation, with direct visual and quantitative comparisons against Point2Pose, BundleTrack, and Static Voxel TSDF." />
+  <title>EvidenceScene · One Spatial State, Two Interfaces</title>
+  <meta name="description" content="EvidenceScene v3 connects human 3D review and robot planning to the same revisable spatial state. Explore recorded reconstructions, spatial queries and benchmarks." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -34,8 +34,11 @@
     <div class="hero-container">
       <div class="hero-kicker">Tiwater · v3.0 development · v2.8.0 release</div>
       <h1 class="hero-title">
-        EvidenceScene: Observability-Conditioned 3D Scene Reconstruction for Robot Manipulation
+        EvidenceScene · One Spatial State, Two Interfaces
       </h1>
+
+      <p class="hero-description">Operators inspect reconstructed surfaces and correct what the robot sees.
+        Planners query the same scene revision and can replan when a correction affects an action.</p>
 
       <div class="authors-block">
         <div class="authors-list">Tiwater</div>
@@ -51,8 +54,8 @@
         <a href="demo/" class="btn-pill btn-dark">
           Demo
         </a>
-        <a href="benchmark/" class="btn-pill btn-outline">
-          Benchmarks
+        <a href="#shared-spatial-state" class="btn-pill btn-outline">
+          v3 results
         </a>
         <a href="#comparisons" class="btn-pill btn-outline">
           Videos
@@ -183,9 +186,10 @@
       </div>
 
       <p class="caption" style="margin-top:0.75rem;text-align:left;max-width:1120px;margin-left:auto;margin-right:auto;">
-        <strong>Zero-Skew 4-Camera RGB-D Replay &amp; Low-Latency 3D Reconstructed Workspace.</strong>
-        <em>Left:</em> Continuous hardware-synchronized playback of the four on-site RGB-D cameras (<code>Head–Chest Δt = +0.06 ms</code>, <code>Pour Wrist Δt = -0.01 ms</code>).
-        <em>Right:</em> Interactive 3D rotatable view locked to the sensor depth clock (<code>Cam↔3D Skew = 0.00 ms</code>), jointly reconstructing the <strong>Bimanual Robot (57 URDF STL meshes)</strong>, <strong>Calibrated Table + 4 Yellow AprilTags</strong>, <strong>Target Cup (3D cylinder + RGB scan + 360° surfels)</strong>, and <strong>Held Milk Carton (3D box + RGB scan + live surfels growing from 2,636 to 11,405 points)</strong> with <code>0.33 ms</code> C11/AVX-512 60k surfel update, <code>0.005 ms</code> 1,500-point snapshot, and <code>30.2 ms / 33.1 FPS</code> pose tracking.
+        <strong>Recorded bimanual pouring.</strong> The replay pairs four camera streams with a
+        rotatable reconstruction of the carton, cup, robot and table. Scrub the timeline to
+        inspect the geometry and camera offsets at the same recorded instant.
+        <a href="assets/scene3d/scene_meta.json">Replay metadata</a>
       </p>
     </div>
   </header>
@@ -195,7 +199,7 @@
     <div class="container">
       <div class="section-header" id="abstract">
         <h2 class="section-title">Project Overview</h2>
-        <p class="section-subtitle">Why existing 6-DoF trackers and voxel maps fail in manipulation—and how EvidenceScene solves it</p>
+        <p class="section-subtitle">How measured surfaces, object poses and human corrections reach a robot planner</p>
       </div>
 
       <div class="abstract-box">
@@ -614,6 +618,11 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         increased supported inspections from 456 to 590 of 925 target/view pairs.
         It matched the coverage of always requesting a view and reduced mean recorded
         wait from 1,188 to 521 ms.</p>
+      <p>Inspect one archived Cookiejar update. Source frame 38 contributed 11 measured
+        points to entity 0 at scene revision 1. Open the
+        <a href="assets/examples/cookiejar-revision-1.ply" download>3D points (PLY)</a> in a point-cloud viewer
+        and inspect the <a href="assets/examples/cookiejar-revision-1.json">machine query (JSON)</a>.
+        The PLY header carries the same scene cursor, coordinate frame and observation ID as the query.</p>
       <p>On the same 37 tabletop frames, a shared reconstructor used 244 ms of CPU
         time for both interfaces, compared with 496 ms for two independent reconstructors
         (medians of five runs per mode). Both produced identical render buffers and machine
