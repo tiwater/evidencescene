@@ -503,23 +503,23 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
           </thead>
           <tbody>
             <tr class="highlight-row">
-              <td><strong>YCBInEOAT <code>bleach0</code></strong> (Autonomous Masks, 663 frames) · <a href="benchmark/#public-pose">Table 1A →</a></td>
-              <td><strong>EvidenceScene (Ours)</strong></td>
-              <td><strong>100.0%</strong></td>
-              <td><strong>18.2 mm ADD (13.4 mm Trans)</strong></td>
-              <td><strong>p90 = 29.7 mm (Locked)</strong></td>
-              <td><strong>0.00 mm / 0.00°</strong></td>
+              <td><strong>YCBInEOAT <code>bleach0</code></strong> (shared generated masks, 662 post-initial frames)</td>
+              <td>Native BundleTrack</td>
+              <td>656/662</td>
+              <td>0.9287 ADD-S AUC (0–100 mm)</td>
+              <td>644/662 within 10 mm ADD-S</td>
+              <td>Unmeasured in this run</td>
             </tr>
             <tr>
-              <td>YCBInEOAT <code>bleach0</code> (Autonomous Masks, 663 frames)</td>
-              <td>Point2Pose (Baseline)</td>
-              <td>98.2% (12 lost)</td>
-              <td>77.9 mm ADD (73.5 mm Trans)</td>
-              <td>Max = 338.1 mm (Severe Drift)</td>
-              <td>0.00 mm / 0.00°</td>
+              <td>YCBInEOAT <code>bleach0</code> (same masks and frames)</td>
+              <td>Point2Pose</td>
+              <td>650/662</td>
+              <td>0.5324 ADD-S AUC (0–100 mm)</td>
+              <td>155/662 within 10 mm ADD-S</td>
+              <td>Unmeasured in this run</td>
             </tr>
             <tr class="highlight-row">
-              <td><strong>YCBInEOAT Full Suite</strong> (<code>bleach0 + sugar0 + mustard0</code>, 430 eval frames) · <a href="benchmark/#public-pose">Table 1A →</a></td>
+              <td><strong>YCBInEOAT three-sequence subset</strong> (<code>bleach0 + sugar0 + mustard0</code>, 430 eval frames) · <a href="benchmark/#public-pose">Table 1A →</a></td>
               <td><strong>EvidenceScene (Ours)</strong></td>
               <td><strong>96.3%</strong></td>
               <td><strong>26.8 mm ADD / 11.4 mm ADD-S</strong></td>
@@ -527,7 +527,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
               <td><strong>0.00 mm / 0.00°</strong></td>
             </tr>
             <tr>
-              <td>YCBInEOAT Full Suite (430 eval frames)</td>
+              <td>YCBInEOAT three-sequence subset (430 eval frames)</td>
               <td>Upstream BundleTrack (Unmodified C++/CUDA)</td>
               <td>84.2%</td>
               <td>34.9 mm ADD / 14.8 mm ADD-S</td>
@@ -600,7 +600,9 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
           <h4>Public 6D Pose Accuracy vs. Duty Cycle Pareto Front</h4>
           <img src="assets/figures/01-public-6d-pose-pareto.png" alt="Public 6D Pose Pareto Front" class="zoomable-fig" />
           <p class="caption">
-            <strong>EvidenceScene</strong> dominates both unmodified Upstream BundleTrack and Point2Pose across YCBInEOAT and Laval Vicon motion capture while driving run-to-run spread from <code>18.4 mm / 4.72°</code> to <code>0.00 mm / 0.00°</code>.
+            The plot shows selected recordings. Across all nine YCBInEOAT sequences with generated masks,
+            EvidenceScene led Point2Pose on pooled ADD AUC (0.8640 versus 0.7968).
+            At the 10 mm ADD threshold, Point2Pose succeeded on more frames (3,609 versus 3,236 of 7,440).
           </p>
         </div>
         <div class="figure-card">
