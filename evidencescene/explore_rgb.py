@@ -81,9 +81,12 @@ def generate_for_image(model, processor, image, prompts, *, cpu_precision="float
     features = None
     if cpu_precision not in ("float32", "bfloat16"):
         raise ValueError("Expected float32 or bfloat16 CPU inference")
+    device = model.device
+    if device.type != "cpu" and cpu_precision != "float32":
+        raise ValueError("CPU autocast requires a CPU model")
     with torch.inference_mode(), torch.autocast("cpu", dtype=torch.bfloat16, enabled=cpu_precision == "bfloat16"):
         for task, text_input in prompts.items():
-            inputs = processor(text=task + text_input, images=image, return_tensors="pt")
+            inputs = processor(text=task + text_input, images=image, return_tensors="pt").to(device)
             if len(prompts) > 1:
                 pixels = inputs.pop("pixel_values")
                 if features is None:
@@ -181,7 +184,8 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
     overview = results.get("<CAPTION>", "").strip()
     return SemanticObservation(source_id, hashlib.sha256(content).hexdigest(), MODEL, REVISION,
                                image.width, image.height, candidates, sensor_clock, observation_ns, scene_caption=overview or None,
-                               inference_precision="cpu_bfloat16_autocast" if cpu_precision == "bfloat16" else "cpu_float32")
+                               inference_precision=("cpu_bfloat16_autocast" if cpu_precision == "bfloat16"
+                                                    else f"{model.device.type}_{str(model.dtype).removeprefix('torch.')}"))
 
 
 def main():

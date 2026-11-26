@@ -1,0 +1,13 @@
+{
+  "device": "NVIDIA GeForce RTX 5090",
+  "model": "microsoft/Florence-2-base-ft",
+  "revision": "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e",
+  "torch_version": "2.13.0+cu130",
+  "precision": "float32",
+  "free_after_context_bytes": 123011072,
+  "model_parameter_bytes": 925656064,
+  "outcome": "insufficient_memory_before_model_transfer",
+  "frames_inferred": 0,
+  "matched_cpu_control_frame": 23,
+  "matched_cpu_control_rgb_sha256": "6aea5ebb4e1efef6309d88106c6544090a50403d5df6c64f0da4494cc8b28223"
+}

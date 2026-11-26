@@ -425,6 +425,15 @@ OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 taskset -c 0-3 \
   "$OUT" --precision bfloat16 --phrase clock --frames 23 27 30 43 46 73 191
 ```
 
+For the matched GPU run use the same command with `--device cuda --precision float32`. This times detection plus the named query with CUDA synchronization
+and records the PyTorch allocator's peak allocated and reserved bytes, including
+model weights. At the 5090 memory check, only 123,011,072 bytes were free
+after CUDA context creation, below the 925,656,064 bytes of FP32 model
+parameters alone. The runner exited before transferring the weights. The
+CPU control on frame 23 reproduced every candidate and its mask score.
+GPU latency, quality and peak allocation remain unmeasured.
+[CUDA preflight and CPU control](../../benchmarks/receipts/v3/cpu-precision/cuda-preflight.json)
+
 [Four per-frame CPU precision receipts](../../benchmarks/receipts/v3/cpu-precision/)
 
 On all 128 COCO128 images the bfloat16 CPU inventory returned 281 of
