@@ -557,3 +557,10 @@ coordinate. Both outputs include the task Jacobian and the source evidence.
 The caller supplies the grasp centers and axis. The example evaluates local
 pose support; contact mechanics, collision checks and execution remain with
 the manipulation planner.
+
+Add `--inspection-radius-m 0.005` to execute a read-only surface inspection
+at the checked target. The result reports the nearest measured vertex,
+distance in metres, contributing observation IDs, and support within the
+requested radius. A stale target or missing local measurement returns unknown.
+A historical correction can move surface evidence away from the original
+picked point, even if the pose still satisfies its task requirements.

@@ -949,3 +949,50 @@ def test_inspection_rows_match_inverse_pose_right_perturbations():
         minus = np.linalg.solve(inv @ expm(-step * generator), point)
         expected.append((plus[:3] - minus[:3]) / (2 * step))
     np.testing.assert_allclose(inspection_point_jacobian(transform, point[:3]), np.array(expected).T, atol=1e-9)
+
+
+def test_surface_inspection_holds_through_occlusion_and_rechecks_revised_measurements():
+    from examples.inspection_target import inspect_measured_surface, inspect_point
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent
+
+    store = SceneStore("room")
+    params = dict(source_id="tracker", sensor_clock_id="sensor", frame_id="room",
+                  tangent=PoseTangent("entity_from_scene", "right"),
+                  gate=evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0))
+    point = (.02, 0, 0)
+    local = ObjectSurface.from_points("cup", GeometryRef("map", 0, 1), ("first",), [point], [3])
+    first = store.publish_pose(store.snapshot().cursor, "cup", np.eye(4), observation_id="first",
+                               observation_ns=1, geometry=local, **params)
+    selected = store.select_surface_point(first.cursor, "cup", 0, reviewer_id="operator", reason="inspect lip")
+    clock = dict(reference_clock_id="sensor", reference_ns=1)
+    plan = selected.assess_selected_point(maximum_age_ns=10, **clock)
+    target = inspect_point(selected, plan, point, **clock)
+    assert inspect_measured_surface(selected, target, radius_m=.005)["support"] == 3
+    lost = store.report_pose_unavailable(selected.cursor, "cup", source_id="tracker", observation_id="hidden",
+                                         sensor_clock_id="sensor", observation_ns=2, reason="occluded")
+    assert inspect_measured_surface(lost, target, radius_m=.005)["reason"] == "target_revision_changed"
+    hold = inspect_point(lost, plan, point, **(clock | {"reference_ns": 2}))
+    assert hold["decision"] == "hold" and hold["scene_point_m"] is None
+    observed = inspect_measured_surface(lost, hold, radius_m=.005)
+    assert observed["status"] == "unknown" and observed["missing_evidence"] == ["occluded"]
+    moved_pose = np.eye(4)
+    moved_pose[0, 3] = .2
+    moved = store.publish_pose(lost.cursor, "cup", moved_pose, observation_id="returned",
+                               observation_ns=3, geometry=local, cause="physical_motion", **params)
+    clock["reference_ns"] = 3
+    assert inspect_point(moved, plan, point, **clock)["decision"] == "invalidate_plan"
+    next_plan = moved.assess_selected_point(maximum_age_ns=10, **clock)
+    new_target = inspect_point(moved, next_plan, point, **clock)
+    np.testing.assert_allclose(new_target["scene_point_m"], [.22, 0, 0])
+    assert inspect_measured_surface(moved, new_target, radius_m=.005)["status"] == "measured"
+    revised = ObjectSurface.from_points("cup", GeometryRef("map", 0, 2), ("corrected",), [[.05, 0, 0]], [2])
+    corrected = store.publish_pose(moved.cursor, "cup", moved_pose, observation_id="corrected",
+                                   observation_ns=3, geometry=revised, cause="historical_correction", **params)
+    assert inspect_point(corrected, next_plan, point, **clock)["decision"] == "invalidate_plan"
+    fresh_plan = corrected.assess_selected_point(maximum_age_ns=10, **clock)
+    checked = inspect_point(corrected, fresh_plan, point, **clock)
+    actual = inspect_measured_surface(corrected, checked, radius_m=.005)
+    assert actual["status"] == "unknown" and actual["distance_m"] == pytest.approx(.03)
+    assert actual["observation_ids"] == ("corrected",) and actual["support"] is None
+    assert selected.selected_point == corrected.selected_point

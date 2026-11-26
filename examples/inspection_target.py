@@ -74,3 +74,28 @@ def choose_observation(requirements, forecasts, acquisition_ms):
         reason = "no_single_candidate_meets_requirements"
     return {"cursor": asdict(requirements.evidence.cursor), "selected_candidate": selected,
             "reason": reason, "candidates": candidates}
+
+
+def inspect_measured_surface(snapshot, target, *, radius_m):
+    """Execute a read-only inspection against the measured surface at the checked revision."""
+    if not np.isfinite(radius_m) or radius_m < 0:
+        raise ValueError("Expected a finite nonnegative inspection radius")
+    result = {"cursor": asdict(snapshot.cursor), "entity_id": target["entity_id"],
+              "radius_m": radius_m, "status": "unknown", "support": None}
+    if target["cursor"] != result["cursor"]:
+        return dict(result, reason="target_revision_changed")
+    if target["decision"] != "target_available":
+        return dict(result, reason=target["reason"], missing_evidence=target["missing_evidence"])
+    pose = snapshot.entity_poses[target["entity_id"]]
+    surface = pose.geometry
+    if surface is None or not len(surface.points_m):
+        return dict(result, reason="missing_measured_surface")
+    # The pose is rigid, so distance in the entity frame equals scene-frame distance.
+    distances = np.linalg.norm(surface.points_m - target["entity_point_m"], axis=1)
+    closest = int(np.argmin(distances))
+    distance = float(distances[closest])
+    result.update(geometry=asdict(surface.reference), observation_ids=surface.observation_ids,
+                  nearest_vertex=closest, distance_m=distance)
+    if distance > radius_m:
+        return dict(result, reason="no_measured_vertex_in_radius")
+    return dict(result, status="measured", reason="measured_vertex_in_radius", support=int(surface.support[closest]))

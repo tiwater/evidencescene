@@ -14,7 +14,7 @@ from evidencescene.observability.task_observability import evaluate_task_observa
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, RegisteredDepth, SceneStore
 from shared_surface import export_entity
 from live_geometry import LiveGeometry
-from inspection_target import choose_observation, inspect_point
+from inspection_target import choose_observation, inspect_measured_surface, inspect_point
 
 
 def verified_bytes(path, expected):
@@ -206,8 +206,15 @@ def main():
                         help="JSON mapping observation model IDs to estimated acquisition times in milliseconds")
     parser.add_argument("--inspect-point", nargs=3, type=float, metavar=("X", "Y", "Z"),
                         help="Resolve an entity-fixed inspection target in metres after plan revalidation")
+    parser.add_argument("--inspection-radius-m", type=float,
+                        help="Inspect current surface support within this distance of an available target")
     args = parser.parse_args()
     follow_selection = bool(args.reviewer and args.inspect_point is None and args.task_jacobian is None)
+    if args.inspection_radius_m is not None and (
+        not np.isfinite(args.inspection_radius_m) or args.inspection_radius_m < 0 or args.maximum_frame_lag is None
+        or (args.inspect_point is None and not follow_selection)
+    ):
+        parser.error("--inspection-radius-m needs a nonnegative finite radius and a freshness-checked inspection target")
     if args.inspect_point is not None and args.maximum_frame_lag is None:
         parser.error("--inspect-point requires --maximum-frame-lag")
     if args.required_category is not None and (not args.required_category.strip() or not args.laval_action or args.maximum_frame_lag is None):
@@ -279,7 +286,7 @@ def replay(args, action, report, capture, configured_rows, models, costs, follow
             output["gate_reason"] = gate.reason
             if gate.admitted:
                 entity = str(update["object"])
-                geometry = measured_geometry(args.capture.parent, row, update, transform) if args.geometry_dir or live or args.reviewer else None
+                geometry = measured_geometry(args.capture.parent, row, update, transform) if args.geometry_dir or live or args.reviewer or args.inspection_radius_m is not None else None
                 snapshot = store.publish_pose(
                     snapshot.cursor, entity, transform, frame_id=snapshot.frame_id, gate=gate, geometry=geometry,
                     source_id="archived_point2pose_graph", observation_id=row["captured_input_sha256"],
@@ -345,6 +352,10 @@ def replay(args, action, report, capture, configured_rows, models, costs, follow
                 if assessed is not None:
                     point = assessed.surface_selection.entity_point_m if follow_selection else args.inspect_point
                     output[name] = inspect_point(snapshot, assessed, point, **clock)
+        if args.inspection_radius_m is not None:
+            inspection = output.get("current_inspection", output.get("previous_inspection"))
+            if inspection is not None and "entity_id" in inspection:
+                output["inspection_result"] = inspect_measured_surface(snapshot, inspection, radius_m=args.inspection_radius_m)
         if current_assessment is not None:
             previous_assessment = current_assessment
         selection = snapshot.selected_surface_target()
