@@ -264,6 +264,22 @@ PYTHONPATH=. python examples/explore_rgb.py sample/0.png --category chair \
   --depth-npz sam-owner/masks/000000.npz --camera sample/camera.json
 ```
 
+When the RGB view has registered depth, planners can query camera-frame points
+even when no category matches. Pass the same depth pixels and sensor-specific
+depth limits to the snapshot that supplied the observation ID.
+
+```python
+result = snapshot.free_space_at_points(
+    view.source_id, view.observation_id, camera_points_m, depth_mm,
+    minimum_depth_m=0.15, maximum_depth_m=3.0, uncertainty_m=0.02,
+)
+```
+
+Each `observed_free` point lies in front of all four nearby depth samples by
+more than the requested margin at that observation. Missing rays, points at
+or behind the visible surface, and out-of-range points return `unknown`.
+Clearance along a continuous path requires additional evidence.
+
 Use `--category chair --describe` for a Florence region description of each
 chair candidate. With `--category chair --mentions black`, the query returns
 descriptions containing the word “black”. In Python the equivalent query is

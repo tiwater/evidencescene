@@ -19,6 +19,7 @@ import numpy as np
 from evidencescene.observability.factor_graph_observability import SchurGateCriteria, SchurObservabilityReport
 from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
 from evidencescene.primitives.geometry import _transform_points, _validate_rigid_transform
+from evidencescene.surface.object_surface_fusion import measured_free_space_margin
 from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
 
 
@@ -301,6 +302,24 @@ class MaskRegionMatch:
 
 
 @dataclass(frozen=True)
+class RegisteredDepth:
+    camera_frame: str
+    calibration_id: str
+    depth_mm_sha256: str
+    intrinsics: tuple[float, float, float, float]  # fx, fy, cx, cy
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in (self.camera_frame, self.calibration_id)):
+            raise ValueError("Expected optical frame and calibration ID")
+        if not re.fullmatch("[0-9a-f]{64}", self.depth_mm_sha256):
+            raise ValueError("Expected a SHA-256 digest of registered uint16 depth")
+        values = tuple(float(x) for x in self.intrinsics)
+        if len(values) != 4 or not np.isfinite(values).all() or min(values[:2]) <= 0:
+            raise ValueError("Invalid rectified pinhole intrinsics")
+        object.__setattr__(self, "intrinsics", values)
+
+
+@dataclass(frozen=True)
 class SemanticObservation:
     source_id: str
     observation_id: str
@@ -311,6 +330,7 @@ class SemanticObservation:
     candidates: tuple[ImageCandidate, ...]
     sensor_clock_id: str | None = None
     observation_ns: int | None = None
+    registered_depth: RegisteredDepth | None = None
 
     def __post_init__(self):
         if not all(isinstance(x, str) and x.strip() for x in
@@ -325,6 +345,8 @@ class SemanticObservation:
             not isinstance(self.sensor_clock_id, str) or not self.sensor_clock_id.strip()
         ):
             raise ValueError("Invalid observation time")
+        if self.registered_depth is not None and not isinstance(self.registered_depth, RegisteredDepth):
+            raise ValueError("Invalid registered depth binding")
         candidates = tuple(self.candidates)
         for candidate in candidates:
             if not isinstance(candidate, ImageCandidate):
@@ -380,6 +402,9 @@ class SemanticObservation:
     def text_bytes(self) -> int:
         """UTF-8 payload charged to the current scene for this immutable view."""
         texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id]
+        if self.registered_depth is not None:
+            depth = self.registered_depth
+            texts.extend((depth.camera_frame, depth.calibration_id, depth.depth_mm_sha256))
         for candidate in self.candidates:
             texts.extend((candidate.label, candidate.description, candidate.crop_mask_id))
             association = candidate.association
@@ -466,6 +491,40 @@ class SpatialSnapshot:
         else:
             status, label = "conflict", None
         return EntityCategory(self.cursor, entity_id, status, label, tuple(evidence))
+
+    def free_space_at_points(self, source_id, observation_id, camera_points_m, depth_mm, *,
+                             minimum_depth_m, maximum_depth_m, uncertainty_m):
+        """Check individual points in the bound optical frame against four registered depth samples."""
+        view = self.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Free-space query requires the pinned RGB observation")
+        binding = view.registered_depth
+        if binding is None:
+            raise ValueError("No registered depth binding for this observation")
+        depth = np.asarray(depth_mm)
+        if depth.dtype != np.uint16 or depth.shape != (view.image_height, view.image_width):
+            raise ValueError("Expected uint16 millimetres in the registered image grid")
+        # Pin the caller-owned bytes for both the digest and the measurement.
+        data = depth.tobytes()
+        if hashlib.sha256(data).hexdigest() != binding.depth_mm_sha256:
+            raise RevisionConflict("Depth pixels differ from the published binding")
+        if not np.isfinite(uncertainty_m) or uncertainty_m < 0:
+            raise ValueError("Expected finite nonnegative depth uncertainty")
+        fx, fy, cx, cy = binding.intrinsics
+        points = np.array(camera_points_m, dtype=np.float64, copy=True)
+        known, margins = measured_free_space_margin(
+            points, np.frombuffer(data, np.uint16).reshape(depth.shape), [[fx, 0, cx], [0, fy, cy], [0, 0, 1]],
+            np.eye(4), minimum_depth_m=minimum_depth_m, maximum_depth_m=maximum_depth_m, depth_scale_m=.001)
+        samples = []
+        for point, valid, margin in zip(points, known, margins, strict=True):
+            in_range = minimum_depth_m <= point[2] <= maximum_depth_m
+            observed = bool(valid and in_range)
+            samples.append({"point_m": tuple(point), "status": "observed_free" if observed and margin > uncertainty_m
+                            else "unknown", "depth_margin_m": float(margin) if observed else None})
+        return {"cursor": self.cursor, "source_id": source_id, "observation_id": observation_id,
+                "depth": binding, "sensor_clock_id": view.sensor_clock_id, "observation_ns": view.observation_ns,
+                "minimum_depth_m": minimum_depth_m, "maximum_depth_m": maximum_depth_m,
+                "uncertainty_m": uncertainty_m, "samples": samples}
 
     def compare_candidate_depths(self, source_id: str, observation_id: str, first_index: int,
                                  second_index: int) -> DepthComparison:

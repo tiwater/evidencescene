@@ -611,3 +611,23 @@ def test_pose_admission_preserves_actual_gate_thresholds_and_rank_evidence():
     assert report.translational_min_singular_value == report.translational_condition_number == 1
     gate.rank_by_tolerance_scale.clear()
     assert dict(report.rank_by_tolerance_scale)["1x"] == 5
+
+
+def test_free_space_queries_require_bound_depth_and_positive_local_ray_evidence():
+    import hashlib
+    from evidencescene.spatial_state import RegisteredDepth, SemanticObservation
+
+    pixels = np.full((4, 4), 1000, dtype=np.uint16)
+    pixels[-1, -1] = 0
+    depth = RegisteredDepth("rgb_optical", "cal", hashlib.sha256(pixels.tobytes()).hexdigest(), (1, 1, 0, 0))
+    store = SceneStore("room")
+    view = SemanticObservation("rgb", "frame1", "model", "rev", 4, 4, (), "sensor", 17, depth)
+    snapshot = store.publish_semantics(store.snapshot().cursor, view)
+    args = dict(minimum_depth_m=.15, maximum_depth_m=3., uncertainty_m=.02)
+    points = [[0, 0, .5], [0, 0, .99], [0, 0, 1.3], [1, 1, .5], [0, 0, .1]]
+    result = snapshot.free_space_at_points("rgb", "frame1", points, pixels, **args)
+    assert [p["status"] for p in result["samples"]] == ["observed_free", "unknown", "unknown", "unknown", "unknown"]
+    assert result["cursor"] == snapshot.cursor and result["observation_ns"] == 17 and result["depth"] == depth
+    pixels[0, 0] += 1
+    with pytest.raises(RevisionConflict):
+        snapshot.free_space_at_points("rgb", "frame1", points, pixels, **args)

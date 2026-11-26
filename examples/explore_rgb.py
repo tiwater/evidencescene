@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, PngImagePlugin
 import torch
 from transformers import AutoModelForCausalLM, AutoProcessor
 
-from evidencescene.spatial_state import ImageCandidate, SceneStore, SemanticObservation
+from evidencescene.spatial_state import ImageCandidate, RegisteredDepth, SceneStore, SemanticObservation
 
 
 MODEL = "microsoft/Florence-2-base-ft"
@@ -50,9 +50,14 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
         depth_mm = data["depth_mm"]
     if depth_mm.shape != (image.height, image.width) or depth_mm.dtype != np.uint16:
         raise ValueError("Expected registered uint16 depth_mm in the RGB grid")
-    depth_m = depth_mm.astype(np.float32) / 1000
     depth_id = hashlib.sha256(depth_mm.tobytes()).hexdigest()
     calibration_id = hashlib.sha256(calibration).hexdigest()
+    binding = RegisteredDepth(camera_frame, calibration_id, depth_id,
+                              (camera["focalX"], camera["focalY"], camera["centerX"], camera["centerY"]))
+    snapshot = store.publish_semantics(snapshot.cursor, replace(observation, registered_depth=binding))
+    if not indices:
+        return snapshot
+    depth_m = depth_mm.astype(np.float32) / 1000
     with torch.inference_mode():
         predictor.set_image(np.array(image))
         for index in indices:
@@ -179,10 +184,9 @@ def main():
         del model
         indices = {i for _, i, _ in snapshot.iter_candidates(args.category)}
         indices.update(args.compare_depth or ())
-        if indices:
-            snapshot = ground_matches(store, snapshot, observation, image, camera_path=args.camera,
-                                      depth_npz=args.depth_npz, camera_frame="rgb_optical",
-                                      predictor=load_sam_predictor(), indices=sorted(indices))
+        snapshot = ground_matches(store, snapshot, observation, image, camera_path=args.camera,
+                                  depth_npz=args.depth_npz, camera_frame="rgb_optical",
+                                  predictor=load_sam_predictor() if indices else None, indices=sorted(indices))
         observation = snapshot.semantic_views[observation.source_id]
     matches = [{"candidate_index": index, **asdict(candidate)}
                for _, index, candidate in snapshot.iter_candidates(args.category, mentions=args.mentions)]

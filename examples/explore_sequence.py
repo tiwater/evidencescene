@@ -40,15 +40,14 @@ def main():
             if depth_npz is not None:
                 indices = [i for source, i, _ in snapshot.iter_candidates(args.category)
                            if source.source_id == view.source_id]
-                if indices:
-                    if predictor is None:
-                        predictor = load_sam_predictor()
-                    snapshot = ground_matches(
-                        store, snapshot, view, image, indices=indices, predictor=predictor,
-                        depth_npz=args.manifest.parent / depth_npz, camera_path=args.manifest.parent / camera_path,
-                        camera_frame=record.get("camera_frame", f"{view.source_id}_optical"),
-                    )
-                    view = snapshot.semantic_views[view.source_id]
+                if indices and predictor is None:
+                    predictor = load_sam_predictor()
+                snapshot = ground_matches(
+                    store, snapshot, view, image, indices=indices, predictor=predictor,
+                    depth_npz=args.manifest.parent / depth_npz, camera_path=args.manifest.parent / camera_path,
+                    camera_frame=record.get("camera_frame", f"{view.source_id}_optical"),
+                )
+                view = snapshot.semantic_views[view.source_id]
             matches = [{"source_id": source.source_id, "observation_id": source.observation_id,
                         "candidate_index": index, "candidate": asdict(candidate)}
                        for source, index, candidate in snapshot.iter_candidates(args.category)]
