@@ -216,3 +216,20 @@ def test_prompt_linked_depth_support_is_revision_and_camera_scoped():
         store.ground_candidate(located.cursor, "left", "frame-b", 0, **args)
     missing = store.ground_candidate(located.cursor, "left", "frame-a", 0, minimum_valid_pixels=4, **args)
     assert missing.find_candidates()[0][1].surface_location is None
+
+
+def test_region_description_query_remains_attached_to_source_revision():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    item = ImageCandidate("Chair", (1, 1, 8, 8), description="A red chair, with black legs.")
+    view = SemanticObservation("camera", "frame", "model", "v1", 10, 10, (item,))
+    described = store.publish_semantics(store.snapshot().cursor, view)
+    assert described.find_candidates("chair", mentions="BLACK LEGS") == ((view, item),)
+    assert described.find_candidates(mentions="air") == ()
+    assert described.find_candidates("table", mentions="red") == ()
+    unknown = replace(view, candidates=(replace(item, description=None),))
+    revised = store.publish_semantics(described.cursor, unknown)
+    assert revised.find_candidates(mentions="red") == ()
+    assert revised.find_candidates("chair") == ((unknown, unknown.candidates[0]),)
+    assert described.find_candidates(mentions="red") == ((view, item),)

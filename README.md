@@ -260,3 +260,9 @@ vision environment with SAM 2 and the cached `facebook/sam2.1-hiera-tiny` weight
 PYTHONPATH=. python examples/explore_rgb.py sample/0.png --category chair \
   --depth-npz sam-owner/masks/000000.npz --camera sample/camera.json
 ```
+
+Use `--category chair --describe` for a Florence region description of each
+chair candidate. With `--category chair --mentions black`, the query returns
+descriptions containing the word “black”. In Python the equivalent query is
+`snapshot.find_candidates("chair", mentions="black")`. Matches report what
+the model said about that image region, including any errors or negations.

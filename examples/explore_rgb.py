@@ -1,6 +1,6 @@
 """Explore one RGB image with a locally cached Florence-2 checkpoint."""
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import hashlib
 import io
 import json
@@ -70,10 +70,20 @@ def ground_matches(store, snapshot, observation, image, args):
     return snapshot
 
 
+def generate(model, processor, image, task):
+    inputs = processor(text=task, images=image, return_tensors="pt")
+    with torch.inference_mode():
+        tokens = model.generate(**inputs, max_new_tokens=512, do_sample=False, num_beams=3)
+    text = processor.batch_decode(tokens, skip_special_tokens=False)[0]
+    return processor.post_process_generation(text, task=task, image_size=image.size)[task]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--category", help="Filter detections by exact case-insensitive label")
+    parser.add_argument("--describe", action="store_true", help="Generate descriptions for selected boxes")
+    parser.add_argument("--mentions", help="Generate descriptions and return those mentioning this phrase")
     parser.add_argument("--depth-npz", type=Path, help="Same-frame registered Laval depth_mm archive")
     parser.add_argument("--camera", type=Path, help="Rectified Laval camera.json")
     args = parser.parse_args()
@@ -84,14 +94,20 @@ def main():
     options = dict(revision=REVISION, local_files_only=True, trust_remote_code=True)
     processor = AutoProcessor.from_pretrained(MODEL, **options)
     model = AutoModelForCausalLM.from_pretrained(MODEL, **options).eval()
-    task = "<OD>"
-    inputs = processor(text=task, images=image, return_tensors="pt")
-    with torch.inference_mode():
-        tokens = model.generate(**inputs, max_new_tokens=512, do_sample=False, num_beams=3)
-    text = processor.batch_decode(tokens, skip_special_tokens=False)[0]
-    result = processor.post_process_generation(text, task=task, image_size=image.size)[task]
+    result = generate(model, processor, image, "<OD>")
     candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
                        zip(result["labels"], result["bboxes"], strict=True))
+    if args.describe or args.mentions:
+        label = args.category.strip().casefold() if args.category is not None else None
+        described = []
+        for candidate in candidates:
+            if label is None or candidate.label.casefold() == label:
+                x0, y0, x1, y1 = candidate.bbox_xyxy
+                crop = image.crop((int(x0), int(y0), int(np.ceil(x1)), int(np.ceil(y1))))
+                caption = generate(model, processor, crop, "<DETAILED_CAPTION>")
+                candidate = replace(candidate, description=caption.strip() or None)
+            described.append(candidate)
+        candidates = tuple(described)
     observation = SemanticObservation("rgb", hashlib.sha256(content).hexdigest(), MODEL, REVISION,
                                       image.width, image.height, candidates)
     store = SceneStore("scene")
@@ -101,7 +117,7 @@ def main():
         snapshot = ground_matches(store, snapshot, observation, image, args)
         observation = snapshot.semantic_views[observation.source_id]
     print(json.dumps({"cursor": asdict(snapshot.cursor), "observation": asdict(observation),
-                      "matches": [asdict(c) for _, c in snapshot.find_candidates(args.category)]}, indent=2))
+                      "matches": [asdict(c) for _, c in snapshot.find_candidates(args.category, mentions=args.mentions)]}, indent=2))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+import re
 from threading import Lock
 from time import monotonic_ns
 from types import MappingProxyType
@@ -164,12 +165,15 @@ class ImageCandidate:
     label: str
     bbox_xyxy: tuple[float, float, float, float]
     surface_location: SurfaceLocation | None = None
+    description: str | None = None
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("Candidate label is required")
         if self.surface_location is not None and not isinstance(self.surface_location, SurfaceLocation):
             raise ValueError("Invalid surface location")
+        if self.description is not None and (not isinstance(self.description, str) or not self.description.strip()):
+            raise ValueError("Expected a non-empty region description")
         coords = tuple(float(value) for value in self.bbox_xyxy)
         if len(coords) != 4 or not np.isfinite(coords).all():
             raise ValueError("Expected four finite pixel coordinates")
@@ -222,11 +226,19 @@ class SpatialSnapshot:
     semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
 
-    def find_candidates(self, category: str | None = None):
-        """Return (source observation, candidate) pairs from this revision."""
+    def find_candidates(self, category: str | None = None, *, mentions: str | None = None):
+        """Filter a pinned view by label and a literal phrase in its model description."""
         label = category.strip().casefold() if category is not None else None
+        phrase = None
+        if mentions is not None:
+            if not mentions.strip():
+                raise ValueError("Expected a non-empty description phrase")
+            phrase = re.compile(r"(?<!\w)" + re.escape(mentions.strip().casefold()) + r"(?!\w)")
         return tuple((view, candidate) for view in self.semantic_views.values()
-                     for candidate in view.candidates if label is None or candidate.label.casefold() == label)
+                     for candidate in view.candidates
+                     if (label is None or candidate.label.casefold() == label)
+                     and (phrase is None or phrase.search((candidate.description or "").casefold())))
+
 
 
 @dataclass(frozen=True)
