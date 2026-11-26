@@ -708,3 +708,31 @@ def test_requirement_revalidation_tracks_pose_revision_even_after_history_evicti
     assert retired.revalidate_spatial_requirements(requirement, **clock).status == "unsatisfied"
     reset = store.reset(retired.cursor)
     assert reset.revalidate_spatial_requirements(requirement, **clock).reason == "scene_scope_changed"
+
+
+def test_historical_category_query_keeps_last_review_and_reports_eviction():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    first = SemanticObservation("cam", "a", "model", "rev", 4, 4,
+                                (ImageCandidate("book", (0, 0, 2, 2)),), "sensor", 10)
+    store = SceneStore("room", max_history=1)
+    published = store.publish_semantics(store.snapshot().cursor, first)
+    reviewed = store.correct_candidate_label(published.cursor, "cam", "a", 0, label="clock",
+                                             reviewer_id="human", reason="visible dial")
+    assert not reviewed.past_semantic_views
+    empty = replace(first, observation_id="b", candidates=(), observation_ns=11)
+    current = store.publish_semantics(reviewed.cursor, empty)
+    assert not current.find_candidates("clock")
+    past, index, candidate = next(current.past_candidates("clock"))
+    assert index == 0 and past.last_current_cursor == reviewed.cursor
+    assert past.observation.observation_ns == 10 and candidate.label_correction.model_label == "book"
+    again = store.publish_semantics(current.cursor, replace(empty, observation_ns=12))
+    assert again.evicted_semantic_views == 1 and not list(again.past_candidates("clock"))
+    assert list(current.past_candidates("clock"))
+    reset = store.reset(again.cursor)
+    assert not reset.past_semantic_views and reset.evicted_semantic_views == 0
+
+    budgeted = SceneStore("room", max_semantic_text_bytes=first.text_bytes)
+    a = budgeted.publish_semantics(budgeted.snapshot().cursor, first)
+    b = budgeted.publish_semantics(a.cursor, empty)
+    assert not b.past_semantic_views and b.evicted_semantic_views == 1

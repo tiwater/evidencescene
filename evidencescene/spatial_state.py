@@ -503,6 +503,12 @@ class RequirementRevalidation:
 
 
 @dataclass(frozen=True)
+class PastSemanticView:
+    last_current_cursor: SceneCursor
+    observation: SemanticObservation
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -513,6 +519,8 @@ class SpatialSnapshot:
     semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
     retired_entities: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     unavailable_poses: Mapping[str, UnavailablePose] = field(default_factory=lambda: MappingProxyType({}))
+    past_semantic_views: tuple[PastSemanticView, ...] = ()
+    evicted_semantic_views: int = 0
     schema_version: int = field(default=1, init=False)
 
     def is_active(self, entity_id: str) -> bool:
@@ -684,6 +692,18 @@ class SpatialSnapshot:
                     continue
                 if phrase is None or phrase.search((candidate.description or "").casefold()):
                     yield view, index, candidate
+
+    def past_candidates(self, category: str | None = None, *, entity_id: str | None = None):
+        """Yield earlier observations newest replacement first, with their last current cursor."""
+        label = category.strip().casefold() if category is not None else None
+        for past in reversed(self.past_semantic_views):
+            for index, candidate in enumerate(past.observation.candidates):
+                if label is not None and candidate.label.casefold() != label:
+                    continue
+                if entity_id is not None and (candidate.association is None or
+                                              candidate.association.entity_id != entity_id):
+                    continue
+                yield past, index, candidate
 
     def find_candidates(self, category: str | None = None, *, mentions: str | None = None):
         """Filter a pinned view by label and a literal phrase in its model description."""
@@ -969,10 +989,22 @@ class SceneStore:
                 raise RevisionConflict("Semantic association references an unknown scoped entity")
         views = dict(head.semantic_views)
         views[view.source_id] = view
-        if sum(v.text_bytes for v in views.values()) > self._max_semantic_text_bytes:
+        current_bytes = sum(v.text_bytes for v in views.values())
+        if current_bytes > self._max_semantic_text_bytes:
             raise SceneCapacityError("Semantic text exceeds scene capacity")
+        past = deque(head.past_semantic_views)
+        if previous is not None and (previous.observation_id, previous.sensor_clock_id, previous.observation_ns) != (
+            view.observation_id, view.sensor_clock_id, view.observation_ns
+        ):
+            past.append(PastSemanticView(head.cursor, previous))
+        total_bytes = current_bytes + sum(item.observation.text_bytes for item in past)
+        evicted = head.evicted_semantic_views
+        while len(past) > self._max_history or total_bytes > self._max_semantic_text_bytes:
+            total_bytes -= past.popleft().observation.text_bytes
+            evicted += 1
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views),
+                            past_views=tuple(past), evicted_views=evicted,
                             change=SceneChange(cursor, "semantic_view", view.source_id, cause,
                                                transaction_key=transaction_key, request_digest=request_digest))
 
@@ -1105,13 +1137,14 @@ class SceneStore:
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset")
         return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}),
-                            MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), change=None)
+                            MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), past_views=(), evicted_views=0, change=None)
 
     def _commit(
         self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
         poses: Mapping[str, EntityPose], views: Mapping[str, SemanticObservation] | None = None,
         *, change: SceneChange | None, retired: Mapping[str, int] | None = None,
         unavailable: Mapping[str, UnavailablePose] | None = None,
+        past_views: tuple[PastSemanticView, ...] | None = None, evicted_views: int | None = None,
     ) -> SpatialSnapshot:
         id_bytes = 0
         if change is not None:
@@ -1142,7 +1175,9 @@ class SceneStore:
                 raise RevisionConflict("Correction transaction already committed")
             snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
                                        surfaces, poses, head.semantic_views if views is None else views,
-                                       head.retired_entities if retired is None else retired, unavailable)
+                                       head.retired_entities if retired is None else retired, unavailable,
+                                       head.past_semantic_views if past_views is None else past_views,
+                                       head.evicted_semantic_views if evicted_views is None else evicted_views)
             if change is None:  # The new epoch starts at revision zero.
                 self._history.clear()
                 self._history_id_bytes = 0

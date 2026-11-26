@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--category")
+    parser.add_argument("--include-history", action="store_true", help="Include matching regions from superseded views")
     args = parser.parse_args()
     model, processor = load_florence()
     predictor = None
@@ -51,8 +52,18 @@ def main():
             matches = [{"source_id": source.source_id, "observation_id": source.observation_id,
                         "candidate_index": index, "candidate": asdict(candidate)}
                        for source, index, candidate in snapshot.iter_candidates(args.category)]
-            print(json.dumps({"cursor": asdict(snapshot.cursor), "status": "published", "observation": asdict(view),
-                              "matches": matches}), flush=True)
+            result = {"cursor": asdict(snapshot.cursor), "status": "published", "observation": asdict(view),
+                      "matches": matches}
+            if args.include_history:
+                result["past_matches"] = [
+                    {"last_current_cursor": asdict(past.last_current_cursor), "source_id": past.observation.source_id,
+                     "observation_id": past.observation.observation_id, "sensor_clock_id": past.observation.sensor_clock_id,
+                     "observation_ns": past.observation.observation_ns, "candidate_index": index,
+                     "candidate": asdict(candidate)}
+                    for past, index, candidate in snapshot.past_candidates(args.category)
+                ]
+                result["evicted_semantic_views"] = snapshot.evicted_semantic_views
+            print(json.dumps(result), flush=True)
 
 
 if __name__ == "__main__":

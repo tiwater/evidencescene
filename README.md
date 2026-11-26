@@ -338,6 +338,11 @@ Each input line describes one image, e.g.
 Image paths are relative to the manifest. Clock and timestamp may both be omitted.
 The model is loaded once. Each output line contains the new observation and the
 matches across the latest views of all cameras at that scene revision.
+Add `--include-history` to also query superseded camera views. Each past
+match includes its observation time and the last scene cursor where that
+view was current. In Python, `snapshot.past_candidates("chair")` yields the
+same evidence. Supply `entity_id` to restrict it to regions previously
+linked to a tracked identity. Repeated labels alone do not establish identity.
 
 For a sequence with registered depth, add `depth_npz` and `camera` paths to
 each RGB-D record. The optional `camera_frame` names its optical frame and
@@ -352,11 +357,12 @@ previous geometry reference. Active and retired identities share the per-epoch
 `max_entities` budget. An epoch reset releases those identity reservations.
 
 `SceneStore(max_semantic_text_bytes=...)` bounds the aggregate UTF-8 text
-payload of the latest camera views (default 4 MiB). It counts descriptions,
+payload of current and retained past camera views (default 4 MiB). It counts descriptions,
 labels, model and observation identifiers, mask and calibration references,
 and human review metadata. `view.text_bytes` reports one view's contribution.
-The separate view and candidate count limits bound record counts. Replacing a
-view releases its previous contribution to the current snapshot's budget.
+Current views have priority within that budget. Oldest past views are evicted
+when the aggregate text budget or the `max_history` view count is exceeded.
+`snapshot.evicted_semantic_views` counts dropped views in the current epoch.
 
 If a tracker or reviewer establishes a correspondence, use
 `store.associate_candidate(cursor, source_id, observation_id, index, entity_id=..., association_source=..., evidence_id=...)`.
