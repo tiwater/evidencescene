@@ -85,8 +85,8 @@ def _controlled_table(section: dict) -> str:
             f"<tr{css}>"
             f"<td><strong>{html.escape(row['system'])}</strong><br><code>{html.escape(row.get('variant', ''))}</code></td>"
             f"<td>{html.escape(row['scope'])}</td>"
-            f"<td><strong>{_fmt(row.get('p50_ms'))}</strong></td>"
-            f"<td>{_fmt(row.get('p95_ms'))}</td>"
+            f"<td><strong>{_fmt(row.get('p50_ms'), 3)}</strong></td>"
+            f"<td>{_fmt(row.get('p95_ms'), 3)}</td>"
             f"<td>{_fmt(row.get('throughput_fps'), 1)}</td>"
             f"<td>{_fmt(row.get('peak_rss_mb'), 1)}</td>"
             f"<td>{html.escape(row.get('frames', ''))}</td>"
@@ -97,12 +97,13 @@ def _controlled_table(section: dict) -> str:
       <p class="caption" style="margin-top:0.25rem;">
         Protocol <code>{html.escape(section['protocol'])}</code> · input SHA-256
         <code>{html.escape(section['input_sha256'][:16])}…</code><br>
-        {html.escape(section['hardware'])} · {html.escape(section['software'])}
+        {html.escape(section['hardware'])} · {html.escape(section['software'])}<br>
+        Three runs with five warm-up frames each. Rates are reciprocals of median call latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>System</th><th>Scope</th><th>p50 (ms)</th><th>p95 (ms)</th><th>Throughput (fps)</th><th>Peak RSS (MB)</th><th>Frames</th>
+            <th>System</th><th>Scope</th><th>p50 (ms)</th><th>p95 (ms)</th><th>1 / median latency (frames/s)</th><th>Peak RSS (MB)</th><th>Frames</th>
           </tr></thead>
           <tbody>{''.join(rows)}</tbody>
         </table>
@@ -185,7 +186,7 @@ def render_demo_summary() -> str:
             <tbody>{''.join(rows)}</tbody>
           </table>
         </div>
-        <p><strong>2. Controlled Same-Input System Snapshot (<code>{html.escape(controlled['protocol'])}</code>):</strong> <strong>{html.escape(es_row['system'])}</strong> achieves <strong>{_fmt(es_row['p50_ms'], 2)} ms p50 / {_fmt(es_row['throughput_fps'], 1)} FPS</strong> vs. {html.escape(comp_row['system'])} at {_fmt(comp_row['p50_ms'], 2)} ms p50 / {_fmt(comp_row['throughput_fps'], 1)} FPS on identical locked input (<code>{html.escape(controlled['input_sha256'][:12])}…</code>).</p>
+        <p><strong>2. Controlled Same-Input System Snapshot (<code>{html.escape(controlled['protocol'])}</code>):</strong> <strong>{html.escape(es_row['system'])}</strong> achieves <strong>{_fmt(es_row['p50_ms'], 3)} ms p50</strong> vs. {html.escape(comp_row['system'])} at {_fmt(comp_row['p50_ms'], 3)} ms p50 on identical locked input (<code>{html.escape(controlled['input_sha256'][:12])}…</code>).</p>
 """
 
 
@@ -214,6 +215,7 @@ def main() -> int:
             bench_rendered = render().replace(
                 'href="assets/papers/', 'href="../assets/papers/'
             )
+            bench_rendered = bench_rendered.replace('href="benchmarks/', 'href="../benchmarks/')
             b_block = BENCHMARK_START + "\n" + bench_rendered + BENCHMARK_END
             BENCHMARK_PAGE.write_text(b_before + b_block + b_after)
     return 0

@@ -12,6 +12,7 @@ def main():
         "LICENSE", "README.md", "setup.py", "pyproject.toml", "evidencescene",
         "examples/*.py", "benchmarks/semantics/*.py", "benchmarks/performance/*.py",
         "benchmarks/planning/*.py", "benchmarks/surface_mesh/*.py",
+        "benchmarks/competitors/2026-11-06-ycb",
         "benchmarks/competitors/2026-11-21-public-suite/*.py",
         "benchmarks/competitors/2026-11-21-public-suite/README.md",
         "benchmarks/competitors/2026-11-21-public-suite/results/laval_3seq_competitors_and_unified_2x2.json",

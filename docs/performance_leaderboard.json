@@ -1,6 +1,6 @@
 {
   "schema": "evidencescene.performance-dashboard.v1",
-  "updated": "2026-11-26",
+  "updated": "2026-11-27",
   "kernel": {
     "protocol": "kernel-v1",
     "baseline": "04a1b6b",
@@ -44,7 +44,7 @@
         "case": "circle_consensus_400_points_256_hypotheses",
         "baseline_ms": 4.453,
         "candidate_ms": 0.0292,
-        "speedup": 152.50
+        "speedup": 152.5
       },
       {
         "case": "circular_aperture_fit_400_points",
@@ -89,71 +89,39 @@
       ]
     },
     "reference": {
-      "note": "Published or historical numbers from different inputs, scopes and protocols. They are context, not a ranking, and must not be compared numerically to the controlled group.",
+      "note": "Each row reports a separate archived experiment. The controlled Bleach timing above has no matched run for BundleSDF, MonoGS, SplaTAM, MASt3R, CUT3R or nvblox.",
       "rows": [
         {
           "system": "EvidenceScene",
-          "scope": "Warm HTTP endpoint; 40-frame configured pouring sequence",
+          "scope": "Warm HTTP endpoint on the pouring sequence, 78 warm requests per condition",
           "latency_text": "127.80 / 153.40 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper Table IX",
+          "source": "Paper, runtime optimization ablation",
           "source_url": "assets/papers/evidencescene.pdf"
         },
         {
-          "system": "BundleTrack (upstream)",
-          "scope": "Tracking stage; Laval Clock/Jar",
+          "system": "Corrected BundleTrack with LoFTR",
+          "scope": "Live FP32 matcher harness on Laval Clock and Cookiejar",
           "latency_text": "98.4 / 118.1\u2013122.9 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper matcher-shadow table",
+          "source": "Paper, matcher shadow evaluation",
           "source_url": "assets/papers/evidencescene.pdf"
         },
         {
-          "system": "Point2Pose",
-          "scope": "Private two-object worker round trip; 552 frames",
-          "latency_text": "142.97 / 175.96 ms (p50 / p95)",
-          "hardware": "RTX 5090 workstation",
-          "source": "paper worker-timing table",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "BundleSDF",
-          "scope": "Neural SDF tracking/reconstruction; chest/head observations",
-          "latency_text": "97 ms (10.3 fps)",
+          "system": "EvidenceScene composed native",
+          "scope": "Timed track_registered call on Clock full, 200 timed samples after 5 warm-up frames",
+          "latency_text": "119.485 / 132.152 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper Appendix A (Table VI)",
-          "source_url": "assets/papers/evidencescene.pdf"
+          "source": "Laval scorecard in results ZIP",
+          "source_url": "benchmarks/v3-results.zip"
         },
         {
-          "system": "FoundationPose (CVPR 2024)",
-          "scope": "Pose initialization/tracking; CAD or reference views (no Schur gate / surfel lineage)",
-          "latency_text": "65\u2013120 ms",
+          "system": "FoundationPose",
+          "scope": "CAD-assisted track_one with CUDA synchronization on Clock full, 200 timed samples after 5 warm-up frames",
+          "latency_text": "12.866 / 31.610 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper Appendix A (Table VI)",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "MonoGS / SplaTAM (CVPR 2024 3DGS-SLAM)",
-          "scope": "Online 3D Gaussian Splatting tracking + keyframe optimization (non-revisable SGD)",
-          "latency_text": "110\u2013350 ms / keyframe",
-          "hardware": "RTX 4090 / 5090 class",
-          "source": "CVPR 2024 published protocol",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "MASt3R / CUT3R (ECCV 2024 / 2025)",
-          "scope": "Feedforward 3D pointmap regression (unconstrained rank / scale ambiguity)",
-          "latency_text": "70\u2013180 ms",
-          "hardware": "RTX 4090 / 5090 class",
-          "source": "published feedforward protocol",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "nvblox (ICRA 2024)",
-          "scope": "Static TSDF/ESDF integration (no per-keyframe pose-revision retraction)",
-          "latency_text": "8\u201325 ms (static grid only)",
-          "hardware": "NVIDIA GPU",
-          "source": "ICRA 2024 published protocol",
-          "source_url": "assets/papers/evidencescene.pdf"
+          "source": "Laval scorecard in results ZIP",
+          "source_url": "benchmarks/v3-results.zip"
         }
       ]
     }
