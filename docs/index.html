@@ -597,6 +597,16 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         </div>
       </div>
 
+      <h3>One Spatial State, Two Interfaces</h3>
+      <p>The v3 viewer and planning API refer to the same versioned spatial evidence.
+        On one recorded tabletop, requesting a second view when depth support was missing
+        increased supported inspections from 456 to 590 of 925 target/view pairs.
+        It matched the coverage of always requesting a view and reduced mean recorded
+        wait from 1,188 to 521 ms.</p>
+      <p>A streaming CPU tracker processed all 296 Cookiejar frames at 204 MiB peak RSS.
+        Of 295 post-initial poses, 31 met the Vicon 10 mm and 10° thresholds.
+        <a href="benchmarks/v3-baseline.md">Protocols and per-frame evidence</a></p>
+
       <!-- Kernel Performance & Controlled Competitor Latency Snapshot (Required Contract Block) -->
       <div style="margin-top:2rem;">
         <!-- PERFORMANCE_LEADERBOARD_START -->

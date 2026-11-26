@@ -301,3 +301,35 @@ These are 925 correlated target/view pairs from one static scene. Recorded
 waiting time covers the available sample schedule. Robot travel, a commanded
 camera trajectory and grasp completion were outside this experiment.
 [Per-view measured distances, targets, timestamps and policy totals](../../benchmarks/receipts/v3/tabletop-view-acquisition.json)
+
+### Streaming CPU odometry on Laval
+
+The tracker used up to 128 sparse RGB-D features and owner masks under a 1 GiB
+memory limit with swap disabled. The independent scorer aligned frame zero to
+Vicon and sampled 100,000 mesh points (seed 17). Missing poses count as misses.
+Tracking time includes mask erosion and excludes frame decoding.
+
+| Sequence | Returned / post-initial | Within 10 mm and 10° | ADD-S ≤10 mm | Tracking p95 | Peak process RSS |
+|---|---:|---:|---:|---:|---:|
+| Clock hard | 85/202 | 14/202 | 55/202 | 16.86 ms | 199.6 MiB |
+| Clock full | 204/204 | 8/204 | 18/204 | 14.49 ms | 205.7 MiB |
+| Cookiejar | 295/295 | 31/295 | 40/295 | 14.06 ms | 203.5 MiB |
+
+Cookiejar had 139 mm mean translation error. Tracking algorithm and hardware
+both differ from historical Point2Pose CUDA runs. These measurements cannot
+isolate the CPU/CUDA effect.
+
+Set LAVAL to the staged dataset, OUT to a fresh result directory and
+SCORER_PYTHON to the public suite scoring environment. From the repository root:
+
+```sh
+suite=benchmarks/competitors/2026-11-21-public-suite
+for action in clock-hard clock-full cookiejar; do
+  systemd-run --user --scope -p MemoryMax=1G -p MemorySwapMax=0 \
+    env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python \
+    "$suite/run_sparse_laval.py" "$LAVAL/$action" "$OUT/$action" || exit 1
+done
+OPENBLAS_NUM_THREADS=1 "$SCORER_PYTHON" "$suite/score_sparse_laval.py" "$LAVAL" "$OUT" "$OUT/vicon.json"
+```
+
+[Per-frame trajectories, run summaries and Vicon scores](../../benchmarks/receipts/v3/laval-sparse/)

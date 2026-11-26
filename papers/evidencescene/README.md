@@ -18,7 +18,7 @@ telemetry in Appendices A–C. It separates:
 
 ## v3 runtime direction
 
-The proposed evidence-aware spatial runtime, dual interfaces and research roadmap are tracked in [the v3 architecture](../../docs/architecture/evidencescene-v3.md). This manuscript remains the existing perception/reconstruction evidence record; it does not establish that proposed v3 APIs or research results are implemented.
+The manuscript reports tabletop inspection and Laval odometry results for the v3 runtime. The [architecture](../../docs/architecture/evidencescene-v3.md) describes its shared spatial state. The [benchmark record](../../docs/benchmarks/v3-baseline.md) gives the protocols and per-frame evidence.
 
 ## Scope and evidence status
 

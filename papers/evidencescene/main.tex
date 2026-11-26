@@ -518,6 +518,25 @@ Stage / Metric ($p_{50}/p_{95}/\max$ in ms) & Pre-Overlap Control & + GPU-Window
 \textbf{Full Replay \texttt{pipeline\_ms}} & $201.22/251.42/1455.3$ & $195.12/243.10/1449.8$ & $196.62/242.44/1449.0$ & $\mathbf{174.20/197.12/1186.5}$ & $\mathbf{-27.02/-54.30}$ & $\mathbf{100.0\%}$ \textbf{Bit-Exact} \\
 \bottomrule\end{tabular}}\end{table}
 
+\subsection{One Spatial State, Two Interfaces}
+The v3 runtime exposes the same versioned spatial evidence to the 3D viewer
+and the planning API. On one recorded tabletop scene, inspecting 25 fixed
+targets in each of 37 views yielded depth support within 10 mm in 456 of 925
+target/view pairs. Requesting a second recorded camera view when support was
+missing raised this to 590 of 925. Always requesting the additional view
+achieved the same coverage. Conditional requests reduced mean waiting time
+from 1,188 to 521 ms on the recorded camera schedule. The pairs share targets
+and camera frames. Physical camera travel was outside the measurement.
+
+A separate streaming CPU tracking experiment used at most 128 sparse RGB-D
+features per frame with owner masks. Against Laval Vicon, strict 10 mm and
+10 degree successes were 14/202 (Clock hard), 8/204 (Clock full), and 31/295
+(Cookiejar), counting missing post-initial poses as failures. Peak process
+memory ranged from 200 to 206 MiB. On Cookiejar all 295 post-initial poses
+were available, with mean translation error of 139 mm. Commands, trajectories,
+timing boundaries and input hashes are recorded in
+\path{docs/benchmarks/v3-baseline.md}.
+
 \section{Evidence Scope, Limitations, and Conclusion}
 \label{sec:limitations}
 
