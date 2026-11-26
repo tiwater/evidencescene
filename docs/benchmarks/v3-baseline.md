@@ -714,6 +714,21 @@ and the final owner and scene matched. This repeated local-sensor replay
 measures publication endurance; physical capture and display require
 separate tests.
 
+A separate deterministic reader check replayed the 128 saved COCO128
+inventories with an eight-entry change history. A reader polling every
+publication received 128 changes in 128 reads. A reader polling every eight
+received all 128 in 16 reads. Polling every nine triggered 14 explicit
+resnapshots, followed by two contiguous changes at the final read. At every
+read, the returned snapshot matched the source image digest and the saved
+inventory. This checks recovery at a known revision gap. The concurrent
+tabletop runs above measure scheduling and latency.
+
+```sh
+PYTHONPATH=. python benchmarks/semantics/check_reader_history.py \
+  "$COCO/coco128.zip" benchmarks/receipts/v3/coco128 > history.json
+cmp history.json benchmarks/receipts/v3/coco128-queries/history.json
+```
+
 ### Shared versus duplicated reconstruction (E2)
 
 Both modes must deliver a render buffer and a machine query before the next
