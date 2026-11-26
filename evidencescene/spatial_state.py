@@ -342,14 +342,14 @@ class RegisteredDepth:
             raise ValueError("Invalid rectified pinhole intrinsics")
         object.__setattr__(self, "intrinsics", values)
 
-    def verified_pixels(self, depth_mm, image_shape):
+    def verified_pixels(self, depth_mm, image_shape, *, cursor: SceneCursor | None = None):
         depth = np.asarray(depth_mm)
         if depth.dtype != np.uint16 or depth.shape != image_shape:
             raise ValueError("Expected uint16 millimetres in the registered image grid")
         # Pin the caller-owned bytes for both the digest and the measurement.
         data = depth.tobytes()
         if hashlib.sha256(data).hexdigest() != self.depth_mm_sha256:
-            raise RevisionConflict("Depth pixels differ from the published binding")
+            raise RevisionConflict("Depth pixels differ from the published binding", cursor=cursor)
         return np.frombuffer(data, np.uint16).reshape(depth.shape)
 
 
@@ -663,7 +663,7 @@ class SpatialSnapshot:
         requires joint marginalization before it can supply independent information.
         """
         if requirements.evidence.cursor != self.cursor:
-            raise RevisionConflict("Observation forecast requires the assessed snapshot")
+            raise RevisionConflict("Observation forecast requires the assessed snapshot", cursor=self.cursor)
         if not isinstance(candidate_id, str) or not candidate_id.strip() or not isinstance(tangent, PoseTangent):
             raise ValueError("A candidate observation ID and tangent convention are required")
         matrix = np.array(whitened_pose_jacobian, dtype=float, copy=True)
@@ -697,7 +697,7 @@ class SpatialSnapshot:
         if (self.cursor.scene_id, self.cursor.epoch) != (origin.scene_id, origin.epoch):
             return RequirementRevalidation(self.cursor, "unknown", "scene_scope_changed", None)
         if self.cursor.revision < origin.revision:
-            raise RevisionConflict("Revalidation requires the original revision or a newer snapshot")
+            raise RevisionConflict("Revalidation requires the original revision or a newer snapshot", cursor=self.cursor)
         if reference_clock_id == previous.reference_clock_id and reference_ns < previous.reference_ns:
             raise ValueError("Revalidation time predates the original assessment")
         if old.entity_id in self.retired_entities:
@@ -755,11 +755,11 @@ class SpatialSnapshot:
         """Check individual points in the bound optical frame against four registered depth samples."""
         view = self.semantic_views.get(source_id)
         if view is None or view.observation_id != observation_id:
-            raise RevisionConflict("Free-space query requires the pinned RGB observation")
+            raise RevisionConflict("Free-space query requires the pinned RGB observation", cursor=self.cursor)
         binding = view.registered_depth
         if binding is None:
             raise ValueError("No registered depth binding for this observation")
-        depth = binding.verified_pixels(depth_mm, (view.image_height, view.image_width))
+        depth = binding.verified_pixels(depth_mm, (view.image_height, view.image_width), cursor=self.cursor)
         if not np.isfinite(uncertainty_m) or uncertainty_m < 0:
             raise ValueError("Expected finite nonnegative depth uncertainty")
         fx, fy, cx, cy = binding.intrinsics
@@ -783,7 +783,7 @@ class SpatialSnapshot:
         """Compare median optical-axis depths of visible surfaces in a single view."""
         view = self.semantic_views.get(source_id)
         if view is None or view.observation_id != observation_id:
-            raise RevisionConflict("Depth query must refer to the published RGB observation")
+            raise RevisionConflict("Depth query must refer to the published RGB observation", cursor=self.cursor)
         for index in (first_index, second_index):
             if type(index) is not int or not 0 <= index < len(view.candidates):
                 raise ValueError("Invalid candidate index")
@@ -859,11 +859,19 @@ class ChangeBatch:
     resnapshot_required: bool
 
 
-class RevisionConflict(ValueError):
+class SceneStateError(ValueError):
+    """Failure with the cursor of the snapshot against which the operation was checked."""
+
+    def __init__(self, message: str, *, cursor: SceneCursor | None = None):
+        super().__init__(message)
+        self.cursor = cursor
+
+
+class RevisionConflict(SceneStateError):
     """The expected scene cursor or the supplied owner version is obsolete."""
 
 
-class SceneCapacityError(ValueError):
+class SceneCapacityError(SceneStateError):
     """The candidate would exceed the configured scene capacity."""
 
 
@@ -929,18 +937,18 @@ class SceneStore:
             raise ValueError("Owner and sensor clock IDs are required")
         head = self.snapshot()
         if expected != head.cursor:
-            raise RevisionConflict("Scene changed before publication")
+            raise RevisionConflict("Scene changed before publication", cursor=head.cursor)
         if source.coordinate_frame != head.frame_id:
             raise ValueError("Surface must be registered in the scene frame")
         if any(type(n) is not int or n < 0 for n in (source.epoch, source.version)):
             raise ValueError("Owner epoch and version must be nonnegative integers")
         previous = head.surfaces.get(owner_id)
         if previous is None and len(head.surfaces) >= self._max_surfaces:
-            raise SceneCapacityError("Surface count exceeds scene capacity")
+            raise SceneCapacityError("Surface count exceeds scene capacity", cursor=head.cursor)
         if previous is not None:
             ref = previous.reference
             if (source.epoch, source.version) <= (ref.owner_epoch, ref.owner_version):
-                raise RevisionConflict("Owner version must advance")
+                raise RevisionConflict("Owner version must advance", cursor=head.cursor)
 
         # Prepare the payload outside the writer lock. Bytes prevent a consumer
         # from re-enabling NumPy writes and mutating a published revision.
@@ -957,7 +965,7 @@ class SceneStore:
         retained = sum(surface.mesh_bytes for key, surface in head.surfaces.items() if key != owner_id)
         retained += sum(p.geometry.mesh_bytes for p in head.entity_poses.values() if p.geometry is not None)
         if retained + size > self._max_mesh_bytes:
-            raise SceneCapacityError("Mesh payload exceeds scene capacity")
+            raise SceneCapacityError("Mesh payload exceeds scene capacity", cursor=head.cursor)
         if not np.isfinite(vertices).all() or (
             triangles.size and (triangles.min() < 0 or triangles.max() >= len(vertices))
         ):
@@ -992,7 +1000,7 @@ class SceneStore:
         """Publish a gated pose in the declared scene frame. Rejection leaves the cursor intact."""
         head = self.snapshot()
         if expected != head.cursor:
-            raise RevisionConflict("Scene changed before pose publication")
+            raise RevisionConflict("Scene changed before pose publication", cursor=head.cursor)
         if frame_id != head.frame_id:
             raise ValueError("Pose parent must be the scene frame")
         if not all(isinstance(v, str) and v.strip() for v in
@@ -1005,14 +1013,14 @@ class SceneStore:
         if not gate.admitted:
             raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
         if entity_id in head.retired_entities:
-            raise RevisionConflict("Entity identity has been retired in this epoch")
+            raise RevisionConflict("Entity identity has been retired in this epoch", cursor=head.cursor)
         known_count = len(head.entity_poses) + len(head.unavailable_poses) + len(head.retired_entities)
         if not head.is_active(entity_id) and known_count >= self._max_entities:
-            raise SceneCapacityError("Entity count exceeds scene capacity")
+            raise SceneCapacityError("Entity count exceeds scene capacity", cursor=head.cursor)
         previous = head.entity_poses.get(entity_id)
         prior = previous or head.unavailable_poses.get(entity_id)
         if prior and sensor_clock_id == prior.sensor_clock_id and observation_ns < prior.observation_ns:
-            raise RevisionConflict("Pose predates the current observation")
+            raise RevisionConflict("Pose predates the current observation", cursor=head.cursor)
         old = previous.geometry if previous is not None else None
         if geometry is not None:
             if geometry.entity_id != entity_id:
@@ -1021,12 +1029,12 @@ class SceneStore:
                 if (geometry.reference.owner_epoch, geometry.reference.owner_version) < (
                     old.reference.owner_epoch, old.reference.owner_version
                 ) or (geometry.reference == old.reference and geometry != old):
-                    raise RevisionConflict("Obsolete or inconsistent object geometry")
+                    raise RevisionConflict("Obsolete or inconsistent object geometry", cursor=head.cursor)
             retained = sum(s.mesh_bytes for s in head.surfaces.values())
             retained += sum(p.geometry.mesh_bytes for k, p in head.entity_poses.items()
                             if k != entity_id and p.geometry is not None)
             if retained + geometry.mesh_bytes > self._max_mesh_bytes:
-                raise SceneCapacityError("Object geometry exceeds scene capacity")
+                raise SceneCapacityError("Object geometry exceeds scene capacity", cursor=head.cursor)
         transform = _validate_rigid_transform(scene_from_entity, name="scene_from_entity")
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         poses = dict(head.entity_poses)
@@ -1055,7 +1063,7 @@ class SceneStore:
         """Record explicit tracking loss while retaining the active entity's identity."""
         head = self.snapshot()
         if expected != head.cursor or not head.is_active(entity_id):
-            raise RevisionConflict("Tracking loss requires an active entity at the expected cursor")
+            raise RevisionConflict("Tracking loss requires an active entity at the expected cursor", cursor=head.cursor)
         if not all(isinstance(x, str) and x.strip() for x in (source_id, observation_id, sensor_clock_id, reason)):
             raise ValueError("Tracking loss requires a source, observation, clock and reason")
         if type(observation_ns) is not int or observation_ns < 0:
@@ -1064,7 +1072,7 @@ class SceneStore:
         old = poses.pop(entity_id, None)
         prior = old or head.unavailable_poses[entity_id]
         if sensor_clock_id == prior.sensor_clock_id and observation_ns < prior.observation_ns:
-            raise RevisionConflict("Tracking loss predates the current observation")
+            raise RevisionConflict("Tracking loss predates the current observation", cursor=head.cursor)
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         missing = dict(head.unavailable_poses)
         missing[entity_id] = UnavailablePose(cursor.revision, source_id, observation_id, sensor_clock_id,
@@ -1078,9 +1086,9 @@ class SceneStore:
         """Remove the entity's pose and local geometry and retain its retirement revision."""
         head = self.snapshot()
         if expected != head.cursor:
-            raise RevisionConflict("Scene changed before entity retirement")
+            raise RevisionConflict("Scene changed before entity retirement", cursor=head.cursor)
         if not head.is_active(entity_id):
-            raise RevisionConflict("Entity is absent or already retired")
+            raise RevisionConflict("Entity is absent or already retired", cursor=head.cursor)
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         poses = dict(head.entity_poses)
         old = poses.pop(entity_id, None)
@@ -1099,31 +1107,31 @@ class SceneStore:
     def _publish_semantics(self, expected, view, cause, *, transaction_key=None, request_digest=None):
         head = self.snapshot()
         if expected != head.cursor:
-            raise RevisionConflict("Scene changed before semantic publication")
+            raise RevisionConflict("Scene changed before semantic publication", cursor=head.cursor)
         previous = head.semantic_views.get(view.source_id)
         if (previous is not None and view.observation_ns is not None
                 and view.sensor_clock_id == previous.sensor_clock_id
                 and view.observation_ns < previous.observation_ns):
-            raise RevisionConflict("An observation with a later acquisition time is already published")
+            raise RevisionConflict("An observation with a later acquisition time is already published", cursor=head.cursor)
         if len(view.candidates) > self._max_candidates or (
             view.source_id not in head.semantic_views and len(head.semantic_views) >= self._max_views
         ):
-            raise SceneCapacityError("Semantic observation exceeds scene capacity")
+            raise SceneCapacityError("Semantic observation exceeds scene capacity", cursor=head.cursor)
         for index, candidate in enumerate(view.candidates):
             link = candidate.association
             if link is None:
                 continue
             if (link.view_source_id, link.observation_id, link.candidate_index) != (view.source_id, view.observation_id, index):
-                raise RevisionConflict("Semantic association belongs to another observed region")
+                raise RevisionConflict("Semantic association belongs to another observed region", cursor=head.cursor)
             if (link.scene_id, link.epoch) != (expected.scene_id, expected.epoch) or (
                 not head.is_active(link.entity_id) and link.entity_id not in head.retired_entities
             ):
-                raise RevisionConflict("Semantic association references an unknown scoped entity")
+                raise RevisionConflict("Semantic association references an unknown scoped entity", cursor=head.cursor)
         views = dict(head.semantic_views)
         views[view.source_id] = view
         current_bytes = sum(v.text_bytes for v in views.values())
         if current_bytes > self._max_semantic_text_bytes:
-            raise SceneCapacityError("Semantic text exceeds scene capacity")
+            raise SceneCapacityError("Semantic text exceeds scene capacity", cursor=head.cursor)
         past = deque(head.past_semantic_views)
         if previous is not None and (previous.observation_id, previous.sensor_clock_id, previous.observation_ns) != (
             view.observation_id, view.sensor_clock_id, view.observation_ns
@@ -1143,10 +1151,10 @@ class SceneStore:
     def _candidate_view(self, expected, source_id, observation_id, candidate_index):
         head = self.snapshot()
         if expected != head.cursor:
-            raise RevisionConflict("Scene changed since the candidate was read")
+            raise RevisionConflict("Scene changed since the candidate was read", cursor=head.cursor)
         view = head.semantic_views.get(source_id)
         if view is None or view.observation_id != observation_id:
-            raise RevisionConflict("Candidate must refer to the published RGB observation")
+            raise RevisionConflict("Candidate must refer to the published RGB observation", cursor=head.cursor)
         if type(candidate_index) is not int or not 0 <= candidate_index < len(view.candidates):
             raise ValueError("Invalid candidate index")
         return view
@@ -1159,7 +1167,7 @@ class SceneStore:
         view = self._candidate_view(expected, source_id, observation_id, candidate_index)
         head = self.snapshot()
         if expected != head.cursor or not head.is_active(entity_id):
-            raise RevisionConflict("Association requires an active entity in the expected revision")
+            raise RevisionConflict("Association requires an active entity in the expected revision", cursor=head.cursor)
         link = EntityAssociation(entity_id, association_source, evidence_id, source_id, observation_id, candidate_index,
                                  expected.scene_id, expected.epoch)
         candidates = list(view.candidates)
@@ -1191,7 +1199,7 @@ class SceneStore:
                     for change, _ in reversed(self._history):
                         if change.transaction_key == key:
                             if change.request_digest != digest:
-                                raise RevisionConflict("Correction transaction ID reused with different content")
+                                raise RevisionConflict("Correction transaction ID reused with different content", cursor=self._head.cursor)
                             return change.cursor
             return None
 
@@ -1245,10 +1253,10 @@ class SceneStore:
             fx, fy, cx, cy = binding.intrinsics
             if ((camera_frame, calibration_id) != (binding.camera_frame, binding.calibration_id)
                     or not np.array_equal(matrix, [[fx, 0, cx], [0, fy, cy], [0, 0, 1]])):
-                raise RevisionConflict("Grounding calibration differs from the published depth binding")
+                raise RevisionConflict("Grounding calibration differs from the published depth binding", cursor=expected)
             if depth_mm is None or depth_m is not None:
                 raise ValueError("Ground a depth-bound observation with its registered uint16 depth_mm")
-            pixels = binding.verified_pixels(depth_mm, mask.shape)
+            pixels = binding.verified_pixels(depth_mm, mask.shape, cursor=expected)
             depth_m = pixels.astype(np.float32) / 1000
         elif depth_m is None or depth_mm is not None:
             raise ValueError("Supply metric depth for an observation without a registered depth binding")
@@ -1268,7 +1276,7 @@ class SceneStore:
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
         head = self.snapshot()
         if expected != head.cursor:
-            raise RevisionConflict("Scene changed before reset")
+            raise RevisionConflict("Scene changed before reset", cursor=head.cursor)
         return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}),
                             MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), past_views=(), evicted_views=0, change=None)
 
@@ -1290,7 +1298,7 @@ class SceneStore:
             )
             id_bytes += len(change.transaction_key or "") + len(change.request_digest or "")
             if id_bytes > self._max_history_id_bytes:
-                raise SceneCapacityError("Change identifiers exceed history capacity")
+                raise SceneCapacityError("Change identifiers exceed history capacity", cursor=head.cursor)
         if unavailable is None:
             unavailable = head.unavailable_poses
             if change is None:
@@ -1301,11 +1309,11 @@ class SceneStore:
                 unavailable = MappingProxyType(remaining)
         with self._lock:
             if self._head is not head:
-                raise RevisionConflict("Scene changed while preparing publication")
+                raise RevisionConflict("Scene changed while preparing publication", cursor=self._head.cursor)
             if change is not None and change.transaction_key is not None and any(
                 previous.transaction_key == change.transaction_key for previous, _ in self._history
             ):
-                raise RevisionConflict("Correction transaction already committed")
+                raise RevisionConflict("Correction transaction already committed", cursor=self._head.cursor)
             snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
                                        surfaces, poses, head.semantic_views if views is None else views,
                                        head.retired_entities if retired is None else retired, unavailable,

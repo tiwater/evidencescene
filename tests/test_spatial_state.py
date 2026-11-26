@@ -68,14 +68,18 @@ def test_competing_writers_cannot_overwrite_an_unseen_commit():
         start.wait(timeout=5)
         try:
             return store.publish_surface(expected, owner_id, mesh(), sensor_clock_id="cam")
-        except RevisionConflict:
-            return None
+        except RevisionConflict as exc:
+            return exc
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(publish, ("a", "b")))
-    assert results.count(None) == 1
+    conflicts = [result for result in results if isinstance(result, RevisionConflict)]
+    assert len(conflicts) == 1 and conflicts[0].cursor == store.snapshot().cursor
     assert store.snapshot().cursor.revision == 1
     assert len(store.snapshot().surfaces) == 1
+    winner = store.snapshot().cursor
+    store.reset(winner)
+    assert conflicts[0].cursor == winner
 
 
 def test_observability_conditioned_pose_shares_the_mesh_revision_boundary():

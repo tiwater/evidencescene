@@ -37,7 +37,7 @@ def main():
             try:
                 snapshot = store.publish_semantics(store.snapshot().cursor, view)
             except RevisionConflict as exc:
-                print(json.dumps({"cursor": asdict(store.snapshot().cursor), "status": "rejected",
+                print(json.dumps({"cursor": asdict(exc.cursor), "status": "rejected",
                                   "source_id": view.source_id, "observation_id": view.observation_id,
                                   "reason": str(exc)}), flush=True)
                 continue
