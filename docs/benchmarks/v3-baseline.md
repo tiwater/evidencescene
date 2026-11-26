@@ -186,7 +186,15 @@ export EVIDENCESCENE_RUN_CACHE_ROOT="$PWD/.venv/replay/laval"
 OPENBLAS_NUM_THREADS=1 PYTHONPATH=. \
   "$EVIDENCESCENE_RUN_CACHE_ROOT/links/bt-venv/bin/python" \
   benchmarks/competitors/2026-11-21-public-suite/rescore_laval_poses.py \
-  "$EVIDENCESCENE_RUN_CACHE_ROOT/fresh-all-independent.json" --fresh
+  "$EVIDENCESCENE_RUN_CACHE_ROOT/fresh-all-independent.json" --fresh \
+  --cpu-summary "$EVIDENCESCENE_RUN_CACHE_ROOT/laval_unified_2x2_raw.json"
 ```
+
+The CPU-summary option checks the runner's device, schema, frozen configuration
+and agreement with the standalone action metrics. It compares all four arms
+at the terminal surface and, for Cookiejar, at frame 150. A delta is CPU minus
+archived CUDA in the field's original units. One-sided or non-finite readings
+retain their source values and have a null delta. Actions outside the supplied
+CPU summary are explicitly marked unavailable for this surface comparison.
 
 The original ChatGPT session received GitHub 403 and did not execute `ssh tims`. The 5090 handoff and this verification used that SSH connection.

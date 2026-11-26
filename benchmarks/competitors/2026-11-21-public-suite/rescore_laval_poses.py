@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -45,16 +46,62 @@ def verify_runner_scores(action, scores, receipt):
                     raise ValueError(f"{action}/{arm}/{metric}: independently scored {value}, runner {recorded[metric]}")
 
 
+def compare_surface_scores(action, measured, archived):
+    """Preserve both readings and report CPU minus CUDA in the recorded metric units."""
+    comparison = {}
+    for gate in ("gate_off", "gate_on"):
+        for surface in ("s_off", "s_on"):
+            arm = f"{gate}_{surface}"
+            comparison[arm] = {}
+            snapshots = ["terminal_surface"]
+            if action == "cookiejar":
+                snapshots.append("cookiejar_f150_surface")
+            for name in snapshots:
+                current = measured[arm][name]
+                previous = archived[arm][name]
+                if not isinstance(current, dict) or not current or not isinstance(previous, dict) or not previous:
+                    raise ValueError(f"{action}/{arm}/{name}: missing surface snapshot")
+                values = {}
+                for metric in sorted(current.keys() | previous.keys()):
+                    cpu, cuda = current.get(metric), previous.get(metric)
+                    delta = None
+                    if cpu is not None and cuda is not None and math.isfinite(cpu) and math.isfinite(cuda):
+                        delta = round(cpu - cuda, 6)
+                    # Empty reconstructions can have infinite distances. Keep the
+                    # recorded value distinguishable from a missing metric in JSON.
+                    values[metric] = {
+                        "cpu": str(cpu) if cpu is not None and not math.isfinite(cpu) else cpu,
+                        "archived_cuda": str(cuda) if cuda is not None and not math.isfinite(cuda) else cuda,
+                        "delta": delta,
+                    }
+                comparison[arm][name] = values
+    return comparison
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--actions", nargs="+", choices=LAVAL_ACTION_IDS, default=LAVAL_ACTION_IDS)
     parser.add_argument("--fresh", action="store_true",
                         help="Measure newly inferred trajectories and report differences from the CUDA receipt")
+    parser.add_argument("--cpu-summary", type=Path, help="Completed CPU runner summary, for frozen config and surface comparisons")
     args = parser.parse_args()
+    if args.cpu_summary and not args.fresh:
+        parser.error("--cpu-summary requires --fresh")
     paths = default_paths()
     receipt = Path(__file__).parent / "results/laval_3seq_competitors_and_unified_2x2.json"
-    reference = json.loads(receipt.read_text())["unified_2x2_real"]["per_action"]
+    reference_bytes = receipt.read_bytes()
+    archived = json.loads(reference_bytes)["unified_2x2_real"]
+    reference = archived["per_action"]
+    summary = None
+    if args.cpu_summary:
+        summary_bytes = args.cpu_summary.read_bytes()
+        summary = json.loads(summary_bytes)
+        if (summary["tracker_device"] != "cpu" or summary["schema"] != archived["schema"]
+                or summary["frozen_config"] != archived["frozen_config"]):
+            raise ValueError("CPU summary device, schema or frozen configuration differs from expected baseline")
+        if not summary["actions"] or set(summary["actions"]) != set(summary["per_action"]):
+            raise ValueError("CPU summary actions disagree with its per-action receipts")
     results = {}
     for action in args.actions:
         directory = paths["laval_root"] / action
@@ -88,14 +135,26 @@ def main():
         results[action] = {"inputs_sha256": inputs, "scores": scores}
         if args.fresh:
             results[action]["delta_from_archived_cuda"] = differences
+            measured = None
             metrics = trajectory.with_name("metrics.json")
             if metrics.is_file():
                 payload = metrics.read_bytes()
-                verify_runner_scores(action, scores, json.loads(payload))
+                measured = json.loads(payload)
+                verify_runner_scores(action, scores, measured)
                 inputs[metrics.name] = hashlib.sha256(payload).hexdigest()
                 results[action]["runner_scores_verified"] = True
             else:
                 results[action]["runner_scores_verified"] = False
+            if summary is not None:
+                inputs["cpu_summary"] = hashlib.sha256(summary_bytes).hexdigest()
+                inputs["archived_scorecard"] = hashlib.sha256(reference_bytes).hexdigest()
+                if action in summary["actions"]:
+                    if measured != summary["per_action"][action] or measured is None:
+                        raise ValueError(f"{action}: CPU summary differs from the runner metrics file")
+                    comparison = compare_surface_scores(action, measured, reference[action])
+                    results[action]["surface_comparison"] = {"status": "compared", "arms": comparison}
+                else:
+                    results[action]["surface_comparison"] = {"status": "action_absent_from_cpu_summary"}
     write_json(args.output, results)
 
 
