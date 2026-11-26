@@ -219,3 +219,22 @@ retain their source values and have a null delta. Actions outside the supplied
 CPU summary are explicitly marked unavailable for this surface comparison.
 
 The original ChatGPT session received GitHub 403 and did not execute `ssh tims`. The 5090 handoff and this verification used that SSH connection.
+
+### Cookiejar CPU retry outcome
+
+On November 26 at 23:29:45 CST, systemd-oomd terminated the single authorized
+retry during gate-off. Frame 258 completed and frame 259 reached the frontend.
+At frame 250 the tracker had 990 queries, with 1,946,419,200 bytes of causal
+tensors and a sampled peak process RSS of 11,187,408 KiB. The service had an
+11 GiB hard limit; the soft limit rose from 10 to 10.5 GiB after sustained
+reclaim. The last live observation showed 852 MiB available on the host,
+full swap and zero cgroup hard-limit or OOM events. The user-unit journal
+identifies systemd-oomd as the sender of SIGKILL.
+[Exit status and per-frame memory samples](../../benchmarks/receipts/v3-phase0/cookiejar-retry1-exit.json)
+
+The per-gate output directory was empty. Gate-on never started, and the
+verifier exited before scoring. The two Clock trajectory files still match
+their archived SHA-256 hashes. Cookiejar metrics, its comparison to CUDA,
+and the three-action scorecard remain pending. Commit `91093f3` adds
+atomic per-frame pose receipts for future runs. The retry had already
+started when that change landed. Phase 0 remains open.
