@@ -192,3 +192,27 @@ def test_history_byte_budget_evicts_or_rejects_before_publication():
         store.publish_surface(two.cursor, "bb", replace(mesh(), version=2), sensor_clock_id="cam")
     assert store.snapshot() is two
     assert not store.changes_since(two.cursor).changes
+
+
+def test_prompt_linked_depth_support_is_revision_and_camera_scoped():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    view = SemanticObservation("left", "frame-a", "model", "rev", 4, 4,
+                               (ImageCandidate("cup", (1, 1, 3, 3)),))
+    initial = store.publish_semantics(store.snapshot().cursor, view)
+    mask = np.ones((4, 4), dtype=bool)
+    depth = np.full((4, 4), 2.0)
+    depth[1, 1] = np.nan
+    args = dict(mask_id="sam-mask", mask=mask, depth_m=depth, camera_matrix=np.eye(3),
+                camera_frame="left_optical", calibration_id="left-K")
+    located = store.ground_candidate(initial.cursor, "left", "frame-a", 0, **args)
+    loc = located.find_candidates("cup")[0][1].surface_location
+    assert loc.camera_frame == "left_optical" and loc.valid_pixel_count == 3
+    np.testing.assert_allclose(loc.median_xyz_m, [4, 4, 2])
+    assert initial.find_candidates()[0][1].surface_location is None
+    assert not located.entity_poses
+    with pytest.raises(RevisionConflict):
+        store.ground_candidate(located.cursor, "left", "frame-b", 0, **args)
+    missing = store.ground_candidate(located.cursor, "left", "frame-a", 0, minimum_valid_pixels=4, **args)
+    assert missing.find_candidates()[0][1].surface_location is None

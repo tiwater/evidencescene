@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from threading import Lock
 from time import monotonic_ns
 from types import MappingProxyType
@@ -13,6 +13,7 @@ from uuid import uuid4
 import numpy as np
 
 from evidencescene.observability.factor_graph_observability import SchurObservabilityReport
+from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
 from evidencescene.primitives.geometry import _validate_rigid_transform
 from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
 
@@ -138,13 +139,37 @@ class EntityPose:
 
 
 @dataclass(frozen=True)
+class SurfaceLocation:
+    """Coordinate-wise median of measured pixels in a registered camera frame."""
+
+    camera_frame: str
+    calibration_id: str
+    mask_id: str
+    valid_pixel_count: int
+    median_xyz_m: tuple[float, float, float]
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in (self.camera_frame, self.calibration_id, self.mask_id)):
+            raise ValueError("Camera, calibration and mask identifiers are required")
+        xyz = tuple(float(x) for x in self.median_xyz_m)
+        if len(xyz) != 3 or not np.isfinite(xyz).all() or xyz[2] <= 0:
+            raise ValueError("Surface location requires finite camera coordinates with positive depth")
+        if type(self.valid_pixel_count) is not int or self.valid_pixel_count < 1:
+            raise ValueError("Surface location requires measured pixels")
+        object.__setattr__(self, "median_xyz_m", xyz)
+
+
+@dataclass(frozen=True)
 class ImageCandidate:
     label: str
     bbox_xyxy: tuple[float, float, float, float]
+    surface_location: SurfaceLocation | None = None
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("Candidate label is required")
+        if self.surface_location is not None and not isinstance(self.surface_location, SurfaceLocation):
+            raise ValueError("Invalid surface location")
         coords = tuple(float(value) for value in self.bbox_xyxy)
         if len(coords) != 4 or not np.isfinite(coords).all():
             raise ValueError("Expected four finite pixel coordinates")
@@ -396,6 +421,43 @@ class SceneStore:
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views),
                             change=SceneChange(cursor, "semantic_view", view.source_id, "observation"))
+
+    def ground_candidate(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        mask_id: str, mask: np.ndarray, depth_m: np.ndarray, camera_matrix: np.ndarray,
+        camera_frame: str, calibration_id: str, minimum_valid_pixels: int = 1,
+    ) -> SpatialSnapshot:
+        """Use the registered mask produced for this exact image candidate.
+
+        The producer supplies the candidate index used to prompt the segmenter.
+        Only mask pixels inside the candidate box with valid RGB-D range are used.
+        Missing support clears the previous location. A location does not admit a pose.
+        """
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before grounding")
+        view = head.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Mask and depth must refer to the published RGB observation")
+        if type(candidate_index) is not int or not 0 <= candidate_index < len(view.candidates):
+            raise ValueError("Invalid candidate index")
+        if type(minimum_valid_pixels) is not int or minimum_valid_pixels < 1:
+            raise ValueError("minimum_valid_pixels must be positive")
+        mask = np.asarray(mask)
+        if mask.dtype != np.bool_ or mask.shape != (view.image_height, view.image_width):
+            raise ValueError("Expected a boolean mask in the RGB image grid")
+        candidate = view.candidates[candidate_index]
+        x0, y0, x1, y1 = np.ceil(candidate.bbox_xyxy).astype(int)
+        region = np.zeros_like(mask)
+        region[y0:y1, x0:x1] = mask[y0:y1, x0:x1]
+        points = backproject_masked_depth_points(depth_m, region, camera_matrix, pixel_stride=1)
+        location = None
+        if len(points) >= minimum_valid_pixels:
+            location = SurfaceLocation(camera_frame, calibration_id, mask_id, len(points),
+                                       tuple(np.median(points, axis=0)))
+        candidates = list(view.candidates)
+        candidates[candidate_index] = replace(candidate, surface_location=location)
+        return self.publish_semantics(expected, replace(view, candidates=tuple(candidates)))
 
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
         head = self.snapshot()

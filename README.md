@@ -240,3 +240,12 @@ Transformers 4.49.0, PyTorch and Pillow in the local vision environment.
 ```sh
 PYTHONPATH=. python examples/explore_rgb.py frame.png --category chair
 ```
+
+For a mask produced by prompting a segmenter with one candidate box, call
+`store.ground_candidate` with the source snapshot cursor, camera source ID,
+observation ID and candidate index. Supply registered metric depth, camera
+intrinsics, calibration and mask identifiers, and the optical frame name.
+The candidate's `surface_location` reports the median camera-frame XYZ and
+valid pixel count from the mask inside the box (default depth range 0.15–3 m).
+Insufficient depth leaves the category queryable with an unknown location.
+A persistent object ID and a committed object pose require separate evidence.
