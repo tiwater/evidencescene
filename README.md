@@ -383,3 +383,11 @@ observation and reason when it explicitly loses an active entity. In the new
 snapshot `is_active(entity_id)` stays true, semantic associations remain
 queryable, and `unavailable_poses[entity_id]` explains the missing pose.
 Publishing a newly admitted pose restores its binding in one revision.
+
+`examples/replay_graph_updates.py OBSERVABILITY_DIR ACTION/graph-feedback.json`
+replays an archived Laval graph capture into the v3 pose API. It verifies
+the capture and reduced-matrix digests, evaluates the Schur gate for connected
+non-root poses, and emits one JSON line per optimizer update with the scene
+cursor. The transform comes from the optimized source keyframe, which can
+precede the frame that triggered the update. Its replay clock uses one
+nanosecond per source frame index solely to preserve logical ordering.
