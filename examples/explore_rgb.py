@@ -43,7 +43,7 @@ def ground_matches(store, snapshot, observation, image, args):
     calibration_id = hashlib.sha256(calibration).hexdigest()
     label = args.category.strip().casefold() if args.category is not None else None
     indices = [i for i, candidate in enumerate(observation.candidates)
-               if label is None or candidate.label.casefold() == label]
+               if label is None or candidate.label.casefold() == label or i in (args.compare_depth or ())]
     if not indices:
         return snapshot
     checkpoint = hf_hub_download(SAM_MODEL, "sam2.1_hiera_tiny.pt", revision=SAM_REVISION,
@@ -106,6 +106,8 @@ def main():
     parser.add_argument("--mentions", help="Generate descriptions and return those mentioning this phrase")
     parser.add_argument("--depth-npz", type=Path, help="Same-frame registered Laval depth_mm archive")
     parser.add_argument("--camera", type=Path, help="Rectified Laval camera.json")
+    parser.add_argument("--compare-depth", type=int, nargs=2, metavar=("FIRST", "SECOND"),
+                        help="Compare median visible-surface Z for two observation-local indices")
     parser.add_argument("--evidence-png", type=Path, help="Draw the query matches on the source RGB view")
     args = parser.parse_args()
     if args.evidence_png and args.evidence_png.resolve() == args.image.resolve():
@@ -120,6 +122,8 @@ def main():
     result = generate(model, processor, image, "<OD>")
     candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
                        zip(result["labels"], result["bboxes"], strict=True))
+    if args.compare_depth and any(not 0 <= i < len(candidates) for i in args.compare_depth):
+        parser.error("--compare-depth index outside the detected candidate list")
     if args.describe or args.mentions:
         label = args.category.strip().casefold() if args.category is not None else None
         described = []
@@ -143,8 +147,12 @@ def main():
                for _, index, candidate in snapshot.iter_candidates(args.category, mentions=args.mentions)]
     if args.evidence_png:
         write_evidence_view(args.evidence_png, image, snapshot.cursor, observation, matches)
-    print(json.dumps({"cursor": asdict(snapshot.cursor), "observation": asdict(observation),
-                      "matches": matches}, indent=2))
+    output = {"cursor": asdict(snapshot.cursor), "observation": asdict(observation), "matches": matches}
+    if args.compare_depth:
+        comparison = snapshot.compare_candidate_depths(observation.source_id, observation.observation_id,
+                                                       *args.compare_depth)
+        output["depth_comparison"] = asdict(comparison)
+    print(json.dumps(output, indent=2))
 
 
 if __name__ == "__main__":

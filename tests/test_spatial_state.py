@@ -302,3 +302,29 @@ def test_concurrent_operator_retry_returns_original_receipt_until_history_evicti
     store.publish_semantics(newer.cursor, replace(frame, observation_id="rgb3"))
     with pytest.raises(RevisionConflict):
         submit()
+
+
+def test_depth_comparison_requires_measured_compatible_surfaces_in_a_pinned_view():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation, SurfaceLocation
+
+    store = SceneStore("room")
+    loc = SurfaceLocation("camera", "cal", "mask", 3, (0, 0, 1))
+    other = replace(loc, mask_id="other", median_xyz_m=(0, 0, 2))
+    item = ImageCandidate("chair", (0, 0, 2, 2), loc)
+    candidates = tuple(replace(item, surface_location=x) for x in
+                       (loc, other, None, replace(other, calibration_id="other-cal")))
+    view = SemanticObservation("rgb", "frame", "model", "v1", 5, 5, candidates)
+    snapshot = store.publish_semantics(store.snapshot().cursor, view)
+    compare = snapshot.compare_candidate_depths
+    result = compare("rgb", "frame", 0, 1)
+    assert result.cursor == snapshot.cursor and result.first_location == loc and result.second_location == other
+    assert result.order == "first_nearer" and result.second_minus_first_z_m == 1
+    assert compare("rgb", "frame", 1, 0).order == "second_nearer"
+    assert compare("rgb", "frame", 0, 0).order == "equal"
+    for idx, reason in [(2, "missing_surface_location"), (3, "incompatible_camera_geometry")]:
+        missing = compare("rgb", "frame", 0, idx)
+        assert (missing.order, missing.reason, missing.second_minus_first_z_m) == ("unknown", reason, None)
+    with pytest.raises(RevisionConflict):
+        compare("rgb", "previous-frame", 0, 1)
+    with pytest.raises(ValueError):
+        compare("rgb", "frame", -1, 0)

@@ -232,6 +232,20 @@ class SemanticObservation:
 
 
 @dataclass(frozen=True)
+class DepthComparison:
+    cursor: SceneCursor
+    source_id: str
+    observation_id: str
+    first_index: int
+    second_index: int
+    first_location: SurfaceLocation | None
+    second_location: SurfaceLocation | None
+    order: str
+    reason: str
+    second_minus_first_z_m: float | None
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -241,6 +255,34 @@ class SpatialSnapshot:
     entity_poses: Mapping[str, EntityPose] = field(default_factory=lambda: MappingProxyType({}))
     semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
+
+    def compare_candidate_depths(self, source_id: str, observation_id: str, first_index: int,
+                                 second_index: int) -> DepthComparison:
+        """Compare median optical-axis depths of visible surfaces in a single view."""
+        view = self.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Depth query must refer to the published RGB observation")
+        for index in (first_index, second_index):
+            if type(index) is not int or not 0 <= index < len(view.candidates):
+                raise ValueError("Invalid candidate index")
+        first = view.candidates[first_index].surface_location
+        second = view.candidates[second_index].surface_location
+        delta = None
+        order = "unknown"
+        if first is None or second is None:
+            reason = "missing_surface_location"
+        elif (first.camera_frame, first.calibration_id) != (second.camera_frame, second.calibration_id):
+            reason = "incompatible_camera_geometry"
+        else:
+            delta = second.median_xyz_m[2] - first.median_xyz_m[2]
+            order = "equal"
+            if delta > 0:
+                order = "first_nearer"
+            elif delta < 0:
+                order = "second_nearer"
+            reason = "measured_median_depth"
+        return DepthComparison(self.cursor, source_id, observation_id, first_index, second_index,
+                               first, second, order, reason, delta)
 
     def iter_candidates(self, category: str | None = None, *, mentions: str | None = None):
         """Yield source view, observation-local index and matching candidate."""

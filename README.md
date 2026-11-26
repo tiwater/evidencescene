@@ -290,3 +290,10 @@ with the same arguments and a `transaction_id`. The receipt is the committed
 scene cursor. Retry with the original expected cursor and identical arguments.
 IDs are scoped to the scene epoch and reviewer. Receipts are available while
 their change fits in the store's bounded history. A reset clears that window.
+
+To compare two detections from one image, pass their observation-local indices
+with `--compare-depth FIRST SECOND` and the registered depth and calibration
+arguments above. The result includes both mask references, the pinned cursor,
+and the signed difference in median optical-axis depths (second minus first,
+in metres). Missing depth or incompatible camera geometry yields an unknown
+order. The comparison describes measured visible surfaces in the camera view.
