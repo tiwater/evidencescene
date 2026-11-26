@@ -66,10 +66,37 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 "$BT_VENV/bin/python" \
 
 The script checks each recomputed value against the published scorecard at its recorded precision. [Pose scores and input hashes](v3-laval-pose-scores.json)
 
+## Concurrent snapshot publication
+
+One writer replays the same 37 tabletop frames from a warm filesystem cache. Timing starts before opening each NPZ and includes decoding, integration, owner snapshot creation and publication. Two worker threads read the latest immutable snapshot. The render worker packs vertices and indices for transfer. The machine worker checks readiness and owner version. Both complete their work outside the latest-snapshot lock. Reader timing ends when its CPU work completes. Display, network and sensor acquisition time are outside this boundary.
+
+On the host above, five fresh Linux processes completed all 37 frames for both readers. Per-run p95 ranged from 6.56 to 6.76 ms for the writer and 6.57 to 6.81 ms across readers. Peak process RSS ranged from 110.1 to 110.9 MiB. The timed loop includes startup frames. RSS includes the interpreter, native libraries and the input hash check.
+
+For matched-host comparisons, allow 25% above the worst of the five runs, rounded up to 9 ms p95 from decode to publication or reader completion and 140 MiB peak RSS. Require every reader to receive all 37 revisions on this workload. Lossless consumption under arbitrary reader delays has a separate change-history contract. A sixth independent run passed these limits. [Per-run measurements and budgets](v3-recorded-publication.json)
+
+```sh
+.venv/bin/python benchmarks/surface_mesh/bench_recorded_publication.py "$SAMPLES" /tmp/es-v3-replay/publication.json --check-baseline
+```
+
+## Raw Laval tracker protocol
+
+Use the public suite's `bt-venv` with Python 3.12.13, PyTorch 2.8.0+cu128, NumPy 2.5.0, SciPy 1.18.0, OpenCV 4.13.0, GTSAM 4.3.0 and trimesh 4.12.2. The runner checks the Point2Pose revision. The checkpoint SHA-256 is `87c1e752cf5ce56e3e2f7da460aeb4d40fc826d04ef2939bade86a5c7495377f`. Input hashes cover every decoded RGB image, depth/mask input, calibration, Vicon trajectory and evaluation mesh. Masks come from the cached SAM owner. The tracker computes new keypoints, poses and surfaces from the recorded inputs. [Laval input manifest](v3-laval-inputs.sha256)
+
+The Phase 0 replay used CPU inference on the RTX 5090 host while another workload occupied GPU memory. TAPIR loads device-tagged checkpoint tensors before selecting its compute device. Save an equivalent CPU-mapped copy for this run. The upstream tracker also requests pinned host buffers using the installed CUDA driver. The existing CUDA benchmark uses its original checkpoint and remains the default device.
+
+From the v3 worktree root, with `BT_VENV` and `SUITE_CACHE` pointing to the existing public-suite environment and input cache, use a fresh run directory:
+
+```sh
+REPLAY_DIR=$(mktemp -d)
+REPO_DIR=$PWD
+ln -s "$SUITE_CACHE/links" "$REPLAY_DIR/links"
+(cd "$SUITE_CACHE/links/laval" && sha256sum --quiet -c "$REPO_DIR/docs/benchmarks/v3-laval-inputs.sha256")
+"$BT_VENV/bin/python" -c 'import sys, torch; torch.save(torch.load(sys.argv[1], map_location="cpu", weights_only=True), sys.argv[2])' "$REPLAY_DIR/links/point2pose-root/checkpoints/tapir/causal_bootstapir_checkpoint.pt" "$REPLAY_DIR/bootstapir-cpu.pt"
+EVIDENCESCENE_BOOTSTAPIR_CHECKPOINT="$REPLAY_DIR/bootstapir-cpu.pt" EVIDENCESCENE_RUN_CACHE_ROOT="$REPLAY_DIR" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 "$BT_VENV/bin/python" benchmarks/competitors/2026-11-21-public-suite/run_laval_unified_2x2.py --device cpu
+```
+
 ## Remaining Phase 0 gates
 
-- Fresh full tracker inference from Laval RGB-D remains pending. The pose replay covers scoring of archived tracker output.
-- Measure end-to-end latency, concurrency and memory under a representative workload; define numerical regression budgets from those measurements.
-- Finalize canonical entity, revision, clock and bounded history schemas before Phase 1 implementation.
+- Full tracker inference on CPU is running from the frozen Laval inputs. Retain the result and compare it with the historical CUDA scorecard.
 
 Phase 0 is deliberately not marked complete. v3 runtime and P1/P2 research have not been implemented or validated. GitHub issue creation previously returned 403; no issue was created here. Original-session SSH was not executed; this session successfully used `ssh tims`.

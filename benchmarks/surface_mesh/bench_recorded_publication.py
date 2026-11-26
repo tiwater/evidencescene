@@ -1,0 +1,117 @@
+"""Time recorded RGB-D decode through two local consumers of the latest owner snapshot."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import resource
+import threading
+import time
+
+import numpy as np
+
+from evidencescene.surface import (
+    PersistentPlanarSurfaceConfig,
+    PersistentPlanarSurfaceReconstructor,
+    SurfaceMeshConfig,
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("samples", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--check-baseline", action="store_true",
+                        help="Apply the Phase 0 local replay budgets to this run")
+    args = parser.parse_args()
+    receipt = Path(__file__).with_name("recorded-persistent-planar-v3-phase0.json")
+    expected = json.loads(receipt.read_text())
+    frames = [(args.samples / row["sample"], row) for row in expected["rows"]]
+    for path, row in frames:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != row["input_sha256"]:
+            raise ValueError(f"Input digest mismatch for {path.name}")
+    config = PersistentPlanarSurfaceConfig(
+        mesh=SurfaceMeshConfig(cell_size_m=.008, maximum_edge_m=.024,
+                               maximum_plane_residual_m=.008, maximum_normal_step_m=.008,
+                               minimum_support=80),
+        min_observations_to_commit=2, pixel_step=2, max_retained_observations=64,
+    )
+    owner = PersistentPlanarSurfaceReconstructor(config=config)
+    changed = threading.Condition()
+    latest = None
+    finished = False
+
+    def consume(mesh_reader):
+        previous = 0
+        latency_ms = []
+        while True:
+            with changed:
+                changed.wait_for(lambda: finished or (latest and latest[0] > previous))
+                if latest is None or latest[0] == previous:
+                    break
+                previous, start, snap = latest
+            # Both adapters read outside the publication lock. One packs render buffers,
+            # the other checks versioned geometry metadata against the recorded receipt.
+            row = frames[previous - 1][1]["persistent"]
+            if mesh_reader:
+                vertices = snap.vertices_m.astype(np.float32).tobytes()
+                indices = snap.triangles.tobytes()
+                if len(vertices) != 12 * row["vertices"] or len(indices) != 12 * row["triangles"]:
+                    raise ValueError(f"Unexpected render buffer size at {previous}")
+            elif (snap.version, snap.ready) != (row["version"], row["ready"]):
+                raise ValueError(f"Unexpected owner state at {previous}")
+            latency_ms.append((time.perf_counter_ns() - start) / 1e6)
+        return {"received": len(latency_ms), "last_frame": previous,
+                "decode_to_read_p95_ms": float(np.percentile(latency_ms, 95))}
+
+    writer_ms = []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        render = pool.submit(consume, True)
+        machine = pool.submit(consume, False)
+        try:
+            for index, (path, _) in enumerate(frames, 1):
+                start = time.perf_counter_ns()
+                with np.load(path, allow_pickle=False) as data:
+                    timestamp = int(data["timestamp_ns"])
+                    update = owner.integrate_rgbd(
+                        data["depth_m"], data["rgb_u8"], data["K"],
+                        frame_from_camera=data["frame_from_camera"], plane_normal=data["plane_normal"],
+                        plane_offset_m=float(data["plane_offset_m"]),
+                        plane_support_count=int(data["plane_support_count"]),
+                        plane_rmse_m=float(data["plane_rmse_m"]), timestamp_ns=timestamp,
+                        coordinate_frame=str(data["coordinate_frame"]), camera_id=str(data["camera_id"]),
+                        observation_id=str(data["observation_id"]),
+                        exclude_mask=data.get("exclude_mask"),
+                    )
+                if not update.accepted:
+                    raise ValueError(f"{path.name}: {update.reason}")
+                snap = owner.snapshot(reference_timestamp_ns=timestamp)
+                with changed:
+                    latest = (index, start, snap)
+                    changed.notify_all()
+                writer_ms.append((time.perf_counter_ns() - start) / 1e6)
+        finally:
+            with changed:
+                finished = True
+                changed.notify_all()
+    report = {"frames": len(frames), "decode_to_publish_p95_ms": float(np.percentile(writer_ms, 95)),
+              "render": render.result(), "machine": machine.result(),
+              "process_peak_rss_kib_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    args.output.write_text(json.dumps(report, indent=2) + "\n")
+    if args.check_baseline:
+        baseline = Path(__file__).resolve().parents[2] / "docs/benchmarks/v3-recorded-publication.json"
+        budgets = json.loads(baseline.read_text())["budgets"]
+        if report["decode_to_publish_p95_ms"] > budgets["decode_to_publish_p95_ms"]:
+            raise SystemExit("Writer exceeded the decode-to-publication p95 budget")
+        if report["process_peak_rss_kib_linux"] > budgets["peak_rss_kib_linux"]:
+            raise SystemExit("Process exceeded the peak RSS budget")
+        for name in ("render", "machine"):
+            reader = report[name]
+            if reader["received"] != budgets["frames_per_reader"] or reader["last_frame"] != len(frames):
+                raise SystemExit(f"{name} missed a recorded frame")
+            if reader["decode_to_read_p95_ms"] > budgets["decode_to_read_p95_ms"]:
+                raise SystemExit(f"{name} exceeded the decode-to-read p95 budget")
+
+
+if __name__ == "__main__":
+    main()

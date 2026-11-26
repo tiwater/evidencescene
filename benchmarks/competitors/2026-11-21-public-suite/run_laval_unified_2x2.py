@@ -42,7 +42,7 @@ from suite_common import (  # noqa: E402
     LAVAL_ACTION_IDS,
     default_paths,
     erode_mask_3x3,
-    load_laval_frames_and_gt,
+    open_laval_frames_and_gt,
     polar_so3,
     sample_mesh_surface_points,
     write_json,
@@ -225,6 +225,7 @@ def _run_action_with_gate(
     *,
     action: str,
     enable_gate: bool,
+    device: str,
     paths: dict[str, Path],
     captured_jacobians: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -259,13 +260,15 @@ def _run_action_with_gate(
     cfg.reconstructor.params.sdf_use_gpu = False
     cfg.reconstructor.params.sdf_fuse_color = False
     cfg.tracker.params.checkpoint_path = str(paths["bootstapir_checkpoint"])
-    cfg.tracker.params.device = "cuda"
+    cfg.tracker.params.device = device
+    cfg.pipeline.params.device = device
+    cfg.sampler.params.device = device
     if hasattr(cfg, "visualization") and hasattr(cfg.visualization, "params"):
         cfg.visualization.params.save_images = False
         cfg.visualization.params.visualize_points = False
         cfg.visualization.params.output_image_dir = str(dbg_dir / "vis")
 
-    frames, intrinsics, gt_poses, model_path = load_laval_frames_and_gt(paths["laval_root"] / action)
+    frames, intrinsics, gt_poses, model_path = open_laval_frames_and_gt(paths["laval_root"] / action)
     model_samples = sample_mesh_surface_points(model_path, num_samples=100_000, seed=17)
     # Reference mesh in Frame-0 camera coordinates (matching Frame-0 Vicon pose)
     gt0 = gt_poses[0]
@@ -499,7 +502,7 @@ def _run_action_with_gate(
                     id=idx,
                     rgb=f["rgb"],
                     depth=f["depth_m"],
-                    mask=torch.from_numpy(eroded.astype(np.uint8))[None, None].to("cuda"),
+                    mask=torch.from_numpy(eroded.astype(np.uint8))[None, None].to(device),
                     intrinsics=intrinsics,
                     depth_factor=1.0,
                     timestamp=(idx + 1) / 1e9,
@@ -649,6 +652,11 @@ def _benchmark_captured_schur_updates(captured: list[dict[str, Any]]) -> dict[st
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--actions", nargs="+", default=list(LAVAL_ACTION_IDS))
+    parser.add_argument(
+        "--device", choices=("cpu", "cuda"), default="cuda",
+        help="Compute device for the pipeline, SuperPoint and TAPIR. CPU replay uses a "
+             "CPU-mapped TAPIR checkpoint and the upstream CUDA-enabled environment.",
+    )
     args = parser.parse_args()
 
     paths = default_paths()
@@ -663,11 +671,11 @@ def main() -> int:
     for action in args.actions:
         print(f"[Laval-2x2] Running {action} (Gate OFF)...", flush=True)
         res_off = _run_action_with_gate(
-            action=action, enable_gate=False, paths=paths, captured_jacobians=captured_jacobians
+            action=action, device=args.device, enable_gate=False, paths=paths, captured_jacobians=captured_jacobians
         )
         print(f"[Laval-2x2] Running {action} (Gate ON)...", flush=True)
         res_on = _run_action_with_gate(
-            action=action, enable_gate=True, paths=paths, captured_jacobians=captured_jacobians
+            action=action, device=args.device, enable_gate=True, paths=paths, captured_jacobians=captured_jacobians
         )
 
         raw_results[action] = {
@@ -738,6 +746,7 @@ def main() -> int:
     payload = {
         "schema": "evidencescene.laval-real-unified-2x2.v1",
         "actions": list(args.actions),
+        "tracker_device": args.device,
         "frozen_config": {
             "voxel_size_m": 0.004,
             "required_pose_rank": 6,

@@ -297,9 +297,53 @@ def sample_mesh_surface_points(mesh_path: Path, *, num_samples: int = 100_000, s
     return np.asarray(pts, dtype=np.float64)
 
 
-def load_laval_frames_and_gt(
+class LavalFrames:
+    """Decode frames on demand, including historical keyframes used by fusion."""
+
+    def __init__(self, action_dir: Path, records: list[dict[str, Any]]):
+        self.action_dir = action_dir
+        self.records = records
+
+    def __len__(self) -> int:
+        return len(self.records)
+
+    def __getitem__(self, idx: int) -> dict[str, Any]:
+        rec = self.records[idx]
+        if idx < 0:
+            idx += len(self.records)
+        sample_dir = self.action_dir / "sample"
+        sam_dir = self.action_dir / "sam-owner"
+        rgb_path = sample_dir / f"{idx}.png"
+        bgr = cv2.imread(str(rgb_path), cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise FileNotFoundError(rgb_path)
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        if rec["status"] == "available" and rec.get("mask_artifact"):
+            npz_path = sam_dir / rec["mask_artifact"]
+            with np.load(npz_path, allow_pickle=False) as z:
+                depth_mm = np.asarray(z["depth_mm"], dtype=np.uint16)
+                mask_bool = np.asarray(z["mask"], dtype=bool)
+        else:
+            depth_path = sample_dir / f"{idx}d.png"
+            depth = cv2.imread(str(depth_path), cv2.IMREAD_UNCHANGED)
+            if depth is None:
+                raise FileNotFoundError(depth_path)
+            depth_mm = depth.astype(np.uint16)
+            mask_bool = np.zeros(bgr.shape[:2], dtype=bool)
+        return {
+            "index": idx,
+            "bgr": bgr,
+            "rgb": rgb,
+            "depth_mm": depth_mm,
+            "depth_m": depth_mm.astype(np.float32) / 1000.0,
+            "mask": mask_bool,
+            "status": rec["status"],
+        }
+
+
+def open_laval_frames_and_gt(
     laval_action_dir: Path,
-) -> tuple[list[dict[str, Any]], np.ndarray, list[np.ndarray], Path]:
+) -> tuple[LavalFrames, np.ndarray, list[np.ndarray], Path]:
     """Load registered 1080p Laval RGB-D frames, SAM 2 owner masks, intrinsics, Vicon GT, and model."""
     sample_dir = laval_action_dir / "sample"
     sam_dir = laval_action_dir / "sam-owner"
@@ -317,34 +361,14 @@ def load_laval_frames_and_gt(
         raise ValueError(f"SAM record count {len(records)} != pose count {len(raw_poses)} in {laval_action_dir}")
 
     gt_poses = [laval_vicon_to_opencv(p) for p in raw_poses]
-    frames: list[dict[str, Any]] = []
-    for idx, rec in enumerate(records):
-        rgb_path = sample_dir / f"{idx}.png"
-        bgr = cv2.imread(str(rgb_path), cv2.IMREAD_COLOR)
-        if bgr is None:
-            raise FileNotFoundError(rgb_path)
-        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-        if rec["status"] == "available" and rec.get("mask_artifact"):
-            npz_path = sam_dir / rec["mask_artifact"]
-            with np.load(npz_path, allow_pickle=False) as z:
-                depth_mm = np.asarray(z["depth_mm"], dtype=np.uint16)
-                mask_bool = np.asarray(z["mask"], dtype=bool)
-        else:
-            depth_path = sample_dir / f"{idx}d.png"
-            depth_mm = cv2.imread(str(depth_path), cv2.IMREAD_UNCHANGED).astype(np.uint16)
-            mask_bool = np.zeros(bgr.shape[:2], dtype=bool)
-        frames.append(
-            {
-                "index": idx,
-                "bgr": bgr,
-                "rgb": rgb,
-                "depth_mm": depth_mm,
-                "depth_m": depth_mm.astype(np.float32) / 1000.0,
-                "mask": mask_bool,
-                "status": rec["status"],
-            }
-        )
-    return frames, intrinsics, gt_poses, model_path
+    return LavalFrames(laval_action_dir, records), intrinsics, gt_poses, model_path
+
+
+def load_laval_frames_and_gt(
+    laval_action_dir: Path,
+) -> tuple[list[dict[str, Any]], np.ndarray, list[np.ndarray], Path]:
+    frames, intrinsics, poses, model = open_laval_frames_and_gt(laval_action_dir)
+    return list(frames), intrinsics, poses, model
 
 
 def p50_p95(samples_ms: list[float], *, warmup: int = 5) -> dict[str, float]:
