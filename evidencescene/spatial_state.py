@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 import hashlib
 import json
 import re
@@ -258,6 +259,21 @@ class SemanticObservation:
                 raise ValueError("Candidate region must lie within the source image")
         object.__setattr__(self, "candidates", candidates)
 
+    @cached_property
+    def text_bytes(self) -> int:
+        """UTF-8 payload charged to the current scene for this immutable view."""
+        texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id]
+        for candidate in self.candidates:
+            texts.extend((candidate.label, candidate.description))
+            location = candidate.surface_location
+            if location is not None:
+                texts.extend((location.camera_frame, location.calibration_id, location.mask_id))
+            correction = candidate.label_correction
+            if correction is not None:
+                texts.extend((correction.model_label, correction.reviewer_id, correction.reason))
+        return sum(len(text.encode("utf-8")) for text in texts if text)
+
+
 
 @dataclass(frozen=True)
 class DepthComparison:
@@ -365,11 +381,11 @@ class SceneStore:
 
     def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
                  max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512,
-                 max_history: int = 256, max_history_id_bytes: int = 1 << 20):
+                 max_semantic_text_bytes: int = 4 << 20, max_history: int = 256, max_history_id_bytes: int = 1 << 20):
         if not isinstance(frame_id, str) or not frame_id.strip():
             raise ValueError("A scene frame ID is required")
         for limit in (max_surfaces, max_mesh_bytes, max_entities, max_semantic_views, max_candidates_per_view,
-                      max_history, max_history_id_bytes):
+                      max_semantic_text_bytes, max_history, max_history_id_bytes):
             if type(limit) is not int or limit <= 0:
                 raise ValueError("Capacity limits must be positive integers")
         scene_id = str(uuid4())
@@ -379,6 +395,7 @@ class SceneStore:
         self._history: deque[tuple[SceneChange, int]] = deque()
         self._history_id_bytes = 0
         self._max_views = max_semantic_views
+        self._max_semantic_text_bytes = max_semantic_text_bytes
         self._max_candidates = max_candidates_per_view
         self._max_entities = max_entities
         self._max_surfaces = max_surfaces
@@ -553,6 +570,8 @@ class SceneStore:
             raise SceneCapacityError("Semantic observation exceeds scene capacity")
         views = dict(head.semantic_views)
         views[view.source_id] = view
+        if sum(v.text_bytes for v in views.values()) > self._max_semantic_text_bytes:
+            raise SceneCapacityError("Semantic text exceeds scene capacity")
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views),
                             change=SceneChange(cursor, "semantic_view", view.source_id, cause,

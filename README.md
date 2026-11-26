@@ -331,3 +331,10 @@ ends. The new snapshot removes its pose and local geometry together and records
 the retirement revision in `retired_entities`. The change stream carries the
 previous geometry reference. Active and retired identities share the per-epoch
 `max_entities` budget. An epoch reset releases those identity reservations.
+
+`SceneStore(max_semantic_text_bytes=...)` bounds the aggregate UTF-8 text
+payload of the latest camera views (default 4 MiB). It counts descriptions,
+labels, model and observation identifiers, mask and calibration references,
+and human review metadata. `view.text_bytes` reports one view's contribution.
+The separate view and candidate count limits bound record counts. Replacing a
+view releases its previous contribution to the current snapshot's budget.

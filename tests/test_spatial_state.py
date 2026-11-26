@@ -399,3 +399,22 @@ def test_retirement_unbinds_geometry_and_reserves_identity_until_epoch_reset():
     reset = store.reset(other.cursor)
     assert not reset.retired_entities
     assert "cup" in store.publish_pose(reset.cursor, "cup", np.eye(4), **pose_args).entity_poses
+
+
+def test_semantic_text_capacity_counts_utf8_across_views_and_nested_evidence():
+    from evidencescene.spatial_state import ImageCandidate, LabelCorrection, SemanticObservation, SurfaceLocation
+
+    location = SurfaceLocation("opt", "cal", "mask", 1, (0, 0, 1))
+    correction = LabelCorrection("旧", "r", "实测")
+    item = ImageCandidate("椅", (0, 0, 2, 2), location, "红", correction)
+    view = SemanticObservation("L", "f", "m", "v", 10, 10, (item,), "t", 3)
+    assert view.text_bytes == len("Lfmvt椅红optcalmask旧r实测".encode())
+    store = SceneStore("room", max_semantic_text_bytes=view.text_bytes * 2)
+    first = store.publish_semantics(store.snapshot().cursor, view)
+    full = store.publish_semantics(first.cursor, replace(view, source_id="R"))
+    with pytest.raises(SceneCapacityError):
+        store.correct_candidate_label(full.cursor, "L", "f", 0, label="椅", reviewer_id="r", reason="实测!")
+    assert store.snapshot() is full and not store.changes_since(full.cursor).changes
+    smaller = store.publish_semantics(full.cursor, replace(view, candidates=()))
+    extra = store.publish_semantics(smaller.cursor, replace(view, source_id="C", candidates=()))
+    assert set(extra.semantic_views) == {"L", "R", "C"} and full.semantic_views["L"] == view
