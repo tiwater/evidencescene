@@ -1,0 +1,272 @@
+{
+  "commit": "dd18343225bc8e49d0e1a3f1f109210e8df041ad",
+  "runs": [
+    {
+      "frames": 37,
+      "decode_to_publish_p95_ms": 8.025479999999973,
+      "render": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.081877799999974
+      },
+      "machine": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.040994999999974
+      },
+      "process_peak_rss_kib_linux": 114400,
+      "final_mesh_and_evidence_match": true,
+      "publication_api": "SceneStore.publish_surface",
+      "last_scene_revision": 37
+    },
+    {
+      "frames": 37,
+      "decode_to_publish_p95_ms": 8.018969599999973,
+      "render": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.079439399999973
+      },
+      "machine": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.039029399999974
+      },
+      "process_peak_rss_kib_linux": 114232,
+      "final_mesh_and_evidence_match": true,
+      "publication_api": "SceneStore.publish_surface",
+      "last_scene_revision": 37
+    },
+    {
+      "frames": 37,
+      "decode_to_publish_p95_ms": 8.199493599999972,
+      "render": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.257346199999972
+      },
+      "machine": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.217537799999972
+      },
+      "process_peak_rss_kib_linux": 114808,
+      "final_mesh_and_evidence_match": true,
+      "publication_api": "SceneStore.publish_surface",
+      "last_scene_revision": 37
+    },
+    {
+      "frames": 37,
+      "decode_to_publish_p95_ms": 8.319990399999966,
+      "render": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.57188919999997
+      },
+      "machine": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 8.334840199999967
+      },
+      "process_peak_rss_kib_linux": 114384,
+      "final_mesh_and_evidence_match": true,
+      "publication_api": "SceneStore.publish_surface",
+      "last_scene_revision": 37
+    },
+    {
+      "frames": 37,
+      "decode_to_publish_p95_ms": 9.214043799999976,
+      "render": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 9.268714599999978
+      },
+      "machine": {
+        "received": 37,
+        "last_frame": 37,
+        "decode_to_read_p95_ms": 9.229849799999977
+      },
+      "process_peak_rss_kib_linux": 114664,
+      "final_mesh_and_evidence_match": true,
+      "publication_api": "SceneStore.publish_surface",
+      "last_scene_revision": 37
+    }
+  ],
+  "alternating_order_pairs": [
+    {
+      "owner": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 6.667277599999998,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.777829399999997
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.681205199999997
+        },
+        "process_peak_rss_kib_linux": 114648
+      },
+      "scene": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 8.104929799999974,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.160002999999975
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.121340199999974
+        },
+        "process_peak_rss_kib_linux": 115024,
+        "final_mesh_and_evidence_match": true,
+        "publication_api": "SceneStore.publish_surface",
+        "last_scene_revision": 37
+      }
+    },
+    {
+      "owner": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 6.844238599999999,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.883221799999999
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.8562427999999995
+        },
+        "process_peak_rss_kib_linux": 113824
+      },
+      "scene": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 8.042965999999975,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.159537599999975
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.062965999999975
+        },
+        "process_peak_rss_kib_linux": 114556,
+        "final_mesh_and_evidence_match": true,
+        "publication_api": "SceneStore.publish_surface",
+        "last_scene_revision": 37
+      }
+    },
+    {
+      "owner": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 6.531565399999999,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.564866199999999
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.539650399999999
+        },
+        "process_peak_rss_kib_linux": 113496
+      },
+      "scene": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 8.284949999999972,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.344596199999971
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.299540999999971
+        },
+        "process_peak_rss_kib_linux": 114272,
+        "final_mesh_and_evidence_match": true,
+        "publication_api": "SceneStore.publish_surface",
+        "last_scene_revision": 37
+      }
+    },
+    {
+      "owner": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 6.5130306,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.5485574
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.522562
+        },
+        "process_peak_rss_kib_linux": 114248
+      },
+      "scene": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 8.357011799999972,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.393356199999973
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.366299199999974
+        },
+        "process_peak_rss_kib_linux": 114280,
+        "final_mesh_and_evidence_match": true,
+        "publication_api": "SceneStore.publish_surface",
+        "last_scene_revision": 37
+      }
+    },
+    {
+      "owner": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 6.592646599999999,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.640500599999998
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 6.6021909999999995
+        },
+        "process_peak_rss_kib_linux": 114244
+      },
+      "scene": {
+        "frames": 37,
+        "decode_to_publish_p95_ms": 8.365547599999969,
+        "render": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.44335039999997
+        },
+        "machine": {
+          "received": 37,
+          "last_frame": 37,
+          "decode_to_read_p95_ms": 8.38448999999997
+        },
+        "process_peak_rss_kib_linux": 114740,
+        "final_mesh_and_evidence_match": true,
+        "publication_api": "SceneStore.publish_surface",
+        "last_scene_revision": 37
+      }
+    }
+  ]
+}

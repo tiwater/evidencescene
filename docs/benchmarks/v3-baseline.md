@@ -84,6 +84,17 @@ indices, colors and contributing observations against the reconstructor. The
 condition variable used to dispatch the two consumers is shared with the v2
 harness, so this workload isolates the publication and snapshot read paths.
 
+On the 5090 at `dd18343`, four of five fresh SceneStore processes met the
+original 9 ms p95 limits. In the fifth run, writer/render/machine p95 were
+9.21/9.27/9.23 ms. A follow-up with five alternating-order process pairs
+measured owner-only writer p95 of 6.51–6.84 ms and SceneStore writer p95 of
+8.04–8.37 ms. All five follow-up SceneStore runs met both reader limits.
+All ten SceneStore runs delivered 37 revisions to each reader, matched the
+reconstructor's final mesh and provenance, and peaked at or below 112.34 MiB
+RSS. The initial overrun remains part of the result. These processes cover
+recorded tabletop publication only. [Individual and paired runs](../../benchmarks/receipts/v3-phase0/scene-store-publication.json)
+
+
 
 ## Raw Laval tracker protocol
 
