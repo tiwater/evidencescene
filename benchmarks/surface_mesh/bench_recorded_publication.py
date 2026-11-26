@@ -28,13 +28,19 @@ def main():
                         help="Publish each owner update into the shared v3 scene before both consumers read it")
     parser.add_argument("--profile-stages", action="store_true",
                         help="Record per-frame wall times and overlapping Python garbage collections")
+    parser.add_argument("--cycles", type=int, default=1,
+                        help="Repeat the capture with fresh observation IDs and monotonic timestamps")
     args = parser.parse_args()
+    if args.cycles < 1 or (args.check_baseline and args.cycles != 1):
+        parser.error("Expected positive cycles. Baseline budgets apply to a single capture.")
     receipt = Path(__file__).with_name("recorded-persistent-planar-v3-phase0.json")
     expected = json.loads(receipt.read_text())
     frames = [(args.samples / row["sample"], row) for row in expected["rows"]]
     for path, row in frames:
         if hashlib.sha256(path.read_bytes()).hexdigest() != row["input_sha256"]:
             raise ValueError(f"Input digest mismatch for {path.name}")
+    with np.load(frames[0][0]) as first, np.load(frames[-1][0]) as last:
+        period_ns = int(last["timestamp_ns"]) - int(first["timestamp_ns"]) + 1
     config = PersistentPlanarSurfaceConfig(
         mesh=SurfaceMeshConfig(cell_size_m=.008, maximum_edge_m=.024,
                                maximum_plane_residual_m=.008, maximum_normal_step_m=.008,
@@ -59,10 +65,10 @@ def main():
                 changed.wait_for(lambda: finished or (latest and latest[0] > previous))
                 if latest is None or latest[0] == previous:
                     break
-                previous, start, snap = latest
+                previous, start, snap, expected_owner = latest
             # Both adapters read outside the publication lock. One packs render buffers,
             # the other checks versioned geometry metadata against the recorded receipt.
-            row = frames[previous - 1][1]["persistent"]
+            row = expected_owner
             if store is not None:
                 if snap.cursor.revision != previous:
                     raise ValueError(f"Unexpected scene revision at {previous}")
@@ -81,6 +87,7 @@ def main():
         return {"received": len(latency_ms), "last_frame": previous,
                 "decode_to_read_p95_ms": float(np.percentile(latency_ms, 95))}
 
+    cycle_receipts = []
     writer_ms = []
     stages = []
     collections = []
@@ -94,16 +101,24 @@ def main():
         elif generation in collection_starts:
             collections.append((collection_starts.pop(generation), now, generation))
 
+    start_cpu = time.process_time()
+    start_wall = time.perf_counter()
     with ThreadPoolExecutor(max_workers=2) as pool:
         render = pool.submit(consume, True)
         machine = pool.submit(consume, False)
         if args.profile_stages:
             gc.callbacks.append(record_collection)
         try:
-            for index, (path, _) in enumerate(frames, 1):
+            for offset in range(len(frames) * args.cycles):
+                cycle, frame = divmod(offset, len(frames))
+                index = offset + 1
+                path, reference = frames[frame]
                 start = time.perf_counter_ns()
                 with np.load(path, allow_pickle=False) as data:
-                    timestamp = int(data["timestamp_ns"])
+                    timestamp = int(data["timestamp_ns"]) + cycle * period_ns
+                    observation = str(data["observation_id"])
+                    if cycle:
+                        observation = f"cycle-{cycle}/{observation}"
                     update = owner.integrate_rgbd(
                         data["depth_m"], data["rgb_u8"], data["K"],
                         frame_from_camera=data["frame_from_camera"], plane_normal=data["plane_normal"],
@@ -111,7 +126,7 @@ def main():
                         plane_support_count=int(data["plane_support_count"]),
                         plane_rmse_m=float(data["plane_rmse_m"]), timestamp_ns=timestamp,
                         coordinate_frame=str(data["coordinate_frame"]), camera_id=str(data["camera_id"]),
-                        observation_id=str(data["observation_id"]),
+                        observation_id=observation,
                         exclude_mask=data.get("exclude_mask"),
                     )
                 if not update.accepted:
@@ -119,6 +134,9 @@ def main():
                 if args.profile_stages:
                     integrated = time.perf_counter_ns()
                 snap = owner.snapshot(reference_timestamp_ns=timestamp)
+                expected_owner = reference["persistent"] if cycle == 0 else {
+                    "vertices": len(snap.vertices_m), "triangles": len(snap.triangles),
+                    "version": snap.version, "ready": snap.ready}
                 if args.profile_stages:
                     materialized = time.perf_counter_ns()
                 if store is not None:
@@ -127,10 +145,15 @@ def main():
                 if args.profile_stages:
                     published = time.perf_counter_ns()
                 with changed:
-                    latest = (index, start, snap)
+                    latest = (index, start, snap, expected_owner)
                     changed.notify_all()
                 end = time.perf_counter_ns()
                 writer_ms.append((end - start) / 1e6)
+                if args.cycles > 1 and frame + 1 == len(frames):
+                    status = Path("/proc/self/status").read_text().splitlines()
+                    rss_kib = int(next(line for line in status if line.startswith("VmRSS:")).split()[1])
+                    cycle_receipts.append({"cycle": cycle + 1, "rss_kib": rss_kib,
+                                           "writer_p95_ms": float(np.percentile(writer_ms[-len(frames):], 95))})
                 if args.profile_stages:
                     stages.append({"frame": index, "sample": path.name,
                                    "decode_and_integrate_ms": (integrated - start) / 1e6,
@@ -147,9 +170,17 @@ def main():
             with changed:
                 finished = True
                 changed.notify_all()
-    report = {"frames": len(frames), "decode_to_publish_p95_ms": float(np.percentile(writer_ms, 95)),
+    wall_s = time.perf_counter() - start_wall
+    cpu_s = time.process_time() - start_cpu
+    report = {"frames": len(writer_ms), "wall_s": wall_s, "process_cpu_s": cpu_s,
+              "frames_per_second": len(writer_ms) / wall_s, "decode_to_publish_p95_ms": float(np.percentile(writer_ms, 95)),
               "render": render.result(), "machine": machine.result(),
               "process_peak_rss_kib_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+    if args.cycles > 1:
+        final = owner.snapshot(reference_timestamp_ns=timestamp)
+        report.update(cycles=cycle_receipts, final_mesh_sha256={
+            name: hashlib.sha256(getattr(final, name).tobytes()).hexdigest()
+            for name in ("vertices_m", "triangles", "colors_rgb_u8")})
     if args.profile_stages:
         report["stages"] = stages
     if store is not None:

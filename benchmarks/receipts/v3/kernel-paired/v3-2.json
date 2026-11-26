@@ -1,0 +1,97 @@
+{
+  "benchmark_id": "kernel-v1",
+  "environment": {
+    "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+    "numpy": "2.5.5",
+    "platform": "Linux-6.8.0-106-generic-x86_64-with-glibc2.35",
+    "python": "3.12.13"
+  },
+  "label": "v3-2",
+  "package": {
+    "git_sha": "30d249c5ec0efcecc569ff3633cdbf0cc70dc16d",
+    "name": "evidencescene",
+    "root": "/home/hugh/tc/evidencescene-v3.0",
+    "version": "2.8.0"
+  },
+  "results": [
+    {
+      "case": "surface_snapshot_60k_budget_1500",
+      "direction": "lower_is_better",
+      "median_ms": 0.0047,
+      "min_ms": 0.0046,
+      "output_digest": "5e31afc691b2d668",
+      "p95_ms": 0.0057,
+      "repeat": 20,
+      "status": "ok",
+      "unit": "ms"
+    },
+    {
+      "case": "surface_update_60k_points",
+      "direction": "lower_is_better",
+      "median_ms": 0.3423,
+      "min_ms": 0.3375,
+      "output_digest": "172b9afe2175136b",
+      "p95_ms": 0.3745,
+      "repeat": 8,
+      "status": "ok",
+      "unit": "ms"
+    },
+    {
+      "case": "voxel_centroids_60k_points",
+      "direction": "lower_is_better",
+      "median_ms": 0.3629,
+      "min_ms": 0.3532,
+      "output_digest": "dc12d7d3c7710735",
+      "p95_ms": 0.3916,
+      "repeat": 20,
+      "status": "ok",
+      "unit": "ms"
+    },
+    {
+      "case": "rle_box_centroid_480x640",
+      "direction": "lower_is_better",
+      "median_ms": 0.0022,
+      "min_ms": 0.0021,
+      "output_digest": "c5b032dda981175c",
+      "p95_ms": 0.0023,
+      "repeat": 30,
+      "status": "ok",
+      "unit": "ms"
+    },
+    {
+      "case": "surface_selection_60k_budget_1500",
+      "direction": "lower_is_better",
+      "median_ms": 0.1094,
+      "min_ms": 0.1065,
+      "output_digest": "85defb03dd4a50ea",
+      "p95_ms": 0.1149,
+      "repeat": 20,
+      "status": "ok",
+      "unit": "ms"
+    },
+    {
+      "case": "circle_consensus_400_points_256_hypotheses",
+      "direction": "lower_is_better",
+      "median_ms": 0.0258,
+      "min_ms": 0.0257,
+      "output_digest": "7a888c264566affb",
+      "p95_ms": 0.0268,
+      "repeat": 50,
+      "status": "ok",
+      "unit": "ms"
+    },
+    {
+      "case": "circular_aperture_fit_400_points",
+      "direction": "lower_is_better",
+      "median_ms": 0.0239,
+      "min_ms": 0.0236,
+      "output_digest": "ddbb2bb3e9b9e719",
+      "p95_ms": 0.0262,
+      "repeat": 30,
+      "status": "ok",
+      "unit": "ms"
+    }
+  ],
+  "schema": "evidencescene.performance-benchmark.v1",
+  "scope": "synthetic kernel microbenchmark; not recorded-session endpoint latency and not a pose/surface accuracy evaluation"
+}

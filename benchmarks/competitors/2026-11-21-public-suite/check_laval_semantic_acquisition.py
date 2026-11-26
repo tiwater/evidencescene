@@ -15,25 +15,35 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "examples")]
 from explore_rgb import MODEL, REVISION, detect_view, generate_for_image, load_florence
-from evidencescene.spatial_state import ImageCandidate
+from evidencescene.spatial_state import ImageCandidate, SceneStore
 
 
-def measure(action, phrase, frames):
+def measure(action, phrase, frames, stream=None):
     if not phrase.strip():
         raise ValueError("Expected a nonempty target phrase")
     records = json.loads((action / "sam-owner/results.json").read_bytes())["records"]
+    if frames is None:
+        frames = range(len(records))
     if not frames or len(set(frames)) != len(frames) or any(i < 0 or i >= len(records) for i in frames):
         raise ValueError("Expected distinct frame indices within the action")
     rows = []
+    enabled = SceneStore("rgb")
+    disabled = SceneStore("rgb")
+    first_queryable_s = None
     start = perf_counter()
+    sequence_start = start
     model, processor = load_florence()
     load_s = perf_counter() - start
     for i in frames:
+        frame_start = perf_counter()
         content = (action / "sample" / f"{i}.png").read_bytes()
         image = Image.open(io.BytesIO(content)).convert("RGB")
         start = perf_counter()
         detected = detect_view(model, processor, image, content, source_id=action.name)
-        passive = tuple(c for c in detected.candidates if c.label.casefold() == phrase.casefold())
+        snapshot = enabled.publish_semantics(enabled.snapshot().cursor, detected)
+        passive = tuple(c for _, _, c in snapshot.iter_candidates(phrase))
+        if first_queryable_s is None:
+            first_queryable_s = perf_counter() - sequence_start
         passive_ms = 1000 * (perf_counter() - start)
         active = passive
         extra_ms = 0.
@@ -43,7 +53,13 @@ def measure(action, phrase, frames):
             pred = generate_for_image(model, processor, image, {task: phrase})[task]
             active = tuple(ImageCandidate(label, tuple(box), query_phrase=phrase)
                            for label, box in zip(pred["labels"], pred["bboxes"], strict=True))
+            updated = replace(detected, candidates=detected.candidates + active)
+            snapshot = enabled.publish_semantics(snapshot.cursor, updated)
+            active = tuple(c for _, _, c in snapshot.iter_candidates(query_phrase=phrase))
             extra_ms = 1000 * (perf_counter() - start)
+
+        update_ms = 1000 * (perf_counter() - frame_start)
+        unknown = tuple(c for _, _, c in disabled.snapshot().iter_candidates(phrase))
 
         # Reference pixels become available to the scorer only after the action is chosen.
         record = records[i]
@@ -62,13 +78,21 @@ def measure(action, phrase, frames):
             return {"candidates": [asdict(c) for c in candidates], "best_iou": match.best_iou,
                     "localized": len(candidates) == 1 and match.candidate_index is not None}
 
+        inventory = score(detected.candidates)
+        assignment = detected.match_owner_mask(mask, mask_id=digest, minimum_iou=.5, minimum_margin=0)
+        owner_label = (None if assignment.candidate_index is None else
+                       detected.candidates[assignment.candidate_index].label)
         rows.append({"frame": i, "rgb_sha256": detected.observation_id, "mask_sha256": digest,
-                     "passive": score(passive), "conditional": score(active), "detection_ms": passive_ms,
+                     "disabled": score(unknown), "inventory": inventory["candidates"],
+                     "owner_label": owner_label, "owner_label_iou": assignment.best_iou,
+                     "update_ms": update_ms, "passive": score(passive), "conditional": score(active), "detection_ms": passive_ms,
                      "requested_phrase": len(passive) != 1, "extra_query_ms": extra_ms})
-    return {"action": action.name, "query": phrase, "model": MODEL, "model_revision": REVISION,
+        if stream is not None:
+            print(json.dumps(rows[-1], allow_nan=False), file=stream, flush=True)
+    return {"first_queryable_s": first_queryable_s, "action": action.name, "query": phrase, "model": MODEL, "model_revision": REVISION,
             "load_s": load_s, "peak_rss_KiB_linux": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             "rows": rows, "denominator": len(rows), "phrase_requests": sum(r["requested_phrase"] for r in rows),
-            "localized": {key: sum(r[key]["localized"] for r in rows) for key in ("passive", "conditional")}}
+            "localized": {key: sum(r[key]["localized"] for r in rows) for key in ("disabled", "passive", "conditional")}}
 
 
 if __name__ == "__main__":
@@ -76,7 +100,12 @@ if __name__ == "__main__":
     parser.add_argument("action", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--phrase", required=True)
-    parser.add_argument("--frames", type=int, nargs="+", required=True)
+    parser.add_argument("--frames", type=int, nargs="+", help="Default: all frames in source order")
+    parser.add_argument("--journal", type=Path, help="Write each scored frame to a new JSONL file")
     args = parser.parse_args()
-    result = measure(args.action, args.phrase.strip(), args.frames)
+    if args.journal:
+        with args.journal.open("x") as stream:
+            result = measure(args.action, args.phrase.strip(), args.frames, stream)
+    else:
+        result = measure(args.action, args.phrase.strip(), args.frames)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")

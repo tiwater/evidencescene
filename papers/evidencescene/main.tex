@@ -528,14 +528,35 @@ achieved the same coverage. Conditional requests reduced mean waiting time
 from 1,188 to 521 ms on the recorded camera schedule. The pairs share targets
 and camera frames. Physical camera travel was outside the measurement.
 
+To test sustained publication, we repeated the 37 inputs for 200 cycles with
+fresh IDs and increasing timestamps. The renderer and machine reader each
+observed all 7,400 updates in both implementations and final geometry hashes
+agreed. The v2.8 owner and v3 scene delivered 171.3 and 170.1 updates/s,
+respectively, with writer $p_{95}$ of 6.95 and 7.01 ms and peak process RSS
+of 140.12 and 139.01 MiB. This single pair measures repeated-scene CPU load.
+On five fresh 37-frame replay pairs, writer $p_{95}$ was 6.48--6.64 ms for
+v2.8 and 7.77--8.45 ms for v3. Both paths met the 9 ms budget in those pairs.
+
 A separate streaming CPU tracking experiment used at most 128 sparse RGB-D
 features per frame with owner masks. Against Laval Vicon, strict 10 mm and
 10 degree successes were 14/202 (Clock hard), 8/204 (Clock full), and 31/295
 (Cookiejar), counting missing post-initial poses as failures. Peak process
 memory ranged from 200 to 206 MiB. On Cookiejar all 295 post-initial poses
-were available, with mean translation error of 139 mm. Commands, trajectories,
+were available, with mean translation error of 139 mm (Figure~\ref{fig:v3_laval}).
+On the same three denominators, the archived native EvidenceScene tracker
+achieved 106, 191 and 137 strict successes, respectively; CAD-assisted
+FoundationPose achieved 193, 201 and 186. Different priors and execution
+devices qualify the resource comparison. Commands, trajectories,
 timing boundaries and input hashes are recorded in
 \path{docs/benchmarks/v3-baseline.md}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.82\linewidth]{../figures/fig_v3_laval_streaming.pdf}
+    \caption{Streaming CPU odometry on Laval. Both measures use the full post-initial
+    denominator. Strict success requires agreement with Vicon in both translation and rotation.}
+    \label{fig:v3_laval}
+\end{figure}
 
 \section{Evidence Scope, Limitations, and Conclusion}
 \label{sec:limitations}
@@ -544,7 +565,7 @@ timing boundaries and input hashes are recorded in
 
 \paragraph{Conclusion.} EvidenceScene demonstrates that reliable 3D manipulation perception requires conditioning both pose commits and surface updates on geometric observability and causal version lineage. By uniting Schur-complement observability gating and subspace regularization, deterministic native BundleTrack governance, birth-indexed RGB \texttt{RevisableSurfelMap} transactions, physics-weighted persistent multi-plane static meshes, and portable C11/AVX-512 kernels ($191.31\times$ \texttt{kernel-v1} geomean), the framework establishes reproducible, bit-exact gains across tracking accuracy, surface corroboration, memory stability, and host latency. Future work pairs TensorRT FP16 vision encoding with held-out physical robot qualification across diverse materials and lighting conditions.
 
-\paragraph{Reproducibility.} Project page: \url{https://tiwater.github.io/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. All unit/contract tests (\texttt{pytest}, 84 tests, including static DAG architecture checks), SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
+\paragraph{Reproducibility.} Project page: \url{https://tiwater.github.io/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The v3 development checkout passed 126 tests and a separate strict architecture DAG check. SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
 
 \appendix
 

@@ -147,7 +147,7 @@ The active v3 worktree is `/home/hugh/tc/evidencescene-v3.0` on branch `v3.0/es-
 
 The batched ADD-S scorer was independently re-run on the two retained Clock trajectory files against Vicon at commit `b5d0d04`. Both gates on each sequence reproduced all five recorded score fields at the scorecard precision, all input digests, and all archived-CUDA deltas. There were 202 post-initialization frames on Clock-hard and 204 on Clock-full per gate. The scoring process alone used 433,508 KiB peak RSS and exited in 19.15 s. The earlier interruption left no Clock runner metrics files for a second comparison. [Independent Clock recheck](../../benchmarks/receipts/v3-phase0/clock-vicon-batched-rescore.json)
 
-### Continue the Cookiejar run
+### Historical Cookiejar handoff before the OOM exits
 
 At handoff, the existing `es-v3-cookiejar-phase0.service` was running gate-off. The same process runs gate-on next. Check the unit and `.venv/replay/laval/cookiejar-recovery.log` before considering a retry. There are 295 post-initialization frames per gate. This recovery process was invoked for Cookiejar alone. Its summary covers one action; previously completed Clock trajectories are retained separately.
 
@@ -319,6 +319,14 @@ Cookiejar had 139 mm mean translation error. Tracking algorithm and hardware
 both differ from historical Point2Pose CUDA runs. These measurements cannot
 isolate the CPU/CUDA effect.
 
+For context, the archived native EvidenceScene tracker achieved 106/202,
+191/204 and 137/295 strict successes on Clock hard, Clock full and Cookiejar.
+Archived CAD-assisted FoundationPose achieved 193/202, 201/204 and 186/295.
+Both substantially exceed the sparse CPU accuracy on all three sequences.
+The same Vicon threshold and frame denominators support a pose comparison;
+different priors, compute paths and timing boundaries preclude a matched
+resource comparison. [Archived methods and their per-action metrics](../../benchmarks/competitors/2026-11-21-public-suite/results/laval_3seq_competitors_and_unified_2x2.json)
+
 Set LAVAL to the staged dataset, OUT to a fresh result directory and
 SCORER_PYTHON to the public suite scoring environment. From the repository root:
 
@@ -333,3 +341,95 @@ OPENBLAS_NUM_THREADS=1 "$SCORER_PYTHON" "$suite/score_sparse_laval.py" "$LAVAL" 
 ```
 
 [Per-frame trajectories, run summaries and Vicon scores](../../benchmarks/receipts/v3/laval-sparse/)
+
+### Matched v2.8 and v3 CPU kernels
+
+Five fresh process pairs alternated execution order, starting with v2.8.
+Each process used the same Python, NumPy, current kernel-v1 harness, CPU 7,
+one OpenBLAS thread and one OpenMP thread. Package roots selected the v2.8
+and v3 checkouts at e9dc396 and 30d249c respectively. A concurrent semantic
+replay was restricted to CPUs 0–3. These are development-host timings.
+Every workload produced the same output digest in all ten runs.
+
+| Workload | v2.8 median (ms) | v3 median (ms) |
+|---|---:|---:|
+| Surface snapshot, 60k points, 1,500 budget | 0.0047 | 0.0047 |
+| Surface update, 60k points | 0.3423 | 0.3423 |
+| Voxel centroids, 60k points | 0.3638 | 0.3629 |
+| Run-length mask box and centroid, 480×640 | 0.0022 | 0.0022 |
+| Surface selection, 60k points, 1,500 budget | 0.1082 | 0.1094 |
+| Circle consensus, 400 points, 256 hypotheses | 0.0258 | 0.0259 |
+| Circular aperture fit, 400 points | 0.0239 | 0.0240 |
+
+Each cell is the median of five within-process medians. The changes span
+−0.25% to +1.11% at the stored precision. The larger published historical
+speedups on the project page compare against an older implementation and
+cannot be attributed to adding the v3 scene state.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 7 .venv/bin/python \
+  benchmarks/performance/bench_suite.py --package-root "$CHECKOUT" --label "$LABEL" --out "$OUT"
+```
+
+[Per-process timings, workload sizes, revision identifiers and digests](../../benchmarks/receipts/v3/kernel-paired/)
+
+### Full Laval semantic replay protocol
+
+Evaluate every source frame in its recorded order, including initialization,
+for Clock hard (203), Clock full (205) and Cookiejar (296). The named query
+is `clock` for the Clock sequences and `cookie jar` for Cookiejar. An empty
+semantic state provides the VLM-off category query. The enabled runtime first
+publishes full-image detection and queries the same snapshot by category. If
+it returns anything other than a single candidate, phrase grounding receives
+the original RGB and target name. Score each policy against the recorded SAM
+owner after inference. Success requires exactly one returned box and box/mask
+IoU ≥0.5. Also score the highest-overlap unprompted inventory candidate
+against the owner name, rejecting IoU below 0.5 and tied scores. The owner
+reference supports scoring the named object only. Unlabeled background
+objects and open-vocabulary synonyms lack independent annotations here.
+
+The CPU service has a 4 GiB memory limit, zero swap, two OpenMP threads and
+one OpenBLAS thread. Per-frame JSONL records include image and mask digests,
+query candidates, owner-match scores and RGB-read-to-published-query
+wall time (including RGB decoding). First queryable time starts immediately
+before local model loading and ends after the first full-image category query.
+Model download and Python interpreter startup are excluded.
+
+```sh
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 "$FLORENCE_PYTHON" \
+  benchmarks/competitors/2026-11-21-public-suite/check_laval_semantic_acquisition.py \
+  "$LAVAL/$ACTION" "$OUT/$ACTION.json" --phrase "$PHRASE" --journal "$OUT/$ACTION.jsonl"
+```
+
+### Long-running publication with two concurrent readers
+
+A single process replays the same 37 verified samples for 100 or 200 cycles.
+Each cycle advances timestamps and supplies fresh observation IDs; the owner
+and scene store persist across cycles. This exercises bounded history and
+allocator behavior on a static scene. The 200-cycle run crosses the owner's
+4,096-ID duplicate detection window. Sequence diversity is still 37 views.
+The renderer packs buffers and the machine reader validates owner metadata.
+The first cycle checks the external reference and later cycles compare each
+reader to the expected owner update. Final geometry hashes agree across
+versions for both run lengths. The v3 final scene also matches the owner's
+mesh and contributing observations.
+
+| 7,400 updates | Frames/s | CPU seconds | Writer p95 | Render p95 | Machine p95 | Peak RSS |
+|---|---:|---:|---:|---:|---:|---:|
+| v2.8 owner | 171.3 | 43.31 | 6.95 ms | 7.04 ms | 6.98 ms | 140.12 MiB |
+| v3 scene | 170.1 | 43.62 | 7.01 ms | 7.09 ms | 7.04 ms | 139.01 MiB |
+
+Both readers consumed every revision in all four processes. The 3,700-update
+pair ran v2 then v3; the 7,400-update pair ran v3 then v2. One process per
+version per length limits timing precision. Each ran on CPUs 5–7 with a
+separate CPU semantic workload on CPUs 0–3. Warmup and history filling are
+included. No GPU work is involved in these publication paths.
+
+```sh
+PYTHONPATH="$CHECKOUT" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 taskset -c 5-7 \
+  .venv/bin/python benchmarks/surface_mesh/bench_recorded_publication.py \
+  "$SAMPLES" "$OUT" --cycles 200 --scene-store
+```
+
+Use the v2.8 checkout on PYTHONPATH and omit `--scene-store` for the owner run.
+[Per-cycle RSS, latency, throughput and final mesh hashes](../../benchmarks/receipts/v3/tabletop-endurance/)

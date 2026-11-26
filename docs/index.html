@@ -605,8 +605,15 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         wait from 1,188 to 521 ms.</p>
       <p>A streaming CPU tracker processed all 296 Cookiejar frames at 204 MiB peak RSS.
         Of 295 post-initial poses, 31 met the Vicon 10 mm and 10° thresholds.
-        <a href="benchmarks/v3-baseline.md">Protocols and per-frame evidence</a></p>
+        <a href="benchmarks/v3-results.zip" download>Download the protocols and raw results (ZIP)</a></p>
 
+      <figure>
+        <img src="assets/figures/fig_v3_laval_streaming.png" width="1116" height="468"
+             style="width:min(100%, 42rem);height:auto" loading="lazy"
+             alt="Vicon strict successes were 14 of 202, 8 of 204, and 31 of 295 frames in the two Clock sequences and Cookiejar.">
+        <figcaption>Streaming CPU odometry on three recorded Laval sequences.
+          Both series count every post-initial frame, including tracking failures.</figcaption>
+      </figure>
       <!-- Kernel Performance & Controlled Competitor Latency Snapshot (Required Contract Block) -->
       <div style="margin-top:2rem;">
         <!-- PERFORMANCE_LEADERBOARD_START -->
