@@ -406,3 +406,9 @@ and mask match even when the entity category stays unknown. The example uses
 an IoU threshold of 0.5 and requires a 0.1 gap over the next box. These are
 development settings. When exporting PLY, the category query uses the same
 revision as the machine output.
+
+Add `--reviewer OPERATOR_ID` together with `--laval-action` in a graphical
+Matplotlib environment to inspect each associated region beside its rotatable
+measured 3D points. Enter the corrected category and reason, then select
+**Apply correction** to publish a revision. Closing the window skips the edit.
+The following JSON output and optional PLY export both use the resulting cursor.

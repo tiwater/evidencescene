@@ -70,13 +70,66 @@ def publish_keyframe_view(store, snapshot, entity, frame, directory, record, tra
     return snapshot, match
 
 
+def review_keyframe(store, snapshot, entity, match, image_path, reviewer):
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+    from matplotlib.widgets import Button, TextBox
+    from PIL import Image
+
+    view = snapshot.semantic_views[match.source_id]
+    index = match.candidate_index
+    candidate = view.candidates[index]
+    content = verified_bytes(image_path, view.observation_id)
+    image = Image.open(BytesIO(content)).convert("RGB")
+    points = snapshot.entity_poses[entity].surface_points_in_scene()
+    fig = plt.figure(figsize=(11, 6))
+    fig.subplots_adjust(bottom=.32)
+    rgb = fig.add_subplot(121)
+    rgb.imshow(image)
+    left, top, right, bottom = candidate.bbox_xyxy
+    rgb.add_patch(Rectangle((left, top), right - left, bottom - top, fill=False, edgecolor="yellow"))
+    rgb.set_title(f"#{index} {candidate.label}")
+    rgb.set_axis_off()
+    cloud = fig.add_subplot(122, projection="3d")
+    if points is not None and len(points):
+        cloud.scatter(*points.T, s=12)
+        cloud.set_box_aspect(np.maximum(np.ptp(points, axis=0), 1e-6))
+    cloud.set(xlabel="X (m)", ylabel="Y (m)", zlabel="Z (m)", title=snapshot.frame_id)
+    fig.suptitle(f"Entity {entity} · scene revision {snapshot.cursor.revision}")
+    label = TextBox(fig.add_axes((.16, .19, .52, .05)), "Category  ", initial=candidate.label)
+    reason = TextBox(fig.add_axes((.16, .11, .52, .05)), "Reason  ")
+    save = Button(fig.add_axes((.72, .11, .23, .13)), "Apply correction")
+    feedback = fig.text(.16, .045, "")
+    result = snapshot
+
+    def apply(_event):
+        nonlocal result
+        try:
+            result = store.correct_candidate_label(
+                snapshot.cursor, view.source_id, view.observation_id, index,
+                label=label.text.strip(), reviewer_id=reviewer, reason=reason.text.strip(),
+            )
+        except ValueError as exc:
+            feedback.set_text(str(exc))
+            fig.canvas.draw_idle()
+            return
+        plt.close(fig)
+
+    save.on_clicked(apply)
+    plt.show(block=True)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("observability", type=Path, help="Directory containing observability.json and reduced matrices")
     parser.add_argument("capture", type=Path, help="Action-specific graph-feedback.json")
     parser.add_argument("--geometry-dir", type=Path, help="Publish and export each admitted update's measured inliers")
     parser.add_argument("--laval-action", type=Path, help="Run Florence on the admitted keyframes of this Laval action")
+    parser.add_argument("--reviewer", help="Open an interactive review window for each associated region")
     args = parser.parse_args()
+    if args.reviewer is not None and (not args.reviewer.strip() or not args.laval_action):
+        parser.error("--reviewer needs a non-empty reviewer ID and --laval-action")
     if args.geometry_dir:
         args.geometry_dir.mkdir(parents=True, exist_ok=True)
     action = args.capture.parent.name
@@ -109,7 +162,7 @@ def main():
                 entity = str(update["object"])
                 pose_slot = update["pose_frame_ids"].index(row["source_frame"])
                 transform = np.asarray(update["poses"][pose_slot])
-                geometry = measured_geometry(args.capture.parent, row, update, transform) if args.geometry_dir else None
+                geometry = measured_geometry(args.capture.parent, row, update, transform) if args.geometry_dir or args.reviewer else None
                 snapshot = store.publish_pose(
                     snapshot.cursor, entity, transform, frame_id=snapshot.frame_id, gate=gate, geometry=geometry,
                     source_id="archived_point2pose_graph", observation_id=row["captured_input_sha256"],
@@ -119,10 +172,13 @@ def main():
                     frame = row["source_frame"]
                     snapshot, match = publish_keyframe_view(store, snapshot, entity, frame, args.laval_action,
                                                             masks[frame], tracker[frame], detector)
+                    if args.reviewer and match.candidate_index is not None:
+                        snapshot = review_keyframe(store, snapshot, entity, match,
+                                                   args.laval_action / "sample" / f"{frame}.png", args.reviewer)
                     output["region_match"] = asdict(match)
                     output["observation"] = asdict(snapshot.semantic_views["tracker_rgb"])
                     output["entity_category"] = asdict(snapshot.entity_category(entity))
-                if geometry is not None:
+                if geometry is not None and args.geometry_dir:
                     path = args.geometry_dir / f"{action}-update-{row['sequence_index']:04d}.ply"
                     output["surface_query"] = export_entity(snapshot, entity, path)
                     output["ply"] = str(path)
