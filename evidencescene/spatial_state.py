@@ -278,10 +278,13 @@ class ImageCandidate:
     association: EntityAssociation | None = None
     crop_xyxy: tuple[int, int, int, int] | None = None
     crop_mask_id: str | None = None
+    query_phrase: str | None = None
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("Candidate label is required")
+        if self.query_phrase is not None and (not isinstance(self.query_phrase, str) or not self.query_phrase.strip()):
+            raise ValueError("Expected a nonempty grounding query")
         if self.surface_location is not None and not isinstance(self.surface_location, SurfaceLocation):
             raise ValueError("Invalid surface location")
         if self.description is not None and (not isinstance(self.description, str) or not self.description.strip()):
@@ -437,7 +440,7 @@ class SemanticObservation:
             depth = self.registered_depth
             texts.extend((depth.camera_frame, depth.calibration_id, depth.depth_mm_sha256))
         for candidate in self.candidates:
-            texts.extend((candidate.label, candidate.description, candidate.crop_mask_id))
+            texts.extend((candidate.label, candidate.description, candidate.crop_mask_id, candidate.query_phrase))
             association = candidate.association
             if association is not None:
                 texts.extend((association.entity_id, association.source_id, association.evidence_id,
@@ -475,6 +478,7 @@ class CategoryEvidence:
     sensor_clock_id: str | None
     observation_ns: int | None
     correction: LabelCorrection | None
+    query_phrase: str | None = None
 
 
 @dataclass(frozen=True)
@@ -701,9 +705,11 @@ class SpatialSnapshot:
             link = candidate.association
             if link is None or link.entity_id != entity_id:
                 continue
-            labels.add(candidate.label.strip().casefold())
+            if candidate.query_phrase is None or candidate.label_correction is not None:
+                labels.add(candidate.label.strip().casefold())
             evidence.append(CategoryEvidence(candidate.label, link, view.model_id, view.model_revision,
-                                             view.sensor_clock_id, view.observation_ns, candidate.label_correction))
+                                             view.sensor_clock_id, view.observation_ns, candidate.label_correction,
+                                             candidate.query_phrase))
         if not labels:
             status, label = "unknown", None
         elif len(labels) == 1:
@@ -768,7 +774,7 @@ class SpatialSnapshot:
         return DepthComparison(self.cursor, source_id, observation_id, first_index, second_index,
                                first, second, order, reason, delta)
 
-    def iter_candidates(self, category: str | None = None, *, mentions: str | None = None):
+    def iter_candidates(self, category: str | None = None, *, mentions: str | None = None, query_phrase: str | None = None):
         """Yield source view, observation-local index and matching candidate."""
         label = category.strip().casefold() if category is not None else None
         phrase = None
@@ -778,6 +784,8 @@ class SpatialSnapshot:
             phrase = re.compile(r"(?<!\w)" + re.escape(mentions.strip().casefold()) + r"(?!\w)")
         for view in self.semantic_views.values():
             for index, candidate in enumerate(view.candidates):
+                if query_phrase is not None and candidate.query_phrase != query_phrase:
+                    continue
                 if label is not None and candidate.label.casefold() != label:
                     continue
                 if phrase is None or phrase.search((candidate.description or "").casefold()):

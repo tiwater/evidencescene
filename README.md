@@ -280,6 +280,13 @@ more than the requested margin at that observation. Missing rays, points at
 or behind the visible surface, and out-of-range points return `unknown`.
 Clearance along a continuous path requires additional evidence.
 
+Use `--locate "clock"` to ask Florence for image regions matching a phrase,
+including objects missed by its unprompted detector. Both exploration examples
+retain the query on each resulting candidate. With registered depth, SAM 2
+segments the proposed boxes before computing their visible surface locations.
+A phrase supplied by the caller does not independently establish the tracked
+entity's category. Empty results indicate that the model proposed no region.
+
 Add `--scene-caption` to either RGB exploration example for a short Florence
 description of the entire image. Each requested frame adds one whole-image
 caption pass. The text stays with the camera observation and model revision,

@@ -73,8 +73,8 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
     return snapshot
 
 
-def generate(model, processor, image, task):
-    inputs = processor(text=task, images=image, return_tensors="pt")
+def generate(model, processor, image, task, text_input=""):
+    inputs = processor(text=task + text_input, images=image, return_tensors="pt")
     with torch.inference_mode():
         tokens = model.generate(**inputs, max_new_tokens=512, do_sample=False, num_beams=3)
     text = processor.batch_decode(tokens, skip_special_tokens=False)[0]
@@ -112,10 +112,16 @@ def load_florence():
 
 
 def detect_view(model, processor, image, content, *, source_id, category=None, describe=False,
-                sensor_clock=None, observation_ns=None, owner_mask_npz=None, scene_caption=False):
+                sensor_clock=None, observation_ns=None, owner_mask_npz=None, scene_caption=False, locate=None):
     result = generate(model, processor, image, "<OD>")
     candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
                        zip(result["labels"], result["bboxes"], strict=True))
+    if locate is not None:
+        if not locate.strip():
+            raise ValueError("Expected a nonempty phrase to locate")
+        regions = generate(model, processor, image, "<CAPTION_TO_PHRASE_GROUNDING>", locate)
+        candidates += tuple(ImageCandidate(label, tuple(box), query_phrase=locate) for label, box in
+                            zip(regions["labels"], regions["bboxes"], strict=True))
     if owner_mask_npz is not None:
         with np.load(owner_mask_npz, allow_pickle=False) as archive:
             mask = archive["mask"]
@@ -138,7 +144,7 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
         label = category.strip().casefold() if category is not None else None
         described = []
         for candidate in candidates:
-            if label is None or candidate.label.casefold() == label:
+            if (label is None or candidate.label.casefold() == label) and (locate is None or candidate.query_phrase == locate):
                 x0, y0, x1, y1 = candidate.bbox_xyxy
                 crop = image.crop((int(x0), int(y0), int(np.ceil(x1)), int(np.ceil(y1))))
                 caption = generate(model, processor, crop, "<DETAILED_CAPTION>")
@@ -154,6 +160,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--category", help="Filter detections by exact case-insensitive label")
+    parser.add_argument("--locate", help="Locate a phrase in the full image and return its proposed regions")
     parser.add_argument("--scene-caption", action="store_true", help="Describe the full image once, independently of candidate labels")
     parser.add_argument("--describe", action="store_true", help="Generate descriptions for selected boxes")
     parser.add_argument("--mentions", help="Generate descriptions and return those mentioning this phrase")
@@ -179,24 +186,26 @@ def main():
     model, processor = load_florence()
     observation = detect_view(model, processor, image, content, source_id="rgb", category=args.category,
                               describe=args.describe or bool(args.mentions), sensor_clock=args.sensor_clock,
-                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz, scene_caption=args.scene_caption)
+                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz, scene_caption=args.scene_caption, locate=args.locate)
     if args.compare_depth and any(not 0 <= i < len(observation.candidates) for i in args.compare_depth):
         parser.error("--compare-depth index outside the detected candidate list")
     store = SceneStore("scene")
     snapshot = store.publish_semantics(store.snapshot().cursor, observation)
     if args.depth_npz:
         del model
-        indices = {i for _, i, _ in snapshot.iter_candidates(args.category)}
+        indices = {i for _, i, _ in snapshot.iter_candidates(args.category, query_phrase=args.locate)}
         indices.update(args.compare_depth or ())
         snapshot = ground_matches(store, snapshot, observation, image, camera_path=args.camera,
                                   depth_npz=args.depth_npz, camera_frame="rgb_optical",
                                   predictor=load_sam_predictor() if indices else None, indices=sorted(indices))
         observation = snapshot.semantic_views[observation.source_id]
     matches = [{"candidate_index": index, **asdict(candidate)}
-               for _, index, candidate in snapshot.iter_candidates(args.category, mentions=args.mentions)]
+               for _, index, candidate in snapshot.iter_candidates(args.category, mentions=args.mentions, query_phrase=args.locate)]
     if args.evidence_png:
         write_evidence_view(args.evidence_png, image, snapshot.cursor, observation, matches)
     output = {"cursor": asdict(snapshot.cursor), "observation": asdict(observation), "matches": matches}
+    if args.locate is not None:
+        output["query_phrase"] = args.locate
     if args.compare_depth:
         comparison = snapshot.compare_candidate_depths(observation.source_id, observation.observation_id,
                                                        *args.compare_depth)

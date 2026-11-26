@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--category")
+    parser.add_argument("--locate", help="Find regions proposed for this phrase in each frame")
     parser.add_argument("--scene-caption", action="store_true", help="Describe each full camera view with Florence")
     parser.add_argument("--include-history", action="store_true", help="Include matching regions from superseded views")
     args = parser.parse_args()
@@ -32,7 +33,7 @@ def main():
             image = Image.open(io.BytesIO(content)).convert("RGB")
             view = detect_view(model, processor, image, content, source_id=record["source_id"],
                                sensor_clock=record.get("sensor_clock_id"), observation_ns=record.get("observation_ns"),
-                               scene_caption=args.scene_caption)
+                               scene_caption=args.scene_caption, locate=args.locate)
             try:
                 snapshot = store.publish_semantics(store.snapshot().cursor, view)
             except RevisionConflict as exc:
@@ -41,7 +42,7 @@ def main():
                                   "reason": str(exc)}), flush=True)
                 continue
             if depth_npz is not None:
-                indices = [i for source, i, _ in snapshot.iter_candidates(args.category)
+                indices = [i for source, i, _ in snapshot.iter_candidates(args.category, query_phrase=args.locate)
                            if source.source_id == view.source_id]
                 if indices and predictor is None:
                     predictor = load_sam_predictor()
@@ -53,9 +54,11 @@ def main():
                 view = snapshot.semantic_views[view.source_id]
             matches = [{"source_id": source.source_id, "observation_id": source.observation_id,
                         "candidate_index": index, "candidate": asdict(candidate)}
-                       for source, index, candidate in snapshot.iter_candidates(args.category)]
+                       for source, index, candidate in snapshot.iter_candidates(args.category, query_phrase=args.locate)]
             result = {"cursor": asdict(snapshot.cursor), "status": "published", "observation": asdict(view),
                       "matches": matches}
+            if args.locate is not None:
+                result["query_phrase"] = args.locate
             if args.include_history:
                 result["past_matches"] = [
                     {"last_current_cursor": asdict(past.last_current_cursor), "source_id": past.observation.source_id,
@@ -63,6 +66,7 @@ def main():
                      "observation_ns": past.observation.observation_ns, "candidate_index": index,
                      "candidate": asdict(candidate)}
                     for past, index, candidate in snapshot.past_candidates(args.category)
+                    if args.locate is None or candidate.query_phrase == args.locate
                 ]
                 result["evicted_semantic_views"] = snapshot.evicted_semantic_views
             print(json.dumps(result), flush=True)

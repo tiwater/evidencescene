@@ -815,3 +815,24 @@ def test_full_view_caption_keeps_its_source_and_shares_the_text_budget():
     assert store.snapshot() is published
     with pytest.raises(ValueError):
         replace(view, scene_caption=" ")
+
+
+def test_phrase_grounding_is_query_evidence_until_independently_reviewed():
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+    snap = store.publish_pose(store.snapshot().cursor, "obj", np.eye(4), gate=gate, frame_id="room",
+                              source_id="tracker", observation_id="frame", sensor_clock_id="cam", observation_ns=0)
+    view = SemanticObservation("rgb", "frame", "vlm", "v1", 4, 4, (
+        ImageCandidate("desk", (0, 0, 2, 2)), ImageCandidate("clock", (1, 1, 3, 3), query_phrase="the clock")))
+    snap = store.publish_semantics(snap.cursor, view)
+    assert [i for _, i, _ in snap.iter_candidates(query_phrase="the clock")] == [1]
+    snap = store.associate_candidate(snap.cursor, "rgb", "frame", 1, entity_id="obj", association_source="mask",
+                                     evidence_id="overlap")
+    category = snap.entity_category("obj")
+    assert category.status == "unknown" and category.evidence[0].query_phrase == "the clock"
+    snap = store.correct_candidate_label(snap.cursor, "rgb", "frame", 1, label="wall clock",
+                                         reviewer_id="operator", reason="dial visible")
+    assert snap.entity_category("obj").label == "wall clock"
