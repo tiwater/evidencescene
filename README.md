@@ -48,8 +48,11 @@ with matching scene cursors.
 python examples/shared_surface.py /tmp/evidencescene-shared-surface
 ```
 
-The released package version is **2.8.0**. Object pose publication and revision
-subscriptions remain under development. EvidenceScene owns spatial evidence,
+The released package version is **2.8.0**. `SceneStore.publish_pose` accepts an entity transform in the scene frame, the
+producer's Schur gate report and its clock-tagged observation. Read the accepted
+pose from `snapshot.entity_poses[entity_id]`. Rejected updates leave the prior
+revision and observation time intact. Binding object-local geometry to those
+poses and subscribing to revisions remain under development. EvidenceScene owns spatial evidence,
 Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
 
 - [Discussion and complete handoff](EvidenceScene-v3.0.md)

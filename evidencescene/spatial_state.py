@@ -1,4 +1,4 @@
-"""In-process scene publication for measured, scene-frame surfaces."""
+"""In-process scene publication for measured surfaces and observability-conditioned entity poses."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from uuid import uuid4
 
 import numpy as np
 
+from evidencescene.observability.factor_graph_observability import SchurObservabilityReport
+from evidencescene.primitives.geometry import _validate_rigid_transform
 from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
 
 
@@ -61,12 +63,32 @@ class MeasuredSurface:
 
 
 @dataclass(frozen=True)
+class EntityPose:
+    """Committed scene_from_entity transform with the observation used for admission."""
+
+    entity_id: str
+    revision: int
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    marginal_pose_rank: int
+    admission_reason: str
+    _transform: bytes = field(repr=False)
+
+    @property
+    def scene_from_entity(self) -> np.ndarray:
+        return np.frombuffer(self._transform, dtype=np.float64).reshape(4, 4)
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
     published_monotonic_ns: int
     publication_clock_id: str
     surfaces: Mapping[str, MeasuredSurface]
+    entity_poses: Mapping[str, EntityPose] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
 
 
@@ -81,14 +103,16 @@ class SceneCapacityError(ValueError):
 class SceneStore:
     """Atomically publish owner snapshots. Readers may retain an earlier revision."""
 
-    def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20):
+    def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
+                 max_entities: int = 256):
         if not isinstance(frame_id, str) or not frame_id.strip():
             raise ValueError("A scene frame ID is required")
-        for limit in (max_surfaces, max_mesh_bytes):
+        for limit in (max_surfaces, max_mesh_bytes, max_entities):
             if type(limit) is not int or limit <= 0:
                 raise ValueError("Capacity limits must be positive integers")
         scene_id = str(uuid4())
         self._lock = Lock()
+        self._max_entities = max_entities
         self._max_surfaces = max_surfaces
         self._max_mesh_bytes = max_mesh_bytes
         self._head = SpatialSnapshot(SceneCursor(scene_id, 0, 0), frame_id, monotonic_ns(),
@@ -155,18 +179,52 @@ class SceneStore:
         surfaces = dict(head.surfaces)
         surfaces[owner_id] = surface
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
-        return self._commit(head, cursor, surfaces)
+        return self._commit(head, cursor, MappingProxyType(surfaces), head.entity_poses)
+
+    def publish_pose(
+        self, expected: SceneCursor, entity_id: str, scene_from_entity: np.ndarray, *,
+        frame_id: str, gate: SchurObservabilityReport, source_id: str,
+        observation_id: str, sensor_clock_id: str, observation_ns: int,
+    ) -> SpatialSnapshot:
+        """Publish a gated pose in the declared scene frame. Rejection leaves the cursor intact."""
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before pose publication")
+        if frame_id != head.frame_id:
+            raise ValueError("Pose parent must be the scene frame")
+        if not all(isinstance(v, str) and v.strip() for v in
+                   (entity_id, source_id, observation_id, sensor_clock_id)):
+            raise ValueError("Entity and observation identifiers are required")
+        if type(observation_ns) is not int or observation_ns < 0:
+            raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
+        if not gate.admitted:
+            raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
+        if entity_id not in head.entity_poses and len(head.entity_poses) >= self._max_entities:
+            raise SceneCapacityError("Entity count exceeds scene capacity")
+        transform = _validate_rigid_transform(scene_from_entity, name="scene_from_entity")
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        poses = dict(head.entity_poses)
+        poses[entity_id] = EntityPose(
+            entity_id=entity_id, revision=cursor.revision, source_id=source_id,
+            observation_id=observation_id, sensor_clock_id=sensor_clock_id,
+            observation_ns=observation_ns, marginal_pose_rank=gate.marginal_pose_rank,
+            admission_reason=gate.reason, _transform=transform.tobytes(),
+        )
+        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses))
 
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset")
-        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), {})
+        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}), MappingProxyType({}))
 
-    def _commit(self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: dict[str, MeasuredSurface]) -> SpatialSnapshot:
+    def _commit(
+        self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
+        poses: Mapping[str, EntityPose],
+    ) -> SpatialSnapshot:
         with self._lock:
             if self._head is not head:
                 raise RevisionConflict("Scene changed while preparing publication")
             self._head = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
-                                         MappingProxyType(surfaces))
+                                         surfaces, poses)
             return self._head

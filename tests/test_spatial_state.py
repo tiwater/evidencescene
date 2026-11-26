@@ -76,3 +76,32 @@ def test_competing_writers_cannot_overwrite_an_unseen_commit():
     assert results.count(None) == 1
     assert store.snapshot().cursor.revision == 1
     assert len(store.snapshot().surfaces) == 1
+
+
+def test_observability_conditioned_pose_shares_the_mesh_revision_boundary():
+    from evidencescene.observability import evaluate_schur_observability_gate
+
+    admitted = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+    rejected = evaluate_schur_observability_gate(pose_jacobian_ax=np.zeros((6, 6)), candidate_pose_index=0)
+    store = SceneStore("table", max_entities=1)
+    initial = store.snapshot()
+    source = dict(frame_id="table", source_id="tracker", observation_id="obs-1",
+                  sensor_clock_id="sensor", observation_ns=100)
+    transform = np.eye(4)
+    tracked = store.publish_pose(initial.cursor, "cup", transform, gate=admitted, **source)
+    transform[0, 3] = 2
+    with pytest.raises(ValueError, match="rejected"):
+        store.publish_pose(tracked.cursor, "cup", transform, gate=rejected, **source)
+    with pytest.raises(SceneCapacityError):
+        store.publish_pose(tracked.cursor, "other", transform, gate=admitted, **source)
+    assert store.snapshot() is tracked
+    scene = store.publish_surface(tracked.cursor, "tabletop", mesh(), sensor_clock_id="sensor")
+    assert scene.entity_poses["cup"] is tracked.entity_poses["cup"]
+    assert scene.entity_poses["cup"].scene_from_entity[0, 3] == 0
+    assert scene.entity_poses["cup"].observation_ns == 100
+    moved = store.publish_pose(scene.cursor, "cup", transform, gate=admitted,
+                               **{**source, "observation_ns": 200, "observation_id": "obs-2"})
+    assert moved.surfaces["tabletop"] is scene.surfaces["tabletop"]
+    assert moved.entity_poses["cup"].revision == moved.cursor.revision
+    assert moved.entity_poses["cup"].scene_from_entity[0, 3] == 2
+    assert not store.reset(moved.cursor).entity_poses
