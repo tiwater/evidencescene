@@ -893,3 +893,23 @@ def test_rgb_region_order_uses_box_edges_in_the_pinned_observation():
         newer.compare_image_regions("rgb", "frame1", 0, 1)
     with pytest.raises(ValueError):
         snap.compare_image_regions("rgb", "frame1", -1, 0)
+
+
+def test_inspection_rows_match_inverse_pose_right_perturbations():
+    from examples.inspection_target import inspection_point_jacobian
+    from scipy.linalg import expm
+
+    transform = np.array([[0, -1, 0, .3], [1, 0, 0, -.2], [0, 0, 1, .5], [0, 0, 0, 1.]])
+    point = np.array([.04, -.02, .09, 1.])
+    inv = np.linalg.inv(transform)
+    step = 1e-6
+    expected = []
+    for direction in np.eye(6):
+        generator = np.zeros((4, 4))
+        x, y, z = direction[:3]
+        generator[:3, :3] = [[0, -z, y], [z, 0, -x], [-y, x, 0]]
+        generator[:3, 3] = direction[3:]
+        plus = np.linalg.solve(inv @ expm(step * generator), point)
+        minus = np.linalg.solve(inv @ expm(-step * generator), point)
+        expected.append((plus[:3] - minus[:3]) / (2 * step))
+    np.testing.assert_allclose(inspection_point_jacobian(transform, point[:3]), np.array(expected).T, atol=1e-9)

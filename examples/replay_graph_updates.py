@@ -12,7 +12,7 @@ from evidencescene.observability import evaluate_schur_observability_gate
 from evidencescene.observability.task_observability import evaluate_task_observability
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, RegisteredDepth, SceneStore
 from shared_surface import export_entity
-from inspection_target import inspect_point
+from inspection_target import inspect_point, inspection_point_jacobian
 
 
 def verified_bytes(path, expected):
@@ -160,7 +160,7 @@ def main():
                         help="Resolve an entity-fixed inspection target in metres after plan revalidation")
     args = parser.parse_args()
     if args.inspect_point is not None and args.maximum_frame_lag is None:
-        parser.error("--inspect-point requires --maximum-frame-lag and --task-jacobian")
+        parser.error("--inspect-point requires --maximum-frame-lag")
     if args.required_category is not None and (not args.required_category.strip() or not args.laval_action or args.maximum_frame_lag is None):
         parser.error("--required-category requires a nonempty label, --laval-action and --maximum-frame-lag")
     if args.locate is not None and (not args.laval_action or not args.locate.strip()):
@@ -170,9 +170,9 @@ def main():
     models = json.loads(args.observation_models.read_text()) if args.observation_models else {}
     if args.maximum_model_stddev is not None and args.maximum_frame_lag is None:
         parser.error("--maximum-model-stddev requires --maximum-frame-lag")
-    if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or not args.task_jacobian):
-        parser.error("--maximum-frame-lag requires --task-jacobian and a nonnegative frame count")
-    task_rows = json.loads(args.task_jacobian.read_text()) if args.task_jacobian else None
+    if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or (not args.task_jacobian and args.inspect_point is None)):
+        parser.error("--maximum-frame-lag requires a nonnegative frame count and --task-jacobian or --inspect-point")
+    configured_rows = json.loads(args.task_jacobian.read_text()) if args.task_jacobian else None
     if args.reviewer is not None and (not args.reviewer.strip() or not args.laval_action):
         parser.error("--reviewer needs a non-empty reviewer ID and --laval-action")
     if args.geometry_dir:
@@ -204,6 +204,11 @@ def main():
             with np.load(BytesIO(verified_bytes(matrix, artifact["sha256"])), allow_pickle=False) as data:
                 slot = data["pose_frames"].tolist().index(row["source_frame"])
                 gate = evaluate_schur_observability_gate(pose_jacobian_ax=data["a"], candidate_pose_index=slot)
+            pose_slot = update["pose_frame_ids"].index(row["source_frame"])
+            transform = np.asarray(update["poses"][pose_slot])
+            task_rows = configured_rows
+            if task_rows is None and args.inspect_point is not None:
+                task_rows = inspection_point_jacobian(transform, args.inspect_point).tolist()
             if task_rows is not None:
                 assessment = evaluate_task_observability(gate, task_rows)
                 output["task_observability"] = dict(**asdict(assessment), jacobian=task_rows,
@@ -211,8 +216,6 @@ def main():
             output["gate_reason"] = gate.reason
             if gate.admitted:
                 entity = str(update["object"])
-                pose_slot = update["pose_frame_ids"].index(row["source_frame"])
-                transform = np.asarray(update["poses"][pose_slot])
                 geometry = measured_geometry(args.capture.parent, row, update, transform) if args.geometry_dir or args.reviewer else None
                 snapshot = store.publish_pose(
                     snapshot.cursor, entity, transform, frame_id=snapshot.frame_id, gate=gate, geometry=geometry,

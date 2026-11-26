@@ -509,8 +509,10 @@ For current camera evidence
 alone, use the default `entity_category(entity_id)` query.
 
 For a reference planning client, pass `--inspect-point X Y Z` (metres in the
-entity frame) to the graph replay with a task Jacobian and maximum frame lag.
-Supply task rows for the directions your inspection requires. The client checks
+entity frame) to the graph replay with a maximum frame lag. By default the
+client differentiates the three scene coordinates of that point at each pose
+in the optimizer's inverse-pose right tangent. Optional model deviation limits
+on these rows are in metres. An explicit task Jacobian overrides those rows. The client checks
 freshness, task directions and any required category at the current cursor
 before transforming the point into the scene frame. A changed pose invalidates
 the old local plan; missing evidence withholds its target. The JSON records the

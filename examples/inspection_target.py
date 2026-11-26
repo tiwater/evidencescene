@@ -4,6 +4,16 @@ from dataclasses import asdict
 import numpy as np
 
 
+def inspection_point_jacobian(scene_from_entity, entity_point_m):
+    """Differentiate scene XYZ under a right perturbation of the inverse pose (omega, v)."""
+    point = np.asarray(entity_point_m, dtype=float)
+    if point.shape != (3,) or not np.isfinite(point).all():
+        raise ValueError("Expected a finite XYZ inspection point in entity coordinates")
+    x, y, z = scene_from_entity[:3, :3] @ point + scene_from_entity[:3, 3]
+    # Inverting T exp(xi) left-multiplies the scene point by exp(-xi).
+    return np.array([[0, -z, y, -1, 0, 0], [z, 0, -x, 0, -1, 0], [-y, x, 0, 0, 0, -1]])
+
+
 def inspect_point(snapshot, requirements, entity_point_m, *, reference_clock_id, reference_ns):
     """Resolve a target for this snapshot only, after rechecking the plan dependencies."""
     point = np.asarray(entity_point_m, dtype=float)
