@@ -350,7 +350,7 @@ def _write_latex_tables(
         r"\begin{table*}[t]\centering\scriptsize",
         r"\caption{Full 9/9 Official YCBInEOAT Suite ($7{,}440$ Post-Initial Frames) Across Both Reference Masks and Shared Autonomous SAM~2 Video Masks. ES: \textbf{EvidenceScene} (Composed Native BundleTrack + \texttt{RevisableSurfelMap} $1{,}500$-pt budget); P2P: Point2Pose (\texttt{51856226610d}); FP: FoundationPose (CVPR'24, CAD-Assisted Reference Given Exact YCB Mesh). Paired deltas use 95\% Moving-Block Bootstrap CIs ($b=20, B=2{,}000$).}\label{tab:ycb_full_9}",
         r"\resizebox{\textwidth}{!}{\begin{tabular}{@{}lrrrrrrrrrrr@{}}\toprule",
-        r"\textbf{Sequence} ($n$) & \multicolumn{3}{c}{\textbf{Ref-Mask ADD-S / ADD AUC}} & \multicolumn{2}{c}{\textbf{Ref $\le 10$ mm}} & \multicolumn{2}{c}{\textbf{SAM~2 Auto ADD-S / ADD AUC}} & \multicolumn{2}{c}{\textbf{Auto $\le 10$ mm}} & \multicolumn{2}{c}{\textbf{Ref Surf. $P_{10}/C_{10}$ ($F_{95}$) / Lat. $p_{50}$}} \\",
+        r"\textbf{Sequence} ($n$) & \multicolumn{3}{c}{\textbf{Ref-Mask ADD-S / ADD AUC}} & \multicolumn{2}{c}{\textbf{Ref ADD-S $\le 10$ mm}} & \multicolumn{2}{c}{\textbf{SAM~2 Auto ADD-S / ADD AUC}} & \multicolumn{2}{c}{\textbf{Auto ADD-S $\le 10$ mm}} & \multicolumn{2}{c}{\textbf{Ref Surf. $P_{10}/C_{10}$ ($F_{95}$) / Lat. $p_{50}$}} \\",
         r"\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(lr){11-12}",
         r" & P2P & \textbf{ES (Ours)} & FP (CAD*) & P2P & \textbf{ES} & P2P & \textbf{ES (Ours)} & P2P & \textbf{ES} & P2P & \textbf{ES (Ours)} \\ \midrule",
     ]
