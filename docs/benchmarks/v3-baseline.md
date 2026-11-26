@@ -578,3 +578,32 @@ done
 ```
 
 [Rendered geometry, machine outputs and source checks](../../benchmarks/receipts/v3/interface-replay/)
+
+### Multi-category image inventory protocol
+
+COCO128 provides 128 annotated COCO training images for a complementary
+development test of full-scene inventory. Use all images in filename order.
+The model receives each RGB image and the full-image detection prompt alone.
+Publish its candidates into one SceneStore and issue exact case-insensitive
+category queries for all 80 labels at the current revision. The VLM-off
+control queries an empty semantic state. A missing answer denotes unknown.
+Score presence using unique labels per image and localization by maximum
+one-to-one matching of same-class boxes at IoU ≥0.5. Report unmatched in-
+vocabulary predictions and out-of-vocabulary predictions separately. The
+latter have incomplete reference coverage. No synonyms or score thresholds
+are fitted to this collection. Model training overlap is possible.
+
+Use the [COCO128 image and annotation archive](https://github.com/ultralytics/assets/releases/download/v0.0.0/coco128.zip)
+and the [v8.3.0 category map](https://raw.githubusercontent.com/ultralytics/ultralytics/v8.3.0/ultralytics/cfg/datasets/coco128.yaml).
+Their SHA-256 hashes are respectively
+`61e5e3028863d8ffc3b81d6a514603954889f0edd5e4b44c4ce60b2da99aeb8e`
+and `5e5fdd672914b033e0a1fcbda3e16310cf9d9007f64f6b0666392c001a03ed13`.
+The Linux replay uses CPUs 4–5, a 3500 MiB cgroup maximum and zero swap.
+The timed interval includes compressed RGB input, inference, publication
+and 80 category queries. Scoring and annotation reads follow the timed interval.
+
+```sh
+HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 taskset -c 4-5 \
+  "$FLORENCE_PYTHON" benchmarks/semantics/bench_coco_inventory.py \
+  coco128.zip coco128.yaml frames.jsonl summary.json
+```
