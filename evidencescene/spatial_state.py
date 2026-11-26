@@ -241,10 +241,13 @@ class LabelCorrection:
     model_label: str
     reviewer_id: str
     reason: str
+    committed_cursor: SceneCursor | None = None
 
     def __post_init__(self):
         if not all(isinstance(s, str) and s.strip() for s in (self.model_label, self.reviewer_id, self.reason)):
             raise ValueError("Original model label, reviewer and correction reason are required")
+        if self.committed_cursor is not None and not isinstance(self.committed_cursor, SceneCursor):
+            raise ValueError("Expected a scene cursor for the original review commit")
 
 
 @dataclass(frozen=True)
@@ -451,6 +454,8 @@ class SemanticObservation:
             correction = candidate.label_correction
             if correction is not None:
                 texts.extend((correction.model_label, correction.reviewer_id, correction.reason))
+                if correction.committed_cursor is not None:
+                    texts.append(correction.committed_cursor.scene_id)
         return sum(len(text.encode("utf-8")) for text in texts if text)
 
 
@@ -479,6 +484,7 @@ class CategoryEvidence:
     observation_ns: int | None
     correction: LabelCorrection | None
     query_phrase: str | None = None
+    last_current_cursor: SceneCursor | None = None
 
 
 @dataclass(frozen=True)
@@ -695,8 +701,8 @@ class SpatialSnapshot:
                                                    required_tangent=previous.required_tangent)
         return RequirementRevalidation(self.cursor, current.status, "same_pose_revision", current)
 
-    def entity_category(self, entity_id: str) -> EntityCategory:
-        """Report agreement among currently associated labels for an active entity."""
+    def entity_category(self, entity_id: str, *, include_review_history: bool = False) -> EntityCategory:
+        """Report current category agreement, optionally including retained human reviews."""
         if not self.is_active(entity_id):
             raise KeyError(entity_id)
         evidence = []
@@ -710,6 +716,16 @@ class SpatialSnapshot:
             evidence.append(CategoryEvidence(candidate.label, link, view.model_id, view.model_revision,
                                              view.sensor_clock_id, view.observation_ns, candidate.label_correction,
                                              candidate.query_phrase))
+        if include_review_history:
+            for past, _, candidate in self.past_candidates(entity_id=entity_id):
+                if candidate.label_correction is None:
+                    continue
+                view = past.observation
+                labels.add(candidate.label.strip().casefold())
+                evidence.append(CategoryEvidence(candidate.label, candidate.association, view.model_id,
+                                                 view.model_revision, view.sensor_clock_id, view.observation_ns,
+                                                 candidate.label_correction, candidate.query_phrase,
+                                                 past.last_current_cursor))
         if not labels:
             status, label = "unknown", None
         elif len(labels) == 1:
@@ -1183,7 +1199,8 @@ class SceneStore:
         candidates = list(view.candidates)
         item = candidates[candidate_index]
         model_label = item.label_correction.model_label if item.label_correction else item.label
-        correction = LabelCorrection(model_label, reviewer_id, reason)
+        correction = LabelCorrection(model_label, reviewer_id, reason,
+                                     SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1))
         candidates[candidate_index] = replace(item, label=label, label_correction=correction)
         return self._publish_semantics(expected, replace(view, candidates=tuple(candidates)), "historical_correction",
                                        transaction_key=transaction_key, request_digest=request_digest)

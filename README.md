@@ -493,3 +493,9 @@ Matplotlib environment to inspect each associated region beside its rotatable
 measured 3D points. Enter the corrected category and reason, then select
 **Apply correction** to publish a revision. Closing the window skips the edit.
 The following JSON output and optional PLY export both use the resulting cursor.
+Both clients call `entity_category(entity_id, include_review_history=True)`.
+After a camera replaces its view, an associated human correction remains
+available while that view is retained. Its evidence records the observation
+time, reviewer, correction commit and last cursor where the view was current.
+A disagreeing current label yields a conflict. For current camera evidence
+alone, use the default `entity_category(entity_id)` query.

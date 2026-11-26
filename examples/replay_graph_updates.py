@@ -221,7 +221,7 @@ def main():
                                                    args.laval_action / "sample" / f"{frame}.png", args.reviewer)
                     output["region_match"] = asdict(match)
                     output["observation"] = asdict(snapshot.semantic_views["tracker_rgb"])
-                    output["entity_category"] = asdict(snapshot.entity_category(entity))
+                    output["entity_category"] = asdict(snapshot.entity_category(entity, include_review_history=True))
                 if geometry is not None and args.geometry_dir:
                     path = args.geometry_dir / f"{action}-update-{row['sequence_index']:04d}.ply"
                     output["surface_query"] = export_entity(snapshot, entity, path)

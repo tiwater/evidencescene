@@ -58,7 +58,7 @@ def export_entity(snapshot: SpatialSnapshot, entity_id: str, ply_path: Path):
         "admission_reason": pose.admission_reason, "marginal_pose_rank": pose.marginal_pose_rank,
         "admission": asdict(pose.admission) if pose.admission is not None else None,
         "vertex_count": len(points),
-        "category": asdict(snapshot.entity_category(entity_id)),
+        "category": asdict(snapshot.entity_category(entity_id, include_review_history=True)),
     }
     query = json.loads(json.dumps(query))  # Use the same JSON representation for both readers.
     with ply_path.open("w", encoding="ascii") as stream:

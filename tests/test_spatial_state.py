@@ -567,6 +567,24 @@ def test_entity_category_conflicts_keep_both_sources_until_review():
     assert category.cursor == updated.cursor and (category.status, category.label) == ("consistent", "cup")
     assert category.evidence[1].correction.model_label == "bowl"
     assert snapshot.entity_category("obj") == conflict
+    # The right camera replaces its view; only the retained human review may
+    # contribute historical evidence. Unreviewed detections remain frame-local.
+    newer = store.publish_semantics(updated.cursor, replace(view, observation_id="second", candidates=()))
+    review = newer.entity_category("obj", include_review_history=True).evidence[-1]
+    assert review.last_current_cursor == updated.cursor
+    assert review.correction.committed_cursor == updated.cursor
+    assert len(newer.entity_category("obj").evidence) == 1
+    left = newer.semantic_views["left"]
+    empty = store.publish_semantics(newer.cursor, replace(left, observation_id="new", candidates=()))
+    assert empty.entity_category("obj").status == "unknown"
+    retained = empty.entity_category("obj", include_review_history=True)
+    assert retained.label == "cup" and len(retained.evidence) == 1
+    other = store.publish_semantics(empty.cursor, replace(left, observation_id="third",
+                                    candidates=(ImageCandidate("bowl", (0, 0, 5, 5)),)))
+    other = store.associate_candidate(other.cursor, "left", "third", 0, entity_id="obj",
+                                      association_source="tracker", evidence_id="third-mask")
+    assert other.entity_category("obj", include_review_history=True).status == "conflict"
+
 
 
 def test_explicit_pose_loss_preserves_identity_until_recovery_or_retirement():
