@@ -338,3 +338,10 @@ labels, model and observation identifiers, mask and calibration references,
 and human review metadata. `view.text_bytes` reports one view's contribution.
 The separate view and candidate count limits bound record counts. Replacing a
 view releases its previous contribution to the current snapshot's budget.
+
+If a tracker or reviewer establishes a correspondence, use
+`store.associate_candidate(cursor, source_id, observation_id, index, entity_id=..., association_source=..., evidence_id=...)`.
+The candidate's `association` identifies the evidence and the entity in its
+scene epoch. Resolve its ID in the same snapshot's `entity_poses` for the
+committed pose, or `retired_entities` for its retirement revision. A new
+frame needs its own correspondence even when the category matches.

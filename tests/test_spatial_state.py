@@ -418,3 +418,34 @@ def test_semantic_text_capacity_counts_utf8_across_views_and_nested_evidence():
     smaller = store.publish_semantics(full.cursor, replace(view, candidates=()))
     extra = store.publish_semantics(smaller.cursor, replace(view, source_id="C", candidates=()))
     assert set(extra.semantic_views) == {"L", "R", "C"} and full.semantic_views["L"] == view
+
+
+def test_candidate_association_links_exact_region_to_scoped_entity_across_frames():
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room")
+    pose = store.publish_pose(store.snapshot().cursor, "cup-1", np.eye(4), frame_id="room", source_id="tracker",
+                              observation_id="track-0", sensor_clock_id="camera", observation_ns=0,
+                              gate=evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0))
+    candidate = ImageCandidate("cup", (0, 0, 2, 2))
+    view = SemanticObservation("left", "frame-1", "model", "v1", 3, 3, (candidate, candidate))
+    first = store.publish_semantics(pose.cursor, view)
+    kwargs = dict(entity_id="cup-1", association_source="tracker", evidence_id="correspondences-1")
+    linked = store.associate_candidate(first.cursor, "left", "frame-1", 1, **kwargs)
+    assert linked.find_candidates("cup")[0][1].association is None
+    link = linked.find_candidates("cup")[1][1].association
+    assert linked.entity_poses[link.entity_id] is pose.entity_poses["cup-1"]
+    assert link.evidence_id == "correspondences-1"
+    with pytest.raises(RevisionConflict):
+        store.publish_semantics(linked.cursor, replace(linked.semantic_views["left"], observation_id="frame-2"))
+    second = store.publish_semantics(linked.cursor, replace(view, observation_id="frame-2"))
+    assert all(c.association is None for _, c in second.find_candidates())
+    again = store.associate_candidate(second.cursor, "left", "frame-2", 0,
+                                      **{**kwargs, "evidence_id": "correspondences-2"})
+    retired = store.retire_entity(again.cursor, "cup-1")
+    historical = retired.semantic_views["left"]
+    assert historical.candidates[0].association.entity_id in retired.retired_entities
+    reset = store.reset(retired.cursor)
+    with pytest.raises(RevisionConflict):
+        store.publish_semantics(reset.cursor, historical)

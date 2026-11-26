@@ -203,12 +203,34 @@ class LabelCorrection:
 
 
 @dataclass(frozen=True)
+class EntityAssociation:
+    entity_id: str
+    source_id: str
+    evidence_id: str
+    view_source_id: str
+    observation_id: str
+    candidate_index: int
+    scene_id: str
+    epoch: int
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in
+                   (self.entity_id, self.source_id, self.evidence_id, self.view_source_id, self.observation_id, self.scene_id)):
+            raise ValueError("An association requires a scoped entity ID, source and evidence")
+        if type(self.candidate_index) is not int or self.candidate_index < 0:
+            raise ValueError("Invalid association candidate index")
+        if type(self.epoch) is not int or self.epoch < 0:
+            raise ValueError("Invalid association epoch")
+
+
+@dataclass(frozen=True)
 class ImageCandidate:
     label: str
     bbox_xyxy: tuple[float, float, float, float]
     surface_location: SurfaceLocation | None = None
     description: str | None = None
     label_correction: LabelCorrection | None = None
+    association: EntityAssociation | None = None
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
@@ -219,6 +241,8 @@ class ImageCandidate:
             raise ValueError("Expected a non-empty region description")
         if self.label_correction is not None and not isinstance(self.label_correction, LabelCorrection):
             raise ValueError("Invalid label correction")
+        if self.association is not None and not isinstance(self.association, EntityAssociation):
+            raise ValueError("Invalid entity association")
         coords = tuple(float(value) for value in self.bbox_xyxy)
         if len(coords) != 4 or not np.isfinite(coords).all():
             raise ValueError("Expected four finite pixel coordinates")
@@ -265,6 +289,10 @@ class SemanticObservation:
         texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id]
         for candidate in self.candidates:
             texts.extend((candidate.label, candidate.description))
+            association = candidate.association
+            if association is not None:
+                texts.extend((association.entity_id, association.source_id, association.evidence_id,
+                              association.view_source_id, association.observation_id, association.scene_id))
             location = candidate.surface_location
             if location is not None:
                 texts.extend((location.camera_frame, location.calibration_id, location.mask_id))
@@ -568,6 +596,16 @@ class SceneStore:
             view.source_id not in head.semantic_views and len(head.semantic_views) >= self._max_views
         ):
             raise SceneCapacityError("Semantic observation exceeds scene capacity")
+        for index, candidate in enumerate(view.candidates):
+            link = candidate.association
+            if link is None:
+                continue
+            if (link.view_source_id, link.observation_id, link.candidate_index) != (view.source_id, view.observation_id, index):
+                raise RevisionConflict("Semantic association belongs to another observed region")
+            if (link.scene_id, link.epoch) != (expected.scene_id, expected.epoch) or (
+                link.entity_id not in head.entity_poses and link.entity_id not in head.retired_entities
+            ):
+                raise RevisionConflict("Semantic association references an unknown scoped entity")
         views = dict(head.semantic_views)
         views[view.source_id] = view
         if sum(v.text_bytes for v in views.values()) > self._max_semantic_text_bytes:
@@ -587,6 +625,21 @@ class SceneStore:
         if type(candidate_index) is not int or not 0 <= candidate_index < len(view.candidates):
             raise ValueError("Invalid candidate index")
         return view
+
+    def associate_candidate(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        entity_id: str, association_source: str, evidence_id: str,
+    ) -> SpatialSnapshot:
+        """Bind this observed region to a tracked identity using explicit producer evidence."""
+        view = self._candidate_view(expected, source_id, observation_id, candidate_index)
+        head = self.snapshot()
+        if expected != head.cursor or entity_id not in head.entity_poses:
+            raise RevisionConflict("Association requires an active entity in the expected revision")
+        link = EntityAssociation(entity_id, association_source, evidence_id, source_id, observation_id, candidate_index,
+                                 expected.scene_id, expected.epoch)
+        candidates = list(view.candidates)
+        candidates[candidate_index] = replace(candidates[candidate_index], association=link)
+        return self.publish_semantics(expected, replace(view, candidates=tuple(candidates)))
 
     def correct_candidate_label(
         self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
