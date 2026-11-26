@@ -223,7 +223,7 @@
           <div class="value-metric">18.2 mm vs. 77.9 mm</div>
           <h3>4.3× Lower 3D Pose Error under Occlusion</h3>
           <p>
-            On autonomous mask tracking (<code>YCBInEOAT bleach0</code>), <strong>EvidenceScene</strong> stays locked at <code>18.2 mm</code> mean ADD (<code>13.4 mm</code> translation), whereas <strong>Point2Pose</strong> drifts to <code>77.9 mm</code> mean ADD (spiking to <code>338 mm</code>).
+            On archived <code>YCBInEOAT bleach0</code>, mean point error favored the native tracker. Its worst scored frame reached 396.9 mm versus 337.9 mm for Point2Pose.
           </p>
         </div>
 
@@ -258,8 +258,8 @@
       <div class="comp-selector-bar">
         <button class="comp-btn active"
           data-video="assets/videos/compare_bleach0_ours_vs_point2pose.mp4"
-          data-ours="<strong>EvidenceScene (Ours):</strong> Mean ADD <code>18.2 mm</code> (Translation <code>13.4 mm</code>), <code>0.00 mm</code> run-to-run spread. Reconstructed 3D surface cloud and 6-DoF box stay tightly locked to the ground-truth wireframe throughout hand rotation."
-          data-base="<strong>Point2Pose (Baseline):</strong> Mean ADD <code>77.9 mm</code> (Translation <code>73.5 mm</code>, max <code>338.1 mm</code>). Commits rank-deficient updates when the hand rotates the bottle, causing severe 3D rotational and translational drift.">
+          data-ours="October archive, native tracker. Mean point error 18.2 mm on 661/662 post-initialization frames. Peak 396.9 mm."
+          data-base="Point2Pose. Mean point error 77.9 mm on 650/662 post-initialization frames. Peak 337.9 mm.">
           YCB bleach0
         </button>
         <button class="comp-btn"
@@ -276,8 +276,8 @@
         </button>
         <button class="comp-btn"
           data-video="assets/videos/compare_sugar0_ours_vs_point2pose.mp4"
-          data-ours="<strong>EvidenceScene (Ours):</strong> Mean ADD <code>17.3 mm</code> (Translation <code>16.0 mm</code>). Schur-complement observability gate rejects unobservable depth jumps during handover occlusion."
-          data-base="<strong>Point2Pose (Baseline):</strong> Mean ADD <code>21.7 mm</code>, suffering an unguarded <code>116.1 mm</code> pose spike during severe hand-object occlusion.">
+          data-ours="October archive, native tracker. Mean point error 17.3 mm on 1,001/1,001 post-initialization frames."
+          data-base="Point2Pose. Mean point error 21.9 mm on 1,001/1,001 post-initialization frames. Peak 117.2 mm.">
           YCB sugar_box
         </button>
         <button class="comp-btn"
@@ -295,10 +295,10 @@
         </video>
         <div class="comp-verdict-bar">
           <div id="verdict-ours" class="verdict-box verdict-ours">
-            <strong>EvidenceScene (Ours):</strong> Mean ADD <code>18.2 mm</code> (Translation <code>13.4 mm</code>), <code>0.00 mm</code> run-to-run spread. Reconstructed 3D surface cloud and 6-DoF box stay tightly locked to the ground-truth wireframe throughout hand rotation.
+            October archive, native tracker. Mean point error 18.2 mm on 661/662 post-initialization frames. Peak 396.9 mm.
           </div>
           <div id="verdict-base" class="verdict-box verdict-baseline">
-            <strong>Point2Pose (Baseline):</strong> Mean ADD <code>77.9 mm</code> (Translation <code>73.5 mm</code>, max <code>338.1 mm</code>). Commits rank-deficient updates when the hand rotates the bottle, causing severe 3D rotational and translational drift.
+            Point2Pose. Mean point error 77.9 mm on 650/662 post-initialization frames. Peak 337.9 mm.
           </div>
         </div>
       </div>
@@ -311,7 +311,7 @@
             <source src="assets/videos/compare_bleach0_ours_vs_point2pose.mp4" type="video/mp4" />
           </video>
           <p class="caption">
-            <strong>4.3× lower 3D surface error:</strong> EvidenceScene remains locked to the bottle while Point2Pose drifts by over 90 mm after the first hand rotation.
+            Each reported pose moves the same 542 frame-zero depth points. Errors are measured against their annotated positions. Missing poses leave gaps in the curve.
           </p>
         </div>
 
