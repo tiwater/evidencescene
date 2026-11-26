@@ -36,7 +36,7 @@ def execute(driver, store, plan):
     return record
 
 
-def run(driver):
+def reconstruct_tabletop(driver):
     if driver.evidence_source != "simulator":
         raise ValueError("This example requires the MuJoCo simulator")
     reconstruction = driver.reconstruct_scene_evidencescene()
@@ -57,6 +57,11 @@ def run(driver):
                               source_id="known_sim_world_frame", observation_id=digest,
                               sensor_clock_id="mujoco-time", observation_ns=sim_clock(driver)["reference_ns"], geometry=surface,
                               tangent=PoseTangent("entity_from_scene", "right"))
+    return store, snap, entity, points, height, digest, reconstruction["cameras_used"]
+
+
+def run(driver):
+    store, snap, entity, points, height, digest, cameras = reconstruct_tabletop(driver)
     attempts = []
     prior_plan = None
     selections = []
@@ -70,7 +75,7 @@ def run(driver):
         plan = snap.assess_selected_point(maximum_age_ns=2_000_000_000, **sim_clock(driver))
         attempts.append(execute(driver, store, plan))
         prior_plan = plan
-    return {"backend": "trax-mujoco-so101", "selection_input": "scripted", "source_cameras": reconstruction["cameras_used"],
+    return {"backend": "trax-mujoco-so101", "selection_input": "scripted", "source_cameras": cameras,
             "cloud_sha256": digest, "table_points": len(points), "selections": selections, "attempts": attempts}
 
 

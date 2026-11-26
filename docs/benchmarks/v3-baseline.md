@@ -506,3 +506,38 @@ OPENBLAS_NUM_THREADS=1 "$BT_VENV/bin/python" \
 ```
 
 [Per-update errors, acceptances and input hashes](../../benchmarks/receipts/v3/task-gates.json)
+
+### Revision-aware dispatch in the SO-101 simulator (E5)
+
+Nine fresh TRAX MuJoCo environments reconstruct the same tabletop cloud
+(hash identical across trials). Each simulation starts with the same selected
+inspection point and one valid plan. Before dispatch, the script either
+makes no change, publishes an unrelated fixed simulation-world reference,
+or selects another measured point. Three policies receive identical events.
+Cached execution uses the original command. Revision-wide invalidation
+replans after any scene revision. Dependency-aware execution checks the
+plan against the current snapshot before dispatch. All use the same
+80-step approach, 70 mm above the selected point. Success requires controller
+acknowledgement and an endpoint within 15 mm of the currently requested goal.
+
+| Policy | Successful / 3 | Stale commands | Replans | Unnecessary replans |
+|---|---:|---:|---:|---:|
+| Cached | 2 | 1 | 0 | 0 |
+| Any scene revision | 3 | 0 | 2 | 1 |
+| Plan dependencies | 3 | 0 | 1 | 0 |
+
+With the target changed, the cached endpoint missed the requested goal by
+183.1 mm. Replanning gave a 2.6 mm error. All trials advanced simulation
+time by 0.32 s. This is a deterministic intervention test with scripted
+operator input and a known simulator world frame. It does not quantify
+human workload, physical execution or wall-clock recovery time.
+
+```sh
+MUJOCO_GL=egl __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
+  LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  "$TRAX_PYTHON" benchmarks/planning/bench_so101_revision.py \
+  "$TRAX/examples/single_cup_coffee_config.json" "$OUT"
+```
+
+TRAX revision e6f4cce40d4b6da6e88b2bec82cba0a63259928f; MuJoCo 3.3.0.
+[Per-trial selections, decisions, endpoints and simulation times](../../benchmarks/receipts/v3/so101-planning.json)
