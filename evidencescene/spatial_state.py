@@ -274,6 +274,7 @@ class MaskRegionMatch:
     candidate_index: int | None
     best_iou: float
     runner_up_iou: float
+    excluded_prompted_indices: tuple[int, ...]
     minimum_iou: float
     minimum_margin: float
     reason: str
@@ -319,7 +320,7 @@ class SemanticObservation:
 
     def match_owner_mask(self, mask: np.ndarray, *, mask_id: str, minimum_iou: float,
                          minimum_margin: float) -> MaskRegionMatch:
-        """Compare a registered tracked-object mask with all VLM boxes in this observation."""
+        """Compare a registered owner mask with boxes independent of that mask prompt."""
         mask = np.asarray(mask)
         if mask.dtype != np.bool_ or mask.shape != (self.image_height, self.image_width):
             raise ValueError("Expected a boolean owner mask in the RGB image grid")
@@ -328,8 +329,15 @@ class SemanticObservation:
         if not 0 < minimum_iou <= 1 or not 0 <= minimum_margin <= 1:
             raise ValueError("Expected IoU in (0, 1] and margin in [0, 1]")
         area = np.count_nonzero(mask)
+        prompt_ids = {mask_id}
+        if any(candidate.crop_mask_id is not None for candidate in self.candidates):
+            prompt_ids.add(hashlib.sha256(np.packbits(mask).tobytes()).hexdigest())
+        excluded = []
         scores = []
         for index, candidate in enumerate(self.candidates):
+            if candidate.crop_mask_id in prompt_ids:
+                excluded.append(index)
+                continue
             x0, y0, x1, y1 = np.ceil(candidate.bbox_xyxy).astype(int)
             intersection = np.count_nonzero(mask[y0:y1, x0:x1])
             union = area + (x1 - x0) * (y1 - y0) - intersection
@@ -337,13 +345,16 @@ class SemanticObservation:
         scores.sort(reverse=True)
         best, index = scores[0] if scores else (0.0, None)
         second = scores[1][0] if len(scores) > 1 else 0.0
-        if best < minimum_iou:
+        if excluded and not scores:
+            reason, index = "only_same_mask_proposals", None
+        elif best < minimum_iou:
             reason, index = "insufficient_overlap", None
         elif best == second or best - second < minimum_margin:
             reason, index = "ambiguous_overlap", None
         else:
             reason = "unique_overlap"
-        return MaskRegionMatch(self.source_id, self.observation_id, mask_id, index, best, second, minimum_iou, minimum_margin, reason)
+        return MaskRegionMatch(self.source_id, self.observation_id, mask_id, index, best, second,
+                               tuple(excluded), minimum_iou, minimum_margin, reason)
 
     @cached_property
     def text_bytes(self) -> int:

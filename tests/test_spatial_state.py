@@ -524,3 +524,21 @@ def test_mask_prompted_detection_keeps_crop_and_full_image_coordinates():
         replace(view, image_width=39)
     with pytest.raises(ValueError):
         replace(item, bbox_xyxy=(0, 0, 18, 30))
+
+
+def test_same_mask_proposal_cannot_confirm_its_own_association():
+    import hashlib
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    mask = np.ones((4, 4), dtype=bool)
+    digest = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
+    local = ImageCandidate("clock", (0, 0, 4, 4), crop_xyxy=(0, 0, 4, 4), crop_mask_id=digest)
+    view = SemanticObservation("cam", "frame", "model", "rev", 4, 4, (local,))
+    opts = dict(mask_id="tracker/reference", minimum_iou=.6, minimum_margin=.1)
+    single = view.match_owner_mask(mask, **opts)
+    assert (single.candidate_index, single.reason, single.excluded_prompted_indices) == (
+        None, "only_same_mask_proposals", (0,))
+    independent = ImageCandidate("cup", (0, 0, 3, 4))
+    alias = replace(local, crop_mask_id=opts["mask_id"])
+    mixed = replace(view, candidates=(local, independent, alias)).match_owner_mask(mask, **opts)
+    assert (mixed.candidate_index, mixed.best_iou, mixed.excluded_prompted_indices) == (1, .75, (0, 2))
