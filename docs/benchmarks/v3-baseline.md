@@ -645,6 +645,13 @@ same-class predictions at IoU ≥0.5 (60.7% recall). There were 718 in-
 vocabulary predictions and 343 other labels. A returned class can therefore
 be correct at image level while individual detections still miss the object.
 
+The annotations span 71 categories; 67 received at least one supported exact
+answer. Averaging recall equally over the 71 annotated categories gives
+75.0%. For example, dining table was retrieved on two of ten annotated
+images, remote on one of five, and cell phone on one of five. These counts
+describe exact query names. Run the verifier with `--by-category PATH` to
+reproduce the [full category breakdown](../../benchmarks/receipts/v3/coco128/by-category.json).
+
 The first full inventory and its 80 category queries took 4.18 s from local
 model load start. All images together had frame-update p50/p95 of 3.32/6.26 s
 on this CPU setup. SAM2 and depth grounding were outside this RGB inventory

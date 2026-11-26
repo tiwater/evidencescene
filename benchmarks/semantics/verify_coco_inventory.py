@@ -23,6 +23,8 @@ def verify(archive, config, journal, summary):
     classes = set(names.values())
     totals = Counter()
     disabled = Counter()
+    per_category = {label: {"annotated_images": 0, "returned_images": 0, "supported_answers": 0}
+                    for label in names.values()}
     with ZipFile(archive) as data, gzip.open(journal, "rt") as stream:
         members = set(data.namelist())
         images = sorted(p for p in members if p.startswith("coco128/images/train2017/") and p.endswith(".jpg"))
@@ -43,16 +45,33 @@ def verify(archive, config, journal, summary):
             counts = score(candidates, truth, classes, {n: n in present for n in classes})
             if dict(counts) != row["counts"]:
                 raise ValueError(f"Recorded counts differ at {path}")
+            annotated = {name for name, _ in truth}
+            for name, entry in per_category.items():
+                entry["annotated_images"] += name in annotated
+                entry["returned_images"] += name in present
+                entry["supported_answers"] += name in annotated and name in present
             totals.update(counts)
             disabled.update(score([], truth, classes, {}))
     if dict(totals) != result["counts"]["enabled"] or dict(disabled) != result["counts"]["disabled"]:
         raise ValueError("Aggregate counts differ")
+    annotated_categories = [c for c in per_category.values() if c["annotated_images"]]
+    return {
+        "images": len(images),
+        "annotated_categories": len(annotated_categories),
+        "categories_with_supported_answers": sum(c["supported_answers"] > 0 for c in annotated_categories),
+        "macro_image_category_recall": sum(c["supported_answers"] / c["annotated_images"]
+                                            for c in annotated_categories) / len(annotated_categories),
+        "categories": per_category,
+    }
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("archive", "config", "journal", "summary"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--by-category", type=Path, help="Write category-level counts and macro recall")
     args = parser.parse_args()
-    verify(args.archive, args.config, args.journal, args.summary)
+    report = verify(args.archive, args.config, args.journal, args.summary)
+    if args.by_category:
+        args.by_category.write_text(json.dumps(report, indent=2) + "\n")
     print("Verified all 128 images, annotation digests, per-image scores and both aggregate policies.")

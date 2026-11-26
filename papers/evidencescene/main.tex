@@ -599,7 +599,8 @@ To evaluate early semantic inventory, we ran the pinned Florence-2-base-ft
 detector on all 128 COCO128 training images. Across 80 exact category
 queries per image, 282 of 362 annotated image/category pairs were
 returned (77.9\% recall); 282 of 304 positive answers had annotated
-support (92.8\% precision). At instance level, 564 of 929 annotated boxes
+support (92.8\% precision). Across 71 annotated classes, 67 had a supported
+answer and equal-class mean recall was 75.0\%. At instance level, 564 of 929 annotated boxes
 matched a distinct same-class prediction at IoU $\geq 0.5$. First inventory
 latency including local model loading was 4.18 s on CPU, and per-image
 $p_{95}$ was 6.26 s. Reading the published inventory in a single-reader process took
