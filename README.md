@@ -489,9 +489,16 @@ development settings. When exporting PLY, the category query uses the same
 revision as the machine output.
 
 Add `--reviewer OPERATOR_ID` together with `--laval-action` in a graphical
-Matplotlib environment to inspect each associated region beside its rotatable
+Matplotlib environment to inspect the RGB evidence beside its rotatable
 measured 3D points. Enter the corrected category and reason, then select
 **Apply correction** to publish a revision. Closing the window skips the edit.
+Double-click an isolated measured point in the 3D panel, enter a reason and
+choose **Save picked point** to select a target. Rotate or zoom if multiple
+vertices fall within the picking radius. The scene retains one selection,
+including the reviewed geometry version, vertex, entity-frame coordinates,
+source observations and operator. Query `snapshot.selected_surface_target()`
+for its position under the current pose. Pose loss or retirement leaves its
+current scene coordinates unknown. A new selection replaces the previous one.
 The following JSON output and optional PLY export both use the resulting cursor.
 Both clients call `entity_category(entity_id, include_review_history=True)`.
 After a camera replaces its view, an associated human correction remains

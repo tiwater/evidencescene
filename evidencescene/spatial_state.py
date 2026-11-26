@@ -553,6 +553,29 @@ class PastSemanticView:
 
 
 @dataclass(frozen=True)
+class SurfaceSelection:
+    source_cursor: SceneCursor
+    committed_cursor: SceneCursor
+    entity_id: str
+    geometry: GeometryRef
+    point_index: int
+    entity_point_m: tuple[float, float, float]
+    support: int
+    observation_ids: tuple[str, ...]
+    reviewer_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class SelectedSurfaceTarget:
+    cursor: SceneCursor
+    selection: SurfaceSelection
+    frame_id: str
+    pose_revision: int | None
+    scene_point_m: tuple[float, float, float] | None
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -565,10 +588,23 @@ class SpatialSnapshot:
     unavailable_poses: Mapping[str, UnavailablePose] = field(default_factory=lambda: MappingProxyType({}))
     past_semantic_views: tuple[PastSemanticView, ...] = ()
     evicted_semantic_views: int = 0
+    selected_point: SurfaceSelection | None = None
     schema_version: int = field(default=1, init=False)
 
     def is_active(self, entity_id: str) -> bool:
         return entity_id in self.entity_poses or entity_id in self.unavailable_poses
+
+    def selected_surface_target(self) -> SelectedSurfaceTarget | None:
+        """Locate the operator's entity-fixed selection using this snapshot's current pose."""
+        pick = self.selected_point
+        if pick is None:
+            return None
+        pose = self.entity_poses.get(pick.entity_id)
+        xyz = None
+        if pose is not None:
+            transform = pose.scene_from_entity
+            xyz = tuple(transform[:3, :3] @ pick.entity_point_m + transform[:3, 3])
+        return SelectedSurfaceTarget(self.cursor, pick, self.frame_id, pose.revision if pose else None, xyz)
 
     def task_observability(self, entity_id: str, task_jacobian, *, relative_information_cutoff=1e-10,
                            null_fraction_tolerance=1e-8, required_tangent: PoseTangent | None = None) -> EntityTaskObservability:
@@ -1097,6 +1133,27 @@ class SceneStore:
         return self._commit(head, cursor, head.surfaces, MappingProxyType(poses),
                             unavailable=MappingProxyType(missing), change=change)
 
+    def select_surface_point(self, expected, entity_id, point_index, *, reviewer_id, reason):
+        """Commit a picked vertex in its measured entity frame, keeping one selection per scene."""
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Selection requires the viewed snapshot", cursor=head.cursor)
+        if not all(isinstance(s, str) and s.strip() for s in (reviewer_id, reason)):
+            raise ValueError("Expected reviewer ID and selection reason")
+        pose = head.entity_poses.get(entity_id)
+        surface = pose.geometry if pose else None
+        if surface is None or type(point_index) is not int or not 0 <= point_index < len(surface.points_m):
+            raise ValueError("Expected a measured vertex in the selected entity")
+        text = (entity_id, surface.reference.owner_id, *surface.observation_ids, reviewer_id, reason)
+        if sum(len(s.encode()) for s in text) > self._max_semantic_text_bytes:
+            raise SceneCapacityError("Selection provenance exceeds text budget", cursor=head.cursor)
+        cursor = replace(expected, revision=expected.revision + 1)
+        pick = SurfaceSelection(expected, cursor, entity_id, surface.reference, point_index,
+                                tuple(surface.points_m[point_index]), int(surface.support[point_index]),
+                                surface.observation_ids, reviewer_id, reason)
+        change = SceneChange(cursor, "surface_selection", entity_id, "observation", current_geometry=surface.reference)
+        return self._commit(head, cursor, head.surfaces, head.entity_poses, change=change, selection=pick)
+
     def retire_entity(self, expected: SceneCursor, entity_id: str) -> SpatialSnapshot:
         """Remove the entity's pose and local geometry and retain its retirement revision."""
         head = self.snapshot()
@@ -1301,6 +1358,7 @@ class SceneStore:
         *, change: SceneChange | None, retired: Mapping[str, int] | None = None,
         unavailable: Mapping[str, UnavailablePose] | None = None,
         past_views: tuple[PastSemanticView, ...] | None = None, evicted_views: int | None = None,
+        selection: SurfaceSelection | None = None,
     ) -> SpatialSnapshot:
         id_bytes = 0
         if change is not None:
@@ -1333,7 +1391,8 @@ class SceneStore:
                                        surfaces, poses, head.semantic_views if views is None else views,
                                        head.retired_entities if retired is None else retired, unavailable,
                                        head.past_semantic_views if past_views is None else past_views,
-                                       head.evicted_semantic_views if evicted_views is None else evicted_views)
+                                       head.evicted_semantic_views if evicted_views is None else evicted_views,
+                                       (selection or head.selected_point) if change is not None else None)
             if change is None:  # The new epoch starts at revision zero.
                 self._history.clear()
                 self._history_id_bytes = 0

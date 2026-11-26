@@ -131,10 +131,20 @@ def test_corrected_local_surface_and_pose_become_visible_together(tmp_path):
 
     first = capture(1, [0., 0., 0.])
     old = store.publish_pose(store.snapshot().cursor, "cup", np.eye(4), geometry=first, **source)
+    selected = store.select_surface_point(old.cursor, "cup", 0, reviewer_id="operator", reason="inspect rim")
+    assert old.selected_surface_target() is None
+    assert selected.selected_point.source_cursor == old.cursor
+    assert selected.selected_point.support == 1
+    assert store.changes_since(old.cursor).changes[0].kind == "surface_selection"
+    with pytest.raises(RevisionConflict):
+        store.select_surface_point(old.cursor, "cup", 0, reviewer_id="operator", reason="stale view")
     second = capture(2, [.03, 0., 0.])
     transform = np.eye(4)
     transform[0, 3] = .2
-    corrected = store.publish_pose(old.cursor, "cup", transform, geometry=second, **source)
+    corrected = store.publish_pose(selected.cursor, "cup", transform, geometry=second, **source)
+    target = corrected.selected_surface_target()
+    assert target.selection.geometry == first.reference and target.selection.observation_ids == ("rgbd",)
+    np.testing.assert_allclose(target.scene_point_m, [.2, 0, 0])
     np.testing.assert_allclose(old.entity_poses["cup"].geometry.points_m, [[0, 0, 0]])
     np.testing.assert_allclose(corrected.entity_poses["cup"].geometry.points_m, [[.03, 0, 0]])
     assert corrected.entity_poses["cup"].scene_from_entity[0, 3] == .2
@@ -143,6 +153,8 @@ def test_corrected_local_surface_and_pose_become_visible_together(tmp_path):
         query = export_entity(snapshot, "cup", path)
         lines = path.read_text().splitlines()
         assert json.loads(lines[2].removeprefix("comment ")) == query
+        if snapshot is corrected:
+            assert query["selected_surface_target"]["scene_point_m"] == list(target.scene_point_m)
         assert query["cursor"]["revision"] == snapshot.cursor.revision
         assert query["geometry_ref"]["owner_version"] == snapshot.entity_poses["cup"].geometry.reference.owner_version
         np.testing.assert_allclose(np.fromstring(lines[-1], sep=" "), [x, 0, 0])
@@ -154,6 +166,10 @@ def test_corrected_local_surface_and_pose_become_visible_together(tmp_path):
     with pytest.raises(ValueError, match="no bound surface"):
         export_entity(unbound, "cup", tmp_path / "absent.ply")
     assert not (tmp_path / "absent.ply").exists()
+    retired = store.retire_entity(unbound.cursor, "cup")
+    assert retired.selected_surface_target().scene_point_m is None
+    assert store.reset(retired.cursor).selected_point is None
+
 
 
 def test_semantic_observations_are_queryable_before_localization_and_revision_pinned():

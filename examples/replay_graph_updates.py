@@ -99,7 +99,7 @@ def review_keyframe(store, snapshot, entity, match, image_path, reviewer):
 
     view = snapshot.semantic_views[match.source_id]
     index = match.candidate_index
-    candidate = view.candidates[index]
+    candidate = view.candidates[index] if index is not None else None
     content = verified_bytes(image_path, view.observation_id)
     image = Image.open(BytesIO(content)).convert("RGB")
     points = snapshot.entity_poses[entity].surface_points_in_scene()
@@ -107,11 +107,14 @@ def review_keyframe(store, snapshot, entity, match, image_path, reviewer):
     fig.subplots_adjust(bottom=.32)
     rgb = fig.add_subplot(121)
     rgb.imshow(image)
-    left, top, right, bottom = candidate.bbox_xyxy
-    rgb.add_patch(Rectangle((left, top), right - left, bottom - top, fill=False, edgecolor="yellow"))
-    location = candidate.surface_location
-    depth_label = f" · Z={location.median_xyz_m[2]:.3f} m" if location else ""
-    rgb.set_title(f"#{index} {candidate.label}{depth_label}")
+    if candidate is not None:
+        left, top, right, bottom = candidate.bbox_xyxy
+        rgb.add_patch(Rectangle((left, top), right - left, bottom - top, fill=False, edgecolor="yellow"))
+        location = candidate.surface_location
+        depth_label = f" · Z={location.median_xyz_m[2]:.3f} m" if location else ""
+        rgb.set_title(f"#{index} {candidate.label}{depth_label}")
+    else:
+        rgb.set_title("No associated region")
     rgb.set_axis_off()
     cloud = fig.add_subplot(122, projection="3d")
     if points is not None and len(points):
@@ -119,11 +122,50 @@ def review_keyframe(store, snapshot, entity, match, image_path, reviewer):
         cloud.set_box_aspect(np.maximum(np.ptp(points, axis=0), 1e-6))
     cloud.set(xlabel="X (m)", ylabel="Y (m)", zlabel="Z (m)", title=snapshot.frame_id)
     fig.suptitle(f"Entity {entity} · scene revision {snapshot.cursor.revision}")
-    label = TextBox(fig.add_axes((.16, .19, .52, .05)), "Category  ", initial=candidate.label)
+    label = TextBox(fig.add_axes((.16, .19, .52, .05)), "Category  ", initial=candidate.label if candidate else "")
     reason = TextBox(fig.add_axes((.16, .11, .52, .05)), "Reason  ")
-    save = Button(fig.add_axes((.72, .11, .23, .13)), "Apply correction")
-    feedback = fig.text(.16, .045, "")
+    save = Button(fig.add_axes((.72, .19, .23, .06)), "Apply category")
+    save.set_active(candidate is not None)
+    select = Button(fig.add_axes((.72, .10, .23, .06)), "Save picked point")
+    feedback = fig.text(.16, .045, "Double-click a measured point to select it.")
     result = snapshot
+
+    picked = None
+    marker = None
+
+    def pick(event):
+        nonlocal picked, marker
+        if event.inaxes is not cloud or not event.dblclick or points is None or not len(points):
+            return
+        from mpl_toolkits.mplot3d import proj3d
+        x, y, _ = proj3d.proj_transform(*points.T, cloud.get_proj())
+        pixels = cloud.transData.transform(np.column_stack((x, y)))
+        distances = np.linalg.norm(pixels - (event.x, event.y), axis=1)
+        nearby = np.flatnonzero(distances <= 8)
+        picked = int(nearby[0]) if len(nearby) == 1 else None
+        if marker is not None:
+            marker.remove()
+            marker = None
+        if picked is None:
+            feedback.set_text("Rotate or zoom to isolate one measured point.")
+        else:
+            marker = cloud.scatter(*points[picked], color="red", s=45)
+            feedback.set_text(f"Vertex {picked} selected. Enter a reason to save.")
+        fig.canvas.draw_idle()
+
+    def save_point(_event):
+        nonlocal result
+        try:
+            result = store.select_surface_point(snapshot.cursor, entity, picked, reviewer_id=reviewer,
+                                                reason=reason.text.strip())
+        except ValueError as exc:
+            feedback.set_text(str(exc))
+            fig.canvas.draw_idle()
+            return
+        plt.close(fig)
+
+    fig.canvas.mpl_connect("button_press_event", pick)
+    select.on_clicked(save_point)
 
     def apply(_event):
         nonlocal result
@@ -234,7 +276,7 @@ def main():
                     frame = row["source_frame"]
                     snapshot, match = publish_keyframe_view(store, snapshot, entity, frame, args.laval_action,
                                                             masks[frame], tracker[frame], detector, locate=args.locate)
-                    if args.reviewer and match.candidate_index is not None:
+                    if args.reviewer:
                         snapshot = review_keyframe(store, snapshot, entity, match,
                                                    args.laval_action / "sample" / f"{frame}.png", args.reviewer)
                     output["region_match"] = asdict(match)
@@ -280,6 +322,9 @@ def main():
                 output["current_inspection"] = inspect_point(snapshot, current_assessment, args.inspect_point, **clock)
         if current_assessment is not None:
             previous_assessment = current_assessment
+        selection = snapshot.selected_surface_target()
+        if selection is not None:
+            output["selected_surface_target"] = asdict(selection)
         output["cursor"] = asdict(snapshot.cursor)
         print(json.dumps(output))
 

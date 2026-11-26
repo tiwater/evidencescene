@@ -60,6 +60,9 @@ def export_entity(snapshot: SpatialSnapshot, entity_id: str, ply_path: Path):
         "vertex_count": len(points),
         "category": asdict(snapshot.entity_category(entity_id, include_review_history=True)),
     }
+    selection = snapshot.selected_surface_target()
+    if selection is not None and selection.selection.entity_id == entity_id:
+        query["selected_surface_target"] = asdict(selection)
     query = json.loads(json.dumps(query))  # Use the same JSON representation for both readers.
     with ply_path.open("w", encoding="ascii") as stream:
         stream.write("ply\nformat ascii 1.0\n")
