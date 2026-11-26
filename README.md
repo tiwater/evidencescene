@@ -547,3 +547,13 @@ With `--reviewer` and `--maximum-frame-lag`, omit explicit task rows and XYZ
 to plan for the point picked in the viewer. The planner derives its XYZ task
 rows at each new pose and checks the selection commit on every revalidation.
 Picking again invalidates earlier plans even when the object pose stayed fixed.
+
+`PYTHONPATH=. python examples/grasp_requirements.py` compares two grasp
+contracts on the same pinned cup pose. Each contract asks for a grasp center
+and the two independent tilt directions of the cylinder axis. The fixture
+leaves rotation about that axis unobserved. A centered body grasp retains
+local support while a handle offset by 5 cm has an unsupported lateral
+coordinate. Both outputs include the task Jacobian and the source evidence.
+The caller supplies the grasp centers and axis. The example evaluates local
+pose support; contact mechanics, collision checks and execution remain with
+the manipulation planner.
