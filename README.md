@@ -397,3 +397,12 @@ keyframe's finite, positive-depth registration inliers with its optimized
 pose. Each PLY contains that frame's sparse measurements in camera coordinates
 and the matching query record. The attached entity-frame surface refers to the
 verified optimizer input digest. Each point has one frame of support.
+
+With the optional vision environment, pass `--laval-action ACTION_DIR` to
+join keyframe detections to the same scene as the captured graph poses. The
+example checks the decoded RGB and eroded tracking mask against the native
+tracker entry digests before running Florence. It reports the image candidates
+and mask match even when the entity category stays unknown. The example uses
+an IoU threshold of 0.5 and requires a 0.1 gap over the next box. These are
+development settings. When exporting PLY, the category query uses the same
+revision as the machine output.

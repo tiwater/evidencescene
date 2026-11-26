@@ -41,11 +41,41 @@ def measured_geometry(directory, row, update, camera_from_entity):
     return ObjectSurface.from_points(str(update["object"]), ref, (digest,), local, np.ones(len(local), dtype=int))
 
 
+def publish_keyframe_view(store, snapshot, entity, frame, directory, record, tracker, detector):
+    import cv2
+    from PIL import Image
+    from explore_rgb import detect_view
+
+    if record["index"] != frame or tracker["index"] != frame or record["status"] != "available":
+        raise ValueError("Expected matching RGB and owner evidence for the tracked frame")
+    content = (directory / "sample" / f"{frame}.png").read_bytes()
+    image = Image.open(BytesIO(content)).convert("RGB")
+    entry = tracker["tracker_entry"]
+    if hashlib.sha256(image.tobytes()).hexdigest() != entry["rgb_sha256"]:
+        raise ValueError("RGB pixels differ from the archived tracker input")
+    archive = verified_bytes(directory / "sam-owner" / record["mask_artifact"], record["mask_sha256"])
+    with np.load(BytesIO(archive), allow_pickle=False) as data:
+        mask = cv2.erode(data["mask"].astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    if hashlib.sha256(mask.tobytes()).hexdigest() != entry["mask_sha256"]:
+        raise ValueError("Owner mask differs from the archived tracker input")
+    pose = snapshot.entity_poses[entity]
+    view = detect_view(*detector, image, content, source_id="tracker_rgb", sensor_clock=pose.sensor_clock_id,
+                       observation_ns=pose.observation_ns)
+    snapshot = store.publish_semantics(snapshot.cursor, view)
+    match = view.match_owner_mask(mask, mask_id=entry["mask_sha256"], minimum_iou=.5, minimum_margin=.1)
+    if match.candidate_index is not None:
+        snapshot = store.associate_candidate(snapshot.cursor, view.source_id, view.observation_id,
+                                             match.candidate_index, entity_id=entity,
+                                             association_source="tracker_mask_iou", evidence_id=match.mask_id)
+    return snapshot, match
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("observability", type=Path, help="Directory containing observability.json and reduced matrices")
     parser.add_argument("capture", type=Path, help="Action-specific graph-feedback.json")
     parser.add_argument("--geometry-dir", type=Path, help="Publish and export each admitted update's measured inliers")
+    parser.add_argument("--laval-action", type=Path, help="Run Florence on the admitted keyframes of this Laval action")
     args = parser.parse_args()
     if args.geometry_dir:
         args.geometry_dir.mkdir(parents=True, exist_ok=True)
@@ -54,6 +84,11 @@ def main():
     capture = json.loads(verified_bytes(args.capture, report["capture_sha256"]))
     if capture["sequence"] != action or not capture["completed"]:
         raise ValueError("Expected a completed capture of the same action")
+    if args.laval_action:
+        from explore_rgb import load_florence
+        masks = json.loads((args.laval_action / "sam-owner/results.json").read_text())["records"]
+        tracker = [json.loads(line) for line in args.capture.with_name("partial.jsonl").read_text().splitlines()]
+        detector = load_florence()
     store = SceneStore(f"{action}/tracker_camera")
     for row, update in zip(report["rows"], capture["optimizations"], strict=True):
         if any(row[k] != update[k] for k in ("sequence_index", "current_frame", "source_frame")):
@@ -80,6 +115,13 @@ def main():
                     source_id="archived_point2pose_graph", observation_id=row["captured_input_sha256"],
                     sensor_clock_id=f"{action}/logical_frame_index", observation_ns=row["source_frame"],
                 )
+                if args.laval_action:
+                    frame = row["source_frame"]
+                    snapshot, match = publish_keyframe_view(store, snapshot, entity, frame, args.laval_action,
+                                                            masks[frame], tracker[frame], detector)
+                    output["region_match"] = asdict(match)
+                    output["observation"] = asdict(snapshot.semantic_views["tracker_rgb"])
+                    output["entity_category"] = asdict(snapshot.entity_category(entity))
                 if geometry is not None:
                     path = args.geometry_dir / f"{action}-update-{row['sequence_index']:04d}.ply"
                     output["surface_query"] = export_entity(snapshot, entity, path)
