@@ -574,7 +574,9 @@ returned (77.9\% recall); 282 of 304 positive answers had annotated
 support (92.8\% precision). At instance level, 564 of 929 annotated boxes
 matched a distinct same-class prediction at IoU $\geq 0.5$. First inventory
 latency including local model loading was 4.18 s on CPU, and per-image
-$p_{95}$ was 6.26 s. These development images may overlap model training.
+$p_{95}$ was 6.26 s. Reading the published inventory in a single-reader process took
+1.23--1.28 microseconds at $p_{95}$ across five runs of 10,240 category
+queries each. These development images may overlap model training.
 On the separate 203-frame Laval Clock-hard sequence the unprompted
 detector never returned the exact category clock. Phrase grounding
 localized it on 66 frames and returned a single subthreshold box on the

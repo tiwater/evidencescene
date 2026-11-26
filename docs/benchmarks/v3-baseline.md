@@ -636,3 +636,24 @@ rechecked against the original archive. Use
 `benchmarks/semantics/verify_coco_inventory.py` with the archive, config,
 compressed journal and summary to repeat the check.
 [Per-image boxes and measured totals](../../benchmarks/receipts/v3/coco128/)
+
+### Reading an already published semantic inventory
+
+Replay the 128 recorded COCO inventories in five fresh CPU processes. For each
+publication, query all 80 categories in class-ID order. Each timed read acquires
+the current snapshot and materializes the matching regions. Outside the timed
+interval, verify the cursor, RGB digest and category counts against the inference
+receipt. Each run contains 10,240 reads, including 304 that returned a candidate.
+On CPU 6, the within-run read p95 ranged from 1.23 to 1.28 µs; among positive
+queries alone it ranged from 1.71 to 1.95 µs. Publishing a prepared observation
+had p95 of 16.29–18.08 µs. These are single-reader, warm, in-process timings on
+one image source, including Python timer overhead. The seconds-scale inference
+time above applies when a new image must be interpreted.
+
+```sh
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 6 "$FLORENCE_PYTHON" \
+  benchmarks/semantics/bench_inventory_queries.py coco128.zip coco128.yaml \
+  benchmarks/receipts/v3/coco128 "$OUT/run-1.jsonl.gz"
+```
+
+[All 51,200 read times, per-class hit counts and publication times](../../benchmarks/receipts/v3/coco128-queries/)
