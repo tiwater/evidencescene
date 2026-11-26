@@ -7,7 +7,7 @@ from pathlib import Path
 import gtsam
 import numpy as np
 
-from suite_common import laval_vicon_to_opencv
+from suite_common import laval_vicon_to_opencv, polar_so3
 
 
 def main():
@@ -48,13 +48,14 @@ def main():
         gt = gtsam.Pose3(laval_vicon_to_opencv(raw[frame]))
         # X is optimizer object_from_camera; the public tracker pose is its inverse.
         # The frame-zero gauge gives X_gt = GT_0 * inv(GT_i).
-        x_est = gtsam.Pose3(pose).inverse()
+        estimate = gtsam.Pose3(polar_so3(pose))
+        x_est = estimate.inverse()
         x_gt = gt0.compose(gt.inverse())
         delta = gtsam.Pose3.Logmap(x_est.between(x_gt))
         gradients = np.asarray(row["requirements"]["task_jacobian"])
         predicted = evidence["assessment"]["model_stddev_by_row"]
         error = gradients @ delta
-        aligned = gtsam.Pose3(pose).compose(gt0)
+        aligned = estimate.compose(gt0)
         samples.append(dict(source_frame=frame, matrix_sha256=row["matrix_sha256"],
                             translation_error_m=float(np.linalg.norm(aligned.translation() - gt.translation())),
                             rotation_error_rad=float(np.linalg.norm(delta[:3])), task_jacobian=gradients.tolist(),
