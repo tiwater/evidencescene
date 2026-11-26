@@ -391,3 +391,9 @@ non-root poses, and emits one JSON line per optimizer update with the scene
 cursor. The transform comes from the optimized source keyframe, which can
 precede the frame that triggered the update. Its replay clock uses one
 nanosecond per source frame index solely to preserve logical ordering.
+
+Add `--geometry-dir DIR` to the graph replay to publish each accepted
+keyframe's finite, positive-depth registration inliers with its optimized
+pose. Each PLY contains that frame's sparse measurements in camera coordinates
+and the matching query record. The attached entity-frame surface refers to the
+verified optimizer input digest. Each point has one frame of support.
