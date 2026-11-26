@@ -444,6 +444,15 @@ directions carry no finite precision estimate. The values assume the graph's
 residual noise model and local linearization. Physical accuracy requires
 independent calibration and evaluation.
 
+For a Laval development comparison, pass the replay JSONL with task
+requirements, original `graph-feedback.json`, and Laval action directory to
+`benchmarks/competitors/2026-11-21-public-suite/check_laval_task_errors.py`
+using the GTSAM replay interpreter. The checker verifies the published
+source pose, compares it to the frame-zero-aligned Vicon reference, and
+projects the optimizer's local SE(3) error through each declared gradient.
+It reports admitted source keyframes only. Multiple coordinates from the
+same trajectory do not provide independent calibration samples.
+
 Add `--geometry-dir DIR` to the graph replay to publish each accepted
 keyframe's finite, positive-depth registration inliers with its optimized
 pose. Each PLY contains that frame's sparse measurements in camera coordinates
