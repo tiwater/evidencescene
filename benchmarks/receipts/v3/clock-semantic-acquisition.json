@@ -1,0 +1,261 @@
+{
+  "action": "clock-full",
+  "query": "clock",
+  "model": "microsoft/Florence-2-base-ft",
+  "model_revision": "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e",
+  "load_s": 0.35895282400088036,
+  "peak_rss_KiB_linux": 2329324,
+  "rows": [
+    {
+      "frame": 23,
+      "rgb_sha256": "6aea5ebb4e1efef6309d88106c6544090a50403d5df6c64f0da4494cc8b28223",
+      "mask_sha256": "f98e62fed421a703ce627c7f0a1e5c01fef3d887b51b0ae7e252c6cf2f7d7c42",
+      "passive": {
+        "candidates": [],
+        "best_iou": 0.0,
+        "localized": false
+      },
+      "conditional": {
+        "candidates": [
+          {
+            "label": "clock",
+            "bbox_xyxy": [
+              909.1199951171875,
+              178.74000549316406,
+              1097.280029296875,
+              374.2200012207031
+            ],
+            "surface_location": null,
+            "description": null,
+            "label_correction": null,
+            "association": null,
+            "crop_xyxy": null,
+            "crop_mask_id": null,
+            "query_phrase": "clock"
+          }
+        ],
+        "best_iou": 0.5058619192357794,
+        "localized": true
+      },
+      "detection_ms": 5421.2124069999845,
+      "requested_phrase": true,
+      "extra_query_ms": 2254.3452569989313
+    },
+    {
+      "frame": 27,
+      "rgb_sha256": "61b8876d5e57e7c6ce60000f91306b55de874bece9fc22f33a3381f774b8e886",
+      "mask_sha256": "40d149f88620597bb36644695306bf0c3632b129d50a190c9aecad8a2655a136",
+      "passive": {
+        "candidates": [],
+        "best_iou": 0.0,
+        "localized": false
+      },
+      "conditional": {
+        "candidates": [
+          {
+            "label": "clock",
+            "bbox_xyxy": [
+              924.47998046875,
+              175.5,
+              1114.5599365234375,
+              382.8600158691406
+            ],
+            "surface_location": null,
+            "description": null,
+            "label_correction": null,
+            "association": null,
+            "crop_xyxy": null,
+            "crop_mask_id": null,
+            "query_phrase": "clock"
+          }
+        ],
+        "best_iou": 0.5265446224256293,
+        "localized": true
+      },
+      "detection_ms": 5463.835529999415,
+      "requested_phrase": true,
+      "extra_query_ms": 2257.7582810008607
+    },
+    {
+      "frame": 30,
+      "rgb_sha256": "fea4235cdaf9d7f604072e8adc5207a370ce3f7d2289c7ea13739e1702dda5ad",
+      "mask_sha256": "10dbe1f17aea49d84f25836b432dc67e2e7a4fc3a1f62c4473558b7d2ff1fdb5",
+      "passive": {
+        "candidates": [],
+        "best_iou": 0.0,
+        "localized": false
+      },
+      "conditional": {
+        "candidates": [
+          {
+            "label": "clock",
+            "bbox_xyxy": [
+              1114.5599365234375,
+              185.22000122070312,
+              1314.239990234375,
+              323.46002197265625
+            ],
+            "surface_location": null,
+            "description": null,
+            "label_correction": null,
+            "association": null,
+            "crop_xyxy": null,
+            "crop_mask_id": null,
+            "query_phrase": "clock"
+          }
+        ],
+        "best_iou": 0.02387778591608245,
+        "localized": false
+      },
+      "detection_ms": 5767.376972999045,
+      "requested_phrase": true,
+      "extra_query_ms": 2265.4133810010535
+    },
+    {
+      "frame": 43,
+      "rgb_sha256": "da9a080304180b28f742f7bf6f2af9f84064d23750555f4ebdddd9158890b64c",
+      "mask_sha256": "23ee147ad19d029862e19def9a97ac36a26f935ff4d5cc5e6b9f6eb8704e41bc",
+      "passive": {
+        "candidates": [],
+        "best_iou": 0.0,
+        "localized": false
+      },
+      "conditional": {
+        "candidates": [
+          {
+            "label": "clock",
+            "bbox_xyxy": [
+              1051.199951171875,
+              273.7799987792969,
+              1137.5999755859375,
+              360.1800231933594
+            ],
+            "surface_location": null,
+            "description": null,
+            "label_correction": null,
+            "association": null,
+            "crop_xyxy": null,
+            "crop_mask_id": null,
+            "query_phrase": "clock"
+          }
+        ],
+        "best_iou": 0.3622192099147947,
+        "localized": false
+      },
+      "detection_ms": 4755.722903999413,
+      "requested_phrase": true,
+      "extra_query_ms": 2257.9345569993166
+    },
+    {
+      "frame": 46,
+      "rgb_sha256": "adebbdc829e902387c8a474313752e74961ab5021a1435003d98813896eb4a48",
+      "mask_sha256": "3c6967d85237c483651ca3779454c835fad7470fecf6cfdeb58a263f84accfed",
+      "passive": {
+        "candidates": [],
+        "best_iou": 0.0,
+        "localized": false
+      },
+      "conditional": {
+        "candidates": [
+          {
+            "label": "clock",
+            "bbox_xyxy": [
+              1110.719970703125,
+              183.0600128173828,
+              1314.239990234375,
+              323.46002197265625
+            ],
+            "surface_location": null,
+            "description": null,
+            "label_correction": null,
+            "association": null,
+            "crop_xyxy": null,
+            "crop_mask_id": null,
+            "query_phrase": "clock"
+          }
+        ],
+        "best_iou": 0.07872232847501594,
+        "localized": false
+      },
+      "detection_ms": 5165.262438000354,
+      "requested_phrase": true,
+      "extra_query_ms": 2299.0222420012287
+    },
+    {
+      "frame": 73,
+      "rgb_sha256": "dc754203fde03a07983398821d67c6a30ffa9682ab387f9ee4f59024c86c9614",
+      "mask_sha256": "5ef7568f8f688a0e1ddb03da32cd2489d1acdfeb74280353d533a36a0c658898",
+      "passive": {
+        "candidates": [],
+        "best_iou": 0.0,
+        "localized": false
+      },
+      "conditional": {
+        "candidates": [
+          {
+            "label": "clock",
+            "bbox_xyxy": [
+              730.5599975585938,
+              152.82000732421875,
+              907.199951171875,
+              388.260009765625
+            ],
+            "surface_location": null,
+            "description": null,
+            "label_correction": null,
+            "association": null,
+            "crop_xyxy": null,
+            "crop_mask_id": null,
+            "query_phrase": "clock"
+          }
+        ],
+        "best_iou": 0.5226228095374892,
+        "localized": true
+      },
+      "detection_ms": 5862.29934199946,
+      "requested_phrase": true,
+      "extra_query_ms": 2326.8312379987037
+    },
+    {
+      "frame": 191,
+      "rgb_sha256": "98558fa41328784d62830b14ea3603743eb1581af22de9387d06160fbe05a1b3",
+      "mask_sha256": "cc30dc1eef004d2e5fdef251f6d62bbd17cc9abafbeb5c1e3837056144eb7e3f",
+      "passive": {
+        "candidates": [],
+        "best_iou": 0.0,
+        "localized": false
+      },
+      "conditional": {
+        "candidates": [
+          {
+            "label": "clock",
+            "bbox_xyxy": [
+              834.239990234375,
+              167.94000244140625,
+              972.47998046875,
+              355.8600158691406
+            ],
+            "surface_location": null,
+            "description": null,
+            "label_correction": null,
+            "association": null,
+            "crop_xyxy": null,
+            "crop_mask_id": null,
+            "query_phrase": "clock"
+          }
+        ],
+        "best_iou": 0.35275118237397624,
+        "localized": false
+      },
+      "detection_ms": 5508.538434000002,
+      "requested_phrase": true,
+      "extra_query_ms": 2277.1097509994433
+    }
+  ],
+  "denominator": 7,
+  "phrase_requests": 7,
+  "localized": {
+    "passive": 0,
+    "conditional": 3
+  }
+}

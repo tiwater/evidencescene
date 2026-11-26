@@ -124,3 +124,14 @@ records end-to-end wall time and Linux process peak RSS. Ground truth is read
 separately by evaluation. This odometry baseline has no Schur gate or global
 pose optimization; compare its pose accuracy and availability separately from
 the Point2Pose gate ablation.
+
+### Conditional image query
+
+`check_laval_semantic_acquisition.py ACTION OUTPUT --phrase clock --frames 23 27 30 43 46 73 191`
+compares a full-image Florence detection query with a policy that requests
+phrase grounding on the same image only when detection returns zero or multiple
+exact label matches. Both use the same loaded CPU checkpoint. Record detection
+and additional query wall times separately. Success requires exactly one
+returned proposal and a box-to-recorded-owner-mask IoU of at least 0.5. The
+owner mask enters only the scorer. Prompted success measures localization given
+a name. It cannot validate unprompted naming or physical camera motion.

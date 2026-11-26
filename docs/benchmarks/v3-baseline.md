@@ -263,3 +263,17 @@ and the highest v3 process peak was 111.45 MiB. Shared-state publication
 incurred measurable latency while meeting the established 9 ms and 140 MiB
 budgets in these five runs. This comparison covers local CPU reader completion.
 [Raw runs, mesh hashes, revisions and settings](../../benchmarks/receipts/v3/tabletop-paired.json)
+
+### Conditional localization on recorded Clock keyframes
+
+On the seven previously admitted Clock-full keyframes, full-image detection
+alone localized the named clock on 0/7 frames. All seven triggered a second
+Florence query. Phrase grounding returned a unique box with owner-mask IoU
+at least 0.5 on frames 23, 27 and 73 (3/7). The extra CPU inference took
+15.94 seconds in total, with a 2.27 s median over seven requests. These are
+single-run development timings with the model already loaded, using two OMP
+threads and one OpenBLAS thread. A short regression suite overlapped part of
+the run. Input decoding, camera movement and model loading are outside the
+per-query boundary. Two successes had IoU below 0.525, so the exact threshold
+matters. This small preselected sequence evaluates localization given the
+object name. [Boxes, hashes, per-frame scores and times](../../benchmarks/receipts/v3/clock-semantic-acquisition.json)
