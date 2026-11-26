@@ -16,6 +16,10 @@ from scipy.spatial import cKDTree
 from evidencescene._accel import NATIVE
 
 
+# Bound transformed point arrays retained between nearest-neighbor queries.
+_ADDS_BATCH_POINTS = 1_000_000
+
+
 @dataclass(frozen=True)
 class PoseSequenceScorecard:
     """Comprehensive failure-inclusive 6D pose tracking scorecard."""
@@ -296,6 +300,31 @@ def _compute_sequence_frame_errors(
     rot_errors: list[float] = []
     strict_hits = 0
 
+    # Query in model coordinates using SE(3) isometry. Keep whole frames in each
+    # batch so each mean uses the same array order as an unbounded query.
+    batch_frames = max(1, _ADDS_BATCH_POINTS // len(pts))
+    adds_errors: list[float] = []
+    tree_model = None
+    model_points = np.ascontiguousarray(pts)
+
+    def score_batch():
+        nonlocal tree_model
+        if not valid_slots:
+            return
+        query_points = np.ascontiguousarray(np.vstack(valid_pts_rel))
+        valid_pts_rel.clear()
+        distances = NotImplemented
+        if NATIVE is not None:
+            distances = NATIVE.nn_min_dists_3d(model_points, query_points)
+        if distances is NotImplemented:
+            if tree_model is None:
+                tree_model = cKDTree(model_points)
+            distances, _ = tree_model.query(query_points, k=1)
+        values = distances.reshape(len(valid_slots), len(pts)).mean(axis=1)
+        adds_series[valid_slots] = values
+        adds_errors.extend(values.tolist())
+        valid_slots.clear()
+
     for slot, idx in enumerate(range(start_idx, n_total)):
         ref = _valid_se3(reference_poses[idx])
         if ref is None:
@@ -316,6 +345,8 @@ def _compute_sequence_frame_errors(
         r_err = float(np.degrees(np.arccos(np.clip(cos_val, -1.0, 1.0))))
         valid_slots.append(slot)
         valid_pts_rel.append(pts_rel)
+        if len(valid_slots) == batch_frames:
+            score_batch()
         add_series[slot] = add_val
         add_errors.append(add_val)
         trans_errors.append(t_err)
@@ -323,24 +354,7 @@ def _compute_sequence_frame_errors(
         if t_err <= threshold_m and r_err <= strict_rotation_deg:
             strict_hits += 1
 
-    # Query the model KD-tree once over all valid post-initial frames using SE(3) isometry:
-    # ||(R_est p_i + t_est) - (R_ref p_j + t_ref)||_2 == ||(R_rel p_i + t_rel) - p_j||_2
-    adds_errors: list[float] = []
-    if valid_pts_rel:
-        all_pts_rel = np.ascontiguousarray(np.vstack(valid_pts_rel), dtype=np.float64)
-        all_dists = None
-        if NATIVE is not None:
-            pts_c = np.ascontiguousarray(pts, dtype=np.float64)
-            cand = NATIVE.nn_min_dists_3d(pts_c, all_pts_rel)
-            if cand is not NotImplemented:
-                all_dists = cand
-        if all_dists is None:
-            tree_model = cKDTree(pts)
-            all_dists, _ = tree_model.query(all_pts_rel, k=1)
-        adds_vals = np.mean(all_dists.reshape(len(valid_pts_rel), len(pts)), axis=1)
-        adds_errors = adds_vals.tolist()
-        for slot, val in zip(valid_slots, adds_errors, strict=True):
-            adds_series[slot] = val
+    score_batch()
 
     return (
         n_total,

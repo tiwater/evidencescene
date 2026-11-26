@@ -685,3 +685,33 @@ class TestSchurSubspaceRegularization:
                 candidate_pose=T_cand,
                 prior_pose=T_prior,
             )
+
+
+def test_adds_query_batches_bound_memory_and_preserve_missing_frame_slots(monkeypatch):
+    from evidencescene.metrics import pose_metrics
+
+    rng = np.random.default_rng(19)
+    points = rng.normal(size=(17, 3))
+    truth = [np.eye(4) for _ in range(8)]
+    estimates = [p.copy() for p in truth]
+    for index, pose in enumerate(estimates):
+        pose[0, 3] = index * .002
+    estimates[4] = None
+    reference = pose_metrics.per_frame_auc_contributions(estimates, truth, points)
+    query_sizes = []
+    original_tree = pose_metrics.cKDTree
+
+    class RecordingTree:
+        def __init__(self, model):
+            self.tree = original_tree(model)
+
+        def query(self, query, k):
+            query_sizes.append(len(query))
+            return self.tree.query(query, k=k)
+
+    monkeypatch.setattr(pose_metrics, "_ADDS_BATCH_POINTS", 2 * len(points))
+    monkeypatch.setattr(pose_metrics, "NATIVE", None)
+    monkeypatch.setattr(pose_metrics, "cKDTree", RecordingTree)
+    actual = pose_metrics.per_frame_auc_contributions(estimates, truth, points)
+    np.testing.assert_allclose(actual, reference, atol=1e-14, rtol=0)
+    assert query_sizes == [34, 34, 34]
