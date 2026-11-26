@@ -567,3 +567,26 @@ def test_entity_category_conflicts_keep_both_sources_until_review():
     assert category.cursor == updated.cursor and (category.status, category.label) == ("consistent", "cup")
     assert category.evidence[1].correction.model_label == "bowl"
     assert snapshot.entity_category("obj") == conflict
+
+
+def test_explicit_pose_loss_preserves_identity_until_recovery_or_retirement():
+    from evidencescene.observability import evaluate_schur_observability_gate
+
+    store = SceneStore("room", max_entities=1)
+    source = dict(source_id="tracker", observation_id="frame", sensor_clock_id="sensor", observation_ns=10)
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+    first = store.publish_pose(store.snapshot().cursor, "obj", np.eye(4), frame_id="room", gate=gate, **source)
+    lost = store.report_pose_unavailable(first.cursor, "obj", **{**source, "observation_ns": 11}, reason="occluded")
+    assert first.is_active("obj") and lost.is_active("obj") and "obj" not in lost.entity_poses
+    assert lost.unavailable_poses["obj"].reason == "occluded"
+    assert lost.entity_category("obj").status == "unknown"
+    with pytest.raises(RevisionConflict):
+        store.publish_pose(lost.cursor, "obj", np.eye(4), frame_id="room", gate=gate, **source)
+    with pytest.raises(SceneCapacityError):
+        store.publish_pose(lost.cursor, "other", np.eye(4), frame_id="room", gate=gate, **source)
+    recovered = store.publish_pose(lost.cursor, "obj", np.eye(4), frame_id="room", gate=gate,
+                                   **{**source, "observation_ns": 12})
+    assert "obj" in recovered.entity_poses and not recovered.unavailable_poses
+    lost_again = store.report_pose_unavailable(recovered.cursor, "obj", **{**source, "observation_ns": 13}, reason="lost")
+    retired = store.retire_entity(lost_again.cursor, "obj")
+    assert not retired.is_active("obj") and not retired.unavailable_poses and "obj" in retired.retired_entities

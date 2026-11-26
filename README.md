@@ -377,3 +377,9 @@ without an associated label, `consistent` when labels agree after case and
 whitespace normalization, and `conflict` when they differ. Each claim retains
 its association, original label spelling, observation time, model version and
 any operator correction. The scene-frame object PLY includes this query.
+
+A tracker can call `store.report_pose_unavailable(...)` with a clock-tagged
+observation and reason when it explicitly loses an active entity. In the new
+snapshot `is_active(entity_id)` stays true, semantic associations remain
+queryable, and `unavailable_poses[entity_id]` explains the missing pose.
+Publishing a newly admitted pose restores its binding in one revision.

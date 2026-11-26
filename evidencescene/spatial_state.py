@@ -177,6 +177,16 @@ class EntityPose:
 
 
 @dataclass(frozen=True)
+class UnavailablePose:
+    revision: int
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    reason: str
+
+
+@dataclass(frozen=True)
 class SurfaceLocation:
     """Coordinate-wise median of measured pixels in a registered camera frame."""
 
@@ -420,11 +430,15 @@ class SpatialSnapshot:
     entity_poses: Mapping[str, EntityPose] = field(default_factory=lambda: MappingProxyType({}))
     semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
     retired_entities: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    unavailable_poses: Mapping[str, UnavailablePose] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
+
+    def is_active(self, entity_id: str) -> bool:
+        return entity_id in self.entity_poses or entity_id in self.unavailable_poses
 
     def entity_category(self, entity_id: str) -> EntityCategory:
         """Report agreement among currently associated labels for an active entity."""
-        if entity_id not in self.entity_poses:
+        if not self.is_active(entity_id):
             raise KeyError(entity_id)
         evidence = []
         labels = set()
@@ -655,9 +669,12 @@ class SceneStore:
             raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
         if entity_id in head.retired_entities:
             raise RevisionConflict("Entity identity has been retired in this epoch")
-        known_count = len(head.entity_poses) + len(head.retired_entities)
-        if entity_id not in head.entity_poses and known_count >= self._max_entities:
+        known_count = len(head.entity_poses) + len(head.unavailable_poses) + len(head.retired_entities)
+        if not head.is_active(entity_id) and known_count >= self._max_entities:
             raise SceneCapacityError("Entity count exceeds scene capacity")
+        missing = head.unavailable_poses.get(entity_id)
+        if missing and sensor_clock_id == missing.sensor_clock_id and observation_ns < missing.observation_ns:
+            raise RevisionConflict("Pose predates the recorded tracking loss")
         previous = head.entity_poses.get(entity_id)
         old = previous.geometry if previous is not None else None
         if geometry is not None:
@@ -686,20 +703,46 @@ class SceneStore:
                              geometry.reference if geometry else None)
         return self._commit(head, cursor, head.surfaces, MappingProxyType(poses), change=change)
 
+    def report_pose_unavailable(
+        self, expected: SceneCursor, entity_id: str, *, source_id: str, observation_id: str,
+        sensor_clock_id: str, observation_ns: int, reason: str,
+    ) -> SpatialSnapshot:
+        """Record explicit tracking loss while retaining the active entity's identity."""
+        head = self.snapshot()
+        if expected != head.cursor or not head.is_active(entity_id):
+            raise RevisionConflict("Tracking loss requires an active entity at the expected cursor")
+        if not all(isinstance(x, str) and x.strip() for x in (source_id, observation_id, sensor_clock_id, reason)):
+            raise ValueError("Tracking loss requires a source, observation, clock and reason")
+        if type(observation_ns) is not int or observation_ns < 0:
+            raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
+        poses = dict(head.entity_poses)
+        old = poses.pop(entity_id, None)
+        prior = old or head.unavailable_poses[entity_id]
+        if sensor_clock_id == prior.sensor_clock_id and observation_ns < prior.observation_ns:
+            raise RevisionConflict("Tracking loss predates the current observation")
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        missing = dict(head.unavailable_poses)
+        missing[entity_id] = UnavailablePose(cursor.revision, source_id, observation_id, sensor_clock_id,
+                                             observation_ns, reason)
+        change = SceneChange(cursor, "entity_pose", entity_id, "observation",
+                             previous_geometry=old.geometry.reference if old and old.geometry else None)
+        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses),
+                            unavailable=MappingProxyType(missing), change=change)
+
     def retire_entity(self, expected: SceneCursor, entity_id: str) -> SpatialSnapshot:
         """Remove the entity's pose and local geometry and retain its retirement revision."""
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before entity retirement")
-        if entity_id not in head.entity_poses:
+        if not head.is_active(entity_id):
             raise RevisionConflict("Entity is absent or already retired")
         cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
         poses = dict(head.entity_poses)
-        old = poses.pop(entity_id)
+        old = poses.pop(entity_id, None)
         retired = dict(head.retired_entities)
         retired[entity_id] = cursor.revision
         change = SceneChange(cursor, "entity_pose", entity_id, "removal",
-                             previous_geometry=old.geometry.reference if old.geometry else None)
+                             previous_geometry=old.geometry.reference if old and old.geometry else None)
         return self._commit(head, cursor, head.surfaces, MappingProxyType(poses),
                             retired=MappingProxyType(retired), change=change)
 
@@ -728,7 +771,7 @@ class SceneStore:
             if (link.view_source_id, link.observation_id, link.candidate_index) != (view.source_id, view.observation_id, index):
                 raise RevisionConflict("Semantic association belongs to another observed region")
             if (link.scene_id, link.epoch) != (expected.scene_id, expected.epoch) or (
-                link.entity_id not in head.entity_poses and link.entity_id not in head.retired_entities
+                not head.is_active(link.entity_id) and link.entity_id not in head.retired_entities
             ):
                 raise RevisionConflict("Semantic association references an unknown scoped entity")
         views = dict(head.semantic_views)
@@ -758,7 +801,7 @@ class SceneStore:
         """Bind this observed region to a tracked identity using explicit producer evidence."""
         view = self._candidate_view(expected, source_id, observation_id, candidate_index)
         head = self.snapshot()
-        if expected != head.cursor or entity_id not in head.entity_poses:
+        if expected != head.cursor or not head.is_active(entity_id):
             raise RevisionConflict("Association requires an active entity in the expected revision")
         link = EntityAssociation(entity_id, association_source, evidence_id, source_id, observation_id, candidate_index,
                                  expected.scene_id, expected.epoch)
@@ -861,6 +904,7 @@ class SceneStore:
         self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
         poses: Mapping[str, EntityPose], views: Mapping[str, SemanticObservation] | None = None,
         *, change: SceneChange | None, retired: Mapping[str, int] | None = None,
+        unavailable: Mapping[str, UnavailablePose] | None = None,
     ) -> SpatialSnapshot:
         id_bytes = 0
         if change is not None:
@@ -874,6 +918,14 @@ class SceneStore:
             id_bytes += len(change.transaction_key or "") + len(change.request_digest or "")
             if id_bytes > self._max_history_id_bytes:
                 raise SceneCapacityError("Change identifiers exceed history capacity")
+        if unavailable is None:
+            unavailable = head.unavailable_poses
+            if change is None:
+                unavailable = MappingProxyType({})
+            elif change.kind == "entity_pose" and change.subject_id in unavailable:
+                remaining = dict(unavailable)
+                del remaining[change.subject_id]
+                unavailable = MappingProxyType(remaining)
         with self._lock:
             if self._head is not head:
                 raise RevisionConflict("Scene changed while preparing publication")
@@ -883,7 +935,7 @@ class SceneStore:
                 raise RevisionConflict("Correction transaction already committed")
             snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
                                        surfaces, poses, head.semantic_views if views is None else views,
-                                       head.retired_entities if retired is None else retired)
+                                       head.retired_entities if retired is None else retired, unavailable)
             if change is None:  # The new epoch starts at revision zero.
                 self._history.clear()
                 self._history_id_bytes = 0
