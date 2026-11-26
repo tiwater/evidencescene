@@ -1,0 +1,172 @@
+"""In-process scene publication for measured, scene-frame surfaces."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from threading import Lock
+from time import monotonic_ns
+from types import MappingProxyType
+from uuid import uuid4
+
+import numpy as np
+
+from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
+
+
+@dataclass(frozen=True)
+class SceneCursor:
+    scene_id: str
+    epoch: int
+    revision: int
+
+
+@dataclass(frozen=True)
+class GeometryRef:
+    owner_id: str
+    owner_epoch: int
+    owner_version: int
+
+
+@dataclass(frozen=True)
+class MeasuredSurface:
+    reference: GeometryRef
+    frame_id: str
+    ready: bool
+    reason: str
+    sensor_clock_id: str
+    oldest_contributing_ns: int | None
+    newest_contributing_ns: int | None
+    evidence: tuple[ObservationProvenance, ...]
+    compacted_observation_count: int
+    _vertices: bytes = field(repr=False)
+    _colors: bytes = field(repr=False)
+    _triangles: bytes = field(repr=False)
+
+    @property
+    def vertices_m(self) -> np.ndarray:
+        return np.frombuffer(self._vertices, dtype=np.float64).reshape(-1, 3)
+
+    @property
+    def colors_rgb_u8(self) -> np.ndarray:
+        return np.frombuffer(self._colors, dtype=np.uint8).reshape(-1, 3)
+
+    @property
+    def triangles(self) -> np.ndarray:
+        return np.frombuffer(self._triangles, dtype=np.int32).reshape(-1, 3)
+
+    @property
+    def mesh_bytes(self) -> int:
+        return len(self._vertices) + len(self._colors) + len(self._triangles)
+
+
+@dataclass(frozen=True)
+class SpatialSnapshot:
+    cursor: SceneCursor
+    frame_id: str
+    published_monotonic_ns: int
+    publication_clock_id: str
+    surfaces: Mapping[str, MeasuredSurface]
+    schema_version: int = field(default=1, init=False)
+
+
+class RevisionConflict(ValueError):
+    """The expected scene cursor or the supplied owner version is obsolete."""
+
+
+class SceneCapacityError(ValueError):
+    """The candidate would exceed the configured scene capacity."""
+
+
+class SceneStore:
+    """Atomically publish owner snapshots. Readers may retain an earlier revision."""
+
+    def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20):
+        if not isinstance(frame_id, str) or not frame_id.strip():
+            raise ValueError("A scene frame ID is required")
+        for limit in (max_surfaces, max_mesh_bytes):
+            if type(limit) is not int or limit <= 0:
+                raise ValueError("Capacity limits must be positive integers")
+        scene_id = str(uuid4())
+        self._lock = Lock()
+        self._max_surfaces = max_surfaces
+        self._max_mesh_bytes = max_mesh_bytes
+        self._head = SpatialSnapshot(SceneCursor(scene_id, 0, 0), frame_id, monotonic_ns(),
+                                     f"{scene_id}/monotonic", MappingProxyType({}))
+
+    def snapshot(self) -> SpatialSnapshot:
+        with self._lock:
+            return self._head
+
+    def publish_surface(
+        self, expected: SceneCursor, owner_id: str, source: PersistentSurfaceSnapshot, *, sensor_clock_id: str
+    ) -> SpatialSnapshot:
+        """Bind a measured mesh and its evidence from one reconstructor snapshot."""
+        if not all(isinstance(x, str) and x.strip() for x in (owner_id, sensor_clock_id)):
+            raise ValueError("Owner and sensor clock IDs are required")
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before publication")
+        if source.coordinate_frame != head.frame_id:
+            raise ValueError("Surface must be registered in the scene frame")
+        if any(type(n) is not int or n < 0 for n in (source.epoch, source.version)):
+            raise ValueError("Owner epoch and version must be nonnegative integers")
+        previous = head.surfaces.get(owner_id)
+        if previous is None and len(head.surfaces) >= self._max_surfaces:
+            raise SceneCapacityError("Surface count exceeds scene capacity")
+        if previous is not None:
+            ref = previous.reference
+            if (source.epoch, source.version) <= (ref.owner_epoch, ref.owner_version):
+                raise RevisionConflict("Owner version must advance")
+
+        # Prepare the payload outside the writer lock. Bytes prevent a consumer
+        # from re-enabling NumPy writes and mutating a published revision.
+        vertices = np.asarray(source.vertices_m, dtype=np.float64)
+        colors = np.asarray(source.colors_rgb_u8)
+        triangles = np.asarray(source.triangles)
+        if colors.dtype != np.uint8 or triangles.dtype != np.int32:
+            raise ValueError("Owner geometry requires uint8 colors and int32 triangles")
+        if vertices.ndim != 2 or vertices.shape[1] != 3 or colors.shape != vertices.shape:
+            raise ValueError("Expected matched Nx3 vertex and RGB arrays")
+        if triangles.ndim != 2 or triangles.shape[1] != 3:
+            raise ValueError("Expected Mx3 triangles")
+        size = vertices.nbytes + colors.nbytes + triangles.nbytes
+        retained = sum(surface.mesh_bytes for key, surface in head.surfaces.items() if key != owner_id)
+        if retained + size > self._max_mesh_bytes:
+            raise SceneCapacityError("Mesh payload exceeds scene capacity")
+        if not np.isfinite(vertices).all() or (
+            triangles.size and (triangles.min() < 0 or triangles.max() >= len(vertices))
+        ):
+            raise ValueError("Invalid measured mesh")
+        surface = MeasuredSurface(
+            reference=GeometryRef(owner_id, source.epoch, source.version),
+            frame_id=source.coordinate_frame,
+            ready=source.ready,
+            reason=source.reason,
+            sensor_clock_id=sensor_clock_id,
+            oldest_contributing_ns=source.oldest_contributing_timestamp_ns,
+            newest_contributing_ns=source.newest_contributing_timestamp_ns,
+            evidence=tuple(source.contributing_observations),
+            compacted_observation_count=source.compacted_observation_count,
+            _vertices=vertices.tobytes(),
+            _colors=colors.tobytes(),
+            _triangles=triangles.tobytes(),
+        )
+        surfaces = dict(head.surfaces)
+        surfaces[owner_id] = surface
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        return self._commit(head, cursor, surfaces)
+
+    def reset(self, expected: SceneCursor) -> SpatialSnapshot:
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before reset")
+        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), {})
+
+    def _commit(self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: dict[str, MeasuredSurface]) -> SpatialSnapshot:
+        with self._lock:
+            if self._head is not head:
+                raise RevisionConflict("Scene changed while preparing publication")
+            self._head = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
+                                         MappingProxyType(surfaces))
+            return self._head

@@ -38,9 +38,19 @@
 EvidenceScene is being developed toward an **Evidence-Aware Spatial State
 Runtime**: **One Spatial State, Two Interfaces**. Human reconstruction views and
 machine spatial queries will consume the same evidence-aware, versioned state.
-The released library remains **v2.8.0**; the unified scene API is proposed and is
-not yet implemented. EvidenceScene owns spatial evidence, Skill Runtime owns
-robot capabilities, and TRAX owns planning and orchestration.
+The first v3 development API publishes registered static surfaces from the existing
+reconstructor. A reader can pin a scene revision and use its mesh, frame, owner
+version and observation provenance together. Run the example in the development
+environment to write a PLY for a 3D viewer and a machine-readable JSON query
+with matching scene cursors.
+
+```sh
+python examples/shared_surface.py /tmp/evidencescene-shared-surface
+```
+
+The released package version is **2.8.0**. Object pose publication and revision
+subscriptions remain under development. EvidenceScene owns spatial evidence,
+Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
 
 - [Discussion and complete handoff](EvidenceScene-v3.0.md)
 - [Repository-grounded architecture and migration](docs/architecture/evidencescene-v3.md)
