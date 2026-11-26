@@ -98,6 +98,33 @@ def write_evidence_view(path, image, cursor, observation, matches):
     preview.save(path, format="PNG", pnginfo=metadata)
 
 
+def load_florence():
+    options = dict(revision=REVISION, local_files_only=True, trust_remote_code=True)
+    processor = AutoProcessor.from_pretrained(MODEL, **options)
+    model = AutoModelForCausalLM.from_pretrained(MODEL, **options).eval()
+    return model, processor
+
+
+def detect_view(model, processor, image, content, *, source_id, category=None, describe=False,
+                sensor_clock=None, observation_ns=None):
+    result = generate(model, processor, image, "<OD>")
+    candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
+                       zip(result["labels"], result["bboxes"], strict=True))
+    if describe:
+        label = category.strip().casefold() if category is not None else None
+        described = []
+        for candidate in candidates:
+            if label is None or candidate.label.casefold() == label:
+                x0, y0, x1, y1 = candidate.bbox_xyxy
+                crop = image.crop((int(x0), int(y0), int(np.ceil(x1)), int(np.ceil(y1))))
+                caption = generate(model, processor, crop, "<DETAILED_CAPTION>")
+                candidate = replace(candidate, description=caption.strip() or None)
+            described.append(candidate)
+        candidates = tuple(described)
+    return SemanticObservation(source_id, hashlib.sha256(content).hexdigest(), MODEL, REVISION,
+                               image.width, image.height, candidates, sensor_clock, observation_ns)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
@@ -122,27 +149,12 @@ def main():
         parser.error("--depth-npz and --camera must be supplied together")
     content = args.image.read_bytes()
     image = Image.open(io.BytesIO(content)).convert("RGB")
-    options = dict(revision=REVISION, local_files_only=True, trust_remote_code=True)
-    processor = AutoProcessor.from_pretrained(MODEL, **options)
-    model = AutoModelForCausalLM.from_pretrained(MODEL, **options).eval()
-    result = generate(model, processor, image, "<OD>")
-    candidates = tuple(ImageCandidate(label, tuple(box)) for label, box in
-                       zip(result["labels"], result["bboxes"], strict=True))
-    if args.compare_depth and any(not 0 <= i < len(candidates) for i in args.compare_depth):
+    model, processor = load_florence()
+    observation = detect_view(model, processor, image, content, source_id="rgb", category=args.category,
+                              describe=args.describe or bool(args.mentions), sensor_clock=args.sensor_clock,
+                              observation_ns=args.observation_ns)
+    if args.compare_depth and any(not 0 <= i < len(observation.candidates) for i in args.compare_depth):
         parser.error("--compare-depth index outside the detected candidate list")
-    if args.describe or args.mentions:
-        label = args.category.strip().casefold() if args.category is not None else None
-        described = []
-        for candidate in candidates:
-            if label is None or candidate.label.casefold() == label:
-                x0, y0, x1, y1 = candidate.bbox_xyxy
-                crop = image.crop((int(x0), int(y0), int(np.ceil(x1)), int(np.ceil(y1))))
-                caption = generate(model, processor, crop, "<DETAILED_CAPTION>")
-                candidate = replace(candidate, description=caption.strip() or None)
-            described.append(candidate)
-        candidates = tuple(described)
-    observation = SemanticObservation("rgb", hashlib.sha256(content).hexdigest(), MODEL, REVISION,
-                                      image.width, image.height, candidates, args.sensor_clock, args.observation_ns)
     store = SceneStore("scene")
     snapshot = store.publish_semantics(store.snapshot().cursor, observation)
     if args.depth_npz:

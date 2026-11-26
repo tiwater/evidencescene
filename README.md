@@ -311,3 +311,11 @@ view uses acquisition order. A late VLM result with an earlier timestamp
 raises `RevisionConflict`, including when the producer retries with the current
 scene cursor. Equal timestamps allow same-frame refinements. Views with no
 comparable clock still follow the order of successful commits.
+
+For continuous RGB exploration, run
+`PYTHONPATH=. python examples/explore_sequence.py views.jsonl --category chair`.
+Each input line describes one image, e.g.
+`{"image":"0.png","source_id":"left","sensor_clock_id":"camera","observation_ns":100}`.
+Image paths are relative to the manifest. Clock and timestamp may both be omitted.
+The model is loaded once. Each output line contains the new observation and the
+matches across the latest views of all cameras at that scene revision.
