@@ -1,5 +1,6 @@
 """Replay captured Laval optimizer updates and their reduced Jacobians into a scene."""
 import argparse
+from contextlib import nullcontext
 from dataclasses import asdict, replace
 import hashlib
 from io import BytesIO
@@ -12,6 +13,7 @@ from evidencescene.observability import evaluate_schur_observability_gate
 from evidencescene.observability.task_observability import evaluate_task_observability, inspection_point_jacobian
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, RegisteredDepth, SceneStore
 from shared_surface import export_entity
+from live_geometry import LiveGeometry
 from inspection_target import choose_observation, inspect_point
 
 
@@ -189,7 +191,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("observability", type=Path, help="Directory containing observability.json and reduced matrices")
     parser.add_argument("capture", type=Path, help="Action-specific graph-feedback.json")
-    parser.add_argument("--geometry-dir", type=Path, help="Publish and export each admitted update's measured inliers")
+    geometry_output = parser.add_mutually_exclusive_group()
+    geometry_output.add_argument("--live-ply", type=Path, help="Update one viewer PLY asynchronously from the newest pending snapshot")
+    geometry_output.add_argument("--geometry-dir", type=Path, help="Publish and export each admitted update's measured inliers")
     parser.add_argument("--laval-action", type=Path, help="Run Florence on the admitted keyframes of this Laval action")
     parser.add_argument("--required-category", help="Require this independently supported entity label in task assessments")
     parser.add_argument("--locate", help="Add full-image phrase grounding to the tracked keyframe views")
@@ -232,6 +236,15 @@ def main():
     capture = json.loads(verified_bytes(args.capture, report["capture_sha256"]))
     if capture["sequence"] != action or not capture["completed"]:
         raise ValueError("Expected a completed capture of the same action")
+    exporter = LiveGeometry(args.live_ply, export_entity) if args.live_ply else nullcontext()
+    with exporter as live:
+        replay(args, action, report, capture, configured_rows, models, costs, follow_selection, live)
+    if args.live_ply:
+        print(json.dumps({"live_ply": str(args.live_ply), "written": live.written, "skipped": live.skipped,
+                          "last_exported_cursor": asdict(live.last_cursor) if live.last_cursor else None}))
+
+
+def replay(args, action, report, capture, configured_rows, models, costs, follow_selection, live):
     if args.laval_action:
         from explore_rgb import load_florence
         masks = json.loads((args.laval_action / "sam-owner/results.json").read_text())["records"]
@@ -266,7 +279,7 @@ def main():
             output["gate_reason"] = gate.reason
             if gate.admitted:
                 entity = str(update["object"])
-                geometry = measured_geometry(args.capture.parent, row, update, transform) if args.geometry_dir or args.reviewer else None
+                geometry = measured_geometry(args.capture.parent, row, update, transform) if args.geometry_dir or live or args.reviewer else None
                 snapshot = store.publish_pose(
                     snapshot.cursor, entity, transform, frame_id=snapshot.frame_id, gate=gate, geometry=geometry,
                     source_id="archived_point2pose_graph", observation_id=row["captured_input_sha256"],
@@ -283,6 +296,8 @@ def main():
                     output["region_match"] = asdict(match)
                     output["observation"] = asdict(snapshot.semantic_views["tracker_rgb"])
                     output["entity_category"] = asdict(snapshot.entity_category(entity, include_review_history=True))
+                if live is not None and geometry is not None:
+                    live.submit(snapshot, entity)
                 if geometry is not None and args.geometry_dir:
                     path = args.geometry_dir / f"{action}-update-{row['sequence_index']:04d}.ply"
                     output["surface_query"] = export_entity(snapshot, entity, path)

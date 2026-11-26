@@ -488,6 +488,14 @@ an IoU threshold of 0.5 and requires a 0.1 gap over the next box. These are
 development settings. When exporting PLY, the category query uses the same
 revision as the machine output.
 
+For a live 3D viewer, pass `--live-ply latest.ply` to the graph replay.
+A worker exports a pinned snapshot outside the perception loop and atomically
+replaces the file. While it writes, the producer retains at most one pending
+snapshot for export. New submissions replace that pending snapshot. At exit,
+the replay drains the worker and reports the written and skipped counts and
+last exported cursor. Readers can check the cursor in the PLY header against
+their machine query. Use `--geometry-dir` when every admitted update is needed.
+
 Add `--reviewer OPERATOR_ID` together with `--laval-action` in a graphical
 Matplotlib environment to inspect the RGB evidence beside its rotatable
 measured 3D points. Enter the corrected category and reason, then select
