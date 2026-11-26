@@ -590,3 +590,24 @@ def test_explicit_pose_loss_preserves_identity_until_recovery_or_retirement():
     lost_again = store.report_pose_unavailable(recovered.cursor, "obj", **{**source, "observation_ns": 13}, reason="lost")
     retired = store.retire_entity(lost_again.cursor, "obj")
     assert not retired.is_active("obj") and not retired.unavailable_poses and "obj" in retired.retired_entities
+
+
+def test_pose_admission_preserves_actual_gate_thresholds_and_rank_evidence():
+    from evidencescene.observability import evaluate_schur_observability_gate
+
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.diag([0., 1., 1., 1., 1., 1.]),
+                                             candidate_pose_index=0, required_pose_rank=5,
+                                             minimum_translational_singular_value=.25,
+                                             maximum_translational_condition_number=2)
+    assert gate.admitted and gate.reason == "admitted_required_rank_observable"
+    store = SceneStore("room")
+    snapshot = store.publish_pose(store.snapshot().cursor, "obj", np.eye(4), frame_id="room", gate=gate,
+                                  source_id="tracker", observation_id="frame", sensor_clock_id="sensor", observation_ns=1)
+    pose = snapshot.entity_poses["obj"]
+    report = pose.admission
+    assert report.criteria.required_pose_rank == pose.marginal_pose_rank == 5
+    assert report.criteria.minimum_translational_singular_value == .25
+    assert report.criteria.maximum_translational_condition_number == 2
+    assert report.translational_min_singular_value == report.translational_condition_number == 1
+    gate.rank_by_tolerance_scale.clear()
+    assert dict(report.rank_by_tolerance_scale)["1x"] == 5

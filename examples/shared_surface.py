@@ -55,10 +55,12 @@ def export_entity(snapshot: SpatialSnapshot, entity_id: str, ply_path: Path):
         "geometry_ref": asdict(geometry.reference), "surface_observations": list(geometry.observation_ids),
         "source_id": pose.source_id, "pose_observation": pose.observation_id,
         "sensor_clock_id": pose.sensor_clock_id, "observation_ns": pose.observation_ns,
+        "admission_reason": pose.admission_reason, "marginal_pose_rank": pose.marginal_pose_rank,
+        "admission": asdict(pose.admission) if pose.admission is not None else None,
         "vertex_count": len(points),
         "category": asdict(snapshot.entity_category(entity_id)),
     }
-    query["category"]["evidence"] = list(query["category"]["evidence"])
+    query = json.loads(json.dumps(query))  # Use the same JSON representation for both readers.
     with ply_path.open("w", encoding="ascii") as stream:
         stream.write("ply\nformat ascii 1.0\n")
         stream.write(f"comment {json.dumps(query)}\n")

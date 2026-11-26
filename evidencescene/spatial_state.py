@@ -16,7 +16,7 @@ from uuid import uuid4
 
 import numpy as np
 
-from evidencescene.observability.factor_graph_observability import SchurObservabilityReport
+from evidencescene.observability.factor_graph_observability import SchurGateCriteria, SchurObservabilityReport
 from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
 from evidencescene.primitives.geometry import _transform_points, _validate_rigid_transform
 from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
@@ -151,6 +151,15 @@ class ObjectSurface:
 
 
 @dataclass(frozen=True)
+class PoseAdmission:
+    candidate_pose_index: int
+    rank_by_tolerance_scale: tuple[tuple[str, int], ...]
+    translational_min_singular_value: float
+    translational_condition_number: float
+    criteria: SchurGateCriteria | None
+
+
+@dataclass(frozen=True)
 class EntityPose:
     """Committed scene_from_entity transform with the observation used for admission."""
 
@@ -164,6 +173,7 @@ class EntityPose:
     admission_reason: str
     _transform: bytes = field(repr=False)
     geometry: ObjectSurface | None = None
+    admission: PoseAdmission | None = None
 
     @property
     def scene_from_entity(self) -> np.ndarray:
@@ -698,6 +708,9 @@ class SceneStore:
             observation_id=observation_id, sensor_clock_id=sensor_clock_id,
             observation_ns=observation_ns, marginal_pose_rank=gate.marginal_pose_rank,
             admission_reason=gate.reason, _transform=transform.tobytes(), geometry=geometry,
+            admission=PoseAdmission(gate.candidate_pose_index, tuple(gate.rank_by_tolerance_scale.items()),
+                                    gate.translational_min_singular_value, gate.translational_condition_number,
+                                    gate.criteria),
         )
         change = SceneChange(cursor, "entity_pose", entity_id, cause, old.reference if old else None,
                              geometry.reference if geometry else None)
