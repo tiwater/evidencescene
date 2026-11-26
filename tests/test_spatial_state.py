@@ -566,13 +566,19 @@ def test_entity_category_conflicts_keep_both_sources_until_review():
     category = updated.entity_category("obj")
     assert category.cursor == updated.cursor and (category.status, category.label) == ("consistent", "cup")
     assert category.evidence[1].correction.model_label == "bowl"
+    clock = dict(reference_ns=1, reference_clock_id="cam")
+    before = snapshot.assess_spatial_requirements("obj", np.eye(6)[3:], maximum_age_ns=1,
+                                                  required_category="Cup", **clock)
+    assert before.status == "unknown" and "entity_category_conflict" in before.missing_evidence
+    after = updated.revalidate_spatial_requirements(before, **clock).assessment
+    assert after.status == "satisfied" and after.category_evidence == category
     assert snapshot.entity_category("obj") == conflict
     # The right camera replaces its view; only the retained human review may
     # contribute historical evidence. Unreviewed detections remain frame-local.
     newer = store.publish_semantics(updated.cursor, replace(view, observation_id="second", candidates=()))
     review = newer.entity_category("obj", include_review_history=True).evidence[-1]
     assert review.last_current_cursor == updated.cursor
-    assert review.correction.committed_cursor == updated.cursor
+    assert review.correction.committed_cursor == category.cursor
     assert len(newer.entity_category("obj").evidence) == 1
     left = newer.semantic_views["left"]
     empty = store.publish_semantics(newer.cursor, replace(left, observation_id="new", candidates=()))
@@ -584,6 +590,8 @@ def test_entity_category_conflicts_keep_both_sources_until_review():
     other = store.associate_candidate(other.cursor, "left", "third", 0, entity_id="obj",
                                       association_source="tracker", evidence_id="third-mask")
     assert other.entity_category("obj", include_review_history=True).status == "conflict"
+    rechecked = other.revalidate_spatial_requirements(after, **clock).assessment
+    assert rechecked.status == "unknown" and rechecked.evidence.pose_revision == after.evidence.pose_revision
 
 
 

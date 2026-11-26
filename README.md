@@ -497,5 +497,13 @@ Both clients call `entity_category(entity_id, include_review_history=True)`.
 After a camera replaces its view, an associated human correction remains
 available while that view is retained. Its evidence records the observation
 time, reviewer, correction commit and last cursor where the view was current.
-A disagreeing current label yields a conflict. For current camera evidence
+A disagreeing current label yields a conflict. A planner can supply
+`required_category="clock"` to `assess_spatial_requirements` to make the
+label a task dependency. Revalidating the resulting assessment checks the
+associated labels and retained reviews at the new cursor even when the pose
+revision stays the same. An unknown or conflicting category leaves the label
+condition unresolved. The age limit on this call applies to the pose; category
+evidence carries its own observation times. The replay client accepts
+`--required-category clock` alongside its task and RGB options.
+For current camera evidence
 alone, use the default `entity_category(entity_id)` query.

@@ -148,6 +148,7 @@ def main():
     parser.add_argument("capture", type=Path, help="Action-specific graph-feedback.json")
     parser.add_argument("--geometry-dir", type=Path, help="Publish and export each admitted update's measured inliers")
     parser.add_argument("--laval-action", type=Path, help="Run Florence on the admitted keyframes of this Laval action")
+    parser.add_argument("--required-category", help="Require this independently supported entity label in task assessments")
     parser.add_argument("--locate", help="Add full-image phrase grounding to the tracked keyframe views")
     parser.add_argument("--reviewer", help="Open an interactive review window for each associated region")
     parser.add_argument("--task-jacobian", type=Path, help="JSON Nx6 local task gradients in optimizer tangent coordinates")
@@ -155,6 +156,8 @@ def main():
     parser.add_argument("--maximum-model-stddev", type=float, nargs="+", help="One local model deviation limit per task row")
     parser.add_argument("--observation-models", type=Path, help="JSON object mapping candidate IDs to independent whitened pose Jacobians")
     args = parser.parse_args()
+    if args.required_category is not None and (not args.required_category.strip() or not args.laval_action or args.maximum_frame_lag is None):
+        parser.error("--required-category requires a nonempty label, --laval-action and --maximum-frame-lag")
     if args.locate is not None and (not args.laval_action or not args.locate.strip()):
         parser.error("--locate requires --laval-action and a nonempty phrase")
     if args.observation_models and args.maximum_frame_lag is None:
@@ -232,7 +235,7 @@ def main():
                     current_assessment = snapshot.assess_spatial_requirements(
                         entity, task_rows, reference_clock_id=f"{action}/logical_frame_index",
                         reference_ns=row["current_frame"], maximum_age_ns=args.maximum_frame_lag,
-                        maximum_model_stddev=args.maximum_model_stddev,
+                        maximum_model_stddev=args.maximum_model_stddev, required_category=args.required_category,
                         required_tangent=PoseTangent("entity_from_scene", "right"),
                     )
                     output["requirements"] = asdict(current_assessment)

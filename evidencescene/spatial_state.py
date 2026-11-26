@@ -524,6 +524,8 @@ class SpatialRequirementAssessment:
     missing_evidence: tuple[str, ...]
     maximum_model_stddev: tuple[float, ...] | None = None
     required_tangent: PoseTangent | None = None
+    required_category: str | None = None
+    category_evidence: EntityCategory | None = None
 
 
 @dataclass(frozen=True)
@@ -598,7 +600,8 @@ class SpatialSnapshot:
 
     def assess_spatial_requirements(self, entity_id: str, task_jacobian, *, reference_ns: int,
                                     reference_clock_id: str, maximum_age_ns: int,
-                                    maximum_model_stddev=None, required_tangent: PoseTangent | None = None) -> SpatialRequirementAssessment:
+                                    maximum_model_stddev=None, required_tangent: PoseTangent | None = None,
+                                    required_category: str | None = None) -> SpatialRequirementAssessment:
         """Require a fresh tracked pose and first-order support for every requested gradient."""
         rows = np.array(task_jacobian, dtype=float, copy=True)
         if rows.ndim != 2 or rows.shape[1] != 6 or not len(rows) or not np.isfinite(rows).all():
@@ -635,9 +638,21 @@ class SpatialSnapshot:
                     elif value is not None and value > limit:
                         missing.append(f"task_row_{i}_model_stddev_exceeded")
                         status = "unsatisfied"
+        category = None
+        if required_category is not None:
+            if not isinstance(required_category, str) or not required_category.strip():
+                raise ValueError("Expected a nonempty required entity category")
+            category = self.entity_category(entity_id, include_review_history=True)
+            if category.status != "consistent":
+                missing.append(f"entity_category_{category.status}")
+                if status == "satisfied":
+                    status = "unknown"
+            elif category.label != required_category.strip().casefold():
+                missing.append("entity_category_mismatch")
+                status = "unsatisfied"
         return SpatialRequirementAssessment(status, tuple(tuple(map(float, row)) for row in rows),
                                             maximum_age_ns, reference_clock_id, reference_ns,
-                                            freshness, evidence, tuple(missing), limits, required_tangent)
+                                            freshness, evidence, tuple(missing), limits, required_tangent, required_category, category)
 
     def evaluate_observation(self, requirements: SpatialRequirementAssessment, *, candidate_id: str,
                              tangent: PoseTangent, whitened_pose_jacobian) -> ObservationForecast:
@@ -698,7 +713,8 @@ class SpatialSnapshot:
                                                    reference_ns=reference_ns, reference_clock_id=reference_clock_id,
                                                    maximum_age_ns=previous.maximum_age_ns,
                                                    maximum_model_stddev=previous.maximum_model_stddev,
-                                                   required_tangent=previous.required_tangent)
+                                                   required_tangent=previous.required_tangent,
+                                                   required_category=previous.required_category)
         return RequirementRevalidation(self.cursor, current.status, "same_pose_revision", current)
 
     def entity_category(self, entity_id: str, *, include_review_history: bool = False) -> EntityCategory:
