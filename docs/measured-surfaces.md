@@ -1,6 +1,8 @@
-# Measured surface meshes (2.1)
+# Measured and persistent surface meshes
 
-EvidenceScene now reconstructs local triangle topology from measured surface
+This guide documents existing v2.x surface APIs. The proposed v3 runtime and its shared-state integration are described in [the architecture plan](architecture/evidencescene-v3.md). These library contracts remain valid during migration.
+
+EvidenceScene reconstructs local triangle topology from measured surface
 samples. This is a library capability, independent of host applications, robot models,
 simulation coordinates, browser rendering, and transport schemas.
 

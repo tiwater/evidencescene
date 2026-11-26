@@ -16,6 +16,10 @@ telemetry in Appendices A–C. It separates:
 3. the live-authority boundary: the native BundleTrack branch owns the live
    pose/surface path, while the Point2Pose branch is an offline shadow.
 
+## v3 runtime direction
+
+The proposed evidence-aware spatial runtime, dual interfaces and research roadmap are tracked in [the v3 architecture](../../docs/architecture/evidencescene-v3.md). This manuscript remains the existing perception/reconstruction evidence record; it does not establish that proposed v3 APIs or research results are implemented.
+
 ## Scope and evidence status
 
 All quantitative comparisons are development results on already-opened

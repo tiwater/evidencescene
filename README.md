@@ -33,6 +33,23 @@
 </div>
 
 
+## v3.0 development direction
+
+EvidenceScene is being developed toward an **Evidence-Aware Spatial State
+Runtime**: **One Spatial State, Two Interfaces**. Human reconstruction views and
+machine spatial queries will consume the same evidence-aware, versioned state.
+The released library remains **v2.8.0**; the unified scene API is proposed and is
+not yet implemented. EvidenceScene owns spatial evidence, Skill Runtime owns
+robot capabilities, and TRAX owns planning and orchestration.
+
+- [Discussion and complete handoff](EvidenceScene-v3.0.md)
+- [Repository-grounded architecture and migration](docs/architecture/evidencescene-v3.md)
+- [Documentation audit](docs/documentation-audit-v3.md)
+- [Phase 0 baseline](docs/benchmarks/v3-baseline.md)
+
+Local development tasks are tracked in `.beads/` on the RTX 5090 machine. Start
+with `bd ready`; do not treat future API examples as shipped functionality.
+
 ## Measured & persistent static surface topology
 
 `evidencescene.surface` exports `reconstruct_planar_surface`,
@@ -94,7 +111,7 @@ No host-application, simulation, or browser dependency is required. See
 
 ## 🛠️ Installation & Quick Start
 
-**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.24$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$.
+**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$.
 
 ```bash
 git clone https://github.com/tiwater/evidencescene.git

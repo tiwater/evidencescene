@@ -1,0 +1,75 @@
+# v3 Phase 0 baseline — 2026-11-26
+
+## Scope and source
+
+Host: `rtx5090`; repository `/home/hugh/tc/evidencescene`; starting commit `e9dc396bd6352a40ca80e845708a0bc13e7c1143`; package 2.8.0. Worktree includes documentation changes and the development dependency fix described below. RTX 5090 32607 MiB; NVIDIA driver 580.126.09.
+
+Initial system Python 3.10.12 / NumPy 1.21.5 / SciPy 1.8.0 / pytest 6.2.5 does not satisfy package constraints. Its 84 passing tests and old-pytest configuration warning are a diagnostic run, not the supported-environment release baseline.
+
+## Supported environment and validation
+
+An isolated environment was installed at `.beads/venv-v3-phase0`. Exact resolved versions are retained in `.beads/artifacts/v3-phase0/requirements-lock.txt`. Python 3.12.13, NumPy 2.5.5; CPU AMD Ryzen 7 9800X3D 8-Core Processor.
+
+Fresh install initially produced **83 passes / 1 failure**: the build-extension regression test directly invokes `setup.py`, but the development environment lacked `setuptools`. Added `setuptools>=68` to the dev extra. After reinstall: **84 passed in 7.38s**, no configuration warning. Architecture DAG check passed. The synthetic CLI demonstration completed and its JSON report is retained. This is not physical closed-loop validation.
+
+## Kernel baseline
+
+Commands, from the repository:
+
+```sh
+.beads/venv-v3-phase0/bin/python -m pytest -q
+.beads/venv-v3-phase0/bin/python tools/check_arch.py
+.beads/venv-v3-phase0/bin/python benchmarks/performance/bench_suite.py --label v3-phase0-supported --out .beads/artifacts/v3-phase0/kernel-v1-supported.json
+.beads/venv-v3-phase0/bin/python -m evidencescene.cli demo --json --out .beads/artifacts/v3-phase0/demo-supported.json
+```
+
+| Workload | Median ms | p95 ms | Output digest |
+| --- | ---: | ---: | --- |
+| `surface_snapshot_60k_budget_1500` | 0.0047 | 0.0057 | `5e31afc691b2d668` |
+| `surface_update_60k_points` | 0.3473 | 0.3525 | `172b9afe2175136b` |
+| `voxel_centroids_60k_points` | 0.3608 | 0.3872 | `dc12d7d3c7710735` |
+| `rle_box_centroid_480x640` | 0.0022 | 0.0023 | `c5b032dda981175c` |
+| `surface_selection_60k_budget_1500` | 0.1054 | 0.1162 | `85defb03dd4a50ea` |
+| `circle_consensus_400_points_256_hypotheses` | 0.0259 | 0.0263 | `7a888c264566affb` |
+| `circular_aperture_fit_400_points` | 0.0239 | 0.0264 | `ddbb2bb3e9b9e719` |
+
+One baseline run; no speedup or GPU utilization claim is derived from these CPU/kernel measurements. Record equivalent workloads and output digest parity before comparing candidates. Raw supported/system environment JSON, logs and demo artifacts are local in `.beads/artifacts/v3-phase0/`.
+
+## Documentation findings and work begun
+
+See [documentation audit](../documentation-audit-v3.md) and [architecture migration plan](../architecture/evidencescene-v3.md). Existing v2 APIs and evidence were retained. Corrected README dependency minimum, measured-surface scope label, historical benchmark “current” wording, and 1.68x typo against the recorded 1.65x report. Added explicit separation of proposed v3 APIs from shipped v2.8 behavior.
+
+Epic `es-8e6`; Phase 0 `es-8e6.1` is in progress. Phase 1–5 are `es-8e6.2` through `es-8e6.6` with dependencies.
+
+## Recorded replay in the independent v3.0 worktree
+
+The replay uses v2.8.0 at the starting commit above. A fresh worktree-local development install passed 84 tests in 7.09 s and passed the architecture check. The persistent tabletop replay matched all 37 ordered file names and SHA-256 digests plus the held-out reference cloud digest in the historical v2.3.0 receipt. All five lifecycle checks passed. The final mesh had 8,020 vertices, 15,186 triangles and 0.487720 m² of surface area. Within the reference footprint the 3D RMSE was 4.497 mm. The reference is measured depth from the same capture.
+
+To reproduce, set `SAMPLES` to the directory of the calibrated `recorded_teleop_0804_npz` export including `reference_table_points.npz`. From the worktree root run
+
+```sh
+mkdir -p /tmp/es-v3-replay/meshes
+.venv/bin/python benchmarks/surface_mesh/validate_persistent_planar.py \
+  "$SAMPLES" /tmp/es-v3-replay/surface.json --artifacts-dir /tmp/es-v3-replay/meshes \
+  --cell-size-m .008 --max-edge-m .024 --pixel-step 2
+```
+
+The scorecard includes frame hashes, configuration, update/snapshot latency, memory and geometry metrics. The historical receipt fixes the ordered inputs and reference cloud. [Worktree replay](../../benchmarks/surface_mesh/recorded-persistent-planar-v3-phase0.json) · [Historical receipt](../../benchmarks/surface_mesh/recorded-persistent-planar-20261125-v230.json)
+
+The Laval scoring replay uses cached gate-on and gate-off trajectories, Vicon poses and seeded mesh samples. It recomputes committed availability, strict hits and failure-inclusive ADD and ADD-S AUC with the public suite's frame-zero convention. The SHA-256 digests cover the three scoring inputs per action. Use the public suite environment with trimesh 4.12.2 and its existing Laval cache layout.
+
+```sh
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 "$BT_VENV/bin/python" \
+  benchmarks/competitors/2026-11-21-public-suite/rescore_laval_poses.py \
+  /tmp/es-v3-replay/laval-pose-scores.json
+```
+
+The script checks each recomputed value against the published scorecard at its recorded precision. [Pose scores and input hashes](v3-laval-pose-scores.json)
+
+## Remaining Phase 0 gates
+
+- Fresh full tracker inference from Laval RGB-D remains pending. The pose replay covers scoring of archived tracker output.
+- Measure end-to-end latency, concurrency and memory under a representative workload; define numerical regression budgets from those measurements.
+- Finalize canonical entity, revision, clock and bounded history schemas before Phase 1 implementation.
+
+Phase 0 is deliberately not marked complete. v3 runtime and P1/P2 research have not been implemented or validated. GitHub issue creation previously returned 403; no issue was created here. Original-session SSH was not executed; this session successfully used `ssh tims`.

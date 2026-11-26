@@ -1,0 +1,50 @@
+# EvidenceScene v3.0 architecture and migration
+
+Status: proposed implementation design, grounded in repository e9dc396bd6352a40ca80e845708a0bc13e7c1143. Package version remains 2.8.0.
+The full recovered rationale, research hypotheses, APIs, roadmap and Epic are in [the handoff](../../EvidenceScene-v3.0.md).
+
+## Current implementation
+
+| Existing module | Reuse in v3 | Remaining gap |
+| --- | --- | --- |
+| `observability/factor_graph_observability.py` | Schur marginalization and admission decisions | Scene-wide publication semantics and task-conditioned assessment |
+| `surface/object_surface_fusion.py` | Existing observation lineage and revisable fusion | Canonical entity/scene integration |
+| `surface/persistent_static_surface.py` | Bounded immutable versioned snapshots, epoch, observation freshness, reversible recent corrections | Cross-entity snapshot and revision coordination |
+| `surface/persistent_multi_plane.py` | Plane coordination and bounded static geometry | Scene-level representation shared with object entities |
+| `primitives/task_profile.py` | Existing task evidence and relation declarations | Standalone dependency/ownership audit and task-space observability semantics |
+| `cli.py`, `teleop/`, `docs/assets/js/` | Synthetic pipeline demo, geometric checks and visualization assets | Both interfaces consuming the same runtime snapshot |
+
+These mechanisms are reusable building blocks; their presence does not establish a unified runtime. The current architecture checker enforces subpackage DAG constraints and forbids benchmark imports in runtime code.
+
+## Target ownership and state contract
+
+EvidenceScene maintains spatial state and reports evidence sufficiency. Skill Runtime executes robot capabilities. TRAX selects actions and observation acquisition. No planner, controller or robot safety authorization belongs in the scene store.
+
+Proposed `SpatialSnapshot`: schema version, scene ID, epoch, monotonic scene revision, publication time, explicit clock domain, entities and static geometry references. Each entity carries persistent ID, lifecycle, SE(3) pose and named frame, metres/radians, evidence refs, observation timestamps, geometry revision, uncertainty/observability and validity. Pose and geometry must reference a compatible committed revision. Inferred geometry must remain distinguishable from measured geometry.
+
+Observation time and revision time are separate. A historical correction does not make an old observation fresh. Sensor timestamps and monotonic wall-clock age cannot be subtracted without clock metadata. Unknown, stale, unavailable and observed-free have distinct meanings.
+
+## First integration boundary
+
+The v2 browser viewer loads a fixed frame stream, mesh and point buffers from static assets (`docs/assets/js/scene3d-viewer.js`). Its playback frame index has meaning within one export. A v3 view adapter should project one committed scene snapshot into render data and carry its scene ID, epoch and revision through to the displayed frame.
+
+The inspected ticos-edge checkout at `3b7b694` has a live `PersistentTableSurfaceAdapter` in `apps/scene-runtime/ticos_edge/engine/measured_table_surface.py`. It owns the reconstructors and requests snapshots with a sensor reference timestamp. Capture the existing owner's output at this boundary. The first in-repo producer can exercise the same interface on recorded frames without importing ticos-edge. Identify the geometry by owner ID, owner epoch and owner version. Carry the coordinate frame, readiness reason, contributing observation IDs, compaction count and contributing sensor-time range from the same snapshot. Keep the scene revision and publication clock under the scene store's control.
+
+The upstream spatiotemporal publisher accepts source and production timestamps and defaults a missing source time to production time. At v3 ingestion, a missing sensor timestamp must remain unknown so a publication timestamp cannot imply observation freshness.
+
+## Incremental P0 implementation plan
+
+1. Add transport-independent state records and validation without replacing existing owners. No mandatory TRAX dependency.
+2. Build a bounded scene store with atomic publication, immutable reader snapshots, explicit epoch/reset and removal tombstones. Reject incompatible frames and inconsistent geometry/pose references.
+3. Adapt an existing surface owner using its snapshot/lineage metadata; distinguish physical movement from historical correction. Keep rollback and provenance limits explicit.
+4. Add read queries for entities, poses, geometry, observability and evidence. Add bounded revision changes; a cursor outside retained history must require resnapshot, never silently miss changes.
+5. Connect one human-view adapter and one machine client to the same snapshot. Rendering and callbacks run outside the writer lock; slow consumers cannot stall perception.
+6. Demonstrate revision propagation and cross-interface consistency on deterministic synthetic data before recorded replay or robot integration.
+
+Keep source algorithms and v2 APIs compatible during migration. Choose exact module boundaries after inspecting imports; do not introduce cycles or promote shadow estimates to authoritative poses.
+
+## Verification gates
+
+Zero mismatched entity/frame/revision references in deterministic dual-consumer tests; explicit unknown for missing evidence; immutable snapshots under concurrent publication; detectable cursor gaps and resets; bounded entity/history memory with an explicit overflow result. Existing regression suite and architecture checker must pass. Compare output digests and latency against the retained kernel baseline; set numerical latency budgets after representative end-to-end measurements, not from a single microbenchmark run.
+
+Task-conditioned observability and perception–action consistency remain P1 research. Active perception is P2. Neither is an initial P0 release requirement.

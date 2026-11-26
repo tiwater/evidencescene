@@ -77,14 +77,14 @@ Refs must contain the `evidencescene` package (v2 rename or later). For older
 
 The checked-in `results/04a1b6b_vs_6c0e8f4.md` is the recorded comparison
 between the pre-optimization v2.0.0 tree (`04a1b6b`) and the performance tree
-(`6c0e8f4`). On the recorded host it reports a **1.68x geometric-mean
+(`6c0e8f4`). On the recorded host it reports a **1.65x geometric-mean
 speed-up** across the seven workloads, with **all output digests identical**.
 
-## Recorded development results
+## Historical development results (unversioned candidate)
 
-Same host, Python 3.10.12, NumPy 1.21.5, warm process.
+Historical measurements on the same host, Python 3.10.12, NumPy 1.21.5, warm process. The candidate SHA is not recorded in this table, so these values must not be attributed to HEAD. For dated v3 baseline measurements, see [Phase 0](../../docs/benchmarks/v3-baseline.md).
 
-| Case | Baseline (`04a1b6b`) | Previous (`6c0e8f4`) | Current | Speed-up (vs `04a1b6b`) |
+| Case | Baseline (`04a1b6b`) | Previous (`6c0e8f4`) | Historical candidate (SHA not recorded here) | Speed-up (vs `04a1b6b`) |
 | --- | ---: | ---: | ---: | ---: |
 | `surface_snapshot_60k_budget_1500` | 20.48 ms | 8.77 ms | **0.22 ms** | **93.59x** |
 | `surface_update_60k_points` | 72.99 ms | 62.02 ms | **1.07 ms** | **68.23x** |
@@ -94,7 +94,7 @@ Same host, Python 3.10.12, NumPy 1.21.5, warm process.
 | `circle_consensus_400_points_256_hypotheses` | 4.45 ms | 1.75 ms | **0.81 ms** | **5.50x** |
 | `circular_aperture_fit_400_points` | 4.35 ms | 1.52 ms | **1.17 ms** | **3.72x** |
 
-Across all seven workloads, the current tree achieves an **8.65x geometric-mean speed-up** over `04a1b6b` with **100% bit-identical output digests**.
+Across all seven workloads, the historical unversioned candidate was reported to achieve an **8.65x geometric-mean speed-up** over `04a1b6b` with **100% bit-identical output digests**.
 
 To also run the four-paradigm SOTA mechanism ablation suite (`ablation-v1`):
 
