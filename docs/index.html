@@ -624,7 +624,8 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         Asking explicitly localized it on 66 of 203 Clock-hard frames and 115 of 205 Clock-full
         frames at a box IoU of at least 0.5.</p>
       <p>A streaming CPU tracker processed all 296 Cookiejar frames at 204 MiB peak RSS.
-        Of 295 post-initial poses, 31 met the Vicon 10 mm and 10° thresholds.
+        Of 295 post-initial poses, 31 met the Vicon 10 mm and 10° thresholds. Even among
+        the 237 poses with at least 90% local inliers, only 30 met both thresholds.
         <a href="benchmarks/v3-results.zip" download>Download the protocols, replay scripts and raw results (ZIP)</a></p>
 
       <figure>

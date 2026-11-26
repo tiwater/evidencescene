@@ -370,6 +370,23 @@ Cookiejar had 139 mm mean translation error. Tracking algorithm and hardware
 both differ from historical Point2Pose CUDA runs. These measurements cannot
 isolate the CPU/CUDA effect.
 
+For returned poses we compared the accumulated transform against Vicon,
+then stratified by the local PnP inlier fraction. Frame zero is excluded.
+“Only” identifies the threshold exceeded. The last column counts strict
+successes among all returned poses with at least 90% local inliers.
+
+| Sequence | Missing | Translation only | Rotation only | Both exceeded | Strict at ≥90% inliers |
+|---|---:|---:|---:|---:|---:|
+| Clock hard | 117 | 21 | 9 | 41 | 14/28 |
+| Clock full | 0 | 12 | 3 | 181 | 7/34 |
+| Cookiejar | 0 | 5 | 2 | 257 | 30/237 |
+
+On Cookiejar even 90% local consensus retained 207 poses outside the global
+tolerance and discarded one accurate pose. These are retrospective
+acceptance counts for the original trajectory. They do not estimate how
+rejecting intermediate updates would change subsequent poses.
+[Consensus thresholds and input hashes](../../benchmarks/receipts/v3/laval-sparse/consensus.json)
+
 For context, the archived native EvidenceScene tracker achieved 106/202,
 191/204 and 137/295 strict successes on Clock hard, Clock full and Cookiejar.
 Archived CAD-assisted FoundationPose achieved 193/202, 201/204 and 186/295.
@@ -389,6 +406,7 @@ for action in clock-hard clock-full cookiejar; do
     "$suite/run_sparse_laval.py" "$LAVAL/$action" "$OUT/$action" || exit 1
 done
 OPENBLAS_NUM_THREADS=1 "$SCORER_PYTHON" "$suite/score_sparse_laval.py" "$LAVAL" "$OUT" "$OUT/vicon.json"
+"$SCORER_PYTHON" "$suite/check_sparse_pose_support.py" "$LAVAL" "$OUT" "$OUT/consensus.json"
 ```
 
 [Per-frame trajectories, run summaries and Vicon scores](../../benchmarks/receipts/v3/laval-sparse/)
