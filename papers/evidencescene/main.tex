@@ -560,7 +560,9 @@ features per frame with owner masks. Against Laval Vicon, strict 10 mm and
 (Cookiejar), counting missing post-initial poses as failures. Peak process
 memory ranged from 200 to 206 MiB. On Cookiejar all 295 post-initial poses
 were available, with mean translation error of 139 mm (Figure~\ref{fig:v3_laval}).
-On the same three denominators, the archived native EvidenceScene tracker
+Keeping an eight-frame reference with latest-frame fallback preserved availability
+but increased mean translation error on all three sequences (Cookiejar: 139
+to 265 mm). On the same three denominators, the archived native EvidenceScene tracker
 achieved 106, 191 and 137 strict successes, respectively; CAD-assisted
 FoundationPose achieved 193, 201 and 186. Different priors and execution
 devices qualify the resource comparison. Commands, trajectories,
@@ -640,7 +642,7 @@ manipulation and operator workload remain unmeasured in this comparison.
 
 \paragraph{Conclusion.} EvidenceScene demonstrates that reliable 3D manipulation perception requires conditioning both pose commits and surface updates on geometric observability and causal version lineage. By uniting Schur-complement observability gating and subspace regularization, deterministic native BundleTrack governance, birth-indexed RGB \texttt{RevisableSurfelMap} transactions, physics-weighted persistent multi-plane static meshes, and portable C11/AVX-512 kernels ($191.31\times$ \texttt{kernel-v1} geomean), the framework establishes reproducible, bit-exact gains across tracking accuracy, surface corroboration, memory stability, and host latency. Future work pairs TensorRT FP16 vision encoding with held-out physical robot qualification across diverse materials and lighting conditions.
 
-\paragraph{Reproducibility.} Project page: \url{https://tiwater.github.io/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The v3 development checkout passed 126 tests and a separate strict architecture DAG check. SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
+\paragraph{Reproducibility.} Project page: \url{https://tiwater.github.io/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The v3 development checkout passed 127 tests and a separate strict architecture DAG check. SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
 
 \appendix
 

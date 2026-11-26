@@ -16,7 +16,7 @@ from evidencescene.tracking.sparse_rgbd import SparseRgbdTracker
 from suite_common import LavalFrames, erode_mask_3x3, write_json
 
 
-def run(action, output, maximum_points):
+def run(action, output, maximum_points, reference_interval=1):
     camera_data = (action / "sample/camera.json").read_bytes()
     records_data = (action / "sam-owner/results.json").read_bytes()
     camera = json.loads(camera_data)
@@ -26,7 +26,7 @@ def run(action, output, maximum_points):
     frames = LavalFrames(action, records)
     tracker = SparseRgbdTracker([[camera["focalX"], 0, camera["centerX"]],
                                  [0, camera["focalY"], camera["centerY"]], [0, 0, 1]],
-                                maximum_points=maximum_points)
+                                maximum_points=maximum_points, reference_interval=reference_interval)
     cv2.setNumThreads(1)
     cv2.setRNGSeed(7)
     output.mkdir(parents=True, exist_ok=False)
@@ -46,7 +46,7 @@ def run(action, output, maximum_points):
                 raise ValueError("Frame zero has no usable reference for a frame-zero-relative trajectory")
             available += int(i > 0 and pose is not None)
     write_json(output / "summary.json", dict(action=action.name, frames=len(frames), valid_post_init=available,
-               maximum_points=maximum_points, seconds=perf_counter()-started,
+               maximum_points=maximum_points, reference_interval=reference_interval, seconds=perf_counter()-started,
                peak_rss_KiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, opencv=cv2.__version__,
                numpy=np.__version__, camera_sha256=hashlib.sha256(camera_data).hexdigest(),
                owner_manifest_sha256=hashlib.sha256(records_data).hexdigest()))
@@ -57,5 +57,6 @@ if __name__ == "__main__":
     parser.add_argument("action", type=Path)
     parser.add_argument("output", type=Path, help="New directory for frame receipts and final summary")
     parser.add_argument("--maximum-points", type=int, default=128)
+    parser.add_argument("--reference-interval", type=int, default=1, help="Retain a reference for this many frames, with latest-frame fallback")
     args = parser.parse_args()
-    run(args.action, args.output, args.maximum_points)
+    run(args.action, args.output, args.maximum_points, args.reference_interval)

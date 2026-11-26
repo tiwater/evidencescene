@@ -700,3 +700,30 @@ selected cloud had lower F1. Across six processes the highest peak RSS was
 them reproduced all five reported budgeted metrics at stored precision.
 Pass `--verify-selected` to the same command to repeat this check.
 [Selected point clouds, support counts, frame indices and metrics](../../benchmarks/receipts/v3/laval-sparse-surfaces/)
+
+### Reference-frame interval ablation for streaming CPU odometry
+
+The sparse tracker normally composes one relative pose per usable frame.
+A second policy retains a reference for eight frame indices and also saves
+the latest usable reference. If tracking the older reference fails, try the
+latest one. After a successful fallback, promote the current usable frame.
+This retains at most two grayscale reference images and two sets of 128
+features. The interval was chosen as a fixed ablation and applied unchanged
+on all three development sequences. Depth inputs, masks, initialization, PnP
+settings and scoring are identical to the one-reference experiment. On Clock
+hard the refactored default reproduced every original pose, unavailable
+status, correspondence count and inlier count across all 203 frames.
+
+Append `--reference-interval 8` to the streaming CPU replay command above.
+
+| Sequence | Post-initial poses (both) | Strict hits, interval 1 / 8 | Mean translation error, interval 1 / 8 |
+|---|---:|---:|---:|
+| Clock hard | 85/202 | 14 / 14 | 22.1 / 49.8 mm |
+| Clock full | 204/204 | 8 / 7 | 101.2 / 300.0 mm |
+| Cookiejar | 295/295 | 31 / 24 | 139.2 / 265.2 mm |
+
+The eight-frame reference increased mean translation error on all three
+sequences and yielded the same or fewer strict successes. Its tracking p95
+was 17.89 ms on Clock hard and 22.48 ms on Clock full. Tracker process peaks
+ranged from 200.8 to 208.6 MiB. Interval one remains the default.
+[Trajectories, RSS and independent Vicon scoring](../../benchmarks/receipts/v3/laval-sparse-anchor8/)
