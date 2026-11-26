@@ -507,3 +507,12 @@ evidence carries its own observation times. The replay client accepts
 `--required-category clock` alongside its task and RGB options.
 For current camera evidence
 alone, use the default `entity_category(entity_id)` query.
+
+For a reference planning client, pass `--inspect-point X Y Z` (metres in the
+entity frame) to the graph replay with a task Jacobian and maximum frame lag.
+Supply task rows for the directions your inspection requires. The client checks
+freshness, task directions and any required category at the current cursor
+before transforming the point into the scene frame. A changed pose invalidates
+the old local plan; missing evidence withholds its target. The JSON records the
+planned and checked cursors. The returned position is a spatial planning input
+for that snapshot. Robot reachability and motion execution belong to the caller.

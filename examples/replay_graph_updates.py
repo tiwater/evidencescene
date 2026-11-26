@@ -12,6 +12,7 @@ from evidencescene.observability import evaluate_schur_observability_gate
 from evidencescene.observability.task_observability import evaluate_task_observability
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, RegisteredDepth, SceneStore
 from shared_surface import export_entity
+from inspection_target import inspect_point
 
 
 def verified_bytes(path, expected):
@@ -155,7 +156,11 @@ def main():
     parser.add_argument("--maximum-frame-lag", type=int, help="Evaluate task freshness in logical replay frames")
     parser.add_argument("--maximum-model-stddev", type=float, nargs="+", help="One local model deviation limit per task row")
     parser.add_argument("--observation-models", type=Path, help="JSON object mapping candidate IDs to independent whitened pose Jacobians")
+    parser.add_argument("--inspect-point", nargs=3, type=float, metavar=("X", "Y", "Z"),
+                        help="Resolve an entity-fixed inspection target in metres after plan revalidation")
     args = parser.parse_args()
+    if args.inspect_point is not None and args.maximum_frame_lag is None:
+        parser.error("--inspect-point requires --maximum-frame-lag and --task-jacobian")
     if args.required_category is not None and (not args.required_category.strip() or not args.laval_action or args.maximum_frame_lag is None):
         parser.error("--required-category requires a nonempty label, --laval-action and --maximum-frame-lag")
     if args.locate is not None and (not args.laval_action or not args.locate.strip()):
@@ -254,6 +259,12 @@ def main():
                 previous_assessment, reference_clock_id=f"{action}/logical_frame_index",
                 reference_ns=row["current_frame"],
             ))
+        if args.inspect_point is not None:
+            clock = dict(reference_clock_id=f"{action}/logical_frame_index", reference_ns=row["current_frame"])
+            if previous_assessment is not None:
+                output["previous_inspection"] = inspect_point(snapshot, previous_assessment, args.inspect_point, **clock)
+            if current_assessment is not None:
+                output["current_inspection"] = inspect_point(snapshot, current_assessment, args.inspect_point, **clock)
         if current_assessment is not None:
             previous_assessment = current_assessment
         output["cursor"] = asdict(snapshot.cursor)

@@ -576,6 +576,14 @@ def test_entity_category_conflicts_keep_both_sources_until_review():
     assert before.status == "unknown" and "entity_category_conflict" in before.missing_evidence
     after = updated.revalidate_spatial_requirements(before, **clock).assessment
     assert after.status == "satisfied" and after.category_evidence == category
+    from examples.inspection_target import inspect_point
+
+    target = (.05, 0., 0.)
+    withheld = inspect_point(snapshot, before, target, **clock)
+    assert withheld["decision"] == "hold" and withheld["scene_point_m"] is None
+    resolved = inspect_point(updated, before, target, **clock)
+    assert resolved["decision"] == "target_available" and resolved["scene_point_m"] == list(target)
+    assert resolved["cursor"]["revision"] == updated.cursor.revision
     assert snapshot.entity_category("obj") == conflict
     # The right camera replaces its view; only the retained human review may
     # contribute historical evidence. Unreviewed detections remain frame-local.
