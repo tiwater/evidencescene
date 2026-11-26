@@ -43,6 +43,33 @@ control command is part of teleoperation; a takeover changes who controls the
 task. None of the above archives supplies all three modes under this protocol.
 [Checked archive hashes and evidence fields](../../benchmarks/receipts/v3/operator-evidence.json)
 
+The SO-101 simulator now has a matched trial collector for a two-target
+inspection task. Manual mode takes absolute end-effector coordinates in
+metres, assisted mode accepts a planning suggestion or an operator override,
+and autonomous mode uses the planner. Every mode uses the same reconstructed
+table, target sequence, 7 cm approach offset, 15 mm endpoint tolerance and
+three-command limit per target. The second goal is disclosed when the first
+is reached. A monotonic host clock measures target change through successful
+arrival, including operator decision time. A stopped or unsuccessful second
+stage retains its observation duration and an empty recovery time. A first-stage
+failure never encounters the change. Commands, cursor, authority changes and
+measured endpoints are flushed to a fresh JSONL file.
+
+```sh
+# Use the TRAX interpreter, config and MuJoCo environment documented in E5.
+"$TRAX_PYTHON" benchmarks/planning/bench_so101_operator.py \
+  "$TRAX/examples/single_cup_coffee_config.json" "$OUT/trial.jsonl" \
+  --trial-id trial-001 --mode assisted --operator operator-01
+```
+
+Four protocol checks used identical input geometry and target coordinates.
+Scripted manual coordinates, a scripted assisted override and autonomous
+dispatch each reached both targets. Only the assisted override counted as a
+takeover. The stopped trial retained the unrecovered interval. Noninteractive
+operator input requires an explicit scripted label. These trials validate the
+collector; estimating human performance still requires participants.
+[Raw protocol-check events](../../benchmarks/receipts/v3/so101-operator-protocol/)
+
 ## Recheck results from the project-page ZIP
 
 Extract the archive and run these commands from its root with Python 3.10+
