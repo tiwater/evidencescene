@@ -136,3 +136,22 @@ def test_corrected_local_surface_and_pose_become_visible_together():
         store.publish_pose(corrected.cursor, "cup", transform, geometry=first, **source)
     unbound = store.publish_pose(corrected.cursor, "cup", transform, **source)
     assert unbound.entity_poses["cup"].geometry is None
+
+
+def test_semantic_observations_are_queryable_before_localization_and_revision_pinned():
+    from evidencescene.spatial_state import ImageCandidate, SemanticObservation
+
+    store = SceneStore("room", max_semantic_views=1)
+    item = ImageCandidate("Cup", (10, 5, 30, 25))
+    frame = SemanticObservation("left", "image-a", "model", "v1", 64, 48, (item,))
+    old = store.publish_semantics(store.snapshot().cursor, frame)
+    assert not old.entity_poses
+    assert old.find_candidates("cup") == ((frame, item),)
+    with pytest.raises(SceneCapacityError):
+        store.publish_semantics(old.cursor, replace(frame, source_id="right"))
+    empty = store.publish_semantics(old.cursor, replace(frame, observation_id="image-b", candidates=()))
+    assert old.find_candidates() == ((frame, item),)
+    assert empty.find_candidates() == ()
+    assert not store.reset(empty.cursor).semantic_views
+    with pytest.raises(ValueError):
+        replace(frame, image_width=20)

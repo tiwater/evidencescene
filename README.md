@@ -224,3 +224,16 @@ evidencescene/
   url     = {https://tiwater.github.io/evidencescene/}
 }
 ```
+
+### Explore an RGB view
+
+The optional Florence-2 example uses a locally cached model to produce image
+regions and category labels. Each candidate belongs to a source observation
+and model revision. Use `snapshot.find_candidates("chair")` to query the
+pinned view before a 3D association exists. A new observation from the same
+camera replaces its candidate list. This example was exercised with
+Transformers 4.49.0, PyTorch and Pillow in the local vision environment.
+
+```sh
+PYTHONPATH=. python examples/explore_rgb.py frame.png --category chair
+```

@@ -137,6 +137,55 @@ class EntityPose:
 
 
 @dataclass(frozen=True)
+class ImageCandidate:
+    label: str
+    bbox_xyxy: tuple[float, float, float, float]
+
+    def __post_init__(self):
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("Candidate label is required")
+        coords = tuple(float(value) for value in self.bbox_xyxy)
+        if len(coords) != 4 or not np.isfinite(coords).all():
+            raise ValueError("Expected four finite pixel coordinates")
+        object.__setattr__(self, "bbox_xyxy", coords)
+
+
+@dataclass(frozen=True)
+class SemanticObservation:
+    source_id: str
+    observation_id: str
+    model_id: str
+    model_revision: str
+    image_width: int
+    image_height: int
+    candidates: tuple[ImageCandidate, ...]
+    sensor_clock_id: str | None = None
+    observation_ns: int | None = None
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in
+                   (self.source_id, self.observation_id, self.model_id, self.model_revision)):
+            raise ValueError("Observation and model provenance are required")
+        if any(type(n) is not int or n <= 0 for n in (self.image_width, self.image_height)):
+            raise ValueError("Positive image dimensions are required")
+        if (self.observation_ns is None) != (self.sensor_clock_id is None):
+            raise ValueError("Observation time requires a clock domain")
+        if self.observation_ns is not None and (
+            type(self.observation_ns) is not int or self.observation_ns < 0 or
+            not isinstance(self.sensor_clock_id, str) or not self.sensor_clock_id.strip()
+        ):
+            raise ValueError("Invalid observation time")
+        candidates = tuple(self.candidates)
+        for candidate in candidates:
+            if not isinstance(candidate, ImageCandidate):
+                raise ValueError("Expected image candidates")
+            x0, y0, x1, y1 = candidate.bbox_xyxy
+            if not (0 <= x0 < x1 <= self.image_width and 0 <= y0 < y1 <= self.image_height):
+                raise ValueError("Candidate region must lie within the source image")
+        object.__setattr__(self, "candidates", candidates)
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -144,7 +193,14 @@ class SpatialSnapshot:
     publication_clock_id: str
     surfaces: Mapping[str, MeasuredSurface]
     entity_poses: Mapping[str, EntityPose] = field(default_factory=lambda: MappingProxyType({}))
+    semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
+
+    def find_candidates(self, category: str | None = None):
+        """Return (source observation, candidate) pairs from this revision."""
+        label = category.strip().casefold() if category is not None else None
+        return tuple((view, candidate) for view in self.semantic_views.values()
+                     for candidate in view.candidates if label is None or candidate.label.casefold() == label)
 
 
 class RevisionConflict(ValueError):
@@ -159,14 +215,16 @@ class SceneStore:
     """Atomically publish owner snapshots. Readers may retain an earlier revision."""
 
     def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
-                 max_entities: int = 256):
+                 max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512):
         if not isinstance(frame_id, str) or not frame_id.strip():
             raise ValueError("A scene frame ID is required")
-        for limit in (max_surfaces, max_mesh_bytes, max_entities):
+        for limit in (max_surfaces, max_mesh_bytes, max_entities, max_semantic_views, max_candidates_per_view):
             if type(limit) is not int or limit <= 0:
                 raise ValueError("Capacity limits must be positive integers")
         scene_id = str(uuid4())
         self._lock = Lock()
+        self._max_views = max_semantic_views
+        self._max_candidates = max_candidates_per_view
         self._max_entities = max_entities
         self._max_surfaces = max_surfaces
         self._max_mesh_bytes = max_mesh_bytes
@@ -284,19 +342,33 @@ class SceneStore:
         )
         return self._commit(head, cursor, head.surfaces, MappingProxyType(poses))
 
+    def publish_semantics(self, expected: SceneCursor, view: SemanticObservation) -> SpatialSnapshot:
+        """Replace the latest image hypotheses for one camera in a single commit."""
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before semantic publication")
+        if len(view.candidates) > self._max_candidates or (
+            view.source_id not in head.semantic_views and len(head.semantic_views) >= self._max_views
+        ):
+            raise SceneCapacityError("Semantic observation exceeds scene capacity")
+        views = dict(head.semantic_views)
+        views[view.source_id] = view
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views))
+
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset")
-        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}), MappingProxyType({}))
+        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}), MappingProxyType({}), MappingProxyType({}))
 
     def _commit(
         self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
-        poses: Mapping[str, EntityPose],
+        poses: Mapping[str, EntityPose], views: Mapping[str, SemanticObservation] | None = None,
     ) -> SpatialSnapshot:
         with self._lock:
             if self._head is not head:
                 raise RevisionConflict("Scene changed while preparing publication")
             self._head = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
-                                         surfaces, poses)
+                                         surfaces, poses, head.semantic_views if views is None else views)
             return self._head
