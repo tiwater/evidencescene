@@ -32,7 +32,7 @@
   <!-- Hero Section (BundleSDF / Nerfies Style) -->
   <header class="hero">
     <div class="hero-container">
-      <div class="hero-kicker">Tiwater · v2.8.0 Release &amp; Preprint</div>
+      <div class="hero-kicker">Tiwater · v3.0 development · v2.8.0 release</div>
       <h1 class="hero-title">
         EvidenceScene: Observability-Conditioned 3D Scene Reconstruction for Robot Manipulation
       </h1>
@@ -199,6 +199,11 @@
       </div>
 
       <div class="abstract-box">
+        <p>The v3 runtime gives operators and planners two interfaces to the same spatial state.
+          Each revision binds an entity to its coordinate frame, geometry and observation history.
+          An operator can select a measured surface point in the 3D view, and a planner can
+          check whether that selection still supports its next action.
+          <a href="#shared-spatial-state">See the v3 replay and simulation results</a>.</p>
         <p>
           In contact-rich robotic manipulation (grasping, pouring, bimanual handovers), hands frequently occlude the manipulated object and transparent or specular surfaces return fewer than <code>1%</code> valid depth pixels. Existing model-free trackers (such as <strong>Point2Pose</strong> and unmodified <strong>BundleTrack</strong>) either lose tracking, commit rank-deficient pose updates that jump by <code>70–330 mm</code>, or suffer from GPU atomic RANSAC non-determinism and single-precision <code>SE(3)</code> drift. Meanwhile, static voxel grids (such as <strong>TSDF / nvblox</strong>) permanently bake early noisy keyframes into ghost double-wall surfaces.
         </p>
@@ -597,7 +602,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         </div>
       </div>
 
-      <h3>One Spatial State, Two Interfaces</h3>
+      <h3 id="shared-spatial-state">One Spatial State, Two Interfaces</h3>
       <p>The v3 viewer and planning API refer to the same versioned spatial evidence.
         On one recorded tabletop, requesting a second view when depth support was missing
         increased supported inspections from 456 to 590 of 925 target/view pairs.

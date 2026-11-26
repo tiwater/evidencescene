@@ -401,6 +401,17 @@ OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 "$FLORENCE_PYTHON" \
   "$LAVAL/$ACTION" "$OUT/$ACTION.json" --phrase "$PHRASE" --journal "$OUT/$ACTION.jsonl"
 ```
 
+**Clock hard, complete.** The VLM-off and unprompted exact-category queries
+both returned empty on all 203 frames. All 203 triggered phrase grounding;
+66 yielded a unique box with reference IoU ≥0.5 and 137 yielded one box
+below threshold. On unprompted inventory matching, 35 owner regions were
+assigned another label and 168 had no unique sufficient overlap. Time from
+local model loading through the first category query was 5.97 s. Median
+and p95 total per-frame update times were 7.81 and 8.75 s on CPU. Peak RSS
+was 2,209 MiB. Scoring independently reopened the 203 source images and
+masks, checked their digests and recomputed overlaps from the retained boxes.
+[Per-frame candidates and rechecked score](../../benchmarks/receipts/v3/laval-semantics/)
+
 ### Long-running publication with two concurrent readers
 
 A single process replays the same 37 verified samples for 100 or 200 cycles.
