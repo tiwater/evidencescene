@@ -238,3 +238,13 @@ their archived SHA-256 hashes. Cookiejar metrics, its comparison to CUDA,
 and the three-action scorecard remain pending. Commit `91093f3` adds
 atomic per-frame pose receipts for future runs. The retry had already
 started when that change landed. Phase 0 remains open.
+
+To isolate allocator retention, the Clock-full tracker probe above also accepts
+`reuse --trim`. It disables gradients as in the CPU replay and records process
+RSS immediately before and after glibc releases unused heap pages. With 385
+queries at frames 2 and 3, RSS fell by 523.7 and 397.3 MiB respectively while
+the tracker retained 756,940,800 bytes of causal tensors. The prediction and
+recurrent-state digest matched the earlier comparison. New CPU replays request
+this release after each persisted pose on platforms providing `malloc_trim`.
+Full-run memory, throughput and Cookiejar accuracy with this change remain
+unmeasured. [Clock tracker memory samples](../../benchmarks/receipts/v3-phase0/clock-tracker-trim.json)

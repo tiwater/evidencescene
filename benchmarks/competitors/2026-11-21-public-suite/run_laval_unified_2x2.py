@@ -7,6 +7,7 @@ import argparse
 from collections import defaultdict
 from functools import partial
 import gc
+import ctypes
 import hashlib
 import json
 import os
@@ -133,6 +134,15 @@ def _predict_tapir_chunks(estimate, video_size, *, query_features, causal_contex
     output = {name: [torch.cat(parts, dim=1) for parts in levels] for name, levels in predictions.items()}
     output["causal_context"] = causal_context
     return output
+
+
+def _malloc_trim():
+    """Return the platform's optional allocator hook for releasing idle heap pages."""
+    trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+    if trim is not None:
+        trim.argtypes = [ctypes.c_size_t]
+        trim.restype = ctypes.c_int
+    return trim
 
 
 def _cpu_memory_sample(tracker):
@@ -578,6 +588,7 @@ def _run_action_with_gate(
     # CPU query features survive keyframe insertion; retaining the backward graphs
     # for those features exhausts host memory on the longer recorded trajectories.
     step = torch.no_grad()(pipe.step) if device == "cpu" else pipe.step
+    trim = _malloc_trim() if device == "cpu" else None
     for f in frames:
         idx = int(f["index"])
         state["frame_id"] = idx
@@ -610,6 +621,8 @@ def _run_action_with_gate(
                     committed_pose = pose_mat
 
         _save_frame_pose(pose_directory, idx, committed_pose)
+        if trim is not None:
+            trim(0)
         if device == "cpu" and (idx % 10 == 0 or idx == len(frames) - 1):
             sample = _cpu_memory_sample(pipe.frontend.tracker)
             print(f"[Laval-2x2] memory {json.dumps(dict(frame=idx, gate_on=enable_gate, **sample))}", flush=True)
