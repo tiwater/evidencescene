@@ -488,6 +488,15 @@ and 90 below threshold. Full-image inventory assigned a different label to
 query was available after 6.79 s. Median and p95 updates took 7.81 and 8.68 s
 on CPU. Peak RSS was 2,236 MiB.
 
+The choice of reference changes how many single proposals pass. With the
+same predicted boxes and IoU threshold (0.5), replacing each SAM owner mask
+by its tight axis-aligned bounding rectangle gives 134/203 hits on Clock hard
+and 144/205 on Clock full. On Clock hard, 66 passed both tests, 68 passed
+only the rectangular test and 69 failed both. On Clock full the corresponding
+counts were 114, 30 and 60, with one additional mask-only hit. Thus box
+localization and overlap with the owner pixels measure different outcomes.
+The SAM owner masks supply a recorded proxy for object extent.
+
 [Per-frame candidates and rechecked scores](../../benchmarks/receipts/v3/laval-semantics/)
 
 ### Long-running publication with two concurrent readers

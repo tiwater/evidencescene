@@ -614,7 +614,9 @@ localized it on 66 frames and returned a single subthreshold box on the
 other 137. On Clock-full the exact category was also absent on all 205
 frames. Explicit grounding localized the clock on 115 frames and returned
 a box below threshold on 90. Both scores use the recorded owner masks
-and an IoU threshold of 0.5.
+and an IoU threshold of 0.5. Using the tight bounding rectangle of each
+mask as the reference raised the counts to 134/203 and 144/205 with
+identical predictions.
 
 We also evaluated task-conditioned observability at 68 non-initial optimizer
 updates in the archived Laval graph captures. For object-origin depth within

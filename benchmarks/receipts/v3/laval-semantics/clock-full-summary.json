@@ -21,6 +21,12 @@
       "incorrect_single_box": 90
     }
   },
+  "conditional_box_mask_agreement_at_0.5": {
+    "both": 114,
+    "neither": 60,
+    "box_only": 30,
+    "mask_only": 1
+  },
   "phrase_requests": 205,
   "first_queryable_s": 6.787574758000119,
   "load_s": 0.48476033699989785,

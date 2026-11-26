@@ -38,6 +38,27 @@ def check_boxes(row, owner_path):
         raise ValueError(f"Inventory correspondence mismatch at frame {row['frame']}")
 
 
+    # A grounding benchmark often compares rectangles. Keep that endpoint
+    # separate from the runtime's overlap with the actual segmented pixels.
+    proposals = row["conditional"]["candidates"]
+    if len(proposals) != 1:
+        return "no_unique_proposal"
+    yy, xx = np.nonzero(mask)
+    if not len(xx):
+        return "empty_reference"
+    xmin, xmax, ymin, ymax = xx.min(), xx.max() + 1, yy.min(), yy.max() + 1
+    left, top, right, bottom = np.ceil(proposals[0]["bbox_xyxy"]).astype(int)
+    common = max(0, min(xmax, right) - max(xmin, left)) * max(0, min(ymax, bottom) - max(ymin, top))
+    total = (xmax - xmin) * (ymax - ymin) + (right - left) * (bottom - top) - common
+    box_pass = common / total >= .5
+    mask_pass = row["conditional"]["localized"]
+    if mask_pass and box_pass:
+        return "both"
+    if mask_pass:
+        return "mask_only"
+    return "box_only" if box_pass else "neither"
+
+
 def summarize(path, action):
     records = json.loads((action / "sam-owner/results.json").read_bytes())["records"]
     content = path.read_bytes()
@@ -46,6 +67,7 @@ def summarize(path, action):
     if len(rows) != len(records) or len(rows) != run["denominator"] or not rows:
         raise ValueError(f"Incomplete replay: {path}")
     labels = Counter()
+    box_mask_agreement = Counter()
     totals = {policy: Counter() for policy in ("disabled", "passive", "conditional")}
     for i, (row, record) in enumerate(zip(rows, records, strict=True)):
         if row["frame"] != i or record["index"] != i or row["mask_sha256"] != record["mask_sha256"]:
@@ -53,7 +75,8 @@ def summarize(path, action):
         rgb = (action / "sample" / f"{i}.png").read_bytes()
         if hashlib.sha256(rgb).hexdigest() != row["rgb_sha256"]:
             raise ValueError(f"RGB input mismatch at {i}")
-        check_boxes(row, action / "sam-owner" / record["mask_artifact"])
+        agreement = check_boxes(row, action / "sam-owner" / record["mask_artifact"])
+        box_mask_agreement[agreement] += 1
         label = row["owner_label"]
         if label is None:
             labels["unknown"] += 1
@@ -77,6 +100,7 @@ def summarize(path, action):
         "model": run["model"], "model_revision": run["model_revision"],
         "receipt_sha256": hashlib.sha256(content).hexdigest(),
         "full_image_owner_label": labels, "policy_answers": totals,
+        "conditional_box_mask_agreement_at_0.5": box_mask_agreement,
         "phrase_requests": sum(row["requested_phrase"] for row in rows),
         "first_queryable_s": run["first_queryable_s"], "load_s": run["load_s"],
         "peak_rss_kib": run["peak_rss_KiB_linux"],
