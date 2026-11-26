@@ -1,0 +1,34 @@
+{
+  "model": "microsoft/Florence-2-base-ft",
+  "revision": "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e",
+  "images": 128,
+  "counts": {
+    "enabled": {
+      "present_categories": 362,
+      "returned_categories": 304,
+      "correctly_returned_categories": 282,
+      "queries": 10240,
+      "reference_boxes": 929,
+      "predictions_in_vocabulary": 718,
+      "predictions_outside_vocabulary": 343,
+      "matched_boxes": 564
+    },
+    "disabled": {
+      "present_categories": 362,
+      "returned_categories": 0,
+      "correctly_returned_categories": 0,
+      "queries": 10240,
+      "reference_boxes": 929,
+      "predictions_in_vocabulary": 0,
+      "predictions_outside_vocabulary": 0,
+      "matched_boxes": 0
+    }
+  },
+  "archive_sha256": "61e5e3028863d8ffc3b81d6a514603954889f0edd5e4b44c4ce60b2da99aeb8e",
+  "class_config_sha256": "5e5fdd672914b033e0a1fcbda3e16310cf9d9007f64f6b0666392c001a03ed13",
+  "load_s": 0.37752293100129464,
+  "first_queryable_s": 4.180129718002718,
+  "update_p50_ms": 3317.242144999909,
+  "update_p95_ms": 6255.846704800384,
+  "peak_rss_kib": 2250504
+}

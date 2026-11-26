@@ -618,3 +618,21 @@ HF_HUB_OFFLINE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 taskset -c 4-5 \
   "$FLORENCE_PYTHON" benchmarks/semantics/bench_coco_inventory.py \
   coco128.zip coco128.yaml frames.jsonl summary.json
 ```
+
+All 128 images completed. Of 362 annotated (image, category) pairs, 282
+returned at least one exact-category candidate (77.9% recall). Of the 304
+positive category queries, 282 corresponded to an annotated class on the
+same image (92.8% precision). The empty semantic control returned zero
+positive queries. Among 929 annotated instances, 564 matched distinct
+same-class predictions at IoU ≥0.5 (60.7% recall). There were 718 in-
+vocabulary predictions and 343 other labels. A returned class can therefore
+be correct at image level while individual detections still miss the object.
+
+The first full inventory and its 80 category queries took 4.18 s from local
+model load start. All images together had frame-update p50/p95 of 3.32/6.26 s
+on this CPU setup. SAM2 and depth grounding were outside this RGB inventory
+experiment. All image and annotation hashes and both policy totals were
+rechecked against the original archive. Use
+`benchmarks/semantics/verify_coco_inventory.py` with the archive, config,
+compressed journal and summary to repeat the check.
+[Per-image boxes and measured totals](../../benchmarks/receipts/v3/coco128/)

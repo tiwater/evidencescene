@@ -19,7 +19,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "examples")]
 from evidencescene.spatial_state import SceneStore
-from explore_rgb import MODEL, REVISION, detect_view, load_florence
 
 
 def reference_boxes(labels, names, size):
@@ -64,6 +63,8 @@ def score(boxes, reference, classes, matches):
 
 
 def run(archive, config, journal):
+    from evidencescene.explore_rgb import MODEL, REVISION, detect_view, load_florence
+
     names = yaml.safe_load(config.read_bytes())["names"]
     if set(names) != set(range(80)):
         raise ValueError("Expected the 80 COCO class IDs")

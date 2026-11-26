@@ -567,6 +567,20 @@ devices qualify the resource comparison. Commands, trajectories,
 timing boundaries and input hashes are recorded in
 \path{docs/benchmarks/v3-baseline.md}.
 
+To evaluate early semantic inventory, we ran the pinned Florence-2-base-ft
+detector on all 128 COCO128 training images. Across 80 exact category
+queries per image, 282 of 362 annotated image/category pairs were
+returned (77.9\% recall); 282 of 304 positive answers had annotated
+support (92.8\% precision). At instance level, 564 of 929 annotated boxes
+matched a distinct same-class prediction at IoU $\geq 0.5$. First inventory
+latency including local model loading was 4.18 s on CPU, and per-image
+$p_{95}$ was 6.26 s. These development images may overlap model training.
+On the separate 203-frame Laval Clock-hard sequence the unprompted
+detector never returned the exact category clock. Phrase grounding
+localized it on 66 frames and returned a single subthreshold box on the
+other 137. A proposed region thus remains distinct from a verified
+association in the scene state.
+
 We also evaluated task-conditioned observability at 68 non-initial optimizer
 updates in the archived Laval graph captures. For object-origin depth within
 10 mm, unconditional acceptance gave 42 correct and 26 erroneous accepts.
