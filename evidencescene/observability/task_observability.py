@@ -1,5 +1,6 @@
 """First-order observability of scalar task coordinates in a pose linearization."""
 from dataclasses import dataclass
+from math import hypot, isfinite
 
 import numpy as np
 
@@ -14,6 +15,7 @@ class TaskObservability:
     information_cutoff: float
     null_fraction_by_row: tuple[float, ...]
     status_by_row: tuple[str, ...]
+    model_stddev_by_row: tuple[float | None, ...] = ()
 
 
 def evaluate_task_observability(report: SchurObservabilityReport, task_jacobian, *,
@@ -60,5 +62,16 @@ def evaluate_task_information(information, rank_bound, task_jacobian, *,
             statuses.append("unobservable")
         else:
             statuses.append("observable")
+    # Under the graph's whitened residual model, variance is J H^+ J^T.
+    # The pseudoinverse alone would report zero variance in unsupported directions.
+    deviations = []
+    for row, status, scale in zip(rows, statuses, scales[:, 0], strict=True):
+        deviation = None
+        if status == "observable":
+            projected = (row / scale) @ basis[:, observable]
+            value = float(scale) * hypot(*(projected / np.sqrt(values[observable])))
+            if isfinite(value):
+                deviation = value
+        deviations.append(deviation)
     return TaskObservability(rank, relative_information_cutoff, null_fraction_tolerance, cutoff,
-                             tuple(map(float, fractions)), tuple(statuses))
+                             tuple(map(float, fractions)), tuple(statuses), tuple(deviations))

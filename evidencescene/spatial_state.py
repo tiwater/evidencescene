@@ -492,6 +492,7 @@ class SpatialRequirementAssessment:
     freshness: ObservationFreshness
     evidence: EntityTaskObservability
     missing_evidence: tuple[str, ...]
+    maximum_model_stddev: tuple[float, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -550,11 +551,18 @@ class SpatialSnapshot:
                                        assessment, missing)
 
     def assess_spatial_requirements(self, entity_id: str, task_jacobian, *, reference_ns: int,
-                                    reference_clock_id: str, maximum_age_ns: int) -> SpatialRequirementAssessment:
+                                    reference_clock_id: str, maximum_age_ns: int,
+                                    maximum_model_stddev=None) -> SpatialRequirementAssessment:
         """Require a fresh tracked pose and first-order support for every requested gradient."""
         rows = np.array(task_jacobian, dtype=float, copy=True)
         if rows.ndim != 2 or rows.shape[1] != 6 or not len(rows) or not np.isfinite(rows).all():
             raise ValueError("Expected a finite nonempty Nx6 task Jacobian")
+        limits = None
+        if maximum_model_stddev is not None:
+            values = np.asarray(maximum_model_stddev, dtype=float)
+            if values.shape != (len(rows),) or not np.isfinite(values).all() or np.any(values < 0):
+                raise ValueError("Expected one finite nonnegative model standard deviation limit per task row")
+            limits = tuple(map(float, values))
         evidence = self.task_observability(entity_id, rows)
         record = self.entity_poses.get(entity_id) or self.unavailable_poses[entity_id]
         freshness = observation_freshness(record, reference_ns=reference_ns,
@@ -572,9 +580,18 @@ class SpatialSnapshot:
             elif all(value == "observable" for value in statuses):
                 status = "satisfied"
             missing.extend(f"task_row_{i}_{value}" for i, value in enumerate(statuses) if value != "observable")
+            if limits is not None:
+                for i, (value, limit) in enumerate(zip(evidence.assessment.model_stddev_by_row, limits, strict=True)):
+                    if value is None and statuses[i] == "observable":
+                        missing.append(f"task_row_{i}_model_stddev_unavailable")
+                        if status == "satisfied":
+                            status = "unknown"
+                    elif value is not None and value > limit:
+                        missing.append(f"task_row_{i}_model_stddev_exceeded")
+                        status = "unsatisfied"
         return SpatialRequirementAssessment(status, tuple(tuple(map(float, row)) for row in rows),
                                             maximum_age_ns, reference_clock_id, reference_ns,
-                                            freshness, evidence, tuple(missing))
+                                            freshness, evidence, tuple(missing), limits)
 
     def revalidate_spatial_requirements(self, previous: SpatialRequirementAssessment, *,
                                         reference_clock_id: str, reference_ns: int) -> RequirementRevalidation:
@@ -598,7 +615,8 @@ class SpatialSnapshot:
             return RequirementRevalidation(self.cursor, "unknown", "task_requires_new_linearization", None)
         current = self.assess_spatial_requirements(old.entity_id, previous.task_jacobian,
                                                    reference_ns=reference_ns, reference_clock_id=reference_clock_id,
-                                                   maximum_age_ns=previous.maximum_age_ns)
+                                                   maximum_age_ns=previous.maximum_age_ns,
+                                                   maximum_model_stddev=previous.maximum_model_stddev)
         return RequirementRevalidation(self.cursor, current.status, "same_pose_revision", current)
 
     def entity_category(self, entity_id: str) -> EntityCategory:

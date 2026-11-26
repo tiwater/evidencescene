@@ -736,3 +736,25 @@ def test_historical_category_query_keeps_last_review_and_reports_eviction():
     a = budgeted.publish_semantics(budgeted.snapshot().cursor, first)
     b = budgeted.publish_semantics(a.cursor, empty)
     assert not b.past_semantic_views and b.evicted_semantic_views == 1
+
+
+def test_task_precision_limits_use_marginal_information_and_survive_revalidation():
+    from evidencescene.observability import evaluate_schur_observability_gate
+
+    store = SceneStore("room")
+    jacobian = np.diag([0, 10, 10, 200, 400, 200])
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=jacobian, candidate_pose_index=0, required_pose_rank=5)
+    snap = store.publish_pose(store.snapshot().cursor, "item", np.eye(4), gate=gate, frame_id="room",
+                              source_id="graph", observation_id="one", sensor_clock_id="sensor", observation_ns=1)
+    clock = dict(reference_ns=1, reference_clock_id="sensor")
+    rows = [[0, 0, 0, 1, 1, 0], [1, 0, 0, 0, 0, 0]]
+    measured = snap.task_observability("item", rows).assessment
+    assert measured.model_stddev_by_row[0] == pytest.approx(np.hypot(.005, .0025))
+    assert measured.model_stddev_by_row[1] is None
+    for limit, status in ((.005, "unsatisfied"), (.006, "satisfied")):
+        result = snap.assess_spatial_requirements("item", rows[:1], maximum_age_ns=1,
+                                                  maximum_model_stddev=[limit], **clock)
+        assert result.status == status
+        assert snap.revalidate_spatial_requirements(result, **clock).assessment == result
+    with pytest.raises(ValueError):
+        snap.assess_spatial_requirements("item", rows, maximum_age_ns=1, maximum_model_stddev=[.006], **clock)

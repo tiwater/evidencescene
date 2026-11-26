@@ -434,10 +434,15 @@ linearization. Revalidation compares the pinned pose revision directly, so
 it also works with the snapshot returned after change-history eviction.
 A tracking-loss revision reports
 the recorded reason. For connected updates the replay output includes the gradient's relative projection
-onto the null space, numerical cutoffs, and the matrix digest. These results
-describe first-order sensitivity at that estimate. An application needing
-metric accuracy, freshness, or collision clearance must assess those
-requirements separately.
+onto the null space, numerical cutoffs, and the matrix digest. The assessment also reports one local model standard deviation
+per observable coordinate, computed by propagating the graph's marginalized
+information through its task gradient. Supply `maximum_model_stddev` to
+`assess_spatial_requirements` (or `--maximum-model-stddev` in replay) to
+limit these deviations. For three unit translation gradients in metres,
+`[0.005, 0.005, 0.005]` requests at most 5 mm per coordinate. Unobservable
+directions carry no finite precision estimate. The values assume the graph's
+residual noise model and local linearization. Physical accuracy requires
+independent calibration and evaluation.
 
 Add `--geometry-dir DIR` to the graph replay to publish each accepted
 keyframe's finite, positive-depth registration inliers with its optimized

@@ -130,7 +130,10 @@ def main():
     parser.add_argument("--reviewer", help="Open an interactive review window for each associated region")
     parser.add_argument("--task-jacobian", type=Path, help="JSON Nx6 local task gradients in optimizer tangent coordinates")
     parser.add_argument("--maximum-frame-lag", type=int, help="Evaluate task freshness in logical replay frames")
+    parser.add_argument("--maximum-model-stddev", type=float, nargs="+", help="One local model deviation limit per task row")
     args = parser.parse_args()
+    if args.maximum_model_stddev is not None and args.maximum_frame_lag is None:
+        parser.error("--maximum-model-stddev requires --maximum-frame-lag")
     if args.maximum_frame_lag is not None and (args.maximum_frame_lag < 0 or not args.task_jacobian):
         parser.error("--maximum-frame-lag requires --task-jacobian and a nonnegative frame count")
     task_rows = json.loads(args.task_jacobian.read_text()) if args.task_jacobian else None
@@ -200,6 +203,7 @@ def main():
                     current_assessment = snapshot.assess_spatial_requirements(
                         entity, task_rows, reference_clock_id=f"{action}/logical_frame_index",
                         reference_ns=row["current_frame"], maximum_age_ns=args.maximum_frame_lag,
+                        maximum_model_stddev=args.maximum_model_stddev,
                     )
                     output["requirements"] = asdict(current_assessment)
                 pose = snapshot.entity_poses[entity]
