@@ -567,6 +567,29 @@ devices qualify the resource comparison. Commands, trajectories,
 timing boundaries and input hashes are recorded in
 \path{docs/benchmarks/v3-baseline.md}.
 
+Holding the measured depth pixels and fusion procedure fixed isolates
+how pose choice affects reconstruction (Table~\ref{tab:v3_sparse_surface}).
+The streaming poses gave lower selected-cloud F1 on all three objects.
+Selection itself matters: on Cookiejar the Vicon-aligned cloud had a forward
+$p_{95}$ of 121.29 mm before selection and 9.87 mm after selection.
+
+\begin{table}[htbp]
+\centering
+\caption{Laval reconstruction from identical masked depth frames. F1 is measured
+at 10 mm on 1,500 selected surfels. The Vicon control uses reference poses only
+on frames where sparse odometry returned an estimate.}
+\label{tab:v3_sparse_surface}
+\begin{tabular}{lrrr}
+\toprule
+Sequence & Fused frames & Sparse F1 (\%) & Vicon F1 (\%) \\
+\midrule
+Clock hard & 86 & 69.77 & 80.37 \\
+Clock full & 205 & 40.92 & 94.55 \\
+Cookiejar & 296 & 34.10 & 97.12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 To evaluate early semantic inventory, we ran the pinned Florence-2-base-ft
 detector on all 128 COCO128 training images. Across 80 exact category
 queries per image, 282 of 362 annotated image/category pairs were

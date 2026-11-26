@@ -657,3 +657,46 @@ PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 6 "$FLORENCE_PY
 ```
 
 [All 51,200 read times, per-class hit counts and publication times](../../benchmarks/receipts/v3/coco128-queries/)
+
+### Object reconstruction from streaming odometry
+
+For each sparse trajectory, fuse the measured owner-mask depth in two arms.
+The estimated-pose arm uses the archived streaming CPU transforms. The Vicon
+control uses reference transforms from the same source frames. Both invert
+the current-from-initial camera transform to integrate in frame-zero camera
+coordinates. Missing estimates exclude the same frames in both arms,
+including from the Vicon control. Erode masks by one pixel, back-project
+every retained depth in [0.1, 2.0] m, and fuse at 4 mm. Retire each frame's
+contribution immediately after integration: these finished trajectories have
+no pending pose corrections. The map has a 250,000-voxel limit. Require
+support from at least two frames and select up to 1,500 points. The scoring
+mesh uses 100,000 samples with seed 17 and the frame-zero Vicon gauge.
+Each arm ran in a fresh CPU process under a 1 GiB cgroup with swap disabled.
+Vicon gives a reference-pose control, with the same measured depth noise,
+visibility limits and masks as the estimated-pose arm.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$BT_VENV/bin/python" \
+  benchmarks/competitors/2026-11-21-public-suite/score_sparse_surfaces.py \
+  "$LAVAL/$ACTION" "benchmarks/receipts/v3/laval-sparse/$ACTION/frames.jsonl" \
+  "$MODE" "$OUT/$ACTION/$MODE"
+```
+
+Use `sparse` and `vicon` for MODE. The historical Point2Pose surface
+experiment admits promoted keyframes according to its own policy.
+
+| Sequence | Integrated frames | Depth samples | Sparse / Vicon F1 at 10 mm (%) | Sparse / Vicon forward p95 (mm) |
+|---|---:|---:|---:|---:|
+| Clock hard | 86 | 1,427,700 | 69.77 / 80.37 | 25.24 / 10.66 |
+| Clock full | 205 | 3,957,114 | 40.92 / 94.55 | 84.67 / 10.03 |
+| Cookiejar | 296 | 4,667,010 | 34.10 / 97.12 | 179.46 / 9.87 |
+
+The table scores the 1,500 selected points in every arm. Selection matters:
+on Cookiejar the full supported clouds had forward p95 of 183.96 mm with
+sparse poses and 121.29 mm with Vicon poses. On Clock hard this full-cloud
+metric favored the sparse arm (59.28 versus 86.64 mm), even though its
+selected cloud had lower F1. Across six processes the highest peak RSS was
+448 MiB, including scoring. Reopening all six selected clouds and rescoring
+them reproduced all five reported budgeted metrics at stored precision.
+Pass `--verify-selected` to the same command to repeat this check.
+[Selected point clouds, support counts, frame indices and metrics](../../benchmarks/receipts/v3/laval-sparse-surfaces/)
