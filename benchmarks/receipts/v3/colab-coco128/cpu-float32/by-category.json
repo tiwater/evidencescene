@@ -1,0 +1,408 @@
+{
+  "images": 128,
+  "annotated_categories": 71,
+  "categories_with_supported_answers": 67,
+  "macro_image_category_recall": 0.749599692874918,
+  "categories": {
+    "person": {
+      "annotated_images": 61,
+      "returned_images": 61,
+      "supported_answers": 59
+    },
+    "bicycle": {
+      "annotated_images": 3,
+      "returned_images": 3,
+      "supported_answers": 3
+    },
+    "car": {
+      "annotated_images": 12,
+      "returned_images": 10,
+      "supported_answers": 10
+    },
+    "motorcycle": {
+      "annotated_images": 4,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "airplane": {
+      "annotated_images": 5,
+      "returned_images": 5,
+      "supported_answers": 5
+    },
+    "bus": {
+      "annotated_images": 5,
+      "returned_images": 6,
+      "supported_answers": 5
+    },
+    "train": {
+      "annotated_images": 3,
+      "returned_images": 3,
+      "supported_answers": 3
+    },
+    "truck": {
+      "annotated_images": 5,
+      "returned_images": 4,
+      "supported_answers": 3
+    },
+    "boat": {
+      "annotated_images": 2,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "traffic light": {
+      "annotated_images": 4,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "fire hydrant": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "stop sign": {
+      "annotated_images": 2,
+      "returned_images": 3,
+      "supported_answers": 2
+    },
+    "parking meter": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "bench": {
+      "annotated_images": 5,
+      "returned_images": 5,
+      "supported_answers": 5
+    },
+    "bird": {
+      "annotated_images": 2,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "cat": {
+      "annotated_images": 4,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "dog": {
+      "annotated_images": 9,
+      "returned_images": 8,
+      "supported_answers": 8
+    },
+    "horse": {
+      "annotated_images": 1,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "sheep": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "cow": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "elephant": {
+      "annotated_images": 4,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "bear": {
+      "annotated_images": 1,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "zebra": {
+      "annotated_images": 2,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "giraffe": {
+      "annotated_images": 4,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "backpack": {
+      "annotated_images": 4,
+      "returned_images": 3,
+      "supported_answers": 3
+    },
+    "umbrella": {
+      "annotated_images": 4,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "handbag": {
+      "annotated_images": 9,
+      "returned_images": 8,
+      "supported_answers": 8
+    },
+    "tie": {
+      "annotated_images": 6,
+      "returned_images": 5,
+      "supported_answers": 5
+    },
+    "suitcase": {
+      "annotated_images": 2,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "frisbee": {
+      "annotated_images": 5,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "skis": {
+      "annotated_images": 1,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "snowboard": {
+      "annotated_images": 2,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "sports ball": {
+      "annotated_images": 6,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "kite": {
+      "annotated_images": 2,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "baseball bat": {
+      "annotated_images": 4,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "baseball glove": {
+      "annotated_images": 4,
+      "returned_images": 5,
+      "supported_answers": 4
+    },
+    "skateboard": {
+      "annotated_images": 3,
+      "returned_images": 3,
+      "supported_answers": 3
+    },
+    "surfboard": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "tennis racket": {
+      "annotated_images": 5,
+      "returned_images": 5,
+      "supported_answers": 5
+    },
+    "bottle": {
+      "annotated_images": 6,
+      "returned_images": 9,
+      "supported_answers": 5
+    },
+    "wine glass": {
+      "annotated_images": 5,
+      "returned_images": 5,
+      "supported_answers": 5
+    },
+    "cup": {
+      "annotated_images": 10,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "fork": {
+      "annotated_images": 6,
+      "returned_images": 4,
+      "supported_answers": 3
+    },
+    "knife": {
+      "annotated_images": 7,
+      "returned_images": 6,
+      "supported_answers": 6
+    },
+    "spoon": {
+      "annotated_images": 5,
+      "returned_images": 5,
+      "supported_answers": 5
+    },
+    "bowl": {
+      "annotated_images": 9,
+      "returned_images": 9,
+      "supported_answers": 8
+    },
+    "banana": {
+      "annotated_images": 1,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "apple": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "sandwich": {
+      "annotated_images": 2,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "orange": {
+      "annotated_images": 1,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "broccoli": {
+      "annotated_images": 4,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "carrot": {
+      "annotated_images": 3,
+      "returned_images": 3,
+      "supported_answers": 3
+    },
+    "hot dog": {
+      "annotated_images": 1,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "pizza": {
+      "annotated_images": 5,
+      "returned_images": 5,
+      "supported_answers": 4
+    },
+    "donut": {
+      "annotated_images": 2,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "cake": {
+      "annotated_images": 4,
+      "returned_images": 3,
+      "supported_answers": 3
+    },
+    "chair": {
+      "annotated_images": 9,
+      "returned_images": 11,
+      "supported_answers": 7
+    },
+    "couch": {
+      "annotated_images": 5,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "potted plant": {
+      "annotated_images": 9,
+      "returned_images": 4,
+      "supported_answers": 4
+    },
+    "bed": {
+      "annotated_images": 3,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "dining table": {
+      "annotated_images": 10,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "toilet": {
+      "annotated_images": 2,
+      "returned_images": 2,
+      "supported_answers": 2
+    },
+    "tv": {
+      "annotated_images": 2,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "laptop": {
+      "annotated_images": 2,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "mouse": {
+      "annotated_images": 2,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "remote": {
+      "annotated_images": 5,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "keyboard": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "cell phone": {
+      "annotated_images": 5,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "microwave": {
+      "annotated_images": 3,
+      "returned_images": 1,
+      "supported_answers": 1
+    },
+    "oven": {
+      "annotated_images": 5,
+      "returned_images": 3,
+      "supported_answers": 3
+    },
+    "toaster": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "sink": {
+      "annotated_images": 4,
+      "returned_images": 7,
+      "supported_answers": 4
+    },
+    "refrigerator": {
+      "annotated_images": 5,
+      "returned_images": 5,
+      "supported_answers": 5
+    },
+    "book": {
+      "annotated_images": 6,
+      "returned_images": 6,
+      "supported_answers": 6
+    },
+    "clock": {
+      "annotated_images": 8,
+      "returned_images": 7,
+      "supported_answers": 7
+    },
+    "vase": {
+      "annotated_images": 2,
+      "returned_images": 2,
+      "supported_answers": 1
+    },
+    "scissors": {
+      "annotated_images": 1,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "teddy bear": {
+      "annotated_images": 6,
+      "returned_images": 7,
+      "supported_answers": 6
+    },
+    "hair drier": {
+      "annotated_images": 0,
+      "returned_images": 0,
+      "supported_answers": 0
+    },
+    "toothbrush": {
+      "annotated_images": 2,
+      "returned_images": 2,
+      "supported_answers": 2
+    }
+  }
+}
