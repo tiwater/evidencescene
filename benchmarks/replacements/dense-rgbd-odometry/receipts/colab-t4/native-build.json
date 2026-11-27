@@ -1,0 +1,51 @@
+{
+  "purpose": "Retarget the pinned CUDA device library to SM75 on Colab T4. Host C++ library and CPython binding are unchanged.",
+  "upstream_commit": "ffa67d425240b5b76d2e387a7dd3d3735a7cf1a1",
+  "source_diff_sha256": "66d8d21160c098d253ae19c9cf42a288c3da9f349b4d785c02586278341aee71",
+  "nvcc": [
+    "Cuda compilation tools, release 12.9, V12.9.86",
+    "Build cuda_12.9.r12.9/compiler.36037853_0"
+  ],
+  "elf": [
+    "ELF file    1: libMY_CUDA_LIB.1.sm_75.cubin"
+  ],
+  "artifact_sha256": {
+    "libBundleTrack.so": "2c8e277cbd9949d5d2a76d18ad971514bfdd08c6275a679ade0c2dbcfe188d39",
+    "libMY_CUDA_LIB.so": "b3908082312d2141362b80b97abbdeabe1ddb1d5e150619d724b3343fdef7b7a",
+    "my_cpp.cpython-312-x86_64-linux-gnu.so": "a61112762c360e0d361108cad686173721fae213824671d7c76a8a4679992ba5"
+  },
+  "published_build_sha256": {
+    "libBundleTrack.so": "2c8e277cbd9949d5d2a76d18ad971514bfdd08c6275a679ade0c2dbcfe188d39",
+    "libMY_CUDA_LIB.so": "62c73d381b0fb24c58bf75243b545cdf3fcfb92566cf03fb03d12d8055bd0a85",
+    "my_cpp.cpython-312-x86_64-linux-gnu.so": "a61112762c360e0d361108cad686173721fae213824671d7c76a8a4679992ba5"
+  },
+  "dependency_manifest_sha256": "99aad18d91b3632a7205b54f50d987d78c45ac5f4021b2f77a4464fa423c28ed",
+  "checkpoint_sha256": "21f5bec5968178e8bc8b7633441836fe5de4f47d861dd2cd7dc38e271b0479ec",
+  "archive_inputs": {
+    "data-aa": "585fa53b621585207feb68ade903a0de04abe7065bcf4830ff192036e2503af6",
+    "data-ab": "7fa55df1707d4c9018446c94c612c1c9b0d54700fbd7e70dd35071111dc4cb8a",
+    "data-ac": "d956d7f5a8b81ade38adf35ff313540982e95a872f0a2d1ff885b1e17797e690",
+    "data-ad": "2e90796809e7da9d79b1c8976237fa48a391c98e632423e78836979af01fdfe1",
+    "data-ae": "3c83cc425a403da287d4c9e14f9810156f5e125ce5ebdb4ea494e526763a13ff",
+    "data-af": "8da58b01f73bb2296b94aadf7dd170b382b0558a3e770138c679b0c24dd87f15",
+    "data-ag": "96542150e1e89c870651fdd31c0ac0a7727b3aed307b4c3541899bfad8b48b03",
+    "data-ah": "13bcbe41159ce861b8c3487cca051008184fd63696faf94695648b2e70485701",
+    "data-ai": "3aecfb328b91d4cb465d6eb8cfe5cdecd87e8731a871c4114ec05955f2d71eab",
+    "data-aj": "9406d7a6803a52dda4ee7dd4de1637c9d210fdeab358ed8b11ce0cd59d118afa",
+    "data-ak": "60e311880810681c6a365b278475e2f601b03340b55c5e309ded50c26f595ced",
+    "data-al": "3785ef7ceec8f2279a6bf4865245d0df20062b78cfee21a123dab6d7d2fc4ba8",
+    "data-am": "ba4c6916d7e2e6639b228258289f3d4c0cae37f9e09872b0f357b39735e03bfe",
+    "data-an": "41af2516bb7fd19a4db0f0cceb2e5ff5a3a9ac0aa51863afff635277ab150089",
+    "data-ao": "e41bf210bf5a2501e611aa3150691bc24e041908ff9f8f036d646296ad60b1d8",
+    "data-ap": "d0ad35e368f710b4f58cee42f1d0c7ecad5dbc2da7b2e379911976172b1ec8f5",
+    "data-aq": "af318bfa113e392e1fe4f890ecb7f8b278580c5fa9ccffd0f7e9b38ff80bc603",
+    "data-ar": "a2c0a3ac72cf94e0c561e64a185bd27f397d8a3d39916d9a03aad2fd12bbbf5b",
+    "data-as": "279f4665d7cc6cea259aee9351be2547093c8816f6bd44132f06aa2052ef95bf",
+    "data-at": "e2959b52a351b530d3f0065e6938145a43f6fa71abc2d28c21665cef03a3d625",
+    "data-au": "130e9abafeb18f6d6a2137ea50141a47af257e8a06d684ea1a4a4d210c1d4954",
+    "data-av": "e14d23984a48a38d3481218a6bf35cc8b3669b752e501066c70638da9133133d",
+    "data-aw": "02e5c7693c3ee7dbaa2d84ded5600b76a1d57cea6ec4b30496106a3ee420b4c7",
+    "data-ax": "84f3e092a5ccc8c13c923dd562d0bc0dbd12858d6c69b334c886407b9c7fa493",
+    "data-ay": "c9af149e72f564a6cb99fa55d5954d6a60e25d43edd25e06843575d1b8b76143"
+  }
+}

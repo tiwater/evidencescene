@@ -25,7 +25,10 @@ def test_registered_candidate_history_failure_and_stream_identity(edges):
         np.array([[80.0, 0, 32], [0, 80.0, 24], [0, 0, 1]]),
         "synthetic",
     )
-    backend, surface = MultiviewRgbdBackend(edge_refinement=edges), CausalObjectSurface()
+    backend, surface = (
+        MultiviewRgbdBackend(edge_refinement=edges, verify_pose=True),
+        CausalObjectSurface(),
+    )
     masks = SimpleNamespace(
         advance=lambda frame, initialize=False: frame,
         close=lambda: None,
@@ -46,6 +49,13 @@ def test_registered_candidate_history_failure_and_stream_identity(edges):
         assert out["input_evidence_hash"] == frame.evidence_hash
         assert not out["world_pose_authorized"]
         assert out["pose_source"] == "multiview_rgbd"
+        check = out["appearance_depth_check"]
+        assert check["status"] == (
+            "initialized" if i == 0 else "unsupported" if i == 2 else "supported"
+        )
+        if i not in (0, 2):
+            assert check["anchor"]["output_index"] == 0
+            assert check["anchor"]["input_evidence_hash"] == first.evidence_hash
         assert "surface_evidence" in out
     with pytest.raises(ValueError, match="timestamps"):
         backend.track_registered(frame)

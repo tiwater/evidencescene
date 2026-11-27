@@ -1,5 +1,6 @@
 """Exploratory alternatives to the frozen SDK tracker."""
 
+from evidencescene.tracking._multiview_witness import descriptors
 import cv2
 import numpy as np
 from evidencescene.tracking._multiview_registration import (
@@ -387,29 +388,6 @@ def isolate_depth_layer(mask, depth):
         & (depth <= min(main[-1], median + radius))
     )
     return keep.astype(np.uint8), np.where(keep, depth, 0.0)
-
-
-def descriptors(image, mask):
-    x, y, w, h = cv2.boundingRect(mask)
-    if min(w, h) < 8:
-        return np.empty((0, 2)), None
-    x0, y0 = max(0, x - 8), max(0, y - 8)
-    roi = np.s_[y0 : y + h + 8, x0 : x + w + 8]
-    scale = 2
-    crop = cv2.resize(
-        image[roi], None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC
-    )
-    support = cv2.resize(
-        mask[roi], None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST
-    )
-    features, desc = cv2.SIFT_create(
-        nfeatures=300, contrastThreshold=0.012
-    ).detectAndCompute(crop, support)
-    if not features or desc is None:
-        return np.empty((0, 2)), None
-    uv = (np.array([f.pt for f in features]) + 0.5) / scale - 0.5 + [x0, y0]
-    desc = np.sqrt(desc / np.maximum(1.0, desc.sum(axis=1, keepdims=True)))
-    return uv, desc
 
 
 def correspondence_support(view, pose, image, mask, depth, k):

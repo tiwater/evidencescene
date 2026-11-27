@@ -265,6 +265,20 @@ On the three Vicon-referenced Laval sequences~\cite{laval} sharing identical SAM
     \label{fig:cookiejar_pair}\label{fig:cookiejar_tradeoff}\label{fig:graph_ablation}
 \end{figure}
 
+\subsection{CPU pose tracking from retained RGB-D views}
+We evaluate an optional camera-local pose backend that retains raw RGB-D keyframes, registers depth-backed patches, and refines relative pose against nearby silhouette and interior edges. The tracker uses a fixed parameter set across sequences. Each comparison uses identical input masks, fixes the pose gauge at the first frame, and assigns zero contribution to missing post-initial poses in the ADD AUC integrated to 100 mm.
+
+Across nine YCBInEOAT sequences, the edge-refined CPU tracker and composed-native BundleTrack obtain equal-sequence mean AUCs of $0.8790/0.8555$ with reference masks and $0.8919/0.8682$ with cached SAM~2 masks. In the latter condition they return $7{,}408/7{,}366$ poses from $7{,}440$ post-initial frames. Figure~\ref{fig:cpu_pose_pairs} shows the variation across objects. The corresponding 95\% descriptive percentile interval for the paired mean AUC difference, resampling the five object identities as clusters, spans $[-0.0009,0.0432]$ for SAM~2 masks. These sequences informed tracker development.
+
+On three Laval Vicon sequences the mean scores are nearly equal ($0.8748/0.8741$). Clock-hard still favors BundleTrack ($0.8398/0.8958$). After freezing both configurations, we evaluated three additional DexYCB objects sharing a 74-frame action and camera. The CPU tracker and the archived single-object BundleTrack runs score $0.9725/0.9246$ against the fitted annotations. The largest difference occurs on the power drill ($0.9941/0.8560$). The bowl scores $0.9290/0.9315$.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.97\linewidth]{../figures/fig_paired_cpu_tracking.pdf}
+    \caption{\textbf{Paired tracking gains and a long-sequence failure.} (a) Each mark compares failure-inclusive ADD AUC on one complete sequence and mask condition. One point equals 0.01 AUC. (b) On the predicted-mask tomato sequence, the earlier local-view estimator accumulated over $90^\circ$ error on 381 frames. Registration to retained crops and edges eliminates crossings of that threshold, although error still reaches approximately $60^\circ$. The published poses are camera-local candidates.}
+    \label{fig:cpu_pose_pairs}
+\end{figure}
+
 \subsection{Factor-Graph Observability, Spectral Gap, and Closed-Loop TSDF Feedback}
 Passive auditing across all $704$ Laval records shows that the current pose lacks a factor path to prior $\mathbf{X}_0$ in $28/33$ Cookiejar updates and $6/16$ Clock-full updates ($0/22$ on Clock-hard), causing $6{,}519$ and $235$ unanchored coordinate writes despite non-increasing optimizer cost. Exact replay of all $71$ native optimizations reveals that $8$ of $34$ connected non-initial updates are locally rank-deficient ($r_i^{\min}<6$) after landmark elimination~\eqref{eq:rank_diff}. The $26$ full-rank updates exhibit median $\sigma_6(\mathbf{S}_i)/\sigma_1(\mathbf{S}_i)=1.84\times 10^{-2}$ ($\min 3.12\times 10^{-3}$), whereas the $8$ rank-deficient updates exhibit $\sigma_6(\mathbf{S}_i)/\sigma_1(\mathbf{S}_i)\le 4.7\times 10^{-17}$---a $>10^{13}$ spectral gap making $r_i(s)$ $100\%$ invariant across $s\in[10^{-3},10^3]$.
 

@@ -160,6 +160,23 @@
         </p>
       </div>
 
+      <h3 id="cpu-pose">CPU tracking from retained RGB-D views</h3>
+      <p>On the same nine YCBInEOAT sequences and cached SAM 2 masks, the optional edge-refined CPU backend returns 7,408 of 7,440 poses. The default BundleTrack backend returns 7,366. Rotation error exceeds 90° on zero and one returned poses, respectively.</p>
+      <figure>
+        <img src="../assets/figures/paired_cpu_tracking.png" alt="Per-sequence CPU tracking gains and losses, with rotation error trajectories on the tomato can" style="width:100%;max-width:920px;height:auto">
+        <figcaption>Failure-inclusive ADD AUC to 100 mm improves on eight of nine predicted-mask sequences. Tomato still favors BundleTrack. Each point compares one complete recording under one mask condition.</figcaption>
+      </figure>
+      <div class="table-wrapper"><table class="benchmark-table">
+        <thead><tr><th>Evaluation</th><th>Edge-refined CPU</th><th>Paired BundleTrack</th></tr></thead>
+        <tbody>
+          <tr><td>YCBInEOAT · reference masks</td><td>0.8790</td><td>0.8555</td></tr>
+          <tr><td>YCBInEOAT · SAM 2 masks</td><td>0.8919</td><td>0.8682</td></tr>
+          <tr><td>Laval · three Vicon trajectories</td><td>0.8748</td><td>0.8741</td></tr>
+          <tr><td>DexYCB · three held-out objects in one action</td><td>0.9725</td><td>0.9246</td></tr>
+        </tbody>
+      </table></div>
+      <p class="caption">Scores average complete sequences equally. YCB and Laval informed development. DexYCB uses a frozen candidate and archived single-object BundleTrack trajectories. Clock-hard remains the largest Laval deficit at 0.8398 against 0.8958.</p>
+
       <!-- 1A: YCBInEOAT -->
       <h3>1A. YCBInEOAT Per-Sequence Evaluation: Reference Masks vs. Autonomous SAM 2 Masks <span class="source-tag">benchmarks/sequence-summary.json</span></h3>
       <p class="caption" style="margin-top:0.35rem;">

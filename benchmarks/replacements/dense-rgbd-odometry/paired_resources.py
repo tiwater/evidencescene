@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import resource
 import subprocess
@@ -87,6 +86,14 @@ def run(arm, sequence, dest):
     )
 
 
+def device_used_mib():
+    output = subprocess.check_output(
+        ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+        text=True,
+    )
+    return int(output.strip())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arm", choices=("candidate", "edge", "bundletrack"))
@@ -96,17 +103,23 @@ def main():
     args = parser.parse_args()
     args.dest.mkdir(exist_ok=True, parents=True)
     path = args.dest / f"{args.arm}-resource.json"
+    partial = path.with_suffix(".partial")
     if args.worker:
-        path.write_text(json.dumps(run(args.arm, args.sequence, args.dest), indent=2))
+        partial.write_text(
+            json.dumps(run(args.arm, args.sequence, args.dest), indent=2)
+        )
         return
     if path.exists():
         raise FileExistsError(path)
     # Per-PID GPU allocation, with a synchronized process high-water mark from Linux.
+    initial_device = device_used_mib()
+    device_peak = initial_device
     child = subprocess.Popen(
         [sys.executable, __file__, args.arm, args.sequence, str(args.dest), "--worker"]
     )
     peak, samples = 0, 0
     while child.poll() is None:
+        device_peak = max(device_peak, device_used_mib())
         report = subprocess.check_output(
             [
                 "nvidia-smi",
@@ -117,16 +130,18 @@ def main():
         )
         for line in report.splitlines():
             pid, memory = line.split(",")
-            if int(pid) == child.pid:
+            if pid.strip() == str(child.pid) and memory.strip().isdigit():
                 peak = max(peak, int(memory.strip()))
         samples += 1
         time.sleep(0.25)
     if child.returncode:
         raise SystemExit(child.returncode)
-    out = json.loads(path.read_text())
+    out = json.loads(partial.read_text())
     out.update(
         sampled_gpu_peak_mib=peak,
         gpu_samples=samples,
+        device_before_mib=initial_device,
+        sampled_device_peak_mib=device_peak,
         gpu=subprocess.check_output(
             [
                 "nvidia-smi",
@@ -148,7 +163,8 @@ def main():
     out["poses_sha256"] = hashlib.sha256(
         (args.dest / f"{args.arm}-poses.json").read_bytes()
     ).hexdigest()
-    path.write_text(json.dumps(out, indent=2) + "\n")
+    partial.write_text(json.dumps(out, indent=2) + "\n")
+    partial.replace(path)
     print(out, flush=True)
 
 

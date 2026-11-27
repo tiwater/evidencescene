@@ -12,13 +12,18 @@ class MultiviewRgbdBackend:
     the bounded reference set.
     """
 
-    def __init__(self, *, edge_refinement=False):
+    def __init__(self, *, edge_refinement=False, verify_pose=False):
         if edge_refinement:
             from ._multiview_edges import EdgeKeyframes
 
             self._tracker = EdgeKeyframes()
         else:
             self._tracker = PatchKeyframes()
+        self._witness = None
+        if verify_pose:
+            from ._multiview_witness import InitialViewWitness
+
+            self._witness = InitialViewWitness(multiview=True)
         self._rows = {}
         self._ids = {}
         self._index = 0
@@ -41,6 +46,11 @@ class MultiviewRgbdBackend:
         evidence = frame.evidence_hash
         old_view = self._tracker.last
         pose = self._tracker.update(frame)
+        evidence_check = (
+            self._witness.check(frame, pose, self._index, evidence)
+            if self._witness is not None
+            else None
+        )
         identity = f"{self._index:06d}"
         status = "not_observable" if pose is None else "candidate"
         row = dict(
@@ -80,6 +90,11 @@ class MultiviewRgbdBackend:
             schema="evidencescene.multiview-rgbd-camera-local-candidate.v1",
             **deepcopy(row),
             pose_source="multiview_rgbd",
+            **(
+                {"appearance_depth_check": evidence_check}
+                if evidence_check is not None
+                else {}
+            ),
             stream_key=list(key),
             camera_frame_id=key[4],
             selected_object_id=key[6],
@@ -93,5 +108,6 @@ class MultiviewRgbdBackend:
 
     def close(self):
         self._tracker = None
+        self._witness = None
         self._rows.clear()
         self._ids.clear()

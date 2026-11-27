@@ -42,7 +42,7 @@ Freeze the recovery arm before evaluating the remaining six sequences and all ni
 
 ## External object check
 
-Freeze the CPU patch-keyframe SDK candidate and the exploratory edge-refinement arm before inspecting DexYCB results. Evaluate every object in the cached 74-frame second-camera action (IDs 1, 13 and 15), passing raw per-object masks to each adapter. Use the published model points in meters, initialization-frame gauge, and all annotated post-initial frames; an unavailable output contributes zero. This archive compares against the earlier single-object BundleTrack build recorded with the action. Objects are new to tracker development. They share one camera and action, so the three trajectories are correlated.
+Freeze the CPU patch-keyframe SDK candidate and the exploratory edge-refinement arm before inspecting DexYCB results. Evaluate every object in the cached 74-frame second-camera action (IDs 1, 13 and 15), passing raw per-object masks to each adapter. Use the published model points in meters, initialization-frame gauge, and all annotated post-initial frames. An unavailable output contributes zero. This archive compares against the earlier single-object BundleTrack build recorded with the action. Objects are new to tracker development. They share one camera and action, so the three trajectories are correlated.
 
 ## Full paired evaluation
 
@@ -57,11 +57,11 @@ The opt-in CPU backend accepts one registered RGB-D frame and object mask at a t
 
 Each available pose earns max(0, 1 − ADD / 100 mm) after aligning the initial camera-from-object gauge exactly once. Missing post-initial poses earn zero. The two YCB mask conditions replay the same frames. The nine reference-mask sequences yielded 7,402 poses from each CPU configuration and 7,364 from BundleTrack. The predicted-mask counts were 7,408 and 7,366. Neither CPU configuration published a rotation error exceeding 90° in any of the four rows. BundleTrack published one on predicted masks. This count covers every returned pose. It does not estimate a probability of correctness.
 
-The edge-refined configuration led on seven of nine reference-mask sequences and eight of nine predicted-mask sequences. Resampling the five YCB object identities together with all their sequences puts the descriptive 95% percentile interval for the mean paired AUC difference at [.0119, .0327] and [−.0009, .0432], respectively. The predicted-mask average advantage is sensitive to object mix. In particular, tomato under predicted masks scored .8552 against .8860. Laval is effectively tied overall; Clock-hard scored .8398 against .8958. DexYCB used the archived single-object BundleTrack build. The edge-refined candidate gained most on power drill (.9941 vs .8560), and slightly trailed on bowl (.9290 vs .9315). Results cover selected public inputs and physically measured Vicon trajectories only where specified.
+The edge-refined configuration led on seven of nine reference-mask sequences and eight of nine predicted-mask sequences. Resampling the five YCB object identities together with all their sequences puts the descriptive 95% percentile interval for the mean paired AUC difference at [.0119, .0327] and [−.0009, .0432], respectively. The predicted-mask average advantage is sensitive to object mix. In particular, tomato under predicted masks scored .8552 against .8860. Laval is effectively tied overall. Clock-hard scored .8398 against .8958. DexYCB used the archived single-object BundleTrack build. The edge-refined candidate gained most on power drill (.9941 vs .8560), and slightly trailed on bowl (.9290 vs .9315). Results cover selected public inputs and physically measured Vicon trajectories only where specified.
 
 **Development history.** Freeze 35501f1 preceded inspection of the remaining YCB objects. That initial candidate averaged .8133 with reference masks and .8790 with generated masks. The damaged depth support on cracker and accumulated rotation on tomato informed later changes. All nine YCB sequences and Laval now serve as diagnostic comparisons. Both CPU configurations were fixed before the DexYCB object check at 3229552. DexYCB uses fitted annotations and rendered masks from one short action. The CPU LoFTR ablation in receipts/loftr used an invalid depth warp under OpenCV 4. Use receipts/loftr-f32 for its corrected results.
 
-**Reproduction.** From this directory run the following against the inputs configured by the public suite. Repeat for each sequence and both mask conditions. All CPU runs use one OpenCV thread. The keyframe-only arm uses the same commands with the edge flag omitted. Each scorecard records the candidate and comparator scores, input/model digests and the checksum of the archived comparison trajectory. Local update times from the exploratory arms cover registration; SDK runs include hashing and retained-history generation. Numeric timing comparisons across historical runs depend on the software environment and machine load.
+**Reproduction.** From this directory run the following against the inputs configured by the public suite. Repeat for each sequence and both mask conditions. All CPU runs use one OpenCV thread. The keyframe-only arm uses the same commands with the edge flag omitted. Each scorecard records the candidate and comparator scores, input/model digests and the checksum of the archived comparison trajectory. Local update times from the exploratory arms cover registration. SDK runs include hashing and retained-history generation. Numeric timing comparisons across historical runs depend on the software environment and machine load.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
@@ -85,4 +85,19 @@ try:
         consume(observation)
 finally:
     poses.close()
+```
+
+### Known wrong lock and confidence evidence
+
+On bleach frames 161–200 the previous frame-to-model ICP implementation returned 35 of 40 poses. All 35 exceeded 90° of gauge-aligned rotation error, averaging 125.45°. Carrying the last result through the five unavailable frames reproduces the earlier diagnostic at 117.93° over all 40. Its mean inlier ratio over this window was 0.961. Patch keyframes and edge-refined keyframes both returned all 40, with mean errors of 9.42° and 10.99°. [Replay inputs, source checksum, and segment diagnostics](receipts/bleach-wrong-lock/)
+
+Set `verify_pose=True` to include an optional `appearance_depth_check`. It reports spatially distributed descriptor and depth agreement through up to three links back to the initial observation, including the matching anchor's input hash. It supplies positive evidence only for qualifying views. On predicted YCB masks it supported 1,522 of 7,440 post-initial frames with edge refinement, with a maximum verified error of 9.28°. It marked all 35 incorrect legacy ICP results in the known wrong-lock window unsupported. It also withheld support on all 40 corrected CPU poses in that window. The check shares appearance features with the CPU tracker, and its low coverage limits its use as a publication gate. The benchmark reports every returned pose regardless of that flag. Latency measurements use the default setting with this optional check off.
+
+### Replaying the SDK
+
+The registered SDK produced exactly the same sequence of returned 4×4 transforms and unavailable markers as the algorithm harness on every one of the 24 comparisons per configuration. The comparison checks all pose payloads, score fields, source identities and comparator hashes. On the local 5090 host, the nine predicted-mask SDK replays had median sequence p50/p95 update times of 12.42/26.95 ms for the patch configuration and 18.79/33.75 ms with edges. Historical BundleTrack timings on the matching input sequences were 56.54/79.59 ms. These numbers include registered tracking, evidence hashing and retained-history assembly. Camera decoding, segmentation and downstream surface updates are outside the timed region. On the nine predicted-mask sequences the edge-refined SDK processes peaked at 134–146 MiB RSS. On the three 1080p Laval replays they peaked at 445–463 MiB. [Trajectory parity checks and SDK-level scores](receipts/sdk-parity.json)
+
+```sh
+python check_sdk_replays.py
+python check_wrong_lock.py "$LEGACY_ICP_CHECKOUT" /tmp/es-bleach-lock
 ```
