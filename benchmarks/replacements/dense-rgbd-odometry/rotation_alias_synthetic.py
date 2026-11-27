@@ -30,7 +30,7 @@ def observation(seed, variant):
     return gray, depth, mask
 
 
-def run(seed, variant, angle, device):
+def run(seed, variant, angle, device, noisy=False):
     gray, depth, mask = observation(seed, variant)
     k = np.array([[270.0, 0, 64], [0, 270.0, 64], [0, 0, 1.0]])
     warp = cv2.getRotationMatrix2D((64, 64), angle, 1.0)
@@ -46,6 +46,16 @@ def run(seed, variant, angle, device):
             rotate(mask.astype(np.uint8), cv2.INTER_NEAREST).astype(bool),
         ),
     ]
+    if noisy:
+        rng = np.random.default_rng(seed + 4096)
+        for index, (image, mm, region) in enumerate(pair):
+            image = np.clip(
+                np.rint(image + rng.normal(0, 2, image.shape)), 0, 255
+            ).astype(np.uint8)
+            mm = np.where(region, np.rint(mm + rng.normal(0, 1, mm.shape)), 0).astype(
+                np.uint16
+            )
+            pair[index] = image, mm, region
     digest = hashlib.sha256(k.tobytes())
     backend = MultiviewRgbdBackend(device=device, verify_pose=True)
     cv2.setRNGSeed(0)
@@ -113,15 +123,26 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
+    parser.add_argument(
+        "--noise-stress",
+        action="store_true",
+        help="use fresh seeds and angles with independent per-frame image and depth noise",
+    )
     args = parser.parse_args()
     cv2.setNumThreads(1)
     rows = [
-        run(seed, variant, angle, args.device)
-        for seed in range(3)
-        for angle in (0, 15, 90, 135, 180)
+        run(seed, variant, angle, args.device, noisy=args.noise_stress)
+        for seed in ((37, 73, 109) if args.noise_stress else range(3))
+        for angle in (
+            (0, 27, 83, 121, 177) if args.noise_stress else (0, 15, 90, 135, 180)
+        )
         for variant in ("symmetric", "color", "depth", "both")
     ]
     args.output.write_text(
-        json.dumps(dict(device=args.device, rows=rows), indent=2, allow_nan=False)
+        json.dumps(
+            dict(device=args.device, noise_stress=args.noise_stress, rows=rows),
+            indent=2,
+            allow_nan=False,
+        )
         + "\n"
     )
