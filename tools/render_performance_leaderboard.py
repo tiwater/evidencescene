@@ -44,7 +44,7 @@ def _link(text: str, url: str) -> str:
     return f'<a href="{safe_url}" target="_blank" rel="noopener">{safe_text}</a>' if url else safe_text
 
 
-def _kernel_table(section: dict) -> str:
+def _kernel_table(section: dict, heading: str) -> str:
     rows = []
     for row in section["rows"]:
         rows.append(
@@ -56,15 +56,14 @@ def _kernel_table(section: dict) -> str:
             "</tr>"
         )
     return f"""
-      <h3>EvidenceScene kernel performance (<code>{html.escape(section['protocol'])}</code>)</h3>
+      <h3>{heading} (<code>{html.escape(section['protocol'])}</code>)</h3>
       <p class="caption" style="margin-top:0.35rem;">
-        Baseline <code>{html.escape(section['baseline'])}</code> → candidate <code>{html.escape(section['candidate_label'])}</code>
-        (<code>{html.escape(section['candidate'])}</code>). Median latency in milliseconds; higher speed-up is better.
+        Median latency per workload. Speed-up is baseline latency divided by candidate latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>Workload</th><th>Baseline (ms)</th><th>Current (ms)</th><th>Speed-up</th>
+            <th>Workload</th><th>{html.escape(section['baseline'])} (ms)</th><th>{html.escape(section['candidate'])} (ms)</th><th>Speed-up</th>
           </tr></thead>
           <tbody>{''.join(rows)}</tbody>
         </table>
@@ -156,7 +155,10 @@ def render() -> str:
         "The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. "
         f'Last updated: {html.escape(data["updated"])}.'
         "</div>\n"
-        + _kernel_table(data["kernel"])
+        + _kernel_table(data["kernel"], "EvidenceScene kernel performance on Colab")
+        + '<details><summary>Historical native-kernel optimization on Ryzen</summary>'
+        + _kernel_table(data["historical_kernel"], "Native-kernel optimization")
+        + "</details>"
         + _external_snapshot(data["external_snapshot"])
     )
 

@@ -1511,15 +1511,32 @@
       <!-- BENCHMARK_LEADERBOARD_START -->
 <div class="claim-callout"><strong>Scope:</strong> the kernel table tracks EvidenceScene's own regression. The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. Last updated: 2026-11-27.</div>
 
-      <h3>EvidenceScene kernel performance (<code>kernel-v1</code>)</h3>
+      <h3>EvidenceScene kernel performance on Colab (<code>kernel-v1</code>)</h3>
       <p class="caption" style="margin-top:0.35rem;">
-        Baseline <code>04a1b6b</code> → candidate <code>v2.8.0 (C11/AVX-512)</code>
-        (<code>v2.8.0</code>). Median latency in milliseconds; higher speed-up is better.
+        Median latency per workload. Speed-up is baseline latency divided by candidate latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>Workload</th><th>Baseline (ms)</th><th>Current (ms)</th><th>Speed-up</th>
+            <th>Workload</th><th>v2.8 (ms)</th><th>v3 (ms)</th><th>Speed-up</th>
+          </tr></thead>
+          <tbody><tr><td><code>surface_snapshot_60k_budget_1500</code></td><td>0.011</td><td><strong>0.010</strong></td><td>1.08x</td></tr><tr><td><code>surface_update_60k_points</code></td><td>1.130</td><td><strong>1.088</strong></td><td>1.04x</td></tr><tr><td><code>voxel_centroids_60k_points</code></td><td>1.457</td><td><strong>1.409</strong></td><td>1.03x</td></tr><tr><td><code>rle_box_centroid_480x640</code></td><td>0.0065</td><td><strong>0.0074</strong></td><td>0.88x</td></tr><tr><td><code>surface_selection_60k_budget_1500</code></td><td>0.548</td><td><strong>0.547</strong></td><td>1.00x</td></tr><tr><td><code>circle_consensus_400_points_256_hypotheses</code></td><td>0.162</td><td><strong>0.158</strong></td><td>1.02x</td></tr><tr><td><code>circular_aperture_fit_400_points</code></td><td>0.127</td><td><strong>0.125</strong></td><td>1.02x</td></tr></tbody>
+        </table>
+      </div>
+      <p class="caption">
+        Geometric-mean speed-up: <strong>1.01x</strong>;
+        output digests: <strong>7/7 identical</strong>.
+        Matched synthetic workloads on the same Colab Intel Xeon CPU at 2.00 GHz. The aggregate latency ratio was close to parity.
+      </p>
+<details><summary>Historical native-kernel optimization on Ryzen</summary>
+      <h3>Native-kernel optimization (<code>kernel-v1</code>)</h3>
+      <p class="caption" style="margin-top:0.35rem;">
+        Median latency per workload. Speed-up is baseline latency divided by candidate latency.
+      </p>
+      <div class="table-wrapper">
+        <table class="benchmark-table">
+          <thead><tr>
+            <th>Workload</th><th>04a1b6b (ms)</th><th>v2.8.0 (ms)</th><th>Speed-up</th>
           </tr></thead>
           <tbody><tr><td><code>surface_snapshot_60k_budget_1500</code></td><td>20.478</td><td><strong>0.0047</strong></td><td>4357.02x</td></tr><tr><td><code>surface_update_60k_points</code></td><td>72.995</td><td><strong>0.334</strong></td><td>218.74x</td></tr><tr><td><code>voxel_centroids_60k_points</code></td><td>10.329</td><td><strong>0.350</strong></td><td>29.51x</td></tr><tr><td><code>rle_box_centroid_480x640</code></td><td>0.092</td><td><strong>0.0024</strong></td><td>38.33x</td></tr><tr><td><code>surface_selection_60k_budget_1500</code></td><td>15.517</td><td><strong>0.099</strong></td><td>156.26x</td></tr><tr><td><code>circle_consensus_400_points_256_hypotheses</code></td><td>4.453</td><td><strong>0.029</strong></td><td>152.50x</td></tr><tr><td><code>circular_aperture_fit_400_points</code></td><td>4.348</td><td><strong>0.025</strong></td><td>170.51x</td></tr></tbody>
         </table>
@@ -1529,7 +1546,7 @@
         output digests: <strong>6/7 bit-identical; aperture &lt;= 1.6e-16 (1 ULP)</strong>.
         Synthetic kernel microbenchmarks on AMD Ryzen 7 9800X3D (portable runtime AVX-512 dispatch); not recorded-session endpoint latency. Warm medians comparing baseline 04a1b6b against v2.8.0.
       </p>
-
+</details>
       <h3 style="margin-top:2rem;">External competitor snapshot (2026-11-06)</h3>
       <p class="caption" style="margin-top:0.35rem;">
         <a href="https://github.com/tiwater/evidencescene/blob/main/benchmarks/competitors/2026-11-06-ycb/README.md" target="_blank" rel="noopener">Snapshot protocol and commands</a>. Competitor comparisons are manually produced, dated snapshots. They are not run by CI, not package dependencies and not a maintained leaderboard.

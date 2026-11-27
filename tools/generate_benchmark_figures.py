@@ -112,7 +112,7 @@ def generate_fig01_pareto() -> None:
 
 def generate_fig03_corroboration() -> None:
     lb = json.loads(LEADERBOARD_JSON.read_text(encoding="utf-8"))
-    k_rows = {r["case"]: r for r in lb["kernel"]["rows"]}
+    k_rows = {r["case"]: r for r in lb["historical_kernel"]["rows"]}
     snap_base = k_rows["surface_snapshot_60k_budget_1500"]["baseline_ms"]
     snap_curr = k_rows["surface_snapshot_60k_budget_1500"]["candidate_ms"]
     upd_base = k_rows["surface_update_60k_points"]["baseline_ms"]

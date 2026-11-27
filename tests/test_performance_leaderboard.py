@@ -22,6 +22,14 @@ def test_dashboard_keeps_own_and_external_data_separate() -> None:
         assert row["baseline_ms"] > 0 and row["candidate_ms"] > 0
         assert row["speedup"] > 0
 
+    receipts = ROOT / "benchmarks/receipts/v3/colab-publication"
+    for version, column in (("v2", "baseline_ms"), ("v3", "candidate_ms")):
+        measured = json.loads((receipts / f"kernel-{version}.json").read_text())
+        assert {r["case"]: r[column] for r in kernel["rows"]} == {
+            r["case"]: r["median_ms"] for r in measured["results"]
+        }
+    assert data["historical_kernel"]["candidate"] == "v2.8.0"
+
     snapshot = data["external_snapshot"]
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", snapshot["date"])
     controlled = snapshot["controlled"]

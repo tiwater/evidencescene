@@ -3,54 +3,54 @@
   "updated": "2026-11-27",
   "kernel": {
     "protocol": "kernel-v1",
-    "baseline": "04a1b6b",
-    "candidate": "v2.8.0",
-    "candidate_label": "v2.8.0 (C11/AVX-512)",
-    "geomean_speedup": 191.31,
-    "output_parity": "6/7 bit-identical; aperture <= 1.6e-16 (1 ULP)",
-    "notes": "Synthetic kernel microbenchmarks on AMD Ryzen 7 9800X3D (portable runtime AVX-512 dispatch); not recorded-session endpoint latency. Warm medians comparing baseline 04a1b6b against v2.8.0.",
+    "baseline": "v2.8",
+    "candidate": "v3",
+    "candidate_label": "v3",
+    "geomean_speedup": 1.0088703001879167,
+    "output_parity": "7/7 identical",
+    "notes": "Matched synthetic workloads on the same Colab Intel Xeon CPU at 2.00 GHz. The aggregate latency ratio was close to parity.",
     "rows": [
       {
         "case": "surface_snapshot_60k_budget_1500",
-        "baseline_ms": 20.478,
-        "candidate_ms": 0.0047,
-        "speedup": 4357.02
+        "baseline_ms": 0.0111,
+        "candidate_ms": 0.0103,
+        "speedup": 1.0776699029126213
       },
       {
         "case": "surface_update_60k_points",
-        "baseline_ms": 72.995,
-        "candidate_ms": 0.3337,
-        "speedup": 218.74
+        "baseline_ms": 1.13,
+        "candidate_ms": 1.0878,
+        "speedup": 1.0387938959367529
       },
       {
         "case": "voxel_centroids_60k_points",
-        "baseline_ms": 10.329,
-        "candidate_ms": 0.3500,
-        "speedup": 29.51
+        "baseline_ms": 1.4573,
+        "candidate_ms": 1.4095,
+        "speedup": 1.0339127350124158
       },
       {
         "case": "rle_box_centroid_480x640",
-        "baseline_ms": 0.092,
-        "candidate_ms": 0.0024,
-        "speedup": 38.33
+        "baseline_ms": 0.0065,
+        "candidate_ms": 0.0074,
+        "speedup": 0.8783783783783783
       },
       {
         "case": "surface_selection_60k_budget_1500",
-        "baseline_ms": 15.517,
-        "candidate_ms": 0.0993,
-        "speedup": 156.26
+        "baseline_ms": 0.5485,
+        "candidate_ms": 0.547,
+        "speedup": 1.002742230347349
       },
       {
         "case": "circle_consensus_400_points_256_hypotheses",
-        "baseline_ms": 4.453,
-        "candidate_ms": 0.0292,
-        "speedup": 152.5
+        "baseline_ms": 0.1615,
+        "candidate_ms": 0.158,
+        "speedup": 1.0221518987341773
       },
       {
         "case": "circular_aperture_fit_400_points",
-        "baseline_ms": 4.348,
-        "candidate_ms": 0.0255,
-        "speedup": 170.51
+        "baseline_ms": 0.1273,
+        "candidate_ms": 0.1247,
+        "speedup": 1.0208500400962308
       }
     ]
   },
@@ -102,7 +102,7 @@
         {
           "system": "Corrected BundleTrack with LoFTR",
           "scope": "Live FP32 matcher harness on Laval Clock and Cookiejar",
-          "latency_text": "98.4 / 118.1\u2013122.9 ms (p50 / p95)",
+          "latency_text": "98.4 / 118.1–122.9 ms (p50 / p95)",
           "hardware": "RTX 5090",
           "source": "Paper, matcher shadow evaluation",
           "source_url": "assets/papers/evidencescene.pdf"
@@ -125,5 +125,58 @@
         }
       ]
     }
+  },
+  "historical_kernel": {
+    "protocol": "kernel-v1",
+    "baseline": "04a1b6b",
+    "candidate": "v2.8.0",
+    "candidate_label": "v2.8.0 (C11/AVX-512)",
+    "geomean_speedup": 191.31,
+    "output_parity": "6/7 bit-identical; aperture <= 1.6e-16 (1 ULP)",
+    "notes": "Synthetic kernel microbenchmarks on AMD Ryzen 7 9800X3D (portable runtime AVX-512 dispatch); not recorded-session endpoint latency. Warm medians comparing baseline 04a1b6b against v2.8.0.",
+    "rows": [
+      {
+        "case": "surface_snapshot_60k_budget_1500",
+        "baseline_ms": 20.478,
+        "candidate_ms": 0.0047,
+        "speedup": 4357.02
+      },
+      {
+        "case": "surface_update_60k_points",
+        "baseline_ms": 72.995,
+        "candidate_ms": 0.3337,
+        "speedup": 218.74
+      },
+      {
+        "case": "voxel_centroids_60k_points",
+        "baseline_ms": 10.329,
+        "candidate_ms": 0.35,
+        "speedup": 29.51
+      },
+      {
+        "case": "rle_box_centroid_480x640",
+        "baseline_ms": 0.092,
+        "candidate_ms": 0.0024,
+        "speedup": 38.33
+      },
+      {
+        "case": "surface_selection_60k_budget_1500",
+        "baseline_ms": 15.517,
+        "candidate_ms": 0.0993,
+        "speedup": 156.26
+      },
+      {
+        "case": "circle_consensus_400_points_256_hypotheses",
+        "baseline_ms": 4.453,
+        "candidate_ms": 0.0292,
+        "speedup": 152.5
+      },
+      {
+        "case": "circular_aperture_fit_400_points",
+        "baseline_ms": 4.348,
+        "candidate_ms": 0.0255,
+        "speedup": 170.51
+      }
+    ]
   }
 }
