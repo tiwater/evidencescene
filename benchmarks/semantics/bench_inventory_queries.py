@@ -25,6 +25,8 @@ def run(archive, config, receipts):
     store = SceneStore("coco-image")
     precision = metadata.get("cpu_precision")
     recorded_precision = {"bfloat16": "cpu_bfloat16_autocast", "float32": "cpu_float32", None: None}[precision]
+    if metadata.get("device") == "cuda":
+        recorded_precision = "cuda_float32"
     rows = []
     with ZipFile(archive) as data, gzip.open(receipts / "frames.jsonl.gz", "rt") as stream:
         for line in stream:

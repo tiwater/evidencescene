@@ -119,6 +119,25 @@ ZIP on CPython 3.12.13 with NumPy 2.5.5, SciPy 1.18.1, OpenCV headless
 saved predictions and original inputs. For full inference and comparisons involving other
 checkouts or external trackers, see the individual experiment protocols below.
 
+### Paired publication and CPU kernels on Google Colab
+
+The [Colab notebook](../../benchmarks/colab/paired_publication.ipynb) builds
+the v2.8 and v3 native extensions, times them on the same runtime, checks
+geometry, and exports the [raw results](../../benchmarks/receipts/v3/colab-publication/).
+On a high-RAM Colab T4 VM, both implementations used the Xeon CPU. No GPU
+inference was included. All seven kernel output digests matched (1.01×
+geometric-mean speed ratio, one full kernel suite per version). Four
+alternating-order process pairs each published 74 updates per version.
+Every reader received every update. The medians of the four writer p95s
+were 19.41 ms (v2.8) and 19.26 ms (v3); final geometry hashes matched in
+each pair. These 74-frame timings include the initial 37-frame pass.
+
+On the same VM, four pairs computed both user-facing outputs over 37 frames.
+Their per-revision render hashes and machine metadata matched. Shared
+reconstruction consumed a median 0.652 CPU seconds versus 1.408 duplicated.
+The median of the four p95 times to both outputs was 20.77 versus 30.41 ms.
+Absolute latencies depend on the host; the separate 5090 comparison is in the experiment-specific sections below.
+
 ## Scope and source
 
 Host: `rtx5090`; repository `/home/hugh/tc/evidencescene`; starting commit `e9dc396bd6352a40ca80e845708a0bc13e7c1143`; package 2.8.0. Worktree includes documentation changes and the development dependency fix described below. RTX 5090 32607 MiB; NVIDIA driver 580.126.09.

@@ -1,0 +1,35 @@
+{
+  "frames": 74,
+  "wall_s": 1.2165842699999985,
+  "process_cpu_s": 1.208261534,
+  "frames_per_second": 60.82603714743089,
+  "decode_to_publish_p95_ms": 19.8392896,
+  "render": {
+    "received": 74,
+    "last_frame": 74,
+    "decode_to_read_p95_ms": 20.360943199999998
+  },
+  "machine": {
+    "received": 74,
+    "last_frame": 74,
+    "decode_to_read_p95_ms": 20.157393199999998
+  },
+  "process_peak_rss_kib_linux": 149516,
+  "cycles": [
+    {
+      "cycle": 1,
+      "rss_kib": 137488,
+      "writer_p95_ms": 20.72606999999999
+    },
+    {
+      "cycle": 2,
+      "rss_kib": 149820,
+      "writer_p95_ms": 17.8085144
+    }
+  ],
+  "final_mesh_sha256": {
+    "vertices_m": "4982919203ac5531bd0ea9e7c4725082e03265e68a17d557687bb2e59c80ca54",
+    "triangles": "99ec18f401ac56e1ce2e2f6123b53416c83a46a2e4e6e9837651f5a643eee394",
+    "colors_rgb_u8": "ad75d29f9aacf426b129f8a704739fbd57d2eeeaea880254d97e703c5651bb28"
+  }
+}

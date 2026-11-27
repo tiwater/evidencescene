@@ -1,0 +1,24 @@
+{
+  "archives_sha256": {
+    "v2": "24ce2e96c3e994ada299272b8524491ce7dafa3cf6295fbcc918fdb405b8956e",
+    "v3": "3b250df12d17569666966d75ab0b43014794a5b164bc309e29938cb9bbfa99e9",
+    "tabletop": "4689249bb2e7e63e42059d30fed50804e25ca32d09e2269bd8d0bd8e61374be4"
+  },
+  "python": "3.13.16",
+  "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+  "packages": {
+    "numpy": "2.4.6",
+    "scipy": "1.16.3",
+    "pillow": "11.3.0"
+  },
+  "allowed_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ]
+}

@@ -62,7 +62,8 @@ def score(boxes, reference, classes, matches):
     return counts
 
 
-def run(archive, config, journal, precision="float32"):
+def run(archive, config, journal, precision="float32", device="cpu"):
+    import torch
     from evidencescene.explore_rgb import MODEL, REVISION, detect_view, load_florence
 
     names = yaml.safe_load(config.read_bytes())["names"]
@@ -73,6 +74,14 @@ def run(archive, config, journal, precision="float32"):
     disabled = SceneStore("coco-image")
     started = perf_counter()
     model, processor = load_florence()
+    hardware = dict(device=device, torch_version=str(torch.__version__), threads=torch.get_num_threads())
+    if device == "cuda":
+        if precision != "float32":
+            raise ValueError("The CUDA comparison uses FP32")
+        torch.cuda.reset_peak_memory_stats()
+        model.to(device)
+        torch.cuda.synchronize()
+        hardware["gpu"] = torch.cuda.get_device_name()
     load_s = perf_counter()-started
     totals = {mode: Counter() for mode in ("enabled", "disabled")}
     elapsed_ms = []
@@ -89,6 +98,8 @@ def run(archive, config, journal, precision="float32"):
             view = detect_view(model, processor, image, rgb, source_id="current-image", cpu_precision=precision)
             snap = enabled.publish_semantics(enabled.snapshot().cursor, view)
             queries = {name: tuple(snap.iter_candidates(name)) for name in vocabulary}
+            if device == "cuda":
+                torch.cuda.synchronize()
             update_ms = 1000 * (perf_counter()-frame_start)
             if number == 0:
                 first_queryable_s = perf_counter()-started
@@ -105,7 +116,10 @@ def run(archive, config, journal, precision="float32"):
             row = dict(image=path, rgb_sha256=view.observation_id, label_sha256=hashlib.sha256(labels).hexdigest(),
                        label_file_present=label_path in members, predictions=boxes, counts=result, update_ms=update_ms)
             print(json.dumps(row, allow_nan=False), file=stream, flush=True)
-    return dict(model=MODEL, revision=REVISION, cpu_precision=precision, images=len(images), counts=totals,
+    if device == "cuda":
+        hardware.update(peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                        peak_reserved_bytes=torch.cuda.max_memory_reserved())
+    return dict(**hardware, model=MODEL, revision=REVISION, cpu_precision=precision if device == "cpu" else None, images=len(images), counts=totals,
                 archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
                 class_config_sha256=hashlib.sha256(config.read_bytes()).hexdigest(),
                 load_s=load_s, first_queryable_s=first_queryable_s,
@@ -120,6 +134,7 @@ if __name__ == "__main__":
     parser.add_argument("journal", type=Path)
     parser.add_argument("summary", type=Path)
     parser.add_argument("--cpu-precision", choices=("float32", "bfloat16"), default="float32")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
-    results = run(args.archive, args.config, args.journal, args.cpu_precision)
+    results = run(args.archive, args.config, args.journal, args.cpu_precision, args.device)
     args.summary.write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
