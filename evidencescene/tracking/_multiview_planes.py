@@ -48,57 +48,39 @@ class PlaneConstraints:
     def __init__(self):
         self.facets = []
 
-    def refine(self, pose, mask, depth, k, frame_index, local_matches):
-        measured = observed_planes(mask, depth, k, frame_index)
-        if not measured:
-            return pose
-        rotation, translation = pose[:3, :3], pose[:3, 3]
-        predicted = [(rotation @ n, rotation @ c + translation) for n, c in self.facets]
-        matched, novel = [], []
-        for normal, point in measured:
-            best = None
-            for n, c in predicted:
-                angle = np.arccos(np.clip(n @ normal, -1, 1))
-                if (
-                    angle < 0.23
-                    and abs((point - c) @ normal) < 0.012
-                    and (best is None or angle < best[0])
-                ):
-                    best = angle, n, c
-            if best is not None:
-                matched.append((best[1], normal, best[2], point))
-            elif all(
-                abs(normal @ n) < 0.94 or abs((point - c) @ normal) > 0.025
-                for n, c in predicted
-            ):
-                novel.append((normal, point))
-        weight = 1.0
-        if local_matches is not None and matched:
-            xyz, uv, z = local_matches
-            predicted_xyz = xyz @ rotation.T + translation
-            pixel = (
-                predicted_xyz[:, :2]
-                / np.maximum(0.01, predicted_xyz[:, 2:])
-                * k.diagonal()[:2]
-                + k[:2, 2]
-            )
-            valid = (np.linalg.norm(pixel - uv, axis=1) < 1.5) & (
-                np.abs(predicted_xyz[:, 2] - z) < 0.006
-            )
-            cells = np.unique(np.floor(uv[valid] / 6), axis=0)
-            weight = max(0.0, 1 - len(cells) / 64)
-        if matched and weight > 0:
-            jac = np.vstack([np.eye(3) - np.outer(n, n) for n, _, _, _ in matched])
-            rhs = np.concatenate([np.cross(n, m) for n, m, _, _ in matched])
-            step = np.linalg.lstsq(jac, rhs, rcond=0.1)[0]
-            delta = cv2.Rodrigues(
-                step * weight * min(0.55, 0.04 / max(np.linalg.norm(step), 1e-10))
-            )[0]
-            pivot = np.mean([point for _, point in measured], axis=0)
-            pose = pose.copy()
-            pose[:3, :3] = delta @ rotation
-            pose[:3, 3] = pivot + delta @ (translation - pivot)
-            rotation, translation = pose[:3, :3], pose[:3, 3]
-        for n, c in novel[: 16 - len(self.facets)]:
-            self.facets.append((rotation.T @ n, rotation.T @ (c - translation)))
+    def refine(self,pose,mask,depth,k,index,matches):
+        measured=observed_planes(mask,depth,k,index)
+        if not measured:return pose
+        r,t=pose[:3,:3],pose[:3,3]
+        predicted=[(r@n,r@c+t) for n,c in self.facets]
+        fits=[];new=[]
+        if matches is not None:
+            xyz,uv,z=matches
+            q=np.c_[(uv-k[:2,2])/k.diagonal()[:2],np.ones(len(z))]*z[:,None]
+            p=xyz@r.T+t
+            good=(np.linalg.norm(p-q,axis=1)<.008)
+            p,q=p[good],q[good]
+        else:p=q=np.empty((0,3))
+        for n,c in measured:
+            eligible=[]
+            near=np.abs((q-c)@n)<.003
+            for normal,center in predicted:
+                a=normal@n
+                if a<.97 or abs((c-center)@n)>.010:continue
+                keep=near&(np.abs((p-center)@normal)<.003)
+                if keep.sum()<5:continue
+                group=p[keep];s=np.linalg.svd(group-group.mean(axis=0),compute_uv=False)
+                if s[1]/np.sqrt(len(group))<.003:continue
+                eligible.append((int(keep.sum()),float(a),normal))
+            if eligible:fits.append((max(eligible,key=lambda v:v[:2])[2],n,c))
+            elif all(abs(n@normal)<.94 or abs((c-center)@n)>.025 for normal,center in predicted):new.append((n,c))
+        if fits:
+            J=np.vstack([np.eye(3)-np.outer(n,n) for n,_,_ in fits])
+            rhs=np.concatenate([np.cross(n,target) for n,target,_ in fits])
+            dx=np.linalg.lstsq(J,rhs,rcond=.1)[0]
+            rotation=cv2.Rodrigues(dx*min(.35,.025/max(np.linalg.norm(dx),1e-10)))[0]
+            pivot=np.mean([c for _,_,c in fits],axis=0)
+            pose=pose.copy();pose[:3,:3]=rotation@r;pose[:3,3]=pivot+rotation@(t-pivot)
+            r,t=pose[:3,:3],pose[:3,3]
+        self.facets.extend((r.T@n,r.T@(c-t)) for n,c in new[:16-len(self.facets)])
         return pose
