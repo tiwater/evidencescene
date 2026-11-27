@@ -1,0 +1,35 @@
+diff --git a/evidencescene/tracking/_multiview_registration.py b/evidencescene/tracking/_multiview_registration.py
+index 39c103b..443c24c 100644
+--- a/evidencescene/tracking/_multiview_registration.py
++++ b/evidencescene/tracking/_multiview_registration.py
+@@ -28,9 +28,15 @@ def lift(uv, depth, k):
+     )
+ 
+ 
+-def rigid(src, dst):
+-    a, b = src.mean(0), dst.mean(0)
+-    u, _, vt = np.linalg.svd((src - a).T @ (dst - b))
++def rigid(src, dst, weights=None):
++    if weights is None:
++        a, b = src.mean(0), dst.mean(0)
++        covariance = (src - a).T @ (dst - b)
++    else:
++        weights = weights / weights.sum()
++        a, b = weights @ src, weights @ dst
++        covariance = ((src - a) * weights[:, None]).T @ (dst - b)
++    u, _, vt = np.linalg.svd(covariance)
+     r = vt.T @ u.T
+     if np.linalg.det(r) < 0:
+         vt[-1] *= -1
+@@ -184,7 +190,10 @@ class LandmarkViews:
+             keep = np.flatnonzero(err < cutoff)
+             if len(keep) < 8:
+                 return None
+-            pose = rigid(src[keep], dst[keep])
++            pixels = np.rint(uv[keep]).astype(np.int32)
++            _, inverse, counts = np.unique(pixels, axis=0, return_inverse=True, return_counts=True)
++            weights = 1. / counts[inverse] if counts.max() > 1 else None
++            pose = rigid(src[keep], dst[keep], weights)
+         return pose
+ 
+ 
