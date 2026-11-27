@@ -44,6 +44,21 @@ def distance(a, b):
     return np.arccos(np.clip((np.trace(a[:3, :3].T @ b[:3, :3]) - 1) / 2, -1, 1))
 
 
+def masked_corners(image, mask):
+    _, y, _, height = cv2.boundingRect(mask)
+    if not height:
+        return None
+    # Preserve the original row width and OpenCV's horizontal vectorization
+    # so repeated texture keeps the same corner responses and tie ordering.
+    # The halo covers Sobel, block integration and nonmaximum suppression.
+    top = max(0, y - 4)
+    region = np.s_[top:y + height + 4, :]
+    corners = cv2.goodFeaturesToTrack(image[region], 200, 0.004, 4, mask=mask[region])
+    if corners is not None:
+        corners[:, :, 1] += top
+    return corners
+
+
 class LandmarkViews:
     def __init__(self):
         self.refine = direct
@@ -55,7 +70,7 @@ class LandmarkViews:
         self.velocity = np.eye(4)
 
     def make_view(self, image, mask, depth, k, pose):
-        corners = cv2.goodFeaturesToTrack(image, 200, 0.004, 4, mask=mask)
+        corners = masked_corners(image, mask)
         if corners is None:
             return None
         uv = corners[:, 0]
