@@ -1,0 +1,81 @@
+{
+  "after": [
+    {
+      "round": 1,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 52.239638003811706,
+      "update_p95_ms": 67.68251219182275
+    },
+    {
+      "round": 2,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 53.37593649892369,
+      "update_p95_ms": 67.35139509983128
+    },
+    {
+      "round": 3,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 52.41729500266956,
+      "update_p95_ms": 66.2620813549438
+    },
+    {
+      "round": 4,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 52.54280299413949,
+      "update_p95_ms": 66.51493624449357
+    }
+  ],
+  "before": [
+    {
+      "round": 1,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 63.28362050408032,
+      "update_p95_ms": 80.09385289769851
+    },
+    {
+      "round": 2,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 61.40927950764308,
+      "update_p95_ms": 76.54256150126457
+    },
+    {
+      "round": 3,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 61.09970350371441,
+      "update_p95_ms": 74.25850040162914
+    },
+    {
+      "round": 4,
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 61.956382502103224,
+      "update_p95_ms": 76.03671435135766
+    }
+  ],
+  "poses_sha256": "99ebe85a277051278f30d3f5b042aab2aece7f582de18c041a7673ec8d326bf6",
+  "input_sha256": "e5a8614bad2449cc2d4e04c06e09c6c08c09b8f27272f85688122ea7cfcc2fb9",
+  "affinity_cpu": 10
+}
