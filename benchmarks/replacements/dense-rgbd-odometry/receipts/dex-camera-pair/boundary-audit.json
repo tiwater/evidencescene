@@ -1,0 +1,110 @@
+{
+  "002_master_chef_can": {
+    "native_calls": 74,
+    "annotated_after_init": 73,
+    "scores": {
+      "candidate": {
+        "auc": 0.9942758012875428,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      },
+      "bundletrack": {
+        "auc": 0.9863602267578464,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      }
+    }
+  },
+  "024_bowl": {
+    "native_calls": 74,
+    "annotated_after_init": 73,
+    "scores": {
+      "candidate": {
+        "auc": 0.9290488064613573,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      },
+      "bundletrack": {
+        "auc": 0.9314580491108302,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      }
+    }
+  },
+  "035_power_drill": {
+    "native_calls": 74,
+    "annotated_after_init": 73,
+    "scores": {
+      "candidate": {
+        "auc": 0.99412561052967,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      },
+      "bundletrack": {
+        "auc": 0.8560308251657628,
+        "published": 68,
+        "over90": 0,
+        "denominator": 73
+      }
+    }
+  },
+  "public": {
+    "native_calls": 74,
+    "annotated_after_init": 73,
+    "scores": {
+      "candidate": {
+        "auc": 0.937091369626289,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      },
+      "bundletrack": {
+        "auc": 0.9498641742505297,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      }
+    }
+  },
+  "second-camera": {
+    "native_calls": 74,
+    "annotated_after_init": 73,
+    "scores": {
+      "candidate": {
+        "auc": 0.9288143909138279,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      },
+      "bundletrack": {
+        "auc": 0.9333755396854759,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      }
+    }
+  },
+  "subject02": {
+    "native_calls": 74,
+    "annotated_after_init": 73,
+    "scores": {
+      "candidate": {
+        "auc": 0.9159431702795533,
+        "published": 73,
+        "over90": 0,
+        "denominator": 73
+      },
+      "bundletrack": {
+        "auc": 0.8273434207818782,
+        "published": 68,
+        "over90": 0,
+        "denominator": 73
+      }
+    }
+  }
+}
