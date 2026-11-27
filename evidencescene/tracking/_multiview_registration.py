@@ -59,6 +59,37 @@ def masked_corners(image, mask):
     return corners
 
 
+def measured_corners(image, mask):
+    """Rank Shi–Tomasi responses only where a 3-D landmark can be lifted."""
+    left, top, width, height = cv2.boundingRect(mask)
+    if not width:
+        return None
+    x0, y0 = max(0, left-3), max(0, top-3)
+    region = np.s_[y0:top+height+3, x0:left+width+3]
+    scores = cv2.cornerMinEigenVal(image[region], blockSize=3)
+    scores[mask[region] == 0] = 0
+    y, x = np.nonzero(scores > .004 * scores.max())
+    if not len(x):
+        return None
+    points = []
+    occupied = np.zeros(scores.shape, dtype=bool)
+    # Suppress according to separation among feasible pixels. An unmeasured
+    # local maximum next to a good measured ray cannot displace that ray.
+    dy, dx = np.mgrid[-3:4,-3:4]
+    disk = dx*dx + dy*dy < 16
+    dx, dy = dx[disk], dy[disk]
+    h, w = scores.shape
+    for index in np.argsort(-scores[y,x], kind="stable"):
+        u, v = x[index], y[index]
+        if occupied[v,u]:
+            continue
+        points.append((u+x0, v+y0))
+        if len(points) == 200:
+            break
+        occupied[(v+dy).clip(0,h-1), (u+dx).clip(0,w-1)] = True
+    return np.asarray(points, dtype=np.float32).reshape(-1,1,2)
+
+
 class LandmarkViews:
     def __init__(self):
         self.refine = direct
@@ -82,7 +113,7 @@ class LandmarkViews:
             # Rank feasible landmarks directly when the strongest image
             # features fell on unmeasured rays during initialization.
             observed = ((mask > 0) & np.isfinite(depth) & (depth > 0)).astype(np.uint8)
-            corners = masked_corners(image, observed)
+            corners = measured_corners(image, observed)
             if corners is None or len(corners) < 6:
                 return None
             uv = corners[:, 0]
