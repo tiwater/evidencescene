@@ -4,13 +4,38 @@
 
 The v3 release uses composed-native BundleTrack as its default object pose backend. Run release benchmarks and report tracking results with that backend identified. The independent v3.1 candidate is tracked in es-6bo and has its own promotion decision. Its evaluation is outside v3 release acceptance. [Candidate measurements](../../benchmarks/replacements/dense-rgbd-odometry/README.md) and [dependency license review](pose-tracker-independent-review.md).
 
+### Point2Pose on Cookiejar with Colab CPU
+
+Each gate processed all 296 frozen input frames. Both CPU trajectories were scored on Colab and independently checked on the workstation against Vicon. These counts exclude initialization and include missing estimates as failures. CPU and historical CUDA used different hardware and software environments.
+
+| Gate | Published / 295 | Strict 10 mm and 10° / 295 | Historical CUDA strict / 295 | CPU − CUDA strict | CPU ADD AUC | CUDA ADD AUC |
+|---|---:|---:|---:|---:|---:|---:|
+| gate_off | 232 | 59 | 60 | -1 | 0.5517 | 0.6856 |
+| gate_on | 242 | 74 | 62 | +12 | 0.6502 | 0.6001 |
+
+The three-action recheck reproduced the existing Clock scores and input hashes. The [complete receipts](../../benchmarks/receipts/v3-phase0/colab-cookiejar/) contain both trajectories and bootstrap intervals. The [three-action scorecard](v3-laval-fresh-scores.json) also compares the four surface configurations at frame 150 and at the terminal frame against archived CUDA.
+
+The tracking process reported peak RSS of 6.36 GiB (off) and 6.70 GiB (on) through the last frame. These values exclude the separate scoring process and other VM services. [Frame-indexed memory samples](../../benchmarks/receipts/v3-phase0/colab-cookiejar/track-memory.json).
+
+### Colab Laval sparse tracking and surface scores
+
+All six trajectories were scored on Colab and independently rescored from the returned frames against Vicon. The strict count requires both 10 mm and 10 degrees, with missing post-initial frames counted as failures. ADD is averaged over published poses.
+
+| Sequence | Post-initial frames | Published (both arms) | Strict successes, 1 / 8-frame reference | Mean ADD, 1 / 8-frame reference (mm) |
+|---|---:|---:|---:|---:|
+| Clock full | 204 | 204 | 8 / 7 | 105.07 / 310.04 |
+| Clock hard | 202 | 85 | 14 / 14 | 25.78 / 61.47 |
+| Cookiejar | 295 | 295 | 31 / 24 | 145.76 / 270.06 |
+
+The six surface evaluations compare raw depth fused using streaming or Vicon poses on identical admitted frames. The returned selected point clouds were independently rescored. [Colab trajectories, point clouds and scores](../../benchmarks/receipts/v3/colab-laval/).
+
 ### Colab semantic precision and persistent inputs
 
 Each FP32 arm scored all 128 COCO images. CPU and T4 returned identical ordered labels and coordinates and matched 564/929 reference boxes. The CPU median/p95 was 8.69/13.30 s and the T4 median/p95 was 0.41/1.14 s. They used the same model and dataset on separate instances. CPU bfloat16 ran in two segments (92 and 36 images) after Colab reclaimed one instance. It matched 562/929 boxes and returned 281 correct category answers among 300 positives. Median/p95 update time was 24.38/37.74 s; no whole-run startup or peak memory is available for this segmented arm. The local CPU bfloat16 speed-up did not transfer to Colab. [Frame-level evidence](../../benchmarks/receipts/v3/colab-coco128/).
 
 The [Drive cache notebook](../../benchmarks/colab/laval_drive.ipynb) restores each scene from a private Drive folder to VM-local storage and checks every input against the frozen manifest. Tracker runs can share those archives. Keep output batches under distinct run directories.
 
-Colab reclaimed the first high-memory Cookiejar instance after gate-off frame 295. Of 296 expected poses, 17 returned to the workstation before the instance disappeared. The complete trajectory and gate-on metrics remain outstanding. [Interruption record](../../benchmarks/receipts/v3-phase0/colab-cookiejar-interruption/status.json).
+Colab reclaimed the first high-memory Cookiejar instance after gate-off frame 295. Of 296 expected poses, 17 returned to the workstation before the instance disappeared. The subsequent Colab gate pair is recorded above. [Interruption record](../../benchmarks/receipts/v3-phase0/colab-cookiejar-interruption/status.json).
 
 ## Experiment coverage
 
@@ -24,8 +49,7 @@ Colab reclaimed the first high-memory Cookiejar instance after gate-off frame 29
 | E6. How do teleoperation, assistance and autonomy compare? | [Archive audit](#operator-evidence-for-e6) covers recorded teleoperation, assistance replay and autonomous simulator trials. A matched three-mode operator study with completion, intervention and recovery measures remains open. |
 | What can the RGB inventory answer? | [COCO128](#multi-category-image-inventory-protocol) measures category coverage; [Laval](#full-laval-semantic-replay-protocol) measures named-object localization. [Published inventory reads](#reading-an-already-published-semantic-inventory) measure query latency after inference. |
 
-The [original Cookiejar CPU gate pair](#cookiejar-cpu-retry-outcome) has no
-complete trajectory. The separate [streaming CPU experiment](#streaming-cpu-odometry-on-laval)
+The [workstation attempt](#cookiejar-cpu-retry-outcome) was interrupted. The [Colab CPU gate pair](#point2pose-on-cookiejar-with-colab-cpu) completed both trajectories. The separate [streaming CPU experiment](#streaming-cpu-odometry-on-laval)
 has complete Vicon scores on all three sequences. Results below identify
 the tracker, hardware, input coverage and measurement boundaries.
 
@@ -207,7 +231,7 @@ One baseline run; no speedup or GPU utilization claim is derived from these CPU/
 
 See [documentation audit](../documentation-audit-v3.md) and [architecture migration plan](../architecture/evidencescene-v3.md). Existing reconstruction baseline APIs and evidence were retained. Corrected README dependency minimum, measured-surface scope label, historical benchmark “current” wording, and 1.68x typo against the recorded 1.65x report. Added explicit separation of proposed shared-state APIs from shipped reconstruction baseline behavior.
 
-Epic `es-8e6`; Phase 0 `es-8e6.1` is in progress. Phase 1–5 are `es-8e6.2` through `es-8e6.6` with dependencies.
+Phase 0 (`es-8e6.1`) closed after the independent three-action Vicon recheck. The parent epic is `es-8e6`. Phase 1–5 are `es-8e6.2` through `es-8e6.6` with dependencies.
 
 ## Recorded replay in the independent worktree
 
@@ -311,7 +335,7 @@ The active shared-state worktree is `/home/hugh/tc/evidencescene-v3.0` on branch
 | Recorded reconstruction | 37 ordered tabletop frame names and hashes matched the previous receipt, as did the reference cloud hash. Five lifecycle checks passed. |
 | Dual-consumer baseline and budgets | Both readers received 37/37 revisions in each of six saved runs. All six met the 9 ms p95 and 140 MiB peak RSS budgets for the documented workload. |
 | Laval archived trajectories | Independent rescoring matched the historical values across three sequences and 701 post-initialization frames per gate setting. |
-| Raw Laval inference | Fresh CPU Clock-hard and Clock-full trajectories retained and rescored. Cookiejar remains open. |
+| Raw Laval inference | Fresh CPU trajectories for Clock-hard, Clock-full and Cookiejar retained and independently rescored. See the Colab gate-pair scorecard above. |
 
 The batched ADD-S scorer was independently re-run on the two retained Clock trajectory files against Vicon at commit `b5d0d04`. Both gates on each sequence reproduced all five recorded score fields at the scorecard precision, all input digests, and all archived-CUDA deltas. There were 202 post-initialization frames on Clock-hard and 204 on Clock-full per gate. The scoring process alone used 433,508 KiB peak RSS and exited in 19.15 s. The earlier interruption left no Clock runner metrics files for a second comparison. [Independent Clock recheck](../../benchmarks/receipts/v3-phase0/clock-vicon-batched-rescore.json)
 
@@ -403,9 +427,9 @@ identifies systemd-oomd as the sender of SIGKILL.
 The per-gate output directory was empty. Gate-on never started, and the
 verifier exited before scoring. The two Clock trajectory files still match
 their archived SHA-256 hashes. Cookiejar metrics, its comparison to CUDA,
-and the three-action scorecard remain pending. Commit `91093f3` adds
+and the three-action scorecard were pending at the time of the workstation exit. Commit `91093f3` adds
 atomic per-frame pose receipts for future runs. The retry had already
-started when that change landed. Phase 0 remains open.
+started when that change landed. The subsequent Colab replay is documented above.
 
 To isolate allocator retention, the Clock-full tracker probe above also accepts
 `reuse --trim`. It disables gradients as in the CPU replay and records process
@@ -414,8 +438,7 @@ queries at frames 2 and 3, RSS fell by 523.7 and 397.3 MiB respectively while
 the tracker retained 756,940,800 bytes of causal tensors. The prediction and
 recurrent-state digest matched the earlier comparison. New CPU replays request
 this release after each persisted pose on platforms providing `malloc_trim`.
-Full-run memory, throughput and Cookiejar accuracy with this change remain
-unmeasured. [Clock tracker memory samples](../../benchmarks/receipts/v3-phase0/clock-tracker-trim.json)
+That probe measured allocator behavior on Clock. Cookiejar pose accuracy is reported above. [Clock tracker memory samples](../../benchmarks/receipts/v3-phase0/clock-tracker-trim.json)
 
 ### Development acceptance on the recorded tabletop
 

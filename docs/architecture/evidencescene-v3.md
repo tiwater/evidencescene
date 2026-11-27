@@ -24,9 +24,9 @@ EvidenceScene 可以独立运行和评估。系统边界允许在遥操作、辅
 
 由此产生了第四轮讨论中的版本分界。重建管线的可观测性用于决定一个位姿能否被采纳，历史修正用于恢复重建的一致性。共享状态接口将同一能力开放给状态的消费者。规划器可以询问杯柄的方向是否足以支持一次抓取，也能在历史估计改变后识别需要复核的空间假设。随着系统从遥操作走向自主操作，谁来决定下一步可以改变，人和机器引用物体、几何、证据与修订的方式可以保持稳定。[九项架构对照、五条设计原则与实验构想](sources/original-discussion.html#turn-4)
 
-![共享感知管线经空间状态管理向操作者和机器提供同一现场的两种接口](figures/unified-state.svg)
+![Cookiejar 同一修订的观测、几何导出与空间查询](figures/unified-state.svg)
 
-图为依据原讨论整理的矢量重绘。原图文布局、图签和论证顺序保存在原讨论中。其余三幅重绘分别呈现[系统边界](figures/system-boundaries.pdf)、[历史修正如何传递至计划复核](figures/revision-lineage.pdf)和[从遥操作到自主操作](figures/shared-autonomy.pdf)。[统一架构矢量 PDF](figures/unified-state.pdf)
+图中金色点来自 Cookiejar 第 38 帧对应的几何导出。右侧查询读取同一实体和修订。[目标修订实验](figures/revision-lineage.pdf)展示同一目标更改后，两种调度策略在仿真中的实际落点。原始构思保存在[讨论记录](sources/original-discussion.html)中。
 
 论文写作可从[原论文评价](sources/original-discussion.html#turn-1)、[五层查询能力](sources/original-discussion.html#turn-2)和[项目命名与论文问题](sources/original-discussion.html#turn-5)恢复论证脉络。开发交接和验收沿用[研发 handoff](../../EvidenceScene-v3.0.md)；[最初拟定的 Epic](sources/original-discussion.html#turn-6)保留当时的目标与措辞。
 
@@ -72,7 +72,7 @@ RGB-D、标定、机器人状态、带来源的人工标注
 
 ## 5. 两个接口的契约
 
-**人类视觉接口**把快照映射为可理解的现场重建。渲染器可以抽稀、着色或选择视角，必须保留显示帧的场景游标、对象身份与坐标来源。过期、推断或缺乏观测的几何须可区分。操作者的纠正通过带来源的证据进入提交路径。
+**可视化数据接口**提供带场景游标的快照、网格、表面点及其证据引用。EvidenceScene SDK 在调用方进程中管理 SceneStore。两个接口都提供数据，传输协议和网络端点由 demo 或消费应用定义。页面、渲染器和交互控件由 TRAX 等消费应用提供。客户端渲染器可以抽稀、着色或选择视角，必须保留显示帧的场景游标、对象身份与坐标来源。过期、推断或缺乏观测的几何须可区分。操作者的纠正通过带来源的证据进入提交路径。
 
 **机器空间 API**提供实体、位姿、几何、坐标变换、可观测性、证据和修订查询。一次相关查询组可以固定到同一快照。需要判断占用、自由空间或间隙时，回答包含覆盖范围、有效时间和依据。给定任务空间条件，评估器读取快照与契约，返回满足、不满足或未知，并附证据、版本和原因。观测建议属于只读的派生能力，采集动作由 orchestrator 决定。
 

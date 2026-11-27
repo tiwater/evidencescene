@@ -133,7 +133,8 @@
     <table class="benchmark-table"><thead><tr><th scope="col">Experiment</th><th scope="col">Protocol</th><th scope="col">Measured outcome</th></tr></thead><tbody>
       <tr><th scope="row">Dual-reader reconstruction</th><td>Colab Xeon · four paired tabletop runs</td><td><b>0.652 / 1.408 CPU s</b> median, shared / duplicated. Reader outputs matched.</td></tr>
       <tr><th scope="row">Semantic inventory</th><td>COCO128 · 128 images × 80 category queries · Florence-2 FP32</td><td><b>282 / 362</b> annotated image–category pairs retrieved. Annotations supported 282 of 304 positive answers.</td></tr>
-      <tr><th scope="row">Streaming pose</th><td>Laval Cookiejar · CPU · post-initial poses scored against Vicon</td><td><b>31 / 295</b> within both 10 mm and 10°. Peak process memory was 204 MiB.</td></tr>
+      <tr><th scope="row"><a href="../architecture/figures/cookiejar-gates.svg">Point2Pose gate replay</a></th><td>Colab CPU · Laval Cookiejar · 295 post-initial frames</td><td><b>59 / 74</b> strict Vicon successes with the gate off / on, each out of 295.</td></tr>
+      <tr><th scope="row">Streaming pose</th><td>Laval Cookiejar · CPU · post-initial poses scored against Vicon</td><td><b>31 / 295</b> within both 10 mm and 10°. The Colab CPU replay reproduced this count. An eight-frame reference scored 24 / 295.</td></tr>
     </tbody></table></div>
   </section>
   <section class="bench-directory" id="find-experiment" aria-labelledby="directory-title">

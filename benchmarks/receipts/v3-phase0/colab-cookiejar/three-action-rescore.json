@@ -1,0 +1,564 @@
+{
+  "clock-full": {
+    "delta_from_archived_cuda": {
+      "gate_off": {
+        "committed_add_auc": -0.1036,
+        "committed_adds_auc": -0.1033,
+        "committed_avail": -20,
+        "denominator": 0,
+        "strict_10mm_10deg": -48
+      },
+      "gate_on": {
+        "committed_add_auc": -0.058,
+        "committed_adds_auc": -0.0514,
+        "committed_avail": -9,
+        "denominator": 0,
+        "strict_10mm_10deg": -35
+      }
+    },
+    "inputs_sha256": {
+      "archived_scorecard": "80cc8ed8b4757d4f1ae4b085e83559dc50a500feaec3ddb01c0944dbe935fe78",
+      "cpu_summary": "d6d52bb4bcf9cd7b5298674afc8c3788bf6eeffce9643cafd99161a546191997",
+      "geometry.ply": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852",
+      "poses.json": "d1e6881731bdf6b884ad4dd57c9266fe3ce43e3ebac74418c25bee4487793428",
+      "poses.npy": "b3e3dfebfd753707810d9fa5b4f0c729a303178368bca87451381d27d00201cf"
+    },
+    "runner_scores_verified": false,
+    "scores": {
+      "gate_off": {
+        "committed_add_auc": 0.5286,
+        "committed_adds_auc": 0.5841,
+        "committed_avail": 126,
+        "denominator": 204,
+        "strict_10mm_10deg": 59
+      },
+      "gate_on": {
+        "committed_add_auc": 0.5308,
+        "committed_adds_auc": 0.5849,
+        "committed_avail": 126,
+        "denominator": 204,
+        "strict_10mm_10deg": 62
+      }
+    },
+    "surface_comparison": {
+      "status": "action_absent_from_cpu_summary"
+    }
+  },
+  "clock-hard": {
+    "delta_from_archived_cuda": {
+      "gate_off": {
+        "committed_add_auc": -0.001,
+        "committed_adds_auc": -0.0001,
+        "committed_avail": 0,
+        "denominator": 0,
+        "strict_10mm_10deg": 2
+      },
+      "gate_on": {
+        "committed_add_auc": -0.001,
+        "committed_adds_auc": -0.0001,
+        "committed_avail": 0,
+        "denominator": 0,
+        "strict_10mm_10deg": 2
+      }
+    },
+    "inputs_sha256": {
+      "archived_scorecard": "80cc8ed8b4757d4f1ae4b085e83559dc50a500feaec3ddb01c0944dbe935fe78",
+      "cpu_summary": "d6d52bb4bcf9cd7b5298674afc8c3788bf6eeffce9643cafd99161a546191997",
+      "geometry.ply": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852",
+      "poses.json": "85315db7dbcc795ee8df8e6b1b3928af8a4cf5ceec0e6304179c6bcf7f3297c2",
+      "poses.npy": "97b1abd242a5f185cd393e2cf438cb2c58795fee726269b5a3bf4f5f9256bb07"
+    },
+    "runner_scores_verified": false,
+    "scores": {
+      "gate_off": {
+        "committed_add_auc": 0.2076,
+        "committed_adds_auc": 0.2206,
+        "committed_avail": 46,
+        "denominator": 202,
+        "strict_10mm_10deg": 27
+      },
+      "gate_on": {
+        "committed_add_auc": 0.2076,
+        "committed_adds_auc": 0.2206,
+        "committed_avail": 46,
+        "denominator": 202,
+        "strict_10mm_10deg": 27
+      }
+    },
+    "surface_comparison": {
+      "status": "action_absent_from_cpu_summary"
+    }
+  },
+  "cookiejar": {
+    "delta_from_archived_cuda": {
+      "gate_off": {
+        "committed_add_auc": -0.1339,
+        "committed_adds_auc": -0.0952,
+        "committed_avail": -26,
+        "denominator": 0,
+        "strict_10mm_10deg": -1
+      },
+      "gate_on": {
+        "committed_add_auc": 0.0501,
+        "committed_adds_auc": 0.0541,
+        "committed_avail": 16,
+        "denominator": 0,
+        "strict_10mm_10deg": 12
+      }
+    },
+    "inputs_sha256": {
+      "archived_scorecard": "80cc8ed8b4757d4f1ae4b085e83559dc50a500feaec3ddb01c0944dbe935fe78",
+      "cpu_summary": "d6d52bb4bcf9cd7b5298674afc8c3788bf6eeffce9643cafd99161a546191997",
+      "geometry.ply": "009165cfcdee9f338dca1fa5e44e4b3eda430630b6cb7d110929aad8cb852bd0",
+      "metrics.json": "afd4e027e21ae957cc4ee0ac45e7fbe80b5d51edf413e441200e4abc7d67b6fb",
+      "poses.json": "3853e8007a88cd4b5f61602f63dae7726b0cb7aead4fefcb04b7e24f84284996",
+      "poses.npy": "c5aa1115b780317420df0939db24ec09ece28d362c0e4abde9a4a27f3cb99dac"
+    },
+    "runner_scores_verified": true,
+    "scores": {
+      "gate_off": {
+        "committed_add_auc": 0.5517,
+        "committed_adds_auc": 0.692,
+        "committed_avail": 232,
+        "denominator": 295,
+        "strict_10mm_10deg": 59
+      },
+      "gate_on": {
+        "committed_add_auc": 0.6502,
+        "committed_adds_auc": 0.7484,
+        "committed_avail": 242,
+        "denominator": 295,
+        "strict_10mm_10deg": 74
+      }
+    },
+    "surface_comparison": {
+      "arms": {
+        "gate_off_s_off": {
+          "cookiejar_f150_surface": {
+            "C10_pct": {
+              "archived_cuda": 37.92,
+              "cpu": 47.26,
+              "delta": 9.34
+            },
+            "F1_10_pct": {
+              "archived_cuda": 44.16,
+              "cpu": 54.61,
+              "delta": 10.45
+            },
+            "F95_mm": {
+              "archived_cuda": 24.97,
+              "cpu": 23.75,
+              "delta": -1.22
+            },
+            "P10_pct": {
+              "archived_cuda": 52.87,
+              "cpu": 64.67,
+              "delta": 11.8
+            },
+            "R95_mm": {
+              "archived_cuda": 26.64,
+              "cpu": 26.88,
+              "delta": 0.24
+            },
+            "full_C10_pct": {
+              "archived_cuda": 79.06,
+              "cpu": 83.26,
+              "delta": 4.2
+            },
+            "full_F95_mm": {
+              "archived_cuda": 23.36,
+              "cpu": 24.37,
+              "delta": 1.01
+            },
+            "full_P10_pct": {
+              "archived_cuda": 63.85,
+              "cpu": 66.22,
+              "delta": 2.37
+            },
+            "selected_points": {
+              "archived_cuda": 1500,
+              "cpu": 1500,
+              "delta": 0
+            },
+            "supported_surfels": {
+              "archived_cuda": 9420,
+              "cpu": 9978,
+              "delta": 558
+            }
+          },
+          "terminal_surface": {
+            "C10_pct": {
+              "archived_cuda": 36.31,
+              "cpu": 47.93,
+              "delta": 11.62
+            },
+            "F1_10_pct": {
+              "archived_cuda": 40.27,
+              "cpu": 54.79,
+              "delta": 14.52
+            },
+            "F95_mm": {
+              "archived_cuda": 25.19,
+              "cpu": 25.14,
+              "delta": -0.05
+            },
+            "P10_pct": {
+              "archived_cuda": 45.2,
+              "cpu": 63.93,
+              "delta": 18.73
+            },
+            "R95_mm": {
+              "archived_cuda": 25.33,
+              "cpu": 27.72,
+              "delta": 2.39
+            },
+            "full_C10_pct": {
+              "archived_cuda": 88.13,
+              "cpu": 90.74,
+              "delta": 2.61
+            },
+            "full_F95_mm": {
+              "archived_cuda": 23.7,
+              "cpu": 32.84,
+              "delta": 9.14
+            },
+            "full_P10_pct": {
+              "archived_cuda": 55.5,
+              "cpu": 53.99,
+              "delta": -1.51
+            },
+            "selected_points": {
+              "archived_cuda": 1500,
+              "cpu": 1500,
+              "delta": 0
+            },
+            "supported_surfels": {
+              "archived_cuda": 13864,
+              "cpu": 16930,
+              "delta": 3066
+            }
+          }
+        },
+        "gate_off_s_on": {
+          "cookiejar_f150_surface": {
+            "C10_pct": {
+              "archived_cuda": 32.61,
+              "cpu": 51.53,
+              "delta": 18.92
+            },
+            "F1_10_pct": {
+              "archived_cuda": 40.74,
+              "cpu": 63.7,
+              "delta": 22.96
+            },
+            "F95_mm": {
+              "archived_cuda": 26.79,
+              "cpu": 23.4,
+              "delta": -3.39
+            },
+            "P10_pct": {
+              "archived_cuda": 54.27,
+              "cpu": 83.4,
+              "delta": 29.13
+            },
+            "R95_mm": {
+              "archived_cuda": 27.78,
+              "cpu": 27.76,
+              "delta": -0.02
+            },
+            "full_C10_pct": {
+              "archived_cuda": 75.5,
+              "cpu": 85.51,
+              "delta": 10.01
+            },
+            "full_F95_mm": {
+              "archived_cuda": 25.77,
+              "cpu": 24.66,
+              "delta": -1.11
+            },
+            "full_P10_pct": {
+              "archived_cuda": 56.0,
+              "cpu": 66.3,
+              "delta": 10.3
+            },
+            "selected_points": {
+              "archived_cuda": 1500,
+              "cpu": 1500,
+              "delta": 0
+            },
+            "supported_surfels": {
+              "archived_cuda": 9627,
+              "cpu": 9886,
+              "delta": 259
+            }
+          },
+          "terminal_surface": {
+            "C10_pct": {
+              "archived_cuda": 29.79,
+              "cpu": 34.74,
+              "delta": 4.95
+            },
+            "F1_10_pct": {
+              "archived_cuda": 37.7,
+              "cpu": 41.2,
+              "delta": 3.5
+            },
+            "F95_mm": {
+              "archived_cuda": 25.78,
+              "cpu": 51.04,
+              "delta": 25.26
+            },
+            "P10_pct": {
+              "archived_cuda": 51.33,
+              "cpu": 50.6,
+              "delta": -0.73
+            },
+            "R95_mm": {
+              "archived_cuda": 27.94,
+              "cpu": 49.81,
+              "delta": 21.87
+            },
+            "full_C10_pct": {
+              "archived_cuda": 80.16,
+              "cpu": 93.85,
+              "delta": 13.69
+            },
+            "full_F95_mm": {
+              "archived_cuda": 27.24,
+              "cpu": 74.71,
+              "delta": 47.47
+            },
+            "full_P10_pct": {
+              "archived_cuda": 47.62,
+              "cpu": 45.31,
+              "delta": -2.31
+            },
+            "selected_points": {
+              "archived_cuda": 1500,
+              "cpu": 1500,
+              "delta": 0
+            },
+            "supported_surfels": {
+              "archived_cuda": 14736,
+              "cpu": 16514,
+              "delta": 1778
+            }
+          }
+        },
+        "gate_on_s_off": {
+          "cookiejar_f150_surface": {
+            "C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 51.65,
+              "delta": 6.02
+            },
+            "F1_10_pct": {
+              "archived_cuda": 62.67,
+              "cpu": 67.74,
+              "delta": 5.07
+            },
+            "F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 6.35,
+              "delta": 0.86
+            },
+            "P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 98.4,
+              "delta": -1.6
+            },
+            "R95_mm": {
+              "archived_cuda": 54.33,
+              "cpu": 47.56,
+              "delta": -6.77
+            },
+            "full_C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 79.39,
+              "delta": 33.76
+            },
+            "full_F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 12.65,
+              "delta": 7.16
+            },
+            "full_P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 90.38,
+              "delta": -9.62
+            },
+            "selected_points": {
+              "archived_cuda": 980,
+              "cpu": 1500,
+              "delta": 520
+            },
+            "supported_surfels": {
+              "archived_cuda": 980,
+              "cpu": 5499,
+              "delta": 4519
+            }
+          },
+          "terminal_surface": {
+            "C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 44.75,
+              "delta": -0.88
+            },
+            "F1_10_pct": {
+              "archived_cuda": 62.67,
+              "cpu": 60.17,
+              "delta": -2.5
+            },
+            "F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 12.29,
+              "delta": 6.8
+            },
+            "P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 91.8,
+              "delta": -8.2
+            },
+            "R95_mm": {
+              "archived_cuda": 54.33,
+              "cpu": 32.57,
+              "delta": -21.76
+            },
+            "full_C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 86.98,
+              "delta": 41.35
+            },
+            "full_F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 19.41,
+              "delta": 13.92
+            },
+            "full_P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 74.97,
+              "delta": -25.03
+            },
+            "selected_points": {
+              "archived_cuda": 980,
+              "cpu": 1500,
+              "delta": 520
+            },
+            "supported_surfels": {
+              "archived_cuda": 980,
+              "cpu": 9304,
+              "delta": 8324
+            }
+          }
+        },
+        "gate_on_s_on": {
+          "cookiejar_f150_surface": {
+            "C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 51.9,
+              "delta": 6.27
+            },
+            "F1_10_pct": {
+              "archived_cuda": 62.67,
+              "cpu": 68.21,
+              "delta": 5.54
+            },
+            "F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 5.48,
+              "delta": -0.01
+            },
+            "P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 99.47,
+              "delta": -0.53
+            },
+            "R95_mm": {
+              "archived_cuda": 54.33,
+              "cpu": 35.52,
+              "delta": -18.81
+            },
+            "full_C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 81.08,
+              "delta": 35.45
+            },
+            "full_F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 13.41,
+              "delta": 7.92
+            },
+            "full_P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 88.38,
+              "delta": -11.62
+            },
+            "selected_points": {
+              "archived_cuda": 980,
+              "cpu": 1500,
+              "delta": 520
+            },
+            "supported_surfels": {
+              "archived_cuda": 980,
+              "cpu": 5954,
+              "delta": 4974
+            }
+          },
+          "terminal_surface": {
+            "C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 44.4,
+              "delta": -1.23
+            },
+            "F1_10_pct": {
+              "archived_cuda": 62.67,
+              "cpu": 59.52,
+              "delta": -3.15
+            },
+            "F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 14.65,
+              "delta": 9.16
+            },
+            "P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 90.27,
+              "delta": -9.73
+            },
+            "R95_mm": {
+              "archived_cuda": 54.33,
+              "cpu": 29.35,
+              "delta": -24.98
+            },
+            "full_C10_pct": {
+              "archived_cuda": 45.63,
+              "cpu": 88.52,
+              "delta": 42.89
+            },
+            "full_F95_mm": {
+              "archived_cuda": 5.49,
+              "cpu": 18.21,
+              "delta": 12.72
+            },
+            "full_P10_pct": {
+              "archived_cuda": 100.0,
+              "cpu": 75.94,
+              "delta": -24.06
+            },
+            "selected_points": {
+              "archived_cuda": 980,
+              "cpu": 1500,
+              "delta": 520
+            },
+            "supported_surfels": {
+              "archived_cuda": 980,
+              "cpu": 9434,
+              "delta": 8454
+            }
+          }
+        }
+      },
+      "status": "compared"
+    }
+  }
+}

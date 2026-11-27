@@ -440,8 +440,8 @@ export async function initScene3DViewer(containerEl, options = {}) {
 
   // Subtle wireframe gauge cage
   const cupWireGeom = new THREE.WireframeGeometry(buildNonIndexedGeometry(
-    cupPriorVerts.slice(0, (cupRings + 1) * cupSegs),
-    cupPriorFaces.slice(0, cupRings * cupSegs * 2)
+    cupPriorVerts,
+    cupPriorFaces.filter(face => face.every(index => index < innerOffset))
   ));
   cupGroup.add(new THREE.LineSegments(cupWireGeom, new THREE.LineBasicMaterial({
     color: 0xfbbf24, transparent: true, opacity: 0.24,
@@ -1188,7 +1188,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     const onVideoReady = () => {
       videoEl.currentTime = (initialFrame + 0.25) / meta.fps;
       blitFourCameras();
-      if (viewState.playing) {
+      if (viewState.playing && containerEl.getClientRects().length) {
         videoEl.play().catch(() => {});
       }
     };
@@ -1206,6 +1206,10 @@ export async function initScene3DViewer(containerEl, options = {}) {
   function tick(now) {
     const dt = Math.min(0.1, (now - lastTick) / 1000);
     lastTick = now;
+    if (!containerEl.getClientRects().length) {
+      requestAnimationFrame(tick);
+      return;
+    }
 
     if (viewState.autoOrbit && !viewState.dragging) {
       viewState.yaw += dt * 0.24;

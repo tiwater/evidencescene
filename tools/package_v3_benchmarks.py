@@ -20,6 +20,8 @@ def main():
         "benchmarks/competitors/2026-11-21-public-suite/results/laval_3seq_competitors_and_unified_2x2.json",
         "benchmarks/surface_mesh/recorded-persistent-planar-v3-phase0.json",
         "benchmarks/surface_mesh/recorded-persistent-planar-20261125-v230.json",
+        "papers/figures/architecture-sources", "docs/assets/examples/cookiejar-revision-1.*",
+        "docs/assets/scene3d/scene_rgb_points.bin", "docs/assets/scene3d/scene_meta.json",
         "benchmarks/plot_v3_*.py", "tools/check_arch.py", "docs/benchmarks/v3-baseline.md",
         "docs/benchmarks/v3-laval-inputs.sha256", "docs/benchmarks/v3-*.json",
     ]
