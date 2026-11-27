@@ -93,3 +93,26 @@ def test_observation_session_default_backend_tracks_registered_frame():
         assert observation["registration_device"] == ("cuda" if cuda_available() else "cpu")
     finally:
         session.close()
+
+
+@pytest.mark.parametrize("corner", [(0, 0), (32, 13), (69, 46)])
+def test_depth_conditioning_crop_preserves_holes_and_sensor_borders(corner):
+    from evidencescene.tracking._multiview_registration import supported_depth
+    import cv2
+
+    x, y = corner
+    mask = np.zeros((70, 93), np.uint8)
+    mask[y:y+24, x:x+24] = 1
+    mask[y+10:y+12, x+10:x+12] = 0
+    depth = np.full(mask.shape, .62, dtype=np.float64)
+    depth[y+7, x+8] = 0
+    depth[y+10:y+12, x+10:x+12] = 1.3
+    original = depth.copy()
+    support, corrected = supported_depth(mask[:, ::-1], depth[:, ::-1])
+    expected = cv2.erode(cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)),
+                         np.ones((5, 5), np.uint8))
+    np.testing.assert_array_equal(support[:, ::-1], expected)
+    original[y+7, x+8] = .62
+    original[y+10:y+12, x+10:x+12] = .62
+    np.testing.assert_allclose(corrected[:, ::-1], original, rtol=0, atol=2e-14)
+    assert depth[y+7, x+8] == 0
