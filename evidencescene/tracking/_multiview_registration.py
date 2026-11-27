@@ -427,7 +427,10 @@ class PatchKeyframes(LandmarkViews):
             return None
         err = np.linalg.norm(transform(src3, pose) - lift(dst, z, kb), axis=1)
         cells = len(np.unique(np.floor(dst[err < 0.006] / 7), axis=0))
-        return (pose, cells) if cells >= 8 else None
+        if cells < 8:
+            return None
+        inliers = err < 0.006
+        return pose, cells, src3[inliers], dst[inliers], z[inliers]
 
     @staticmethod
     def prepare_depth(mask, depth_mm):
@@ -463,11 +466,13 @@ class PatchKeyframes(LandmarkViews):
             checks.append(self.recent_match)
         bestscore = 0
         best = None
-        for view in checks:
+        accepted = []
+        for view in {id(view): view for view in checks}.values():
             result = self.pair(view, observation)
             if result is None:
                 continue
-            proposal, count = result
+            proposal, count, xyz, pixels, depths = result
+            accepted.append((xyz, pixels, depths))
             # Independently matched support at the oldest raw view reduces accumulated drift.
             quality = min(count, 80) / (1 + 0.001 * view[-1])
             if quality > bestscore:
@@ -475,6 +480,13 @@ class PatchKeyframes(LandmarkViews):
                 best = proposal, view
         if best is not None:
             new, view = best
+            if len(accepted) > 1:
+                xyz, pixels, depths = map(np.concatenate, zip(*accepted))
+                error = np.linalg.norm(transform(xyz, new) - lift(pixels, depths, k), axis=1)
+                consistent = error < 0.008
+                fused = self._fit(xyz[consistent], pixels[consistent], depths[consistent], k)
+                if fused is not None:
+                    new = fused
             new = self.refine(new, [view[5]], img, mask, depth, k)
             if pose is not None and self.last.pose is pose:
                 correction = np.linalg.inv(new) @ pose
