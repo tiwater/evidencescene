@@ -18,51 +18,8 @@ def observe(frame):
     return gray, mask, frame.depth_mm * 0.001
 
 
-def points(uv, depths, intrinsics):
-    return (
-        np.column_stack((uv, np.ones(len(uv)))) @ np.linalg.inv(intrinsics).T
-    ) * depths[:, None]
-
-
-def register(anchor, current, intrinsics, engine):
-    gray, mask, depth = anchor
-    image, support, observed = current
-    x, y, w, h = cv2.boundingRect(mask | support)
-    x0, y0 = max(x - 12, 0), max(y - 12, 0)
-    roi = np.s_[y0 : y + h + 12, x0 : x + w + 12]
-    if min(gray[roi].shape) < 16:
-        return None
-    flow = engine.calc(
-        np.ascontiguousarray(gray[roi]), np.ascontiguousarray(image[roi]), None
-    )
-    rows, cols = np.nonzero(mask[::3, ::3])
-    u, v = 3 * cols, 3 * rows
-    uv = np.column_stack((u, v))
-    dest = uv + flow[v - y0, u - x0]
-    ix, iy = np.rint(dest).astype(int).T
-    keep = (ix >= 0) & (ix < image.shape[1]) & (iy >= 0) & (iy < image.shape[0])
-    u, v, ix, iy, dest = (a[keep] for a in (u, v, ix, iy, dest))
-    keep = (support[iy, ix] > 0) & (depth[v, u] > 0) & (observed[iy, ix] > 0)
-    src = points(np.column_stack((u, v))[keep], depth[v, u][keep], intrinsics)
-    dst = points(dest[keep], observed[iy, ix][keep], intrinsics)
-    if len(src) < 30:
-        return None
-    selected = np.ones(len(src), dtype=bool)
-    for cutoff in (0.025, 0.012, 0.007, None):
-        a, b = src[selected], dst[selected]
-        left, _, right = np.linalg.svd((a - a.mean(0)).T @ (b - b.mean(0)))
-        rot = right.T @ left.T
-        if np.linalg.det(rot) < 0:
-            right[-1] *= -1
-            rot = right.T @ left.T
-        shift = b.mean(0) - rot @ a.mean(0)
-        if cutoff is not None:
-            selected = np.linalg.norm(src @ rot.T + shift - dst, axis=1) < cutoff
-            if selected.sum() < max(30, 0.4 * len(src)):
-                return None
-    pose = np.eye(4)
-    pose[:3, :3], pose[:3, 3] = rot, shift
-    return pose
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from evidencescene.tracking.multiview_rgbd import LandmarkViews, register
 
 
 def main():
@@ -84,7 +41,6 @@ def main():
     parser.add_argument("--recover", action="store_true")
     args = parser.parse_args()
     if args.landmark_views:
-        from landmark_views import LandmarkViews
         tracker = LandmarkViews(refine=args.direct, recover=args.recover)
     sys.path.insert(0, str(args.evaluator.resolve()))
     import eval_sequence as ev
