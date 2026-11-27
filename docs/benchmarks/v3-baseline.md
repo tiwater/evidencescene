@@ -4,6 +4,18 @@
 
 The v3 release uses composed-native BundleTrack as its default object pose backend. Run release benchmarks and report tracking results with that backend identified. The independent v3.1 candidate is tracked in es-6bo and has its own promotion decision. Its evaluation is outside v3 release acceptance. [Candidate measurements](../../benchmarks/replacements/dense-rgbd-odometry/README.md) and [dependency license review](pose-tracker-independent-review.md).
 
+### Colab Laval sparse tracking and surface scores
+
+All six trajectories were scored on Colab and independently rescored from the returned frames against Vicon. The strict count requires both 10 mm and 10 degrees, with missing post-initial frames counted as failures. ADD is averaged over published poses.
+
+| Sequence | Post-initial frames | Published (both arms) | Strict successes, 1 / 8-frame reference | Mean ADD, 1 / 8-frame reference (mm) |
+|---|---:|---:|---:|---:|
+| Clock full | 204 | 204 | 8 / 7 | 105.07 / 310.04 |
+| Clock hard | 202 | 85 | 14 / 14 | 25.78 / 61.47 |
+| Cookiejar | 295 | 295 | 31 / 24 | 145.76 / 270.06 |
+
+The six surface evaluations compare raw depth fused using streaming or Vicon poses on identical admitted frames. The returned selected point clouds were independently rescored. [Colab trajectories, point clouds and scores](../../benchmarks/receipts/v3/colab-laval/).
+
 ### Colab semantic precision and persistent inputs
 
 Each FP32 arm scored all 128 COCO images. CPU and T4 returned identical ordered labels and coordinates and matched 564/929 reference boxes. The CPU median/p95 was 8.69/13.30 s and the T4 median/p95 was 0.41/1.14 s. They used the same model and dataset on separate instances. CPU bfloat16 ran in two segments (92 and 36 images) after Colab reclaimed one instance. It matched 562/929 boxes and returned 281 correct category answers among 300 positives. Median/p95 update time was 24.38/37.74 s; no whole-run startup or peak memory is available for this segmented arm. The local CPU bfloat16 speed-up did not transfer to Colab. [Frame-level evidence](../../benchmarks/receipts/v3/colab-coco128/).

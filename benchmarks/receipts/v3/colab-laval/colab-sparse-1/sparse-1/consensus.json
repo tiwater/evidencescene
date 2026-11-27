@@ -1,0 +1,122 @@
+{
+  "clock-full": {
+    "input_sha256": {
+      "frames.jsonl": "b1eb2f47cba94ff99ddb7e465cb24579f3ad07d96c0566a327a44d0c98528fd9",
+      "poses.npy": "b3e3dfebfd753707810d9fa5b4f0c729a303178368bca87451381d27d00201cf"
+    },
+    "outcomes": {
+      "both_failed": 181,
+      "missing": 0,
+      "rotation_only_failure": 3,
+      "strict_hit": 8,
+      "translation_only_failure": 12
+    },
+    "post_initial": 204,
+    "thresholds": [
+      {
+        "accepted": 204,
+        "correct": 8,
+        "incorrect": 196,
+        "minimum_inlier_fraction": 0
+      },
+      {
+        "accepted": 173,
+        "correct": 8,
+        "incorrect": 165,
+        "minimum_inlier_fraction": 0.5
+      },
+      {
+        "accepted": 111,
+        "correct": 7,
+        "incorrect": 104,
+        "minimum_inlier_fraction": 0.75
+      },
+      {
+        "accepted": 34,
+        "correct": 7,
+        "incorrect": 27,
+        "minimum_inlier_fraction": 0.9
+      }
+    ]
+  },
+  "clock-hard": {
+    "input_sha256": {
+      "frames.jsonl": "14983c453775feff9c175769311781e478c957537c1d7f383495523b88b880d0",
+      "poses.npy": "97b1abd242a5f185cd393e2cf438cb2c58795fee726269b5a3bf4f5f9256bb07"
+    },
+    "outcomes": {
+      "both_failed": 41,
+      "missing": 117,
+      "rotation_only_failure": 9,
+      "strict_hit": 14,
+      "translation_only_failure": 21
+    },
+    "post_initial": 202,
+    "thresholds": [
+      {
+        "accepted": 85,
+        "correct": 14,
+        "incorrect": 71,
+        "minimum_inlier_fraction": 0
+      },
+      {
+        "accepted": 73,
+        "correct": 14,
+        "incorrect": 59,
+        "minimum_inlier_fraction": 0.5
+      },
+      {
+        "accepted": 44,
+        "correct": 14,
+        "incorrect": 30,
+        "minimum_inlier_fraction": 0.75
+      },
+      {
+        "accepted": 28,
+        "correct": 14,
+        "incorrect": 14,
+        "minimum_inlier_fraction": 0.9
+      }
+    ]
+  },
+  "cookiejar": {
+    "input_sha256": {
+      "frames.jsonl": "4082f407b2bd71b90f01a07fb5d8aec2a46a7287d2a07d4dfc0bf0b1ee116ccc",
+      "poses.npy": "c5aa1115b780317420df0939db24ec09ece28d362c0e4abde9a4a27f3cb99dac"
+    },
+    "outcomes": {
+      "both_failed": 257,
+      "missing": 0,
+      "rotation_only_failure": 2,
+      "strict_hit": 31,
+      "translation_only_failure": 5
+    },
+    "post_initial": 295,
+    "thresholds": [
+      {
+        "accepted": 295,
+        "correct": 31,
+        "incorrect": 264,
+        "minimum_inlier_fraction": 0
+      },
+      {
+        "accepted": 295,
+        "correct": 31,
+        "incorrect": 264,
+        "minimum_inlier_fraction": 0.5
+      },
+      {
+        "accepted": 282,
+        "correct": 31,
+        "incorrect": 251,
+        "minimum_inlier_fraction": 0.75
+      },
+      {
+        "accepted": 237,
+        "correct": 30,
+        "incorrect": 207,
+        "minimum_inlier_fraction": 0.9
+      }
+    ]
+  }
+}
