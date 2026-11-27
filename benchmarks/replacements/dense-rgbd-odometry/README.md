@@ -208,3 +208,5 @@ Three isolated processes replayed the same 663 reference-mask bleach0 frames seq
 ### Paired condition counts
 
 Across 28 paired conditions (18 YCB sequence/mask combinations, three Laval trajectories, four DexYCB object tracks and three YCB-M tracks), the CUDA SDK led BundleTrack on failure-inclusive ADD AUC in 23 and trailed in five. Pose availability was higher in 19, equal in eight and lower in one. On reference-mask sugar-box YaleHand the SDK missed frames 963 and 964 while BundleTrack missed frame 965 (zero-based). The count of published rotation errors above 90 degrees was lower in one condition and equal in 27. Some conditions share recordings, objects or fitted annotations. [Per-condition differences](receipts/paired-condition-outcomes.json)
+
+Requiring shared depth-backed flow correspondences for facet association (experimental commit 8b019ce) produced CUDA means of 0.88758 under reference masks and 0.89111 under generated masks across nine YCB sequences. The default scored .88636 and .89180 under these conditions. [Paired facet association replay](receipts/geometry-trials/linked-planes.json)
