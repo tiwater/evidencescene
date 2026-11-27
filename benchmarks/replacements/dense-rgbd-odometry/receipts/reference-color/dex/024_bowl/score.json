@@ -1,0 +1,19 @@
+{
+  "sequence": "024_bowl",
+  "candidate": {
+    "auc": 0.9218004936878285,
+    "published": 73,
+    "denominator": 73,
+    "over90": 0
+  },
+  "bundletrack": {
+    "auc": 0.9314580491108306,
+    "published": 73,
+    "denominator": 73,
+    "over90": 0
+  },
+  "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+  "baseline_sha256": "1df22055c61b2858996b75e9f3325d7a8fe2bdaef81bab0d7981533d80114189",
+  "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+  "missing_reference": 0
+}
