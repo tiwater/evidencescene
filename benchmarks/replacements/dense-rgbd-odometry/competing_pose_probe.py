@@ -46,7 +46,6 @@ def proposals(source, target, rng):
 
 def assess(anchor, current, k, primary):
     gray, z, mask = anchor
-    other, depth, support = current
     source, target = [features(*frame, k) for frame in (anchor, current)]
     candidates = proposals(source, target, np.random.default_rng(0))
     y, x = np.nonzero(mask & (z > 0))
@@ -58,7 +57,8 @@ def assess(anchor, current, k, primary):
     samples = gray[y, x].astype(float)
     h, w = gray.shape
 
-    def loss(pose):
+    def loss(pose, frame):
+        other, depth, support = frame
         pts = transform(points, pose)
         uv = pts[:, :2] / np.maximum(pts[:, 2:], 0.001) * k.diagonal()[:2] + k[:2, 2]
         u, v = np.rint(uv).astype(int).T
@@ -69,21 +69,28 @@ def assess(anchor, current, k, primary):
         di = np.abs(other[v, u] - samples) / 64
         return np.where(keep, np.minimum(1.0, dz) + np.minimum(1.0, di), 2.0).mean()
 
+    centroid = points.mean(0)
+
+    def distinct(a, b):
+        return (
+            np.trace(a[:3, :3].T @ b[:3, :3]) < 1 + 2 * np.cos(np.deg2rad(15))
+            or np.linalg.norm(transform(centroid, a) - transform(centroid, b)) > 0.01
+        )
+
+    # A rigid self-correspondence of the raw anchor can compose with any
+    # estimated relative motion, even when cross-view feature matches miss it.
+    identity = np.eye(4)
+    for symmetry in proposals(source, source, np.random.default_rng(0)):
+        if distinct(identity, symmetry) and loss(symmetry, anchor) <= 0.01:
+            return None, "ambiguous_anchor", len(candidates)
+
     pool = [primary] + candidates
-    errors = np.array([loss(p) for p in pool])
+    errors = np.array([loss(p, current) for p in pool])
     first = int(np.argmin(errors))
     best = pool[first]
     for p, error in zip(pool, errors, strict=True):
-        angle = np.trace(best[:3, :3].T @ p[:3, :3])
-        if (
-            angle < 1 + 2 * np.cos(np.deg2rad(15))
-            or np.linalg.norm(
-                transform(points.mean(0), best) - transform(points.mean(0), p)
-            )
-            > 0.01
-        ):
-            if error <= errors[first] + 0.01:
-                return None, "ambiguous", len(candidates)
+        if distinct(best, p) and error <= errors[first] + 0.01:
+            return None, "ambiguous", len(candidates)
     if not candidates:
         return None, "unsupported", 0
     return best, "selected", len(candidates)
