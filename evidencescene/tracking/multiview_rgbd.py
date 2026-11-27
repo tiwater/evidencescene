@@ -89,6 +89,22 @@ class MultiviewRgbdBackend:
         old_view = self._tracker.last
         try:
             pose = self._tracker.update(frame)
+            recovered = False
+            if pose is None and old_view is not None and old_view.raw is not None:
+                import cv2
+                from ._flow_recovery import recover_visible_motion
+
+                mask, depth = self._tracker.prepare_depth(frame.mask, frame.depth_mm)
+                gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+                motion = recover_visible_motion(
+                    old_view.raw,
+                    (gray, mask, depth),
+                    old_view.intrinsics,
+                    frame.intrinsics,
+                )
+                if motion is not None:
+                    pose = motion @ old_view.pose
+                    recovered = True
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
                 if self._witness is not None
@@ -136,6 +152,7 @@ class MultiviewRgbdBackend:
         return dict(
             schema="evidencescene.multiview-rgbd-camera-local-candidate.v1",
             **deepcopy(row),
+            **({"registration_method": "verified_backward_flow"} if recovered else {}),
             pose_source="multiview_rgbd",
             registration_device=self.registration_device,
             **(
