@@ -1,0 +1,320 @@
+"""Prepare, replay, and independently score the preregistered YCB-M validation scenes."""
+
+import argparse
+import gzip
+import hashlib
+import json
+import re
+import tarfile
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+SPLIT = json.loads(
+    (Path(__file__).parent / "receipts/ycbm-scene-split.json").read_text()
+)
+SCENES = SPLIT["partitions"]["validation"]
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+
+
+def prepare(archives, work):
+    inputs = {
+        "realsense_r200.tar.gz": "910970d485b2981a1a243e984c600adc3775117ab81c2ebd385101bb6848778f",
+        "realsense_r200_annotations.tar.gz": SPLIT["annotation_archive_sha256"],
+    }
+    for name, expected in inputs.items():
+        path = archives / name
+        if digest(path) != expected:
+            raise ValueError(f"archive checksum mismatch for {name}")
+        with tarfile.open(path, "r|gz") as archive:
+            for member in archive:
+                parts = member.name.split("/")
+                if (
+                    len(parts) != 4
+                    or parts[1] not in SCENES
+                    or parts[2] != "trajectory"
+                ):
+                    continue
+                filename = parts[3]
+                if not member.isfile() or not re.fullmatch(
+                    r"\d{6}\.(jpg|depth\.png|seg\.png|json)|_(camera|object)_settings\.json",
+                    filename,
+                ):
+                    continue
+                category = (
+                    "truth" if re.fullmatch(r"\d{6}\.json", filename) else "inputs"
+                )
+                dest = work / category / parts[1] / filename
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                raw = archive.extractfile(member).read()
+                if filename == "_object_settings.json":
+                    objects = json.loads(raw)["exported_objects"]
+                    save(
+                        dest,
+                        {
+                            "exported_objects": [
+                                {
+                                    key: obj[key]
+                                    for key in ("class", "segmentation_class_id")
+                                }
+                                for obj in objects
+                            ]
+                        },
+                    )
+                elif filename == "_camera_settings.json":
+                    intr = json.loads(raw)["camera_settings"][0]["intrinsic_settings"]
+                    save(
+                        dest,
+                        {
+                            "camera_settings": [
+                                {
+                                    "intrinsic_settings": {
+                                        key: intr[key]
+                                        for key in ("fx", "fy", "cx", "cy", "s")
+                                        if key in intr
+                                    }
+                                }
+                            ]
+                        },
+                    )
+                else:
+                    dest.write_bytes(raw)
+
+
+def run(inputs, output):
+    # Import the installed/frozen implementation selected by the caller. This
+    # function receives only calibration, masks and registered RGB-D images.
+    from evidencescene.primitives.bundletrack_live_input import (
+        RegisteredBundleTrackInput,
+    )
+    from evidencescene.tracking import MultiviewRgbdBackend
+
+    cv2.setNumThreads(1)
+    for scene in SCENES:
+        folder = inputs / scene
+        intr = json.loads((folder / "_camera_settings.json").read_text())[
+            "camera_settings"
+        ][0]["intrinsic_settings"]
+        k = np.array(
+            [
+                [intr["fx"], intr.get("s", 0), intr["cx"]],
+                [0, intr["fy"], intr["cy"]],
+                [0, 0, 1],
+            ],
+            dtype=np.float32,
+        )
+        settings = json.loads((folder / "_object_settings.json").read_text())[
+            "exported_objects"
+        ]
+        frames = SPLIT["frame_counts"][scene]
+        for obj in settings:
+            name, index = obj["class"], obj["segmentation_class_id"]
+            if not re.fullmatch(r"\d{3}_[a-zA-Z0-9_]+", name) or index == 0:
+                raise ValueError(f"invalid label for {scene}")
+            cv2.setRNGSeed(0)
+            poses, recovered = [], []
+            first = None
+            backend = MultiviewRgbdBackend(device="cuda")
+            try:
+                for i in range(frames):
+                    stem = f"{i:06d}"
+                    with Image.open(folder / (stem + ".seg.png")) as img:
+                        mask = np.asarray(img) == index
+                    if first is None and not mask.any():
+                        poses.append(None)
+                        continue
+                    if first is None:
+                        first = i
+                    with Image.open(folder / (stem + ".jpg")) as img:
+                        rgb = np.asarray(img.convert("RGB"))
+                    with Image.open(folder / (stem + ".depth.png")) as img:
+                        depth = np.rint(np.asarray(img, dtype=np.float64) / 10).astype(
+                            np.uint16
+                        )
+                    ts = 1_000_000_000 + i * 33_333_333
+                    evidence = hashlib.sha256()
+                    for part in (rgb, depth, mask):
+                        evidence.update(part)
+                    frame = RegisteredBundleTrackInput(
+                        ("ycbm", 0, "r200", scene, "color", "rgbd", name),
+                        ts,
+                        ts,
+                        rgb,
+                        depth,
+                        mask,
+                        k,
+                        evidence.hexdigest(),
+                    )
+                    row = backend.track_registered(frame)
+                    poses.append(row["camera_from_object"])
+                    if row.get("registration_method") == "verified_backward_flow":
+                        recovered.append(i)
+            finally:
+                backend.close()
+            dest = output / scene / (name + ".json.gz")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            data = dict(
+                scene=scene,
+                object=name,
+                first_visible=first,
+                frames=frames,
+                recovered=recovered,
+                poses=poses,
+            )
+            dest.write_bytes(
+                gzip.compress(json.dumps(data, allow_nan=False).encode(), mtime=0)
+            )
+            print(scene, name, first, flush=True)
+
+
+def score(work, archives, output):
+    from qualify import polar_so3
+
+    rows = []
+    expected = {
+        Path(scene) / (obj["class"] + ".json.gz")
+        for scene in SCENES
+        for obj in json.loads(
+            (work / "inputs" / scene / "_object_settings.json").read_text()
+        )["exported_objects"]
+    }
+    for arm in ("control", "candidate"):
+        actual = {
+            p.relative_to(output / arm) for p in (output / arm).glob("*/*.json.gz")
+        }
+        if actual != expected:
+            raise ValueError(f"incomplete target receipts for {arm}")
+    with tarfile.open(archives / "ycb_models_aligned_cm.tar.gz") as tar:
+        for path in sorted((output / "control").glob("*/*.json.gz")):
+            rel = path.relative_to(output / "control")
+            trial = output / "candidate" / rel
+            a, b = [json.loads(gzip.decompress(p.read_bytes())) for p in (path, trial)]
+            assert all(
+                a[k] == b[k] for k in ("first_visible", "frames", "object", "scene")
+            )
+            if len(a["poses"]) != a["frames"] or len(b["poses"]) != a["frames"]:
+                raise ValueError("truncated pose trajectory")
+            first, name, scene = a["first_visible"], a["object"], a["scene"]
+            row = dict(
+                scene=scene,
+                object=name,
+                first_visible=first,
+                frames=a["frames"],
+                control_sha256=digest(path),
+                candidate_sha256=digest(trial),
+            )
+            rows.append(row)
+            if first is None:
+                row["status"] = "never_visible"
+                continue
+            raw = tar.extractfile(
+                f"ycb_models_aligned_cm/{name}/google_16k/textured.obj"
+            ).read()
+            row["model_sha256"] = hashlib.sha256(raw).hexdigest()
+            vertices = (
+                np.array(
+                    [l.split()[1:4] for l in raw.splitlines() if l.startswith(b"v ")],
+                    dtype=float,
+                )
+                / 100
+            )
+            truth = []
+            for i in range(first, a["frames"]):
+                labels = json.loads(
+                    (work / "truth" / scene / f"{i:06d}.json").read_text()
+                )["objects"]
+                label = [o for o in labels if o["class"] == name]
+                if len(label) > 1:
+                    raise ValueError(f"ambiguous target {name}")
+                if not label:
+                    truth.append(None)
+                    continue
+                t = np.array(label[0]["pose_transform_permuted"], dtype=float).T.copy()
+                t[:3, :3] = t[:3, :3] @ [[0, 0, 1], [1, 0, 0], [0, -1, 0]]
+                t[:3, 3] /= 100
+                truth.append(polar_so3(t))
+            if truth[0] is None:
+                row["status"] = "missing_initial_reference"
+                continue
+            inputs = work / "inputs" / scene
+            stem = f"{first:06d}"
+            labels = json.loads((inputs / "_object_settings.json").read_text())[
+                "exported_objects"
+            ]
+            class_id = next(
+                obj["segmentation_class_id"] for obj in labels if obj["class"] == name
+            )
+            with Image.open(inputs / (stem + ".seg.png")) as image:
+                mask = np.asarray(image) == class_id
+            with Image.open(inputs / (stem + ".depth.png")) as image:
+                mm = np.rint(np.asarray(image, dtype=float) / 10)
+            row["initial_mask_pixels"] = int(mask.sum())
+            row["initial_positive_depth_pixels"] = int(
+                np.count_nonzero(mask & (mm > 0))
+            )
+            row["missing_reference"] = sum(t is None for t in truth)
+            row["recovered"] = b["recovered"]
+            row["existing_pose_changes"] = sum(
+                p != q
+                for p, q in zip(a["poses"], b["poses"], strict=True)
+                if p is not None
+            )
+            for key, arm in (("control", a), ("candidate", b)):
+                poses = arm["poses"][first:]
+                gauge = (
+                    np.linalg.inv(poses[0]) @ truth[0] if poses[0] is not None else None
+                )
+                total = published = severe = 0
+                contribution = 0.0
+                for p, t in zip(poses[1:], truth[1:], strict=True):
+                    if t is None:
+                        continue
+                    total += 1
+                    if gauge is None or p is None:
+                        continue
+                    pred = p @ gauge
+                    err = pred - t
+                    add = np.linalg.norm(
+                        vertices @ err[:3, :3].T + err[:3, 3], axis=1
+                    ).mean()
+                    contribution += max(0.0, 1 - add / 0.1)
+                    published += 1
+                    severe += int(np.trace(pred[:3, :3].T @ t[:3, :3]) < 1)
+                row[key] = dict(
+                    initialized=gauge is not None,
+                    first_returned=next(
+                        (i for i, p in enumerate(arm["poses"]) if p is not None), None
+                    ),
+                    raw_postinitial_returns=sum(p is not None for p in poses[1:]),
+                    denominator=total,
+                    published=published,
+                    over90=severe,
+                    auc=contribution / total if total else None,
+                )
+    save(output / "paired-score.json", rows)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    subs = parser.add_subparsers(dest="cmd", required=True)
+    for cmd, args in (
+        ("prepare", ("archives", "work")),
+        ("run", ("inputs", "output")),
+        ("score", ("work", "archives", "output")),
+    ):
+        sub = subs.add_parser(cmd)
+        for arg in args:
+            sub.add_argument(arg, type=Path)
+    opts = vars(parser.parse_args())
+    {"prepare": prepare, "run": run, "score": score}[opts.pop("cmd")](**opts)
