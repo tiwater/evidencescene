@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from ._anchor_graph import AnchorGraph
+
 import cv2
 import numpy as np
 
@@ -375,6 +377,7 @@ class PatchKeyframes(LandmarkViews):
     def __init__(self):
         super().__init__()
         self.bank = []
+        self.anchor_graph = AnchorGraph()
         self.recent_match = None
         self.sift = cv2.SIFT_create(nfeatures=400, contrastThreshold=0.006)
         self.bf = cv2.BFMatcher()
@@ -443,7 +446,9 @@ class PatchKeyframes(LandmarkViews):
             return None
         err = np.linalg.norm(transform(src3, pose) - lift(dst, z, kb), axis=1)
         cells = len(np.unique(np.floor(dst[err < 0.006] / 7), axis=0))
-        return (pose, cells) if cells >= 8 else None
+        if cells < 8:
+            return None
+        return self.anchor_graph.register(self.bank, view, current[-1], pose, cells), cells
 
     @staticmethod
     def prepare_depth(mask, depth_mm):
