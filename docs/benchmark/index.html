@@ -200,6 +200,7 @@
 
       <p>In a separate DexYCB grasp by a second subject, the default CUDA tracker returned 73/73 mug poses and scored 0.9159 ADD AUC. Archived BundleTrack returned 68/73 and scored 0.8273.</p>
 
+      <p>Across 28 paired conditions (18 YCB sequence/mask combinations, three Laval trajectories, four DexYCB object tracks and three YCB-M tracks), the CUDA SDK led BundleTrack on failure-inclusive ADD AUC in 23 and trailed in five. Pose availability was higher in 19, equal in eight and lower in one. On reference-mask sugar-box YaleHand the SDK missed frames 963 and 964 while BundleTrack missed frame 965 (zero-based). The count of published rotation errors above 90 degrees was lower in one condition and equal in 27. Some conditions share recordings, objects or fitted annotations.</p>
       <p>Two cameras viewing the same DexYCB bowl grasp both favored BundleTrack. With the same textured mesh, the CUDA SDK and BundleTrack scored 0.9371/0.9499 and 0.9288/0.9334. Each returned all 73 post-initial poses in both views. The two camera references share the same multiview fit.</p>
       <p>On three YCB-M object tracks from two scenes recorded with a moving camera, the default CUDA tracker returned 507/507 post-initial poses and scored 0.9013 mean ADD AUC. Archived BundleTrack returned 469/507 and scored 0.8065. Both backends used the same frame-one starts, rendered masks and fitted annotations.</p>
 
