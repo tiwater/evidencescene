@@ -56,14 +56,14 @@ def _kernel_table(section: dict, heading: str) -> str:
             "</tr>"
         )
     return f"""
-      <h3>{heading} (<code>{html.escape(section['protocol'])}</code>)</h3>
+      <h3>{heading}</h3>
       <p class="caption" style="margin-top:0.35rem;">
         Median latency per workload. Speed-up is baseline latency divided by candidate latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>Workload</th><th>{html.escape(section['baseline'])} (ms)</th><th>{html.escape(section['candidate'])} (ms)</th><th>Speed-up</th>
+            <th>Workload</th><th>{html.escape(section['baseline_label'])} (ms)</th><th>{html.escape(section['candidate_label'])} (ms)</th><th>Speed-up</th>
           </tr></thead>
           <tbody>{''.join(rows)}</tbody>
         </table>
@@ -74,6 +74,25 @@ def _kernel_table(section: dict, heading: str) -> str:
         {html.escape(section['notes'])}
       </p>
 """
+
+
+def _kernel_profile() -> str:
+    receipt = ROOT / "benchmarks/receipts/v3/colab-publication/kernel-v3.json"
+    data = json.loads(receipt.read_text())
+    rows = "".join(
+        f"<tr><td><code>{html.escape(row['case'])}</code></td>"
+        f"<td>{_fmt_ms(row['median_ms'])}</td><td>{_fmt_ms(row['p95_ms'])}</td>"
+        f"<td>{int(row['repeat'])}</td></tr>"
+        for row in data["results"]
+    )
+    return f"""
+      <h3>EvidenceScene kernel performance on Colab</h3>
+      <p>Per-call latency for seven synthetic CPU workloads on a single Intel Xeon at 2.00 GHz.</p>
+      <div class="table-wrapper"><table class="benchmark-table">
+        <thead><tr><th>Workload</th><th>Median (ms)</th><th>p95 (ms)</th><th>Timed calls</th></tr></thead>
+        <tbody>{rows}</tbody>
+      </table></div>
+    """
 
 
 def _controlled_table(section: dict) -> str:
@@ -151,11 +170,11 @@ def render() -> str:
     data = json.loads(DATA.read_text())
     return (
         '<div class="claim-callout">'
-        "<strong>Scope:</strong> the kernel table tracks EvidenceScene's own regression. "
+        "<strong>Scope:</strong> the kernel table reports individual CPU operations. "
         "The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. "
         f'Last updated: {html.escape(data["updated"])}.'
         "</div>\n"
-        + _kernel_table(data["kernel"], "EvidenceScene kernel performance on Colab")
+        + _kernel_profile()
         + '<details><summary>Historical native-kernel optimization on Ryzen</summary>'
         + _kernel_table(data["historical_kernel"], "Native-kernel optimization")
         + "</details>"
@@ -165,29 +184,10 @@ def render() -> str:
 
 def render_demo_summary() -> str:
     data = json.loads(DATA.read_text())
-    kernel = data["kernel"]
     controlled = data["external_snapshot"]["controlled"]
-    rows = []
-    for row in kernel["rows"]:
-        rows.append(
-            "<tr>"
-            f"<td><code>{html.escape(row['case'])}</code></td>"
-            f"<td>{_fmt_ms(row['baseline_ms'])} ms</td>"
-            f"<td><strong>{_fmt_ms(row['candidate_ms'])} ms</strong></td>"
-            f"<td><strong>{_fmt(row['speedup'], 2)}x</strong></td>"
-            "</tr>"
-        )
     es_row = controlled["rows"][0]
     comp_row = controlled["rows"][1]
-    return f"""        <p><strong>1. Kernel Benchmark Suite (<code>{html.escape(kernel['protocol'])}</code>):</strong> Geometric-mean speed-up of <strong>{_fmt(kernel['geomean_speedup'], 2)}x</strong> over baseline <code>{html.escape(kernel['baseline'])}</code> with <strong>{html.escape(kernel['output_parity'])}</strong> output digests (updated {html.escape(data['updated'])}).</p>
-        <div class="table-wrapper" style="overflow-x:auto;margin:0.8rem 0;">
-          <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
-            <thead><tr style="border-bottom:1px solid rgba(255,255,255,0.18);text-align:left;">
-              <th style="padding:0.4rem;">Workload</th><th style="padding:0.4rem;">Baseline</th><th style="padding:0.4rem;">Current</th><th style="padding:0.4rem;">Speed-up</th>
-            </tr></thead>
-            <tbody>{''.join(rows)}</tbody>
-          </table>
-        </div>
+    return f"""{_kernel_profile()}
         <p><strong>2. Controlled Same-Input System Snapshot (<code>{html.escape(controlled['protocol'])}</code>):</strong> <strong>{html.escape(es_row['system'])}</strong> achieves <strong>{_fmt(es_row['p50_ms'], 3)} ms p50</strong> vs. {html.escape(comp_row['system'])} at {_fmt(comp_row['p50_ms'], 3)} ms p50 on identical locked input (<code>{html.escape(controlled['input_sha256'][:12])}…</code>).</p>
 """
 

@@ -115,7 +115,7 @@
 \titlespacing*{\subsubsection}{0pt}{8pt plus 1pt minus 1pt}{2pt}
 
 % --- Delicate Academic Headers & Footers ---
-\newcommand{\@esrunningtitle}{EvidenceScene: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction}
+\newcommand{\@esrunningtitle}{EvidenceScene: An Evidence-Aware Spatial State Runtime}
 \newcommand{\runningtitle}[1]{\renewcommand{\@esrunningtitle}{#1}}
 \newcommand{\@esheaderleft}{Tiwater}
 \newcommand{\esheaderleft}[1]{\renewcommand{\@esheaderleft}{#1}}

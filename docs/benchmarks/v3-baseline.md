@@ -1,10 +1,10 @@
-# EvidenceScene v3 benchmarks and Phase 0 baseline
+# EvidenceScene benchmarks and Phase 0 baseline
 
 ## Experiment coverage
 
 | Question | Measured result and scope |
 |---|---|
-| E1. Does shared publication preserve tracking and reconstruction performance? | [Tabletop regression](#development-acceptance-on-the-recorded-tabletop) reproduced four v2.8 meshes byte-for-byte; publication had higher writer latency. [Long replay](#long-running-publication-with-two-concurrent-readers) retained both readers over 7,400 updates in the paired replay and all 54,057 updates in the one-hour v3 run. [Object reconstruction](#object-reconstruction-from-streaming-odometry) compares sparse CPU poses with matched Vicon controls. |
+| E1. Does shared publication preserve tracking and reconstruction performance? | [Tabletop regression](#development-acceptance-on-the-recorded-tabletop) reproduced four reconstruction baseline meshes byte-for-byte; publication had higher writer latency. [Long replay](#long-running-publication-with-two-concurrent-readers) retained both readers over 7,400 updates in the paired replay and all 54,057 updates in the one-hour shared-state run. [Object reconstruction](#object-reconstruction-from-streaming-odometry) compares sparse CPU poses with matched Vicon controls. |
 | E2. Does sharing reconstruction save work? | [Five matched pairs](#shared-versus-duplicated-reconstruction-e2) produced identical render and query outputs on 37 frames with median CPU time of 244 ms shared and 496 ms duplicated. |
 | E3. Do humans and machines receive consistent evidence? | [Independent source checks](#human-and-machine-interface-consistency-e3) verified all 14 admitted publications in three graph captures against the original entity, pose and measured points. |
 | E4. When does task-conditioned observability help? | [Vicon checks](#task-conditioned-observability-against-vicon-e4) found identical full-pose and task-row decisions for depth and XYZ at all 68 non-initial optimizer updates. [Additional recorded views](#additional-recorded-view-for-surface-inspection) recovered 134 inspections on one tabletop. |
@@ -122,14 +122,14 @@ checkouts or external trackers, see the individual experiment protocols below.
 ### Paired publication and CPU kernels on Google Colab
 
 The [Colab notebook](../../benchmarks/colab/paired_publication.ipynb) builds
-the v2.8 and v3 native extensions, times them on the same runtime, checks
+the reconstruction baseline and shared-state native extensions, times them on the same runtime, checks
 geometry, and exports the [raw results](../../benchmarks/receipts/v3/colab-publication/).
 On a high-RAM Colab T4 VM, both implementations used the Xeon CPU. No GPU
 inference was included. All seven kernel output digests matched (1.01×
 geometric-mean speed ratio, one full kernel suite per version). Four
 alternating-order process pairs each published 74 updates per version.
 Every reader received every update. The medians of the four writer p95s
-were 19.41 ms (v2.8) and 19.26 ms (v3); final geometry hashes matched in
+were 19.41 ms (reconstruction baseline) and 19.26 ms (shared-state); final geometry hashes matched in
 each pair. These 74-frame timings include the initial 37-frame pass.
 
 On the same VM, four pairs computed both user-facing outputs over 37 frames.
@@ -193,13 +193,13 @@ One baseline run; no speedup or GPU utilization claim is derived from these CPU/
 
 ## Documentation findings and work begun
 
-See [documentation audit](../documentation-audit-v3.md) and [architecture migration plan](../architecture/evidencescene-v3.md). Existing v2 APIs and evidence were retained. Corrected README dependency minimum, measured-surface scope label, historical benchmark “current” wording, and 1.68x typo against the recorded 1.65x report. Added explicit separation of proposed v3 APIs from shipped v2.8 behavior.
+See [documentation audit](../documentation-audit-v3.md) and [architecture migration plan](../architecture/evidencescene-v3.md). Existing reconstruction baseline APIs and evidence were retained. Corrected README dependency minimum, measured-surface scope label, historical benchmark “current” wording, and 1.68x typo against the recorded 1.65x report. Added explicit separation of proposed shared-state APIs from shipped reconstruction baseline behavior.
 
 Epic `es-8e6`; Phase 0 `es-8e6.1` is in progress. Phase 1–5 are `es-8e6.2` through `es-8e6.6` with dependencies.
 
-## Recorded replay in the independent v3.0 worktree
+## Recorded replay in the independent worktree
 
-The replay uses v2.8.0 at the starting commit above. A fresh worktree-local development install passed 84 tests in 7.09 s and passed the architecture check. The persistent tabletop replay matched all 37 ordered file names and SHA-256 digests plus the held-out reference cloud digest in the historical v2.3.0 receipt. All five lifecycle checks passed. The final mesh had 8,020 vertices, 15,186 triangles and 0.487720 m² of surface area. Within the reference footprint the 3D RMSE was 4.497 mm. The reference is measured depth from the same capture.
+The replay uses the reconstruction baseline at the starting commit above. A fresh worktree-local development install passed 84 tests in 7.09 s and passed the architecture check. The persistent tabletop replay matched all 37 ordered file names and SHA-256 digests plus the held-out reference cloud digest in the historical tabletop receipt. All five lifecycle checks passed. The final mesh had 8,020 vertices, 15,186 triangles and 0.487720 m² of surface area. Within the reference footprint the 3D RMSE was 4.497 mm. The reference is measured depth from the same capture.
 
 To reproduce, set `SAMPLES` to the directory of the calibrated `recorded_teleop_0804_npz` export including `reference_table_points.npz`. From the worktree root run
 
@@ -234,10 +234,10 @@ For matched-host comparisons, allow 25% above the worst of the five runs, rounde
 .venv/bin/python benchmarks/surface_mesh/bench_recorded_publication.py "$SAMPLES" /tmp/es-v3-replay/publication.json --check-baseline
 ```
 
-For the v3 implementation path, add `--scene-store`. Both consumers then read
+For the shared-state implementation path, add `--scene-store`. Both consumers then read
 the published scene revision. The replay checks the final published vertices,
 indices, colors and contributing observations against the reconstructor. The
-condition variable used to dispatch the two consumers is shared with the v2
+condition variable used to dispatch the two consumers is shared with the reconstruction baseline
 harness, so this workload isolates the publication and snapshot read paths.
 
 On the 5090 at `dd18343`, four of five fresh SceneStore processes met the
@@ -268,7 +268,7 @@ Use the public suite's `bt-venv` with Python 3.12.13, PyTorch 2.8.0+cu128, NumPy
 
 The Phase 0 replay used CPU inference on the RTX 5090 host while another workload occupied GPU memory. TAPIR loads device-tagged checkpoint tensors before selecting its compute device. Save an equivalent CPU-mapped copy for this run. The upstream tracker also requests pinned host buffers using the installed CUDA driver. The existing CUDA benchmark uses its original checkpoint and remains the default device.
 
-From the v3 worktree root, with `BT_VENV` and `SUITE_CACHE` pointing to the existing public-suite environment and input cache, use a fresh run directory:
+From the shared-state worktree root, with `BT_VENV` and `SUITE_CACHE` pointing to the existing public-suite environment and input cache, use a fresh run directory:
 
 ```sh
 REPLAY_DIR=$(mktemp -d)
@@ -289,7 +289,7 @@ A host restart interrupted the original all-action process during Cookiejar. Bot
 
 ## Phase 0 acceptance and handoff
 
-The active v3 worktree is `/home/hugh/tc/evidencescene-v3.0` on branch `v3.0/es-8e6`. The shared beads database is in `/home/hugh/tc/evidencescene`. The [original Epic](../architecture/sources/original-discussion.html#turn-6) defines Phase 0. The [system architecture](../architecture/evidencescene-v3.md) and [engineering handoff](../../EvidenceScene-v3.0.md) describe the target and subsequent phases.
+The active shared-state worktree is `/home/hugh/tc/evidencescene-v3.0` on branch `v3.0/es-8e6`. The shared beads database is in `/home/hugh/tc/evidencescene`. The [original Epic](../architecture/sources/original-discussion.html#turn-6) defines Phase 0. The [system architecture](../architecture/evidencescene-v3.md) and [engineering handoff](../../EvidenceScene-v3.0.md) describe the target and subsequent phases.
 
 | Phase 0 item | Evidence on 5090 |
 | --- | --- |
@@ -407,15 +407,15 @@ unmeasured. [Clock tracker memory samples](../../benchmarks/receipts/v3-phase0/c
 
 ### Development acceptance on the recorded tabletop
 
-At commit `2688028`, the v2.8 owner path and v3 shared-state path replayed
+At commit `2688028`, the surface-owner path and shared-state path replayed
 the 37 verified inputs on the same host. The quality harness reproduced all
 four exported PLY files byte for byte across versions, including the occluded
 and final surfaces. The reference footprint RMSE stayed at 4.497 mm. All five
 lifecycle checks passed. Five alternating-order process pairs then ran the
 publication harness with one writer and two readers. Across those processes,
-writer p95 ranged from 6.48 to 6.64 ms for v2 and 7.77 to 8.45 ms for v3.
-Both readers received every revision. The highest v3 reader p95 was 8.59 ms
-and the highest v3 process peak was 111.45 MiB. Shared-state publication
+writer p95 ranged from 6.48 to 6.64 ms for reconstruction baseline and 7.77 to 8.45 ms for v3.
+Both readers received every revision. The highest shared-state reader p95 was 8.59 ms
+and the highest shared-state process peak was 111.45 MiB. Shared-state publication
 incurred measurable latency while meeting the established 9 ms and 140 MiB
 budgets in these five runs. This comparison covers local CPU reader completion.
 [Raw runs, mesh hashes, revisions and settings](../../benchmarks/receipts/v3/tabletop-paired.json)
@@ -586,16 +586,16 @@ OPENBLAS_NUM_THREADS=1 "$SCORER_PYTHON" "$suite/score_sparse_laval.py" "$LAVAL" 
 
 [Per-frame trajectories, run summaries and Vicon scores](../../benchmarks/receipts/v3/laval-sparse/)
 
-### Matched v2.8 and v3 CPU kernels
+### Matched reconstruction baseline and shared-state CPU kernels
 
 Five fresh process pairs alternated execution order, starting with v2.8.
 Each process used the same Python, NumPy, current kernel-v1 harness, CPU 7,
-one OpenBLAS thread and one OpenMP thread. Package roots selected the v2.8
-and v3 checkouts at e9dc396 and 30d249c respectively. A concurrent semantic
+one OpenBLAS thread and one OpenMP thread. Package roots selected the reconstruction baseline
+and shared-state checkouts at e9dc396 and 30d249c respectively. A concurrent semantic
 replay was restricted to CPUs 0–3. These are development-host timings.
 Every workload produced the same output digest in all ten runs.
 
-| Workload | v2.8 median (ms) | v3 median (ms) |
+| Workload | reconstruction baseline median (ms) | shared-state median (ms) |
 |---|---:|---:|
 | Surface snapshot, 60k points, 1,500 budget | 0.0047 | 0.0047 |
 | Surface update, 60k points | 0.3423 | 0.3423 |
@@ -608,7 +608,7 @@ Every workload produced the same output digest in all ten runs.
 Each cell is the median of five within-process medians. The changes span
 −0.25% to +1.11% at the stored precision. The larger published historical
 speedups on the project page compare against an older implementation and
-cannot be attributed to adding the v3 scene state.
+cannot be attributed to adding the shared scene state.
 
 ```sh
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 7 .venv/bin/python \
@@ -736,16 +736,16 @@ allocator behavior on a static scene. The 200-cycle run crosses the owner's
 The renderer packs buffers and the machine reader validates owner metadata.
 The first cycle checks the external reference and later cycles compare each
 reader to the expected owner update. Final geometry hashes agree across
-versions for both run lengths. The v3 final scene also matches the owner's
+versions for both run lengths. The final shared scene also matches the owner's
 mesh and contributing observations.
 
 | 7,400 updates | Frames/s | CPU seconds | Writer p95 | Render p95 | Machine p95 | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|
-| v2.8 owner | 171.3 | 43.31 | 6.95 ms | 7.04 ms | 6.98 ms | 140.12 MiB |
-| v3 scene | 170.1 | 43.62 | 7.01 ms | 7.09 ms | 7.04 ms | 139.01 MiB |
+| surface-owner | 171.3 | 43.31 | 6.95 ms | 7.04 ms | 6.98 ms | 140.12 MiB |
+| shared scene | 170.1 | 43.62 | 7.01 ms | 7.09 ms | 7.04 ms | 139.01 MiB |
 
 Both readers consumed every revision in all four processes. The 3,700-update
-pair ran v2 then v3; the 7,400-update pair ran v3 then v2. One process per
+pair ran reconstruction baseline then shared-state; the 7,400-update pair ran shared-state then v2. One process per
 version per length limits timing precision. Each ran on CPUs 5–7 with a
 separate CPU semantic workload on CPUs 0–3. Warmup and history filling are
 included. No GPU work is involved in these publication paths.
@@ -756,17 +756,17 @@ PYTHONPATH="$CHECKOUT" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 taskset -c 5-7 \
   "$SAMPLES" "$OUT" --cycles 200 --scene-store
 ```
 
-Use the v2.8 checkout on PYTHONPATH and omit `--scene-store` for the owner run.
+Use the reconstruction baseline checkout on PYTHONPATH and omit `--scene-store` for the owner run.
 [Per-cycle RSS, latency, throughput and final mesh hashes](../../benchmarks/receipts/v3/tabletop-endurance/)
 
 For the paced endurance run, append `--scene-store --rate-hz 15 --cycles 1461`
-to the single-process v3 harness command (replace the earlier cycle count).
+to the single-process shared-state harness command (replace the earlier cycle count).
 This schedules 54,057 updates over just over one hour on the monotonic clock,
 under a 512 MiB service limit with swap disabled. Each frame is due at its
 original scheduled time even after a stall. The receipt reports frame-start
 lag, the number of publications later than the next scheduled frame, both
 reader counts, per-cycle resident memory, peak RSS and final geometry checks.
-The paced v3 replay completed 1,461 cycles in 3,603.746 seconds (15.0002
+The paced shared-state replay completed 1,461 cycles in 3,603.746 seconds (15.0002
 updates/s). All 54,057 publications finished before the next scheduled frame.
 Start lag was 0.065 ms at p95 and 4.944 ms at maximum. Decode-to-publication
 p95 was 7.695 ms. The render and machine readers each consumed 54,057 revisions
@@ -802,7 +802,7 @@ cmp history.json benchmarks/receipts/v3/coco128-queries/history.json
 ### Shared versus duplicated reconstruction (E2)
 
 Both modes must deliver a render buffer and a machine query before the next
-frame starts. In shared mode one v3 owner integrates the frame and publishes
+frame starts. In shared mode one shared-state owner integrates the frame and publishes
 a snapshot to both worker threads. In duplicated mode each thread decodes
 the same input, integrates it in a separate reconstructor, publishes to its
 own store, and produces one output. The transform, resolution, observation
@@ -919,7 +919,7 @@ to the command above with a new output path.
 
 ### Human and machine interface consistency (E3)
 
-Replay the three archived Laval graph captures through the v3 publication API.
+Replay the three archived Laval graph captures through the shared-state publication API.
 For each admitted update, parse the actual viewer PLY and the machine JSON.
 Check the scene cursor, entity, coordinate frame, pose matrix, observation
 and geometry owner revision against the original optimizer capture. Compare
@@ -1101,8 +1101,8 @@ ranged from 200.8 to 208.6 MiB. Interval one remains the default.
 
 ### Matched pose-publication regression
 
-Replayed the same three captured Laval graphs with the v2.8 full-pose gate
-(e9dc396) and the v3 gate (d177219). Each run verified the capture and
+Replayed the same three captured Laval graphs with the baseline full-pose gate
+(e9dc396) and the shared-state gate (d177219). Each run verified the capture and
 reduced-matrix digests and the source and current frame indices. Across 71
 optimizer records, 34 were connected non-initial updates. All 34 produced
 identical ranks, decision reasons and bitwise 6×6 marginal-information

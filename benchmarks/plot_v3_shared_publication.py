@@ -9,17 +9,18 @@ import numpy as np
 
 root = Path(__file__).resolve().parents[1]
 receipts = root / "benchmarks/receipts/v3"
-runs = json.loads((receipts / "tabletop-paired.json").read_bytes())["runs"]
-writer = [[row["decode_to_publish_p95_ms"] for row in runs[version]] for version in ("v2", "v3")]
 cpu = []
+latency = []
 for mode in ("duplicated", "shared"):
     paths = sorted((receipts / "shared-computation").glob(f"{mode}-*.json"))
-    cpu.append([1000 * json.loads(p.read_bytes())["process_cpu_s"] for p in paths])
+    runs = [json.loads(p.read_bytes()) for p in paths]
+    cpu.append([1000 * row["process_cpu_s"] for row in runs])
+    latency.append([row["both_readers_p95_ms"] for row in runs])
 
 fig, axes = plt.subplots(1, 2, figsize=(7.1, 3), constrained_layout=True)
 for ax, series, labels, title, units, precision in (
     (axes[0], cpu, ("Duplicated", "Shared"), "Reconstruction for two readers", "Process CPU time (ms)", 0),
-    (axes[1], writer, ("v2.8 owner", "v3 scene"), "Publishing a revision", "Writer p95 (ms)", 2),
+    (axes[1], latency, ("Duplicated", "Shared"), "Time until both readers finish", "Both-reader p95 (ms)", 2),
 ):
     values = np.asarray(series)
     if values.shape != (2, 5):

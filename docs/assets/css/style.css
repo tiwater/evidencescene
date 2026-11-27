@@ -923,3 +923,9 @@ details.supp-details summary {
 .math sub {
   bottom: -0.22em;
 }
+
+.state-figures { max-width: 52rem; margin: 1.5rem auto; }
+.state-figures figure { margin: 1.25rem 0; }
+.state-figures img { display: block; width: 100%; height: auto; }
+.state-figures figcaption { color: var(--text-secondary); font-size: .9rem; margin: .5rem 0 1rem; }
+.state-figures summary { cursor: pointer; font-weight: 600; padding: .6rem 0; }

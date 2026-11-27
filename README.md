@@ -1,6 +1,6 @@
 <div align="center">
 
-# EvidenceScene: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction for Robot Manipulation
+# EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation
 
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
@@ -33,12 +33,12 @@
 </div>
 
 
-## v3.0 development direction
+## Shared spatial state
 
 EvidenceScene is being developed toward an **Evidence-Aware Spatial State
 Runtime**: **One Spatial State, Two Interfaces**. Human reconstruction views and
-machine spatial queries consume the same versioned state in the v3 worktree.
-The first v3 development API publishes registered static surfaces from the existing
+machine spatial queries consume the same revisioned spatial state.
+The spatial API publishes registered static surfaces from the existing
 reconstructor. A reader can pin a scene revision and use its mesh, frame, owner
 version and observation provenance together. Run the example in the development
 environment to write a PLY for a 3D viewer and a machine-readable JSON query
@@ -48,7 +48,7 @@ with matching scene cursors.
 evidencescene scene-demo /tmp/evidencescene-shared-surface
 ```
 
-The v3 development distribution identifies itself as **3.0.0.dev0**. The latest release represented by the v2 comparison checkout is **2.8.0**. `SceneStore.publish_pose` accepts an entity transform in the scene frame, the
+`SceneStore.publish_pose` accepts an entity transform in the scene frame, the
 producer's Schur gate report and its clock-tagged observation. Read the accepted
 pose from `snapshot.entity_poses[entity_id]`. Rejected updates leave the prior
 revision and observation time intact. Supply an `ObjectSurface` via `geometry=` to bind measured entity-frame
@@ -65,7 +65,7 @@ Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
 - [Discussion and complete handoff](EvidenceScene-v3.0.md)
 - [Repository-grounded architecture and migration](docs/architecture/evidencescene-v3.md)
 - [Documentation audit](docs/documentation-audit-v3.md)
-- [v3 benchmarks, protocols and per-frame evidence](docs/benchmarks/v3-baseline.md)
+- [Benchmarks, protocols and per-frame evidence](docs/benchmarks/v3-baseline.md)
 
 Local development tasks are tracked in `.beads/` on the RTX 5090 machine. Start
 with `bd ready`; do not treat future API examples as shipped functionality.
@@ -94,7 +94,7 @@ No host-application, simulation, or browser dependency is required. See
 
 1. **Deterministic $\mathrm{SE}(3)$ Pose Graph (`native/bundletrack/`, `evidencescene.tracking`):** Race-free lexicographic CUDA RANSAC reduction, analytical orthonormal $\mathrm{SE}(3)$ cache inversion, and contiguous non-optimized frame retirement eliminate run-to-run trajectory spread (`18.4 mm / 4.72°` $\rightarrow$ **`0.00 mm / 0.00°`**) while cutting GPU/host RSS by **`0.93–1.99 GiB`**.
 2. **Schur-Complement Factor-Graph Observability (`evidencescene.observability`):** Causal admission gates ($F + G + R + M$) evaluate marginal pose conditioning via the Schur complement before committing keyframes, paired with subspace-projected Schur observability regularization (`project_schur_observable_subspace`) to clamp unobservable DoFs on symmetric or partially observed objects to the prior while updating observable DoFs cleanly.
-3. **Lineage-Indexed Revisable Surfel Map & 2D Grid Primitives (`evidencescene.surface`):** Binds every fused 3D surfel to its originating keyframe lineage (`RevisableSurfelMap`, with native multi-view per-voxel RGB fusion in `v2.8.0`), executing atomic surface-history rebuilds ($S$) when historical poses are revised, applying a two-stage `support10/coarse12mm` selector that raises 10-view surface corroboration ($C_{10}$) from `40.57%` to **`85.10%`** (`+44.53 pp`), and providing C11/AVX-512 primitives for 2D air-gap height-grid clustering (`cluster_height_grid_2d`), bounded incremental streaming (`BoundedVoxelSlotGrid`), and persistent single/multi-plane surface reconstruction (`PersistentPlanarSurfaceReconstructor`, `PersistentMultiPlaneSurfaceReconstructor`, `ESTM` binary mesh codec).
+3. **Lineage-Indexed Revisable Surfel Map & 2D Grid Primitives (`evidencescene.surface`):** Binds every fused 3D surfel to its originating keyframe lineage (`RevisableSurfelMap`, with native multi-view per-voxel RGB fusion), executing atomic surface-history rebuilds ($S$) when historical poses are revised, applying a two-stage `support10/coarse12mm` selector that raises 10-view surface corroboration ($C_{10}$) from `40.57%` to **`85.10%`** (`+44.53 pp`), and providing C11/AVX-512 primitives for 2D air-gap height-grid clustering (`cluster_height_grid_2d`), bounded incremental streaming (`BoundedVoxelSlotGrid`), and persistent single/multi-plane surface reconstruction (`PersistentPlanarSurfaceReconstructor`, `PersistentMultiPlaneSurfaceReconstructor`, `ESTM` binary mesh codec).
 4. **Portable C11/SIMD Acceleration & $O(\text{runs})$ RLE Algebra (`evidencescene._native`, `evidencescene.runtime`):** Portable runtime x86_64 SIMD dispatch (`AVX-512` / `AVX2` / scalar via `simd_isa()`) delivers a **`191.31x` geometric-mean speed-up** across the `kernel-v1` microbenchmark suite over baseline `04a1b6b`, overlaps CPU registration and hash preparation inside the SAM 2 GPU propagation window, and computes mask geometry directly on run-length intervals in $O(R)$ time, cutting exclusive host wrapper overhead by **`72.9%`** with deterministic parity.
 
 <div align="center">
@@ -116,7 +116,7 @@ No host-application, simulation, or browser dependency is required. See
 
 The historical Laval video counts include initialization. The October 29 native replay
 returned 203 Clock and 296 Cookiejar candidates. The original Point2Pose replay
-returned 44 and 208, respectively. The latest v3 streaming experiments use a
+returned 44 and 208, respectively. The streaming experiments use a
 different tracker and score post-initial poses. [Per-frame clip verification](benchmarks/receipts/v3/site-laval-clips.json)
 
 <div align="center">
@@ -228,7 +228,7 @@ evidencescene/
 
 ```bibtex
 @article{tiwater2026evidencescene,
-  title   = {{EvidenceScene}: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction for Robot Manipulation},
+  title   = {{EvidenceScene}: An Evidence-Aware Spatial State Runtime for Robot Manipulation},
   author  = {{Tiwater}},
   journal = {arXiv preprint},
   year    = {2026},
@@ -443,7 +443,7 @@ queryable, and `unavailable_poses[entity_id]` explains the missing pose.
 Publishing a newly admitted pose restores its binding in one revision.
 
 `examples/replay_graph_updates.py OBSERVABILITY_DIR ACTION/graph-feedback.json`
-replays an archived Laval graph capture into the v3 pose API. It verifies
+replays an archived Laval graph capture into the spatial pose API. It verifies
 the capture and reduced-matrix digests, evaluates the Schur gate for connected
 non-root poses, and emits one JSON line per optimizer update with the scene
 cursor. The transform comes from the optimized source keyframe, which can

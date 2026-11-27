@@ -202,7 +202,7 @@
       </div>
 
       <div class="abstract-box">
-        <p>The runtime gives operators and planners two interfaces to the same spatial state.
+        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. Its 3D viewer and spatial API read the same committed state.
           Each revision binds an entity to its coordinate frame, geometry and observation history.
           An operator can select a measured surface point in the 3D view, and a planner can
           check whether that selection still supports its next action.
@@ -220,6 +220,7 @@
           geometric-mean speedup over the historical kernel baseline in the seven published cases.
         </p>
       </div>
+      <div class="state-figures"><figure><a href="architecture/figures/unified-state.svg"><img src="architecture/figures/unified-state.svg" loading="lazy" alt="One spatial state, two interfaces. RGB-D observations feed one state. The operator inspects its geometry and the planner queries its evidence."></a><figcaption><strong>One spatial state, two interfaces.</strong> RGB-D observations feed one state. The operator inspects its geometry and the planner queries its evidence.</figcaption></figure><details><summary>System boundaries, revisions and shared autonomy</summary><figure><a href="architecture/figures/system-boundaries.svg"><img src="architecture/figures/system-boundaries.svg" loading="lazy" alt="System responsibilities. The spatial runtime publishes evidence. The orchestrator chooses an action and the skill runtime executes it."></a><figcaption><strong>System responsibilities.</strong> The spatial runtime publishes evidence. The orchestrator chooses an action and the skill runtime executes it.</figcaption></figure><figure><a href="architecture/figures/revision-lineage.svg"><img src="architecture/figures/revision-lineage.svg" loading="lazy" alt="What changes after a correction. A pose correction can revise geometry and invalidate a target selected from that geometry."></a><figcaption><strong>What changes after a correction.</strong> A pose correction can revise geometry and invalidate a target selected from that geometry.</figcaption></figure><figure><a href="architecture/figures/shared-autonomy.svg"><img src="architecture/figures/shared-autonomy.svg" loading="lazy" alt="Passing control between operator and planner. The interface design preserves the same state across teleoperation, assistance and autonomous planning."></a><figcaption><strong>Passing control between operator and planner.</strong> The interface design preserves the same state across teleoperation, assistance and autonomous planning.</figcaption></figure></details></div>
 
       <div class="value-grid-3">
         <div class="value-card">
@@ -631,9 +632,9 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
       <figure>
         <img src="assets/figures/fig_v3_shared_publication.png" width="1278" height="540"
              style="width:min(100%, 46rem);height:auto" loading="lazy"
-             alt="Sharing reconstruction reduced median CPU time from 496 to 244 ms. Median writer p95 rose from 6.54 to 8.02 ms with scene publication.">
+             alt="Sharing reconstruction reduced median CPU time from 496 to 244 ms. Median both-reader p95 fell from 11.89 to 8.96 ms.">
         <figcaption>Each line connects a pair of runs on the same 37 frames. Diamonds mark medians.
-          The left experiment measures total CPU work for two readers. The right measures writer latency per revision.</figcaption>
+          Left, total process CPU time. Right, latency until both readers finish a revision.</figcaption>
       </figure>
       <p>On a Colab Xeon, four paired runs of the same tabletop capture used
         0.652 CPU seconds for shared reconstruction and 1.408 for duplicated
@@ -675,34 +676,23 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
       <!-- Kernel Performance & Controlled Competitor Latency Snapshot (Required Contract Block) -->
       <div style="margin-top:2rem;">
         <!-- PERFORMANCE_LEADERBOARD_START -->
-<div class="claim-callout"><strong>Scope:</strong> the kernel table tracks EvidenceScene's own regression. The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. Last updated: 2026-11-27.</div>
+<div class="claim-callout"><strong>Scope:</strong> the kernel table reports individual CPU operations. The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. Last updated: 2026-11-27.</div>
 
-      <h3>EvidenceScene kernel performance on Colab (<code>kernel-v1</code>)</h3>
+      <h3>EvidenceScene kernel performance on Colab</h3>
+      <p>Per-call latency for seven synthetic CPU workloads on a single Intel Xeon at 2.00 GHz.</p>
+      <div class="table-wrapper"><table class="benchmark-table">
+        <thead><tr><th>Workload</th><th>Median (ms)</th><th>p95 (ms)</th><th>Timed calls</th></tr></thead>
+        <tbody><tr><td><code>surface_snapshot_60k_budget_1500</code></td><td>0.010</td><td>0.018</td><td>20</td></tr><tr><td><code>surface_update_60k_points</code></td><td>1.088</td><td>1.403</td><td>8</td></tr><tr><td><code>voxel_centroids_60k_points</code></td><td>1.409</td><td>1.532</td><td>20</td></tr><tr><td><code>rle_box_centroid_480x640</code></td><td>0.0074</td><td>0.0083</td><td>30</td></tr><tr><td><code>surface_selection_60k_budget_1500</code></td><td>0.547</td><td>0.640</td><td>20</td></tr><tr><td><code>circle_consensus_400_points_256_hypotheses</code></td><td>0.158</td><td>0.186</td><td>50</td></tr><tr><td><code>circular_aperture_fit_400_points</code></td><td>0.125</td><td>0.147</td><td>30</td></tr></tbody>
+      </table></div>
+    <details><summary>Historical native-kernel optimization on Ryzen</summary>
+      <h3>Native-kernel optimization</h3>
       <p class="caption" style="margin-top:0.35rem;">
         Median latency per workload. Speed-up is baseline latency divided by candidate latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>Workload</th><th>v2.8 (ms)</th><th>v3 (ms)</th><th>Speed-up</th>
-          </tr></thead>
-          <tbody><tr><td><code>surface_snapshot_60k_budget_1500</code></td><td>0.011</td><td><strong>0.010</strong></td><td>1.08x</td></tr><tr><td><code>surface_update_60k_points</code></td><td>1.130</td><td><strong>1.088</strong></td><td>1.04x</td></tr><tr><td><code>voxel_centroids_60k_points</code></td><td>1.457</td><td><strong>1.409</strong></td><td>1.03x</td></tr><tr><td><code>rle_box_centroid_480x640</code></td><td>0.0065</td><td><strong>0.0074</strong></td><td>0.88x</td></tr><tr><td><code>surface_selection_60k_budget_1500</code></td><td>0.548</td><td><strong>0.547</strong></td><td>1.00x</td></tr><tr><td><code>circle_consensus_400_points_256_hypotheses</code></td><td>0.162</td><td><strong>0.158</strong></td><td>1.02x</td></tr><tr><td><code>circular_aperture_fit_400_points</code></td><td>0.127</td><td><strong>0.125</strong></td><td>1.02x</td></tr></tbody>
-        </table>
-      </div>
-      <p class="caption">
-        Geometric-mean speed-up: <strong>1.01x</strong>;
-        output digests: <strong>7/7 identical</strong>.
-        Matched synthetic workloads on the same Colab Intel Xeon CPU at 2.00 GHz. The aggregate latency ratio was close to parity.
-      </p>
-<details><summary>Historical native-kernel optimization on Ryzen</summary>
-      <h3>Native-kernel optimization (<code>kernel-v1</code>)</h3>
-      <p class="caption" style="margin-top:0.35rem;">
-        Median latency per workload. Speed-up is baseline latency divided by candidate latency.
-      </p>
-      <div class="table-wrapper">
-        <table class="benchmark-table">
-          <thead><tr>
-            <th>Workload</th><th>04a1b6b (ms)</th><th>v2.8.0 (ms)</th><th>Speed-up</th>
+            <th>Workload</th><th>Pre-optimization baseline (ms)</th><th>Native C11/AVX-512 (ms)</th><th>Speed-up</th>
           </tr></thead>
           <tbody><tr><td><code>surface_snapshot_60k_budget_1500</code></td><td>20.478</td><td><strong>0.0047</strong></td><td>4357.02x</td></tr><tr><td><code>surface_update_60k_points</code></td><td>72.995</td><td><strong>0.334</strong></td><td>218.74x</td></tr><tr><td><code>voxel_centroids_60k_points</code></td><td>10.329</td><td><strong>0.350</strong></td><td>29.51x</td></tr><tr><td><code>rle_box_centroid_480x640</code></td><td>0.092</td><td><strong>0.0024</strong></td><td>38.33x</td></tr><tr><td><code>surface_selection_60k_budget_1500</code></td><td>15.517</td><td><strong>0.099</strong></td><td>156.26x</td></tr><tr><td><code>circle_consensus_400_points_256_hypotheses</code></td><td>4.453</td><td><strong>0.029</strong></td><td>152.50x</td></tr><tr><td><code>circular_aperture_fit_400_points</code></td><td>4.348</td><td><strong>0.025</strong></td><td>170.51x</td></tr></tbody>
         </table>
@@ -710,7 +700,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
       <p class="caption">
         Geometric-mean speed-up: <strong>191.31x</strong>;
         output digests: <strong>6/7 bit-identical; aperture &lt;= 1.6e-16 (1 ULP)</strong>.
-        Synthetic kernel microbenchmarks on AMD Ryzen 7 9800X3D (portable runtime AVX-512 dispatch); not recorded-session endpoint latency. Warm medians comparing baseline 04a1b6b against v2.8.0.
+        Warm synthetic CPU measurements on AMD Ryzen 7 9800X3D. The optimized implementation uses runtime AVX-512 dispatch.
       </p>
 </details>
       <h3 style="margin-top:2rem;">External competitor snapshot (2026-11-06)</h3>
@@ -760,7 +750,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
       </div>
 
       <div class="figure-card" style="margin-bottom:2rem;">
-        <h4>EvidenceScene: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction for Robot Manipulation</h4>
+        <h4>EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation</h4>
         <p class="caption" style="margin-bottom:0.9rem;">
           The manuscript describes how pose tracking and 3D reconstruction update the spatial state shared by the viewer and planner.
           It reports the cost of publishing and querying a revision, VLM inventory coverage,
@@ -774,7 +764,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
       <div id="citation" class="bibtex-wrapper">
         <button class="copy-btn" id="copy-bibtex-btn" onclick="copyBibtex()">Copy BibTeX</button>
 <pre id="bibtex-code">@article{tiwater2026evidencescene,
-  title   = {EvidenceScene: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction for Robot Manipulation},
+  title   = {EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation},
   author  = {Tiwater},
   journal = {arXiv preprint},
   year    = {2026},

@@ -5,7 +5,7 @@
     "protocol": "kernel-v1",
     "baseline": "v2.8",
     "candidate": "v3",
-    "candidate_label": "v3",
+    "candidate_label": "Shared-state runtime",
     "geomean_speedup": 1.0088703001879167,
     "output_parity": "7/7 identical",
     "notes": "Matched synthetic workloads on the same Colab Intel Xeon CPU at 2.00 GHz. The aggregate latency ratio was close to parity.",
@@ -52,7 +52,8 @@
         "candidate_ms": 0.1247,
         "speedup": 1.0208500400962308
       }
-    ]
+    ],
+    "baseline_label": "Reconstruction baseline"
   },
   "external_snapshot": {
     "date": "2026-11-06",
@@ -130,10 +131,10 @@
     "protocol": "kernel-v1",
     "baseline": "04a1b6b",
     "candidate": "v2.8.0",
-    "candidate_label": "v2.8.0 (C11/AVX-512)",
+    "candidate_label": "Native C11/AVX-512",
     "geomean_speedup": 191.31,
     "output_parity": "6/7 bit-identical; aperture <= 1.6e-16 (1 ULP)",
-    "notes": "Synthetic kernel microbenchmarks on AMD Ryzen 7 9800X3D (portable runtime AVX-512 dispatch); not recorded-session endpoint latency. Warm medians comparing baseline 04a1b6b against v2.8.0.",
+    "notes": "Warm synthetic CPU measurements on AMD Ryzen 7 9800X3D. The optimized implementation uses runtime AVX-512 dispatch.",
     "rows": [
       {
         "case": "surface_snapshot_60k_budget_1500",
@@ -177,6 +178,7 @@
         "candidate_ms": 0.0255,
         "speedup": 170.51
       }
-    ]
+    ],
+    "baseline_label": "Pre-optimization baseline"
   }
 }
