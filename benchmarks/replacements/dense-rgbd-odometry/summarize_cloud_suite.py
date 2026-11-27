@@ -10,6 +10,7 @@ from statistics import mean, median
 import numpy as np
 
 from qualify import YCB_SPEC_BY_ID
+from summarize_qualification import object_cluster_summary
 
 ARMS = ("edge", "edge-cuda", "bundletrack")
 
@@ -139,11 +140,13 @@ def summarize(root, mode="reference"):
             max_process_peak_rss_kib=max(r["process_peak_rss_kib"] for r in resources),
             max_sampled_gpu_peak_mib=max(r["sampled_gpu_peak_mib"] for r in resources),
         )
+    accuracy = paired_accuracy(per_sequence)
+    accuracy.update(object_cluster_summary(accuracy["sdk_cuda_minus_bundletrack_auc"]))
     return dict(
         host_boot_sha256=boots.pop(),
         per_sequence=per_sequence,
         totals=totals,
-        paired_accuracy=paired_accuracy(per_sequence),
+        paired_accuracy=accuracy,
         paired_call_latency=timings,
     )
 

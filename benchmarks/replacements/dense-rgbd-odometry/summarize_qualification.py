@@ -10,6 +10,23 @@ import numpy as np
 from qualify import YCB_SPEC_BY_ID
 
 
+def object_cluster_summary(differences):
+    if set(differences) != set(YCB_SPEC_BY_ID):
+        raise ValueError("the object-cluster interval requires all registered recordings")
+    objects = {}
+    for name, delta in sorted(differences.items()):
+        objects.setdefault(YCB_SPEC_BY_ID[name].ycb_object, []).append(delta)
+    # Enumerate every resampling of five object clusters, preserving their sequences.
+    boot = [
+        np.mean(list(itertools.chain.from_iterable(objects[k] for k in sample)))
+        for sample in itertools.product(objects, repeat=len(objects))
+    ]
+    return dict(
+        paired_delta_object_bootstrap_percentile_95=np.percentile(boot, [2.5, 97.5]).tolist(),
+        object_mean_deltas={k: np.mean(v) for k, v in objects.items()},
+    )
+
+
 def aggregate(root, arm, dataset):
     scores = [
         json.loads(p.read_text())
@@ -35,21 +52,10 @@ def aggregate(root, arm, dataset):
     )
     out["sequences"] = len(scores)
     if dataset in ("reference", "generated"):
-        objects = {}
-        for s in scores:
-            key = YCB_SPEC_BY_ID[s["sequence"]].ycb_object
-            objects.setdefault(key, []).append(
-                s["candidate"]["auc"] - s["bundletrack"]["auc"]
-            )
-        # Enumerate every resampling of five object clusters, preserving their sequences.
-        boot = [
-            np.mean(list(itertools.chain.from_iterable(objects[k] for k in sample)))
-            for sample in itertools.product(objects, repeat=len(objects))
-        ]
-        out["paired_delta_object_bootstrap_percentile_95"] = np.percentile(
-            boot, [2.5, 97.5]
-        ).tolist()
-        out["object_mean_deltas"] = {k: np.mean(v) for k, v in objects.items()}
+        differences = {
+            s["sequence"]: s["candidate"]["auc"] - s["bundletrack"]["auc"] for s in scores
+        }
+        out.update(object_cluster_summary(differences))
     return out
 
 
