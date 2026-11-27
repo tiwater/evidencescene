@@ -33,6 +33,25 @@ def aligned_errors(poses, truth):
     return np.asarray(errors)
 
 
+def relative_rotation_windows(trajectories, truth, width):
+    """Measure relative rotation over disjoint windows in each camera gauge."""
+    windows = []
+    for start in range(0, len(truth) - 1, width):
+        end = min(start + width, len(truth) - 1)
+        reference = truth[end][:3, :3] @ truth[start][:3, :3].T
+        entry = {"first": start, "last": end}
+        for arm, poses in trajectories.items():
+            if poses[start] is None or poses[end] is None:
+                entry[arm] = None
+                continue
+            initial = np.asarray(poses[start])[:3, :3]
+            final = np.asarray(poses[end])[:3, :3]
+            delta = (final @ initial.T) @ reference.T
+            entry[arm] = float(np.rad2deg(Rotation.from_matrix(delta).magnitude()))
+        windows.append(entry)
+    return windows
+
+
 def main():
     from suite_common import open_laval_frames_and_gt
 
@@ -66,10 +85,8 @@ def main():
             polar_so3(r["pose"]) if r["status"] == "candidate" else None
             for r in records
         ]
-        arms = dict(
-            sdk=aligned_errors(json.loads(gzip.decompress(raw)), truth),
-            bundletrack=aligned_errors(bt, truth),
-        )
+        trajectories = dict(sdk=json.loads(gzip.decompress(raw)), bundletrack=bt)
+        arms = {name: aligned_errors(poses, truth) for name, poses in trajectories.items()}
         segments = []
         for indices in np.array_split(np.arange(len(truth) - 1), 6):
             row = dict(first_frame=int(indices[0]) + 1, last_frame=int(indices[-1]) + 1)
@@ -87,6 +104,7 @@ def main():
             sdk_poses_gzip_sha256=hashlib.sha256(raw).hexdigest(),
             native_sha256=manifest["baseline_sha256"],
             segments=segments,
+            relative_rotation_deg_16_frame_windows=relative_rotation_windows(trajectories, truth, 16),
         )
     (root / "pose-gap-segments.json").write_text(json.dumps(output, indent=2) + "\n")
 
