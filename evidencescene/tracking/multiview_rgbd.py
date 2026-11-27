@@ -1,4 +1,4 @@
-"""CPU-only RGB-D pose backend for the registered observation SDK."""
+"""CPU and CUDA RGB-D pose backend for the registered observation SDK."""
 
 from copy import deepcopy
 
@@ -9,20 +9,38 @@ from ._multiview_registration import PatchKeyframes
 
 
 class MultiviewRgbdBackend:
-    """Opt-in CPU pose owner for one registered camera/object observation stream.
+    """Opt-in pose owner for one registered camera/object observation stream.
 
     The tracking gauge has the initial camera's axes and origin. Historical
     pose rows stay fixed; their geometry can be retired when a raw view leaves
     the bounded reference set.
     """
 
-    def __init__(self, *, edge_refinement=False, verify_pose=False):
+    def __init__(self, *, edge_refinement=False, verify_pose=False, device="auto"):
         if edge_refinement:
             from ._multiview_edges import EdgeKeyframes
 
             self._tracker = EdgeKeyframes()
         else:
             self._tracker = PatchKeyframes()
+        if device == "auto":
+            from ._multiview_cuda import cuda_available
+
+            device = "cuda" if cuda_available() else "cpu"
+        if device not in ("cpu", "cuda"):
+            raise ValueError("device must be auto, cpu or cuda")
+        self.registration_device = device
+        self._accelerator = None
+        if device == "cuda":
+            from ._multiview_cuda import CudaRegistration
+
+            self._accelerator = CudaRegistration()
+            self._tracker.store_descriptors = self._accelerator.store_descriptors
+            self._tracker.match_descriptors = self._accelerator.match_descriptors
+            self._tracker.prepare_depth = self._accelerator.prepare_depth
+            self._tracker.refine = self._accelerator.direct
+            if edge_refinement:
+                self._tracker.refine_edges = self._accelerator.edges
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -119,6 +137,7 @@ class MultiviewRgbdBackend:
             schema="evidencescene.multiview-rgbd-camera-local-candidate.v1",
             **deepcopy(row),
             pose_source="multiview_rgbd",
+            registration_device=self.registration_device,
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
@@ -135,7 +154,12 @@ class MultiviewRgbdBackend:
             retained_pose_snapshot=history,
         )
 
+    @property
+    def cuda_kernel_counts(self):
+        return dict(self._accelerator.calls) if self._accelerator is not None else {}
+
     def close(self):
+        self._accelerator = None
         self._tracker = None
         self._witness = None
         self._rows.clear()

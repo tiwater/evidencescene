@@ -25,6 +25,7 @@ def run(arm, sequence, dest):
     paths = default_paths()
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
+    kernel_counts = {}
     if arm == "bundletrack":
         from run_bundletrack_suite import _run_worker
 
@@ -41,7 +42,10 @@ def run(arm, sequence, dest):
     else:
         from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
 
-        backend = MultiviewRgbdBackend(edge_refinement=arm == "edge")
+        backend = MultiviewRgbdBackend(
+            edge_refinement=arm in ("edge", "edge-cuda"),
+            device="cuda" if arm == "edge-cuda" else "cpu",
+        )
         folder = paths["ycb_root"] / sequence
         k = np.loadtxt(folder / "cam_K.txt")
         rows = []
@@ -76,9 +80,21 @@ def run(arm, sequence, dest):
                     latency_ms=elapsed,
                 )
             )
+        kernel_counts = backend.cuda_kernel_counts
+        if arm == "edge-cuda" and not all(
+            kernel_counts.get(k, 0)
+            for k in (
+                "depth_conditioning",
+                "descriptor_pairs",
+                "photometric",
+                "edge_alignment",
+            )
+        ):
+            raise RuntimeError("incomplete CUDA kernel coverage")
         backend.close()
     (dest / f"{arm}-poses.json").write_text(json.dumps(rows, allow_nan=False))
     return dict(
+        cuda_kernel_counts=kernel_counts,
         frames=len(rows),
         update_p50_ms=float(np.median([r["latency_ms"] for r in rows[1:]])),
         update_p95_ms=float(np.percentile([r["latency_ms"] for r in rows[1:]], 95)),
@@ -96,7 +112,9 @@ def device_used_mib():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=("candidate", "edge", "bundletrack"))
+    parser.add_argument(
+        "arm", choices=("candidate", "edge", "edge-cuda", "bundletrack")
+    )
     parser.add_argument("sequence")
     parser.add_argument("dest", type=Path)
     parser.add_argument("--worker", action="store_true")

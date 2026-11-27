@@ -23,7 +23,10 @@ def main():
     parser.add_argument("--sdk", action="store_true")
     parser.add_argument("--patches", action="store_true")
     parser.add_argument("--edges", action="store_true")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
+    if args.device == "cuda" and not args.sdk:
+        parser.error("--device cuda requires --sdk")
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
     paths = default_paths()
@@ -43,7 +46,7 @@ def main():
             RegisteredBundleTrackInput,
         )
 
-        backend = MultiviewRgbdBackend(edge_refinement=args.edges)
+        backend = MultiviewRgbdBackend(edge_refinement=args.edges, device=args.device)
     poses, times = [], []
     digest = hashlib.sha256(k.tobytes())
     for i in range(len(frames)):

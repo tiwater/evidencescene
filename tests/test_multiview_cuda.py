@@ -1,0 +1,61 @@
+import cv2
+import numpy as np
+import pytest
+
+from evidencescene.tracking._multiview_edges import edge_samples, refine_edge_pose
+from evidencescene.tracking._multiview_registration import (
+    direct,
+    samples,
+    supported_depth,
+)
+
+
+def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
+    cp = pytest.importorskip("cupy")
+    try:
+        devices = cp.cuda.runtime.getDeviceCount()
+    except cp.cuda.runtime.CUDARuntimeError as exc:
+        pytest.skip(str(exc))
+    if not devices:
+        pytest.skip("no CUDA device")
+    from evidencescene.tracking._multiview_cuda import CudaRegistration
+
+    gpu = CudaRegistration()
+    y, x = np.indices((96, 120))
+    gray = np.random.default_rng(2).integers(0, 256, x.shape, dtype=np.uint8)
+    mask = ((x > 21) & (x < 91) & (y > 17) & (y < 76)).astype(np.uint8)
+    depth = 0.65 + 0.0002 * x + 0.0001 * y
+    k = np.array([[240.0, 0.0, 60.0], [0.0, 240.0, 48.0], [0.0, 0.0, 1.0]])
+    pose = np.eye(4)
+    seed = pose.copy()
+    seed[:3, :3] = cv2.Rodrigues(np.array([0.002, -0.004, 0.005]))[0]
+    seed[:3, 3] = [0.002, 0.001, 0.0005]
+    views = [samples(gray, mask, depth, k, pose)]
+    mm = np.rint(depth * 1000).astype(np.uint16)
+    mm[30:34, 44:47] = 0
+    cpu_mask, cpu_depth = supported_depth(mask, mm * 0.001)
+    cuda_mask, cuda_depth = gpu.prepare_depth(mask, mm)
+    np.testing.assert_array_equal(cuda_mask, cpu_mask)
+    np.testing.assert_allclose(cuda_depth, cpu_depth, atol=1e-12)
+    reference = direct(seed, views, gray, mask, depth, k)
+    measured = gpu.direct(seed, views, gray, mask, depth, k)
+    assert not np.allclose(reference, seed)
+    np.testing.assert_allclose(measured, reference, atol=1e-7)
+    observation = edge_samples(gray, mask, depth, k)
+    sources = [(observation[2], observation[3])]
+    reference = refine_edge_pose(seed, sources, observation, k)
+    measured = gpu.edges(seed, sources, observation, k)
+    assert not np.allclose(reference, seed)
+    np.testing.assert_allclose(measured, reference, atol=1e-7)
+    rng = np.random.default_rng(9)
+    descriptors = rng.random((43, 128), dtype=np.float32)
+    candidates = descriptors[::-1].copy()
+    candidates[1] = candidates[2]  # tied nearest must fail the ratio test
+    from evidencescene.tracking._multiview_registration import PatchKeyframes
+
+    expected = PatchKeyframes().match_descriptors(descriptors, candidates)
+    actual = gpu.match_descriptors(
+        gpu.store_descriptors(descriptors), gpu.store_descriptors(candidates)
+    )
+    np.testing.assert_array_equal(actual, expected)
+    assert min(gpu.calls.values()) > 0

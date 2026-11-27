@@ -32,6 +32,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+cuda12 = ["cupy-cuda12x>=13"]
 vision = [
     "torch>=2.1",
     "torchvision",

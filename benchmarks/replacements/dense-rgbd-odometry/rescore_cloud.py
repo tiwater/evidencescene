@@ -21,11 +21,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("results", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument(
+        "--arms",
+        nargs="+",
+        default=("candidate", "edge", "bundletrack"),
+        choices=("candidate", "edge", "edge-cuda", "bundletrack"),
+    )
     args = p.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
     report = {}
     paths = default_paths()
-    for arm in ("candidate", "edge", "bundletrack"):
+    for arm in args.arms:
         resource = json.loads((args.results / f"{arm}-resource.json").read_text())
         seq = resource["input_sequence"]
         folder = paths["ycb_root"] / seq

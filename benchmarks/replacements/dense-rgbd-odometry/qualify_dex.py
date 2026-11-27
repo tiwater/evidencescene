@@ -22,6 +22,7 @@ def main():
     parser.add_argument("models", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--edges", action="store_true")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
     sys.path.insert(0, str(args.archive.resolve()))
     from input_source import load, IDS
@@ -32,7 +33,7 @@ def main():
         zip(IDS, ("002_master_chef_can", "024_bowl", "035_power_drill"), strict=True)
     ):
         cv2.setRNGSeed(0)
-        backend = MultiviewRgbdBackend(edge_refinement=args.edges)
+        backend = MultiviewRgbdBackend(edge_refinement=args.edges, device=args.device)
         baseline = args.archive / f"runs/bundletrack-{obj}"
         assert json.loads((baseline / "input-receipt.json").read_text()) == receipt
         path = baseline / "results.json"

@@ -46,6 +46,7 @@ def distance(a, b):
 
 class LandmarkViews:
     def __init__(self):
+        self.refine = direct
         self.frame_index = 0
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
         self.views = []
@@ -118,11 +119,13 @@ class LandmarkViews:
             if delta is not None:
                 pose = delta @ self.last.pose
         if pose is None:
-            pose = recover_pose(self.last, self.velocity, image, mask, depth, k)
+            pose = recover_pose(
+                self.last, self.velocity, image, mask, depth, k, self.refine
+            )
         if pose is None:
             self.velocity = np.eye(4)
             return None
-        pose = direct(pose, [v.dense for v in selected], image, mask, depth, k)
+        pose = self.refine(pose, [v.dense for v in selected], image, mask, depth, k)
         self.velocity = pose @ np.linalg.inv(self.pose)
         self.pose = pose
         view = self.make_view(image, mask, depth, k, pose)
@@ -278,7 +281,7 @@ def direct(pose, views, gray, mask, depth, k):
     return pose
 
 
-def recover_pose(last, velocity, image, mask, depth, k):
+def recover_pose(last, velocity, image, mask, depth, k, refine=direct):
     """Seed translational capture from visible depth, then verify the raw view."""
     src, colors = last.dense
     y, x = np.nonzero(mask & (depth > 0))
@@ -287,7 +290,7 @@ def recover_pose(last, velocity, image, mask, depth, k):
     current = lift(np.column_stack((x, y)), depth[y, x], k)
     seed = velocity @ last.pose
     seed[:3, 3] += np.median(current, axis=0) - np.median(transform(src, seed), axis=0)
-    pose = direct(seed, [last.dense], image, mask, depth, k)
+    pose = refine(seed, [last.dense], image, mask, depth, k)
     pts = transform(src, pose)
     uv = pts[:, :2] / np.maximum(0.01, pts[:, 2:]) * k.diagonal()[:2] + k[:2, 2]
     u, v = np.rint(uv).astype(int).T
@@ -360,6 +363,10 @@ class PatchKeyframes(LandmarkViews):
         self.sift = cv2.SIFT_create(nfeatures=400, contrastThreshold=0.006)
         self.bf = cv2.BFMatcher()
 
+    @staticmethod
+    def store_descriptors(desc):
+        return desc
+
     def prepare_image(self, img, mask):
         corners = self.sift.detect(img, mask)
         g = cv2.goodFeaturesToTrack(img, 200, 0.002, 5, mask=mask)
@@ -372,13 +379,9 @@ class PatchKeyframes(LandmarkViews):
         kp, desc = self.sift.compute(img, corners)
         uv = np.asarray([pt.pt for pt in kp], np.float32)
         desc = np.sqrt(desc / np.maximum(1.0, desc.sum(1, keepdims=True)))
-        return img, uv, desc
+        return img, uv, self.store_descriptors(desc)
 
-    def pair(self, view, current):
-        (image, uv, desc), ma, za, ka, pa, _, _ = view
-        (target, xy, now), mb, zb, kb, _, _, _ = current
-        if desc is None or now is None or min(len(desc), len(now)) < 8:
-            return None
+    def match_descriptors(self, desc, now):
         pairs = self.bf.knnMatch(desc, now, k=2)
         back = self.bf.match(now, desc)
         pairs = [
@@ -387,10 +390,18 @@ class PatchKeyframes(LandmarkViews):
             if a.distance < 0.90 * b.distance
             and back[a.trainIdx].trainIdx == a.queryIdx
         ]
-        if len(pairs) < 8:
+        return [m.queryIdx for m in pairs], [m.trainIdx for m in pairs]
+
+    def pair(self, view, current):
+        (image, uv, desc), ma, za, ka, pa, _, _ = view
+        (target, xy, now), mb, zb, kb, _, _, _ = current
+        if desc is None or now is None or min(len(desc), len(now)) < 8:
             return None
-        src = uv[[m.queryIdx for m in pairs]]
-        init = xy[[m.trainIdx for m in pairs]]
+        source_indices, target_indices = self.match_descriptors(desc, now)
+        if len(source_indices) < 8:
+            return None
+        src = uv[source_indices]
+        init = xy[target_indices]
         opts = dict(winSize=(13, 13), maxLevel=1, flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
         uv2, fw, _ = cv2.calcOpticalFlowPyrLK(image, target, src, init.copy(), **opts)
         back, rv, _ = cv2.calcOpticalFlowPyrLK(target, image, uv2, src.copy(), **opts)
@@ -418,10 +429,14 @@ class PatchKeyframes(LandmarkViews):
         cells = len(np.unique(np.floor(dst[err < 0.006] / 7), axis=0))
         return (pose, cells) if cells >= 8 else None
 
+    @staticmethod
+    def prepare_depth(mask, depth_mm):
+        return supported_depth(mask, depth_mm * 0.001)
+
     def update(self, frame):
         self.frame_index += 1
         gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
-        mask, depth = supported_depth(frame.mask, frame.depth_mm * 0.001)
+        mask, depth = self.prepare_depth(frame.mask, frame.depth_mm)
         return self.track_observation(gray, mask, depth, frame.intrinsics)
 
     def track_observation(self, gray, mask, depth, intrinsics):
@@ -460,7 +475,7 @@ class PatchKeyframes(LandmarkViews):
                 best = proposal, view
         if best is not None:
             new, view = best
-            new = direct(new, [view[5]], img, mask, depth, k)
+            new = self.refine(new, [view[5]], img, mask, depth, k)
             if pose is not None and self.last.pose is pose:
                 correction = np.linalg.inv(new) @ pose
                 self.last.landmarks = transform(self.last.landmarks, correction)
