@@ -74,6 +74,11 @@ def main():
         action="store_true",
         help="Also try the last accepted raw view when the primary registration fails",
     )
+    parser.add_argument(
+        "--older-view",
+        action="store_true",
+        help="Check a second raw view before replacing an eight-frame anchor",
+    )
     args = parser.parse_args()
     sys.path.insert(0, str(args.evaluator.resolve()))
     import eval_sequence as ev
@@ -81,6 +86,8 @@ def main():
     cv2.setNumThreads(1)
     engine = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
     poses, times = [], []
+    older = None
+    checked, corrected = 0, 0
     for i, frame in enumerate(ev.FolderRgbdSequenceReader(args.sequence)):
         start = perf_counter()
         current = observe(frame)
@@ -94,6 +101,37 @@ def main():
                 if short_delta is not None:
                     pose = short_delta @ last_pose
         if pose is not None and (i == 0 or i - anchor_frame >= 8):
+            if args.older_view and older is not None:
+                old_frame, old_pose = older
+                direct = register(old_frame, current, frame.intrinsics, engine)
+                if direct is not None:
+                    checked += 1
+                    alternate = direct @ old_pose
+                    relative = alternate @ np.linalg.inv(pose)
+                    angle = Rotation.from_matrix(relative[:3, :3]).magnitude()
+                    if angle < np.deg2rad(8):
+                        # Compare displacement at the observed object, away from the optical origin.
+                        valid = (current[1] > 0) & (current[2] > 0)
+                        ys, xs = np.nonzero(valid)
+                        if len(xs):
+                            center = np.median(
+                                points(
+                                    np.column_stack((xs, ys)),
+                                    current[2][valid],
+                                    frame.intrinsics,
+                                ),
+                                axis=0,
+                            )
+                            if (
+                                np.linalg.norm(
+                                    relative[:3, :3] @ center + relative[:3, 3] - center
+                                )
+                                < 0.012
+                            ):
+                                pose = alternate
+                                corrected += 1
+            if i and args.older_view:
+                older = anchor, base
             anchor, base, anchor_frame = current, pose, i
         if args.short_edge and pose is not None:
             last, last_pose, last_frame = current, pose, i
@@ -112,6 +150,9 @@ def main():
     ]
     result = dict(
         short_edge=args.short_edge,
+        older_view=args.older_view,
+        checked=checked,
+        corrected=corrected,
         sequence=args.sequence.name,
         score=score,
         window_published=len(window),

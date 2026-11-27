@@ -21,3 +21,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 replay.py \
 ```
 
 The receipts directory contains all six complete trajectories and their scores. Composed-native scores and input hashes are in the [reference receipts](../rgb-anchor-evaluation/receipts/references.json).
+
+## Older-view consistency trial
+
+Run with both --short-edge and --older-view to retain one additional raw reference. At anchor replacement, the alternative transform must agree with the local estimate within 8 degrees and 12 mm at the observed object center. Ground truth is used only for scoring. Failure-inclusive ADD AUC changed from .669 to .628 on bleach0, .117 to .116 on mustard0, and .619 to .605 on the hard bleach sequence. This short-baseline consistency check provides no improvement on the three fixed development sequences. All trajectories are under receipts/older-view.
