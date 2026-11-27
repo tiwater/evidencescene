@@ -131,7 +131,7 @@ __device__ void accumulate(double *out, const double *q, double x, double y,
 extern "C" __global__ void photometric(
     const double *src,const float *ref,int n,const float *image,
     const unsigned char *mask,const double *depth,int h,int w,
-    const double *pose,const double *k,double *rows) {
+    int left,int top,int stride,const double *pose,const double *k,double *rows) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=n) return;
     double *out=rows+31*i;
@@ -144,10 +144,11 @@ extern "C" __global__ void photometric(
     double dx=(depth[j+1]-depth[j-1])*0.5,dy=(depth[j+w]-depth[j-w])*0.5;
     if(fabs(dx)>=0.01 || fabs(dy)>=0.01) return;
     double ax=u-x,ay=v-y;
-    double color=(1-ay)*((1-ax)*image[j]+ax*image[j+1])
-                +ay*((1-ax)*image[j+w]+ax*image[j+w+1]);
-    double gx=(image[j+1]-image[j-1])*0.5*k[0]/q[2];
-    double gy=(image[j+w]-image[j-w])*0.5*k[4]/q[2];
+    int pixel=(y-top)*stride+x-left;
+    double color=(1-ay)*((1-ax)*image[pixel]+ax*image[pixel+1])
+                +ay*((1-ax)*image[pixel+stride]+ax*image[pixel+stride+1]);
+    double gx=(image[pixel+1]-image[pixel-1])*0.5*k[0]/q[2];
+    double gy=(image[pixel+stride]-image[pixel-stride])*0.5*k[4]/q[2];
     accumulate(out,q,gx/9,gy/9,-(gx*q[0]+gy*q[1])/(q[2]*9),(color-ref[i])/9,1);
     gx=dx*k[0]/q[2];gy=dy*k[4]/q[2];
     accumulate(out,q,gx/.003,gy/.003,(-(gx*q[0]+gy*q[1])/q[2]-1)/.003,
@@ -347,14 +348,22 @@ class CudaRegistration:
             else:
                 device_mask = arr(np.ascontiguousarray(mask, np.uint8))
                 device_depth = arr(np.ascontiguousarray(depth, np.float64))
+            # Include the one-pixel derivative stencil and the one-pixel blur
+            # footprint. Keep coordinates in the original calibration.
+            x, y, width, height = cv2.boundingRect(np.ascontiguousarray(mask, np.uint8))
+            if not width:
+                return pose
+            top, left = max(0, y - 2), max(0, x - 2)
+            region = gray[top:y + height + 2, left:x + width + 2]
             args = (
                 arr(np.ascontiguousarray(src, np.float64)),
                 arr(colors, dtype=np.float32),
                 np.int32(len(src)),
-                arr(appearance(gray)),
+                arr(appearance(region)),
                 device_mask,
                 device_depth,
                 *map(np.int32, gray.shape),
+                np.int32(left), np.int32(top), np.int32(region.shape[1]),
             )
             return self._iterate(
                 self.photo_kernel, "photometric", args, len(src), pose, k, edge=False
