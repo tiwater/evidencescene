@@ -1186,3 +1186,15 @@ Separate processes ran the edge-refined SDK on the Ryzen 7 9800X3D CPU and on th
 Across nine YCBInEOAT sequences, CUDA SDK / archived BundleTrack CUDA mean ADD AUC was .8864/.8555 with reference masks and .8918/.8682 with shared SAM 2 masks. Both GPU implementations ran on the same host in different sessions. The SDK led on 7/9 and 8/9 sequences, respectively. With SAM 2 masks, the five-object cluster interval for the paired mean AUC difference included zero. Each condition scored 7,440 post-initial frames. Reference-mask bleach-hard shows a material device-dependent trajectory change at frame 343. [Per-device results and per-sequence deltas](../../benchmarks/replacements/dense-rgbd-odometry/receipts/cuda-device-comparison.json)
 
 On the three 1080p Laval sequences, CUDA returned all 701 post-initial poses and averaged .8747 ADD AUC against .8741 for archived BundleTrack. Clock-hard favored BundleTrack (.8436/.8958) and Cookiejar favored the CUDA SDK (.8639/.8133). On the three DexYCB objects from one 74-frame action the means were .9725/.9246.
+
+### Independent three-way replay on Tesla T4
+
+Three isolated processes replayed the same 663 reference-mask bleach0 frames sequentially on one private Colab Tesla T4. Update timing excludes decoding, mask generation, initialization and downstream fusion. Memory is peak worker RSS and sampled GPU allocation. Independent scoring checked all timestamps and pose hashes, aligned each trajectory at frame zero and assigned zero to missing post-initial poses.
+
+| Implementation | ADD AUC | Poses | Rotation >90° | p50 (ms) | p95 (ms) | Peak RSS (MiB) | Sampled GPU (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| EvidenceScene CPU | 0.83618 | 658/662 | 0 | 50.34 | 92.89 | 148 | 0 |
+| EvidenceScene CUDA | 0.83618 | 658/662 | 0 | 31.79 | 64.82 | 461 | 114 |
+| BundleTrack CUDA | 0.71928 | 655/662 | 0 | 228.99 | 275.85 | 2719 | 2750 |
+
+[Trajectories and scoring](../../benchmarks/replacements/dense-rgbd-odometry/receipts/colab-cuda/paired-score.json)

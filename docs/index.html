@@ -198,7 +198,7 @@
       </div>
 
       <div class="abstract-box">
-        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. Its 3D viewer and spatial API read the same committed state.
+        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. It serves visualization data to external 3D viewers and spatial queries to planners from the same committed state.
           Each revision binds an entity to its coordinate frame, geometry and observation history.
           An operator can select a measured surface point in the 3D view, and a planner can
           check whether that selection still supports its next action.
@@ -208,6 +208,7 @@
           in measured depth. A tracker can still return a pose in these conditions, so we measure
           pose accuracy, availability and the quality of the surface reconstructed from those poses.
         </p>
+        <p>On the same private Colab Tesla T4, EvidenceScene CUDA scored 0.83618 and BundleTrack CUDA scored 0.71928 on the complete bleach0 recording with reference masks. Their median registered update times were 31.79 and 228.99 ms. <a href="benchmark/#cpu-pose">Tracking results across datasets</a>.</p>
         <p>
           Repeated runs of the native tracker had a measured
           spread of 0.00 mm / 0.00° at report precision. Schur-complement tests determine which

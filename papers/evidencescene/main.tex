@@ -183,7 +183,7 @@ Within \textbf{EvidenceScene}, we specify five modular interventions and their e
 
 \subsection{BundleTrack Native Determinism, Inverse Precision, and Frame Retirement}
 \label{sec:native_bt}
-Auditing our primary BundleTrack C++/CUDA pose estimator and session adapter uncovered four concrete engineering repairs:
+Auditing the optional BundleTrack C++/CUDA pose estimator and session adapter uncovered four concrete engineering repairs:
 \begin{enumerate}
     \item \textbf{\texttt{NO\_BA} Status Integrity:} A two-line adapter guard prevents retained native \texttt{NO\_BA} states from being misclassified as historical candidates on cache misses, eliminating $6$ false historical promotions while preserving all $34/38$ valid task candidates.
     \item \textbf{CUDA RANSAC Deterministic Winner Selection:} In \texttt{BundleTrack/src/cuda/}, identical $13$-correspondence CPU PCL inputs previously diverged by $18.00\,\mathrm{mm}$ and $6.22^\circ$ due to parallel atomic tie-breaking and reversed count comparisons. Our lexicographic \texttt{stable-winner} and count-direction repair collapses $100$ repeated RANSAC+Procrustes calls onto a single deterministic output.
@@ -272,9 +272,24 @@ Across nine YCBInEOAT sequences, the edge-refined CPU tracker and composed-nativ
 
 On three Laval Vicon sequences the mean scores are nearly equal ($0.8748/0.8741$). Clock-hard still favors BundleTrack ($0.8398/0.8958$). After freezing both configurations, we evaluated three additional DexYCB objects sharing a 74-frame action and camera. The CPU tracker and the archived single-object BundleTrack runs score $0.9725/0.9246$ against the fitted annotations. The largest difference occurs on the power drill ($0.9941/0.8560$). The bowl scores $0.9290/0.9315$.
 
-On a separate 74-frame DexYCB mug grasp by a second subject, the frozen CUDA tracker returned $73/73$ post-initial poses and scored $0.9159$ failure-inclusive ADD AUC. The archived BundleTrack run returned $68/73$ and scored $0.8273$. On three YCB-M object tracks in two static scenes viewed by a moving R200 camera, the frozen CUDA tracker and archived BundleTrack returned $507/507$ and $469/507$ post-initial poses. Their equal-object mean ADD AUCs were $0.9013/0.8065$. Both used the archived frame-one starts, rendered masks and fitted pose annotations.
+On a separate 74-frame DexYCB mug grasp by a second subject, the frozen CUDA tracker returned $73/73$ post-initial poses and scored $0.9159$ failure-inclusive ADD AUC. The archived BundleTrack run returned $68/73$ and scored $0.8273$. On three YCB-M object tracks in two static scenes viewed by a moving R200 camera, the frozen CUDA tracker and archived BundleTrack returned $507/507$ and $469/507$ post-initial poses. Their equal-object mean ADD AUCs were $0.9013/0.8065$. Both used the archived frame-one starts, rendered masks and fitted pose annotations. A separate two-camera check of the same DexYCB bowl grasp scored the CUDA tracker and BundleTrack on identical textured mesh vertices. AUCs were $0.9371/0.9499$ on the first camera and $0.9288/0.9334$ on the second. All four runs returned every post-initial pose. The cameras share fitted annotations.
 
-We also replayed all 663 bleach0 frames in isolated processes on the same Colab Tesla T4 host. Edge-refined CPU and CUDA BundleTrack gave ADD AUCs of $0.8362/0.7150$ and returned $658/655$ of 662 post-initial poses. The median registered update took $57.55/230.61$ ms, with $p_{95}$ of $110.80/284.27$ ms. Peak process RSS was $148/2{,}690$ MiB, and sampled per-process GPU allocation peaked at $0/3{,}446$ MiB. The two backends use different algorithms and execution devices. This comparison measures deployment performance for those implementations. These timings include backend evidence bookkeeping and exclude image decoding, mask generation and downstream surface fusion.
+We replayed the same 663 reference-mask bleach0 frames in three isolated processes on one private Colab Tesla T4 (Table~\ref{tab:colab-tracking}). Each arm received the same input sequence. Independent scoring checked frame identities and pose hashes against the registered annotations. Update times include backend bookkeeping and exclude initialization, image decoding, mask generation and downstream fusion.
+\begin{table}[t]
+\centering
+\caption{Full-sequence tracking on one Tesla T4. Missing poses contribute zero to ADD AUC. Coverage is out of 662 post-initial frames. The last two columns give peak process RSS and sampled GPU allocation in MiB.}
+\label{tab:colab-tracking}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Tracker & AUC & Poses & $p_{50}$ (ms) & $p_{95}$ (ms) & RSS & GPU \\
+\midrule
+EvidenceScene CPU & 0.83618 & 658 & 50.34 & 92.89 & 148 & 0 \\
+EvidenceScene CUDA & 0.83618 & 658 & 31.79 & 64.82 & 461 & 114 \\
+BundleTrack CUDA & 0.71928 & 655 & 228.99 & 275.85 & 2719 & 2750 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 We isolated the device effect by running the same edge-refined tracker on a Ryzen 7 9800X3D CPU and its RTX 5090 GPU. CUDA accelerated depth conditioning, descriptor matching and dense RGB-D and edge registration. On bleach0 both configurations scored $0.83618$ and returned $658/662$ poses. Median update time fell from $12.98$ to $8.21$ ms and the 95th percentile from $21.62$ to $18.35$ ms. Peak process RSS rose from $137$ to $435$ MiB, and sampled process GPU allocation reached $514$ MiB. These timings include transfers and synchronization and exclude initialization. Across all nine YCB sequences, the CUDA tracker scored $0.8864$ on reference masks and $0.8918$ on shared SAM~2 masks, ahead of the archived RTX 5090 BundleTrack trajectories on seven and eight sequences, respectively. Median per-sequence update medians were $9.65/50.03$ ms and $9.39/56.54$ ms (ours/BundleTrack). Both GPU implementations ran on the same hardware in different sessions. The CUDA tracker also scored $0.8747$ on Laval and $0.9725$ on the three DexYCB objects. Clock-hard still favored BundleTrack ($0.8436/0.8958$). For shared masks the descriptive object-cluster 95\% interval on the paired AUC difference spans $[-0.0009,0.0431]$.
 
@@ -662,7 +677,7 @@ Before converging on our sensor-anchored multi-camera reconstruction architectur
         15 & Hybrid Seg. & \textbf{YOLO11s-seg + SAM~2 + Flow}~\cite{jocher2024yolo11} & $100\%$ coverage; $9.825\,\mathrm{px}$ center $p_{95}$; $0.9524$ IoU; $98.3\%$ at $30\,\mathrm{fps}$ & $32.1\,\mathrm{ms}$ (4-cam) & \textbf{Adopted:} 4-cam fast track \\
         16 & Hybrid Seg. & \textbf{YOLO11n-seg Hybrid Variant}~\cite{jocher2024yolo11} & Exceeded $\le 10.0\,\mathrm{px}$ target center error $p_{95}$ accuracy threshold & $24.8\,\mathrm{ms}$ (4-cam) & \textbf{Rejected:} Mask precision \\
         \rowcolor{esrow}
-        17 & 6-DoF Track & \textbf{EvidenceScene (BT-Native)}~\cite{bundletrack} & $539/539$ val; $34/38$ pouring cand; Laval Clock/Jar strict $191/136$; $-1.99\,\mathrm{GiB}$ & $56.0$--$60.1\,\mathrm{ms}$ $p_{50}$ & \textbf{Adopted:} Primary owner \\
+        17 & 6-DoF Track & \textbf{EvidenceScene (BT-Native)}~\cite{bundletrack} & $539/539$ val; $34/38$ pouring cand; Laval Clock/Jar strict $191/136$; $-1.99\,\mathrm{GiB}$ & $56.0$--$60.1\,\mathrm{ms}$ $p_{50}$ & \textbf{Optional} pose backend \\
         18 & 6-DoF Track & \textbf{BundleSDF} (Neural SDF)~\cite{bundlesdf} & $768/768$ chest/head obs.; Bleach-hard $P_{10}/C_{10}=58.8\%/63.9\%$ at F438 & $97\,\mathrm{ms}$ ($10.3\,\mathrm{fps}$) & \textbf{Retained:} Offline verifier \\
         19 & 6-DoF Track & \textbf{FoundationPose}~\cite{foundationpose} \& \textbf{Any6D}~\cite{lee2025any6d} & Single-anchor / few-view novel-object 6-DoF pose initialization & $65$--$120\,\mathrm{ms}$ & \textbf{Candidate:} Relocalization \\
         20 & 6-DoF Track & \textbf{BIT} (Bidirectional Iterative)~\cite{song2025bit} & Joint geometry-pose refinement (SAM + SoftRas); single-RGB & Offline refiner & \textbf{Adapted:} Mutual loss \\

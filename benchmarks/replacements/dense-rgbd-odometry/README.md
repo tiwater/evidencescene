@@ -192,3 +192,15 @@ A second Clock-hard CPU comparison pinned both arms to the same logical CPU and 
 Both devices replayed the original raw object mask and registered RGB-D observations for the publisher-designated bowl in action 20200709_150906. Using the same textured mesh in both cameras, the CUDA SDK scored .93709 versus archived native BundleTrack .94986 for camera 932122060861, and .92881 versus .93338 for camera 932122062010. Both backends returned all 73 post-initial poses in each camera, with zero rotations above 90°. The cameras observe the same motion and share fitted annotations. The first view overlaps the multi-object experiment above, which uses a different mesh point sample and native replay. [Two-camera scorecards and trajectories](receipts/dex-camera-pair/)
 
 A bounded graph of relative depth-backed registrations between retained raw keyframes improved generated-mask tomato from .85521 to .87047. Across all nine sequences on CUDA the generated-mask mean rose from .89180 to .89247, while the reference-mask mean fell from .88636 to .87910. Reference-mask bleach-hard fell to .82302. The graph remains experimental (commit f7dd37b on experiment/es-rqk-anchor-graph). [Per-sequence results](receipts/geometry-trials/anchor-graph.json)
+
+### Independent three-way Colab GPU comparison
+
+Three isolated processes replayed the same 663 reference-mask bleach0 frames sequentially on one private Colab Tesla T4. Update timing excludes decoding, mask generation, initialization and downstream fusion. Memory is peak worker RSS and sampled GPU allocation. Independent scoring checked all timestamps and pose hashes, aligned each trajectory at frame zero and assigned zero to missing post-initial poses.
+
+| Implementation | ADD AUC | Poses | Rotation >90° | p50 (ms) | p95 (ms) | Peak RSS (MiB) | Sampled GPU (MiB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| EvidenceScene CPU | 0.83618 | 658/662 | 0 | 50.34 | 92.89 | 148 | 0 |
+| EvidenceScene CUDA | 0.83618 | 658/662 | 0 | 31.79 | 64.82 | 461 | 114 |
+| BundleTrack CUDA | 0.71928 | 655/662 | 0 | 228.99 | 275.85 | 2719 | 2750 |
+
+[Scoring and resource receipts](receipts/colab-cuda/paired-score.json) · [Environment and trajectory files](receipts/colab-cuda/)

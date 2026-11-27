@@ -177,7 +177,15 @@
       </table></div>
       <p class="caption">Scores average complete sequences equally. YCB and Laval informed development. DexYCB uses a frozen candidate and archived single-object BundleTrack trajectories. Clock-hard remains the largest Laval deficit at 0.8398 against 0.8958.</p>
 
-      <p>On a private Colab T4, the edge-refined CPU tracker took 57.55 ms per registered update at the median, compared with 230.61 ms for native BundleTrack on the same 663 bleach0 frames. Peak process memory was 148 and 2,690 MiB respectively, with 0 and 3,446 MiB of sampled GPU allocation. This deployment comparison uses supplied masks and each backend’s implemented execution path. Both the algorithm and the execution device differ between the two runs.</p>
+      <h3>Same-host CPU and CUDA tracking comparison</h3>
+      <p>Three isolated processes replayed the same 663 reference-mask bleach0 frames sequentially on one private Colab Tesla T4. Update timing excludes decoding, mask generation, initialization and downstream fusion. Memory is peak worker RSS and sampled GPU allocation. Independent scoring checked all timestamps and pose hashes, aligned each trajectory at frame zero and assigned zero to missing post-initial poses.</p>
+      <div class="table-wrapper"><table class="benchmark-table">
+        <thead><tr><th scope="col">Implementation</th><th scope="col">ADD AUC</th><th scope="col">Poses</th><th scope="col">Rotation >90°</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Peak RSS (MiB)</th><th scope="col">Sampled GPU (MiB)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">EvidenceScene CPU</th><td>0.83618</td><td>658/662</td><td>0</td><td>50.34</td><td>92.89</td><td>148</td><td>0</td></tr>
+          <tr><th scope="row">EvidenceScene CUDA</th><td>0.83618</td><td>658/662</td><td>0</td><td>31.79</td><td>64.82</td><td>461</td><td>114</td></tr>
+          <tr><th scope="row">BundleTrack CUDA</th><td>0.71928</td><td>655/662</td><td>0</td><td>228.99</td><td>275.85</td><td>2719</td><td>2750</td></tr>
+        </tbody></table></div>
 
       <p>With the same tracker and the same 663 bleach0 frames, moving depth processing, descriptor matching and registration to an RTX 5090 cut median update time from 12.98 to 8.21 ms. The 95th percentile fell from 21.62 to 18.35 ms. Both returned 658 of 662 poses and scored 0.83618 ADD AUC. Sampled process GPU memory peaked at 514 MiB.</p>
 
@@ -192,6 +200,7 @@
 
       <p>In a separate DexYCB grasp by a second subject, the default CUDA tracker returned 73/73 mug poses and scored 0.9159 ADD AUC. Archived BundleTrack returned 68/73 and scored 0.8273.</p>
 
+      <p>Two cameras viewing the same DexYCB bowl grasp both favored BundleTrack. With the same textured mesh, the CUDA SDK and BundleTrack scored 0.9371/0.9499 and 0.9288/0.9334. Each returned all 73 post-initial poses in both views. The two camera references share the same multiview fit.</p>
       <p>On three YCB-M object tracks from two scenes recorded with a moving camera, the default CUDA tracker returned 507/507 post-initial poses and scored 0.9013 mean ADD AUC. Archived BundleTrack returned 469/507 and scored 0.8065. Both backends used the same frame-one starts, rendered masks and fitted annotations.</p>
 
       <!-- 1A: YCBInEOAT -->
