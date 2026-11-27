@@ -1,0 +1,20 @@
+{
+  "clock-hard": {
+    "frames": 203,
+    "median_bytes": {
+      "full_depth_and_support_d2h": 18662400.0,
+      "rows_depth_and_support_d2h": 3801600.0,
+      "full_appearance_h2d": 8294400.0,
+      "regional_appearance_h2d": 126464.0
+    }
+  },
+  "bleach0": {
+    "frames": 663,
+    "median_bytes": {
+      "full_depth_and_support_d2h": 2764800.0,
+      "rows_depth_and_support_d2h": 685440.0,
+      "full_appearance_h2d": 1228800.0,
+      "regional_appearance_h2d": 14280.0
+    }
+  }
+}

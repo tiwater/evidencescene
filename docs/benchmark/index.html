@@ -172,10 +172,10 @@
           <tr><td>YCBInEOAT · reference masks</td><td>0.8790</td><td>0.8555</td></tr>
           <tr><td>YCBInEOAT · SAM 2 masks</td><td>0.8919</td><td>0.8682</td></tr>
           <tr><td>Laval · three Vicon trajectories</td><td>0.8748</td><td>0.8741</td></tr>
-          <tr><td>DexYCB · three held-out objects in one action</td><td>0.9725</td><td>0.9246</td></tr>
+          <tr><td>DexYCB · three objects in one action</td><td>0.9725</td><td>0.9246</td></tr>
         </tbody>
       </table></div>
-      <p class="caption">Scores average complete sequences equally. YCB and Laval informed development. DexYCB uses a frozen candidate and archived single-object BundleTrack trajectories. Clock-hard remains the largest Laval deficit at 0.8398 against 0.8958.</p>
+      <p class="caption">Scores average complete sequences equally. YCB and Laval informed development. DexYCB used a frozen candidate and archived single-object BundleTrack trajectories. We subsequently inspected these tracks during development. Clock-hard remains the largest Laval deficit at 0.8398 against 0.8958.</p>
 
       <h3>Same-host CPU and CUDA tracking comparison</h3>
       <p>Three isolated processes replayed the same 663 reference-mask bleach0 frames sequentially on one private Colab Tesla T4. Update timing excludes decoding, mask generation, initialization and downstream fusion. Memory is peak worker RSS and sampled GPU allocation. Independent scoring checked all timestamps and pose hashes, aligned each trajectory at frame zero and assigned zero to missing post-initial poses.</p>
@@ -188,6 +188,8 @@
         </tbody></table></div>
 
       <p>With the same tracker and the same 663 bleach0 frames, moving depth processing, descriptor matching and registration to an RTX 5090 cut median update time from 12.98 to 8.21 ms. The 95th percentile fell from 21.62 to 18.35 ms. Both returned 658 of 662 poses and scored 0.83618 ADD AUC. Sampled process GPU memory peaked at 514 MiB.</p>
+
+      <p>In a later same-host SDK replay, limiting corner detection and GPU transfers to the rows or regions needed by the current mask reduced median CUDA update time from 38.13 to 27.65 ms on Clock-hard and from 7.98 to 6.52 ms on bleach0. The corresponding 95th percentiles were 49.58 to 38.99 ms and 17.26 to 17.01 ms. Each value summarizes two fresh runs per implementation on the shared RTX 5090. The two recordings produced identical before-and-after trajectories.</p>
 
       <div class="table-wrapper"><table class="benchmark-table">
         <caption>GPU tracking across nine YCBInEOAT sequences on the RTX 5090. Both backends received the same masks. BundleTrack uses archived trajectories from this host. Latency is the median of the nine sequence medians.</caption>

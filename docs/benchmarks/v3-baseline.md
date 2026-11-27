@@ -1198,3 +1198,7 @@ Three isolated processes replayed the same 663 reference-mask bleach0 frames seq
 | BundleTrack CUDA | 0.71928 | 655/662 | 0 | 228.99 | 275.85 | 2719 | 2750 |
 
 [Trajectories and scoring](../../benchmarks/replacements/dense-rgbd-odometry/receipts/colab-cuda/paired-score.json)
+
+### Tracking update latency with bounded image operations
+
+On a shared RTX 5090 the SDK at 693dcc2 reproduced every archived CUDA pose and abstention from the 28 inspected conditions, totalling 16,408 frame records. The optimized implementation uses mask bounds and the spatial footprints of image operators. Alternating four fresh processes on Clock-hard gave median update times of 38.13 ms before and 27.65 ms after, with p95 of 49.58 and 38.99 ms. On reference-mask bleach0 the corresponding medians were 7.98 and 6.52 ms, with p95 of 17.26 and 17.01 ms. A tighter crop that passed all sampled Laval frames changed corner selection in synthetic repeated textures and was discarded. The earlier three-way Colab results use the preceding implementation. The nine reserved YCB-M scene groups remain unopened. [Matched timings and trajectory hashes](../../benchmarks/replacements/dense-rgbd-odometry/receipts/transfer-optimization/)
