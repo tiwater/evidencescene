@@ -1,4 +1,5 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -6,9 +7,13 @@ import pytest
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
 from evidencescene.surface.causal_object_surface import CausalObjectSurface
 from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+from evidencescene.tracking.object_centric_observation_session import (
+    ObjectCentricObservationSession,
+)
 
 
-def test_registered_candidate_history_failure_and_stream_identity():
+@pytest.mark.parametrize("edges", [False, True])
+def test_registered_candidate_history_failure_and_stream_identity(edges):
     image = np.random.default_rng(81).integers(0, 256, (48, 64, 3), dtype=np.uint8)
     first = RegisteredBundleTrackInput(
         ("dataset", "session", "cam", "epoch", "color", "rgbd", "item"),
@@ -20,26 +25,35 @@ def test_registered_candidate_history_failure_and_stream_identity():
         np.array([[80.0, 0, 32], [0, 80.0, 24], [0, 0, 1]]),
         "synthetic",
     )
-    backend, surface = MultiviewRgbdBackend(), CausalObjectSurface()
-    for i in range(4):
+    backend, surface = MultiviewRgbdBackend(edge_refinement=edges), CausalObjectSurface()
+    masks = SimpleNamespace(
+        advance=lambda frame, initialize=False: frame,
+        close=lambda: None,
+        last_diagnostic={},
+    )
+    session = ObjectCentricObservationSession(
+        masks=masks, poses=backend, surface=surface
+    )
+    for i in range(12):
         frame = replace(
             first,
             color_timestamp_ns=i + 1,
             depth_timestamp_ns=i + 1,
             mask=np.zeros_like(first.mask) if i == 2 else first.mask,
         )
-        out = backend.track_registered(frame)
+        out = session.advance(frame, initialize=i == 0)
         assert out["status"] == ("not_observable" if i == 2 else "candidate")
         assert out["input_evidence_hash"] == frame.evidence_hash
         assert not out["world_pose_authorized"]
-        surface.update(frame, out)
+        assert out["pose_source"] == "multiview_rgbd"
+        assert "surface_evidence" in out
     with pytest.raises(ValueError, match="timestamps"):
         backend.track_registered(frame)
     with pytest.raises(ValueError, match="stream"):
         backend.track_registered(
             replace(first, stream_key=(*first.stream_key[:-1], "other"))
         )
-    backend.close()
-    backend.close()
+    session.close()
+    session.close()
     with pytest.raises(RuntimeError, match="closed"):
         backend.track_registered(frame)

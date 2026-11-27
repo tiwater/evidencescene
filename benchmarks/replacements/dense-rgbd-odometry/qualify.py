@@ -54,6 +54,7 @@ def main():
     parser.add_argument("sequence", choices=YCB_SPEC_BY_ID)
     parser.add_argument("masks", choices=["reference", "generated"])
     parser.add_argument("out", type=Path)
+    parser.add_argument("--sdk", action="store_true")
     parser.add_argument("--relocalize", action="store_true")
     parser.add_argument("--adaptive", action="store_true")
     parser.add_argument("--conditioned", action="store_true")
@@ -64,9 +65,9 @@ def main():
     parser.add_argument("--foreground", action="store_true")
     parser.add_argument("--long-tracks", action="store_true")
     parser.add_argument("--crop", action="store_true")
-    parser.add_argument("--loftr",type=Path)
-    parser.add_argument("--patches",action="store_true")
-    parser.add_argument("--edges",action="store_true")
+    parser.add_argument("--loftr", type=Path)
+    parser.add_argument("--patches", action="store_true")
+    parser.add_argument("--edges", action="store_true")
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
@@ -85,22 +86,45 @@ def main():
         raise FileNotFoundError(mask_dir)
     k = np.loadtxt(seq / "cam_K.txt")
     digest = hashlib.sha256(k.tobytes())
-    tracker = LandmarkViews(refine=True, recover=True, relocalize=args.relocalize, adaptive=args.adaptive, conditioned=args.conditioned, temporal=args.temporal, photometric=args.photometric, local_window=args.local_window, foreground=args.foreground, crop=args.crop)
+    tracker = LandmarkViews(
+        refine=True,
+        recover=True,
+        relocalize=args.relocalize,
+        adaptive=args.adaptive,
+        conditioned=args.conditioned,
+        temporal=args.temporal,
+        photometric=args.photometric,
+        local_window=args.local_window,
+        foreground=args.foreground,
+        crop=args.crop,
+    )
     if args.long_tracks:
         from long_tracks import LongTracks
-        tracker=LongTracks()
+
+        tracker = LongTracks()
     if args.patches:
         from evidencescene.tracking._multiview_registration import PatchKeyframes
-        tracker=PatchKeyframes()
+
+        tracker = PatchKeyframes()
     if args.loftr:
         from dense_matcher import MatchedKeyframes
-        tracker=MatchedKeyframes(args.loftr)
+
+        tracker = MatchedKeyframes(args.loftr)
     if args.xfeat:
         from descriptor_tracker import DescriptorTracker
-        tracker=DescriptorTracker(args.xfeat)
+
+        tracker = DescriptorTracker(args.xfeat)
     if args.edges:
-        from edge_tracker import EdgeKeyframes
-        tracker=EdgeKeyframes()
+        from evidencescene.tracking._multiview_edges import EdgeKeyframes
+
+        tracker = EdgeKeyframes()
+    if args.sdk:
+        from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+        from evidencescene.primitives.bundletrack_live_input import (
+            RegisteredBundleTrackInput,
+        )
+
+        backend = MultiviewRgbdBackend(edge_refinement=args.edges)
     poses, latencies = [], []
     for i, stem in enumerate(stems):
         mp = mask_dir / (f"{stem}.png" if args.masks == "reference" else f"{i:06d}.png")
@@ -117,8 +141,24 @@ def main():
         for part in (stem.encode(), rgb, depth, mask):
             digest.update(part)
         frame = SimpleNamespace(color_rgb=rgb, depth_mm=depth, mask=mask, intrinsics=k)
+        if args.sdk:
+            frame = RegisteredBundleTrackInput(
+                ("ycb", spec.seq_id, "cam", "obj0", "v1", "rgbd", "object0"),
+                int(stem),
+                int(stem),
+                rgb,
+                depth,
+                mask,
+                k,
+                f"ycb:{spec.seq_id}:{args.masks}:{i}",
+                _take_ownership=True,
+            )
         started = perf_counter()
-        poses.append(tracker.update(frame))
+        if args.sdk:
+            pose = backend.track_registered(frame)["camera_from_object"]
+            poses.append(np.asarray(pose) if pose is not None else None)
+        else:
+            poses.append(tracker.update(frame))
         latencies.append((perf_counter() - started) * 1000)
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     args.out.mkdir(parents=True, exist_ok=True)

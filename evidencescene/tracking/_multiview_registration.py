@@ -94,12 +94,7 @@ class LandmarkViews:
         valid &= (mask[y, x] > 0) & (depth[y, x] > 0)
         return view.landmarks[valid], dst[valid], depth[y[valid], x[valid]]
 
-    def update(self, frame):
-        self.frame_index += 1
-        image = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
-        depth = frame.depth_mm * 0.001
-        mask, depth = supported_depth(frame.mask, depth)
-        k = frame.intrinsics
+    def track_local(self, image, mask, depth, k):
         if self.last is None:
             self.last = self.make_view(image, mask, depth, k, self.pose)
             if self.last is None:
@@ -424,15 +419,19 @@ class PatchKeyframes(LandmarkViews):
         return (pose, cells) if cells >= 8 else None
 
     def update(self, frame):
+        self.frame_index += 1
+        gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+        mask, depth = supported_depth(frame.mask, frame.depth_mm * 0.001)
+        return self.track_observation(gray, mask, depth, frame.intrinsics)
+
+    def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
-        pose = super().update(frame)
+        pose = self.track_local(gray, mask, depth, intrinsics)
         if self.bank and self.frame_index % 8 and pose is not None:
             return pose
-        mask, depth = supported_depth(frame.mask, frame.depth_mm * 0.001)
         if mask.sum() < 20:
             return pose
-        img = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
-        img, mask, depth, k = calibrated_crop(img, mask, depth, frame.intrinsics)
+        img, mask, depth, k = calibrated_crop(gray, mask, depth, intrinsics)
         tensor = self.prepare_image(img, mask)
         observation = (tensor, mask, depth, k, pose, None, self.frame_index)
         centers = [
@@ -486,3 +485,9 @@ class PatchKeyframes(LandmarkViews):
             ):
                 self.bank.append(stored)
         return pose
+
+    def retained_anchor_indices(self):
+        for anchor in self.bank:
+            yield anchor[-1] - 1
+        if self.recent_match is not None:
+            yield self.recent_match[-1] - 1

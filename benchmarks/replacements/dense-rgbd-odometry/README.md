@@ -43,3 +43,46 @@ Freeze the recovery arm before evaluating the remaining six sequences and all ni
 ## External object check
 
 Freeze the CPU patch-keyframe SDK candidate and the exploratory edge-refinement arm before inspecting DexYCB results. Evaluate every object in the cached 74-frame second-camera action (IDs 1, 13 and 15), passing raw per-object masks to each adapter. Use the published model points in meters, initialization-frame gauge, and all annotated post-initial frames; an unavailable output contributes zero. This archive compares against the earlier single-object BundleTrack build recorded with the action. Objects are new to tracker development. They share one camera and action, so the three trajectories are correlated.
+
+## Full paired evaluation
+
+The opt-in CPU backend accepts one registered RGB-D frame and object mask at a time. Its local tracker registers depth-backed corners to retained raw views. Every eighth frame, and upon local failure, the backend also checks calibrated object crops against earlier keyframes using mutual descriptor matches, bidirectional subpixel flow, and metric depth agreement. A fixed bank retains at most 48 local keyframes and 48 descriptor keyframes, plus the current views. Historical local keyframes release their full depth grid when a newer view takes over. Edge refinement adds up to 64 keyframes of depth-backed silhouette and interior edges. Both configurations use the same parameters on every object.
+
+| Equal-sequence mean failure-inclusive ADD AUC | CPU patch keyframes | CPU with edge refinement | Paired BundleTrack | Post-initial scored frames |
+| --- | ---: | ---: | ---: | ---: |
+| YCBInEOAT, nine reference-mask sequences | .8856 | .8790 | .8555 | 7,440 |
+| YCBInEOAT, same nine with cached SAM 2 masks | .8815 | .8919 | .8682 | 7,440 |
+| Laval, three sensor sequences scored with Vicon | .8405 | .8748 | .8741 | 701 |
+| DexYCB, three new objects in one 74-frame action | .9644 | .9725 | .9246 | 219 |
+
+Each available pose earns max(0, 1 − ADD / 100 mm) after aligning the initial camera-from-object gauge exactly once. Missing post-initial poses earn zero. The two YCB mask conditions replay the same frames. The nine reference-mask sequences yielded 7,402 poses from each CPU configuration and 7,364 from BundleTrack. The predicted-mask counts were 7,408 and 7,366. Neither CPU configuration published a rotation error exceeding 90° in any of the four rows. BundleTrack published one on predicted masks. This count covers every returned pose. It does not estimate a probability of correctness.
+
+The edge-refined configuration led on seven of nine reference-mask sequences and eight of nine predicted-mask sequences. Resampling the five YCB object identities together with all their sequences puts the descriptive 95% percentile interval for the mean paired AUC difference at [.0119, .0327] and [−.0009, .0432], respectively. The predicted-mask average advantage is sensitive to object mix. In particular, tomato under predicted masks scored .8552 against .8860. Laval is effectively tied overall; Clock-hard scored .8398 against .8958. DexYCB used the archived single-object BundleTrack build. The edge-refined candidate gained most on power drill (.9941 vs .8560), and slightly trailed on bowl (.9290 vs .9315). Results cover selected public inputs and physically measured Vicon trajectories only where specified.
+
+**Development history.** Freeze 35501f1 preceded inspection of the remaining YCB objects. That initial candidate averaged .8133 with reference masks and .8790 with generated masks. The damaged depth support on cracker and accumulated rotation on tomato informed later changes. All nine YCB sequences and Laval now serve as diagnostic comparisons. Both CPU configurations were fixed before the DexYCB object check at 3229552. DexYCB uses fitted annotations and rendered masks from one short action. The CPU LoFTR ablation in receipts/loftr used an invalid depth warp under OpenCV 4. Use receipts/loftr-f32 for its corrected results.
+
+**Reproduction.** From this directory run the following against the inputs configured by the public suite. Repeat for each sequence and both mask conditions. All CPU runs use one OpenCV thread. The keyframe-only arm uses the same commands with the edge flag omitted. Each scorecard records the candidate and comparator scores, input/model digests and the checksum of the archived comparison trajectory. Local update times from the exploratory arms cover registration; SDK runs include hashing and retained-history generation. Numeric timing comparisons across historical runs depend on the software environment and machine load.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python qualify.py bleach0 generated /tmp/es-bleach --sdk --edges
+python qualify_laval.py clock-hard /tmp/es-clock --sdk --edges
+python qualify_dex.py "$DEX_ACTION_ARCHIVE" "$DEX_MODELS" /tmp/es-dex --edges
+python summarize_qualification.py receipts /tmp/es-paired-summary.json
+```
+
+[Full per-sequence aggregates and object-level differences](receipts/summary.json) · [Patch trajectories and scorecards](receipts/patches/) · [Edge-refined trajectories and scorecards](receipts/edges/) · [Initial frozen qualification](receipts/qualification/)
+
+**SDK entry point.** Supply one backend per calibrated camera/object stream. Its return value includes the camera-local pose, input evidence hash, and retained observations. It can be passed directly as the poses owner to ObjectCentricObservationSession. Use the edge option for the evaluated edge-refined configuration.
+
+```python
+from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+
+poses = MultiviewRgbdBackend(edge_refinement=True)
+try:
+    for frame in registered_rgbd_frames:
+        observation = poses.track_registered(frame)
+        consume(observation)
+finally:
+    poses.close()
+```

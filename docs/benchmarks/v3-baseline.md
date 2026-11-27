@@ -1172,3 +1172,7 @@ On Clock-full frame 23, both installed RGB exploration commands reproduced
 the archived bfloat16 candidates exactly. The default single-image command
 reproduced the float32 candidates. The exported PNG carried the same cursor,
 image digest and precision as its API observation. [Installed-wheel checks](../../benchmarks/receipts/v3/cpu-precision/installed.json)
+
+### Opt-in CPU pose backend
+
+The fixed edge-refined CPU candidate scores .8790 vs .8555 on nine YCBInEOAT sequences with reference masks and .8919 vs .8682 with cached SAM 2 masks. These are equal-sequence means of failure-inclusive ADD AUC to 100 mm. In the predicted-mask condition the CPU candidate returned 7,408 of 7,440 post-initial poses, with zero rotation errors over 90°. Composed-native BundleTrack returned 7,366, including one over 90°. The same CPU configuration essentially ties the three-sequence Laval Vicon mean (.8748 vs .8741) and trails by .0560 on Clock-hard. Three independently evaluated DexYCB objects yielded .9725 vs .9246 against their archived single-object BundleTrack runs. They share a short camera sequence. BundleTrack remains the default pose backend. [Methods, limitations, trajectories, and SDK invocation](../../benchmarks/replacements/dense-rgbd-odometry/README.md#full-paired-evaluation)
