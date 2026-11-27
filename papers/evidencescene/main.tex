@@ -358,6 +358,8 @@ Sequence / Split & Unified Branch Arm & Comm.\ Avail. & $\le 10$ / $\le 20$\,mm 
 
 \input{laval-real-unified-2x2-table.tex}
 
+In a Colab CPU replay of Point2Pose on Cookiejar, the gate-off and gate-on arms published 232 and 242 of 295 post-initial poses. Respectively, 59 and 74 met the joint 10 mm and 10 degree Vicon tolerance, compared with 60 and 62 in the archived CUDA replay. Failure-inclusive CPU ADD AUC was 0.5517 and 0.6502. Both CPU trajectories were independently rescored on a second host.
+
 \subsection{Persistent Static Surface Validation and C11/AVX-512 \texttt{kernel-v1} Suite}
 \label{sec:exp_v28}
 Table~\ref{tab:kernel_v1} reports the full 7-workload \texttt{kernel-v1} microbenchmark comparing pre-optimization baseline \texttt{04a1b6b} against the native kernels with portable runtime AVX-512 dispatch (AMD Ryzen~7 9800X3D, warm medians archived in \path{docs/performance_leaderboard.json}). Across all seven hot paths, the native implementation achieves a \textbf{$191.31\times$ geometric-mean speed-up}, cutting 60k-point snapshot extraction from $20.478\,\mathrm{ms}$ to $\mathbf{0.005\,\mathrm{ms}}$ ($4{,}357.02\times$), 60k-point surfel update from $72.995\,\mathrm{ms}$ to $\mathbf{0.334\,\mathrm{ms}}$ ($218.74\times$), and 60k-point \texttt{support10/coarse12mm} selection from $15.517\,\mathrm{ms}$ to $\mathbf{0.099\,\mathrm{ms}}$ ($156.26\times$), while preserving exact bit-for-bit output digests on $6/7$ workloads and $\le 1.6\times 10^{-16}$ (1~ULP) parity on \texttt{circular\_aperture\_fit}.

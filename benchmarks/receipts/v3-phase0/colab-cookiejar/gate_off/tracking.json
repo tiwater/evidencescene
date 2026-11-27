@@ -1,0 +1,65 @@
+{
+  "point2pose_commit": "51856226610df75e5c06e8de545bd27f7c4ba99c",
+  "tracking": {
+    "action": "cookiejar",
+    "cookiejar_f150_surface": {
+      "s_off": {
+        "C10_pct": 47.26,
+        "F1_10_pct": 54.61,
+        "F95_mm": 23.75,
+        "P10_pct": 64.67,
+        "R95_mm": 26.88,
+        "full_C10_pct": 83.26,
+        "full_F95_mm": 24.37,
+        "full_P10_pct": 66.22,
+        "selected_points": 1500,
+        "supported_surfels": 9978
+      },
+      "s_on": {
+        "C10_pct": 51.53,
+        "F1_10_pct": 63.7,
+        "F95_mm": 23.4,
+        "P10_pct": 83.4,
+        "R95_mm": 27.76,
+        "full_C10_pct": 85.51,
+        "full_F95_mm": 24.66,
+        "full_P10_pct": 66.3,
+        "selected_points": 1500,
+        "supported_surfels": 9886
+      }
+    },
+    "delta_revision_count": 28,
+    "delta_revision_median_ms": 22.142,
+    "enable_gate": false,
+    "gate_stats": {
+      "admitted": 17,
+      "rejected_disconnected": 4,
+      "rejected_rank_or_schur": 10,
+      "updates": 31
+    },
+    "s_off_terminal_surface": {
+      "C10_pct": 47.93,
+      "F1_10_pct": 54.79,
+      "F95_mm": 25.14,
+      "P10_pct": 63.93,
+      "R95_mm": 27.72,
+      "full_C10_pct": 90.74,
+      "full_F95_mm": 32.84,
+      "full_P10_pct": 53.99,
+      "selected_points": 1500,
+      "supported_surfels": 16930
+    },
+    "s_on_terminal_surface": {
+      "C10_pct": 34.74,
+      "F1_10_pct": 41.2,
+      "F95_mm": 51.04,
+      "P10_pct": 50.6,
+      "R95_mm": 49.81,
+      "full_C10_pct": 93.85,
+      "full_F95_mm": 74.71,
+      "full_P10_pct": 45.31,
+      "selected_points": 1500,
+      "supported_surfels": 16514
+    }
+  }
+}
