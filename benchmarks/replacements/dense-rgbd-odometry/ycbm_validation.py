@@ -6,7 +6,11 @@ import hashlib
 import json
 import re
 import tarfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from threading import Event
+from time import perf_counter
+import resource
 from pathlib import Path
 
 import cv2
@@ -137,6 +141,9 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
             geometry_frames = []
             first = None
             observed = hashlib.sha256(k.tobytes())
+            measured = scene in SPLIT["partitions"]["reserved_test"]
+            receipt = {}
+            times = []
             with ExitStack() as stack:
                 for i in range(frames):
                     stem = f"{i:06d}"
@@ -147,6 +154,14 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                         continue
                     if first is None:
                         first = i
+                        if measured:
+                            from replay_dex_observations import implementation, sample_worker_gpu
+                            if backend_name not in ("sdk-cuda", "bundletrack") or not target:
+                                raise ValueError("reserved replay requires an isolated GPU target")
+                            stop = Event()
+                            pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+                            monitor = pool.submit(sample_worker_gpu, stop)
+                            stack.callback(stop.set)
                         tracker = open_tracker(stack, backend_name)
                     with Image.open(folder / (stem + ".jpg")) as img:
                         rgb = np.asarray(img.convert("RGB"))
@@ -170,7 +185,10 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                     )
                     observed.update(i.to_bytes(8, "big"))
                     observed.update(evidence.digest())
+                    started = perf_counter()
                     row = tracker.track_registered(frame)
+                    if measured:
+                        times.append((perf_counter() - started) * 1000)
                     pose = row["camera_from_object"]
                     if backend_name == "bundletrack" and pose is not None:
                         from suite_common import polar_so3
@@ -182,6 +200,12 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                         geometry_frames.append(i)
                     if row.get("registration_method") == "verified_backward_flow":
                         recovered.append(i)
+                if measured and first is not None:
+                    stop.set()
+                    gpu, usage = monitor.result()
+                    receipt = dict(gpu=gpu, gpu_usage=usage, update_ms=times,
+                                   peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+                                   implementation=implementation(backend_name, tracker))
             dest = output / scene / (name + ".json.gz")
             dest.parent.mkdir(parents=True, exist_ok=True)
             data = dict(
@@ -199,11 +223,40 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                 recovered=recovered,
                 geometry_frames=geometry_frames,
                 poses=poses,
+                **receipt,
             )
             dest.write_bytes(
                 gzip.compress(json.dumps(data, allow_nan=False).encode(), mtime=0)
             )
             print(scene, name, first, flush=True)
+
+
+def observation_identities(folder, frames):
+    """Independently hash the original scene inputs for every registered target."""
+    settings = json.loads((folder / "_object_settings.json").read_bytes())["exported_objects"]
+    intr = json.loads((folder / "_camera_settings.json").read_bytes())["camera_settings"][0]["intrinsic_settings"]
+    k = np.array([[intr["fx"], intr.get("s", 0), intr["cx"]], [0, intr["fy"], intr["cy"]], [0, 0, 1]], np.float32)
+    first = {o["class"]: None for o in settings}
+    hashes = {name: hashlib.sha256(k.tobytes()) for name in first}
+    for i in range(frames):
+        with Image.open(folder / f"{i:06d}.seg.png") as img:
+            seg = np.asarray(img)
+        with Image.open(folder / f"{i:06d}.jpg") as img:
+            prefix = hashlib.sha256(np.asarray(img.convert("RGB")))
+        with Image.open(folder / f"{i:06d}.depth.png") as img:
+            prefix.update(np.rint(np.asarray(img, dtype=float) / 10).astype(np.uint16))
+        for obj in settings:
+            name = obj["class"]
+            mask = seg == obj["segmentation_class_id"]
+            if first[name] is None:
+                if not mask.any():
+                    continue
+                first[name] = i
+            evidence = prefix.copy()
+            evidence.update(mask)
+            hashes[name].update(i.to_bytes(8, "big"))
+            hashes[name].update(evidence.digest())
+    return {name: (first[name], h.hexdigest()) for name, h in hashes.items()}
 
 
 def score(work, archives, output):
@@ -223,6 +276,8 @@ def score(work, archives, output):
         }
         if actual != expected:
             raise ValueError(f"incomplete target receipts for {arm}")
+    registered = {s: observation_identities(work / "inputs" / s, SPLIT["frame_counts"][s]) for s in SCENES}
+    versions = {}
     with tarfile.open(archives / "ycb_models_aligned_cm.tar.gz") as tar:
         for path in sorted((output / "control").glob("*/*.json.gz")):
             rel = path.relative_to(output / "control")
@@ -259,6 +314,25 @@ def score(work, archives, output):
             if len(a["poses"]) != a["frames"] or len(b["poses"]) != a["frames"]:
                 raise ValueError("truncated pose trajectory")
             first, name, scene = a["first_visible"], a["object"], a["scene"]
+            if a.get("decoded_inputs_sha256") and registered[scene][name] != (first, a["decoded_inputs_sha256"]):
+                raise ValueError(f"original input or visibility mismatch at {rel}")
+            if scene in SPLIT["partitions"]["reserved_test"]:
+                if (a.get("backend"), b.get("backend")) != ("bundletrack", "sdk-cuda"):
+                    raise ValueError(f"unexpected reserved test backends at {rel}")
+                if not a.get("decoded_inputs_sha256"):
+                    raise ValueError(f"missing reserved input digest at {rel}")
+                if first is not None:
+                    if not a.get("gpu", {}).get("uuid") or a["gpu"] != b.get("gpu"):
+                        raise ValueError(f"GPU worker mismatch at {rel}")
+                    for arm in (a,b):
+                        backend = arm["backend"]
+                        identity = arm["implementation"]
+                        if identity["backend"] != backend or versions.setdefault(backend, identity) != identity:
+                            raise ValueError(f"mixed implementations at {rel}")
+                        timing = np.asarray(arm["update_ms"])
+                        if (timing.shape != (arm["frames"]-first,) or not np.isfinite(timing).all()
+                                or (timing < 0).any() or arm["gpu_usage"]["gpu_samples"] < 1):
+                            raise ValueError(f"incomplete worker measurements at {rel}")
             row = dict(
                 scene=scene,
                 object=name,
@@ -267,6 +341,16 @@ def score(work, archives, output):
                 control_sha256=digest(path),
                 candidate_sha256=digest(trial),
             )
+            if first is not None and scene in SPLIT["partitions"]["reserved_test"]:
+                row["runtime"] = {}
+                for key, arm in (("control", a), ("candidate", b)):
+                    updates = arm["update_ms"][1:]
+                    row["runtime"][key] = dict(
+                        initialization_ms=arm["update_ms"][0], postinitial_calls=len(updates),
+                        update_p50_ms=float(np.percentile(updates, 50)) if updates else None,
+                        update_p95_ms=float(np.percentile(updates, 95)) if updates else None,
+                        peak_rss_kib=arm["peak_rss_kib"], **arm["gpu_usage"],
+                    )
             rows.append(row)
             if first is None:
                 row["status"] = "never_visible"
@@ -380,7 +464,9 @@ if __name__ == "__main__":
             sub.add_argument("--target")
         for arg in args:
             sub.add_argument(arg, type=Path)
-    parser.add_argument(
+    partition = parser.add_mutually_exclusive_group()
+    partition.add_argument("--reserved-test", action="store_true")
+    partition.add_argument(
         "--development-group",
         choices=sorted(
             {
@@ -392,7 +478,9 @@ if __name__ == "__main__":
     )
     opts = vars(parser.parse_args())
     group = opts.pop("development_group")
-    if group:
+    if opts.pop("reserved_test"):
+        SCENES = SPLIT["partitions"]["reserved_test"]
+    elif group:
         SCENES = [
             s
             for s in SPLIT["partitions"]["development"]

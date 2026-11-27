@@ -1,0 +1,7 @@
+# Held-out moving-camera tracking
+
+Use all nine numeric scene groups assigned to `reserved_test` in the [original partition](ycbm-scene-split.json). The SDK and BundleTrack configurations are those frozen for the [official DexYCB comparison](dex-s0-protocol.md). Each GPU worker consumes only the current registered RGB, depth, target mask and calibration and retains its causal history. The scoring process alone reads fitted object poses and meshes.
+
+Evaluate every registered target. Start at the first nonempty supplied mask, including starts with zero measured depth. Count never-visible targets, tracks lacking initial reference, and annotated post-initial frames. On a track lacking an initial estimate, every subsequent annotated frame contributes zero. Report raw pose returns separately from gauge-aligned scored poses. For the primary result, report failure-inclusive frame-weighted ADD AUC to 100 mm, plus mean AUC across scorable tracks, coverage and published rotation errors above 90 degrees. Report per-scene results. Timing and sampled process memory include visible tracks with unsuccessful initialization. Each arm runs in a fresh process. Record and verify the GPU, VM boot, worker implementation and original decoded observations.
+
+Run the complete comparison before reading any pose score. Preserve interruptions and crash diagnostics. A worker crash triggers investigation before scoring. The development and validation scenes remain outside this partition. Subsequent tuning informed by the reserved outcomes requires new independent scenes.
