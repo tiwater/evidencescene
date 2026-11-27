@@ -160,3 +160,15 @@ The two largest deficits grow late in each recording. Over Clock-hard frames 1�
 Two development variants illustrate the trade-off between sequences. Jointly fitting correspondences from multiple accepted descriptor anchors on CUDA raised shared-mask tomato AUC from .85521 to .86861 and preserved Clock-hard at .84362. On shared-mask bleach0 it lowered AUC from .86883 to .84010. The CPU plane-constraint variant stored up to 16 observed facets in the initial camera gauge. Adding normal and offset residuals raised matched CPU Clock-hard from .84365 to .87527, while Cookiejar fell to .75267. Native BundleTrack scored .89581 and .81327, respectively. Both variants return all 202 Clock-hard post-initial poses. [Trial scorecards and trajectories](receipts/geometry-trials/)
 
 The joint-fit implementation is commit fb80e2a on experiment/es-rqk-multiview-fit. The metric-facet implementation is commit 996d73d on experiment/es-rqk-plane-constraints. Use the registered SDK replay with edge refinement and the device indicated above. These are development runs on inspected sequences.
+
+### Moving-camera transfer to YCB-M
+
+The frozen default was also replayed on three object tracks from two static tabletop scenes recorded by a moving RealSense R200. These recordings were outside tracker tuning. We used the archived comparison’s original frame-one starts for both backends, the same rendered masks, integer-millimeter depth, and object meshes in meters. Each object contributed 169 post-initial poses. The input loader checks the publisher archive hashes, and the rescorer checks both the input receipts and the published comparator’s failure-inclusive ADD AUC.
+
+| Object | SDK CPU | SDK CUDA | Archived BundleTrack CUDA | Poses returned, SDK CUDA / BundleTrack |
+|---|---:|---:|---:|---:|
+| Bowl | .84775 | .85064 | .71027 | 169 / 156 |
+| Wood block | .90119 | .90116 | .81550 | 169 / 154 |
+| Cracker box | .95216 | .95216 | .89368 | 169 / 159 |
+
+The bowl and block share a camera trajectory. Object poses are fitted annotations, and masks come from model rendering. This experiment measures agreement with those references under camera motion. [Per-object scorecards and trajectories](receipts/ycbm-default/) · [Reproduction script](qualify_ycbm.py)

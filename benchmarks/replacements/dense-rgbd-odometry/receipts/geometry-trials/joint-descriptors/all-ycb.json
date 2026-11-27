@@ -1,0 +1,235 @@
+{
+  "candidate_commit": "fb80e2a",
+  "compared_with": "sdk-cuda-edges",
+  "conditions": {
+    "generated": {
+      "mean_auc": 0.8915150231409261,
+      "mean_delta": -0.00028172225396088594,
+      "sequences": {
+        "bleach0": {
+          "candidate": {
+            "auc": 0.8401030910681226,
+            "denominator": 662,
+            "over90": 0,
+            "published": 660,
+            "update_p50_ms": 10.285612996085547,
+            "update_p95_ms": 21.165950893191606
+          },
+          "decoded_inputs_sha256": "508781489fc76e10f805bf4b2cf98b11ee8aa741d5d8b504cb5974572f7e3a24",
+          "delta_auc": -0.02852530020356714
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "candidate": {
+            "auc": 0.9022730131338357,
+            "denominator": 440,
+            "over90": 0,
+            "published": 440,
+            "update_p50_ms": 11.159726498590317,
+            "update_p95_ms": 21.76830485113896
+          },
+          "decoded_inputs_sha256": "de56bf5740d6892c78194d3914e9c2ac2404b018821ea7629400f40de89aa52d",
+          "delta_auc": 0.007156894773177158
+        },
+        "cracker_box_reorient": {
+          "candidate": {
+            "auc": 0.9355330069099905,
+            "denominator": 374,
+            "over90": 0,
+            "published": 374,
+            "update_p50_ms": 15.696580994699616,
+            "update_p95_ms": 27.580016953288567
+          },
+          "decoded_inputs_sha256": "9dc959577101e730239030288aa743848f93eee7ffee1e6084659df07360fc5e",
+          "delta_auc": 0.00013605480300116213
+        },
+        "cracker_box_yalehand0": {
+          "candidate": {
+            "auc": 0.8397525036278871,
+            "denominator": 1326,
+            "over90": 0,
+            "published": 1296,
+            "update_p50_ms": 14.058333006687462,
+            "update_p95_ms": 25.702592996822204
+          },
+          "decoded_inputs_sha256": "2c4e01d07319c5c3fb3abae975775ead3241de8fb7ebc683f166c91f74006a11",
+          "delta_auc": 0.0010920257609698947
+        },
+        "mustard0": {
+          "candidate": {
+            "auc": 0.9316738693515434,
+            "denominator": 736,
+            "over90": 0,
+            "published": 736,
+            "update_p50_ms": 11.598621000302956,
+            "update_p95_ms": 24.25890949598397
+          },
+          "decoded_inputs_sha256": "09c8075c79dd6f771fa724be51d2aea30ac9352d25ca9bd3f86fd283a8d235fd",
+          "delta_auc": 0.0013246097270094292
+        },
+        "mustard_easy_00_02": {
+          "candidate": {
+            "auc": 0.9305756002736274,
+            "denominator": 688,
+            "over90": 0,
+            "published": 688,
+            "update_p50_ms": 10.734137504186947,
+            "update_p95_ms": 26.361255253868872
+          },
+          "decoded_inputs_sha256": "b5e99bebbadd51ffedebc9a0d664693001a55f0c33c29a0b84f7318bdeafc405",
+          "delta_auc": 0.0013341690279073948
+        },
+        "sugar_box1": {
+          "candidate": {
+            "auc": 0.9060111551329518,
+            "denominator": 906,
+            "over90": 0,
+            "published": 906,
+            "update_p50_ms": 11.048150496208109,
+            "update_p95_ms": 25.112494247878203
+          },
+          "decoded_inputs_sha256": "cbc59ef65346036a62f964299385f6daa1adee3d960d43f69c79728ecdd46c52",
+          "delta_auc": 0.0013725014711771788
+        },
+        "sugar_box_yalehand0": {
+          "candidate": {
+            "auc": 0.8691020514146885,
+            "denominator": 1001,
+            "over90": 0,
+            "published": 1001,
+            "update_p50_ms": 10.514754001633264,
+            "update_p95_ms": 22.361191993695684
+          },
+          "decoded_inputs_sha256": "8147119715f8713100b30fdcf344d531c9f64da4ff34d9655c961a6d8d43b25f",
+          "delta_auc": 0.00017705519316957297
+        },
+        "tomato_soup_can_yalehand0": {
+          "candidate": {
+            "auc": 0.8686109173556883,
+            "denominator": 1307,
+            "over90": 0,
+            "published": 1307,
+            "update_p50_ms": 10.677964994101785,
+            "update_p95_ms": 30.556087003787983
+          },
+          "decoded_inputs_sha256": "189f66f50eb5d76751429c482667d5bb8801ff5c62a7b61530acf2d5f45cfe6b",
+          "delta_auc": 0.013396489161507374
+        }
+      }
+    },
+    "reference": {
+      "mean_auc": 0.8790623485968623,
+      "mean_delta": -0.007302447272196446,
+      "sequences": {
+        "bleach0": {
+          "candidate": {
+            "auc": 0.8380968722478493,
+            "denominator": 662,
+            "over90": 0,
+            "published": 658,
+            "update_p50_ms": 10.06465349928476,
+            "update_p95_ms": 20.580892206635323
+          },
+          "decoded_inputs_sha256": "b41844c3e830812c96e0ef95fa6c5653befd4709f0443b4196484bdb5d259d33",
+          "delta_auc": 0.001913536095973889
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "candidate": {
+            "auc": 0.8289785157112507,
+            "denominator": 440,
+            "over90": 0,
+            "published": 440,
+            "update_p50_ms": 10.436559503432363,
+            "update_p95_ms": 21.02701839539804
+          },
+          "decoded_inputs_sha256": "17cd92537346df3255f11389df0f461980203780baaaa1f2a8f29614d60f76fa",
+          "delta_auc": -0.060845429413478924
+        },
+        "cracker_box_reorient": {
+          "candidate": {
+            "auc": 0.929388280959837,
+            "denominator": 374,
+            "over90": 0,
+            "published": 374,
+            "update_p50_ms": 14.961888999096118,
+            "update_p95_ms": 27.602092402230483
+          },
+          "decoded_inputs_sha256": "0ccbf8dd8892535dab865e57f02e8bb3c73cbed4872be5aa88c96121a34bae84",
+          "delta_auc": -0.00010186479282903171
+        },
+        "cracker_box_yalehand0": {
+          "candidate": {
+            "auc": 0.8399693044457219,
+            "denominator": 1326,
+            "over90": 0,
+            "published": 1295,
+            "update_p50_ms": 13.08991850237362,
+            "update_p95_ms": 23.731291003059596
+          },
+          "decoded_inputs_sha256": "a9343abf90318fdd73ea1c8ae3a6498a395a2b9f9c6459c463073ff6377c1bf9",
+          "delta_auc": 0.0009852451147578378
+        },
+        "mustard0": {
+          "candidate": {
+            "auc": 0.9291544474560375,
+            "denominator": 736,
+            "over90": 0,
+            "published": 736,
+            "update_p50_ms": 10.840537499461789,
+            "update_p95_ms": 23.326306749368086
+          },
+          "decoded_inputs_sha256": "60b9ee1df46a9044b965964f51ec07f6394e1e1883d3fb1ac74f32a93ca05eca",
+          "delta_auc": 0.0009167588399880966
+        },
+        "mustard_easy_00_02": {
+          "candidate": {
+            "auc": 0.9445300032331074,
+            "denominator": 688,
+            "over90": 0,
+            "published": 688,
+            "update_p50_ms": 9.531402494758368,
+            "update_p95_ms": 21.705457507050593
+          },
+          "decoded_inputs_sha256": "ddc00dc32b546fa4093ba953cc926d46ffb90e5b4d7377901de29023db4e750c",
+          "delta_auc": -0.0005551431658218364
+        },
+        "sugar_box1": {
+          "candidate": {
+            "auc": 0.8736741009598761,
+            "denominator": 906,
+            "over90": 0,
+            "published": 905,
+            "update_p50_ms": 10.533471999224275,
+            "update_p95_ms": 22.97593500043149
+          },
+          "decoded_inputs_sha256": "8810c6a200aff7850bfe3bb8851b702b2450683aca183be3fa0e04623c0e10bc",
+          "delta_auc": -0.006173824264902761
+        },
+        "sugar_box_yalehand0": {
+          "candidate": {
+            "auc": 0.8577633632660304,
+            "denominator": 1001,
+            "over90": 0,
+            "published": 999,
+            "update_p50_ms": 10.243466007523239,
+            "update_p95_ms": 22.247515007620677
+          },
+          "decoded_inputs_sha256": "34f50985e44149172ef7de8d9adc5703e884bee10227c350bc950483f956536c",
+          "delta_auc": 0.0005698349124578783
+        },
+        "tomato_soup_can_yalehand0": {
+          "candidate": {
+            "auc": 0.8700062490920502,
+            "denominator": 1307,
+            "over90": 0,
+            "published": 1307,
+            "update_p50_ms": 8.835582004394382,
+            "update_p95_ms": 27.038647804874927
+          },
+          "decoded_inputs_sha256": "168c7f2f53ae6a501911d27a71c4b2f001b6698b79e2c9ad28104c27badf9ec3",
+          "delta_auc": -0.0024311387759131664
+        }
+      }
+    }
+  },
+  "device": "cuda"
+}
