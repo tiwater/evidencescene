@@ -1,0 +1,11 @@
+{
+  "scope": "development comparison after freezing both sparse-depth candidates",
+  "control": "0e0a1e4",
+  "candidates": ["f59ab25", "79879f3"],
+  "split": "../ycbm-scene-split.json",
+  "selection": "first two distinct entries in the committed development order after the previously inspected three variants of the first group",
+  "groups": ["003_007_009_010", "004_024_025_052_061"],
+  "runner": "ycbm_validation.py at 0e0a1e4",
+  "protocol": "All visible targets, first-visible gauge, identical raw inputs, one fixed CUDA configuration per arm. Each annotated post-initial frame counts. Unavailable poses and unavailable initial gauge contribute zero. Report each arm's scorable coverage, raw coverage, failure-inclusive ADD AUC and rotation errors above 90 degrees. Separate existing primary trajectories from both candidate trajectories.",
+  "reserved_test_used": false
+}
