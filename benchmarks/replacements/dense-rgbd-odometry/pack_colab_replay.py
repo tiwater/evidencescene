@@ -67,8 +67,20 @@ def publish(file, prefix):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("cache", type=Path)
-    p.add_argument("sequence", choices=YCB_SPEC_BY_ID, nargs="+")
+    p.add_argument("sequence", nargs="*", metavar="SEQUENCE")
+    p.add_argument("--sdk-only", action="store_true", help="refresh code and keep existing input archives")
     a = p.parse_args()
+    if a.sdk_only:
+        if a.sequence:
+            p.error("--sdk-only uses the sequences already in manifest.json")
+        previous = json.loads((a.cache / "manifest.json").read_text())["sequences"]
+        if not previous:
+            p.error("manifest.json contains no input sequences")
+        for seq, filename in previous.items():
+            if seq not in YCB_SPEC_BY_ID or Path(filename).name != filename or not (a.cache / filename).is_file():
+                p.error(f"invalid or missing cached input for {seq}")
+    elif not a.sequence or set(a.sequence).difference(YCB_SPEC_BY_ID):
+        p.error("supply one or more supported sequence names")
     a.cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=a.cache) as tmp:
         code = Path(tmp) / "code.zip"
@@ -104,9 +116,11 @@ def main():
         subprocess.run(cmd, check=True)
         data = dict(
             code=publish(code, a.cache / "sdk"),
-            sequences={s: pack(s, a.cache) for s in a.sequence},
+            sequences=previous if a.sdk_only else {s: pack(s, a.cache) for s in a.sequence},
         )
-    (a.cache / "manifest.json").write_text(json.dumps(data, indent=2) + "\n")
+        manifest = Path(tmp) / "manifest.json"
+        manifest.write_text(json.dumps(data, indent=2) + "\n")
+        manifest.replace(a.cache / "manifest.json")
 
 
 if __name__ == "__main__":
