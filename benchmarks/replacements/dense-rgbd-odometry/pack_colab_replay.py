@@ -83,6 +83,7 @@ def main():
             "HEAD",
             "evidencescene",
             "benchmarks/competitors/2026-11-21-public-suite/suite_common.py",
+            "benchmarks/competitors/2026-11-21-public-suite/run_bundletrack_suite.py",
         ]
         cmd.extend(
             str(f.relative_to(ROOT))

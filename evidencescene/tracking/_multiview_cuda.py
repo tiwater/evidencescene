@@ -59,6 +59,7 @@ extern "C" __global__ void dilate_mask(const unsigned char *mask, unsigned char 
 }
 
 __device__ int reflect101(int i,int length) {
+    if(length==1) return 0;
     const int period=2*(length-1);
     i=(i%period+period)%period;
     return min(i,period-i);
