@@ -1,0 +1,5 @@
+## Joint image and depth residual trial
+
+Frozen candidate `6d820e2539663dee80f86bafff22edac533eb1e1` applies the accompanying patch to `7f99f79`. After the existing rigid estimator selects correspondences, two Gauss–Newton steps minimize horizontal and vertical reprojection residuals and axial depth residuals. The scales (2.5 pixels and 7 mm) come from the existing correspondence gates. The fit retains the previous estimate on a rank-deficient step, negative depth or a non-decreasing residual. It uses current observations and past estimates only.
+
+The development comparison covers the original 28 sequence, mask and object conditions: 18 YCBInEOAT replays, three Laval actions, four DexYCB tracks and three moving-camera tracks. The SDK CUDA control and native reference use the existing archived paths. Report each failure-inclusive ADD AUC, pose count and severe rotation count. The independent T4 comparison continues to measure the unchanged production tracker. Reserved scenes stay outside the development trial.
