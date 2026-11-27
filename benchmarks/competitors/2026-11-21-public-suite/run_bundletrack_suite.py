@@ -199,12 +199,17 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str, *, input_digest=None)
             else:
                 frames, intrinsics = open_laval_observations(paths["laval_root"] / seq_id)
                 total = len(frames)
+                if input_digest is not None:
+                    input_digest.update(intrinsics.tobytes())
                 for f in frames:
+                    if input_digest is not None:
+                        for field in ("rgb", "depth_mm", "mask"):
+                            input_digest.update(f[field])
                     i = f["index"]
                     if f["status"] != "available" or not erode_mask_3x3(f["mask"]).any():
                         if i == 0:
                             raise RuntimeError(f"Unavailable frame-0 on {seq_id}")
-                        records.append({"index": i, "status": "no_mask_input", "pose": None, "latency_ms": 0.0})
+                        records.append({"index": i, "timestamp_ns": (i + 1) * 33_333_333, "status": "no_mask_input", "pose": None, "latency_ms": 0.0})
                         continue
                     ts_ns = (i + 1) * 33_333_333
                     frame = RegisteredBundleTrackInput(
@@ -227,6 +232,7 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str, *, input_digest=None)
                     records.append(
                         {
                             "index": i,
+                            "timestamp_ns": ts_ns,
                             "status": status,
                             "pose": pose,
                             "latency_ms": round(dt_ms, 3),

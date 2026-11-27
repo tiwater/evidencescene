@@ -1,4 +1,4 @@
-"""Collect process-isolated SDK timing and RSS on one private GPU host, YCB shared masks."""
+"""Collect process-isolated SDK timing and RSS on one private GPU host with shared observation masks."""
 
 import argparse
 import hashlib
@@ -14,16 +14,44 @@ SUITE = ROOT / "benchmarks/competitors/2026-11-21-public-suite"
 sys.path[:0] = [str(ROOT), str(SUITE)]
 
 
-def run(arm, sequence, dest, mask_mode):
+def observation_stream(paths, sequence, mode, digest):
     import cv2
     import numpy as np
     from suite_common import (
-        default_paths,
         load_ycb_sequence_stems,
         hash_ycb_observation,
         ycb_mask_folder,
         read_ycb_mask,
+        open_laval_observations,
     )
+
+    if mode == "sam2":
+        frames, k = open_laval_observations(paths["laval_root"] / sequence)
+        digest.update(k.tobytes())
+        for i, frame in enumerate(frames):
+            rgb, depth, mask = (frame[key] for key in ("rgb", "depth_mm", "mask"))
+            for part in (rgb, depth, mask):
+                digest.update(part)
+            yield (i + 1) * 33_333_333, k, rgb, depth, mask
+    else:
+        folder = paths["ycb_root"] / sequence
+        masks = ycb_mask_folder(paths, sequence, mode)
+        k = np.loadtxt(folder / "cam_K.txt")
+        digest.update(k.tobytes())
+        for i, stem in enumerate(load_ycb_sequence_stems(folder)):
+            rgb = cv2.cvtColor(
+                cv2.imread(str(folder / "rgb" / f"{stem}.png")), cv2.COLOR_BGR2RGB
+            )
+            depth = cv2.imread(str(folder / "depth" / f"{stem}.png"), -1)
+            mask = read_ycb_mask(masks, mode, i, stem, depth.shape)
+            hash_ycb_observation(digest, stem, rgb, depth, mask)
+            yield int(stem), k, rgb, depth, mask
+
+
+def run(arm, sequence, dest, mask_mode):
+    import cv2
+    import numpy as np
+    from suite_common import default_paths
     from evidencescene.primitives.bundletrack_live_input import (
         RegisteredBundleTrackInput,
     )
@@ -31,6 +59,7 @@ def run(arm, sequence, dest, mask_mode):
     paths = default_paths()
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
+    dataset = "laval" if mask_mode == "sam2" else "ycb"
     kernel_counts = {}
     digest = hashlib.sha256()
     if arm == "bundletrack":
@@ -38,13 +67,13 @@ def run(arm, sequence, dest, mask_mode):
 
         result = (
             paths["run_cache"]
-            / f"composed-native/ycb-{mask_mode}"
+            / f"composed-native/{dataset}-{mask_mode}"
             / sequence
             / "results.json"
         )
         if result.exists():
             raise FileExistsError("use an empty run cache to collect native timings")
-        _run_worker("ycb", sequence, mask_mode, input_digest=digest)
+        _run_worker(dataset, sequence, mask_mode, input_digest=digest)
         rows = json.loads(result.read_text())
     else:
         from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
@@ -53,27 +82,18 @@ def run(arm, sequence, dest, mask_mode):
             edge_refinement=arm in ("edge", "edge-cuda"),
             device="cuda" if arm == "edge-cuda" else "cpu",
         )
-        folder = paths["ycb_root"] / sequence
-        mask_folder = ycb_mask_folder(paths, sequence, mask_mode)
-        k = np.loadtxt(folder / "cam_K.txt")
-        digest.update(k.tobytes())
         rows = []
-        for i, stem in enumerate(load_ycb_sequence_stems(folder)):
-            rgb = cv2.cvtColor(
-                cv2.imread(str(folder / "rgb" / f"{stem}.png")), cv2.COLOR_BGR2RGB
-            )
-            depth = cv2.imread(str(folder / "depth" / f"{stem}.png"), -1)
-            mask = read_ycb_mask(mask_folder, mask_mode, i, stem, depth.shape)
-            hash_ycb_observation(digest, stem, rgb, depth, mask)
+        observations = observation_stream(paths, sequence, mask_mode, digest)
+        for i, (timestamp, k, rgb, depth, mask) in enumerate(observations):
             frame = RegisteredBundleTrackInput(
-                ("ycb", sequence, "cam", "obj0", "v1", "rgbd", "object0"),
-                int(stem),
-                int(stem),
+                (dataset, sequence, "cam", "obj0", "v1", "rgbd", "object0"),
+                timestamp,
+                timestamp,
                 rgb,
                 depth,
                 mask,
                 k,
-                f"ycb:{sequence}:{mask_mode}:{i}",
+                f"{dataset}:{sequence}:{mask_mode}:{i}",
                 _take_ownership=True,
             )
             started = time.perf_counter()
@@ -82,7 +102,7 @@ def run(arm, sequence, dest, mask_mode):
             rows.append(
                 dict(
                     index=i,
-                    timestamp_ns=int(stem),
+                    timestamp_ns=timestamp,
                     status=out["status"],
                     pose=out["camera_from_object"],
                     latency_ms=elapsed,
@@ -132,7 +152,10 @@ def main():
     parser.add_argument("sequence")
     parser.add_argument("dest", type=Path)
     parser.add_argument(
-        "--masks", choices=("reference", "generated"), default="reference"
+        "--masks",
+        choices=("reference", "generated", "sam2"),
+        default="reference",
+        help="reference/generated select YCB masks; sam2 selects the Laval observation stream",
     )
     parser.add_argument("--worker", action="store_true")
     args = parser.parse_args()
