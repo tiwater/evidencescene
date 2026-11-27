@@ -47,10 +47,12 @@ extern "C" __global__ void descriptor_ratio(const float *dist,int n,int m,int *c
 
 
 extern "C" __global__ void dilate_mask(const unsigned char *mask, unsigned char *dilated,
-                                        int h, int w) {
+                                        int h, int w, int xmin, int ymin, int xmax, int ymax) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=h*w) return;
     int x=i%w,y=i/w;
+    // No pixel outside the three-pixel halo can see a nonzero input.
+    if(x<xmin || x>=xmax || y<ymin || y>=ymax) {dilated[i]=0; return;}
     unsigned char value=0;
     for(int v=max(0,y-3); v<=min(h-1,y+3); ++v)
         for(int u=max(0,x-3); u<=min(w-1,x+3); ++u)
@@ -65,8 +67,8 @@ __device__ int reflect101(int i,int length) {
     return min(i,period-i);
 }
 
-extern "C" __global__ void condition_depth(const unsigned char *raw,
-    const unsigned char *dilated, const double *mm, unsigned char *support,
+template<typename Depth> __device__ void condition_pixel(const unsigned char *raw,
+    const unsigned char *dilated, const Depth *mm, unsigned char *support,
     double *out, int h, int w) {
     int i=blockIdx.x*blockDim.x+threadIdx.x;
     if(i>=h*w) return;
@@ -93,6 +95,18 @@ extern "C" __global__ void condition_depth(const unsigned char *raw,
     else support[i]=0;
 }
 
+
+extern "C" __global__ void condition_depth(const unsigned char *raw,
+    const unsigned char *dilated, const double *mm, unsigned char *support,
+    double *out, int h, int w) {
+    condition_pixel(raw, dilated, mm, support, out, h, w);
+}
+
+extern "C" __global__ void condition_depth_u16(const unsigned char *raw,
+    const unsigned char *dilated, const unsigned short *mm, unsigned char *support,
+    double *out, int h, int w) {
+    condition_pixel(raw, dilated, mm, support, out, h, w);
+}
 
 __device__ void project(const double *s, const double *p, const double *k,
                         double *q, double &u, double &v) {
@@ -207,6 +221,7 @@ class CudaRegistration:
         self.full_depth = None
         self.dilate = self.module.get_function("dilate_mask")
         self.condition = self.module.get_function("condition_depth")
+        self.condition_u16 = self.module.get_function("condition_depth_u16")
         self.photo_kernel = self.module.get_function("photometric")
         self.edge_kernel = self.module.get_function("edge_alignment")
         self.distances = self.module.get_function("descriptor_distances")
@@ -242,16 +257,21 @@ class CudaRegistration:
         cp = self.cp
         self.full_depth = None
         with self.device, cp.cuda.using_allocator(self.pool.malloc):
-            raw = cp.asarray(np.ascontiguousarray(mask, np.uint8))
-            mm = cp.asarray(depth_mm, dtype=cp.float64, order="C")
+            host_mask = np.ascontiguousarray(mask, np.uint8)
+            x, y, width, height = cv2.boundingRect(host_mask)
+            bounds = tuple(map(np.int32, (x - 3, y - 3, x + width + 3, y + height + 3)))
+            raw = cp.asarray(host_mask)
+            native_mm = depth_mm.dtype == np.uint16
+            mm = cp.asarray(
+                depth_mm, dtype=cp.uint16 if native_mm else cp.float64, order="C"
+            )
+            condition = self.condition_u16 if native_mm else self.condition
             dilated, support = cp.empty_like(raw), cp.empty_like(raw)
-            corrected = cp.empty_like(mm)
+            corrected = cp.empty(mm.shape, dtype=cp.float64)
             dims = tuple(map(np.int32, mask.shape))
             blocks = ((mask.size + 127) // 128,)
-            self.dilate(blocks, (128,), (raw, dilated, *dims))
-            self.condition(
-                blocks, (128,), (raw, dilated, mm, support, corrected, *dims)
-            )
+            self.dilate(blocks, (128,), (raw, dilated, *dims, *bounds))
+            condition(blocks, (128,), (raw, dilated, mm, support, corrected, *dims))
             host_mask, host_depth = support.get(), corrected.get()
             self.full_depth = host_mask, host_depth, support, corrected
             self.calls["depth_conditioning"] += 1
