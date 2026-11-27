@@ -187,6 +187,7 @@
           <tr><th scope="row">BundleTrack CUDA</th><td>0.71928</td><td>655/662</td><td>0</td><td>228.99</td><td>275.85</td><td>2719</td><td>2750</td></tr>
         </tbody></table></div>
 
+      <p>Across three T4 runs of bleach0, BundleTrack returned poses on the same 655 post-initial frames and scored 0.69960–0.71928 ADD AUC. After frame-zero alignment, the largest between-run translation and rotation differences were 4.64 mm and 4.49°. The SDK reproduced all 663 frame outputs within each backend across three CPU runs and two CUDA runs.</p>
       <p>On a separate private Colab Tesla T4, all three implementations replayed the same 375 reference-mask cracker-box reorientation frames. This recording was selected because the archived BundleTrack trajectory was more accurate. Independent rescoring gave 0.92949 ADD AUC for EvidenceScene CUDA and 0.93843 for fresh BundleTrack CUDA, with 374/374 and 373/374 poses. Their median registered update times were 47.87 and 208.03 ms. The SDK used the bounded image operations. The resource receipts bind all three processes to one VM boot and their decoded inputs to the local scoring copy.</p>
       <div class="table-wrapper"><table class="benchmark-table">
 <caption>Cracker-box reorientation on one Tesla T4</caption>
