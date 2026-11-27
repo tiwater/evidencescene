@@ -94,6 +94,11 @@ def score_pair(action, calibration, camera, models, files, comparator):
             update_p95_ms=float(np.percentile(updates, 95)) if len(updates) else None,
             peak_rss_kib=rss,
         )
+        if run.get("gpu_usage") is not None:
+            usage = run["gpu_usage"]
+            if arm == "sdk-cpu" or usage["gpu_samples"] < 1 or usage["sampled_gpu_peak_mib"] < 0:
+                raise ValueError(f"invalid GPU sampling receipt for {arm}")
+            runtime[arm].update(usage)
     implementations = {k: run.get("implementation") for k, run in runs.items()}
     if any(implementations.values()):
         for arm, impl in implementations.items():

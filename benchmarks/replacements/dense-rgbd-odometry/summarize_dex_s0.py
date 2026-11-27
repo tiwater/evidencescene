@@ -120,6 +120,7 @@ def summarize(cache, scores):
             runtime = [r["runtime"][arm] for r in included]
             updates = [r for r in runtime if r["postinitial_calls"]]
             stats[arm] = dict(
+                max_sampled_gpu_peak_mib=max(r["sampled_gpu_peak_mib"] for r in runtime),
                 postinitial_calls=sum(r["postinitial_calls"] for r in runtime),
                 median_track_update_p50_ms=median(r["update_p50_ms"] for r in updates) if updates else None,
                 median_track_update_p95_ms=median(r["update_p95_ms"] for r in updates) if updates else None,

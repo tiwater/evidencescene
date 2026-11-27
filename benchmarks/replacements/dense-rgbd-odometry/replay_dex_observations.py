@@ -9,8 +9,10 @@ import subprocess
 import resource
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
+from threading import Event
 from time import perf_counter
 from zipfile import ZipFile
 
@@ -77,20 +79,36 @@ def implementation(backend, tracker):
     return identity
 
 
-def worker_gpu():
-    apps = subprocess.check_output(
-        [
-            "nvidia-smi",
-            "--query-compute-apps=pid,gpu_uuid",
-            "--format=csv,noheader,nounits",
-        ],
-        text=True,
-    )
-    used = {
-        uuid.strip()
-        for pid, uuid in (r.split(",", 1) for r in apps.splitlines())
-        if pid.strip() == str(os.getpid())
-    }
+def sample_worker_gpu(stop):
+    """Sample only this worker, including one snapshot after its final update."""
+    peak = None
+    samples = 0
+    uuid = None
+    while True:
+        final = stop.is_set()
+        apps = subprocess.check_output(
+            [
+                "nvidia-smi",
+                "--query-compute-apps=pid,gpu_uuid,used_gpu_memory",
+                "--format=csv,noheader,nounits",
+            ],
+            text=True,
+            timeout=20,
+        )
+        for line in apps.splitlines():
+            pid, device, memory = (part.strip() for part in line.split(","))
+            if pid != str(os.getpid()):
+                continue
+            if uuid is not None and device != uuid:
+                raise ValueError("tracking worker allocated more than one GPU")
+            uuid = device
+            peak = max(peak or 0, int(memory))
+            samples += 1
+        if final:
+            break
+        stop.wait(0.25)
+    if not samples:
+        raise ValueError("no per-process GPU allocation observed for tracking worker")
     devices = subprocess.check_output(
         [
             "nvidia-smi",
@@ -100,9 +118,11 @@ def worker_gpu():
         text=True,
     )
     for row in devices.splitlines():
-        uuid, name, driver = [part.strip() for part in row.split(",")]
-        if used == {uuid}:
-            return dict(uuid=uuid, name=name, driver=driver)
+        device_uuid, name, driver = [part.strip() for part in row.split(",")]
+        if device_uuid == uuid:
+            return dict(uuid=uuid, name=name, driver=driver), dict(
+                sampled_gpu_peak_mib=peak, gpu_samples=samples
+            )
     raise ValueError("could not identify one GPU allocated to the tracking worker")
 
 
@@ -119,6 +139,12 @@ def run(path, backend, target, output):
             raise ValueError("object absent from recording metadata")
         k = np.asarray(info["intrinsics"], dtype=np.float64)
         sequence = hashlib.sha256(k.tobytes())
+        gpu = gpu_usage = None
+        if backend != "sdk-cpu":
+            stop = Event()
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            monitor = pool.submit(sample_worker_gpu, stop)
+            stack.callback(stop.set)
         tracker = open_tracker(stack, backend)
         for i in range(info["frames"]):
             stem = f"{i:06d}"
@@ -155,12 +181,16 @@ def run(path, backend, target, output):
             row = tracker.track_registered(frame)
             times.append((perf_counter() - start) * 1000)
             poses.append(row["camera_from_object"])
+        if backend != "sdk-cpu":
+            stop.set()
+            gpu, gpu_usage = monitor.result()
         boot = Path("/proc/sys/kernel/random/boot_id")
         result = dict(
             backend=backend,
             target=target,
             implementation=implementation(backend, tracker),
-            gpu=worker_gpu() if backend != "sdk-cpu" else None,
+            gpu=gpu,
+            gpu_usage=gpu_usage,
             archive_sha256=archive_digest,
             decoded_inputs_sha256=sequence.hexdigest(),
             host_boot_sha256=digest(boot) if boot.exists() else None,
