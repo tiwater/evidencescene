@@ -48,7 +48,7 @@ class PlaneConstraints:
     def __init__(self):
         self.facets = []
 
-    def refine(self, pose, mask, depth, k, frame_index):
+    def refine(self, pose, mask, depth, k, frame_index, local_matches):
         measured = observed_planes(mask, depth, k, frame_index)
         if not measured:
             return pose
@@ -72,23 +72,32 @@ class PlaneConstraints:
                 for n, c in predicted
             ):
                 novel.append((normal, point))
-        if matched:
+        weight = 1.0
+        if local_matches is not None and matched:
+            xyz, uv, z = local_matches
+            predicted_xyz = xyz @ rotation.T + translation
+            pixel = (
+                predicted_xyz[:, :2]
+                / np.maximum(0.01, predicted_xyz[:, 2:])
+                * k.diagonal()[:2]
+                + k[:2, 2]
+            )
+            valid = (np.linalg.norm(pixel - uv, axis=1) < 1.5) & (
+                np.abs(predicted_xyz[:, 2] - z) < 0.006
+            )
+            cells = np.unique(np.floor(uv[valid] / 6), axis=0)
+            weight = max(0.0, 1 - len(cells) / 64)
+        if matched and weight > 0:
             jac = np.vstack([np.eye(3) - np.outer(n, n) for n, _, _, _ in matched])
             rhs = np.concatenate([np.cross(n, m) for n, m, _, _ in matched])
             step = np.linalg.lstsq(jac, rhs, rcond=0.1)[0]
             delta = cv2.Rodrigues(
-                step * min(0.55, 0.04 / max(np.linalg.norm(step), 1e-10))
+                step * weight * min(0.55, 0.04 / max(np.linalg.norm(step), 1e-10))
             )[0]
             pivot = np.mean([point for _, point in measured], axis=0)
             pose = pose.copy()
             pose[:3, :3] = delta @ rotation
             pose[:3, 3] = pivot + delta @ (translation - pivot)
-            normals = np.stack([n for _, n, _, _ in matched])
-            distances = np.array(
-                [n @ (p - pivot - delta @ (c - pivot)) for _, n, c, p in matched]
-            )
-            step = np.linalg.lstsq(normals, distances, rcond=0.25)[0]
-            pose[:3, 3] += step * min(0.5, 0.003 / max(np.linalg.norm(step), 1e-10))
             rotation, translation = pose[:3, :3], pose[:3, 3]
         for n, c in novel[: 16 - len(self.facets)]:
             self.facets.append((rotation.T @ n, rotation.T @ (c - translation)))

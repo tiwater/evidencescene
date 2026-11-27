@@ -103,7 +103,7 @@ class LandmarkViews:
             self.last = self.make_view(image, mask, depth, k, self.pose)
             if self.last is None:
                 return None
-            self.planes.refine(self.pose, mask, depth, k, self.frame_index)
+            self.planes.refine(self.pose, mask, depth, k, self.frame_index, None)
             self.views.append(self.last)
             return self.pose
         prediction = self.velocity @ self.pose
@@ -130,7 +130,7 @@ class LandmarkViews:
             self.velocity = np.eye(4)
             return None
         pose = self.refine(pose, [v.dense for v in selected], image, mask, depth, k)
-        pose = self.planes.refine(pose, mask, depth, k, self.frame_index)
+        pose = self.planes.refine(pose, mask, depth, k, self.frame_index, matches[0])
         self.velocity = pose @ np.linalg.inv(self.pose)
         self.pose = pose
         view = self.make_view(image, mask, depth, k, pose)
