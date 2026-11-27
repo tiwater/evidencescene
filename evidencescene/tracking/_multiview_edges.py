@@ -33,7 +33,25 @@ def edge_samples(img, mask, depth, k):
     )
     normals /= np.maximum(1e-6, np.linalg.norm(normals, axis=1, keepdims=True))
     points = lift(uv, depth[y, x], k)
-    return uv, normals, points, inside[y, x]
+    # A mask boundary can arise where a hand passes in front of the object.
+    # Check registered depth outside the mask along its outward image normal.
+    interior_rows = inside[y, x]
+    boundary = np.flatnonzero(~interior_rows)
+    if len(boundary):
+        probes = np.rint(
+            uv[boundary, None] - normals[boundary, None] * np.array([3, 5, 7, 9])[:, None]
+        ).astype(int)
+        px, py = probes.transpose(2, 0, 1)
+        valid = (px >= 0) & (py >= 0) & (px < mask.shape[1]) & (py < mask.shape[0])
+        px = px.clip(0, mask.shape[1] - 1)
+        py = py.clip(0, mask.shape[0] - 1)
+        probe_depth = depth[py, px]
+        nearer = valid & (mask[py, px] == 0) & (probe_depth > 0)
+        nearer &= probe_depth < points[boundary, 2, None] - 0.008
+        keep = np.ones(len(uv), dtype=bool)
+        keep[boundary] = nearer.sum(axis=1) < 2
+        return uv[keep], normals[keep], points[keep], interior_rows[keep]
+    return uv, normals, points, interior_rows
 
 
 def refine_edge_pose(pose, sources, measurement, k):
