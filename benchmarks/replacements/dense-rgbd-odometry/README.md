@@ -1,0 +1,23 @@
+# Direct raw-view RGB-D registration
+
+This feasibility experiment estimates object motion between masked RGB-D observations. It uses dense optical flow on an object crop, pairs valid depth samples, fits a rigid transform with progressively tighter residual cutoffs, and composes the transform with the reference pose. It retains one raw reference updated after eight frames, optionally with the last accepted view as a fallback. Tracking state is bounded independently of sequence length. The offline evaluator retains trajectories for scoring. Object models and annotated poses are used only after tracking.
+
+| Sequence | Eight-frame reference AUC | With last-view fallback AUC | Composed-native AUC |
+| --- | ---: | ---: | ---: |
+| bleach0 | .400 | .669 | .707 |
+| mustard0 | .105 | .117 | .914 |
+| bleach_hard_00_03_chaitanya | .078 | .619 | .888 |
+
+All scores are failure-inclusive ADD recall AUC to 100 mm, using the same inputs and frame-zero gauge as the [previous benchmark](../rgb-anchor-evaluation/README.md). The raw-view fallback publishes 33 of 40 bleach0 poses in frames 161–200, including zero above 90 degrees. It abstains at 165. On mustard0 it publishes every post-initialization frame yet has mean ADD of 134.48 mm. The fallback improves coverage while leaving accumulated error largely unchecked.
+
+The next falsifiable change is to retain a bounded set of raw observations spanning distinct views. Test independent non-adjacent matches and cycle consistency before trusting a chain of local motion estimates. Measure both incorrect publication and prolonged loss on the three frozen sequences, then test untouched objects before making a generalization claim. This prototype assumes benchmark object masks. Deployment testing requires predicted masks and a separate peak-memory measurement.
+
+Reproduce either arm with the original evaluation checkout, registered sequence directory and matching CAD point file. Add --short-edge to enable fallback.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 replay.py \
+  "$SOURCE/benchmarks/replacements/2026-11-27-frame-to-model-icp" \
+  "$DATA/bleach0" "$DATA/models/021_bleach_cleanser_points.xyz" "$OUTPUT"
+```
+
+The receipts directory contains all six complete trajectories and their scores. Composed-native scores and input hashes are in the [reference receipts](../rgb-anchor-evaluation/receipts/references.json).

@@ -1,0 +1,28 @@
+{
+  "short_edge": true,
+  "sequence": "bleach0",
+  "score": {
+    "total_frames": 663,
+    "denominator_excluding_initial": 662,
+    "available_post_initial_count": 651,
+    "candidate_duty_cycle": 0.9833836858006042,
+    "mean_add_m": 0.03192322386436386,
+    "mean_adds_m": 0.013052418680655988,
+    "mean_translation_error_m": 0.02347244577281782,
+    "mean_rotation_error_deg": 29.07947876809317,
+    "add_le_10mm_count": 152,
+    "adds_le_10mm_count": 288,
+    "strict_10mm_10deg_count": 153,
+    "add_recall_fraction": 0.229607250755287,
+    "adds_recall_fraction": 0.4350453172205438,
+    "strict_recall_fraction": 0.2311178247734139,
+    "add_recall_auc_0_to_100mm": 0.6694559103368448,
+    "recall_auc_0_to_100mm": 0.8550283298926428,
+    "threshold_m": 0.01,
+    "strict_rotation_deg": 10.0,
+    "auc_max_threshold_m": 0.1
+  },
+  "window_published": 33,
+  "window_over_90": 0,
+  "p50_ms": 1.0560529990470968
+}
