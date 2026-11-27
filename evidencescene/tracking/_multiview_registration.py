@@ -193,7 +193,23 @@ def calibrated_crop(image, mask, depth, k):
 
 def supported_depth(raw_mask, depth):
     """Bridge small holes only when nearby observed depths agree."""
-    raw = raw_mask.astype(np.uint8)
+    raw = np.ascontiguousarray(raw_mask, dtype=np.uint8)
+    x, y, width, height = cv2.boundingRect(raw)
+    if not width:
+        return np.zeros_like(raw), depth.copy()
+    # Closing reads three pixels on each pass; the final erosion reads two.
+    # Preserve the real image border where the object touches the sensor edge.
+    ys = slice(max(0, y - 8), min(raw.shape[0], y + height + 8))
+    xs = slice(max(0, x - 8), min(raw.shape[1], x + width + 8))
+    if ys.start == xs.start == 0 and (ys.stop, xs.stop) == raw.shape:
+        return _condition_crop(raw, depth)
+    foreground = np.zeros_like(raw)
+    corrected = depth.copy()
+    foreground[ys, xs], corrected[ys, xs] = _condition_crop(raw[ys, xs], depth[ys, xs])
+    return foreground, corrected
+
+
+def _condition_crop(raw, depth):
     closed = cv2.morphologyEx(raw, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     foreground = cv2.erode(closed, np.ones((5, 5), np.uint8))
     valid = (raw > 0) & (depth > 0)
