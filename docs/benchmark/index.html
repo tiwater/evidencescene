@@ -186,6 +186,7 @@
 <tr><th scope="row">EvidenceScene CUDA</th><td>0.8864</td><td>7402</td><td>0</td><td>34.91</td><td>81.34</td><td>454</td><td>120</td></tr>
 <tr><th scope="row">BundleTrack CUDA</th><td>0.8499</td><td>7364</td><td>0</td><td>242.64</td><td>308.44</td><td>3298</td><td>5710</td></tr>
 </tbody></table></div>
+      <p><a href="../assets/benchmarks/colab-reference-trajectories.zip" download>Download the 27 trajectories, per-recording scores and environment manifest</a>.</p>
       <p>Across three T4 runs of bleach0, BundleTrack returned poses on the same 655 post-initial frames and scored 0.69960–0.71928 ADD AUC. After frame-zero alignment, the largest between-run translation and rotation differences were 4.64 mm and 4.49°. The SDK reproduced all 663 frame outputs within each backend across three CPU runs and two CUDA runs.</p>
       <p>With the same tracker and the same 663 bleach0 frames, moving depth processing, descriptor matching and registration to an RTX 5090 cut median update time from 12.98 to 8.21 ms. The 95th percentile fell from 21.62 to 18.35 ms. Both returned 658 of 662 poses and scored 0.83618 ADD AUC. Sampled process GPU memory peaked at 514 MiB.</p>
 
