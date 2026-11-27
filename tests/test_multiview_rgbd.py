@@ -118,8 +118,14 @@ def test_depth_conditioning_crop_preserves_holes_and_sensor_borders(corner):
     assert depth[y+7, x+8] == 0
 
 
-def test_camera_local_pose_is_invariant_to_recording_and_object_ids():
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_camera_local_pose_is_invariant_to_recording_and_object_ids(device):
     import cv2
+
+    from evidencescene.tracking._multiview_cuda import cuda_available
+
+    if device == "cuda" and not cuda_available():
+        pytest.skip("no CUDA device")
 
     rgb = np.random.default_rng(76).integers(0, 256, (48, 64, 3), dtype=np.uint8)
     depth = np.full(rgb.shape[:2], 650, dtype=np.uint16)
@@ -127,13 +133,14 @@ def test_camera_local_pose_is_invariant_to_recording_and_object_ids():
     tracks = []
     for recording, target, clock in (("sugar_box_yalehand0", "sugar", 10), ("unknown-stream", "unlabeled", 900)):
         cv2.setRNGSeed(0)
-        backend = MultiviewRgbdBackend(device="cpu")
+        backend = MultiviewRgbdBackend(device=device)
         rows = []
         try:
             for i in range(10):
                 frame = RegisteredBundleTrackInput(
                     ("dataset", recording, "cam", "epoch", "color", "rgbd", target),
-                    clock+i, clock+i, np.roll(rgb, i, axis=1), depth,
+                    clock * (i+1), clock * (i+1), np.roll(rgb, i, axis=1),
+                    depth if i else np.zeros_like(depth),
                     np.ones(depth.shape, bool), k, f"{recording}-{target}-{i}",
                 )
                 result = backend.track_registered(frame)
@@ -143,6 +150,7 @@ def test_camera_local_pose_is_invariant_to_recording_and_object_ids():
             backend.close()
         tracks.append(rows)
     assert tracks[0] == tracks[1]
+    assert tracks[0][0] == ("not_observable", None)
     assert tracks[0][-1][1] is not None
 
 
