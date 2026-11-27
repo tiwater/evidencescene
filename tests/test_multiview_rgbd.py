@@ -199,3 +199,32 @@ def test_masked_corner_scan_matches_whole_frame(repeated_texture):
         mask[y:y+71, x:x+65] = 1
         baseline = cv2.goodFeaturesToTrack(image, 200, 0.004, 4, mask=mask)
         np.testing.assert_array_equal(masked_corners(image, mask), baseline)
+
+
+def test_initialize_from_sparse_depth_next_to_image_corners():
+    import cv2
+
+    rng = np.random.default_rng(1407)
+    rgb = rng.integers(0, 256, (96, 128, 3), dtype=np.uint8)
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    mask = np.ones(gray.shape, bool)
+    corners = cv2.goodFeaturesToTrack(gray, 200, .004, 4)
+    peaks = {tuple(uv) for uv in np.rint(corners[:, 0]).astype(int)}
+    depth = np.zeros(gray.shape, np.uint16)
+    for x, y in sorted(peaks):
+        if 4 <= x < 120 and 4 <= y < 90 and (x+1, y) not in peaks:
+            if not depth[max(0,y-6):y+7, max(0,x-6):x+8].any():
+                depth[y,x+1] = 620
+    assert np.count_nonzero(depth) >= 12
+    k = np.array([[140.,0.,64.],[0.,140.,48.],[0.,0.,1.]])
+    frame = RegisteredBundleTrackInput(
+        ("synthetic", "sparse", "cam", "epoch", "color", "rgbd", "item"),
+        1, 1, rgb, depth, mask, k, "sparse-depth",
+    )
+    backend = MultiviewRgbdBackend(device="cpu")
+    try:
+        result = backend.track_registered(frame)
+        np.testing.assert_array_equal(result["camera_from_object"], np.eye(4))
+        assert result["tracking_gauge_reference"]["input_evidence_hash"] == frame.evidence_hash
+    finally:
+        backend.close()
