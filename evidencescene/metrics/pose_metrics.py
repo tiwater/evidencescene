@@ -196,6 +196,16 @@ def compute_adds(
     return float(np.mean(dists))
 
 
+def _rotation_angle_deg(relative: np.ndarray) -> float:
+    # The skew part retains first-order precision near identity and at a half turn.
+    twice_sin = np.linalg.norm([
+        relative[2, 1] - relative[1, 2],
+        relative[0, 2] - relative[2, 0],
+        relative[1, 0] - relative[0, 1],
+    ])
+    return float(np.degrees(np.arctan2(twice_sin, np.trace(relative) - 1.0)))
+
+
 def compute_geodesic_rotation_error_deg(
     pose_estimated: np.ndarray,
     pose_reference: np.ndarray,
@@ -205,8 +215,7 @@ def compute_geodesic_rotation_error_deg(
     ref = _valid_se3(pose_reference)
     if est is None or ref is None:
         raise ValueError("pose_estimated and pose_reference must be valid 4x4 SE(3)")
-    cos_val = (float(np.trace(est[:3, :3].T @ ref[:3, :3])) - 1.0) * 0.5
-    return float(np.degrees(np.arccos(np.clip(cos_val, -1.0, 1.0))))
+    return _rotation_angle_deg(est[:3, :3].T @ ref[:3, :3])
 
 
 def compute_translation_error_m(
@@ -341,8 +350,7 @@ def _compute_sequence_frame_errors(
         diff = pts_rel - pts
         add_val = float(np.mean(np.sqrt(np.einsum("ij,ij->i", diff, diff))))
         t_err = float(np.linalg.norm(dt_cam))
-        cos_val = (float(np.trace(r_rel)) - 1.0) * 0.5
-        r_err = float(np.degrees(np.arccos(np.clip(cos_val, -1.0, 1.0))))
+        r_err = _rotation_angle_deg(r_rel)
         valid_slots.append(slot)
         valid_pts_rel.append(pts_rel)
         if len(valid_slots) == batch_frames:

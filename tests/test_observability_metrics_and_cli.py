@@ -285,6 +285,15 @@ class TestFactorGraphObservabilityGates:
 class TestPoseAndSurfaceMetrics:
     """Tests for 6D pose (ADD, ADD-S, AUC, spread) and 3D surface metrics."""
 
+    @pytest.mark.parametrize("angle", [0.0, 1e-9, np.pi - 1e-9, np.pi])
+    def test_rotation_error_near_identity_and_half_turn(self, angle):
+        c, s = np.cos(angle), np.sin(angle)
+        pose = np.eye(4)
+        pose[:2, :2] = [[c, -s], [s, c]]
+        assert compute_geodesic_rotation_error_deg(pose, pose) == 0.0
+        measured = compute_geodesic_rotation_error_deg(pose, np.eye(4))
+        assert measured == pytest.approx(np.degrees(angle), abs=1e-12, rel=0)
+
     def test_pose_metrics_and_gauge_alignment(self) -> None:
         pts = np.array(
             [
