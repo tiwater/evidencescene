@@ -116,3 +116,31 @@ def test_depth_conditioning_crop_preserves_holes_and_sensor_borders(corner):
     original[y+10:y+12, x+10:x+12] = .62
     np.testing.assert_allclose(corrected[:, ::-1], original, rtol=0, atol=2e-14)
     assert depth[y+7, x+8] == 0
+
+
+def test_camera_local_pose_is_invariant_to_recording_and_object_ids():
+    import cv2
+
+    rgb = np.random.default_rng(76).integers(0, 256, (48, 64, 3), dtype=np.uint8)
+    depth = np.full(rgb.shape[:2], 650, dtype=np.uint16)
+    k = np.array([[100., 0., 32.], [0., 100., 24.], [0., 0., 1.]])
+    tracks = []
+    for recording, target, clock in (("sugar_box_yalehand0", "sugar", 10), ("unknown-stream", "unlabeled", 900)):
+        cv2.setRNGSeed(0)
+        backend = MultiviewRgbdBackend(device="cpu")
+        rows = []
+        try:
+            for i in range(10):
+                frame = RegisteredBundleTrackInput(
+                    ("dataset", recording, "cam", "epoch", "color", "rgbd", target),
+                    clock+i, clock+i, np.roll(rgb, i, axis=1), depth,
+                    np.ones(depth.shape, bool), k, f"{recording}-{target}-{i}",
+                )
+                result = backend.track_registered(frame)
+                assert result["stream_key"][6] == target
+                rows.append((result["status"], result["camera_from_object"]))
+        finally:
+            backend.close()
+        tracks.append(rows)
+    assert tracks[0] == tracks[1]
+    assert tracks[0][-1][1] is not None

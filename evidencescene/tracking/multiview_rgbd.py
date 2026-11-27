@@ -88,7 +88,9 @@ class MultiviewRgbdBackend:
         evidence = frame.evidence_hash
         old_view = self._tracker.last
         try:
-            pose = self._tracker.update(frame)
+            pose = self._tracker.update_rgbd(
+                frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
+            )
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
                 if self._witness is not None

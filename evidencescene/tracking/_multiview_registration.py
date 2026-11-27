@@ -450,10 +450,13 @@ class PatchKeyframes(LandmarkViews):
         return supported_depth(mask, depth_mm * 0.001)
 
     def update(self, frame):
+        return self.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
+
+    def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
         self.frame_index += 1
-        gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
-        mask, depth = self.prepare_depth(frame.mask, frame.depth_mm)
-        return self.track_observation(gray, mask, depth, frame.intrinsics)
+        gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        support, depth = self.prepare_depth(mask, depth_mm)
+        return self.track_observation(gray, support, depth, intrinsics)
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
