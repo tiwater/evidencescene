@@ -28,7 +28,7 @@ def main():
     frames,k,truth,model=open_laval_frames_and_gt(paths["laval_root"]/args.scene)
     tracker=LandmarkViews(refine=True,recover=True,conditioned=True)
     if args.patches:
-        from dense_matcher import PatchKeyframes
+        from evidencescene.tracking._multiview_registration import PatchKeyframes
         tracker=PatchKeyframes()
     if args.edges:
         from edge_tracker import EdgeKeyframes

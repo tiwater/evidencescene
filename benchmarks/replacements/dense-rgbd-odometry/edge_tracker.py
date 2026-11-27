@@ -4,7 +4,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from dense_matcher import PatchKeyframes
-from evidencescene.tracking.multiview_rgbd import lift, transform, distance, supported_depth, calibrated_crop
+from experimental_views import lift, transform, distance, supported_depth, calibrated_crop
 
 
 def edge_samples(img, mask, depth, k):

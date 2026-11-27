@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 
-from evidencescene.tracking.multiview_rgbd import LandmarkViews, distance, lift, transform, supported_depth, calibrated_crop, direct, samples
+from experimental_views import LandmarkViews, distance, lift, transform, supported_depth, calibrated_crop, direct, samples
 
 
 class MatchedKeyframes(LandmarkViews):
@@ -90,54 +90,5 @@ class MatchedKeyframes(LandmarkViews):
                 self.bank.append(stored)
         return pose
 
-class PatchKeyframes(MatchedKeyframes):
-    """Calibrated crop keyframes with classical scale-space descriptors and subpixel LK."""
-    def __init__(self):
-        LandmarkViews.__init__(self,refine=True,recover=True,conditioned=True)
-        self.bank=[]
-        self.recent_match=None
-        self.sift=cv2.SIFT_create(nfeatures=400,contrastThreshold=.006)
-        self.bf=cv2.BFMatcher()
 
-    def prepare_image(self,img,mask):
-        corners=self.sift.detect(img,mask)
-        g=cv2.goodFeaturesToTrack(img,200,.002,5,mask=mask)
-        if g is not None:
-            corners=list(corners)+[cv2.KeyPoint(float(x),float(y),6,0) for x,y in g[:,0]]
-        if not corners:
-            return img,np.empty((0,2),np.float32),None
-        kp,desc=self.sift.compute(img,corners)
-        uv=np.asarray([pt.pt for pt in kp],np.float32)
-        desc=np.sqrt(desc/np.maximum(1.,desc.sum(1,keepdims=True)))
-        return img,uv,desc
-
-    def pair(self,view,current):
-        (image,uv,desc),ma,za,ka,pa,_,_=view
-        (target,xy,now),mb,zb,kb,_,_,_=current
-        if desc is None or now is None or min(len(desc),len(now))<8:
-            return None
-        pairs=self.bf.knnMatch(desc,now,k=2)
-        back=self.bf.match(now,desc)
-        pairs=[a for a,b in pairs if a.distance < .90*b.distance and back[a.trainIdx].trainIdx==a.queryIdx]
-        if len(pairs)<8:
-            return None
-        src=uv[[m.queryIdx for m in pairs]]
-        init=xy[[m.trainIdx for m in pairs]]
-        opts=dict(winSize=(13,13),maxLevel=1,flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
-        uv2,fw,_=cv2.calcOpticalFlowPyrLK(image,target,src,init.copy(),**opts)
-        back,rv,_=cv2.calcOpticalFlowPyrLK(target,image,uv2,src.copy(),**opts)
-        valid=(fw.ravel()>0)&(rv.ravel()>0)&(np.linalg.norm(src-back,axis=1)<1.5)&(np.linalg.norm(uv2-init,axis=1)<4)
-        x,y=np.rint(src).astype(int).T
-        u,v=np.rint(uv2).astype(int).T
-        h,w=mb.shape
-        x,y=x.clip(0,w-1),y.clip(0,h-1)
-        u,v=u.clip(0,w-1),v.clip(0,h-1)
-        valid&=(ma[y,x]>0)&(mb[v,u]>0)&(za[y,x]>0)&(zb[v,u]>0)
-        src3=transform(lift(src[valid],za[y[valid],x[valid]],ka),np.linalg.inv(pa))
-        dst=uv2[valid];z=zb[v[valid],u[valid]]
-        pose=self._fit(src3,dst,z,kb)
-        if pose is None:
-            return None
-        err=np.linalg.norm(transform(src3,pose)-lift(dst,z,kb),axis=1)
-        cells=len(np.unique(np.floor(dst[err<.006]/7),axis=0))
-        return (pose,cells) if cells>=8 else None
+from evidencescene.tracking._multiview_registration import PatchKeyframes

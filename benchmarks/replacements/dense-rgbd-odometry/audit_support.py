@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from qualify import ROOT, YCB_SPEC_BY_ID, default_paths, load_ycb_gt_poses, load_ycb_sequence_stems
-from evidencescene.tracking.multiview_rgbd import calibrated_crop, descriptors, lift, supported_depth, transform
+from experimental_views import calibrated_crop, descriptors, lift, supported_depth, transform
 
 
 class InitialViewWitness:
@@ -62,7 +62,7 @@ class InitialViewWitness:
                 continue
             self.last_anchor=index
             if self.multiview and level<2 and len(self.anchors)<24 and ok.sum()>=12:
-                from evidencescene.tracking.multiview_rgbd import distance
+                from experimental_views import distance
                 if min(distance(a[2],pose) for a in self.anchors)>.22:
                     self.anchors.append((desc, transform(pts,np.linalg.inv(pose)),pose.copy(),level+1))
             return True,int(ok.sum())

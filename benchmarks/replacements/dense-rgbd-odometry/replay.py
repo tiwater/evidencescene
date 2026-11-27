@@ -19,7 +19,7 @@ def observe(frame):
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from evidencescene.tracking.multiview_rgbd import LandmarkViews, register
+from experimental_views import LandmarkViews, register
 
 
 def main():

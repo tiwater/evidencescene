@@ -6,7 +6,7 @@ import sys
 import cv2
 import numpy as np
 
-from evidencescene.tracking.multiview_rgbd import LandmarkViews, direct, lift, transform, rigid
+from experimental_views import LandmarkViews, direct, lift, transform, rigid
 
 
 class DescriptorTracker(LandmarkViews):
@@ -82,7 +82,7 @@ class DescriptorTracker(LandmarkViews):
         if self.frame_index%4 and self.bank and pose is not None:
             return pose
         image=cv2.cvtColor(frame.color_rgb,cv2.COLOR_RGB2GRAY)
-        from evidencescene.tracking.multiview_rgbd import supported_depth, samples, distance
+        from experimental_views import supported_depth, samples, distance
         mask,depth=supported_depth(frame.mask,frame.depth_mm*.001)
         features=self.features(image,mask)
         if features is None:

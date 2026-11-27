@@ -16,7 +16,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from evidencescene.tracking.multiview_rgbd import LandmarkViews
+from experimental_views import LandmarkViews
 
 sys.path.insert(0, str(ROOT / "benchmarks/competitors/2026-11-21-public-suite"))
 from suite_common import (
@@ -90,7 +90,7 @@ def main():
         from long_tracks import LongTracks
         tracker=LongTracks()
     if args.patches:
-        from dense_matcher import PatchKeyframes
+        from evidencescene.tracking._multiview_registration import PatchKeyframes
         tracker=PatchKeyframes()
     if args.loftr:
         from dense_matcher import MatchedKeyframes
