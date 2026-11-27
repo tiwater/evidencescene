@@ -1,0 +1,89 @@
+"""Development probe for ambiguity among raw RGB-D feature correspondences."""
+
+import cv2
+import numpy as np
+
+from evidencescene.tracking._multiview_registration import lift, transform
+from evidencescene.tracking._multiview_witness import descriptors
+
+
+def features(gray, depth, mask, k):
+    uv, desc = descriptors(gray, mask.astype(np.uint8))
+    if desc is None:
+        return np.empty((0, 3)), None
+    x, y = np.rint(uv).astype(int).T
+    valid = mask[y, x] & (depth[y, x] > 0)
+    return lift(uv[valid], depth[y[valid], x[valid]], k), desc[valid]
+
+
+def proposals(source, target, rng):
+    a, da = source
+    b, db = target
+    if da is None or db is None or min(len(da), len(db)) < 3:
+        return []
+    pairs = cv2.BFMatcher().knnMatch(da, db, k=3)
+    choices = [
+        [m.trainIdx for m in row if m.distance <= row[0].distance * 1.25 + 0.025]
+        for row in pairs
+    ]
+    result = []
+    for _ in range(192):
+        indices = rng.choice(len(a), 3, replace=False)
+        src = a[indices]
+        dst = b[[rng.choice(choices[i]) for i in indices]]
+        u, s, vh = np.linalg.svd((src - src.mean(0)).T @ (dst - dst.mean(0)))
+        if s[1] < 1e-8:
+            continue
+        rotation = vh.T @ np.diag([1.0, 1.0, np.linalg.det(vh.T @ u.T)]) @ u.T
+        translation = dst.mean(0) - rotation @ src.mean(0)
+        if np.max(np.linalg.norm(src @ rotation.T + translation - dst, axis=1)) > 0.003:
+            continue
+        pose = np.eye(4)
+        pose[:3, :3], pose[:3, 3] = rotation, translation
+        result.append(pose)
+    return result
+
+
+def assess(anchor, current, k, primary):
+    gray, z, mask = anchor
+    other, depth, support = current
+    source, target = [features(*frame, k) for frame in (anchor, current)]
+    candidates = proposals(source, target, np.random.default_rng(0))
+    y, x = np.nonzero(mask & (z > 0))
+    if not len(x):
+        return None, "unsupported", 0
+    subset = np.linspace(0, len(x) - 1, min(4000, len(x)), dtype=int)
+    x, y = x[subset], y[subset]
+    points = lift(np.stack((x, y), axis=1), z[y, x], k)
+    samples = gray[y, x].astype(float)
+    h, w = gray.shape
+
+    def loss(pose):
+        pts = transform(points, pose)
+        uv = pts[:, :2] / np.maximum(pts[:, 2:], 0.001) * k.diagonal()[:2] + k[:2, 2]
+        u, v = np.rint(uv).astype(int).T
+        keep = (pts[:, 2] > 0) & (u >= 0) & (v >= 0) & (u < w) & (v < h)
+        u, v = u.clip(0, w - 1), v.clip(0, h - 1)
+        keep &= support[v, u] & (depth[v, u] > 0)
+        dz = np.abs(depth[v, u] - pts[:, 2]) / 0.01
+        di = np.abs(other[v, u] - samples) / 64
+        return np.where(keep, np.minimum(1.0, dz) + np.minimum(1.0, di), 2.0).mean()
+
+    pool = [primary] + candidates
+    errors = np.array([loss(p) for p in pool])
+    first = int(np.argmin(errors))
+    best = pool[first]
+    for p, error in zip(pool, errors, strict=True):
+        angle = np.trace(best[:3, :3].T @ p[:3, :3])
+        if (
+            angle < 1 + 2 * np.cos(np.deg2rad(15))
+            or np.linalg.norm(
+                transform(points.mean(0), best) - transform(points.mean(0), p)
+            )
+            > 0.01
+        ):
+            if error <= errors[first] + 0.01:
+                return None, "ambiguous", len(candidates)
+    if not candidates:
+        return None, "unsupported", 0
+    return best, "selected", len(candidates)
