@@ -576,7 +576,7 @@ with a peak process RSS of 2,246 MiB. In a causal replay across the
 three sequences, refreshing every fourth frame and holding its image box
 fixed between queries required 177 query updates for 704 frames. Mask
 hits changed from 383 to 361, with 55 previously successful frames lost
-and 33 new hits. This measures image localization under stale observations. On full Colab FP32 replays, CPU and T4 returned identical ordered labels and box coordinates on all 128 images. Median per-image update latency was 8.69 s on CPU and 0.41 s on T4. These measurements used separate Colab instances and the same inputs and weights.
+and 33 new hits. This measures image localization under stale observations. On full Colab FP32 replays, CPU and T4 returned identical ordered labels and box coordinates on all 128 images. Median per-image update latency was 8.69 s on CPU and 0.41 s on T4. These measurements used separate Colab instances and the same inputs and weights. On Colab CPU, bfloat16 returned 281 supported answers among 300 positives. Its median update took 24.38 s across two runtime segments (92 and 36 images), so the precision change did not give a portable latency advantage.
 
 We also evaluated task-conditioned observability at 68 non-initial optimizer
 updates in the archived Laval graph captures. For object-origin depth within

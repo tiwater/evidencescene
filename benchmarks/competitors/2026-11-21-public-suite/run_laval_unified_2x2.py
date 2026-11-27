@@ -344,6 +344,8 @@ def _run_action_with_gate(
     captured_jacobians: CapturedJacobians,
     keyframe_directory: Path,
     pose_directory: Path,
+    defer_scoring: bool = False,
+    flush_batch=None,
 ) -> dict[str, Any]:
     """Run real Point2Pose (F1+F2) with Gate OFF or ON and parallel S OFF / S ON RevisableSurfelMap."""
     p2p_root = paths["point2pose_root"]
@@ -621,6 +623,8 @@ def _run_action_with_gate(
                     committed_pose = pose_mat
 
         _save_frame_pose(pose_directory, idx, committed_pose)
+        if flush_batch is not None and ((idx + 1) % 8 == 0 or idx + 1 == len(frames)):
+            flush_batch(pose_directory, idx + 1)
         if trim is not None:
             trim(0)
         if device == "cpu" and (idx % 10 == 0 or idx == len(frames) - 1):
@@ -631,7 +635,31 @@ def _run_action_with_gate(
             state["mid_snapshot"]["s_off"] = _snapshot_surface_metrics(map_s_off, model_pts_frame0)
             state["mid_snapshot"]["s_on"] = _snapshot_surface_metrics(map_s_on, model_pts_frame0)
 
-    committed_poses, retained_poses = _read_frame_poses(pose_directory, len(frames))
+    surf_term_off = _snapshot_surface_metrics(map_s_off, model_pts_frame0)
+    surf_term_on = _snapshot_surface_metrics(map_s_on, model_pts_frame0)
+    del pipe
+    gc.collect()
+    torch.cuda.empty_cache()
+    tracking = {
+        "action": action,
+        "enable_gate": enable_gate,
+        "gate_stats": state["gate_stats"],
+        "s_off_terminal_surface": surf_term_off,
+        "s_on_terminal_surface": surf_term_on,
+        "cookiejar_f150_surface": state["mid_snapshot"] if action == "cookiejar" else None,
+        "delta_revision_count": len(state["delta_revision_times_ms"]),
+        "delta_revision_median_ms": round(float(np.median(state["delta_revision_times_ms"])), 3)
+        if state["delta_revision_times_ms"]
+        else 0.0,
+    }
+    if defer_scoring:
+        return tracking
+    return {**tracking, **score_frame_directory(pose_directory, gt_poses, model_samples)}
+
+
+def score_frame_directory(pose_directory, gt_poses, model_samples):
+    """Compute the frozen Vicon and bootstrap metrics from independently saved poses."""
+    committed_poses, retained_poses = _read_frame_poses(pose_directory, len(gt_poses))
     comm_sc_10 = evaluate_pose_sequence(committed_poses, gt_poses, model_samples, threshold_m=0.010)
     comm_sc_20 = evaluate_pose_sequence(committed_poses, gt_poses, model_samples, threshold_m=0.020)
     ret_sc_10 = evaluate_pose_sequence(retained_poses, gt_poses, model_samples, threshold_m=0.010)
@@ -640,13 +668,6 @@ def _run_action_with_gate(
     r_add, r_adds = per_frame_auc_contributions(retained_poses, gt_poses, model_samples)
     ci_comm_add = compute_moving_block_bootstrap_ci(c_add, block_length=20, num_resamples=2000, seed=20261121)
     ci_ret_add = compute_moving_block_bootstrap_ci(r_add, block_length=20, num_resamples=2000, seed=20261121)
-
-    surf_term_off = _snapshot_surface_metrics(map_s_off, model_pts_frame0)
-    surf_term_on = _snapshot_surface_metrics(map_s_on, model_pts_frame0)
-
-    del pipe
-    gc.collect()
-    torch.cuda.empty_cache()
 
     pose_summary = {
         "denominator": comm_sc_10.denominator_excluding_initial,
@@ -664,20 +685,7 @@ def _run_action_with_gate(
         "mean_add_mm": round((comm_sc_10.mean_add_m or 0.0) * 1000.0, 2),
     }
 
-    return {
-        "action": action,
-        "enable_gate": enable_gate,
-        "gate_stats": state["gate_stats"],
-        "pose": pose_summary,
-        "committed_poses": committed_poses,
-        "s_off_terminal_surface": surf_term_off,
-        "s_on_terminal_surface": surf_term_on,
-        "cookiejar_f150_surface": state["mid_snapshot"] if action == "cookiejar" else None,
-        "delta_revision_count": len(state["delta_revision_times_ms"]),
-        "delta_revision_median_ms": round(float(np.median(state["delta_revision_times_ms"])), 3)
-        if state["delta_revision_times_ms"]
-        else 0.0,
-    }
+    return {"pose": pose_summary, "committed_poses": committed_poses}
 
 
 def _benchmark_captured_schur_updates(captured: CapturedJacobians) -> dict[str, Any]:

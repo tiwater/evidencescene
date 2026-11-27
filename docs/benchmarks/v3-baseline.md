@@ -1,5 +1,13 @@
 # EvidenceScene benchmarks and Phase 0 baseline
 
+### Colab semantic precision and persistent inputs
+
+Each FP32 arm scored all 128 COCO images. CPU and T4 returned identical ordered labels and coordinates and matched 564/929 reference boxes. The CPU median/p95 was 8.69/13.30 s and the T4 median/p95 was 0.41/1.14 s. They used the same model and dataset on separate instances. CPU bfloat16 ran in two segments (92 and 36 images) after Colab reclaimed one instance. It matched 562/929 boxes and returned 281 correct category answers among 300 positives. Median/p95 update time was 24.38/37.74 s; no whole-run startup or peak memory is available for this segmented arm. The local CPU bfloat16 speed-up did not transfer to Colab. [Frame-level evidence](../../benchmarks/receipts/v3/colab-coco128/).
+
+The [Drive cache notebook](../../benchmarks/colab/laval_drive.ipynb) restores each scene from a private Drive folder to VM-local storage and checks every input against the frozen manifest. Tracker runs can share those archives. Keep output batches under distinct run directories.
+
+Colab reclaimed the first high-memory Cookiejar instance after gate-off frame 295. Of 296 expected poses, 17 returned to the workstation before the instance disappeared. The complete trajectory and gate-on metrics remain outstanding. [Interruption record](../../benchmarks/receipts/v3-phase0/colab-cookiejar-interruption/status.json).
+
 ## Experiment coverage
 
 | Question | Measured result and scope |

@@ -10,7 +10,7 @@ def main():
     # Use tracked sources so local builds, caches and downloaded models stay out.
     patterns = [
         "LICENSE", "README.md", "setup.py", "pyproject.toml", "evidencescene",
-        "benchmarks/colab/*.ipynb", "examples/*.py", "benchmarks/semantics/*.py", "benchmarks/performance/*.py",
+        "benchmarks/colab/*.ipynb", "benchmarks/colab/drive_cache.py", "examples/*.py", "benchmarks/semantics/*.py", "benchmarks/performance/*.py",
         "benchmarks/planning/*.py", "benchmarks/surface_mesh/*.py",
         "benchmarks/competitors/2026-11-06-ycb",
         "benchmarks/receipts/ycbineoat-bleach-generated-mask-20261028/score.json",
