@@ -107,7 +107,7 @@ def score_pair(action, calibration, camera, models, files, comparator):
                 or impl.get("backend") != arm
                 or not impl.get("python_sources")
                 or (
-                    arm == "bundletrack"
+                    arm in ("bundletrack", "bundletrack-online")
                     and not impl.get("native", {}).get("build_binaries")
                 )
             ):
@@ -119,7 +119,7 @@ def score_pair(action, calibration, camera, models, files, comparator):
             raise ValueError(
                 "the two workers used different registered replay packages"
             )
-    if comparator == "bundletrack" and any(implementations.values()):
+    if comparator in ("bundletrack", "bundletrack-online") and any(implementations.values()):
         if not sdk.get("gpu") or sdk["gpu"] != runs[comparator].get("gpu"):
             raise ValueError("GPU worker allocations differ")
     k = np.array(color_intrinsics(calibration, camera), dtype=np.float64)
@@ -208,7 +208,7 @@ if __name__ == "__main__":
     p.add_argument("sdk_trajectory", type=Path)
     p.add_argument("comparator_trajectory", type=Path)
     p.add_argument(
-        "--comparator", choices=("bundletrack", "sdk-cpu"), default="bundletrack"
+        "--comparator", choices=("bundletrack", "bundletrack-online", "sdk-cpu"), default="bundletrack"
     )
     a = p.parse_args()
     print(

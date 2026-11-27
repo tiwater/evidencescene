@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def open_tracker(stack, backend_name):
-    if backend_name == "bundletrack":
+    if backend_name in ("bundletrack", "bundletrack-online"):
         suite = (
             Path(__file__).resolve().parents[2] / "competitors/2026-11-21-public-suite"
         )
@@ -25,7 +25,7 @@ def open_tracker(stack, backend_name):
                 build_root=paths["bundlesdf_build"],
                 dependency_prefix=paths["bundlesdf_prefix"],
                 checkpoint_path=paths["loftr_checkpoint"],
-                runtime_output_mode="full_audit",
+                runtime_output_mode="online_pose" if backend_name == "bundletrack-online" else "full_audit",
                 tracking_only=True,
             )
         )

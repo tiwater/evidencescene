@@ -48,7 +48,7 @@ def implementation(backend, tracker):
     )
     files["replay_dex_observations.py"] = digest(Path(__file__))
     identity = dict(backend=backend, python_sources=files)
-    if backend == "bundletrack":
+    if backend in ("bundletrack", "bundletrack-online"):
         identity["native"] = {
             k: tracker.evidence[k]
             for k in (
@@ -58,6 +58,10 @@ def implementation(backend, tracker):
                 "dependency_manifest_sha256",
                 "build_binaries",
             )
+        }
+        # debug_dir is a unique temporary path for each isolated worker.
+        identity["native"]["tracking_config"] = {
+            k: v for k, v in tracker.tracking.items() if k != "debug_dir"
         }
     import scipy
 
@@ -70,7 +74,7 @@ def implementation(backend, tracker):
         identity["libraries"].update(
             cupy=cupy.__version__, cuda_runtime=cupy.cuda.runtime.runtimeGetVersion()
         )
-    elif backend == "bundletrack":
+    elif backend in ("bundletrack", "bundletrack-online"):
         import torch
 
         identity["libraries"].update(
@@ -211,7 +215,7 @@ def run(path, backend, target, output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    parser.add_argument("backend", choices=("sdk-cpu", "sdk-cuda", "bundletrack"))
+    parser.add_argument("backend", choices=("sdk-cpu", "sdk-cuda", "bundletrack", "bundletrack-online"))
     parser.add_argument("target", type=int)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
