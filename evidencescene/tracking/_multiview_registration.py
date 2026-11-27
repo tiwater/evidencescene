@@ -81,6 +81,7 @@ def surface_depth(depth, mask, x, y):
 
 class LandmarkViews:
     def __init__(self):
+        self.sample_depth = surface_depth
         self.refine = direct
         self.frame_index = 0
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
@@ -95,7 +96,7 @@ class LandmarkViews:
             return None
         uv = corners[:, 0]
         x, y = np.rint(uv).astype(int).T
-        z = surface_depth(depth, mask, x, y)
+        z = self.sample_depth(depth, mask, x, y)
         keep = (z > 0) & np.isfinite(z)
         if keep.sum() < 6:
             return None
@@ -128,7 +129,7 @@ class LandmarkViews:
             & (np.linalg.norm(back - src, axis=1) < 1.2)
         )
         valid &= (mask[y, x] > 0) & (depth[y, x] > 0)
-        return view.landmarks[valid], dst[valid], surface_depth(depth, mask, x[valid], y[valid])
+        return view.landmarks[valid], dst[valid], self.sample_depth(depth, mask, x[valid], y[valid])
 
     def track_local(self, image, mask, depth, k):
         if self.last is None:
