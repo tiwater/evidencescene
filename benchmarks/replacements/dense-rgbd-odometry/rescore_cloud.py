@@ -37,9 +37,20 @@ def main():
     }
     if len(resources) != len(args.arms):
         raise ValueError("duplicate arm")
-    for field in ("input_sequence", "gpu", "host_cpu", "frames", "decoded_inputs_sha256", "host_boot_sha256"):
+    for field in (
+        "input_sequence",
+        "gpu",
+        "host_cpu",
+        "frames",
+        "decoded_inputs_sha256",
+        "host_boot_sha256",
+    ):
         if len({r.get(field) for r in resources.values()}) != 1:
             raise ValueError(f"unpaired cloud runs: inconsistent {field}")
+    modes = {r.get("mask_mode", "reference") for r in resources.values()}
+    if len(modes) != 1:
+        raise ValueError("unpaired mask modes")
+    mode = modes.pop()
     for arm in args.arms:
         resource = resources[arm]
         if resource.get("arm", arm) != arm:
@@ -50,19 +61,26 @@ def main():
         if resource.get("decoded_inputs_sha256") and not report:
             import cv2
             import numpy as np
-            from suite_common import hash_ycb_observation
+            from suite_common import (
+                hash_ycb_observation,
+                ycb_mask_folder,
+                read_ycb_mask,
+            )
 
             digest = hashlib.sha256(np.loadtxt(folder / "cam_K.txt").tobytes())
-            for stem in stems:
+            mask_folder = ycb_mask_folder(paths, seq, mode)
+            for i, stem in enumerate(stems):
                 name = stem + ".png"
-                rgb = cv2.cvtColor(cv2.imread(str(folder / "rgb" / name)), cv2.COLOR_BGR2RGB)
+                rgb = cv2.cvtColor(
+                    cv2.imread(str(folder / "rgb" / name)), cv2.COLOR_BGR2RGB
+                )
                 depth = cv2.imread(str(folder / "depth" / name), -1)
-                mask = cv2.imread(str(folder / "gt_mask" / name), -1) > 0
-                if mask.ndim == 3:
-                    mask = mask.any(axis=2)
+                mask = read_ycb_mask(mask_folder, mode, i, stem, depth.shape)
                 hash_ycb_observation(digest, stem, rgb, depth, mask)
             if digest.hexdigest() != resource["decoded_inputs_sha256"]:
-                raise ValueError("decoded cloud inputs differ from local scoring inputs")
+                raise ValueError(
+                    "decoded cloud inputs differ from local scoring inputs"
+                )
         truth = load_ycb_gt_poses(folder, stems)
         model = paths["ycb_root"] / "models" / YCB_SPEC_BY_ID[seq].mesh_relpath
         vertices = load_obj_vertices(model)

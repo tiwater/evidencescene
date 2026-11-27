@@ -29,6 +29,8 @@ from suite_common import (  # noqa: E402
     load_laval_frames_and_gt,
     load_ycb_sequence_stems,
     hash_ycb_observation,
+    ycb_mask_folder,
+    read_ycb_mask,
     p50_p95,
     write_json,
 )
@@ -139,27 +141,14 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str, *, input_digest=None)
                 if input_digest is not None:
                     input_digest.update(intrinsics.tobytes())
 
-                gen_masks_dir = None
-                if mask_mode == "generated":
-                    spec = YCB_SPEC_BY_ID[seq_id]
-                    if spec.prior_p2p_gen and (paths["prior_ycb_root"] / spec.prior_p2p_gen / "masks").is_dir():
-                        gen_masks_dir = paths["prior_ycb_root"] / spec.prior_p2p_gen / "masks"
-                    else:
-                        gen_masks_dir = paths["run_cache"] / "point2pose" / "ycb-gen" / seq_id / "masks"
-                    if not gen_masks_dir.is_dir():
-                        raise FileNotFoundError(f"Missing generated masks directory for {seq_id}: {gen_masks_dir}")
+                mask_folder = ycb_mask_folder(paths, seq_id, mask_mode)
 
                 total = len(stems)
                 for i, stem in enumerate(stems):
                     bgr = cv2.imread(str(seq_dir / "rgb" / f"{stem}.png"), cv2.IMREAD_COLOR)
                     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                     depth_mm = cv2.imread(str(seq_dir / "depth" / f"{stem}.png"), cv2.IMREAD_UNCHANGED).astype(np.uint16)
-                    if mask_mode == "reference":
-                        raw_mask = cv2.imread(str(seq_dir / "gt_mask" / f"{stem}.png"), cv2.IMREAD_UNCHANGED)
-                        raw_mask_bool = np.any(raw_mask > 0, axis=2) if raw_mask.ndim == 3 else (raw_mask > 0)
-                    else:
-                        gen_mask = cv2.imread(str(gen_masks_dir / f"{i:06d}.png"), cv2.IMREAD_UNCHANGED)
-                        raw_mask_bool = (gen_mask > 0) if gen_mask is not None else np.zeros(depth_mm.shape, dtype=bool)
+                    raw_mask_bool = read_ycb_mask(mask_folder, mask_mode, i, stem, depth_mm.shape)
                     if input_digest is not None:
                         hash_ycb_observation(input_digest, stem, rgb, depth_mm, raw_mask_bool)
                     ts_ns = int(stem)

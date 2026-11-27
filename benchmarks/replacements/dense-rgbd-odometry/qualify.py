@@ -26,6 +26,8 @@ from suite_common import (
     load_ycb_gt_poses,
     load_ycb_sequence_stems,
     polar_so3,
+    ycb_mask_folder,
+    read_ycb_mask,
 )
 
 
@@ -78,15 +80,7 @@ def main():
     paths = default_paths()
     seq = paths["ycb_root"] / spec.seq_id
     stems = load_ycb_sequence_stems(seq)
-    mask_dir = seq / "gt_mask"
-    if args.masks == "generated":
-        mask_dir = paths["run_cache"] / "point2pose" / "ycb-gen" / spec.seq_id / "masks"
-        if spec.prior_p2p_gen:
-            prior = paths["prior_ycb_root"] / spec.prior_p2p_gen / "masks"
-            if prior.is_dir():
-                mask_dir = prior
-    if not mask_dir.is_dir():
-        raise FileNotFoundError(mask_dir)
+    mask_dir = ycb_mask_folder(paths, spec.seq_id, args.masks)
     k = np.loadtxt(seq / "cam_K.txt")
     digest = hashlib.sha256(k.tobytes())
     tracker = LandmarkViews(
@@ -130,17 +124,11 @@ def main():
         backend = MultiviewRgbdBackend(edge_refinement=args.edges, device=args.device)
     poses, latencies = [], []
     for i, stem in enumerate(stems):
-        mp = mask_dir / (f"{stem}.png" if args.masks == "reference" else f"{i:06d}.png")
         rgb = cv2.cvtColor(
             cv2.imread(str(seq / "rgb" / f"{stem}.png")), cv2.COLOR_BGR2RGB
         )
         depth = cv2.imread(str(seq / "depth" / f"{stem}.png"), -1)
-        raw = cv2.imread(str(mp), -1) if mp.is_file() else None
-        if raw is None and args.masks == "reference":
-            raise FileNotFoundError(mp)
-        mask = np.zeros_like(depth, dtype=bool) if raw is None else raw > 0
-        if mask.ndim == 3:
-            mask = mask.any(axis=2)
+        mask = read_ycb_mask(mask_dir, args.masks, i, stem, depth.shape)
         for part in (stem.encode(), rgb, depth, mask):
             digest.update(part)
         frame = SimpleNamespace(color_rgb=rgb, depth_mm=depth, mask=mask, intrinsics=k)

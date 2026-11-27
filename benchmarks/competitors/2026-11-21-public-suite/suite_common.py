@@ -249,6 +249,33 @@ def erode_mask_3x3(mask_bool: np.ndarray) -> np.ndarray:
     return eroded > 0
 
 
+def ycb_mask_folder(paths, sequence, mode):
+    if mode == "reference":
+        return paths["ycb_root"] / sequence / "gt_mask"
+    if mode != "generated":
+        raise ValueError(f"unknown mask mode {mode}")
+    prior_run = YCB_SPEC_BY_ID[sequence].prior_p2p_gen
+    if prior_run:
+        prior = paths["prior_ycb_root"] / prior_run / "masks"
+        if prior.is_dir():
+            return prior
+    folder = paths["run_cache"] / "point2pose/ycb-gen" / sequence / "masks"
+    if not folder.is_dir():
+        raise FileNotFoundError(folder)
+    return folder
+
+
+def read_ycb_mask(folder, mode, index, stem, shape):
+    path = folder / (f"{stem}.png" if mode == "reference" else f"{index:06d}.png")
+    if not path.is_file() and mode == "generated":
+        return np.zeros(shape, dtype=bool)
+    raw = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if raw is None:
+        raise ValueError(f"Unreadable mask: {path}")
+    mask = raw > 0
+    return mask.any(axis=2) if mask.ndim == 3 else mask
+
+
 def hash_ycb_observation(digest, stem, rgb, depth_mm, mask):
     for part in (stem.encode(), rgb, depth_mm, mask):
         digest.update(part)

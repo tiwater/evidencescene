@@ -1,4 +1,4 @@
-"""Summarize independently scored YCB reference-mask runs from a single Colab VM."""
+"""Summarize independently scored YCB runs within one mask condition from a single Colab VM."""
 
 import argparse
 import gzip
@@ -12,7 +12,7 @@ from qualify import YCB_SPEC_BY_ID
 ARMS = ("edge", "edge-cuda", "bundletrack")
 
 
-def summarize(root):
+def summarize(root, mode="reference"):
     per_sequence = {}
     boots = set()
     for sequence in sorted(YCB_SPEC_BY_ID):
@@ -26,7 +26,7 @@ def summarize(root):
                 Path(__file__).parent
                 / "receipts"
                 / "sdk-cuda-edges"
-                / "reference"
+                / mode
                 / sequence
                 / "score.json"
             ).read_bytes()
@@ -34,7 +34,11 @@ def summarize(root):
         inputs = set()
         for key, result in arms.items():
             receipt = result["resource"]
-            if receipt["arm"] != key or receipt["input_sequence"] != sequence:
+            if (
+                receipt["arm"] != key
+                or receipt["input_sequence"] != sequence
+                or receipt.get("mask_mode", "reference") != mode
+            ):
                 raise ValueError(f"Unexpected arm or recording in {score_path}")
             poses = gzip.decompress((folder / f"{key}-poses.json.gz").read_bytes())
             if hashlib.sha256(poses).hexdigest() != receipt["poses_sha256"]:
@@ -84,7 +88,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scored_root", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--masks", choices=("reference", "generated"), default="reference"
+    )
     args = parser.parse_args()
     args.output.write_text(
-        json.dumps(summarize(args.scored_root), indent=2, allow_nan=False) + "\n"
+        json.dumps(summarize(args.scored_root, args.masks), indent=2, allow_nan=False)
+        + "\n"
     )

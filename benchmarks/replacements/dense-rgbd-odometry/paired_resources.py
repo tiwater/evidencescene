@@ -1,4 +1,4 @@
-"""Collect process-isolated SDK timing and RSS on one private GPU host, YCB reference masks."""
+"""Collect process-isolated SDK timing and RSS on one private GPU host, YCB shared masks."""
 
 import argparse
 import hashlib
@@ -14,10 +14,16 @@ SUITE = ROOT / "benchmarks/competitors/2026-11-21-public-suite"
 sys.path[:0] = [str(ROOT), str(SUITE)]
 
 
-def run(arm, sequence, dest):
+def run(arm, sequence, dest, mask_mode):
     import cv2
     import numpy as np
-    from suite_common import default_paths, load_ycb_sequence_stems, hash_ycb_observation
+    from suite_common import (
+        default_paths,
+        load_ycb_sequence_stems,
+        hash_ycb_observation,
+        ycb_mask_folder,
+        read_ycb_mask,
+    )
     from evidencescene.primitives.bundletrack_live_input import (
         RegisteredBundleTrackInput,
     )
@@ -32,13 +38,13 @@ def run(arm, sequence, dest):
 
         result = (
             paths["run_cache"]
-            / "composed-native/ycb-reference"
+            / f"composed-native/ycb-{mask_mode}"
             / sequence
             / "results.json"
         )
         if result.exists():
             raise FileExistsError("use an empty run cache to collect native timings")
-        _run_worker("ycb", sequence, "reference", input_digest=digest)
+        _run_worker("ycb", sequence, mask_mode, input_digest=digest)
         rows = json.loads(result.read_text())
     else:
         from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
@@ -48,6 +54,7 @@ def run(arm, sequence, dest):
             device="cuda" if arm == "edge-cuda" else "cpu",
         )
         folder = paths["ycb_root"] / sequence
+        mask_folder = ycb_mask_folder(paths, sequence, mask_mode)
         k = np.loadtxt(folder / "cam_K.txt")
         digest.update(k.tobytes())
         rows = []
@@ -56,9 +63,7 @@ def run(arm, sequence, dest):
                 cv2.imread(str(folder / "rgb" / f"{stem}.png")), cv2.COLOR_BGR2RGB
             )
             depth = cv2.imread(str(folder / "depth" / f"{stem}.png"), -1)
-            mask = cv2.imread(str(folder / "gt_mask" / f"{stem}.png"), -1) > 0
-            if mask.ndim == 3:
-                mask = mask.any(axis=2)
+            mask = read_ycb_mask(mask_folder, mask_mode, i, stem, depth.shape)
             hash_ycb_observation(digest, stem, rgb, depth, mask)
             frame = RegisteredBundleTrackInput(
                 ("ycb", sequence, "cam", "obj0", "v1", "rgbd", "object0"),
@@ -68,7 +73,7 @@ def run(arm, sequence, dest):
                 depth,
                 mask,
                 k,
-                f"ycb:{sequence}:reference:{i}",
+                f"ycb:{sequence}:{mask_mode}:{i}",
                 _take_ownership=True,
             )
             started = time.perf_counter()
@@ -98,8 +103,11 @@ def run(arm, sequence, dest):
     (dest / f"{arm}-poses.json").write_text(json.dumps(rows, allow_nan=False))
     return dict(
         decoded_inputs_sha256=digest.hexdigest(),
-        host_boot_sha256=hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_bytes()).hexdigest(),
+        host_boot_sha256=hashlib.sha256(
+            Path("/proc/sys/kernel/random/boot_id").read_bytes()
+        ).hexdigest(),
         arm=arm,
+        mask_mode=mask_mode,
         cuda_kernel_counts=kernel_counts,
         frames=len(rows),
         update_p50_ms=float(np.median([r["latency_ms"] for r in rows[1:]])),
@@ -123,6 +131,9 @@ def main():
     )
     parser.add_argument("sequence")
     parser.add_argument("dest", type=Path)
+    parser.add_argument(
+        "--masks", choices=("reference", "generated"), default="reference"
+    )
     parser.add_argument("--worker", action="store_true")
     args = parser.parse_args()
     args.dest.mkdir(exist_ok=True, parents=True)
@@ -130,7 +141,7 @@ def main():
     partial = path.with_suffix(".partial")
     if args.worker:
         partial.write_text(
-            json.dumps(run(args.arm, args.sequence, args.dest), indent=2)
+            json.dumps(run(args.arm, args.sequence, args.dest, args.masks), indent=2)
         )
         return
     if path.exists():
@@ -139,7 +150,16 @@ def main():
     initial_device = device_used_mib()
     device_peak = initial_device
     child = subprocess.Popen(
-        [sys.executable, __file__, args.arm, args.sequence, str(args.dest), "--worker"]
+        [
+            sys.executable,
+            __file__,
+            args.arm,
+            args.sequence,
+            str(args.dest),
+            "--masks",
+            args.masks,
+            "--worker",
+        ]
     )
     peak, samples = 0, 0
     while child.poll() is None:
