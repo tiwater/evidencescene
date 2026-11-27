@@ -231,7 +231,7 @@ One baseline run; no speedup or GPU utilization claim is derived from these CPU/
 
 See [documentation audit](../documentation-audit-v3.md) and [architecture migration plan](../architecture/evidencescene-v3.md). Existing reconstruction baseline APIs and evidence were retained. Corrected README dependency minimum, measured-surface scope label, historical benchmark “current” wording, and 1.68x typo against the recorded 1.65x report. Added explicit separation of proposed shared-state APIs from shipped reconstruction baseline behavior.
 
-Epic `es-8e6`; Phase 0 `es-8e6.1` is in progress. Phase 1–5 are `es-8e6.2` through `es-8e6.6` with dependencies.
+Phase 0 (`es-8e6.1`) closed after the independent three-action Vicon recheck. The parent epic is `es-8e6`. Phase 1–5 are `es-8e6.2` through `es-8e6.6` with dependencies.
 
 ## Recorded replay in the independent worktree
 

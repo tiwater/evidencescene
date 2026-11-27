@@ -496,7 +496,7 @@ EvidenceScene remains independently usable and must not become a general-purpose
 
 ### Roadmap
 
-- [ ] Phase 0: repository audit, documentation review, baseline reproduction and architecture specification.
+- [x] Phase 0: repository audit, documentation review, baseline reproduction and architecture specification. [Verified scorecard](docs/benchmarks/v3-laval-fresh-scores.json).
 - [ ] Phase 1 / P0: canonical spatial state and consistent snapshots.
 - [ ] Phase 2 / P0: dual-interface integration, spatial APIs, observability, evidence and revision notifications.
 - [ ] Phase 3 / P1: task-conditioned observability and spatial requirement contracts.
