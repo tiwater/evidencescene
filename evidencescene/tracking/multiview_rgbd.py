@@ -92,6 +92,23 @@ class MultiviewRgbdBackend:
             pose = self._tracker.update_rgbd(
                 frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
             )
+            geometry_recovery = False
+            if pose is None and old_view is not None and old_view.raw is not None:
+                from ._depth_capture import DepthCapture
+
+                # Compare measured surfaces without modifying the upstream anchor.
+                _, mask, depth_m = old_view.raw
+                recovery = DepthCapture()
+                if (
+                    recovery.update(depth_m * 1000.0, mask, old_view.intrinsics)
+                    is not None
+                ):
+                    motion = recovery.update(
+                        frame.depth_mm, frame.mask, frame.intrinsics
+                    )
+                    if motion is not None:
+                        pose = motion @ old_view.pose
+                        geometry_recovery = True
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
                 if self._witness is not None
@@ -150,12 +167,12 @@ class MultiviewRgbdBackend:
             pose_source="multiview_rgbd",
             registration_device=(
                 "cpu"
-                if self._tracker.geometry_capture is not None
+                if geometry_recovery or self._tracker.geometry_capture is not None
                 else self.registration_device
             ),
             registration_method=(
                 "depth_surface"
-                if self._tracker.geometry_capture is not None
+                if geometry_recovery or self._tracker.geometry_capture is not None
                 else "multiview_rgbd"
             ),
             **(
