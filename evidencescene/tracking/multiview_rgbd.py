@@ -1,6 +1,10 @@
 """CPU-only RGB-D pose backend for the registered observation SDK."""
 
 from copy import deepcopy
+
+import numpy as np
+
+from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
 from ._multiview_registration import PatchKeyframes
 
 
@@ -34,6 +38,26 @@ class MultiviewRgbdBackend:
     def track_registered(self, frame):
         if self._tracker is None:
             raise RuntimeError("pose backend is closed")
+        if (
+            not isinstance(frame, RegisteredBundleTrackInput)
+            or len(frame.stream_key) < 7
+        ):
+            raise ValueError("registered camera/object stream input required")
+        shape = frame.depth_mm.shape
+        if (
+            len(shape) != 2
+            or min(shape) < 2
+            or frame.color_rgb.shape != (*shape, 3)
+            or frame.mask.shape != shape
+            or frame.color_rgb.dtype != np.uint8
+        ):
+            raise ValueError("RGB, depth and mask must share a registered image grid")
+        if (
+            frame.intrinsics.shape != (3, 3)
+            or not np.isfinite(frame.intrinsics).all()
+            or min(frame.intrinsics[0, 0], frame.intrinsics[1, 1]) <= 0
+        ):
+            raise ValueError("invalid camera calibration")
         key = tuple(frame.stream_key)
         times = (frame.color_timestamp_ns, frame.depth_timestamp_ns)
         calibration = (frame.depth_mm.shape, frame.intrinsics.tobytes())
@@ -45,12 +69,17 @@ class MultiviewRgbdBackend:
             raise ValueError("observation timestamps must advance")
         evidence = frame.evidence_hash
         old_view = self._tracker.last
-        pose = self._tracker.update(frame)
-        evidence_check = (
-            self._witness.check(frame, pose, self._index, evidence)
-            if self._witness is not None
-            else None
-        )
+        try:
+            pose = self._tracker.update(frame)
+            evidence_check = (
+                self._witness.check(frame, pose, self._index, evidence)
+                if self._witness is not None
+                else None
+            )
+        except Exception:
+            # Registration may already have advanced its reference views.
+            self.close()
+            raise
         identity = f"{self._index:06d}"
         status = "not_observable" if pose is None else "candidate"
         row = dict(

@@ -6,7 +6,7 @@ import pytest
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
 from evidencescene.surface.causal_object_surface import CausalObjectSurface
-from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+from evidencescene.tracking import MultiviewRgbdBackend
 from evidencescene.tracking.object_centric_observation_session import (
     ObjectCentricObservationSession,
 )
@@ -37,6 +37,8 @@ def test_registered_candidate_history_failure_and_stream_identity(edges):
     session = ObjectCentricObservationSession(
         masks=masks, poses=backend, surface=surface
     )
+    with pytest.raises(ValueError, match="grid"):
+        backend.track_registered(replace(first, mask=first.mask[1:]))
     for i in range(12):
         frame = replace(
             first,

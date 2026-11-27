@@ -43,6 +43,7 @@ from evidencescene.tracking.constrained_top_xy_refinement import (
     ConstrainedTopXyRefinementReport,
     constrained_top_xy_refinement,
 )
+from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
 from evidencescene.tracking.object_centric_observation_session import (
     ObjectCentricObservationSession,
 )
@@ -62,6 +63,7 @@ __all__ = [
     "ConstrainedTopXyRefinementReport",
     "FastPosePublication",
     "MetricPointObservation",
+    "MultiviewRgbdBackend",
     "ObjectCentricObservationSession",
     "PinholeCameraModel",
     "PinnedBundleTrackSession",
