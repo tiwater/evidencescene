@@ -46,6 +46,9 @@ def distance(a, b):
 
 class LandmarkViews:
     def __init__(self):
+        from ._multiview_planes import PlaneConstraints
+
+        self.planes = PlaneConstraints()
         self.refine = direct
         self.frame_index = 0
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
@@ -100,6 +103,7 @@ class LandmarkViews:
             self.last = self.make_view(image, mask, depth, k, self.pose)
             if self.last is None:
                 return None
+            self.planes.refine(self.pose, mask, depth, k, self.frame_index)
             self.views.append(self.last)
             return self.pose
         prediction = self.velocity @ self.pose
@@ -126,6 +130,7 @@ class LandmarkViews:
             self.velocity = np.eye(4)
             return None
         pose = self.refine(pose, [v.dense for v in selected], image, mask, depth, k)
+        pose = self.planes.refine(pose, mask, depth, k, self.frame_index)
         self.velocity = pose @ np.linalg.inv(self.pose)
         self.pose = pose
         view = self.make_view(image, mask, depth, k, pose)
