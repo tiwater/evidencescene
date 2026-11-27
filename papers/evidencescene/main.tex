@@ -36,6 +36,13 @@ semantic coverage and simulated response to edits. Comparative human
 performance and physical closed-loop task success remain open.
 \end{abstract}
 
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/unified-state.pdf}
+    \caption{One spatial state, two interfaces. The recorded Cookiejar observation at frame 38 is outlined by its mask. The oblique view shows measured depth for context. Its 11 gold points are the vertices exported by the geometry interface. The API fields at right come from the same publication. The recorded category is unknown.}
+    \label{fig:overview}
+\end{figure}
+
 \section{Introduction}
 \label{sec:intro}
 
@@ -43,12 +50,7 @@ A robot pauses for an operator to inspect a target. In the reconstructed view, t
 
 EvidenceScene maintains this information as a shared spatial state (Figure~\ref{fig:overview}). The human interface exposes measured geometry for inspection, selection and intervention. The machine interface exposes the same revision for spatial queries and checks on plan dependencies. A plan can retain its target through an unrelated edit while requesting a new target when a supporting selection changes. The orchestrator chooses the action and the skill runtime executes it. EvidenceScene supplies the evidence for that decision.
 
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=.81\linewidth]{../../docs/architecture/figures/unified-state.pdf}
-    \caption{One spatial state, two interfaces. Follow the diagram from observations at the bottom to the common state and its two consumers. Geometry in the operator view and an answer from the spatial API refer to the same entity and revision.}
-    \label{fig:overview}
-\end{figure}
+
 
 The paper makes three contributions.
 \begin{enumerate}
@@ -145,8 +147,8 @@ When \texttt{KeyFrameGraph.update} revises a historical keyframe pose from its i
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=.76\linewidth]{../../docs/architecture/figures/system-boundaries.pdf}
-    \caption{System responsibilities. The spatial runtime answers what the observations support. A task orchestrator consumes that answer, and a skill runtime handles execution. TRAX illustrates an orchestrator in this design.}
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/system-boundaries.pdf}
+    \caption{System responsibilities illustrated for a jar manipulation task. EvidenceScene publishes the observed state and its evidence. An orchestrator such as TRAX plans an approach, and the skill runtime controls the arm. The drawing illustrates these roles.}
     \label{fig:runtime-boundaries}
 \end{figure}
 
@@ -154,51 +156,17 @@ When \texttt{KeyFrameGraph.update} revises a historical keyframe pose from its i
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=.94\linewidth]{../../docs/architecture/figures/revision-lineage.pdf}
-    \caption{Revision lineage from a new observation through pose and geometry to consumer revalidation. The arrows denote dependencies. The scripted edit trials evaluate whether an affected plan is revisited and an unrelated plan can continue.}
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/revision-lineage.pdf}
+    \caption{A scripted change of inspection target in the SO-101 simulator. Both replays receive the same edit. The ring marks the revised goal and the cross the final end-effector position. The cached command misses by 183.1 mm. Revalidating the selected point triggers a replan and reduces the endpoint error to 2.6 mm. The dashed line shows projected endpoint separation.}
     \label{fig:revision-lineage}
 \end{figure}
 
-Figure~\ref{fig:framework} illustrates the tracking and reconstruction producers, connecting bit-exact multi-camera ingestion, deterministic pose tracking and Schur-complement observability gating, dual dynamic/static revisable surface reconstruction, and portable C11/AVX-512 kernel execution.
+Figure~\ref{fig:framework} shows two reconstruction outputs. Tracking supplies the pose for moving-object surfels. Calibrated static observations update a persistent mesh of the workspace. These producers use the native kernels described below.
 
 \begin{figure}[t]
 \centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[
-    font=\sffamily\footnotesize,
-    card/.style={draw=esrule, fill=white, rounded corners=2.5pt, line width=0.55pt, align=left, inner sep=5.5pt},
-    hi/.style={draw=esaccent, fill=esrow, rounded corners=2.5pt, line width=0.75pt, align=left, inner sep=5.5pt},
-    ok/.style={draw=esgreen!60, fill=esgreenbg, rounded corners=2.5pt, line width=0.65pt, align=left, inner sep=5.5pt},
-    warn/.style={draw=esamber!60, fill=esamberbg, rounded corners=2.5pt, line width=0.65pt, align=left, inner sep=5.5pt},
-    arr/.style={-{Latex[length=2mm]}, line width=0.75pt, color=esmuted},
-    barr/.style={-{Latex[length=2mm]}, line width=0.85pt, color=esaccent},
-    garr/.style={-{Latex[length=2mm]}, line width=0.8pt, color=esgreen}
-]
-% Column 1: Ingestion & Runtime Overlap
-\node[card, text width=3.65cm] (c1) {\textbf{\color{esink}1. Zero-Loss Ingestion}\\[2.5pt]{\scriptsize $\bullet$ Sync RGB-D + SAM~2 masks\\$\bullet$ Same-thread GPU-window\\[-1pt]\phantom{$\bullet$ }CPU prep overlap ($5.7\,\mathrm{ms}$)\\$\bullet$ $O(\text{runs})$ RLE algebra ($2.4\,\mu\mathrm{s}$)\\$\bullet$ Stage-0 SAM~3D $\mathrm{Sim}(3)$ prior}};
-
-% Column 2: Pose & Observability Governance
-\node[hi, right=0.55cm of c1, yshift=1.18cm, text width=4.35cm] (c2a) {\textbf{\color{esaccent}2a. Native BundleTrack Owner}\\[2pt]{\scriptsize $\bullet$ Stable-winner CUDA RANSAC\\$\bullet$ Exact $\mathrm{SE}(3)$ inverse cache\\$\bullet$ Guarded \texttt{NO\_BA} retirement ($-1.99\,\mathrm{GiB}$)}};
-
-\node[warn, right=0.55cm of c1, yshift=-1.18cm, text width=4.35cm] (c2b) {\textbf{\color{esamber}2b. Schur Observability Gate}\\[2pt]{\scriptsize $\bullet$ $F{+}G{+}R{+}M{+}S$ audit \& commit gate\\$\bullet$ Marginal rank $r_i^{\min}{=}6$ \& $\sigma_{\min}(\mathbf{R}_i)$\\$\bullet$ Subspace observability projection}};
-
-% Column 3: Dynamic & Static Surface Reconstruction
-\node[ok, right=0.55cm of c2a, text width=4.35cm] (c3a) {\textbf{\color{esgreen}3a. Dynamic \texttt{RevisableSurfelMap}}\\[2pt]{\scriptsize $\bullet$ Birth-indexed SoA delta revision\\$\bullet$ Native multi-view RGB fusion\\$\bullet$ \texttt{support10/coarse12mm} ($C_{10}{=}85.1\%$)}};
-
-\node[ok, right=0.55cm of c2b, text width=4.35cm] (c3b) {\textbf{\color{esgreen}3b. Persistent Static Multi-Plane}\\[2pt]{\scriptsize $\bullet$ $\cos\theta/z^2$ physics weighting + carve\\$\bullet$ $32{\times}32$ dirty-tile C11/HT mesher\\$\bullet$ Seam arbitration + \texttt{ESTM} codec}};
-
-% Column 4: Portable Native Engine & Consumers
-\node[card, right=0.55cm of c3a, yshift=-1.18cm, text width=3.45cm] (c4) {\textbf{\color{esink}4. C11/AVX-512 Core}\\[2.5pt]{\scriptsize $\bullet$ Runtime AVX-512/AVX2\\[-1pt]\phantom{$\bullet$ }dispatch ($191.31\times$ mean)\\$\bullet$ $0.005\,\mathrm{ms}$ 60k snapshot\\$\bullet$ 2D grid clustering \&\\[-1pt]\phantom{$\bullet$ }$\mathbb{RP}^2$ rim annulus / HUD}};
-
-\draw[barr] (c1.east) -- ++(0.25,0) |- (c2a.west);
-\draw[arr, dashed] (c1.east) -- ++(0.25,0) |- (c2b.west);
-\draw[barr] (c2a.east) -- (c3a.west);
-\draw[garr] (c2b.east) -- ++(0.22,0) |- ([yshift=-3mm]c3a.west);
-\draw[barr] (c1.south) -- ++(0,-0.62) -| ([xshift=-0.8cm]c3b.south);
-\draw[garr] (c3a.east) -- ++(0.25,0) |- ([yshift=4mm]c4.west);
-\draw[garr] (c3b.east) -- ++(0.25,0) |- ([yshift=-4mm]c4.west);
-\end{tikzpicture}}
-\caption{\textbf{Tracking and reconstruction producers.} Registered RGB-D streams and masks pass through zero-loss runtime overlap and $O(\text{runs})$ RLE algebra into deterministic native BundleTrack tracking and Schur-complement observability gating ($F,G,R,M,S$). Verified poses drive birth-keyframe-indexed dynamic surfel reconstruction (\texttt{RevisableSurfelMap} with native RGB fusion), while calibrated static frames feed bounded single/multi-plane persistent triangle meshes---all accelerated by portable runtime-dispatched C11/AVX-512 kernels ($191.31\times$ \texttt{kernel-v1} geomean).}
+\includegraphics[width=.98\linewidth]{../../docs/architecture/figures/surface-producers.pdf}
+\caption{Measured geometry from two recorded replays. Left, the RGB surfels of the carton are transformed into the cup's table frame at frame 270 of the pouring sequence. Center and right show the same occluded tabletop observation at the same scale. The single-view mesh covers 0.090 m$^2$. The persistent reconstruction retains 0.385 m$^2$ using prior observations. Holes are visible in both meshes.}
 \label{fig:framework}
 \end{figure}
 
@@ -613,8 +581,8 @@ across the three modes.
 \paragraph{Transferring control.} Figure~\ref{fig:shared-autonomy} illustrates how a common selection and revision could support a handoff between an operator and a planner. The intervention trials here use scripted operator events. A comparison of human task performance requires trials with operators.
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=.81\linewidth]{../../docs/architecture/figures/shared-autonomy.pdf}
-    \caption{Design for shared autonomy. The lower path preserves the shared state as decision authority moves between operator and planner. This figure describes the interface design. The measured intervention outcomes come from simulation.}
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/shared-autonomy.pdf}
+    \caption{Three ways to act on one spatial state. An operator can steer from the geometry view, select a surface point for assistance, or supervise a planner that reads and revalidates its target. These illustrations describe the interface design. Intervention measurements in this paper use scripted simulator trials.}
     \label{fig:shared-autonomy}
 \end{figure}
 \section{Evidence Scope, Limitations, and Conclusion}
