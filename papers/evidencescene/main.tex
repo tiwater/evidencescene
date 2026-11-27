@@ -143,14 +143,8 @@ When \texttt{KeyFrameGraph.update} revises a historical keyframe pose from its i
 \section{Spatial State, Its Producers, and Its Consumers}
 \label{sec:method}
 
-\paragraph{Publication and responsibility.} A producer proposes an observation with its frame, source and time. The store commits a revision that binds these records to an entity. The viewer and spatial API pin that revision for the duration of a read. Tracking and fusion own their estimators. The orchestrator owns plan choice and dispatch, as illustrated in Figure~\ref{fig:runtime-boundaries}.
+\paragraph{Publication and responsibility.} A producer proposes an observation with its frame, source and time. The store commits a revision that binds these records to an entity. The viewer and spatial API pin that revision for the duration of a read. Tracking and fusion own their estimators. The orchestrator owns plan choice and dispatch.
 
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/system-boundaries.pdf}
-    \caption{System responsibilities illustrated for a jar manipulation task. EvidenceScene publishes the observed state and its evidence. An orchestrator such as TRAX plans an approach, and the skill runtime controls the arm. The drawing illustrates these roles.}
-    \label{fig:runtime-boundaries}
-\end{figure}
 
 \paragraph{Revision and intervention.} Correcting an estimate can change both an object surface and the validity of a previously selected target. The consumer checks the entities and observations on which its plan depends (Figure~\ref{fig:revision-lineage}). An inventory label obtained from an RGB image can make a query answerable before an object has a supported 3D target. Pose and geometry therefore carry their own evidence.
 
@@ -358,7 +352,14 @@ Sequence / Split & Unified Branch Arm & Comm.\ Avail. & $\le 10$ / $\le 20$\,mm 
 
 \input{laval-real-unified-2x2-table.tex}
 
-In a Colab CPU replay of Point2Pose on Cookiejar, the gate-off and gate-on arms published 232 and 242 of 295 post-initial poses. Respectively, 59 and 74 met the joint 10 mm and 10 degree Vicon tolerance, compared with 60 and 62 in the archived CUDA replay. Failure-inclusive CPU ADD AUC was 0.5517 and 0.6502. Both CPU trajectories were independently rescored on a second host.
+In a Colab CPU replay of Point2Pose on Cookiejar, the gate-off and gate-on arms published 232 and 242 of 295 post-initial poses. Respectively, 59 and 74 met the joint 10 mm and 10 degree Vicon tolerance, compared with 60 and 62 in the archived CUDA replay. Failure-inclusive CPU ADD AUC was 0.5517 and 0.6502. Both CPU trajectories were independently rescored on a second host. Figure~\ref{fig:cookiejar-gates} matches the two runs by frame. All 59 gate-off successes also passed with the gate on. Fifteen additional frames met both thresholds.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/cookiejar-gates.pdf}
+    \caption{Cookiejar pose error relative to Vicon for the two Colab CPU replays. Gaps in the curves indicate missing publications. The bottom strips classify every post-initial frame using the joint translation and rotation tolerance. Each run is aligned at frame zero.}
+    \label{fig:cookiejar-gates}
+\end{figure}
 
 \subsection{Persistent Static Surface Validation and C11/AVX-512 \texttt{kernel-v1} Suite}
 \label{sec:exp_v28}
@@ -580,13 +581,6 @@ across the three modes.
     \label{fig:v3_laval}
 \end{figure}
 
-\paragraph{Transferring control.} Figure~\ref{fig:shared-autonomy} illustrates how a common selection and revision could support a handoff between an operator and a planner. The intervention trials here use scripted operator events. A comparison of human task performance requires trials with operators.
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/shared-autonomy.pdf}
-    \caption{Three ways to act on one spatial state. An operator can steer from the geometry view, select a surface point for assistance, or supervise a planner that reads and revalidates its target. These illustrations describe the interface design. Intervention measurements in this paper use scripted simulator trials.}
-    \label{fig:shared-autonomy}
-\end{figure}
 \section{Evidence Scope, Limitations, and Conclusion}
 \label{sec:limitations}
 

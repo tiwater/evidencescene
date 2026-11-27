@@ -1,4 +1,4 @@
-"""Render the paper's measured examples and conceptual plates to SVG and PDF."""
+"""Render the paper's measured examples to SVG and PDF."""
 
 import argparse
 import json
@@ -38,17 +38,6 @@ def save(fig, stem):
     svg = OUT / f"{stem}.svg"
     svg.write_text("\n".join(line.rstrip() for line in svg.read_text().splitlines()) + "\n")
     plt.close(fig)
-
-
-def illustrated(stem, jpeg, headings, descriptions):
-    fig = plt.figure(figsize=(7, 2.92))
-    ax = picture(fig, [0.012, 0.25, 0.976, 0.73])
-    ax.imshow(Image.open(ART / jpeg))
-    for j, (title, description) in enumerate(zip(headings, descriptions)):
-        x = (j + 0.5) / 3
-        text(fig, x, 0.18, title, 11.7, TEAL, ha="center", weight="bold")
-        text(fig, x, 0.063, description, 8.5, ha="center", linespacing=1.2)
-    save(fig, stem)
 
 
 def overview(laval):
@@ -212,23 +201,3 @@ if __name__ == "__main__":
     args = parser.parse_args()
     overview(args.cookiejar)
     lineage()
-    illustrated(
-        "system-boundaries",
-        "responsibilities.jpg",
-        ["EvidenceScene", "Task orchestrator", "Skill runtime"],
-        [
-            "Publish the observed pose\nand its supporting evidence.",
-            "Choose a target and plan\nan approach in the scene.",
-            "Execute the selected skill\non the robot.",
-        ],
-    )
-    illustrated(
-        "shared-autonomy",
-        "authority.jpg",
-        ["Teleoperation", "Assistance", "Autonomous planning"],
-        [
-            "The operator steers\nusing the geometry view.",
-            "An operator selects a surface\npoint for the planner.",
-            "The planner queries the state\nand revalidates its target.",
-        ],
-    )

@@ -26,7 +26,7 @@ EvidenceScene 可以独立运行和评估。系统边界允许在遥操作、辅
 
 ![Cookiejar 同一修订的观测、几何导出与空间查询](figures/unified-state.svg)
 
-图中金色点来自 Cookiejar 第 38 帧对应的几何导出。右侧查询读取同一实体和修订。其余三图展示[系统分工](figures/system-boundaries.pdf)、[修订目标后的两次模拟执行](figures/revision-lineage.pdf)和[三种控制方式](figures/shared-autonomy.pdf)。原始构思保存在[讨论记录](sources/original-discussion.html)中。
+图中金色点来自 Cookiejar 第 38 帧对应的几何导出。右侧查询读取同一实体和修订。[目标修订实验](figures/revision-lineage.pdf)展示同一目标更改后，两种调度策略在仿真中的实际落点。原始构思保存在[讨论记录](sources/original-discussion.html)中。
 
 论文写作可从[原论文评价](sources/original-discussion.html#turn-1)、[五层查询能力](sources/original-discussion.html#turn-2)和[项目命名与论文问题](sources/original-discussion.html#turn-5)恢复论证脉络。开发交接和验收沿用[研发 handoff](../../EvidenceScene-v3.0.md)；[最初拟定的 Epic](sources/original-discussion.html#turn-6)保留当时的目标与措辞。
 
