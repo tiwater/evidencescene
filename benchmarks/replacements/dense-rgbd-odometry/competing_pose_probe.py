@@ -105,8 +105,8 @@ def assess(anchor, current, k, primary):
         di = np.abs(other[v, u] - samples) / 64
         if check_anchor:
             # Retain ambiguity within plausible RGB-D measurement noise.
-            dz = np.maximum(0., dz - .3)
-            di = np.maximum(0., di - 6 / 64)
+            dz = np.maximum(0.0, dz - 0.3)
+            di = np.maximum(0.0, di - 6 / 64)
         return np.where(keep, np.minimum(1.0, dz) + np.minimum(1.0, di), 2.0).mean()
 
     centroid = points.mean(0)
@@ -120,12 +120,29 @@ def assess(anchor, current, k, primary):
     # A rigid self-correspondence of the raw anchor can compose with any
     # estimated relative motion, even when cross-view feature matches miss it.
     identity = np.eye(4)
+    partial = []
     for symmetry in proposals(source, source, np.random.default_rng(0)):
-        if distinct(identity, symmetry) and loss(symmetry, anchor, check_anchor=True) <= 0.01:
+        if not distinct(identity, symmetry):
+            continue
+        residual = loss(symmetry, anchor, check_anchor=True)
+        if residual <= 0.01:
             return None, "ambiguous_anchor", len(candidates)
+        partial.append((residual, symmetry))
 
     pool = [primary] + candidates
-    errors = np.array([loss(p, current) for p in pool])
+    errors = [loss(p, current) for p in pool]
+    # A partial alignment in the raw anchor offers an alternative to test
+    # against the current data even when descriptor sampling missed that mode.
+    best_direct = pool[int(np.argmin(errors))]
+    used = []
+    for _, alternative in sorted(partial, key=lambda entry: entry[0]):
+        if all(distinct(alt, alternative) for alt in used):
+            other_pose = best_direct @ alternative
+            pool.append(other_pose)
+            errors.append(loss(other_pose, current))
+            used.append(alternative)
+            if len(used) == 3:
+                break
     first = int(np.argmin(errors))
     best = pool[first]
     for p, error in zip(pool, errors, strict=True):
