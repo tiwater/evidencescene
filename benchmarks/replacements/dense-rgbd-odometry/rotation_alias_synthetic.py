@@ -30,7 +30,7 @@ def observation(seed, variant):
     return gray, depth, mask
 
 
-def run(seed, variant, angle, device, noisy=False):
+def run(seed, variant, angle, device, noisy=False, tilted=False):
     gray, depth, mask = observation(seed, variant)
     k = np.array([[270.0, 0, 64], [0, 270.0, 64], [0, 0, 1.0]])
     warp = cv2.getRotationMatrix2D((64, 64), angle, 1.0)
@@ -46,6 +46,35 @@ def run(seed, variant, angle, device, noisy=False):
             rotate(mask.astype(np.uint8), cv2.INTER_NEAREST).astype(bool),
         ),
     ]
+    truth = np.eye(3)
+    truth[:2, :2] = warp[:2, :2]
+    origin = np.array([0.0, 0.0, 0.65])
+    center = origin
+    if tilted:
+        # Intersect rays with a transformed physical plane and resample its
+        # original texture. Both supported variants have exactly planar depth.
+        if variant not in ("color", "symmetric"):
+            raise ValueError("tilted stress uses planar targets")
+        tilt = cv2.Rodrigues(np.deg2rad([19.0, -11.0, 0.0]))[0]
+        truth = tilt @ truth
+        center = origin + [0.012, -0.009, 0.025]
+        y, x = np.indices(mask.shape)
+        rays = np.stack(((x - 64) / 270, (y - 64) / 270, np.ones_like(x)), axis=-1)
+        normal = truth[:, 2]
+        z = (center @ normal) / (rays @ normal)
+        local = (z[:, :, None] * rays - center) @ truth
+        uv = (local[:, :, :2] * (270 / 0.65) + 64).astype(np.float32)
+        region = cv2.remap(mask.astype(np.uint8), uv, None, cv2.INTER_NEAREST).astype(
+            bool
+        )
+        region[:, :39] = False
+        image = cv2.remap(gray, uv, None, cv2.INTER_LINEAR)
+        image[~region] = 0
+        pair[1] = (
+            image,
+            np.where(region, np.rint(1000 * z), 0).astype(np.uint16),
+            region,
+        )
     if noisy:
         rng = np.random.default_rng(seed + 4096)
         for index, (image, mm, region) in enumerate(pair):
@@ -88,9 +117,6 @@ def run(seed, variant, angle, device, noisy=False):
     else:
         best, status, proposals = assess(*metric, k, np.asarray(primary))
 
-    truth = np.eye(3)
-    truth[:2, :2] = warp[:2, :2]
-
     def error(pose):
         if pose is None:
             return None
@@ -115,6 +141,19 @@ def run(seed, variant, angle, device, noisy=False):
         probe_status=status,
         probe_pose=None if best is None else best.tolist(),
         probe_error_deg=error(best),
+        primary_center_error_mm=None
+        if primary is None
+        else float(
+            1000
+            * np.linalg.norm(
+                np.asarray(primary)[:3, :3] @ origin
+                + np.asarray(primary)[:3, 3]
+                - center
+            )
+        ),
+        probe_center_error_mm=None
+        if best is None
+        else float(1000 * np.linalg.norm(best[:3, :3] @ origin + best[:3, 3] - center)),
         proposals=proposals,
     )
 
@@ -128,19 +167,43 @@ if __name__ == "__main__":
         action="store_true",
         help="use fresh seeds and angles with independent per-frame image and depth noise",
     )
+    parser.add_argument(
+        "--tilted-stress",
+        action="store_true",
+        help="use unseen seeds, an oblique plane and partial occlusion",
+    )
     args = parser.parse_args()
+    if args.tilted_stress and args.noise_stress:
+        parser.error("choose one stress condition")
     cv2.setNumThreads(1)
+    seeds, angles = range(3), (0, 15, 90, 135, 180)
+    variants = ("symmetric", "color", "depth", "both")
+    if args.noise_stress:
+        seeds, angles = (37, 73, 109), (0, 27, 83, 121, 177)
+    if args.tilted_stress:
+        seeds, angles = (401, 402, 403, 404), (-159, -71, -13, 0, 51, 117)
+        variants = ("symmetric", "color")
     rows = [
-        run(seed, variant, angle, args.device, noisy=args.noise_stress)
-        for seed in ((37, 73, 109) if args.noise_stress else range(3))
-        for angle in (
-            (0, 27, 83, 121, 177) if args.noise_stress else (0, 15, 90, 135, 180)
+        run(
+            seed,
+            variant,
+            angle,
+            args.device,
+            noisy=args.noise_stress or args.tilted_stress,
+            tilted=args.tilted_stress,
         )
-        for variant in ("symmetric", "color", "depth", "both")
+        for seed in seeds
+        for angle in angles
+        for variant in variants
     ]
     args.output.write_text(
         json.dumps(
-            dict(device=args.device, noise_stress=args.noise_stress, rows=rows),
+            dict(
+                device=args.device,
+                noise_stress=args.noise_stress,
+                tilted_stress=args.tilted_stress,
+                rows=rows,
+            ),
             indent=2,
             allow_nan=False,
         )
