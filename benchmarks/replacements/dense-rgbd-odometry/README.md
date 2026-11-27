@@ -25,3 +25,17 @@ The receipts directory contains all six complete trajectories and their scores. 
 ## Older-view consistency trial
 
 Run with both --short-edge and --older-view to retain one additional raw reference. At anchor replacement, the alternative transform must agree with the local estimate within 8 degrees and 12 mm at the observed object center. Ground truth is used only for scoring. Failure-inclusive ADD AUC changed from .669 to .628 on bleach0, .117 to .116 on mustard0, and .619 to .605 on the hard bleach sequence. This short-baseline consistency check provides no improvement on the three fixed development sequences. All trajectories are under receipts/older-view.
+
+## Frozen multiview candidate and qualification split
+
+The landmark trial tracks depth-backed corners from the last accepted observation and up to three nearby raw views. Direct refinement minimizes robust depth and intensity residuals against the observed views. The recovery arm seeds translation from visible foreground depth when both sparse registration and dense flow fail, and verifies support against a raw view before accepting the estimate. All arms run causally on CPU. They use reference masks on the three development sequences below. The evaluator loads object geometry and annotated poses after tracking.
+
+| Failure-inclusive ADD AUC to 100 mm | Landmark views | + direct refinement and flow fallback | + depth-seeded recovery | Composed-native BundleTrack |
+| --- | ---: | ---: | ---: | ---: |
+| bleach0 | .5451 | .7624 | .7635 | .7072 |
+| mustard0 | .8541 | .9263 | .9263 | .9142 |
+| bleach_hard_00_03_chaitanya | .6585 | .7116 | .8958 | .8875 |
+
+The recovery arm published 657/662, 736/736, and 439/440 post-initialization poses in table order. The corresponding BundleTrack counts were 655, 736, and 438. Raw trajectories and scorecards are under receipts/landmark-views, receipts/direct and receipts/recovery. Use replay.py with --landmark-views, adding --direct and then --recover for the latter arms.
+
+Freeze the recovery arm before evaluating the remaining six sequences and all nine cached SAM 2 mask sequences. The cracker, sugar and tomato objects were excluded from candidate development. Report paired sequence-level scores, the equal-sequence mean, all published rotation errors above 90 degrees, coverage, tracker update latency and resource accounting. The acceptance comparison is against composed-native BundleTrack on matching inputs. Results against other methods require independent evaluation.

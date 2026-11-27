@@ -79,7 +79,13 @@ def main():
         action="store_true",
         help="Check a second raw view before replacing an eight-frame anchor",
     )
+    parser.add_argument("--landmark-views", action="store_true")
+    parser.add_argument("--direct", action="store_true")
+    parser.add_argument("--recover", action="store_true")
     args = parser.parse_args()
+    if args.landmark_views:
+        from landmark_views import LandmarkViews
+        tracker = LandmarkViews(refine=args.direct, recover=args.recover)
     sys.path.insert(0, str(args.evaluator.resolve()))
     import eval_sequence as ev
 
@@ -90,6 +96,10 @@ def main():
     checked, corrected = 0, 0
     for i, frame in enumerate(ev.FolderRgbdSequenceReader(args.sequence)):
         start = perf_counter()
+        if args.landmark_views:
+            poses.append(tracker.update(frame))
+            times.append(1000 * (perf_counter() - start))
+            continue
         current = observe(frame)
         if i == 0:
             pose = np.eye(4)
@@ -149,6 +159,9 @@ def main():
         if p is not None
     ]
     result = dict(
+        landmark_views=args.landmark_views,
+        direct=args.direct,
+        recover=args.recover,
         short_edge=args.short_edge,
         older_view=args.older_view,
         checked=checked,
