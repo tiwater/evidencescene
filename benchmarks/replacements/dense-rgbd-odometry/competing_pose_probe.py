@@ -93,7 +93,7 @@ def assess(anchor, current, k, primary):
     samples = gray[y, x].astype(float)
     h, w = gray.shape
 
-    def loss(pose, frame):
+    def loss(pose, frame, check_anchor=False):
         other, depth, support = frame
         pts = transform(points, pose)
         uv = pts[:, :2] / np.maximum(pts[:, 2:], 0.001) * k.diagonal()[:2] + k[:2, 2]
@@ -103,6 +103,10 @@ def assess(anchor, current, k, primary):
         keep &= support[v, u] & (depth[v, u] > 0)
         dz = np.abs(depth[v, u] - pts[:, 2]) / 0.01
         di = np.abs(other[v, u] - samples) / 64
+        if check_anchor:
+            # Retain ambiguity within plausible RGB-D measurement noise.
+            dz = np.maximum(0., dz - .3)
+            di = np.maximum(0., di - 6 / 64)
         return np.where(keep, np.minimum(1.0, dz) + np.minimum(1.0, di), 2.0).mean()
 
     centroid = points.mean(0)
@@ -117,7 +121,7 @@ def assess(anchor, current, k, primary):
     # estimated relative motion, even when cross-view feature matches miss it.
     identity = np.eye(4)
     for symmetry in proposals(source, source, np.random.default_rng(0)):
-        if distinct(identity, symmetry) and loss(symmetry, anchor) <= 0.01:
+        if distinct(identity, symmetry) and loss(symmetry, anchor, check_anchor=True) <= 0.01:
             return None, "ambiguous_anchor", len(candidates)
 
     pool = [primary] + candidates
