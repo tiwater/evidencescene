@@ -77,6 +77,17 @@ class LandmarkViews:
         x, y = np.rint(uv).astype(int).T
         z = depth[y, x]
         keep = (z > 0) & np.isfinite(z)
+        if keep.sum() < 6 and self.last is None:
+            # Rank feasible landmarks directly when the strongest image
+            # features fell on unmeasured rays during initialization.
+            observed = (mask.astype(bool) & np.isfinite(depth) & (depth > 0)).astype(np.uint8)
+            corners = masked_corners(image, observed)
+            if corners is None:
+                return None
+            uv = corners[:, 0]
+            x, y = np.rint(uv).astype(int).T
+            z = depth[y, x]
+            keep = (z > 0) & np.isfinite(z)
         if keep.sum() < 6:
             return None
         xyz = lift(uv[keep], z[keep], k)
