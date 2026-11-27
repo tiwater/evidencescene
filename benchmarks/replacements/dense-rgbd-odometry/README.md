@@ -101,3 +101,5 @@ The registered SDK produced exactly the same sequence of returned 4×4 transform
 python check_sdk_replays.py
 python check_wrong_lock.py "$LEGACY_ICP_CHECKOUT" /tmp/es-bleach-lock
 ```
+
+The [Colab replay notebook](../../colab/paired_pose_tracking.ipynb) restores immutable per-sequence input ZIPs from a private Drive, runs the registered SDK under both mask conditions, and copies each completed score and trajectory back to Drive. Its optional native cell runs each backend on the same GPU host using an installed pinned runtime. Code and data archives are separately content-addressed. The notebook's cached-input replay was also exercised locally in a clean work directory on the complete bleach0 sequence in both mask conditions.
