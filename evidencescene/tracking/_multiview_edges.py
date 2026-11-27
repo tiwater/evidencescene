@@ -100,6 +100,9 @@ class EdgeKeyframes(PatchKeyframes):
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
+        previous_view = self.last
+        camera_k = intrinsics
+        frame_width = gray.shape[1]
         pose = super().track_observation(gray, mask, depth, intrinsics)
         if pose is None:
             return None
@@ -143,7 +146,38 @@ class EdgeKeyframes(PatchKeyframes):
                 )
             )
         self.pose, self.velocity = new, new @ np.linalg.inv(previous)
+        if self.last is not previous_view and self.current_matches:
+            self.retain_observed_landmarks(new, camera_k, frame_width)
         return new
+
+    def retain_observed_landmarks(self, pose, k, width):
+        """Keep a measured flow endpoint and its original metric anchor across frames."""
+        xyz, uv, z = map(np.concatenate, zip(*self.current_matches))
+        points = transform(xyz, pose)
+        projected = (
+            points[:, :2] / np.maximum(0.01, points[:, 2:]) * k.diagonal()[:2]
+            + k[:2, 2]
+        )
+        valid = (np.linalg.norm(projected - uv, axis=1) < 1.25) & (
+            np.abs(points[:, 2] - z) < 0.005
+        )
+        if not np.any(valid):
+            return
+        xyz, uv = xyz[valid], uv[valid]
+
+        def cells(pixels):
+            xy = np.floor(pixels / 4).astype(int)
+            return xy[:, 1] * (width // 4 + 1) + xy[:, 0]
+
+        occupied = cells(uv)
+        _, unique = np.unique(occupied, return_index=True)
+        kept = unique[np.linspace(0, len(unique) - 1, min(len(unique), 120), dtype=int)]
+        view = self.last
+        fresh = np.flatnonzero(~np.isin(cells(view.pixels), occupied[kept]))[
+            : 200 - len(kept)
+        ]
+        view.landmarks = np.concatenate([xyz[kept], view.landmarks[fresh]])
+        view.pixels = np.concatenate([uv[kept], view.pixels[fresh]])
 
     def retained_anchor_indices(self):
         yield from super().retained_anchor_indices()

@@ -96,6 +96,7 @@ class LandmarkViews:
         return view.landmarks[valid], dst[valid], depth[y[valid], x[valid]]
 
     def track_local(self, image, mask, depth, k):
+        self.current_matches = []
         if self.last is None:
             self.last = self.make_view(image, mask, depth, k, self.pose)
             if self.last is None:
@@ -110,6 +111,7 @@ class LandmarkViews:
             if v is not self.last and distance(v.pose, prediction) < 0.85
         ]
         matches = [self.matches(v, prediction, image, mask, depth, k) for v in selected]
+        self.current_matches = matches
         src, uv, z = (np.concatenate(a) for a in zip(*matches))
         pose = self._fit(src, uv, z, k)
         if pose is None:
