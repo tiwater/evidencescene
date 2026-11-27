@@ -65,7 +65,8 @@ def surface_depth(depth, mask, x, y):
     # Inverse depth is affine in image coordinates on a plane. Opposite
     # pairs estimate its center even on a tilted surface. Preserve a measured
     # center when either side lacks consistent foreground support.
-    estimates = [center]
+    weighted_sum = center.copy()
+    weight_sum = np.ones_like(center)
     h, w = depth.shape
     for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1)):
         lx, rx = (x-dx).clip(0, w-1), (x+dx).clip(0, w-1)
@@ -75,8 +76,13 @@ def surface_depth(depth, mask, x, y):
                  & (mask[ly, lx] > 0) & (mask[ry, rx] > 0)
                  & (abs(left-center) < .009) & (abs(right-center) < .009)
                  & (left > 0) & (right > 0))
-        estimates.append(np.where(valid, 2*left*right/np.maximum(left+right, 1e-12), center))
-    return np.median(estimates, axis=0)
+        estimate = 2*left*right/np.maximum(left+right, 1e-12)
+        # The two rays estimate the same center on a plane. Downweight a
+        # direction whose interpolant disagrees with the center observation.
+        weight = np.where(valid, 1 / (1 + ((estimate-center)/.002)**2), 0.)
+        weighted_sum += np.where(valid, estimate, 0.)*weight
+        weight_sum += weight
+    return weighted_sum / weight_sum
 
 
 class LandmarkViews:
