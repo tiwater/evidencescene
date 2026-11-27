@@ -1,0 +1,19 @@
+{
+  "sequence": "002_master_chef_can",
+  "candidate": {
+    "auc": 0.9943467223658236,
+    "published": 73,
+    "denominator": 73,
+    "over90": 0
+  },
+  "bundletrack": {
+    "auc": 0.9863602267578466,
+    "published": 73,
+    "denominator": 73,
+    "over90": 0
+  },
+  "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+  "baseline_sha256": "2bb65c1ce48c1b4f50ff4832b2a997512c0c547e31f843ec316558de0179f54d",
+  "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+  "missing_reference": 0
+}
