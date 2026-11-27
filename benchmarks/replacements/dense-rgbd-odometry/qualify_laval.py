@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from qualify import score, LandmarkViews, default_paths
-from suite_common import open_laval_frames_and_gt, polar_so3, sample_mesh_surface_points
+from suite_common import load_laval_reference, open_laval_observations, polar_so3, sample_mesh_surface_points
 
 
 def main():
@@ -30,7 +30,8 @@ def main():
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
     paths = default_paths()
-    frames, k, truth, model = open_laval_frames_and_gt(paths["laval_root"] / args.scene)
+    action_dir = paths["laval_root"] / args.scene
+    frames, k = open_laval_observations(action_dir)
     tracker = LandmarkViews(refine=True, recover=True, conditioned=True)
     if args.patches:
         from evidencescene.tracking._multiview_registration import PatchKeyframes
@@ -80,6 +81,9 @@ def main():
     args.out.mkdir(exist_ok=True, parents=True)
     with gzip.open(args.out / "poses.json.gz", "wt") as dest:
         json.dump([None if p is None else p.tolist() for p in poses], dest)
+    if args.sdk:
+        backend.close()
+    truth, model = load_laval_reference(action_dir, len(frames))
     vertices = sample_mesh_surface_points(model, num_samples=100_000, seed=17)
     reference = (
         paths["run_cache"]

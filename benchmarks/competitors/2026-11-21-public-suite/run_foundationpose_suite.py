@@ -23,7 +23,7 @@ from suite_common import (  # noqa: E402
     YCB_SPEC_BY_ID,
     default_paths,
     erode_mask_3x3,
-    load_laval_frames_and_gt,
+    open_laval_observations,
     load_ycb_sequence_stems,
     p50_p95,
     write_json,
@@ -202,7 +202,8 @@ def main() -> int:
         )
 
     for action in args.laval:
-        frames, intrinsics, _gt, model_path = load_laval_frames_and_gt(laval_root / action)
+        frames, intrinsics = open_laval_observations(laval_root / action)
+        model_path = laval_root / action / "geometry.ply"
 
         def _laval_iter(f_list=frames):
             for f in f_list:

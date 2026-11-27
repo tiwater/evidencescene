@@ -33,10 +33,11 @@ from evidencescene.surface import (  # noqa: E402
 )
 from suite_common import (  # noqa: E402
     LAVAL_ACTION_IDS,
+    LavalFrames,
     YCBINEOAT_SPECS,
     default_paths,
     erode_mask_3x3,
-    load_laval_frames_and_gt,
+    open_laval_frames_and_gt,
     load_obj_vertices,
     load_ycb_gt_poses,
     load_ycb_sequence_stems,
@@ -236,7 +237,7 @@ def _reconstruct_and_score_surface_ycb(
 
 def _reconstruct_and_score_surface_laval(
     *,
-    frames: list[dict[str, Any]],
+    frames: LavalFrames,
     intrinsics: np.ndarray,
     est_poses: list[np.ndarray | None],
     gt0: np.ndarray,
@@ -251,12 +252,12 @@ def _reconstruct_and_score_surface_laval(
         voxel_size_m=0.004, maximum_voxels=250_000, maximum_live_bytes=128 * 1024 * 1024
     )
     integrated = 0
-    for f in frames:
-        i = f["index"]
-        if i % stride != 0:
-            continue
+    for i in range(0, len(frames), stride):
         p = est_poses[i]
-        if p is None or f["status"] != "available" or not f["mask"].any():
+        if p is None:
+            continue
+        f = frames[i]
+        if f["status"] != "available" or not f["mask"].any():
             continue
         m_bool = erode_mask_3x3(f["mask"])
         if not m_bool.any():
@@ -694,7 +695,7 @@ def main() -> int:
     laval_u2 = json.loads(laval_u2_path.read_text(encoding="utf-8"))
     cross_laval: dict[str, Any] = {}
     for action in LAVAL_ACTION_IDS:
-        frames, intrinsics, gt_poses, model_path = load_laval_frames_and_gt(paths["laval_root"] / action)
+        frames, intrinsics, gt_poses, model_path = open_laval_frames_and_gt(paths["laval_root"] / action)
         samples = sample_mesh_surface_points(model_path, num_samples=100_000, seed=17)
 
         es_dir = cache_root / "composed-native" / "laval-sam2" / action

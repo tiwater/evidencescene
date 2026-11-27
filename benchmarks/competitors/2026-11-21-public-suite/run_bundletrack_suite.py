@@ -26,7 +26,7 @@ from suite_common import (  # noqa: E402
     YCB_SPEC_BY_ID,
     default_paths,
     erode_mask_3x3,
-    load_laval_frames_and_gt,
+    open_laval_observations,
     load_ycb_sequence_stems,
     hash_ycb_observation,
     ycb_mask_folder,
@@ -197,7 +197,7 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str, *, input_digest=None)
                     if (i + 1) % 200 == 0 or i + 1 == total:
                         print(f"[ComposedNative:ycb:{mask_mode}:{seq_id}] {i + 1}/{total}", flush=True)
             else:
-                frames, intrinsics, _gt, _model = load_laval_frames_and_gt(paths["laval_root"] / seq_id)
+                frames, intrinsics = open_laval_observations(paths["laval_root"] / seq_id)
                 total = len(frames)
                 for f in frames:
                     i = f["index"]

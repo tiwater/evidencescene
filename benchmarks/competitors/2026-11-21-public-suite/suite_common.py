@@ -373,13 +373,10 @@ class LavalFrames:
         }
 
 
-def open_laval_frames_and_gt(
-    laval_action_dir: Path,
-) -> tuple[LavalFrames, np.ndarray, list[np.ndarray], Path]:
-    """Load registered 1080p Laval RGB-D frames, SAM 2 owner masks, intrinsics, Vicon GT, and model."""
+def open_laval_observations(laval_action_dir: Path) -> tuple[LavalFrames, np.ndarray]:
+    """Open registered observations and calibration, decoding images on demand."""
     sample_dir = laval_action_dir / "sample"
     sam_dir = laval_action_dir / "sam-owner"
-    model_path = laval_action_dir / "geometry.ply"
 
     sam = json.loads((sam_dir / "results.json").read_text(encoding="utf-8"))
     cam = json.loads((sample_dir / "camera.json").read_text(encoding="utf-8"))
@@ -387,13 +384,23 @@ def open_laval_frames_and_gt(
         [[cam["focalX"], 0.0, cam["centerX"]], [0.0, cam["focalY"], cam["centerY"]], [0.0, 0.0, 1.0]],
         dtype=np.float64,
     )
-    raw_poses = np.load(sample_dir / "poses.npy").reshape(-1, 4, 4)
-    records = sam["records"]
-    if len(records) != len(raw_poses):
-        raise ValueError(f"SAM record count {len(records)} != pose count {len(raw_poses)} in {laval_action_dir}")
+    return LavalFrames(laval_action_dir, sam["records"]), intrinsics
 
-    gt_poses = [laval_vicon_to_opencv(p) for p in raw_poses]
-    return LavalFrames(laval_action_dir, records), intrinsics, gt_poses, model_path
+
+def load_laval_reference(laval_action_dir: Path, frame_count: int) -> tuple[list[np.ndarray], Path]:
+    raw_poses = np.load(laval_action_dir / "sample" / "poses.npy").reshape(-1, 4, 4)
+    if frame_count != len(raw_poses):
+        raise ValueError(f"SAM record count {frame_count} != pose count {len(raw_poses)} in {laval_action_dir}")
+
+    return [laval_vicon_to_opencv(p) for p in raw_poses], laval_action_dir / "geometry.ply"
+
+
+def open_laval_frames_and_gt(
+    laval_action_dir: Path,
+) -> tuple[LavalFrames, np.ndarray, list[np.ndarray], Path]:
+    frames, intrinsics = open_laval_observations(laval_action_dir)
+    gt_poses, model_path = load_laval_reference(laval_action_dir, len(frames))
+    return frames, intrinsics, gt_poses, model_path
 
 
 def load_laval_frames_and_gt(
