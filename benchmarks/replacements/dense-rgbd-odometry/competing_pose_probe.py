@@ -22,25 +22,61 @@ def proposals(source, target, rng):
     if da is None or db is None or min(len(da), len(db)) < 3:
         return []
     pairs = cv2.BFMatcher().knnMatch(da, db, k=3)
-    choices = [
-        [m.trainIdx for m in row if m.distance <= row[0].distance * 1.25 + 0.025]
+    matches = [
+        (m.queryIdx, m.trainIdx)
         for row in pairs
+        for m in row
+        if m.distance <= row[0].distance * 1.25 + 0.025
     ]
-    result = []
-    for _ in range(192):
-        indices = rng.choice(len(a), 3, replace=False)
-        src = a[indices]
-        dst = b[[rng.choice(choices[i]) for i in indices]]
-        u, s, vh = np.linalg.svd((src - src.mean(0)).T @ (dst - dst.mean(0)))
-        if s[1] < 1e-8:
-            continue
-        rotation = vh.T @ np.diag([1.0, 1.0, np.linalg.det(vh.T @ u.T)]) @ u.T
-        translation = dst.mean(0) - rotation @ src.mean(0)
-        if np.max(np.linalg.norm(src @ rotation.T + translation - dst, axis=1)) > 0.003:
-            continue
+    i, j = np.asarray(matches).T
+    src, dst = a[i], b[j]
+    from scipy.spatial.distance import cdist
+
+    original = cdist(src, src)
+    observed = cdist(dst, dst)
+    compatible = (original > 0.006) & (np.abs(original - observed) <= 0.006)
+
+    def fit(x, y):
+        u, singular, vh = np.linalg.svd((x - x.mean(0)).T @ (y - y.mean(0)))
+        if singular[1] < 1e-8:
+            return None
         pose = np.eye(4)
-        pose[:3, :3], pose[:3, 3] = rotation, translation
-        result.append(pose)
+        pose[:3, :3] = vh.T @ np.diag([1.0, 1.0, np.linalg.det(vh.T @ u.T)]) @ u.T
+        pose[:3, 3] = y.mean(0) - pose[:3, :3] @ x.mean(0)
+        return pose
+
+    seen = set()
+    result = []
+    for first in rng.permutation(len(src))[:192]:
+        partners = np.flatnonzero(compatible[first])
+        if not len(partners):
+            continue
+        second = rng.choice(partners)
+        thirds = partners[compatible[second, partners]]
+        if not len(thirds):
+            continue
+        triple = [first, second, rng.choice(thirds)]
+        pose = fit(src[triple], dst[triple])
+        if pose is None:
+            continue
+        # Independent features agreeing with the seed refit the motion in
+        # metric space. Group duplicate SIFT keypoints by measured location.
+        distances = np.linalg.norm(transform(src, pose) - dst, axis=1)
+        inliers = np.flatnonzero(distances < 0.004)
+        if len(inliers) < 6:
+            continue
+        ordered = inliers[np.argsort(distances[inliers])]
+        _, unique = np.unique(
+            np.rint(src[ordered] * 1000).astype(int), axis=0, return_index=True
+        )
+        aligned = ordered[unique]
+        key = tuple(sorted(aligned))
+        if key in seen or len(aligned) < 6:
+            continue
+        seen.add(key)
+        pose = fit(src[aligned], dst[aligned])
+        if pose is not None:
+            result.append(pose)
     return result
 
 
