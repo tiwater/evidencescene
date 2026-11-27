@@ -1,19 +1,14 @@
-"""Compose original persistent SAM memory and verified BundleTrack runtime.
+"""Compose persistent mask memory with a camera-local RGB-D pose backend.
 
-``OriginalPersistentWorldRegistry`` owns one serialized object session. Its
-``ObjectCentricObservationSession.advance`` consumes the current SAM2 mask and
-active BundleTrack result; outputs remain camera-local proposals, with no table
-transform, body-gauge claim or publication authority.
-
-When BundleTrack returns not_observable but the current SAM2 mask still has
-registered depth support, an optional mask-depth translation recovery may keep
-the last BundleTrack rotation and publish a clipped camera-local candidate.
-That recovery is an adapter inside this owner, not a second world model.
+Each session owns one pose backend for its calibrated camera/object stream.
+Callers may inject an explicit backend with the same registered-frame interface.
 """
 from contextlib import nullcontext
 from copy import deepcopy
 import inspect
 import time
+
+from .multiview_rgbd import MultiviewRgbdBackend
 
 import numpy as np
 
@@ -36,7 +31,7 @@ class ObjectCentricObservationSession:
         self,
         *,
         masks,
-        poses,
+        poses=None,
         pose_context=nullcontext,
         shape=None,
         shape_factory=None,
@@ -66,7 +61,7 @@ class ObjectCentricObservationSession:
         if mask_depth_recovery_method not in MASK_DEPTH_RECOVERY_METHODS:
             raise ValueError("unsupported mask-depth recovery method")
         self.masks = masks
-        self.poses = poses
+        self.poses = MultiviewRgbdBackend() if poses is None else poses
         self.metric_initialized = not deferred_metric_initialization
         self._closed = False
         self._failed = False
@@ -315,6 +310,7 @@ class ObjectCentricObservationSession:
                 candidate = self.poses.track_registered(current)
                 self.metric_initialized = True
             pose_latency_ms = (time.perf_counter() - pose_started) * 1000.0
+            pose_source = candidate.get("pose_source") or "bundletrack"
             mask_evidence_sha256 = self._current_mask_evidence_sha256(current)
             if mask_evidence_sha256 is not None:
                 candidate = dict(
@@ -340,19 +336,19 @@ class ObjectCentricObservationSession:
                         reentered_pose[:3, 3] - self._last_camera_from_object[:3, 3]
                     ))
                     if displacement > self.maximum_recovery_translation_step_m:
-                        reentry_rejected = {"bundletrack_reentry_translation_step_m": displacement}
+                        reentry_rejected = {f"{pose_source}_reentry_translation_step_m": displacement}
                         candidate = dict(
                             candidate,
                             status="not_observable",
-                            reason="bundletrack_reentry_exceeds_recovery_jump_gate",
+                            reason=f"{pose_source}_reentry_exceeds_recovery_jump_gate",
                             camera_from_object=None,
                         )
                 else:
-                    reentry_rejected = {"bundletrack_reentry_pose_invalid": 1.0}
+                    reentry_rejected = {f"{pose_source}_reentry_pose_invalid": 1.0}
                     candidate = dict(
                         candidate,
                         status="not_observable",
-                        reason="bundletrack_reentry_pose_invalid",
+                        reason=f"{pose_source}_reentry_pose_invalid",
                         camera_from_object=None,
                     )
             # A rejected native candidate remains a candidate in the native
@@ -362,11 +358,11 @@ class ObjectCentricObservationSession:
             # either action so the owner can fail closed with a clear reason.
             if reentry_rejected is not None and self.surface is not None:
                 error = RuntimeError(
-                    "bundletrack_reentry_rejected_surface_requires_session_reset"
+                    f"{pose_source}_reentry_rejected_surface_requires_session_reset"
                 )
                 error.reentry_failure_evidence = {
                     "reason": candidate["reason"],
-                    "translation_step_m": reentry_rejected.get("bundletrack_reentry_translation_step_m"),
+                    "translation_step_m": reentry_rejected.get(f"{pose_source}_reentry_translation_step_m"),
                     "maximum_translation_step_m": self.maximum_recovery_translation_step_m,
                     "color_timestamp_ns": str(current.color_timestamp_ns),
                     "depth_timestamp_ns": str(current.depth_timestamp_ns),
@@ -386,7 +382,7 @@ class ObjectCentricObservationSession:
                 if recovered is not None and reentry_rejected is not None:
                     recovered = dict(
                         recovered,
-                        bundletrack_reentry=reentry_rejected,
+                        **{f"{pose_source}_reentry": reentry_rejected},
                     )
                 if recovered is None and self._last_recovery_failure is not None:
                     candidate = dict(
@@ -411,7 +407,7 @@ class ObjectCentricObservationSession:
                         )
                     recovered["runtime_timing_ms"] = dict(
                         recovered.get("runtime_timing_ms") or {},
-                        bundletrack_pose_ms=round(pose_latency_ms, 3),
+                        **{f"{pose_source}_pose_ms": round(pose_latency_ms, 3)},
                         feature_observer_ms=0.0,
                         surface_ms=round(surface_latency_ms, 3),
                         total_ms=round(

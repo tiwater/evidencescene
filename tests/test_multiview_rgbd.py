@@ -69,3 +69,27 @@ def test_registered_candidate_history_failure_and_stream_identity(edges):
     session.close()
     with pytest.raises(RuntimeError, match="closed"):
         backend.track_registered(frame)
+
+
+def test_observation_session_default_backend_tracks_registered_frame():
+    from evidencescene.tracking._multiview_edges import EdgeKeyframes
+    from evidencescene.tracking._multiview_cuda import cuda_available
+
+    masks = SimpleNamespace(
+        advance=lambda frame, initialize=False: frame, close=lambda: None, last_diagnostic={}
+    )
+    frame = RegisteredBundleTrackInput(
+        ("dataset", "test", "cam", "epoch", "color", "rgbd", "object"), 1, 1,
+        np.random.default_rng(5).integers(0, 256, (48, 64, 3), dtype=np.uint8),
+        np.full((48, 64), 600, np.uint16), np.ones((48, 64), bool),
+        np.array([[80.0, 0, 32], [0, 80.0, 24], [0, 0, 1]]), "default",
+    )
+    session = ObjectCentricObservationSession(masks=masks)
+    try:
+        assert isinstance(session.poses._tracker, EdgeKeyframes)
+        observation = session.advance(frame, initialize=True)
+        assert observation["status"] == "candidate"
+        assert observation["pose_source"] == "multiview_rgbd"
+        assert observation["registration_device"] == ("cuda" if cuda_available() else "cpu")
+    finally:
+        session.close()

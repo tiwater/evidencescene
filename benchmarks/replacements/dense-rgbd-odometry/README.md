@@ -46,7 +46,7 @@ Freeze the CPU patch-keyframe SDK candidate and the exploratory edge-refinement 
 
 ## Full paired evaluation
 
-The opt-in CPU backend accepts one registered RGB-D frame and object mask at a time. Its local tracker registers depth-backed corners to retained raw views. Every eighth frame, and upon local failure, the backend also checks calibrated object crops against earlier keyframes using mutual descriptor matches, bidirectional subpixel flow, and metric depth agreement. A fixed bank retains at most 48 local keyframes and 48 descriptor keyframes, plus the current views. Historical local keyframes release their full depth grid when a newer view takes over. Edge refinement adds up to 64 keyframes of depth-backed silhouette and interior edges. Both configurations use the same parameters on every object.
+The CPU implementation accepts one registered RGB-D frame and object mask at a time. Its local tracker registers depth-backed corners to retained raw views. Every eighth frame, and upon local failure, the backend also checks calibrated object crops against earlier keyframes using mutual descriptor matches, bidirectional subpixel flow, and metric depth agreement. A fixed bank retains at most 48 local keyframes and 48 descriptor keyframes, plus the current views. Historical local keyframes release their full depth grid when a newer view takes over. Edge refinement adds up to 64 keyframes of depth-backed silhouette and interior edges. Both configurations use the same parameters on every object.
 
 | Equal-sequence mean failure-inclusive ADD AUC | CPU patch keyframes | CPU with edge refinement | Paired BundleTrack | Post-initial scored frames |
 | --- | ---: | ---: | ---: | ---: |
@@ -73,12 +73,12 @@ python summarize_qualification.py receipts /tmp/es-paired-summary.json
 
 [Full per-sequence aggregates and object-level differences](receipts/summary.json) · [Patch trajectories and scorecards](receipts/patches/) · [Edge-refined trajectories and scorecards](receipts/edges/) · [Initial frozen qualification](receipts/qualification/)
 
-**SDK entry point.** Supply one backend per calibrated camera/object stream. Its return value includes the camera-local pose, input evidence hash, and retained observations. It can be passed directly as the poses owner to ObjectCentricObservationSession. Use the edge option for the evaluated edge-refined configuration.
+**SDK entry point.** Supply one backend per calibrated camera/object stream. Its return value includes the camera-local pose, input evidence hash, and retained observations. It can be passed directly as the poses owner to ObjectCentricObservationSession. The SDK enables the evaluated edge refinement by default.
 
 ```python
 from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
 
-poses = MultiviewRgbdBackend(edge_refinement=True)
+poses = MultiviewRgbdBackend()
 try:
     for frame in registered_rgbd_frames:
         observation = poses.track_registered(frame)
@@ -120,7 +120,7 @@ A separate patch-only repeat, after both comparison arms finished, returned the 
 
 ## GPU registration and matched-device replay
 
-Install the CUDA 12 extra with `pip install 'evidencescene[cuda12]'`. Select the accelerator with `MultiviewRgbdBackend(edge_refinement=True, device="cuda")`. An explicit CUDA request fails if the runtime cannot initialize. The default device selection for this optional backend uses CUDA when available. Depth conditioning, mutual descriptor matching, dense RGB-D registration and edge registration execute on the device. SIFT extraction, sparse optical flow, PnP, the small pose solve and evidence bookkeeping run on the host.
+Install the CUDA 12 extra with `pip install 'evidencescene[cuda12]'`. Select the accelerator with `MultiviewRgbdBackend(edge_refinement=True, device="cuda")`. An explicit CUDA request fails if the runtime cannot initialize. The default device selection for this backend uses CUDA when available. Depth conditioning, mutual descriptor matching, dense RGB-D registration and edge registration execute on the device. SIFT extraction, sparse optical flow, PnP, the small pose solve and evidence bookkeeping run on the host.
 
 On the RTX 5090 and Ryzen 7 9800X3D, separate processes replayed the 663 reference-mask bleach0 frames with one OpenCV thread. CUDA reduced median registered-update time from 12.98 to 8.21 ms and p95 from 21.62 to 18.35 ms. Each arm returned 658 of 662 post-initial poses with .83618 failure-inclusive ADD AUC. Process RSS rose from 137 to 435 MiB and sampled GPU allocation from 0 to 514 MiB. The GPU already had 31,487 MiB allocated when measurement began. Per-frame latency includes transfers and synchronization and excludes initialization, input decoding, mask generation and fusion. [Trajectories and resource measurements](receipts/5090-cuda/paired-score.json)
 

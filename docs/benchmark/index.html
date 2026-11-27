@@ -161,7 +161,7 @@
       </div>
 
       <h3 id="cpu-pose">Pose tracking from retained RGB-D views</h3>
-      <p>On the same nine YCBInEOAT sequences and cached SAM 2 masks, the optional edge-refined CPU backend returns 7,408 of 7,440 poses. The default BundleTrack backend returns 7,366. Rotation error exceeds 90° on zero and one returned poses, respectively.</p>
+      <p>On the same nine YCBInEOAT sequences and cached SAM 2 masks, the default edge-refined tracker on CPU returns 7,408 of 7,440 poses. The pinned BundleTrack backend returns 7,366. Rotation error exceeds 90° on zero and one returned poses, respectively.</p>
       <figure>
         <img src="../assets/figures/paired_cpu_tracking.png" alt="Per-sequence CPU tracking gains and losses, with rotation error trajectories on the tomato can" style="width:100%;max-width:920px;height:auto">
         <figcaption>Failure-inclusive ADD AUC to 100 mm improves on eight of nine predicted-mask sequences. Tomato still favors BundleTrack. Each point compares one complete recording under one mask condition.</figcaption>

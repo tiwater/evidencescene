@@ -211,6 +211,8 @@ make paper                # Compile unified arXiv preprint PDF (papers/evidences
 make leaderboard          # Regenerate docs/index.html performance tables from docs/performance_leaderboard.json
 ```
 
+For registered RGB-D tracking, `ObjectCentricObservationSession(masks=masks)` creates an edge-refined `MultiviewRgbdBackend` for each session. With the CUDA 12 extra installed (`pip install 'evidencescene[cuda12]'`) it uses CUDA when available and otherwise runs on CPU. For a direct stream of registered observations, instantiate `MultiviewRgbdBackend()` and call `track_registered(frame)`. To select pinned BundleTrack, pass its opened runtime as `poses=runtime`.
+
 To apply the deterministic C++/CUDA patches (`0001–0004`) to an upstream `BundleSDF / BundleTrack` checkout, see [`native/bundletrack/`](native/bundletrack/).
 
 ---

@@ -266,7 +266,7 @@ On the three Vicon-referenced Laval sequences~\cite{laval} sharing identical SAM
 \end{figure}
 
 \subsection{Pose tracking from retained RGB-D views}
-We evaluate an optional camera-local pose backend that retains raw RGB-D keyframes, registers depth-backed patches, and refines relative pose against nearby silhouette and interior edges. The tracker uses a fixed parameter set across sequences. Each comparison uses identical input masks, fixes the pose gauge at the first frame, and assigns zero contribution to missing post-initial poses in the ADD AUC integrated to 100 mm.
+We evaluate the default camera-local pose backend that retains raw RGB-D keyframes, registers depth-backed patches, and refines relative pose against nearby silhouette and interior edges. The tracker uses a fixed parameter set across sequences. Each comparison uses identical input masks, fixes the pose gauge at the first frame, and assigns zero contribution to missing post-initial poses in the ADD AUC integrated to 100 mm.
 
 Across nine YCBInEOAT sequences, the edge-refined CPU tracker and composed-native BundleTrack obtain equal-sequence mean AUCs of $0.8790/0.8555$ with reference masks and $0.8919/0.8682$ with cached SAM~2 masks. In the latter condition they return $7{,}408/7{,}366$ poses from $7{,}440$ post-initial frames. Figure~\ref{fig:cpu_pose_pairs} shows the variation across objects. The corresponding 95\% descriptive percentile interval for the paired mean AUC difference, resampling the five object identities as clusters, spans $[-0.0009,0.0432]$ for SAM~2 masks. These sequences informed tracker development.
 

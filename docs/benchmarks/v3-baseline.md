@@ -2,7 +2,7 @@
 
 ## Pose backend for release
 
-The v3 release uses composed-native BundleTrack as its default object pose backend. Run release benchmarks and report tracking results with that backend identified. The independent v3.1 candidate is tracked in es-6bo and has its own promotion decision. Its evaluation is outside v3 release acceptance. [Candidate measurements](../../benchmarks/replacements/dense-rgbd-odometry/README.md) and [dependency license review](pose-tracker-independent-review.md).
+The release baseline below was measured with composed-native BundleTrack. New SDK observation sessions default to edge-refined multiview RGB-D tracking. BundleTrack can be selected explicitly for replay. [Candidate measurements](../../benchmarks/replacements/dense-rgbd-odometry/README.md) and [dependency license review](pose-tracker-independent-review.md).
 
 ### Point2Pose on Cookiejar with Colab CPU
 
@@ -1173,9 +1173,9 @@ the archived bfloat16 candidates exactly. The default single-image command
 reproduced the float32 candidates. The exported PNG carried the same cursor,
 image digest and precision as its API observation. [Installed-wheel checks](../../benchmarks/receipts/v3/cpu-precision/installed.json)
 
-### Opt-in CPU pose backend
+### CPU pose tracking evaluation
 
-The fixed edge-refined CPU candidate scores .8790 vs .8555 on nine YCBInEOAT sequences with reference masks and .8919 vs .8682 with cached SAM 2 masks. These are equal-sequence means of failure-inclusive ADD AUC to 100 mm. In the predicted-mask condition the CPU candidate returned 7,408 of 7,440 post-initial poses, with zero rotation errors over 90°. Composed-native BundleTrack returned 7,366, including one over 90°. The same CPU configuration essentially ties the three-sequence Laval Vicon mean (.8748 vs .8741) and trails by .0560 on Clock-hard. Three independently evaluated DexYCB objects yielded .9725 vs .9246 against their archived single-object BundleTrack runs. They share a short camera sequence. BundleTrack remains the default pose backend. [Methods, limitations, trajectories, and SDK invocation](../../benchmarks/replacements/dense-rgbd-odometry/README.md#full-paired-evaluation)
+The fixed edge-refined CPU candidate scores .8790 vs .8555 on nine YCBInEOAT sequences with reference masks and .8919 vs .8682 with cached SAM 2 masks. These are equal-sequence means of failure-inclusive ADD AUC to 100 mm. In the predicted-mask condition the CPU candidate returned 7,408 of 7,440 post-initial poses, with zero rotation errors over 90°. Composed-native BundleTrack returned 7,366, including one over 90°. The same CPU configuration essentially ties the three-sequence Laval Vicon mean (.8748 vs .8741) and trails by .0560 on Clock-hard. Three independently evaluated DexYCB objects yielded .9725 vs .9246 against their archived single-object BundleTrack runs. They share a short camera sequence. The SDK now defaults to the edge-refined multiview backend. [Methods, limitations, trajectories, and SDK invocation](../../benchmarks/replacements/dense-rgbd-odometry/README.md#full-paired-evaluation)
 
 On a private Colab T4 the edge-refined CPU SDK and a fresh composed-native BundleTrack replay processed the same 663 bleach0 frames and returned 658 and 655 post-initial poses. Failure-inclusive ADD AUC was .8362 vs .7150. Full registered update latency was 57.55 vs 230.61 ms at the median and 110.80 vs 284.27 ms at the 95th percentile. The corresponding process peaks were 148 and 2,690 MiB RSS, with 0 and 3,446 MiB sampled GPU allocation. This deployment comparison covers one complete sequence. Algorithm and execution device vary together in that T4 comparison. [Colab resources and independently rescored trajectories](../../benchmarks/replacements/dense-rgbd-odometry/receipts/colab-t4/paired-score.json)
 

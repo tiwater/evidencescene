@@ -9,14 +9,14 @@ from ._multiview_registration import PatchKeyframes
 
 
 class MultiviewRgbdBackend:
-    """Opt-in pose owner for one registered camera/object observation stream.
+    """Default pose owner for one registered camera/object observation stream.
 
     The tracking gauge has the initial camera's axes and origin. Historical
     pose rows stay fixed; their geometry can be retired when a raw view leaves
     the bounded reference set.
     """
 
-    def __init__(self, *, edge_refinement=False, verify_pose=False, device="auto"):
+    def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto"):
         if edge_refinement:
             from ._multiview_edges import EdgeKeyframes
 
