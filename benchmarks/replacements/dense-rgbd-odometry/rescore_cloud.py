@@ -31,11 +31,38 @@ def main():
     args.out.mkdir(exist_ok=True, parents=True)
     report = {}
     paths = default_paths()
+    resources = {
+        arm: json.loads((args.results / f"{arm}-resource.json").read_text())
+        for arm in args.arms
+    }
+    if len(resources) != len(args.arms):
+        raise ValueError("duplicate arm")
+    for field in ("input_sequence", "gpu", "host_cpu", "frames", "decoded_inputs_sha256", "host_boot_sha256"):
+        if len({r.get(field) for r in resources.values()}) != 1:
+            raise ValueError(f"unpaired cloud runs: inconsistent {field}")
     for arm in args.arms:
-        resource = json.loads((args.results / f"{arm}-resource.json").read_text())
+        resource = resources[arm]
+        if resource.get("arm", arm) != arm:
+            raise ValueError(f"unexpected resource arm for {arm}")
         seq = resource["input_sequence"]
         folder = paths["ycb_root"] / seq
         stems = load_ycb_sequence_stems(folder)
+        if resource.get("decoded_inputs_sha256") and not report:
+            import cv2
+            import numpy as np
+            from suite_common import hash_ycb_observation
+
+            digest = hashlib.sha256(np.loadtxt(folder / "cam_K.txt").tobytes())
+            for stem in stems:
+                name = stem + ".png"
+                rgb = cv2.cvtColor(cv2.imread(str(folder / "rgb" / name)), cv2.COLOR_BGR2RGB)
+                depth = cv2.imread(str(folder / "depth" / name), -1)
+                mask = cv2.imread(str(folder / "gt_mask" / name), -1) > 0
+                if mask.ndim == 3:
+                    mask = mask.any(axis=2)
+                hash_ycb_observation(digest, stem, rgb, depth, mask)
+            if digest.hexdigest() != resource["decoded_inputs_sha256"]:
+                raise ValueError("decoded cloud inputs differ from local scoring inputs")
         truth = load_ycb_gt_poses(folder, stems)
         model = paths["ycb_root"] / "models" / YCB_SPEC_BY_ID[seq].mesh_relpath
         vertices = load_obj_vertices(model)

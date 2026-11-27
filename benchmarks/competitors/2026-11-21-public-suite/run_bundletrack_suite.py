@@ -28,6 +28,7 @@ from suite_common import (  # noqa: E402
     erode_mask_3x3,
     load_laval_frames_and_gt,
     load_ycb_sequence_stems,
+    hash_ycb_observation,
     p50_p95,
     write_json,
 )
@@ -74,7 +75,7 @@ def _retire_blocked_contiguous(runtime) -> list[str]:
     return retired
 
 
-def _run_worker(dataset: str, seq_id: str, mask_mode: str) -> int:
+def _run_worker(dataset: str, seq_id: str, mask_mode: str, *, input_digest=None) -> int:
     from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
     import evidencescene.tracking.pinned_bundletrack_runner as pinned
 
@@ -135,6 +136,9 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str) -> int:
                 stems = load_ycb_sequence_stems(seq_dir)
                 intrinsics = np.loadtxt(seq_dir / "cam_K.txt").reshape(3, 3)
 
+                if input_digest is not None:
+                    input_digest.update(intrinsics.tobytes())
+
                 gen_masks_dir = None
                 if mask_mode == "generated":
                     spec = YCB_SPEC_BY_ID[seq_id]
@@ -156,6 +160,8 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str) -> int:
                     else:
                         gen_mask = cv2.imread(str(gen_masks_dir / f"{i:06d}.png"), cv2.IMREAD_UNCHANGED)
                         raw_mask_bool = (gen_mask > 0) if gen_mask is not None else np.zeros(depth_mm.shape, dtype=bool)
+                    if input_digest is not None:
+                        hash_ycb_observation(input_digest, stem, rgb, depth_mm, raw_mask_bool)
                     ts_ns = int(stem)
 
                     if not erode_mask_3x3(raw_mask_bool).any():

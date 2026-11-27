@@ -249,6 +249,11 @@ def erode_mask_3x3(mask_bool: np.ndarray) -> np.ndarray:
     return eroded > 0
 
 
+def hash_ycb_observation(digest, stem, rgb, depth_mm, mask):
+    for part in (stem.encode(), rgb, depth_mm, mask):
+        digest.update(part)
+
+
 def load_ycb_sequence_stems(seq_dir: Path) -> list[str]:
     stems = sorted(p.stem for p in (seq_dir / "rgb").glob("*.png"))
     if not stems:

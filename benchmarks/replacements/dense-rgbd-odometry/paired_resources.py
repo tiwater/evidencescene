@@ -17,7 +17,7 @@ sys.path[:0] = [str(ROOT), str(SUITE)]
 def run(arm, sequence, dest):
     import cv2
     import numpy as np
-    from suite_common import default_paths, load_ycb_sequence_stems
+    from suite_common import default_paths, load_ycb_sequence_stems, hash_ycb_observation
     from evidencescene.primitives.bundletrack_live_input import (
         RegisteredBundleTrackInput,
     )
@@ -26,6 +26,7 @@ def run(arm, sequence, dest):
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
     kernel_counts = {}
+    digest = hashlib.sha256()
     if arm == "bundletrack":
         from run_bundletrack_suite import _run_worker
 
@@ -37,7 +38,7 @@ def run(arm, sequence, dest):
         )
         if result.exists():
             raise FileExistsError("use an empty run cache to collect native timings")
-        _run_worker("ycb", sequence, "reference")
+        _run_worker("ycb", sequence, "reference", input_digest=digest)
         rows = json.loads(result.read_text())
     else:
         from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
@@ -48,6 +49,7 @@ def run(arm, sequence, dest):
         )
         folder = paths["ycb_root"] / sequence
         k = np.loadtxt(folder / "cam_K.txt")
+        digest.update(k.tobytes())
         rows = []
         for i, stem in enumerate(load_ycb_sequence_stems(folder)):
             rgb = cv2.cvtColor(
@@ -57,6 +59,7 @@ def run(arm, sequence, dest):
             mask = cv2.imread(str(folder / "gt_mask" / f"{stem}.png"), -1) > 0
             if mask.ndim == 3:
                 mask = mask.any(axis=2)
+            hash_ycb_observation(digest, stem, rgb, depth, mask)
             frame = RegisteredBundleTrackInput(
                 ("ycb", sequence, "cam", "obj0", "v1", "rgbd", "object0"),
                 int(stem),
@@ -94,6 +97,9 @@ def run(arm, sequence, dest):
         backend.close()
     (dest / f"{arm}-poses.json").write_text(json.dumps(rows, allow_nan=False))
     return dict(
+        decoded_inputs_sha256=digest.hexdigest(),
+        host_boot_sha256=hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_bytes()).hexdigest(),
+        arm=arm,
         cuda_kernel_counts=kernel_counts,
         frames=len(rows),
         update_p50_ms=float(np.median([r["latency_ms"] for r in rows[1:]])),
