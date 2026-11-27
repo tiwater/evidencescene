@@ -44,6 +44,16 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
     expected_strip = supported_depth(strip_mask, strip * 0.001)
     for actual, expected in zip(actual_strip, expected_strip, strict=True):
         np.testing.assert_allclose(actual, expected)
+    for corner in ((0, 0), (80, 60)):
+        x0, y0 = corner
+        region = np.zeros_like(mask)
+        region[y0:y0+36, x0:x0+40] = 1
+        region[y0+9:y0+11, x0+10:x0+12] = 0
+        for raw_depth in (mm, mm.astype(float) + 0.25):
+            expected_mask, expected_z = supported_depth(region, raw_depth * 0.001)
+            actual_mask, actual_z = gpu.prepare_depth(region, raw_depth)
+            np.testing.assert_array_equal(actual_mask, expected_mask)
+            np.testing.assert_allclose(actual_z, expected_z, rtol=0, atol=2e-14)
     reference = direct(seed, views, gray, mask, depth, k)
     measured = gpu.direct(seed, views, gray, mask, depth, k)
     assert not np.allclose(reference, seed)
