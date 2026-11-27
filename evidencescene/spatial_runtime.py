@@ -4,7 +4,7 @@ Owns:
 - Calibrated multi-camera RGB-D backprojection and voxel corroboration
   (`RevisableSurfelMap`)
 - Persistent incremental planar surface meshing (`PersistentPlanarSurfaceReconstructor`)
-  committed into `SceneStore.publish_surface` and exported via `ESTM` binary codec
+  committed into `SceneStore.publish_surface`
 - SE(3) observability-gated entity pose & surface publication (`SceneStore.publish_pose`
   / `report_pose_unavailable`)
 - Task-conditioned observability assessment (`assess_spatial_requirements`),
@@ -40,7 +40,6 @@ from evidencescene.spatial_state import (
     SpatialSnapshot,
 )
 from evidencescene.surface.measured_mesh import SurfaceMeshConfig
-from evidencescene.surface.mesh_codec import encode_surface_mesh_binary
 from evidencescene.surface.object_surface_fusion import RevisableSurfelMap
 from evidencescene.surface.persistent_static_surface import (
     PersistentPlanarSurfaceConfig,
@@ -121,7 +120,7 @@ class EvidenceSceneRuntime:
     Maintains a single `SceneStore` commit boundary shared between:
       - Machine Spatial State API (`snapshot_dict`, `assess_spatial_requirements`,
         `revalidate_spatial_requirements`, `evaluate_viewpoints`, `changes_since`)
-      - Human Visual Interface (`snapshot_dict`, `surface_estm`, `surfels_payload`,
+      - Visualization data interface (`snapshot`, `snapshot_dict`, `surfels_payload`,
         `select_surface_target`)
     """
 
@@ -645,7 +644,6 @@ class EvidenceSceneRuntime:
                 "sensor_clock_id": str(surf.sensor_clock_id),
                 "oldest_contributing_ns": surf.oldest_contributing_ns,
                 "newest_contributing_ns": surf.newest_contributing_ns,
-                "estm_path": f"v1/surfaces/{oid}.estm",
                 "geometry_ref": {
                     "owner_id": surf.reference.owner_id,
                     "owner_epoch": int(surf.reference.owner_epoch),
@@ -733,27 +731,9 @@ class EvidenceSceneRuntime:
         with self._lock:
             return self._serialize_snapshot_locked(self._store.snapshot())
 
-    def surface_estm(self, owner_id: str = "tabletop") -> tuple[bytes, dict[str, Any]] | None:
-        """Encode a committed MeasuredSurface into compact 4-byte-aligned `ESTM` binary wire format."""
-        snap = self._store.snapshot()
-        surf = snap.surfaces.get(owner_id)
-        if surf is None:
-            return None
-        payload = {
-            "ready": bool(surf.ready),
-            "reason": str(surf.reason),
-            "owner_id": str(owner_id),
-            "owner_epoch": int(surf.reference.owner_epoch),
-            "owner_version": int(surf.reference.owner_version),
-            "coordinate_frame": str(surf.frame_id),
-            "sensor_clock_id": str(surf.sensor_clock_id),
-            "cursor": self._cursor_dict(snap.cursor),
-            "vertices_m": surf.vertices_m,
-            "colors_rgb_u8": surf.colors_rgb_u8,
-            "triangles": surf.triangles,
-        }
-        raw = encode_surface_mesh_binary(payload)
-        return raw, self._cursor_dict(snap.cursor)
+    def snapshot(self) -> SpatialSnapshot:
+        """Read a committed snapshot, including its geometry, directly in process."""
+        return self._store.snapshot()
 
     def surfels_payload(self) -> dict[str, Any]:
         """Return optional raw corroborated RGB-D surfels pinned to current cursor."""

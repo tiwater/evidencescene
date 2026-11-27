@@ -38,6 +38,10 @@
 EvidenceScene is being developed toward an **Evidence-Aware Spatial State
 Runtime**: **One Spatial State, Two Interfaces**. Human reconstruction views and
 machine spatial queries consume the same revisioned spatial state.
+Embed `EvidenceSceneRuntime` from `evidencescene.spatial_runtime` and call
+`runtime.snapshot()` to read a committed view in process. Surface vertices,
+colors and triangle indices are available directly on
+`snapshot.surfaces[owner_id]`. Applications own rendering and network transport.
 The spatial API publishes registered static surfaces from the existing
 reconstructor. A reader can pin a scene revision and use its mesh, frame, owner
 version and observation provenance together. Run the example in the development

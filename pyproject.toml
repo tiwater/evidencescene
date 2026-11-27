@@ -49,7 +49,6 @@ test = [
 
 [project.scripts]
 evidencescene = "evidencescene.cli:main"
-evidencescene-serve = "evidencescene.service.__main__:main"
 evidencescene-explore = "evidencescene.explore_rgb:main"
 evidencescene-explore-sequence = "evidencescene.explore_sequence:main"
 
@@ -67,4 +66,4 @@ testpaths = ["tests"]
 include = ["evidencescene*"]
 
 [tool.setuptools.package-data]
-evidencescene = ["py.typed", "_native.c", "service/static/*"]
+evidencescene = ["py.typed", "_native.c"]
