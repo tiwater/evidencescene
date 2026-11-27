@@ -248,3 +248,13 @@ On nine procedural half-turns with asymmetric color or depth cues, the optional 
 ### Depth uncertainty and the first usable reference
 
 A sparse depth median beat archived BundleTrack on 24/28 development conditions, one more than the default. Its equal-condition mean AUC increased from 0.89874 to 0.89996. Across two additional preregistered development scenes it reproduced the default's 336/1,466 scorable frames and 0.20938 failure-inclusive ADD AUC. A directional depth filter also led on 24/28 conditions yet lost 0.11628 AUC on reference-mask bleach0. Neither result establishes general superiority. In a separate initialization experiment, ranking the existing Shi–Tomasi responses at depth-supported pixels added three first-visible initializations on those two scenes, gained zero scorable later frames and lost 465 raw pose returns. Two subsequent scenes, evaluated after freezing the candidates, yielded exactly 480/1,830 scorable frames and 0.24216 AUC for all initialization policies. The production SDK retains its existing measurement and initialization policies. [Scores, poses, frozen partitions and source patches](receipts/sparse-depth-precision/)
+
+### Independent Colab cracker-box reorientation replay
+
+On a separate private Colab Tesla T4, all three implementations replayed the same 375 reference-mask cracker-box reorientation frames. This recording was selected because the archived BundleTrack trajectory was more accurate. Independent rescoring gave 0.92949 ADD AUC for EvidenceScene CUDA and 0.93843 for fresh BundleTrack CUDA, with 374/374 and 373/374 poses. Their median registered update times were 47.87 and 208.03 ms. The SDK used the bounded image operations. The resource receipts bind all three processes to one VM boot and their decoded inputs to the local scoring copy. [All trajectories and measurements](receipts/colab-cracker/)
+
+| Implementation | ADD AUC | Poses | Rotation >90° | p50 ms | p95 ms | RSS MiB | GPU MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| EvidenceScene CPU | 0.92931 | 374/374 | 0 | 90.04 | 176.35 | 146 | 0 |
+| EvidenceScene CUDA | 0.92949 | 374/374 | 0 | 47.87 | 98.82 | 454 | 116 |
+| BundleTrack CUDA | 0.93843 | 373/374 | 0 | 208.03 | 289.13 | 2499 | 5084 |

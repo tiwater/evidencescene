@@ -187,6 +187,16 @@
           <tr><th scope="row">BundleTrack CUDA</th><td>0.71928</td><td>655/662</td><td>0</td><td>228.99</td><td>275.85</td><td>2719</td><td>2750</td></tr>
         </tbody></table></div>
 
+      <p>On a separate private Colab Tesla T4, all three implementations replayed the same 375 reference-mask cracker-box reorientation frames. This recording was selected because the archived BundleTrack trajectory was more accurate. Independent rescoring gave 0.92949 ADD AUC for EvidenceScene CUDA and 0.93843 for fresh BundleTrack CUDA, with 374/374 and 373/374 poses. Their median registered update times were 47.87 and 208.03 ms. The SDK used the bounded image operations. The resource receipts bind all three processes to one VM boot and their decoded inputs to the local scoring copy.</p>
+      <div class="table-wrapper"><table class="benchmark-table">
+<caption>Cracker-box reorientation on one Tesla T4</caption>
+<thead><tr><th scope="col">Implementation</th><th scope="col">ADD AUC</th><th scope="col">Poses</th><th scope="col">Rotation &gt;90°</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Peak RSS (MiB)</th><th scope="col">Sampled GPU (MiB)</th></tr></thead>
+<tbody>
+<tr><th scope="row">EvidenceScene CPU</th><td>0.92931</td><td>374/374</td><td>0</td><td>90.04</td><td>176.35</td><td>146</td><td>0</td></tr>
+<tr><th scope="row">EvidenceScene CUDA</th><td>0.92949</td><td>374/374</td><td>0</td><td>47.87</td><td>98.82</td><td>454</td><td>116</td></tr>
+<tr><th scope="row">BundleTrack CUDA</th><td>0.93843</td><td>373/374</td><td>0</td><td>208.03</td><td>289.13</td><td>2499</td><td>5084</td></tr>
+</tbody></table></div>
+
       <p>With the same tracker and the same 663 bleach0 frames, moving depth processing, descriptor matching and registration to an RTX 5090 cut median update time from 12.98 to 8.21 ms. The 95th percentile fell from 21.62 to 18.35 ms. Both returned 658 of 662 poses and scored 0.83618 ADD AUC. Sampled process GPU memory peaked at 514 MiB.</p>
 
       <p>In a later same-host SDK replay, limiting corner detection and GPU transfers to the rows or regions needed by the current mask reduced median CUDA update time from 38.13 to 27.65 ms on Clock-hard and from 7.98 to 6.52 ms on bleach0. The corresponding 95th percentiles were 49.58 to 38.99 ms and 17.26 to 17.01 ms. Each value summarizes two fresh runs per implementation on the shared RTX 5090. The two recordings produced identical before-and-after trajectories.</p>
