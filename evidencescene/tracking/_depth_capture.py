@@ -31,19 +31,24 @@ def sample_surface(depth_mm, mask, k):
     valid = center[:, 2] > 0
     normal_scales = []
     for radius in (1, 3):
-        dx = np.zeros_like(center)
-        dy = np.zeros_like(center)
-        for offset in (-1, 0, 1):
-            left, right = points(-radius, offset), points(radius, offset)
-            top, bottom = points(offset, -radius), points(offset, radius)
-            dx += right - left
-            dy += bottom - top
-            for p in (left, right, top, bottom):
-                valid &= (p[:, 2] > 0) & (np.abs(p[:, 2] - center[:, 2]) < 0.012)
-        normal = np.cross(dx, dy)
-        norm = np.linalg.norm(normal, axis=1)
-        valid &= norm > 1e-10
-        normal_scales.append(normal / np.maximum(norm[:, None], 1e-10))
+        offsets = [
+            (dx, dy) for dx in (-radius, 0, radius) for dy in (-radius, 0, radius)
+        ]
+        neighbors = np.stack([points(dx, dy) for dx, dy in offsets], axis=1)
+        usable = (neighbors[:, :, 2] > 0) & (
+            np.abs(neighbors[:, :, 2] - center[:, None, 2]) < 0.012
+        )
+        count = usable.sum(axis=1)
+        mean = (neighbors * usable[:, :, None]).sum(axis=1) / np.maximum(
+            count[:, None], 1
+        )
+        centered = (neighbors - mean[:, None]) * usable[:, :, None]
+        covariance = centered.transpose(0, 2, 1) @ centered
+        spectrum, axes = np.linalg.eigh(covariance)
+        valid &= (count >= 5) & (spectrum[:, 1] > 1e-8)
+        normal = axes[:, :, 0]
+        normal[(normal * center).sum(axis=1) < 0] *= -1
+        normal_scales.append(normal)
     normals = normal_scales[-1]
     # A quantized smooth surface can look fully constrained when normals are
     # estimated at only one pixel scale. Bound the perturbation of the Jacobian.
