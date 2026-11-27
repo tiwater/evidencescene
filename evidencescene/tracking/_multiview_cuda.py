@@ -272,7 +272,22 @@ class CudaRegistration:
             blocks = ((mask.size + 127) // 128,)
             self.dilate(blocks, (128,), (raw, dilated, *dims, *bounds))
             condition(blocks, (128,), (raw, dilated, mm, support, corrected, *dims))
-            host_mask, host_depth = support.get(), corrected.get()
+            # Outside the dilated mask rows the kernel returns zero support and
+            # the original millimeter depth converted to meters.
+            start = max(0, y - 3)
+            stop = min(mask.shape[0], y + height + 3) if height else 0
+            if start == 0 and stop == mask.shape[0]:
+                host_mask, host_depth = support.get(), corrected.get()
+            else:
+                host_mask = np.zeros(mask.shape, dtype=np.uint8)
+                host_depth = np.empty(mask.shape, dtype=np.float64)
+                for region in (slice(0, start), slice(stop, None)):
+                    np.multiply(depth_mm[region], 0.001, dtype=np.float64, out=host_depth[region])
+                if stop > start:
+                    region = slice(start, stop)
+                    support[region].get(out=host_mask[region])
+                    corrected[region].get(out=host_depth[region])
+
             self.full_depth = host_mask, host_depth, support, corrected
             self.calls["depth_conditioning"] += 1
             return host_mask, host_depth
