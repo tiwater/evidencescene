@@ -12,6 +12,21 @@ from qualify import YCB_SPEC_BY_ID
 ARMS = ("edge", "edge-cuda", "bundletrack")
 
 
+def paired_accuracy(per_sequence):
+    """Treat each recording as one pair, using full-precision failure-inclusive AUC."""
+    differences = {}
+    for name, arms in per_sequence.items():
+        sdk = arms["edge-cuda"]["trajectory"]["auc"]
+        native = arms["bundletrack"]["trajectory"]["auc"]
+        differences[name] = sdk - native
+    return dict(
+        sdk_cuda_minus_bundletrack_auc=differences,
+        sdk_higher=sum(d > 0 for d in differences.values()),
+        equal=sum(d == 0 for d in differences.values()),
+        bundletrack_higher=sum(d < 0 for d in differences.values()),
+    )
+
+
 def summarize(root, mode="reference"):
     per_sequence = {}
     boots = set()
@@ -81,7 +96,12 @@ def summarize(root, mode="reference"):
             max_process_peak_rss_kib=max(r["process_peak_rss_kib"] for r in resources),
             max_sampled_gpu_peak_mib=max(r["sampled_gpu_peak_mib"] for r in resources),
         )
-    return dict(host_boot_sha256=boots.pop(), per_sequence=per_sequence, totals=totals)
+    return dict(
+        host_boot_sha256=boots.pop(),
+        per_sequence=per_sequence,
+        totals=totals,
+        paired_accuracy=paired_accuracy(per_sequence),
+    )
 
 
 if __name__ == "__main__":
