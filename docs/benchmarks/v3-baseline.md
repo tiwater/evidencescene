@@ -431,8 +431,19 @@ model weights. At the 5090 memory check, only 123,011,072 bytes were free
 after CUDA context creation, below the 925,656,064 bytes of FP32 model
 parameters alone. The runner exited before transferring the weights. The
 CPU control on frame 23 reproduced every candidate and its mask score.
-GPU latency, quality and peak allocation remain unmeasured.
+GPU latency, quality and peak allocation on the 5090 remain unmeasured.
 [CUDA preflight and CPU control](../../benchmarks/receipts/v3/cpu-precision/cuda-preflight.json)
+
+In a separate Colab instance, the same seven frames ran in FP32 first on
+a Tesla T4 and then on its single-thread Xeon CPU, once per device in fresh
+processes. Median image inference took 1.193 s on the T4 and 14.115 s on
+the Xeon (11.8×). PyTorch peak allocated/reserved GPU memory was
+1.182/1.326 GiB. Both devices localized the named clock on 3/7 frames
+at mask IoU ≥0.5. All RGB and mask digests and all per-frame IoUs were
+independently checked on the 5090. The seven selected frames measure
+detection plus phrase grounding after model loading. To reproduce, run the
+seven-frame command above with FP32 on each device in the same VM.
+[Raw predictions, timings and runtime versions](../../benchmarks/receipts/v3/colab-clock7/)
 
 [Four per-frame CPU precision receipts](../../benchmarks/receipts/v3/cpu-precision/)
 

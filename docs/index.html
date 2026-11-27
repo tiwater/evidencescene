@@ -641,6 +641,10 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         p95 was 7.76 ms for the renderer and 7.72 ms for the machine reader.
         Cycle-end resident memory rose by 34.91 MiB. This local CPU replay
         ends before network transport or physical display.</p>
+      <p>On seven selected Clock frames, Florence detection plus a named query
+        took a median 1.19 s on a Colab Tesla T4 and 14.11 s on the same VM’s
+        single-thread Xeon CPU. Both localized the clock on 3/7 frames at
+        mask IoU ≥0.5. Peak GPU tensor allocation was 1.18 GiB.</p>
       <p>On COCO128, the RGB inventory found 282 of 362 annotated image/category pairs.
         Of 304 positive category queries, 282 were supported by the labels. The first inventory
         took 4.18 seconds on CPU. With bfloat16 CPU inference, update p95 fell from 6.26 to 3.51 seconds

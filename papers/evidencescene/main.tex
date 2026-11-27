@@ -700,6 +700,12 @@ across the three modes.
 \section{Evidence Scope, Limitations, and Conclusion}
 \label{sec:limitations}
 
+On seven selected Clock-full frames, FP32 Florence detection plus phrase
+grounding took a median 1.19 s on a Colab Tesla T4 and 14.11 s on the same
+VM's single-thread Xeon CPU (one process per device, after model loading).
+Both localized the clock on 3/7 frames at mask IoU $\geq0.5$. Peak GPU
+tensor allocation was 1.18 GiB.
+
 \paragraph{Evidence Boundaries and Deployment Gap.} We explicitly distinguish offline mechanism verification from live production site acceptance. The nine-sequence YCBInEOAT evaluation reports reference-mask and shared generated-mask conditions separately. The real Laval $2\times 2$ factorial uses recorded RGB-D, shared SAM~2 masks and Vicon poses with frame-zero alignment. The synthetic factorial uses procedural sequences with analytic references. Multi-camera planar reconstruction, calibration and pouring results use recorded hardware streams. For continuous live deployment under a strict $\le 100\,\mathrm{ms}$ $p_{95}$ callback-to-render budget, one-hour $\ge 15\,\mathrm{Hz}$ update cadence, and $\le 64\,\mathrm{MiB}$ RSS drift, end-to-end physical site acceptance remains pending: although host surface and RLE kernels now execute in sub-millisecond time ($0.005$--$0.35\,\mathrm{ms}$ via C11/AVX-512), sequential GPU inference across SAM~2 and native BundleTrack ($97.98/122.21\,\mathrm{ms}$ $p_{50}/p_{95}$) remains the primary bottleneck before transport and rendering.
 
 \paragraph{Conclusion.} Sharing reconstruction let an operator view and a
