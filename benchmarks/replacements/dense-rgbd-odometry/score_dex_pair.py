@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 import yaml
 
+from cache_dex_s0 import digest
 from pack_dex_observations import CAMERAS, color_intrinsics
 from qualify import polar_so3, score
 
@@ -76,6 +77,29 @@ def score_pair(action, calibration, camera, models, files, comparator):
             or len(run["update_ms"]) != n
         ):
             raise ValueError(f"incomplete or unexpected backend {name}")
+    implementations = {k: run.get("implementation") for k, run in runs.items()}
+    if any(implementations.values()):
+        for arm, impl in implementations.items():
+            if (
+                not impl
+                or impl.get("backend") != arm
+                or not impl.get("python_sources")
+                or (
+                    arm == "bundletrack"
+                    and not impl.get("native", {}).get("build_binaries")
+                )
+            ):
+                raise ValueError(f"incomplete implementation identity for {arm}")
+        if (
+            implementations["sdk-cuda"]["python_sources"]
+            != implementations[comparator]["python_sources"]
+        ):
+            raise ValueError(
+                "the two workers used different registered replay packages"
+            )
+    if comparator == "bundletrack" and any(implementations.values()):
+        if not sdk.get("gpu") or sdk["gpu"] != runs[comparator].get("gpu"):
+            raise ValueError("GPU worker allocations differ")
     k = np.array(color_intrinsics(calibration, camera), dtype=np.float64)
     observations = hashlib.sha256(k.tobytes())
     truth = []
@@ -116,6 +140,14 @@ def score_pair(action, calibration, camera, models, files, comparator):
     keep = [i for i, ref in enumerate(truth) if ref is not None]
     result = dict(
         session=action.stem,
+        action_sha256=digest(action),
+        gpu=sdk.get("gpu"),
+        implementation_sha256={
+            k: hashlib.sha256(json.dumps(v, sort_keys=True).encode()).hexdigest()
+            if v
+            else None
+            for k, v in implementations.items()
+        },
         camera=camera,
         target=target,
         grasp_target=meta["ycb_ids"][meta["ycb_grasp_ind"]] == target,

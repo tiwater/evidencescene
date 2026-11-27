@@ -4,6 +4,8 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
+import subprocess
 import resource
 import sys
 import tempfile
@@ -27,6 +29,81 @@ def decode(zipfile, name, flags):
     if image is None:
         raise ValueError(f"could not decode {name}")
     return image
+
+
+def implementation(backend, tracker):
+    # Hash the shipped tracking modules even when a particular recording does
+    # not call every solver. Identical archives keep the same identity per arm.
+    import evidencescene.tracking
+    import evidencescene.primitives.bundletrack_live_input as registered
+    import registered_replay_backend
+
+    folder = Path(evidencescene.tracking.__file__).parent
+    files = {p.name: digest(p) for p in sorted(folder.glob("*.py"))}
+    files["bundletrack_live_input.py"] = digest(Path(registered.__file__))
+    files["registered_replay_backend.py"] = digest(
+        Path(registered_replay_backend.__file__)
+    )
+    files["replay_dex_observations.py"] = digest(Path(__file__))
+    identity = dict(backend=backend, python_sources=files)
+    if backend == "bundletrack":
+        identity["native"] = {
+            k: tracker.evidence[k]
+            for k in (
+                "source_revision",
+                "source_diff_sha256",
+                "checkpoint_sha256",
+                "dependency_manifest_sha256",
+                "build_binaries",
+            )
+        }
+    import scipy
+
+    identity["libraries"] = dict(
+        opencv=cv2.__version__, numpy=np.__version__, scipy=scipy.__version__
+    )
+    if backend == "sdk-cuda":
+        import cupy
+
+        identity["libraries"].update(
+            cupy=cupy.__version__, cuda_runtime=cupy.cuda.runtime.runtimeGetVersion()
+        )
+    elif backend == "bundletrack":
+        import torch
+
+        identity["libraries"].update(
+            torch=str(torch.__version__), cuda_runtime=torch.version.cuda
+        )
+    return identity
+
+
+def worker_gpu():
+    apps = subprocess.check_output(
+        [
+            "nvidia-smi",
+            "--query-compute-apps=pid,gpu_uuid",
+            "--format=csv,noheader,nounits",
+        ],
+        text=True,
+    )
+    used = {
+        uuid.strip()
+        for pid, uuid in (r.split(",", 1) for r in apps.splitlines())
+        if pid.strip() == str(os.getpid())
+    }
+    devices = subprocess.check_output(
+        [
+            "nvidia-smi",
+            "--query-gpu=uuid,name,driver_version",
+            "--format=csv,noheader,nounits",
+        ],
+        text=True,
+    )
+    for row in devices.splitlines():
+        uuid, name, driver = [part.strip() for part in row.split(",")]
+        if used == {uuid}:
+            return dict(uuid=uuid, name=name, driver=driver)
+    raise ValueError("could not identify one GPU allocated to the tracking worker")
 
 
 def run(path, backend, target, output):
@@ -82,6 +159,8 @@ def run(path, backend, target, output):
         result = dict(
             backend=backend,
             target=target,
+            implementation=implementation(backend, tracker),
+            gpu=worker_gpu() if backend != "sdk-cpu" else None,
             archive_sha256=archive_digest,
             decoded_inputs_sha256=sequence.hexdigest(),
             host_boot_sha256=digest(boot) if boot.exists() else None,
