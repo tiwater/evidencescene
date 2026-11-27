@@ -122,6 +122,14 @@ class LandmarkViews:
             pose = recover_pose(
                 self.last, self.velocity, image, mask, depth, k, self.refine
             )
+        if pose is None and self.last.raw is not None:
+            reverse = register(
+                (image, mask, depth), self.last.raw, self.last.intrinsics, self.flow, k
+            )
+            if reverse is not None and verify_reverse(
+                reverse, image, mask, depth, k, self.last
+            ):
+                pose = np.linalg.solve(reverse, self.last.pose)
         if pose is None:
             self.velocity = np.eye(4)
             return None
@@ -316,6 +324,28 @@ def recover_pose(last, velocity, image, mask, depth, k, refine=direct):
     supported = valid & (mask[v, u] > 0) & (np.abs(depth[v, u] - pts[:, 2]) < 0.008)
     supported &= np.abs(appearance(image)[v, u] - colors) < 18
     return pose if supported.sum() >= max(24, 0.45 * len(src)) else None
+
+
+def verify_reverse(reverse, image, mask, depth, k, last):
+    """Check the visible target pixels against the previous raw observation."""
+    uv = cv2.goodFeaturesToTrack(image, 120, 0.003, 3, mask=mask)
+    if uv is None:
+        return False
+    uv = uv[:, 0]
+    x, y = uv.astype(int).T
+    valid = depth[y, x] > 0
+    uv, x, y = uv[valid], x[valid], y[valid]
+    if len(x) < 8:
+        return False
+    target = transform(lift(uv, depth[y, x], k), reverse)
+    raw, support, z = last.raw
+    projected = target[:, :2] / np.maximum(0.01, target[:, 2:]) * last.intrinsics.diagonal()[:2] + last.intrinsics[:2, 2]
+    u, v = projected.round().astype(int).T
+    inside = (u >= 0) & (v >= 0) & (u < raw.shape[1]) & (v < raw.shape[0])
+    u, v = u.clip(0, raw.shape[1] - 1), v.clip(0, raw.shape[0] - 1)
+    supported = inside & (support[v, u] > 0) & (np.abs(z[v, u] - target[:, 2]) < 0.006)
+    supported &= np.abs(image[y, x].astype(float) - raw[v, u]) < 18
+    return supported.sum() >= max(8, 0.45 * len(uv)) and len(np.unique(np.floor(uv[supported] / 5), axis=0)) >= 6
 
 
 def points(uv, depths, intrinsics):
