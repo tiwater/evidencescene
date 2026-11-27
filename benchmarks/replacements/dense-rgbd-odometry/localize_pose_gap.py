@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial.transform import Rotation
 
 from qualify import default_paths, load_ycb_gt_poses, load_ycb_sequence_stems, polar_so3
 
@@ -17,11 +18,18 @@ def aligned_errors(poses, truth):
     errors = []
     for pose, reference in zip(poses[1:], truth[1:], strict=True):
         if pose is None:
-            errors.append((np.nan, np.nan))
+            errors.append((np.nan,) * 5)
             continue
         relative = np.linalg.inv(reference) @ pose @ gauge
         angle = np.arccos(np.clip((np.trace(relative[:3, :3]) - 1) / 2, -1, 1))
-        errors.append((np.rad2deg(angle), np.linalg.norm(relative[:3, 3]) * 1000))
+        components = np.rad2deg(Rotation.from_matrix(relative[:3, :3]).as_rotvec())
+        errors.append(
+            (
+                np.rad2deg(angle),
+                np.linalg.norm(relative[:3, 3]) * 1000,
+                *np.abs(components),
+            )
+        )
     return np.asarray(errors)
 
 
@@ -67,10 +75,11 @@ def main():
             row = dict(first_frame=int(indices[0]) + 1, last_frame=int(indices[-1]) + 1)
             for arm, errors in arms.items():
                 values = errors[indices]
-                angle, translation = np.nanmean(values, axis=0)
+                angle, translation, *components = np.nanmean(values, axis=0)
                 row[arm] = dict(
                     mean_rotation_deg=angle,
                     mean_object_origin_mm=translation,
+                    mean_absolute_object_rotation_vector_xyz_deg=components,
                     missing=int(np.isnan(values[:, 0]).sum()),
                 )
             segments.append(row)

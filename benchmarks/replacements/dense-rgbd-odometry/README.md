@@ -172,3 +172,5 @@ The frozen default was also replayed on three object tracks from two static tabl
 | Cracker box | .95216 | .95216 | .89368 | 169 / 159 |
 
 The bowl and block share a camera trajectory. Object poses are fitted annotations, and masks come from model rendering. This experiment measures agreement with those references under camera motion. [Per-object scorecards and trajectories](receipts/ycbm-default/) · [Reproduction script](qualify_ycbm.py)
+
+On shared-mask tomato frames 1091–1307, the SDK’s mean absolute object-frame rotation-vector components were 7.3°, 5.0°, 58.1° along x, y and z. The model’s long axis is z. The mean error at the object origin was 3.7 mm for the SDK and 10.1 mm for BundleTrack. This late deficit is primarily axial rotation on the labeled tomato can. These components use the initial gauge correction for each backend. [Frame-aligned error decomposition](receipts/pose-gap-segments.json)

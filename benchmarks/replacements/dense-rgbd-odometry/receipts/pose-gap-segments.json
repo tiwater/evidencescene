@@ -9,11 +9,21 @@
         "sdk": {
           "mean_rotation_deg": 3.156429551151644,
           "mean_object_origin_mm": 2.934756009370422,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            0.3681940779590413,
+            2.11523922088046,
+            1.8009648691952735
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 3.4529259431847668,
           "mean_object_origin_mm": 2.497595542454809,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.0176005644493715,
+            2.4561763975317064,
+            2.0186615770082095
+          ],
           "missing": 0
         }
       },
@@ -23,11 +33,21 @@
         "sdk": {
           "mean_rotation_deg": 5.658470435309099,
           "mean_object_origin_mm": 6.015641741201526,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.1938165229424522,
+            0.6159360353341583,
+            5.318610811006551
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 2.543193722138188,
           "mean_object_origin_mm": 3.8531201284604655,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.306948136382821,
+            1.5569123668722544,
+            1.0866456884811273
+          ],
           "missing": 0
         }
       },
@@ -37,11 +57,21 @@
         "sdk": {
           "mean_rotation_deg": 10.074461128613475,
           "mean_object_origin_mm": 13.402983273443095,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            4.245378913921534,
+            3.5924983005664863,
+            7.460055634447151
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 3.464623053444277,
           "mean_object_origin_mm": 8.488583676794649,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.9357759452560874,
+            1.4452222413073348,
+            1.9759701136490022
+          ],
           "missing": 0
         }
       },
@@ -51,11 +81,21 @@
         "sdk": {
           "mean_rotation_deg": 14.979033578468346,
           "mean_object_origin_mm": 17.352224017631983,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            9.519357007226724,
+            9.602976609791655,
+            5.1568594702856725
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 7.868034460672954,
           "mean_object_origin_mm": 13.103054640370347,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.51295835826182,
+            2.514281087417554,
+            3.932087853569604
+          ],
           "missing": 0
         }
       },
@@ -65,11 +105,21 @@
         "sdk": {
           "mean_rotation_deg": 15.560411565164857,
           "mean_object_origin_mm": 12.112611452195123,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            11.255434766444521,
+            8.59913268452071,
+            5.274874758301101
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 6.292518834196549,
           "mean_object_origin_mm": 13.26799853795781,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.572848750620738,
+            1.5408629719143487,
+            1.7304032753037022
+          ],
           "missing": 0
         }
       },
@@ -79,11 +129,21 @@
         "sdk": {
           "mean_rotation_deg": 15.951546992868808,
           "mean_object_origin_mm": 13.37901621357563,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            11.51985120546703,
+            10.285625655807525,
+            3.3191762739533646
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 5.956300128955775,
           "mean_object_origin_mm": 12.316504765876312,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.07111837692852,
+            1.9244599943352185,
+            1.400654312790887
+          ],
           "missing": 0
         }
       }
@@ -99,11 +159,21 @@
         "sdk": {
           "mean_rotation_deg": 1.8785303283674433,
           "mean_object_origin_mm": 1.6349573361322063,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.2560624919890189,
+            0.2937377244630187,
+            1.2614193394424054
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 2.735251924273846,
           "mean_object_origin_mm": 1.4672975112243751,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            2.15323069162552,
+            0.5100551003103675,
+            1.4135649991152917
+          ],
           "missing": 0
         }
       },
@@ -113,11 +183,21 @@
         "sdk": {
           "mean_rotation_deg": 10.88172380114772,
           "mean_object_origin_mm": 4.812120296073831,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.930241177031575,
+            2.4652348885620077,
+            7.86244513819348
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 9.10346665188775,
           "mean_object_origin_mm": 3.3312232185985198,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.824922775550535,
+            4.192902014804165,
+            3.8712122672929246
+          ],
           "missing": 0
         }
       },
@@ -127,11 +207,21 @@
         "sdk": {
           "mean_rotation_deg": 11.624271593483307,
           "mean_object_origin_mm": 4.053398821503037,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            4.151675806597693,
+            5.316831056688975,
+            8.949686407991361
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 5.7921611817526735,
           "mean_object_origin_mm": 2.144488069576386,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            2.3970601351775627,
+            3.8643680628118964,
+            2.5437123180719845
+          ],
           "missing": 0
         }
       },
@@ -141,11 +231,21 @@
         "sdk": {
           "mean_rotation_deg": 14.482399078252012,
           "mean_object_origin_mm": 9.966863315458317,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            3.2441641334391353,
+            7.173063105625919,
+            10.755348714917735
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 11.38917217802625,
           "mean_object_origin_mm": 10.154021068460786,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.353398743210461,
+            6.442479842601504,
+            5.636506349872462
+          ],
           "missing": 0
         }
       },
@@ -155,11 +255,21 @@
         "sdk": {
           "mean_rotation_deg": 47.10688536543898,
           "mean_object_origin_mm": 9.556133551042155,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.6693182766129686,
+            10.648048811744344,
+            45.66347651583036
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 26.126323204388363,
           "mean_object_origin_mm": 12.80924854638472,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            6.868768397903391,
+            14.313790816428185,
+            20.095945451106502
+          ],
           "missing": 0
         }
       },
@@ -169,11 +279,21 @@
         "sdk": {
           "mean_rotation_deg": 59.089197703495984,
           "mean_object_origin_mm": 3.7159685712530357,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            7.285335187884609,
+            4.974838354041069,
+            58.12169559598963
+          ],
           "missing": 0
         },
         "bundletrack": {
           "mean_rotation_deg": 34.64682585680439,
           "mean_object_origin_mm": 10.118864576130022,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            15.883119993929489,
+            15.39341875481645,
+            25.798039109458344
+          ],
           "missing": 0
         }
       }
