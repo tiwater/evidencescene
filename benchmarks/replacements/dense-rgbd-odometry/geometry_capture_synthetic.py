@@ -47,6 +47,7 @@ def run(seed, kind):
     input_digest = hashlib.sha256()
     backend = MultiviewRgbdBackend(device="cpu")
     rows = []
+    reference_frame = None
     try:
         for i in range(24):
             rotation = cv2.Rodrigues(velocity * i)[0]
@@ -77,7 +78,13 @@ def run(seed, kind):
             elapsed = 1000 * (time.perf_counter() - start)
             estimate = row["camera_from_object"]
             item = dict(i=i, published=estimate is not None, latency_ms=elapsed)
-            if estimate is not None and kind in ("solid", "holes"):
+            if estimate is not None and reference_frame is None:
+                reference_frame = i
+            if (
+                estimate is not None
+                and reference_frame == 0
+                and kind in ("solid", "holes")
+            ):
                 p = np.asarray(estimate)
                 item["rotation_deg"] = float(
                     np.rad2deg(

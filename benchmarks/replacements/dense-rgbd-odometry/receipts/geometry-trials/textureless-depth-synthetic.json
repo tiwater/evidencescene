@@ -1,0 +1,650 @@
+{
+  "1b9a192": {
+    "solid": [
+      {
+        "seed": 11,
+        "input_sha256": "80a590b12e6d5be137bcc8d1b26afcc2b3c882944408672c2faea22672b7c3d8",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.025569004123099
+      },
+      {
+        "seed": 29,
+        "input_sha256": "44e42676e864cc73f49bd01282b439aee21f9ede5e3d6bed07cac252514b1c17",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.97412399656605
+      },
+      {
+        "seed": 53,
+        "input_sha256": "944385a9faba39336bc3dc53e49eaf759d2323f9432e5795ef08fb7f0c052d85",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.953323998255655
+      }
+    ],
+    "holes": [
+      {
+        "seed": 11,
+        "input_sha256": "16f3ac362d0738d51cc50814169ef15a874b2678bb166ca161923eb8986b0d8a",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.9524530079215765
+      },
+      {
+        "seed": 29,
+        "input_sha256": "d600127d0744326d2ad9a885d0ba7728270482dfc110ab2091ebb5fa38f8d7cd",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.963472998701036
+      },
+      {
+        "seed": 53,
+        "input_sha256": "4f950174a1587f1da9420a91203d362896ca0b3c01d418669061e00df3ba75c3",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.970286001684144
+      }
+    ],
+    "sphere": [
+      {
+        "seed": 11,
+        "input_sha256": "8258f1e9ca64cdaca277d87277e5851feeca73538ec41b131f7a60022d1edc45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.962622002698481
+      },
+      {
+        "seed": 29,
+        "input_sha256": "20b6ce6613e7e76dfa07e74b3d3755efc8c1a36d5a74418e552996a0ae164ebf",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.92203599808272
+      },
+      {
+        "seed": 53,
+        "input_sha256": "015df917120e1ba00cdc382f2773f4cba72ae84fb58992333f6426a69fc58c45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.951280996669084
+      }
+    ],
+    "plane": [
+      {
+        "seed": 11,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.948204998276196
+      },
+      {
+        "seed": 29,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 5.9262840077281
+      },
+      {
+        "seed": 53,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.0350279964040965
+      }
+    ],
+    "empty_depth": [
+      {
+        "seed": 11,
+        "input_sha256": "5aff7a3b3a071708ab6739307f13149b2a5e9303a4d566d57d4cd9c33b7a5d99",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.3308289888082072
+      },
+      {
+        "seed": 29,
+        "input_sha256": "c53f8e01aef7efefe713f1226f90fcb5f3fd24fe0300c70145e4c437172b7428",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.33491599606350064
+      },
+      {
+        "seed": 53,
+        "input_sha256": "dfca501eef9f01a60119cd22920f97d819d19955eb5a557fbcd8eb90e7381b94",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.3134260041406378
+      }
+    ]
+  },
+  "a26f0ec": {
+    "solid": [
+      {
+        "seed": 11,
+        "input_sha256": "80a590b12e6d5be137bcc8d1b26afcc2b3c882944408672c2faea22672b7c3d8",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.17469037432833032,
+        "worst_origin_mm": 0.2853630356635674,
+        "p50_ms": 3.1181520025711507
+      },
+      {
+        "seed": 29,
+        "input_sha256": "44e42676e864cc73f49bd01282b439aee21f9ede5e3d6bed07cac252514b1c17",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.30462856750360956,
+        "worst_origin_mm": 0.24480492621903707,
+        "p50_ms": 3.3216830051969737
+      },
+      {
+        "seed": 53,
+        "input_sha256": "944385a9faba39336bc3dc53e49eaf759d2323f9432e5795ef08fb7f0c052d85",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.19920172697917193,
+        "worst_origin_mm": 0.13516301101309136,
+        "p50_ms": 3.533529001288116
+      }
+    ],
+    "holes": [
+      {
+        "seed": 11,
+        "input_sha256": "16f3ac362d0738d51cc50814169ef15a874b2678bb166ca161923eb8986b0d8a",
+        "initialized": false,
+        "postinitial_returned": 1,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.7739880093140528
+      },
+      {
+        "seed": 29,
+        "input_sha256": "d600127d0744326d2ad9a885d0ba7728270482dfc110ab2091ebb5fa38f8d7cd",
+        "initialized": false,
+        "postinitial_returned": 1,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.580877990927547
+      },
+      {
+        "seed": 53,
+        "input_sha256": "4f950174a1587f1da9420a91203d362896ca0b3c01d418669061e00df3ba75c3",
+        "initialized": false,
+        "postinitial_returned": 1,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.7882240024628118
+      }
+    ],
+    "sphere": [
+      {
+        "seed": 11,
+        "input_sha256": "8258f1e9ca64cdaca277d87277e5851feeca73538ec41b131f7a60022d1edc45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.662750995019451
+      },
+      {
+        "seed": 29,
+        "input_sha256": "20b6ce6613e7e76dfa07e74b3d3755efc8c1a36d5a74418e552996a0ae164ebf",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.725008002831601
+      },
+      {
+        "seed": 53,
+        "input_sha256": "015df917120e1ba00cdc382f2773f4cba72ae84fb58992333f6426a69fc58c45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.860972003778443
+      }
+    ],
+    "plane": [
+      {
+        "seed": 11,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.955409000511281
+      },
+      {
+        "seed": 29,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.868095995741896
+      },
+      {
+        "seed": 53,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 6.876601997646503
+      }
+    ],
+    "empty_depth": [
+      {
+        "seed": 11,
+        "input_sha256": "5aff7a3b3a071708ab6739307f13149b2a5e9303a4d566d57d4cd9c33b7a5d99",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.2946110034827143
+      },
+      {
+        "seed": 29,
+        "input_sha256": "c53f8e01aef7efefe713f1226f90fcb5f3fd24fe0300c70145e4c437172b7428",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.3027869970537722
+      },
+      {
+        "seed": 53,
+        "input_sha256": "dfca501eef9f01a60119cd22920f97d819d19955eb5a557fbcd8eb90e7381b94",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.31157300691120327
+      }
+    ]
+  },
+  "d4b0b20": {
+    "solid": [
+      {
+        "seed": 11,
+        "input_sha256": "80a590b12e6d5be137bcc8d1b26afcc2b3c882944408672c2faea22672b7c3d8",
+        "initialized": false,
+        "postinitial_returned": 12,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 8.375861987587996
+      },
+      {
+        "seed": 29,
+        "input_sha256": "44e42676e864cc73f49bd01282b439aee21f9ede5e3d6bed07cac252514b1c17",
+        "initialized": false,
+        "postinitial_returned": 1,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 3.2970699976431206
+      },
+      {
+        "seed": 53,
+        "input_sha256": "944385a9faba39336bc3dc53e49eaf759d2323f9432e5795ef08fb7f0c052d85",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.20426357585861213,
+        "worst_origin_mm": 0.1350208634937527,
+        "p50_ms": 7.087061007041484
+      }
+    ],
+    "holes": [
+      {
+        "seed": 11,
+        "input_sha256": "16f3ac362d0738d51cc50814169ef15a874b2678bb166ca161923eb8986b0d8a",
+        "initialized": false,
+        "postinitial_returned": 12,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 4.807645993423648
+      },
+      {
+        "seed": 29,
+        "input_sha256": "d600127d0744326d2ad9a885d0ba7728270482dfc110ab2091ebb5fa38f8d7cd",
+        "initialized": false,
+        "postinitial_returned": 3,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 3.1381919980049133
+      },
+      {
+        "seed": 53,
+        "input_sha256": "4f950174a1587f1da9420a91203d362896ca0b3c01d418669061e00df3ba75c3",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.1936578566146687,
+        "worst_origin_mm": 0.18399726532900698,
+        "p50_ms": 6.389606001903303
+      }
+    ],
+    "sphere": [
+      {
+        "seed": 11,
+        "input_sha256": "8258f1e9ca64cdaca277d87277e5851feeca73538ec41b131f7a60022d1edc45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 8.075228994130157
+      },
+      {
+        "seed": 29,
+        "input_sha256": "20b6ce6613e7e76dfa07e74b3d3755efc8c1a36d5a74418e552996a0ae164ebf",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 9.171030003926717
+      },
+      {
+        "seed": 53,
+        "input_sha256": "015df917120e1ba00cdc382f2773f4cba72ae84fb58992333f6426a69fc58c45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 9.512590011581779
+      }
+    ],
+    "plane": [
+      {
+        "seed": 11,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 8.076522004557773
+      },
+      {
+        "seed": 29,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 7.9034880036488175
+      },
+      {
+        "seed": 53,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 8.097430996713229
+      }
+    ],
+    "empty_depth": [
+      {
+        "seed": 11,
+        "input_sha256": "5aff7a3b3a071708ab6739307f13149b2a5e9303a4d566d57d4cd9c33b7a5d99",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.28322999423835427
+      },
+      {
+        "seed": 29,
+        "input_sha256": "c53f8e01aef7efefe713f1226f90fcb5f3fd24fe0300c70145e4c437172b7428",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.26876300398726016
+      },
+      {
+        "seed": 53,
+        "input_sha256": "dfca501eef9f01a60119cd22920f97d819d19955eb5a557fbcd8eb90e7381b94",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.2920870028901845
+      }
+    ]
+  },
+  "94d0426": {
+    "solid": [
+      {
+        "seed": 11,
+        "input_sha256": "80a590b12e6d5be137bcc8d1b26afcc2b3c882944408672c2faea22672b7c3d8",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.166321959771245,
+        "worst_origin_mm": 0.22897268545442195,
+        "p50_ms": 5.317575007211417
+      },
+      {
+        "seed": 29,
+        "input_sha256": "44e42676e864cc73f49bd01282b439aee21f9ede5e3d6bed07cac252514b1c17",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.24051847253070277,
+        "worst_origin_mm": 0.22609290976700125,
+        "p50_ms": 6.529813996166922
+      },
+      {
+        "seed": 53,
+        "input_sha256": "944385a9faba39336bc3dc53e49eaf759d2323f9432e5795ef08fb7f0c052d85",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.17593801621626512,
+        "worst_origin_mm": 0.12985049238385055,
+        "p50_ms": 6.146717991214246
+      }
+    ],
+    "holes": [
+      {
+        "seed": 11,
+        "input_sha256": "16f3ac362d0738d51cc50814169ef15a874b2678bb166ca161923eb8986b0d8a",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.29919183719495285,
+        "worst_origin_mm": 0.43079765598271874,
+        "p50_ms": 3.8014169986126944
+      },
+      {
+        "seed": 29,
+        "input_sha256": "d600127d0744326d2ad9a885d0ba7728270482dfc110ab2091ebb5fa38f8d7cd",
+        "initialized": true,
+        "postinitial_returned": 21,
+        "postinitial_scorable": 21,
+        "worst_rotation_deg": 0.4630778353919455,
+        "worst_origin_mm": 0.31089250193511847,
+        "p50_ms": 3.8790819962741807
+      },
+      {
+        "seed": 53,
+        "input_sha256": "4f950174a1587f1da9420a91203d362896ca0b3c01d418669061e00df3ba75c3",
+        "initialized": true,
+        "postinitial_returned": 23,
+        "postinitial_scorable": 23,
+        "worst_rotation_deg": 0.333540749003457,
+        "worst_origin_mm": 0.23411143920083183,
+        "p50_ms": 4.260907007846981
+      }
+    ],
+    "sphere": [
+      {
+        "seed": 11,
+        "input_sha256": "8258f1e9ca64cdaca277d87277e5851feeca73538ec41b131f7a60022d1edc45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 10.872393992030993
+      },
+      {
+        "seed": 29,
+        "input_sha256": "20b6ce6613e7e76dfa07e74b3d3755efc8c1a36d5a74418e552996a0ae164ebf",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 11.30718800413888
+      },
+      {
+        "seed": 53,
+        "input_sha256": "015df917120e1ba00cdc382f2773f4cba72ae84fb58992333f6426a69fc58c45",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 11.351781999110244
+      }
+    ],
+    "plane": [
+      {
+        "seed": 11,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 11.77017399459146
+      },
+      {
+        "seed": 29,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 11.720080990926363
+      },
+      {
+        "seed": 53,
+        "input_sha256": "22c979e14d12e606d5dfb85b33de5d973c26c553f82a202012639cd18ee68d2f",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 11.907641994184814
+      }
+    ],
+    "empty_depth": [
+      {
+        "seed": 11,
+        "input_sha256": "5aff7a3b3a071708ab6739307f13149b2a5e9303a4d566d57d4cd9c33b7a5d99",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.42029700125567615
+      },
+      {
+        "seed": 29,
+        "input_sha256": "c53f8e01aef7efefe713f1226f90fcb5f3fd24fe0300c70145e4c437172b7428",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.4232829960528761
+      },
+      {
+        "seed": 53,
+        "input_sha256": "dfca501eef9f01a60119cd22920f97d819d19955eb5a557fbcd8eb90e7381b94",
+        "initialized": false,
+        "postinitial_returned": 0,
+        "postinitial_scorable": 0,
+        "worst_rotation_deg": null,
+        "worst_origin_mm": null,
+        "p50_ms": 0.4159380041528493
+      }
+    ]
+  }
+}

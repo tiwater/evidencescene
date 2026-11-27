@@ -124,6 +124,7 @@ def run(inputs, output):
                 raise ValueError(f"invalid label for {scene}")
             cv2.setRNGSeed(0)
             poses, recovered = [], []
+            geometry_frames = []
             first = None
             backend = MultiviewRgbdBackend(device="cuda")
             try:
@@ -158,6 +159,8 @@ def run(inputs, output):
                     )
                     row = backend.track_registered(frame)
                     poses.append(row["camera_from_object"])
+                    if row.get("registration_method") == "depth_surface":
+                        geometry_frames.append(i)
                     if row.get("registration_method") == "verified_backward_flow":
                         recovered.append(i)
             finally:
@@ -170,6 +173,7 @@ def run(inputs, output):
                 first_visible=first,
                 frames=frames,
                 recovered=recovered,
+                geometry_frames=geometry_frames,
                 poses=poses,
             )
             dest.write_bytes(
@@ -265,6 +269,8 @@ def score(work, archives, output):
             )
             row["missing_reference"] = sum(t is None for t in truth)
             row["recovered"] = b["recovered"]
+            if b.get("geometry_frames"):
+                row["geometry_frame_count"] = len(b["geometry_frames"])
             row["existing_pose_changes"] = sum(
                 p != q
                 for p, q in zip(a["poses"], b["poses"], strict=True)
@@ -316,5 +322,22 @@ if __name__ == "__main__":
         sub = subs.add_parser(cmd)
         for arg in args:
             sub.add_argument(arg, type=Path)
+    parser.add_argument(
+        "--development-group",
+        choices=sorted(
+            {
+                re.sub(r"_[a-z]+$", "", scene)
+                for scene in SPLIT["partitions"]["development"]
+            }
+        ),
+        help="run a development scene group instead of the frozen validation scenes",
+    )
     opts = vars(parser.parse_args())
+    group = opts.pop("development_group")
+    if group:
+        SCENES = [
+            s
+            for s in SPLIT["partitions"]["development"]
+            if re.sub(r"_[a-z]+$", "", s) == group
+        ]
     {"prepare": prepare, "run": run, "score": score}[opts.pop("cmd")](**opts)
