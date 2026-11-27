@@ -1228,3 +1228,15 @@ On a separate private Colab Tesla T4, all three implementations replayed the sam
 | EvidenceScene CPU | 0.92931 | 374/374 | 0 | 90.04 | 176.35 | 146 | 0 |
 | EvidenceScene CUDA | 0.92949 | 374/374 | 0 | 47.87 | 98.82 | 454 | 116 |
 | BundleTrack CUDA | 0.93843 | 373/374 | 0 | 208.03 | 289.13 | 2499 | 5084 |
+
+## Paired Tesla T4 tracking across the reference-mask suite
+
+On the nine YCBInEOAT development recordings with reference masks, the CUDA SDK scored higher than BundleTrack on 7 and lower on 2. BundleTrack led on cracker-box reorientation (0.9384 versus 0.9295) and the hard bleach recording (0.8922 versus 0.8898). The descriptive 95% percentile interval for the mean paired AUC difference, resampling the five object identities, was [0.0145, 0.0564]. All three backends replayed identical inputs in isolated processes on one private Tesla T4. Each recording receives equal weight in the mean ADD AUC. Missing estimates contribute zero across 7,440 post-initial frames. Timing uses the 7,412 post-initial frames on which all three backends ran an update. Each time column gives the median of nine recording-level quantiles. Measurements exclude image decoding and mask generation.
+
+| Backend | ADD AUC | Published | Rotation >90° | p50 ms | p95 ms | Peak RSS MiB | Sampled GPU MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| EvidenceScene CPU | 0.8790 | 7402 | 0 | 72.94 | 147.64 | 155 | 0 |
+| EvidenceScene CUDA | 0.8864 | 7402 | 0 | 34.91 | 81.34 | 454 | 120 |
+| BundleTrack CUDA | 0.8499 | 7364 | 0 | 242.64 | 308.44 | 3298 | 5710 |
+
+[Trajectory and resource receipts](../../benchmarks/replacements/dense-rgbd-odometry/receipts/colab-ycb-suite/reference-summary.json)

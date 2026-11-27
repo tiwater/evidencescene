@@ -208,7 +208,7 @@
           in measured depth. A tracker can still return a pose in these conditions, so we measure
           pose accuracy, availability and the quality of the surface reconstructed from those poses.
         </p>
-        <p>On the same private Colab Tesla T4, EvidenceScene CUDA scored 0.83618 and BundleTrack CUDA scored 0.71928 on the complete bleach0 recording with reference masks. Their median registered update times were 31.79 and 228.99 ms. On a second T4, the cracker-box reorientation recording gave 0.92949 and 0.93843 ADD AUC, respectively. Both recordings informed development. <a href="benchmark/#cpu-pose">Tracking results across datasets</a>.</p>
+        <p>Across nine YCBInEOAT development recordings with reference masks, EvidenceScene CUDA scored 0.8864 mean ADD AUC on one Colab Tesla T4. BundleTrack CUDA scored 0.8499 and led on two recordings. Across the same update frames, the median recording-level update medians were 34.91 and 242.64 ms, respectively. <a href="benchmark/#cpu-pose">Tracking results across datasets</a>.</p>
         <p>
           Repeated runs of the native tracker had a measured
           spread of 0.00 mm / 0.00° at report precision. Schur-complement tests determine which

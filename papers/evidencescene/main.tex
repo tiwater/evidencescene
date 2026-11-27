@@ -280,30 +280,22 @@ A sparse-depth median raised the number of development conditions ahead of archi
 
 We also challenged the optional feature-and-depth agreement check with a planar disk carrying repeated texture and a small asymmetric color or depth cue. After an exact half-turn the check supported all nine erroneous CUDA poses (three seeds and three cue conditions), each wrong by more than $179.99^\circ$. A separate multiple-hypothesis diagnostic selected 43 of 45 asymmetric poses across five clean roll angles with maximum rotation error $0.23^\circ$. With independent image and depth noise it selected 44 of 45, including three errors above $90^\circ$. These controlled trials expose a limitation of using local feature agreement as a publication criterion.
 
-We replayed the 663 reference-mask bleach0 frames and the 375 reference-mask cracker-box reorientation frames in separate private Colab Tesla T4 sessions, with three isolated processes per session (Table~\ref{tab:colab-tracking}). Each arm received the same input sequence. Independent scoring checked frame identities and pose hashes against the registered annotations. Update times include backend bookkeeping and exclude initialization, image decoding, mask generation and downstream fusion.
+On the nine YCBInEOAT development recordings with reference masks, the CUDA SDK scored higher than BundleTrack on 7 and lower on 2. BundleTrack led on cracker-box reorientation (0.9384 versus 0.9295) and the hard bleach recording (0.8922 versus 0.8898). The descriptive 95\% percentile interval for the mean paired AUC difference, resampling the five object identities, was [0.0145, 0.0564]. All three backends replayed identical inputs in isolated processes on one private Tesla T4. Each recording receives equal weight in the mean ADD AUC. Missing estimates contribute zero across 7,440 post-initial frames. Timing uses the 7,412 post-initial frames on which all three backends ran an update. Each time column gives the median of nine recording-level quantiles. Measurements exclude image decoding and mask generation. Table~\ref{tab:colab-tracking} reports the paired results. BundleTrack used its five-frame retention window and four-frame bundle-adjustment limit.
 \begin{table}[t]
 \centering
-\caption{Full-sequence tracking on two Tesla T4 sessions. Missing poses contribute zero to ADD AUC. Coverage excludes initialization. The last two columns give peak process RSS and sampled GPU allocation in MiB.}
+\caption{Reference-mask tracking across nine recordings on one Tesla T4. Memory columns give the highest process RSS and sampled GPU allocation in MiB.}
 \label{tab:colab-tracking}
 \small
-\begin{tabular}{lrrrrrr}
+\begin{tabular}{lrrrrrrr}
 \toprule
-Tracker & AUC & Poses & $p_{50}$ (ms) & $p_{95}$ (ms) & RSS & GPU \\
+Tracker & AUC & Poses & $>90^\circ$ & $p_{50}$ (ms) & $p_{95}$ (ms) & RSS & GPU \\
 \midrule
-\multicolumn{7}{l}{Bleach0 (662 post-initial frames)} \\
-EvidenceScene CPU & 0.83618 & 658 & 50.34 & 92.89 & 148 & 0 \\
-EvidenceScene CUDA & 0.83618 & 658 & 31.79 & 64.82 & 461 & 114 \\
-BundleTrack CUDA & 0.71928 & 655 & 228.99 & 275.85 & 2719 & 2750 \\
-\midrule
-\multicolumn{7}{l}{Cracker-box reorientation (374 post-initial frames)} \\
-EvidenceScene CPU & 0.92931 & 374 & 90.04 & 176.35 & 146 & 0 \\
-EvidenceScene CUDA & 0.92949 & 374 & 47.87 & 98.82 & 454 & 116 \\
-BundleTrack CUDA & 0.93843 & 373 & 208.03 & 289.13 & 2499 & 5084 \\
+EvidenceScene CPU & 0.8790 & 7402 & 0 & 72.94 & 147.64 & 155 & 0 \\
+EvidenceScene CUDA & 0.8864 & 7402 & 0 & 34.91 & 81.34 & 454 & 120 \\
+BundleTrack CUDA & 0.8499 & 7364 & 0 & 242.64 & 308.44 & 3298 & 5710 \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-We selected cracker-box reorientation because the archived BundleTrack trajectory scored higher on this recording. The second T4 replay used the bounded SDK image operations described below. We verified the same VM boot and identical decoded observations for the three arms.
 
 Across three T4 replays of bleach0 with matching native library checksums, BundleTrack returned poses on the same 655 post-initial frames. Its ADD AUC ranged from 0.69960 to 0.71928. After frame-zero alignment, the largest between-run separations on those frames were 4.64 mm and $4.49^\circ$. The SDK reproduced every pose and abstention within each backend over three CPU replays and two CUDA replays of this recording.
 

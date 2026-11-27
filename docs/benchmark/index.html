@@ -178,26 +178,15 @@
       <p class="caption">Scores average complete sequences equally. YCB and Laval informed development. DexYCB used a frozen candidate and archived single-object BundleTrack trajectories. We subsequently inspected these tracks during development. Clock-hard remains the largest Laval deficit at 0.8398 against 0.8958.</p>
 
       <h3>Same-host CPU and CUDA tracking comparison</h3>
-      <p>Three isolated processes replayed the same 663 reference-mask bleach0 frames sequentially on one private Colab Tesla T4. Update timing excludes decoding, mask generation, initialization and downstream fusion. Memory is peak worker RSS and sampled GPU allocation. Independent scoring checked all timestamps and pose hashes, aligned each trajectory at frame zero and assigned zero to missing post-initial poses.</p>
-      <div class="table-wrapper"><table class="benchmark-table">
-        <thead><tr><th scope="col">Implementation</th><th scope="col">ADD AUC</th><th scope="col">Poses</th><th scope="col">Rotation >90°</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Peak RSS (MiB)</th><th scope="col">Sampled GPU (MiB)</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">EvidenceScene CPU</th><td>0.83618</td><td>658/662</td><td>0</td><td>50.34</td><td>92.89</td><td>148</td><td>0</td></tr>
-          <tr><th scope="row">EvidenceScene CUDA</th><td>0.83618</td><td>658/662</td><td>0</td><td>31.79</td><td>64.82</td><td>461</td><td>114</td></tr>
-          <tr><th scope="row">BundleTrack CUDA</th><td>0.71928</td><td>655/662</td><td>0</td><td>228.99</td><td>275.85</td><td>2719</td><td>2750</td></tr>
-        </tbody></table></div>
-
-      <p>Across three T4 runs of bleach0, BundleTrack returned poses on the same 655 post-initial frames and scored 0.69960–0.71928 ADD AUC. After frame-zero alignment, the largest between-run translation and rotation differences were 4.64 mm and 4.49°. The SDK reproduced all 663 frame outputs within each backend across three CPU runs and two CUDA runs.</p>
-      <p>On a separate private Colab Tesla T4, all three implementations replayed the same 375 reference-mask cracker-box reorientation frames. This recording was selected because the archived BundleTrack trajectory was more accurate. Independent rescoring gave 0.92949 ADD AUC for EvidenceScene CUDA and 0.93843 for fresh BundleTrack CUDA, with 374/374 and 373/374 poses. Their median registered update times were 47.87 and 208.03 ms. The SDK used the bounded image operations. The resource receipts bind all three processes to one VM boot and their decoded inputs to the local scoring copy.</p>
-      <div class="table-wrapper"><table class="benchmark-table">
-<caption>Cracker-box reorientation on one Tesla T4</caption>
-<thead><tr><th scope="col">Implementation</th><th scope="col">ADD AUC</th><th scope="col">Poses</th><th scope="col">Rotation &gt;90°</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Peak RSS (MiB)</th><th scope="col">Sampled GPU (MiB)</th></tr></thead>
+      <p>On the nine YCBInEOAT development recordings with reference masks, the CUDA SDK scored higher than BundleTrack on 7 and lower on 2. BundleTrack led on cracker-box reorientation (0.9384 versus 0.9295) and the hard bleach recording (0.8922 versus 0.8898). The descriptive 95% percentile interval for the mean paired AUC difference, resampling the five object identities, was [0.0145, 0.0564]. All three backends replayed identical inputs in isolated processes on one private Tesla T4. Each recording receives equal weight in the mean ADD AUC. Missing estimates contribute zero across 7,440 post-initial frames. Timing uses the 7,412 post-initial frames on which all three backends ran an update. Each time column gives the median of nine recording-level quantiles. Measurements exclude image decoding and mask generation.</p>
+      <div class="table-wrapper"><table class="benchmark-table"><caption>Reference masks on one Tesla T4</caption>
+<thead><tr><th scope="col">Implementation</th><th scope="col">Mean ADD AUC</th><th scope="col">Poses</th><th scope="col">Rotation &gt;90°</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Peak RSS (MiB)</th><th scope="col">Sampled GPU (MiB)</th></tr></thead>
 <tbody>
-<tr><th scope="row">EvidenceScene CPU</th><td>0.92931</td><td>374/374</td><td>0</td><td>90.04</td><td>176.35</td><td>146</td><td>0</td></tr>
-<tr><th scope="row">EvidenceScene CUDA</th><td>0.92949</td><td>374/374</td><td>0</td><td>47.87</td><td>98.82</td><td>454</td><td>116</td></tr>
-<tr><th scope="row">BundleTrack CUDA</th><td>0.93843</td><td>373/374</td><td>0</td><td>208.03</td><td>289.13</td><td>2499</td><td>5084</td></tr>
+<tr><th scope="row">EvidenceScene CPU</th><td>0.8790</td><td>7402</td><td>0</td><td>72.94</td><td>147.64</td><td>155</td><td>0</td></tr>
+<tr><th scope="row">EvidenceScene CUDA</th><td>0.8864</td><td>7402</td><td>0</td><td>34.91</td><td>81.34</td><td>454</td><td>120</td></tr>
+<tr><th scope="row">BundleTrack CUDA</th><td>0.8499</td><td>7364</td><td>0</td><td>242.64</td><td>308.44</td><td>3298</td><td>5710</td></tr>
 </tbody></table></div>
-
+      <p>Across three T4 runs of bleach0, BundleTrack returned poses on the same 655 post-initial frames and scored 0.69960–0.71928 ADD AUC. After frame-zero alignment, the largest between-run translation and rotation differences were 4.64 mm and 4.49°. The SDK reproduced all 663 frame outputs within each backend across three CPU runs and two CUDA runs.</p>
       <p>With the same tracker and the same 663 bleach0 frames, moving depth processing, descriptor matching and registration to an RTX 5090 cut median update time from 12.98 to 8.21 ms. The 95th percentile fell from 21.62 to 18.35 ms. Both returned 658 of 662 poses and scored 0.83618 ADD AUC. Sampled process GPU memory peaked at 514 MiB.</p>
 
       <p>In a later same-host SDK replay, limiting corner detection and GPU transfers to the rows or regions needed by the current mask reduced median CUDA update time from 38.13 to 27.65 ms on Clock-hard and from 7.98 to 6.52 ms on bleach0. The corresponding 95th percentiles were 49.58 to 38.99 ms and 17.26 to 17.01 ms. Each value summarizes two fresh runs per implementation on the shared RTX 5090. The two recordings produced identical before-and-after trajectories.</p>
