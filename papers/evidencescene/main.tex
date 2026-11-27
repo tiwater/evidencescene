@@ -297,6 +297,14 @@ BundleTrack CUDA & 0.8499 & 7364 & 0 & 242.64 & 308.44 & 3298 & 5710 \\
 \end{tabular}
 \end{table}
 
+Figure~\ref{fig:t4-mask-pair} shows the same recording under two mask conditions.
+\begin{figure}[t]
+\centering
+\includegraphics[width=.97\linewidth]{../figures/fig_t4_mask_pair.pdf}
+\caption{Cracker-box reorientation on one Tesla T4. Four equally spaced depth crops show the reference mask (solid blue) and SAM~2 mask (dashed magenta). Grayscale is scaled within each crop. Curves show corresponding-vertex ADD after frame-zero alignment, with gaps for missing estimates. BundleTrack had higher AUC with reference masks (0.9384 versus 0.9295) and lower AUC with shared SAM~2 masks (0.9033 versus 0.9354). Each curve is one replay.}
+\label{fig:t4-mask-pair}
+\end{figure}
+
 Across three T4 replays of bleach0 with matching native library checksums, BundleTrack returned poses on the same 655 post-initial frames. Its ADD AUC ranged from 0.69960 to 0.71928. After frame-zero alignment, the largest between-run separations on those frames were 4.64 mm and $4.49^\circ$. The SDK reproduced every pose and abstention within each backend over three CPU replays and two CUDA replays of this recording.
 
 We isolated the device effect by running the same edge-refined tracker on a Ryzen 7 9800X3D CPU and its RTX 5090 GPU. CUDA accelerated depth conditioning, descriptor matching and dense RGB-D and edge registration. On bleach0 both configurations scored $0.83618$ and returned $658/662$ poses. Median update time fell from $12.98$ to $8.21$ ms and the 95th percentile from $21.62$ to $18.35$ ms. Peak process RSS rose from $137$ to $435$ MiB, and sampled process GPU allocation reached $514$ MiB. These timings include transfers and synchronization and exclude initialization. Across all nine YCB sequences, the CUDA tracker scored $0.8864$ on reference masks and $0.8918$ on shared SAM~2 masks, ahead of the archived RTX 5090 BundleTrack trajectories on seven and eight sequences, respectively. Median per-sequence update medians were $9.65/50.03$ ms and $9.39/56.54$ ms (ours/BundleTrack). Both GPU implementations ran on the same hardware in different sessions. The CUDA tracker also scored $0.8747$ on Laval and $0.9725$ on the three DexYCB objects. Clock-hard still favored BundleTrack ($0.8436/0.8958$). For shared masks the descriptive object-cluster 95\% interval on the paired AUC difference spans $[-0.0009,0.0431]$.
