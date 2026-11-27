@@ -1,0 +1,55 @@
+{
+  "edge": {
+    "resource": {
+      "cuda_kernel_counts": {},
+      "frames": 663,
+      "update_p50_ms": 12.9831619997276,
+      "update_p95_ms": 21.622189694608092,
+      "process_peak_rss_kib": 140492,
+      "sampled_gpu_peak_mib": 0,
+      "gpu_samples": 51,
+      "device_before_mib": 31487,
+      "sampled_device_peak_mib": 31487,
+      "gpu": "NVIDIA GeForce RTX 5090, 580.126.09, 32607 MiB",
+      "input_sequence": "bleach0",
+      "host_cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+      "poses_sha256": "5de46a24763805a36a9742b7672e675edf015579a88fbfae8b98525b62d7199d"
+    },
+    "trajectory": {
+      "auc": 0.8361819410618343,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0
+    },
+    "model_digest": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+  },
+  "edge-cuda": {
+    "resource": {
+      "cuda_kernel_counts": {
+        "descriptor_pairs": 297,
+        "depth_conditioning": 663,
+        "photometric": 3387,
+        "edge_alignment": 2632
+      },
+      "frames": 663,
+      "update_p50_ms": 8.205297504900955,
+      "update_p95_ms": 18.351008496392744,
+      "process_peak_rss_kib": 445520,
+      "sampled_gpu_peak_mib": 514,
+      "gpu_samples": 42,
+      "device_before_mib": 31487,
+      "sampled_device_peak_mib": 32008,
+      "gpu": "NVIDIA GeForce RTX 5090, 580.126.09, 32607 MiB",
+      "input_sequence": "bleach0",
+      "host_cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+      "poses_sha256": "783151371dfad39b291ac6e5d0c7144645f64132c0567a4ca79818f03e570494"
+    },
+    "trajectory": {
+      "auc": 0.8361833361518755,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0
+    },
+    "model_digest": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+  }
+}

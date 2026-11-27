@@ -39,6 +39,23 @@ def main():
             largest_absolute_auc_change=max(map(abs, deltas.values())),
             mean_auc_change=float(np.mean(list(deltas.values()))),
         )
+    for dataset in ("laval", "dex"):
+        cpu_dir = root / "sdk-edges" / dataset
+        for path in (root / "sdk-cuda-edges" / dataset).glob("*/score.json"):
+            cuda_score = json.loads(path.read_text())
+            cpu_score = json.loads(
+                (cpu_dir / path.parent.name / "score.json").read_text()
+            )
+            for key in cuda_score:
+                if key.endswith("_sha256") and cuda_score[key] != cpu_score[key]:
+                    raise ValueError(f"unpaired {key} for {dataset}/{path.parent.name}")
+        cuda = aggregate(root, "sdk-cuda-edges", dataset)
+        out[dataset] = dict(
+            archived_sdk_cpu=aggregate(root, "sdk-edges", dataset)["candidate"],
+            cuda=cuda["candidate"],
+            archived_bundletrack_cuda=cuda["bundletrack"],
+            cuda_wins_vs_bundletrack=cuda["sequence_wins"],
+        )
     (root / "cuda-device-comparison.json").write_text(json.dumps(out, indent=2) + "\n")
 
 

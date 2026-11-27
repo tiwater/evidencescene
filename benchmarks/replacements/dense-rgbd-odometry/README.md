@@ -114,6 +114,33 @@ On a private Colab Tesla T4 with a 2.00 GHz Xeon CPU, the edge-refined SDK and c
 | Linux process peak RSS (MiB) | 148.1 | 2,690.0 |
 | Sampled process GPU allocation (MiB) | 0 | 3,446 |
 
-Latency excludes the initialization frame, image decoding, mask generation and downstream surface fusion. RSS includes startup and native dependencies. GPU allocation was sampled by PID at intervals of at least 250 ms. The T4 required recompiling the pinned CUDA device library for SM75. The host C++ and CPython binding checksums match the published SM120 build. One machine and one sequence constrain the resource comparison. The two backends use different algorithms and execution devices. A paired CPU/CUDA run of the same tracker would be needed to attribute a speedup to acceleration. [Same-host trajectories, resources, and independent score](receipts/colab-t4/paired-score.json) · [Native binary and input provenance](receipts/colab-t4/native-build.json)
+Latency excludes the initialization frame, image decoding, mask generation and downstream surface fusion. RSS includes startup and native dependencies. GPU allocation was sampled by PID at intervals of at least 250 ms. The T4 required recompiling the pinned CUDA device library for SM75. The host C++ and CPython binding checksums match the published SM120 build. One machine and one sequence constrain the resource comparison. The two backends use different algorithms and execution devices. [Same-host trajectories, resources, and independent score](receipts/colab-t4/paired-score.json) · [Native binary and input provenance](receipts/colab-t4/native-build.json)
 
 A separate patch-only repeat, after both comparison arms finished, returned the same pose values and statuses on all 663 frames as the first patch run. Its update p50/p95 was 44.08/91.03 ms with 146.6 MiB peak RSS. The first patch run overlapped native dependency startup and took 59.53/130.63 ms. The edge and BundleTrack timing rows above were collected serially after setup. [Repeat measurement](receipts/colab-t4/candidate-repeat.json) · [Colab environment](receipts/colab-t4/environment.json)
+
+## GPU registration and matched-device replay
+
+Install the CUDA 12 extra with `pip install 'evidencescene[cuda12]'`. Select the accelerator with `MultiviewRgbdBackend(edge_refinement=True, device="cuda")`. An explicit CUDA request fails if the runtime cannot initialize. The default device selection for this optional backend uses CUDA when available. Depth conditioning, mutual descriptor matching, dense RGB-D registration and edge registration execute on the device. SIFT extraction, sparse optical flow, PnP, the small pose solve and evidence bookkeeping run on the host.
+
+On the RTX 5090 and Ryzen 7 9800X3D, separate processes replayed the 663 reference-mask bleach0 frames with one OpenCV thread. CUDA reduced median registered-update time from 12.98 to 8.21 ms and p95 from 21.62 to 18.35 ms. Each arm returned 658 of 662 post-initial poses with .83618 failure-inclusive ADD AUC. Process RSS rose from 137 to 435 MiB and sampled GPU allocation from 0 to 514 MiB. The GPU already had 31,487 MiB allocated when measurement began. Per-frame latency includes transfers and synchronization and excludes initialization, input decoding, mask generation and fusion. [Trajectories and resource measurements](receipts/5090-cuda/paired-score.json)
+
+All nine sequences were replayed with both devices under both mask conditions. The matched native comparator is the archived RTX 5090 run on the same inputs. Latencies below are medians of sequence medians, and AUC weights each sequence equally.
+
+| YCB mask source | SDK CPU AUC | SDK CUDA AUC | BundleTrack CUDA AUC | SDK CPU p50 | SDK CUDA p50 | BundleTrack CUDA p50 |
+|---|---:|---:|---:|---:|---:|---:|
+| Reference | .8790 | .8864 | .8555 | 19.85 ms | 9.65 ms | 50.03 ms |
+| Shared SAM 2 | .8919 | .8918 | .8682 | 19.15 ms | 9.39 ms | 56.54 ms |
+
+The CUDA SDK scored higher than the native comparator on seven reference-mask sequences and eight SAM 2 sequences. The five-object descriptive interval for the mean difference crosses zero for SAM 2 masks. On shared masks the largest per-sequence absolute CUDA-to-CPU AUC change was .00050. [Full comparison and device deltas](receipts/cuda-device-comparison.json)
+
+To repeat the accuracy comparison, run these commands from this directory with the public-suite inputs installed. Substitute each of the nine sequence identifiers and both mask conditions. The summary verifies the input, model and archived comparator hashes across device arms.
+
+```sh
+python qualify.py bleach0 reference receipts/sdk-cpu-paired/reference/bleach0 --sdk --edges --device cpu
+python qualify.py bleach0 reference receipts/sdk-cuda-edges/reference/bleach0 --sdk --edges --device cuda
+python summarize_devices.py
+```
+
+Reference-mask bleach-hard illustrates why full trajectories matter when checking CPU/CUDA agreement. The first CPU-to-CUDA relative rotation over 1° occurs at zero-based frame 343. All final 98 frames exceed 5° separation, peaking at 23.14°. Independent reference scoring favors the CUDA trajectory (.88982 vs .82894). With shared SAM 2 masks, the maximum CPU-to-CUDA rotation separation on the same video is .294°. The two implementations use different numerical reductions and correspondence searches. These measurements establish divergence and its score impact. They do not isolate its cause.
+
+On the three 1080p Laval sequences, CUDA returned all 701 post-initial poses and averaged .8747 ADD AUC against .8741 for archived BundleTrack. Clock-hard favored BundleTrack (.8436/.8958) and Cookiejar favored the CUDA SDK (.8639/.8133). On the three DexYCB objects from one 74-frame action the means were .9725/.9246.
