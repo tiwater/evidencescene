@@ -1,0 +1,88 @@
+{
+  "edge": {
+    "resource": {
+      "decoded_inputs_sha256": "60b9ee1df46a9044b965964f51ec07f6394e1e1883d3fb1ac74f32a93ca05eca",
+      "host_boot_sha256": "51d93d6bc92ce3240d26a312e9fa30f6c882d4745e6ea02a6bf55019736d98a3",
+      "arm": "edge",
+      "cuda_kernel_counts": {},
+      "frames": 737,
+      "update_p50_ms": 72.93791250003778,
+      "update_p95_ms": 140.82193549984368,
+      "process_peak_rss_kib": 151660,
+      "sampled_gpu_peak_mib": 0,
+      "gpu_samples": 243,
+      "device_before_mib": 0,
+      "sampled_device_peak_mib": 0,
+      "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+      "input_sequence": "mustard0",
+      "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "poses_sha256": "ded3167badd1c97c95318b402d5a34f6c140dfed1d0b74fec2798525612823fc"
+    },
+    "trajectory": {
+      "auc": 0.928053711848957,
+      "published": 736,
+      "denominator": 736,
+      "over90": 0
+    },
+    "model_digest": "f156897814cba5889427759c52d76f7d7c7dd7902aef87e38ec898195bbc6d79"
+  },
+  "edge-cuda": {
+    "resource": {
+      "decoded_inputs_sha256": "60b9ee1df46a9044b965964f51ec07f6394e1e1883d3fb1ac74f32a93ca05eca",
+      "host_boot_sha256": "51d93d6bc92ce3240d26a312e9fa30f6c882d4745e6ea02a6bf55019736d98a3",
+      "arm": "edge-cuda",
+      "cuda_kernel_counts": {
+        "descriptor_pairs": 345,
+        "depth_conditioning": 737,
+        "photometric": 3493,
+        "edge_alignment": 2944
+      },
+      "frames": 737,
+      "update_p50_ms": 35.69952149996425,
+      "update_p95_ms": 79.00824850003119,
+      "process_peak_rss_kib": 451896,
+      "sampled_gpu_peak_mib": 116,
+      "gpu_samples": 158,
+      "device_before_mib": 0,
+      "sampled_device_peak_mib": 119,
+      "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+      "input_sequence": "mustard0",
+      "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "poses_sha256": "2aa4da983ee04ea9bc7bd665dc84a2b0b531b2e51f12eba7be0d77c6a2bc9b17"
+    },
+    "trajectory": {
+      "auc": 0.9282376886160494,
+      "published": 736,
+      "denominator": 736,
+      "over90": 0
+    },
+    "model_digest": "f156897814cba5889427759c52d76f7d7c7dd7902aef87e38ec898195bbc6d79"
+  },
+  "bundletrack": {
+    "resource": {
+      "decoded_inputs_sha256": "60b9ee1df46a9044b965964f51ec07f6394e1e1883d3fb1ac74f32a93ca05eca",
+      "host_boot_sha256": "51d93d6bc92ce3240d26a312e9fa30f6c882d4745e6ea02a6bf55019736d98a3",
+      "arm": "bundletrack",
+      "cuda_kernel_counts": {},
+      "frames": 737,
+      "update_p50_ms": 260.9805,
+      "update_p95_ms": 308.4425,
+      "process_peak_rss_kib": 2871448,
+      "sampled_gpu_peak_mib": 3628,
+      "gpu_samples": 688,
+      "device_before_mib": 0,
+      "sampled_device_peak_mib": 3631,
+      "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+      "input_sequence": "mustard0",
+      "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "poses_sha256": "12e7969339b8f1123070101fb195538de96d1f379f7003ce934ca626cc618091"
+    },
+    "trajectory": {
+      "auc": 0.9138185810325798,
+      "published": 736,
+      "denominator": 736,
+      "over90": 0
+    },
+    "model_digest": "f156897814cba5889427759c52d76f7d7c7dd7902aef87e38ec898195bbc6d79"
+  }
+}

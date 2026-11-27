@@ -53,63 +53,74 @@ def compare_update_times(rows):
     )
 
 
+def verify_recording(root, sequence, mode):
+    if sequence not in YCB_SPEC_BY_ID:
+        raise ValueError(f"Unregistered sequence {sequence}")
+    boots = set()
+    folder = root / sequence
+    score_path = folder / "paired-score.json"
+    arms = json.loads(score_path.read_bytes())
+    if set(arms) != set(ARMS):
+        raise ValueError(f"Incomplete comparison for {sequence}")
+    reference = json.loads(
+        (
+            Path(__file__).parent
+            / "receipts"
+            / "sdk-cuda-edges"
+            / mode
+            / sequence
+            / "score.json"
+        ).read_bytes()
+    )
+    inputs = set()
+    rows = {}
+    for key, result in arms.items():
+        receipt = result["resource"]
+        if (
+            receipt["arm"] != key
+            or receipt["input_sequence"] != sequence
+            or receipt.get("mask_mode", "reference") != mode
+        ):
+            raise ValueError(f"Unexpected arm or recording in {score_path}")
+        poses = gzip.decompress((folder / f"{key}-poses.json.gz").read_bytes())
+        if hashlib.sha256(poses).hexdigest() != receipt["poses_sha256"]:
+            raise ValueError(f"Trajectory checksum mismatch for {sequence}/{key}")
+        if (
+            receipt["decoded_inputs_sha256"] != reference["decoded_inputs_sha256"]
+            or receipt["frames"] != reference["candidate"]["denominator"] + 1
+            or result["model_digest"] != reference["mesh_sha256"]
+            or result["trajectory"]["denominator"] != receipt["frames"] - 1
+        ):
+            raise ValueError(
+                f"Incomplete or unregistered input for {sequence}/{key}"
+            )
+        rows[key] = json.loads(poses)
+        if len(rows[key]) != receipt["frames"]:
+            raise ValueError(f"Incomplete trajectory for {sequence}/{key}")
+        boots.add(receipt["host_boot_sha256"])
+        inputs.add(
+            (
+                receipt["decoded_inputs_sha256"],
+                receipt["frames"],
+                result["model_digest"],
+            )
+        )
+    if len(inputs) != 1:
+        raise ValueError(f"Unpaired inputs for {sequence}")
+    if len(boots) != 1:
+        raise ValueError(f"The arms span multiple VM boots for {sequence}")
+    return arms, compare_update_times(rows), boots.pop()
+
+
 def summarize(root, mode="reference"):
     per_sequence = {}
     boots = set()
     timings = {}
     for sequence in sorted(YCB_SPEC_BY_ID):
-        folder = root / sequence
-        score_path = folder / "paired-score.json"
-        arms = json.loads(score_path.read_bytes())
-        if set(arms) != set(ARMS):
-            raise ValueError(f"Incomplete comparison for {sequence}")
-        reference = json.loads(
-            (
-                Path(__file__).parent
-                / "receipts"
-                / "sdk-cuda-edges"
-                / mode
-                / sequence
-                / "score.json"
-            ).read_bytes()
-        )
-        inputs = set()
-        rows = {}
-        for key, result in arms.items():
-            receipt = result["resource"]
-            if (
-                receipt["arm"] != key
-                or receipt["input_sequence"] != sequence
-                or receipt.get("mask_mode", "reference") != mode
-            ):
-                raise ValueError(f"Unexpected arm or recording in {score_path}")
-            poses = gzip.decompress((folder / f"{key}-poses.json.gz").read_bytes())
-            if hashlib.sha256(poses).hexdigest() != receipt["poses_sha256"]:
-                raise ValueError(f"Trajectory checksum mismatch for {sequence}/{key}")
-            if (
-                receipt["decoded_inputs_sha256"] != reference["decoded_inputs_sha256"]
-                or receipt["frames"] != reference["candidate"]["denominator"] + 1
-                or result["model_digest"] != reference["mesh_sha256"]
-                or result["trajectory"]["denominator"] != receipt["frames"] - 1
-            ):
-                raise ValueError(
-                    f"Incomplete or unregistered input for {sequence}/{key}"
-                )
-            rows[key] = json.loads(poses)
-            if len(rows[key]) != receipt["frames"]:
-                raise ValueError(f"Incomplete trajectory for {sequence}/{key}")
-            boots.add(receipt["host_boot_sha256"])
-            inputs.add(
-                (
-                    receipt["decoded_inputs_sha256"],
-                    receipt["frames"],
-                    result["model_digest"],
-                )
-            )
-        if len(inputs) != 1:
-            raise ValueError(f"Unpaired inputs for {sequence}")
+        arms, timing, boot = verify_recording(root, sequence, mode)
         per_sequence[sequence] = arms
-        timings[sequence] = compare_update_times(rows)
+        timings[sequence] = timing
+        boots.add(boot)
 
     if len(boots) != 1:
         raise ValueError("The comparisons span multiple VM boots")
