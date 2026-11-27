@@ -76,3 +76,23 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
     )
     np.testing.assert_array_equal(actual, expected)
     assert min(gpu.calls.values()) > 0
+
+
+def test_depth_transfers_preserve_unmasked_rows_and_camera_borders():
+    cp = pytest.importorskip("cupy")
+    if cp.cuda.runtime.getDeviceCount() == 0:
+        pytest.skip("no CUDA device")
+    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from evidencescene.tracking._multiview_registration import supported_depth
+
+    gpu = CudaRegistration()
+    rng = np.random.default_rng(21)
+    depth = rng.integers(500, 950, (51, 83), dtype=np.uint16)
+    for ys, xs in ((slice(2, 13), slice(31, 59)), (slice(44, 51), slice(0, 7)), (slice(0), slice(0))):
+        mask = np.zeros_like(depth, np.uint8)
+        mask[ys, xs] = 1
+        for z in (depth[:, ::-1], depth[:, ::-1].astype(float) + .25):
+            expected = supported_depth(mask, z * .001)
+            actual = gpu.prepare_depth(mask, z)
+            np.testing.assert_array_equal(expected[0], actual[0])
+            np.testing.assert_array_equal(expected[1], actual[1])
