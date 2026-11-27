@@ -1,0 +1,672 @@
+{
+  "backend": "trax-mujoco-so101",
+  "config_sha256": "8745bf57bf4892d44d263c903b25ea23a2b38c77ecda58d24b04ad63a6f45f04",
+  "rows": [
+    {
+      "event": "unchanged",
+      "policy": "cached",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "f7978f79-667f-42cb-ac61-f94b5642c2d1",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "f7978f79-667f-42cb-ac61-f94b5642c2d1",
+          "epoch": 0,
+          "revision": 1
+        },
+        "committed_cursor": {
+          "scene_id": "f7978f79-667f-42cb-ac61-f94b5642c2d1",
+          "epoch": 0,
+          "revision": 2
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2419,
+        "entity_point_m": [
+          0.3374,
+          -0.0859,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "inspect initial point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "f7978f79-667f-42cb-ac61-f94b5642c2d1",
+        "epoch": 0,
+        "revision": 2
+      },
+      "validation": "target_available",
+      "reason": "same_pose_revision",
+      "replan": false,
+      "goal_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "end_m": [
+        0.3378,
+        -0.088,
+        1.0704
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002451530134426291
+    },
+    {
+      "event": "unchanged",
+      "policy": "any_revision",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "50fc264e-150f-49e8-9b3a-410e04eba35a",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "50fc264e-150f-49e8-9b3a-410e04eba35a",
+          "epoch": 0,
+          "revision": 1
+        },
+        "committed_cursor": {
+          "scene_id": "50fc264e-150f-49e8-9b3a-410e04eba35a",
+          "epoch": 0,
+          "revision": 2
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2419,
+        "entity_point_m": [
+          0.3374,
+          -0.0859,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "inspect initial point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "50fc264e-150f-49e8-9b3a-410e04eba35a",
+        "epoch": 0,
+        "revision": 2
+      },
+      "validation": "target_available",
+      "reason": "same_pose_revision",
+      "replan": false,
+      "goal_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "end_m": [
+        0.3378,
+        -0.088,
+        1.0704
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002451530134426291
+    },
+    {
+      "event": "unchanged",
+      "policy": "dependencies",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "3bc947c6-0403-44eb-a7ed-36cd2b7c3629",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "3bc947c6-0403-44eb-a7ed-36cd2b7c3629",
+          "epoch": 0,
+          "revision": 1
+        },
+        "committed_cursor": {
+          "scene_id": "3bc947c6-0403-44eb-a7ed-36cd2b7c3629",
+          "epoch": 0,
+          "revision": 2
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2419,
+        "entity_point_m": [
+          0.3374,
+          -0.0859,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "inspect initial point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "3bc947c6-0403-44eb-a7ed-36cd2b7c3629",
+        "epoch": 0,
+        "revision": 2
+      },
+      "validation": "target_available",
+      "reason": "same_pose_revision",
+      "replan": false,
+      "goal_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "end_m": [
+        0.3378,
+        -0.088,
+        1.0704
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002451530134426291
+    },
+    {
+      "event": "unrelated_reference",
+      "policy": "cached",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "e4f5f885-73f1-4788-9bf3-2fa38ea9795e",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "e4f5f885-73f1-4788-9bf3-2fa38ea9795e",
+          "epoch": 0,
+          "revision": 1
+        },
+        "committed_cursor": {
+          "scene_id": "e4f5f885-73f1-4788-9bf3-2fa38ea9795e",
+          "epoch": 0,
+          "revision": 2
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2419,
+        "entity_point_m": [
+          0.3374,
+          -0.0859,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "inspect initial point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "e4f5f885-73f1-4788-9bf3-2fa38ea9795e",
+        "epoch": 0,
+        "revision": 3
+      },
+      "validation": "target_available",
+      "reason": "same_pose_revision",
+      "replan": false,
+      "goal_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "end_m": [
+        0.3378,
+        -0.088,
+        1.0704
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002451530134426291
+    },
+    {
+      "event": "unrelated_reference",
+      "policy": "any_revision",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "4393b39b-9de0-4e4e-a15b-d779009f0def",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "4393b39b-9de0-4e4e-a15b-d779009f0def",
+          "epoch": 0,
+          "revision": 1
+        },
+        "committed_cursor": {
+          "scene_id": "4393b39b-9de0-4e4e-a15b-d779009f0def",
+          "epoch": 0,
+          "revision": 2
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2419,
+        "entity_point_m": [
+          0.3374,
+          -0.0859,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "inspect initial point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "4393b39b-9de0-4e4e-a15b-d779009f0def",
+        "epoch": 0,
+        "revision": 3
+      },
+      "validation": "target_available",
+      "reason": "same_pose_revision",
+      "replan": true,
+      "goal_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "end_m": [
+        0.3378,
+        -0.088,
+        1.0704
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002451530134426291
+    },
+    {
+      "event": "unrelated_reference",
+      "policy": "dependencies",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "7b15d556-942d-48d2-8e7a-9e18ac9f87c3",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "7b15d556-942d-48d2-8e7a-9e18ac9f87c3",
+          "epoch": 0,
+          "revision": 1
+        },
+        "committed_cursor": {
+          "scene_id": "7b15d556-942d-48d2-8e7a-9e18ac9f87c3",
+          "epoch": 0,
+          "revision": 2
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2419,
+        "entity_point_m": [
+          0.3374,
+          -0.0859,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "inspect initial point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "7b15d556-942d-48d2-8e7a-9e18ac9f87c3",
+        "epoch": 0,
+        "revision": 3
+      },
+      "validation": "target_available",
+      "reason": "same_pose_revision",
+      "replan": false,
+      "goal_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "end_m": [
+        0.3378,
+        -0.088,
+        1.0704
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002451530134426291
+    },
+    {
+      "event": "change_target",
+      "policy": "cached",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "a64dbdf9-02f9-4f6c-bef1-e87bef973d3d",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "a64dbdf9-02f9-4f6c-bef1-e87bef973d3d",
+          "epoch": 0,
+          "revision": 2
+        },
+        "committed_cursor": {
+          "scene_id": "a64dbdf9-02f9-4f6c-bef1-e87bef973d3d",
+          "epoch": 0,
+          "revision": 3
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2428,
+        "entity_point_m": [
+          0.3374,
+          0.0951,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "move inspection to alternate point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "a64dbdf9-02f9-4f6c-bef1-e87bef973d3d",
+        "epoch": 0,
+        "revision": 3
+      },
+      "validation": "invalidate_plan",
+      "reason": "surface_selection_changed",
+      "replan": false,
+      "goal_m": [
+        0.3374,
+        0.0951,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        -0.0859,
+        1.0716
+      ],
+      "end_m": [
+        0.3378,
+        -0.088,
+        1.0704
+      ],
+      "stale_dispatch": true,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": false,
+      "error_m": 0.1831043691450316
+    },
+    {
+      "event": "change_target",
+      "policy": "any_revision",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "438f5200-3326-4802-807b-d420dc23cc41",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "438f5200-3326-4802-807b-d420dc23cc41",
+          "epoch": 0,
+          "revision": 2
+        },
+        "committed_cursor": {
+          "scene_id": "438f5200-3326-4802-807b-d420dc23cc41",
+          "epoch": 0,
+          "revision": 3
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2428,
+        "entity_point_m": [
+          0.3374,
+          0.0951,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "move inspection to alternate point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "438f5200-3326-4802-807b-d420dc23cc41",
+        "epoch": 0,
+        "revision": 3
+      },
+      "validation": "invalidate_plan",
+      "reason": "surface_selection_changed",
+      "replan": true,
+      "goal_m": [
+        0.3374,
+        0.0951,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        0.0951,
+        1.0716
+      ],
+      "end_m": [
+        0.3366,
+        0.0971,
+        1.0702
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002569046515733054
+    },
+    {
+      "event": "change_target",
+      "policy": "dependencies",
+      "cloud_sha256": "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872",
+      "cameras": [
+        "front_top",
+        "wrist"
+      ],
+      "first_vertex": 2419,
+      "second_vertex": 2428,
+      "reviewer": "scripted_operator",
+      "planned_cursor": {
+        "scene_id": "f6c4fed0-4ddc-4f20-ab13-e10f4f646feb",
+        "epoch": 0,
+        "revision": 2
+      },
+      "current_selection": {
+        "source_cursor": {
+          "scene_id": "f6c4fed0-4ddc-4f20-ab13-e10f4f646feb",
+          "epoch": 0,
+          "revision": 2
+        },
+        "committed_cursor": {
+          "scene_id": "f6c4fed0-4ddc-4f20-ab13-e10f4f646feb",
+          "epoch": 0,
+          "revision": 3
+        },
+        "entity_id": "fixed_tabletop",
+        "geometry": {
+          "owner_id": "sim-rgbd",
+          "owner_epoch": 0,
+          "owner_version": 1
+        },
+        "point_index": 2428,
+        "entity_point_m": [
+          0.3374,
+          0.0951,
+          1.0016
+        ],
+        "support": 1,
+        "observation_ids": [
+          "351ea56516ef60c6284bb00f879e4033ab6dedd7a6bcd226b09b98d7a1b05872"
+        ],
+        "reviewer_id": "scripted_operator",
+        "reason": "move inspection to alternate point"
+      },
+      "dispatch_cursor": {
+        "scene_id": "f6c4fed0-4ddc-4f20-ab13-e10f4f646feb",
+        "epoch": 0,
+        "revision": 3
+      },
+      "validation": "invalidate_plan",
+      "reason": "surface_selection_changed",
+      "replan": true,
+      "goal_m": [
+        0.3374,
+        0.0951,
+        1.0716
+      ],
+      "command_m": [
+        0.3374,
+        0.0951,
+        1.0716
+      ],
+      "end_m": [
+        0.3366,
+        0.0971,
+        1.0702
+      ],
+      "stale_dispatch": false,
+      "simulated_elapsed_s": 0.32,
+      "success_15mm": true,
+      "error_m": 0.002569046515733054
+    }
+  ]
+}

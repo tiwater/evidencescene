@@ -1,0 +1,18 @@
+ply
+format ascii 1.0
+comment {"cursor": {"scene_id": "989e1c51-11a9-4d70-919a-43087cb8ca28", "epoch": 0, "revision": 2}, "frame_id": "clock-hard/tracker_camera", "entity_id": "0", "entity_revision": 2, "scene_from_entity": [[0.8400511055749876, -0.08956470881561884, 0.5350630032129394, -0.5946328313713801], [0.09812630236812661, 0.995095303254137, 0.01251124818332363, 0.021084985088783644], [-0.5335592841642501, 0.04199366924756241, 0.8447193331307238, 0.16818099745447887], [0.0, 0.0, 0.0, 1.0]], "geometry_ref": {"owner_id": "optimizer-input-inliers", "owner_epoch": 0, "owner_version": 2}, "surface_observations": ["b3effc47677d2e7dddcd50306aa4761db0477b6b5e5a1ce34a026520c9dd77fe"], "source_id": "archived_point2pose_graph", "pose_observation": "b3effc47677d2e7dddcd50306aa4761db0477b6b5e5a1ce34a026520c9dd77fe", "sensor_clock_id": "clock-hard/logical_frame_index", "observation_ns": 58, "admission_reason": "admitted_full_rank_observable", "marginal_pose_rank": 6, "admission": {"candidate_pose_index": 1, "rank_by_tolerance_scale": [["0.1x", 6], ["1x", 6], ["10x", 6]], "translational_min_singular_value": 1.0150170259303226, "translational_condition_number": 6243.567008661667, "criteria": {"required_pose_rank": 6, "minimum_translational_singular_value": 0.0001, "maximum_translational_condition_number": 1000000.0}, "tangent": {"transform": "entity_from_scene", "perturbation_side": "right", "order": "rx_ry_rz_tx_ty_tz"}}, "vertex_count": 10, "category": {"cursor": {"scene_id": "989e1c51-11a9-4d70-919a-43087cb8ca28", "epoch": 0, "revision": 2}, "entity_id": "0", "status": "unknown", "label": null, "evidence": []}}
+element vertex 10
+property double x
+property double y
+property double z
+end_header
+-0.06383615410239607 -0.19889446360829194 1.141000032424927
+-0.042733293242099846 -0.19150846230718835 1.141000032424927
+-0.01926352762191086 -0.20981626031432662 1.1260000467300415
+-0.047041254509140984 -0.22073204038904626 1.1180000305175783
+-0.026693915331294393 -0.20151289024604552 1.131999969482422
+-0.058100372077465434 -0.23805727674218152 1.1119999885559082
+-0.03259614995626603 -0.22196425922600205 1.11899995803833
+-0.055510138877095994 -0.22463448723161286 1.1219999790191653
+-0.044772373502999785 -0.23209586723968828 1.11300003528595
+-0.06324199792502883 -0.23805727674218152 1.1119999885559082

@@ -138,6 +138,24 @@ reconstruction consumed a median 0.652 CPU seconds versus 1.408 duplicated.
 The median of the four p95 times to both outputs was 20.77 versus 30.41 ms.
 Absolute latencies depend on the host; the separate 5090 comparison is in the experiment-specific sections below.
 
+The Colab run also regenerated the 14 admitted human/machine publications,
+all 68 non-initial task-gate evaluations and the tabletop view-acquisition
+study. Independent replay of the downloaded PLY and JSON outputs verified
+each admitted publication against its source capture. Task-gate and
+view-acquisition reports matched the 5090 reports exactly. In nine SO-101
+trials and three epoch-reset trials, goals, success, stale dispatches,
+replans and endpoint errors matched the 5090. The simulator cloud digest
+varied across hosts. The changed-target errors were 183.10 mm (cached) and
+2.57 mm (dependency-aware). [Colab task receipts](../../benchmarks/receipts/v3/colab-tasks/)
+
+The [SO-101 operator notebook](../../benchmarks/colab/so101_operator.ipynb)
+collects live keyboard responses through the terminal trial collector. Its
+input loop was exercised with four explicitly scripted/planner protocol
+checks on Colab. The operator scorer reproduced the downloaded trial
+summary. Human comparisons require participant events.
+The [COCO128 notebook](../../benchmarks/colab/coco_inventory.ipynb)
+runs and independently scores all 128 images on the assigned GPU and CPU.
+
 ## Scope and source
 
 Host: `rtx5090`; repository `/home/hugh/tc/evidencescene`; starting commit `e9dc396bd6352a40ca80e845708a0bc13e7c1143`; package 2.8.0. Worktree includes documentation changes and the development dependency fix described below. RTX 5090 32607 MiB; NVIDIA driver 580.126.09.

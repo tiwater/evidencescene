@@ -636,6 +636,11 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         <figcaption>Each line connects a pair of runs on the same 37 frames. Diamonds mark medians.
           The left experiment measures total CPU work for two readers. The right measures writer latency per revision.</figcaption>
       </figure>
+      <p>On a Colab Xeon, four paired runs of the same tabletop capture used
+        0.652 CPU seconds for shared reconstruction and 1.408 for duplicated
+        reconstruction (medians). Their render and query outputs matched at
+        every revision. The results ZIP includes Colab notebooks for the paired
+        benchmark, COCO128 inventory and operator trials.</p>
       <p>At 15 Hz for one hour, the v3 renderer and machine reader each received all
         54,057 updates from a repeated 37-frame tabletop capture. Decode-to-read
         p95 was 7.76 ms for the renderer and 7.72 ms for the machine reader.
