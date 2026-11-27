@@ -148,7 +148,16 @@ class MultiviewRgbdBackend:
             schema="evidencescene.multiview-rgbd-camera-local-candidate.v1",
             **deepcopy(row),
             pose_source="multiview_rgbd",
-            registration_device=self.registration_device,
+            registration_device=(
+                "cpu"
+                if self._tracker.geometry_capture is not None
+                else self.registration_device
+            ),
+            registration_method=(
+                "depth_surface"
+                if self._tracker.geometry_capture is not None
+                else "multiview_rgbd"
+            ),
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None

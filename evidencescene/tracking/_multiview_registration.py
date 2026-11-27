@@ -375,6 +375,8 @@ class PatchKeyframes(LandmarkViews):
     def __init__(self):
         super().__init__()
         self.bank = []
+        self.geometry_capture = None
+        self.geometry_anchor = None
         self.recent_match = None
         self.sift = cv2.SIFT_create(nfeatures=400, contrastThreshold=0.006)
         self.bf = cv2.BFMatcher()
@@ -450,13 +452,26 @@ class PatchKeyframes(LandmarkViews):
         return supported_depth(mask, depth_mm * 0.001)
 
     def update(self, frame):
-        return self.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
+        return self.update_rgbd(
+            frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
+        )
 
     def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
         self.frame_index += 1
+        if self.geometry_capture is not None:
+            return self.geometry_capture.update(depth_mm, mask, intrinsics)
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         support, depth = self.prepare_depth(mask, depth_mm)
-        return self.track_observation(gray, support, depth, intrinsics)
+        pose = self.track_observation(gray, support, depth, intrinsics)
+        if pose is None and self.last is None and np.count_nonzero(support) >= 80:
+            from ._depth_capture import DepthCapture
+
+            trial = DepthCapture()
+            pose = trial.update(depth_mm, mask, intrinsics)
+            if pose is not None:
+                self.geometry_capture = trial
+                self.geometry_anchor = self.frame_index - 1
+        return pose
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
@@ -521,6 +536,8 @@ class PatchKeyframes(LandmarkViews):
         return pose
 
     def retained_anchor_indices(self):
+        if self.geometry_anchor is not None:
+            yield self.geometry_anchor
         for anchor in self.bank:
             yield anchor[-1] - 1
         if self.recent_match is not None:
