@@ -30,10 +30,10 @@ from suite_common import (
 
 
 def score(poses, truth, vertices):
-    gauge = np.linalg.inv(poses[0]) @ truth[0]
+    gauge = np.linalg.inv(poses[0]) @ truth[0] if poses[0] is not None else None
     contributions, angles = [], []
     for estimate, reference in zip(poses[1:], truth[1:], strict=True):
-        if estimate is None:
+        if estimate is None or gauge is None:
             contributions.append(0.0)
             continue
         rel = estimate @ gauge - reference
