@@ -213,6 +213,8 @@ make leaderboard          # Regenerate docs/index.html performance tables from d
 
 For registered RGB-D tracking, `ObjectCentricObservationSession(masks=masks)` creates an edge-refined `MultiviewRgbdBackend` for each session. With the CUDA 12 extra installed (`pip install 'evidencescene[cuda12]'`) it uses CUDA when available and otherwise runs on CPU. For a direct stream of registered observations, instantiate `MultiviewRgbdBackend()` and call `track_registered(frame)`. To select pinned BundleTrack, pass its opened runtime as `poses=runtime`.
 
+The default backend reports `tracking_gauge_reference` on each result and retained snapshot. It is null until a pose can be initialized. Once established, it identifies the observation defining the camera-local coordinates by backend frame ID, sensor timestamps and input evidence hash. When the first observation lacks usable depth, initialization can occur later.
+
 To apply the deterministic C++/CUDA patches (`0001–0004`) to an upstream `BundleSDF / BundleTrack` checkout, see [`native/bundletrack/`](native/bundletrack/).
 
 ---

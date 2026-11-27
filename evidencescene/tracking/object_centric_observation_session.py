@@ -379,6 +379,8 @@ class ObjectCentricObservationSession:
                     sam2_latency_ms=sam2_latency_ms,
                     diagnostic=diagnostic,
                 )
+                if recovered is not None and "tracking_gauge_reference" in candidate:
+                    recovered["tracking_gauge_reference"] = deepcopy(candidate["tracking_gauge_reference"])
                 if recovered is not None and reentry_rejected is not None:
                     recovered = dict(
                         recovered,

@@ -144,3 +144,31 @@ def test_camera_local_pose_is_invariant_to_recording_and_object_ids():
         tracks.append(rows)
     assert tracks[0] == tracks[1]
     assert tracks[0][-1][1] is not None
+
+
+def test_delayed_gauge_reference_remains_bound_to_first_successful_frame():
+    rgb = np.random.default_rng(52).integers(0, 256, (48, 64, 3), dtype=np.uint8)
+    depth = np.full(rgb.shape[:2], 600, dtype=np.uint16)
+    first = RegisteredBundleTrackInput(
+        ("lab", "session", "cam", "epoch", "color", "rgbd", "item"),
+        100, 103, rgb, np.zeros_like(depth), np.ones(depth.shape, bool),
+        np.array([[80., 0., 32.], [0., 80., 24.], [0., 0., 1.]]), "no-depth",
+    )
+    backend = MultiviewRgbdBackend(device="cpu")
+    try:
+        pending = backend.track_registered(first)
+        assert pending["camera_from_object"] is None
+        assert pending["tracking_gauge_reference"] is None
+        valid = replace(first, depth_mm=depth, color_timestamp_ns=200, depth_timestamp_ns=203)
+        initialized = backend.track_registered(valid)
+        expected = dict(backend_frame_id="000001", color_timestamp_ns="200",
+                        depth_timestamp_ns="203", input_evidence_hash=valid.evidence_hash)
+        assert initialized["tracking_gauge_reference"] == expected
+        np.testing.assert_allclose(initialized["camera_from_object"], np.eye(4))
+        initialized["tracking_gauge_reference"]["backend_frame_id"] = "modified"
+        for i, raw in enumerate((first, valid), start=3):
+            result = backend.track_registered(replace(raw, color_timestamp_ns=100*i, depth_timestamp_ns=100*i+3))
+            assert result["tracking_gauge_reference"] == expected
+            assert result["retained_pose_snapshot"]["tracking_gauge_reference"] == expected
+    finally:
+        backend.close()

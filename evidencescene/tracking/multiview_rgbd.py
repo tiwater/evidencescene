@@ -11,7 +11,7 @@ from ._multiview_registration import PatchKeyframes
 class MultiviewRgbdBackend:
     """Default pose owner for one registered camera/object observation stream.
 
-    The tracking gauge has the initial camera's axes and origin. Historical
+    The tracking gauge has the camera axes and origin at successful initialization. Historical
     pose rows stay fixed; their geometry can be retired when a raw view leaves
     the bounded reference set.
     """
@@ -49,6 +49,7 @@ class MultiviewRgbdBackend:
         self._rows = {}
         self._ids = {}
         self._index = 0
+        self._gauge_reference = None
         self._stream_key = None
         self._calibration = None
         self._last_times = None
@@ -102,6 +103,13 @@ class MultiviewRgbdBackend:
             raise
         identity = f"{self._index:06d}"
         status = "not_observable" if pose is None else "candidate"
+        if pose is not None and self._gauge_reference is None:
+            self._gauge_reference = dict(
+                backend_frame_id=identity,
+                color_timestamp_ns=str(times[0]),
+                depth_timestamp_ns=str(times[1]),
+                input_evidence_hash=evidence,
+            )
         row = dict(
             backend_frame_id=identity,
             color_timestamp_ns=str(times[0]),
@@ -128,6 +136,7 @@ class MultiviewRgbdBackend:
             as_of_color_timestamp_ns=str(times[0]),
             as_of_depth_timestamp_ns=str(times[1]),
             stream_key=list(key),
+            tracking_gauge_reference=deepcopy(self._gauge_reference),
             observations=deepcopy(list(rows.values())),
             retired_backend_frame_ids=sorted(set(self._rows) - set(rows)),
             world_pose_authorized=False,
@@ -150,6 +159,7 @@ class MultiviewRgbdBackend:
             selected_object_id=key[6],
             output_index=self._index - 1,
             object_frame_definition="initial_camera_tracking_gauge",
+            tracking_gauge_reference=deepcopy(self._gauge_reference),
             pose_time_basis="depth_sensor_timestamp",
             world_pose_authorized=False,
             reason=None if pose is not None else "insufficient_registration_support",
@@ -164,5 +174,6 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._tracker = None
         self._witness = None
+        self._gauge_reference = None
         self._rows.clear()
         self._ids.clear()
