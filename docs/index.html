@@ -70,23 +70,19 @@
 
       <!-- Hero Showcase Mode Switcher -->
       <div class="comp-selector-bar" style="margin-top:0.2rem;margin-bottom:0.85rem;">
-        <button type="button" class="comp-btn active" id="hero-tab-interactive">
-          ● Interactive 3D
-        </button>
-        <button type="button" class="comp-btn" id="hero-tab-video">
-          ▶ Orbit Video
-        </button>
+        <button type="button" class="comp-btn active" id="hero-tab-video" aria-pressed="true">▶ Orbit Video</button>
+        <button type="button" class="comp-btn" id="hero-tab-interactive" aria-pressed="false">Interactive 3D</button>
+        <span id="hero-load-status" role="status"></span>
       </div>
 
-      <!-- Main Preview Video (Hidden by default when Interactive 3D WebGL is active; toggled via button above) -->
-      <div class="teaser-box" id="hero-video-box" style="display:none;">
-        <video class="teaser-video" id="hero-mp4-video" muted loop playsinline controls>
+      <div class="teaser-box" id="hero-video-box">
+        <video class="teaser-video" id="hero-mp4-video" autoplay muted loop playsinline controls poster="assets/videos/pouring-preview.jpg">
           <source src="assets/videos/bimanual_pouring_teleop_hud.mp4" type="video/mp4" />
         </video>
       </div>
 
       <!-- Live Interactive Split-Screen 4-Camera + Rotatable Three.js 3D Scene Viewer -->
-      <div id="interactive-scene3d" class="scene3d-split-shell">
+      <div id="interactive-scene3d" class="scene3d-split-shell" style="display:none">
         <div class="scene3d-stage">
           <!-- Left Strip: 4 Full-Bleed 16:9 Camera Feeds with In-Frame Overlay Badges -->
           <div class="scene3d-cameras-pane">
@@ -118,7 +114,7 @@
                 <span data-cam-caption="right_arm">-0.01 ms</span>
               </div>
             </div>
-            <video data-scene3d-video src="assets/scene3d/cameras_4view_sync.mp4" muted loop playsinline preload="auto" style="display:none"></video>
+            <video data-scene3d-video data-src="assets/scene3d/cameras_4view_sync.mp4" muted loop playsinline preload="none" style="display:none"></video>
           </div>
 
           <!-- Right: Interactive Three.js 3D Reconstructed Scene with Floating In-Canvas Overlays -->
@@ -818,23 +814,64 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
     const heroVideoBox = document.getElementById('hero-video-box');
     const heroMp4Video = document.getElementById('hero-mp4-video');
 
-    if (heroTabInteractive && heroTabVideo && heroSceneEl && heroVideoBox) {
-      heroTabInteractive.addEventListener('click', () => {
-        heroTabInteractive.classList.add('active');
-        heroTabVideo.classList.remove('active');
-        heroVideoBox.style.display = 'none';
-        heroSceneEl.style.display = '';
-        if (heroMp4Video) heroMp4Video.pause();
-        if (window.__scene3dViewer) window.__scene3dViewer.updateCameraAndRender();
-      });
-      heroTabVideo.addEventListener('click', () => {
-        heroTabVideo.classList.add('active');
-        heroTabInteractive.classList.remove('active');
-        heroSceneEl.style.display = 'none';
-        heroVideoBox.style.display = 'block';
-        if (heroMp4Video) heroMp4Video.play().catch(() => {});
+    const heroStatus = document.getElementById('hero-load-status');
+    const cameraVideo = heroSceneEl.querySelector('[data-scene3d-video]');
+    let viewerPromise;
+    let wants3D = false;
+
+    function selectHero(show3D) {
+      heroTabInteractive.classList.toggle('active', show3D);
+      heroTabVideo.classList.toggle('active', !show3D);
+      heroTabInteractive.setAttribute('aria-pressed', String(show3D));
+      heroTabVideo.setAttribute('aria-pressed', String(!show3D));
+      heroSceneEl.style.display = show3D ? '' : 'none';
+      heroVideoBox.style.display = show3D ? 'none' : '';
+      if (show3D) {
+        heroMp4Video.pause();
+      } else {
+        cameraVideo.pause();
+        heroMp4Video.play().catch(() => {});
+      }
+    }
+
+    async function loadViewer() {
+      const { initScene3DViewer } = await import('./assets/js/scene3d-viewer.js?asset=a2027e8c9533');
+      cameraVideo.src = cameraVideo.dataset.src;
+      return initScene3DViewer(heroSceneEl, {
+        assetBase: 'assets/scene3d', autoOrbit: true, autoPlay: true,
+        initialFrame: 92, compactHud: true
       });
     }
+
+    heroTabInteractive.addEventListener('click', async () => {
+      wants3D = true;
+      heroStatus.textContent = 'Loading interactive view…';
+      try {
+        viewerPromise ??= loadViewer();
+        const viewer = await viewerPromise;
+        if (!wants3D) {
+          cameraVideo.pause();
+          return;
+        }
+        selectHero(true);
+        viewer.updateCameraAndRender();
+        if (viewer.viewState.playing) cameraVideo.play().catch(() => {});
+        heroStatus.textContent = '';
+      } catch (error) {
+        console.warn('Interactive 3D could not open:', error);
+        viewerPromise = undefined;
+        if (wants3D) {
+          wants3D = false;
+          selectHero(false);
+          heroStatus.textContent = '3D unavailable. Showing video.';
+        }
+      }
+    });
+    heroTabVideo.addEventListener('click', () => {
+      wants3D = false;
+      heroStatus.textContent = '';
+      selectHero(false);
+    });
 
     function copyBibtex() {
       const text = document.getElementById('bibtex-code').innerText;
@@ -861,16 +898,6 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeLightbox();
-    });
-  </script>
-  <script type="module">
-    import { initScene3DViewer } from './assets/js/scene3d-viewer.js';
-    initScene3DViewer(document.getElementById('interactive-scene3d'), {
-      assetBase: 'assets/scene3d',
-      autoOrbit: true,
-      autoPlay: true,
-      initialFrame: 92,
-      compactHud: true
     });
   </script>
 </body>
