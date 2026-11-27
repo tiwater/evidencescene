@@ -1,0 +1,51 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  background: #0e1523; color: #e2e8f0;
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.es-shell {
+  width: 100%; height: 100%; display: flex; flex-direction: column;
+  background: #0e1523;
+}
+.es-bar {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; padding: 7px 10px;
+  background: #141e31; border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.es-bar-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.es-bar-right { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.es-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.45px;
+  color: #f8fafc; background: rgba(56, 189, 248, 0.24);
+  padding: 2px 6px; border-radius: 4px; white-space: nowrap;
+}
+.es-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px; font-weight: 600; color: #94a3b8;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.es-meta.ok { color: #86efac; }
+.es-meta.warn { color: #fde047; }
+.es-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.72); color: #cbd5e1;
+  cursor: pointer; transition: background 0.12s ease, color 0.12s ease;
+}
+.es-chip:hover { background: rgba(2, 132, 199, 0.92); color: #fff; border-color: transparent; }
+.es-chip.on { background: rgba(2, 132, 199, 0.88); color: #fff; border-color: rgba(56, 189, 248, 0.5); }
+.es-stage { position: relative; flex: 1 1 0; min-height: 220px; width: 100%; }
+.es-stage canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+.es-stage canvas:active { cursor: grabbing; }
+.es-stage.picking canvas { cursor: crosshair; }
+.es-status {
+  position: absolute; left: 8px; right: 8px; bottom: 8px;
+  padding: 4px 9px; border-radius: 6px;
+  background: rgba(8, 13, 24, 0.76); backdrop-filter: blur(6px);
+  color: #cbd5e1; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px; pointer-events: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}

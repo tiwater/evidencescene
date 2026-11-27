@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>EvidenceScene v3 — Human Visual Interface</title>
+<link rel="stylesheet" href="static/viewer.css"/>
+</head>
+<body>
+<div class="es-shell">
+  <div class="es-bar">
+    <div class="es-bar-left">
+      <span class="es-tag">EVIDENCESCENE v3</span>
+      <span id="es-meta" class="es-meta">Connecting to spatial runtime...</span>
+    </div>
+    <div class="es-bar-right">
+      <button id="btn-mesh" class="es-chip on" title="EvidenceScene ESTM measured surface mesh and committed entities">Mesh</button>
+      <button id="btn-robot" class="es-chip on" title="Authoritative robot kinematics mesh overlay (zero frontend FK)">Robot</button>
+      <button id="btn-cameras" class="es-chip on" title="Calibrated camera frustums">Cams</button>
+      <button id="btn-traj" class="es-chip on" title="End-effector trajectory trail">Trail</button>
+      <button id="btn-limits" class="es-chip" title="Workspace reachability bounds">Limits</button>
+      <button id="btn-tf" class="es-chip" title="Entity and end-effector coordinate frames">TF</button>
+      <button id="btn-pts" class="es-chip" title="Raw multi-camera corroborated RGB-D surfels">Pts</button>
+      <button id="btn-pick" class="es-chip" title="Click measured surface to commit a shared target revision">Pick</button>
+      <button id="btn-rescan" class="es-chip" title="Force immediate sync and rescan">Rescan</button>
+    </div>
+  </div>
+  <div id="es-stage" class="es-stage">
+    <canvas id="es-canvas"></canvas>
+    <div id="es-status" class="es-status">Initializing EvidenceScene v3 WebGL renderer...</div>
+  </div>
+</div>
+<script src="static/estm_decoder.js"></script>
+<script src="static/viewer.js"></script>
+</body>
+</html>
