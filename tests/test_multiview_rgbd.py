@@ -172,3 +172,22 @@ def test_delayed_gauge_reference_remains_bound_to_first_successful_frame():
             assert result["retained_pose_snapshot"]["tracking_gauge_reference"] == expected
     finally:
         backend.close()
+
+
+@pytest.mark.parametrize("repeated_texture", [False, True])
+def test_masked_corner_scan_matches_whole_frame(repeated_texture):
+    import cv2
+    from evidencescene.tracking._multiview_registration import masked_corners
+
+    rng = np.random.default_rng(751)
+    for _ in range(50):
+        height, width = rng.integers(10, 250, size=2)
+        if repeated_texture:
+            image = ((np.indices((height, width)).sum(axis=0) // 5 % 2) * 200).astype(np.uint8)
+        else:
+            image = rng.integers(0, 256, (height, width), dtype=np.uint8)
+        x, y = rng.integers(width), rng.integers(height)
+        mask = np.zeros_like(image)
+        mask[y:y+71, x:x+65] = 1
+        baseline = cv2.goodFeaturesToTrack(image, 200, 0.004, 4, mask=mask)
+        np.testing.assert_array_equal(masked_corners(image, mask), baseline)
