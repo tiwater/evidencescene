@@ -4,7 +4,7 @@ import argparse
 import json
 import tarfile
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 import yaml
 
@@ -77,6 +77,8 @@ def summarize(cache, scores):
                     if not model or meshes.setdefault(target, model) != model:
                         raise ValueError(f"inconsistent scoring model at {path}")
                     for arm in ARMS:
+                        if row["runtime"][arm]["postinitial_calls"] != row["frames"] - 1:
+                            raise ValueError(f"incomplete runtime coverage at {path}")
                         version = row["implementation_sha256"][arm]
                         if not version or versions.setdefault(arm, version) != version:
                             raise ValueError(
@@ -115,7 +117,13 @@ def summarize(cache, scores):
         n = sum(r["annotated_after_initial"] for r in measured)
         stats = {}
         for arm in ARMS:
+            runtime = [r["runtime"][arm] for r in included]
+            updates = [r for r in runtime if r["postinitial_calls"]]
             stats[arm] = dict(
+                postinitial_calls=sum(r["postinitial_calls"] for r in runtime),
+                median_track_update_p50_ms=median(r["update_p50_ms"] for r in updates) if updates else None,
+                median_track_update_p95_ms=median(r["update_p95_ms"] for r in updates) if updates else None,
+                max_process_peak_rss_kib=max(r["peak_rss_kib"] for r in runtime),
                 denominator=n,
                 published=sum(r[arm]["published"] for r in measured),
                 over90=sum(r[arm]["over90"] for r in measured),

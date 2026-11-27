@@ -77,6 +77,23 @@ def score_pair(action, calibration, camera, models, files, comparator):
             or len(run["update_ms"]) != n
         ):
             raise ValueError(f"incomplete or unexpected backend {name}")
+    # Measure the entire registered stream, even when annotations are missing.
+    runtime = {}
+    for arm, run in runs.items():
+        times = np.asarray(run["update_ms"], dtype=float)
+        rss = run["peak_rss_kib"]
+        if times.shape != (n,) or not np.all(np.isfinite(times)) or np.any(times < 0):
+            raise ValueError(f"invalid update times for {arm}")
+        if not isinstance(rss, int) or rss <= 0 or not n:
+            raise ValueError(f"invalid worker resource receipt for {arm}")
+        updates = times[1:]
+        runtime[arm] = dict(
+            initialization_ms=float(times[0]),
+            postinitial_calls=len(updates),
+            update_p50_ms=float(np.percentile(updates, 50)) if len(updates) else None,
+            update_p95_ms=float(np.percentile(updates, 95)) if len(updates) else None,
+            peak_rss_kib=rss,
+        )
     implementations = {k: run.get("implementation") for k, run in runs.items()}
     if any(implementations.values()):
         for arm, impl in implementations.items():
@@ -140,6 +157,7 @@ def score_pair(action, calibration, camera, models, files, comparator):
     keep = [i for i, ref in enumerate(truth) if ref is not None]
     result = dict(
         session=action.stem,
+        runtime=runtime,
         action_sha256=digest(action),
         gpu=sdk.get("gpu"),
         implementation_sha256={
