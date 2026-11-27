@@ -191,22 +191,31 @@ class LandmarkViews:
 def refine_bearings(src, pixels, depths, k, pose):
     """Fit separate image-plane and axial-depth observations of the same landmarks."""
     focal = k.diagonal()[:2]
+    initial = transform(src, pose)
+    if initial[:, 2].min() <= 0:
+        return pose
+    uv = initial[:, :2] / initial[:, 2:] * focal + k[:2, 2]
+    pixel_error = uv - pixels
+    depth_error = initial[:, 2] - depths
+    # Estimate the effective pair noise from the already verified sparse
+    # matches. Floors reflect subpixel localization and millimeter depth.
+    pixel_scale = max(.25, 1.4826*np.median(abs(pixel_error-np.median(pixel_error, axis=0))))
+    depth_scale = max(.001/np.sqrt(12), 1.4826*np.median(abs(depth_error-np.median(depth_error))))
     for _ in range(2):
         points = transform(src, pose)
         center = points.mean(0)
         if points[:, 2].min() <= 0:
             break
         normalized = points[:, :2] / points[:, 2:]
-        factors = focal / points[:, 2:]
+        factors = focal / (points[:, 2:] * pixel_scale)
         gradients = np.zeros((len(points), 3, 3))
         gradients[:, 0, 0] = factors[:, 0]
         gradients[:, 1, 1] = factors[:, 1]
         gradients[:, :2, 2] = -normalized * factors
-        # One pixel of lateral uncertainty and 3 mm of axial uncertainty.
-        gradients[:, 2, 2] = 1 / .003
+        gradients[:, 2, 2] = 1 / depth_scale
         jacobian = np.concatenate((np.cross((points-center)[:, None, :], gradients), gradients), axis=2)
-        residual = np.column_stack((normalized*focal+k[:2, 2]-pixels, (points[:, 2]-depths)/.003))
-        weight = 1/np.sqrt(1+residual**2)
+        residual = np.column_stack(((normalized*focal+k[:2, 2]-pixels)/pixel_scale, (points[:, 2]-depths)/depth_scale))
+        weight = np.sqrt(np.minimum(1., 1.345 / np.maximum(abs(residual), 1e-12)))
         step, _, rank, _ = np.linalg.lstsq((jacobian*weight[:,:,None]).reshape(-1,6),
                                            (-residual*weight).ravel(), rcond=1e-6)
         if rank < 6:
