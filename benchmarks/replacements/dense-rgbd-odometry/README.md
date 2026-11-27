@@ -258,3 +258,5 @@ On a separate private Colab Tesla T4, all three implementations replayed the sam
 | EvidenceScene CPU | 0.92931 | 374/374 | 0 | 90.04 | 176.35 | 146 | 0 |
 | EvidenceScene CUDA | 0.92949 | 374/374 | 0 | 47.87 | 98.82 | 454 | 116 |
 | BundleTrack CUDA | 0.93843 | 373/374 | 0 | 208.03 | 289.13 | 2499 | 5084 |
+
+Both timers surround the registered tracking call after image decoding and input construction. BundleTrack first checks the eroded mask outside its timer. When the mask is empty the driver skips the call and records zero elapsed time. The full-suite report gives the original all-frame percentiles and, for each recording, percentiles over the same frames on which both trackers were called. Both calculations exclude initialization. Failed calls retain their measured duration. All post-initial frames remain in the accuracy denominator. [Timing aggregation](summarize_cloud_suite.py)

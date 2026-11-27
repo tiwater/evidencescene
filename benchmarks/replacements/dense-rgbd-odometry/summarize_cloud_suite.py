@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from statistics import mean, median
 
+import numpy as np
+
 from qualify import YCB_SPEC_BY_ID
 
 ARMS = ("edge", "edge-cuda", "bundletrack")
@@ -27,9 +29,34 @@ def paired_accuracy(per_sequence):
     )
 
 
+def compare_update_times(rows):
+    """Compare calls on identical post-initial frames, including failed calls."""
+    native = rows["bundletrack"]
+    stamps = [r["timestamp_ns"] for r in native]
+    for key in ARMS:
+        if [r["timestamp_ns"] for r in rows[key]] != stamps:
+            raise ValueError(f"Unpaired timing rows for {key}")
+    called = [i for i in range(1, len(native)) if native[i]["status"] != "no_mask_input"]
+    percentiles = {}
+    for key in ARMS:
+        times = [rows[key][i]["latency_ms"] for i in called]
+        if any(not np.isfinite(t) or t < 0 for t in times):
+            raise ValueError(f"Invalid update time for {key}")
+        percentiles[key] = dict(
+            p50_ms=float(np.percentile(times, 50)) if times else None,
+            p95_ms=float(np.percentile(times, 95)) if times else None,
+        )
+    return dict(
+        paired_calls=len(called),
+        native_skipped_after_init=len(native) - 1 - len(called),
+        update_time=percentiles,
+    )
+
+
 def summarize(root, mode="reference"):
     per_sequence = {}
     boots = set()
+    timings = {}
     for sequence in sorted(YCB_SPEC_BY_ID):
         folder = root / sequence
         score_path = folder / "paired-score.json"
@@ -47,6 +74,7 @@ def summarize(root, mode="reference"):
             ).read_bytes()
         )
         inputs = set()
+        rows = {}
         for key, result in arms.items():
             receipt = result["resource"]
             if (
@@ -67,6 +95,9 @@ def summarize(root, mode="reference"):
                 raise ValueError(
                     f"Incomplete or unregistered input for {sequence}/{key}"
                 )
+            rows[key] = json.loads(poses)
+            if len(rows[key]) != receipt["frames"]:
+                raise ValueError(f"Incomplete trajectory for {sequence}/{key}")
             boots.add(receipt["host_boot_sha256"])
             inputs.add(
                 (
@@ -78,6 +109,7 @@ def summarize(root, mode="reference"):
         if len(inputs) != 1:
             raise ValueError(f"Unpaired inputs for {sequence}")
         per_sequence[sequence] = arms
+        timings[sequence] = compare_update_times(rows)
 
     if len(boots) != 1:
         raise ValueError("The comparisons span multiple VM boots")
@@ -101,6 +133,7 @@ def summarize(root, mode="reference"):
         per_sequence=per_sequence,
         totals=totals,
         paired_accuracy=paired_accuracy(per_sequence),
+        paired_call_latency=timings,
     )
 
 
