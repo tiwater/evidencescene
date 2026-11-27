@@ -71,25 +71,24 @@ class LandmarkViews:
 
     def make_view(self, image, mask, depth, k, pose):
         corners = masked_corners(image, mask)
-        if corners is None:
-            return None
-        uv = corners[:, 0]
-        x, y = np.rint(uv).astype(int).T
-        z = depth[y, x]
-        keep = (z > 0) & np.isfinite(z)
-        if keep.sum() < 6 and self.last is None:
-            # Rank feasible landmarks directly when the strongest image
-            # features fell on unmeasured rays during initialization.
-            observed = (mask.astype(bool) & np.isfinite(depth) & (depth > 0)).astype(np.uint8)
-            corners = masked_corners(image, observed)
-            if corners is None:
-                return None
+        if corners is not None:
             uv = corners[:, 0]
             x, y = np.rint(uv).astype(int).T
             z = depth[y, x]
             keep = (z > 0) & np.isfinite(z)
-        if keep.sum() < 6:
-            return None
+        if corners is None or keep.sum() < 6:
+            if self.last is not None:
+                return None
+            # Rank feasible landmarks directly when the strongest image
+            # features fell on unmeasured rays during initialization.
+            observed = ((mask > 0) & np.isfinite(depth) & (depth > 0)).astype(np.uint8)
+            corners = masked_corners(image, observed)
+            if corners is None or len(corners) < 6:
+                return None
+            uv = corners[:, 0]
+            x, y = np.rint(uv).astype(int).T
+            z = depth[y, x]
+            keep = np.ones(len(z), dtype=bool)
         xyz = lift(uv[keep], z[keep], k)
         view = View(image, uv[keep], transform(xyz, np.linalg.inv(pose)), pose)
         view.intrinsics = k.copy()
