@@ -1,0 +1,36 @@
+diff --git a/evidencescene/tracking/_multiview_cuda.py b/evidencescene/tracking/_multiview_cuda.py
+index fb65f52..0e1ad7f 100644
+--- a/evidencescene/tracking/_multiview_cuda.py
++++ b/evidencescene/tracking/_multiview_cuda.py
+@@ -184,7 +184,7 @@ extern "C" __global__ void edge_alignment(
+     double nx=norm[2*best],ny=norm[2*best+1];
+     double gx=nx*k[0]/q[2],gy=ny*k[4]/q[2];
+     accumulate(out,q,gx,gy,-(gx*q[0]+gy*q[1])/q[2],nx*(u-bx)+ny*(v-by),1.5);
+-    accumulate(out,q,0,0,250,(q[2]-depth[best])*250,1);
++    if(kind[i]) accumulate(out,q,0,0,250,(q[2]-depth[best])*250,1);
+     for(int a=0;a<3;++a) out[27+a]=q[a];
+     out[30]=1;
+ }
+diff --git a/evidencescene/tracking/_multiview_edges.py b/evidencescene/tracking/_multiview_edges.py
+index d7efbdb..397c6df 100644
+--- a/evidencescene/tracking/_multiview_edges.py
++++ b/evidencescene/tracking/_multiview_edges.py
+@@ -74,11 +74,14 @@ def refine_edge_pose(pose, sources, measurement, k):
+         center = q.mean(0)
+         jac = np.column_stack((np.cross(q - center, grad), grad))
+         weight = 1 / np.sqrt(1 + (d / 1.5) ** 2)
+-        # Anchor out-of-plane motion with the independent local depth estimate.
+-        dz = (q[:, 2] - points[matches, 2]) / 0.004
+-        gz = np.zeros_like(q)
++        # A silhouette can slide over the object's surface between views.
++        # Only interior edges contribute a metric depth residual.
++        interior = kind[ids]
++        material = q[interior]
++        dz = (material[:, 2] - points[matches[interior], 2]) / 0.004
++        gz = np.zeros_like(material)
+         gz[:, 2] = 1 / 0.004
+-        jz = np.column_stack((np.cross(q - center, gz), gz))
++        jz = np.column_stack((np.cross(material - center, gz), gz))
+         w = 1 / np.sqrt(1 + dz**2)
+         matrix = np.vstack((jac * weight[:, None], jz * w[:, None]))
+         step = np.linalg.lstsq(matrix, -np.r_[d * weight, dz * w], rcond=1e-6)[0]
