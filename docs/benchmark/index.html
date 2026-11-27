@@ -10,32 +10,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../assets/css/style.css" />
   <style>
-    .bench-subnav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      justify-content: center;
-      margin: 1.25rem 0 0.5rem;
-    }
-    .bench-subnav a {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      padding: 0.42rem 0.85rem;
-      border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      text-decoration: none;
-      color: #1e293b;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      transition: all 0.15s ease;
-    }
-    .bench-subnav a:hover {
-      background: #0f172a;
-      color: #ffffff;
-      border-color: #0f172a;
-    }
     .source-tag {
       display: inline-block;
       font-family: "JetBrains Mono", monospace;
@@ -131,53 +105,50 @@
       overflow-x: auto;
     }
   </style>
+  <link rel="stylesheet" href="../assets/css/benchmark.css">
 </head>
 <body>
 
-  <!-- Sticky Top Navigation -->
-  <nav class="top-nav">
-    <div class="nav-container">
-      <a href="../" class="nav-brand">EvidenceScene <span style="font-weight:400;color:#64748b;font-size:0.86rem;">/ Benchmarks</span></a>
-      <ul class="nav-links">
-        <li><a href="../">← Home</a></li>
-        <li><a href="#public-pose">6D Pose</a></li>
-        <li><a href="#surface-ablation">3D Surface</a></li>
-        <li><a href="#runtime-overlap">Runtime</a></li>
-        <li><a href="#calibration-pouring">Calibration</a></li>
-        <li><a href="#framework-audit">32 Frameworks</a></li>
-        <li><a href="#kernel-competitor">Kernels</a></li>
-        <li><a href="../demo/">Demo</a></li>
-        <li><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">Paper</a></li>
-      </ul>
+  <a class="skip-bench" href="#find-experiment">Skip to experiment index</a>
+  <nav class="top-nav" aria-label="Project">
+    <div class="nav-container"><a href="../" class="nav-brand">EvidenceScene</a>
+      <ul class="nav-links"><li><a href="#find-experiment">Experiments</a></li>
+        <li><a href="../demo/">Demo</a></li><li><a href="../assets/papers/evidencescene.pdf">Paper</a></li></ul>
     </div>
   </nav>
-
-  <!-- Header -->
-  <header class="hero" style="padding-bottom:1.5rem;">
-    <div class="hero-container">
-      <h1 class="hero-title" style="font-size:2.15rem;">
-        EvidenceScene Benchmark &amp; Reproducibility Suite
-      </h1>
-      <p style="max-width:820px;margin:0.65rem auto 0;color:#475569;font-size:1rem;line-height:1.6;">
-        Complete experimental protocols, per-sequence evaluation tables, factorial mechanism ablations (<code>F+G+R+M+S</code>),
-        32-framework empirical audit on NVIDIA RTX 5090, SHA-256 verification receipts, and CLI reproduction commands
-        backing the summary claims on the <a href="../" style="color:#2563eb;font-weight:600;">EvidenceScene Project Page</a>.
-      </p>
-
-      <div class="bench-subnav">
-        <a href="../#shared-spatial-state">v3 shared spatial state</a>
-        <a href="../benchmarks/v3-results.zip" download>v3 protocols and results (ZIP)</a>
-        <a href="#public-pose">6D Pose</a>
-        <a href="#surface-ablation">3D Surface</a>
-        <a href="#runtime-overlap">Runtime</a>
-        <a href="#calibration-pouring">Calibration</a>
-        <a href="#framework-audit">32 Frameworks</a>
-        <a href="#kernel-competitor">Kernels</a>
-        <a href="#reproduce">Reproduce</a>
-      </div>
+  <main>
+  <header class="bench-overview">
+    <div class="bench-intro"><p class="bench-kicker">EvidenceScene / Experimental evaluation</p>
+      <h1>Benchmark <br>results</h1>
+      <p>Measurements of object pose, reconstruction, semantic queries and the cost of serving two readers from one spatial state.</p>
+      <div class="bench-actions"><a href="../benchmarks/v3-results.zip" download>Download v3 evidence <small>ZIP ↓</small></a>
+      <a href="../benchmarks/v3-baseline.md">Evaluation protocol</a></div>
     </div>
+    <figure><a href="../assets/figures/fig_v3_shared_publication.png" aria-label="Open the full-size paired publication figure"><img src="../assets/figures/fig_v3_shared_publication.png" alt="Paired local CPU measurements of shared versus duplicated reconstruction and v2.8 versus v3 publication latency."></a>
+    <figcaption><strong>Shared-state publication.</strong> Each line joins matched local CPU runs on the same 37 tabletop frames. Diamonds mark medians.</figcaption></figure>
   </header>
-
+  <section class="bench-summary" aria-labelledby="v3-measurements">
+    <h2 id="v3-measurements">Selected v3 measurements</h2>
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Selected v3 measurements, scrollable">
+    <table class="benchmark-table"><thead><tr><th scope="col">Experiment</th><th scope="col">Protocol</th><th scope="col">Measured outcome</th></tr></thead><tbody>
+      <tr><th scope="row">Dual-reader reconstruction</th><td>Colab Xeon · four paired tabletop runs</td><td><b>0.652 / 1.408 CPU s</b> median, shared / duplicated. Reader outputs matched.</td></tr>
+      <tr><th scope="row">Semantic inventory</th><td>COCO128 · 128 images × 80 category queries · Florence-2 FP32</td><td><b>282 / 362</b> annotated image–category pairs retrieved. Annotations supported 282 of 304 positive answers.</td></tr>
+      <tr><th scope="row">Streaming pose</th><td>Laval Cookiejar · CPU · post-initial poses scored against Vicon</td><td><b>31 / 295</b> within both 10 mm and 10°. Peak process memory was 204 MiB.</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="bench-directory" id="find-experiment" aria-labelledby="directory-title">
+    <div class="directory-head"><h2 id="directory-title">Experiment index</h2>
+      <label hidden id="bench-search-label">Find an experiment <input type="search" id="bench-search" placeholder="Dataset, method or metric"></label></div>
+    <ul id="experiment-list"><li><a href="#public-pose">Object pose</a><small>YCBInEOAT · Laval · ADD / ADD-S · Vicon · Point2Pose · FoundationPose</small></li>
+<li><a href="#surface-ablation">Surface reconstruction</a><small>Depth fusion · geometry · surface selection · ablations</small></li>
+<li><a href="#runtime-overlap">Runtime &amp; matching</a><small>Counterbalanced latency · GPU overlap · BundleTrack</small></li>
+<li><a href="#calibration-pouring">Calibration &amp; manipulation</a><small>Four-camera closure · held-out frames · pouring telemetry</small></li>
+<li><a href="#framework-audit">Framework audit</a><small>32 perception frameworks · integration verdicts</small></li>
+<li><a href="#kernel-competitor">Kernel performance</a><small>Seven workloads · native kernels · competitor snapshot</small></li>
+<li><a href="#reproduce">Reproduction</a><small>Commands · environment · SHA-256 receipts</small></li>
+</ul>
+    <p id="search-status" role="status" aria-live="polite"></p>
+  </section>
   <!-- Section 1: Public 6-DoF Pose Benchmarks & Factorial Ablations -->
   <section id="public-pose" class="section">
     <div class="container">
@@ -1648,7 +1619,7 @@
       <div class="repro-grid">
         <div class="repro-card">
           <h4>1. Run Full Contract &amp; Ablation Test Suite</h4>
-          <p class="caption">Verifies all 84 unit, architecture DAG, ablation, and dashboard contract tests:</p>
+          <p class="caption">Runs the unit, architecture, ablation and dashboard contract tests in the checkout.</p>
           <pre>python3 -m pytest tests/ -v</pre>
         </div>
         <div class="repro-card">
@@ -1670,6 +1641,7 @@
     </div>
   </section>
 
+  </main>
   <!-- Footer -->
   <footer class="footer">
     <div class="container">
@@ -1684,6 +1656,7 @@
     </div>
   </footer>
 
+  <script src="../assets/js/benchmark.js"></script>
   <script>
     (function () {
       const bar = document.getElementById("framework-filter-bar");
@@ -1692,9 +1665,13 @@
       const chips = Array.from(bar.querySelectorAll(".filter-chip"));
       const rows = Array.from(table.querySelectorAll("tbody tr[data-family]"));
       chips.forEach((chip) => {
+        chip.setAttribute("aria-pressed", String(chip.classList.contains("is-active")));
         chip.addEventListener("click", () => {
           const family = chip.getAttribute("data-family");
-          chips.forEach((c) => c.classList.toggle("is-active", c === chip));
+          chips.forEach((c) => {
+            c.classList.toggle("is-active", c === chip);
+            c.setAttribute("aria-pressed", String(c === chip));
+          });
           rows.forEach((row) => {
             const match = family === "all" || row.getAttribute("data-family") === family;
             row.style.display = match ? "" : "none";
