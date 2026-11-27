@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EvidenceScene · One Spatial State, Two Interfaces</title>
-  <meta name="description" content="EvidenceScene v3 connects human 3D review and robot planning to the same revisable spatial state. Explore recorded reconstructions, spatial queries and benchmarks." />
+  <meta name="description" content="EvidenceScene connects human 3D review and robot planning to the same revisable spatial state. Explore recorded reconstructions, spatial queries and benchmarks." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -32,7 +32,6 @@
   <!-- Hero Section (BundleSDF / Nerfies Style) -->
   <header class="hero">
     <div class="hero-container">
-      <div class="hero-kicker">Tiwater · v3.0 development · v2.8.0 release</div>
       <h1 class="hero-title">
         EvidenceScene · One Spatial State, Two Interfaces
       </h1>
@@ -55,7 +54,7 @@
           Demo
         </a>
         <a href="#shared-spatial-state" class="btn-pill btn-outline">
-          v3 results
+          Shared-state results
         </a>
         <a href="#comparisons" class="btn-pill btn-outline">
           Videos
@@ -203,18 +202,18 @@
       </div>
 
       <div class="abstract-box">
-        <p>The v3 runtime gives operators and planners two interfaces to the same spatial state.
+        <p>The runtime gives operators and planners two interfaces to the same spatial state.
           Each revision binds an entity to its coordinate frame, geometry and observation history.
           An operator can select a measured surface point in the 3D view, and a planner can
           check whether that selection still supports its next action.
-          <a href="#shared-spatial-state">See the v3 replay and simulation results</a>.</p>
+          <a href="#shared-spatial-state">See the replay and simulation results</a>.</p>
         <p>
           Hands can obscure the target during a grasp or pour. Transparent surfaces also leave gaps
           in measured depth. A tracker can still return a pose in these conditions, so we measure
           pose accuracy, availability and the quality of the surface reconstructed from those poses.
         </p>
         <p>
-          In the v2.8 development experiments, repeated native tracking runs had a measured
+          Repeated runs of the native tracker had a measured
           spread of 0.00 mm / 0.00° at report precision. Schur-complement tests determine which
           candidate poses the gated branch admits. The revisable surfel map updates earlier
           measurements when their poses change. The C11/AVX-512 kernels achieved a 191.31×
@@ -477,7 +476,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
               <td>C++/CUDA</td>
             </tr>
             <tr class="highlight-row-emerald">
-              <td><strong>EvidenceScene v2.8 (Ours)</strong></td>
+              <td><strong>EvidenceScene</strong></td>
               <td><strong>0.00 mm / 0.00°</strong></td>
               <td><strong>Schur + Subspace</strong></td>
               <td><strong>SoA Delta + RGB</strong></td>
@@ -615,7 +614,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
       </div>
 
       <h3 id="shared-spatial-state">One Spatial State, Two Interfaces</h3>
-      <p>The v3 viewer and planning API refer to the same versioned spatial evidence.
+      <p>The 3D viewer and planning API refer to the same versioned spatial evidence.
         On one recorded tabletop, requesting a second view when depth support was missing
         increased supported inspections from 456 to 590 of 925 target/view pairs.
         It matched the coverage of always requesting a view and reduced mean recorded
@@ -641,7 +640,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         reconstruction (medians). Their render and query outputs matched at
         every revision. The results ZIP includes Colab notebooks for the paired
         benchmark, COCO128 inventory and operator trials.</p>
-      <p>At 15 Hz for one hour, the v3 renderer and machine reader each received all
+      <p>At 15 Hz for one hour, the renderer and machine reader each received all
         54,057 updates from a repeated 37-frame tabletop capture. Decode-to-read
         p95 was 7.76 ms for the renderer and 7.72 ms for the machine reader.
         Cycle-end resident memory rose by 34.91 MiB. This local CPU replay
@@ -746,7 +745,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
       <div class="figure-card" style="margin-bottom:2rem;">
         <h4>EvidenceScene: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction for Robot Manipulation</h4>
         <p class="caption" style="margin-bottom:0.9rem;">
-          The manuscript covers v2.8 tracking and reconstruction and the v3 shared spatial state.
+          The manuscript describes how pose tracking and 3D reconstruction update the spatial state shared by the viewer and planner.
           It reports the cost of publishing and querying a revision, VLM inventory coverage,
           and the effect of a changed target on a simulated inspection plan.
         </p>

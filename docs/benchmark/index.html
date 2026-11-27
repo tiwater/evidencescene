@@ -121,15 +121,15 @@
     <div class="bench-intro"><p class="bench-kicker">EvidenceScene / Experimental evaluation</p>
       <h1>Benchmark <br>results</h1>
       <p>Measurements of object pose, reconstruction, semantic queries and the cost of serving two readers from one spatial state.</p>
-      <div class="bench-actions"><a href="../benchmarks/v3-results.zip" download>Download v3 evidence <small>ZIP ↓</small></a>
+      <div class="bench-actions"><a href="../benchmarks/v3-results.zip" download>Download benchmark evidence <small>ZIP ↓</small></a>
       <a href="../benchmarks/v3-baseline.md">Evaluation protocol</a></div>
     </div>
     <figure><a href="../assets/figures/fig_v3_shared_publication.png" aria-label="Open the full-size paired publication figure"><img src="../assets/figures/fig_v3_shared_publication.png" alt="Paired local CPU measurements of shared versus duplicated reconstruction and v2.8 versus v3 publication latency."></a>
     <figcaption><strong>Shared-state publication.</strong> Each line joins matched local CPU runs on the same 37 tabletop frames. Diamonds mark medians.</figcaption></figure>
   </header>
   <section class="bench-summary" aria-labelledby="v3-measurements">
-    <h2 id="v3-measurements">Selected v3 measurements</h2>
-    <div class="table-wrapper" tabindex="0" role="region" aria-label="Selected v3 measurements, scrollable">
+    <h2 id="v3-measurements">Selected measurements</h2>
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Selected measurements, scrollable">
     <table class="benchmark-table"><thead><tr><th scope="col">Experiment</th><th scope="col">Protocol</th><th scope="col">Measured outcome</th></tr></thead><tbody>
       <tr><th scope="row">Dual-reader reconstruction</th><td>Colab Xeon · four paired tabletop runs</td><td><b>0.652 / 1.408 CPU s</b> median, shared / duplicated. Reader outputs matched.</td></tr>
       <tr><th scope="row">Semantic inventory</th><td>COCO128 · 128 images × 80 category queries · Florence-2 FP32</td><td><b>282 / 362</b> annotated image–category pairs retrieved. Annotations supported 282 of 304 positive answers.</td></tr>
