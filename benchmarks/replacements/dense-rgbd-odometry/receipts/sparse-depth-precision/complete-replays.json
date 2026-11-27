@@ -1,0 +1,1460 @@
+[
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "dex/002_master_chef_can",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "2bb65c1ce48c1b4f50ff4832b2a997512c0c547e31f843ec316558de0179f54d",
+      "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11"
+    },
+    "control": {
+      "auc": 0.9942758012875428,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9942981343419317,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9863602267578466,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "f6adeacf859b697ab4dfbe3363d5397acb713a4062f41aafc052225bf7fc58ba",
+    "candidate_pose_sha256": "d8e1bff53ee6e219177faf6e977a8085eac8465c02b7163fc9a410da77cb09cb"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "dex/024_bowl",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "1df22055c61b2858996b75e9f3325d7a8fe2bdaef81bab0d7981533d80114189",
+      "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c"
+    },
+    "control": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9287285720074901,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9314580491108306,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "33744fb2e44965af567e6605685ef030e2dd715c3153f81a7b298e0aa70a65c9",
+    "candidate_pose_sha256": "cb62327ccf8c74caf431ac5847182abf905327f7f59240c2f1791a899dc8b7ca"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "dex/035_power_drill",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "d191851fade7e0eb9e335b237c52dafd59fed2a9b5b4a969398a69b6a37fa4c6",
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5"
+    },
+    "control": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9941153152629479,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8560308251657631,
+      "published": 68,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "d6a26f3fc0931f991e760e86663c5a8fc536d836bddddb93f966efd051044fbe",
+    "candidate_pose_sha256": "3498ad641923bdd07269d0aa4fc7386be0ec35c17e03ec7ae120bffd7b68a91b"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "generated/bleach0",
+    "identities": {
+      "decoded_inputs_sha256": "508781489fc76e10f805bf4b2cf98b11ee8aa741d5d8b504cb5974572f7e3a24",
+      "baseline_sha256": "dc215e11c93694059cfbfc838998978714070c3181ad27a7d3225239409a9b58",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8686283912716898,
+      "published": 660,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 8.494898494973313,
+      "update_p95_ms": 18.627975411800435
+    },
+    "candidate": {
+      "auc": 0.8610781364550074,
+      "published": 660,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 7.242528001370374,
+      "update_p95_ms": 17.81497949050387
+    },
+    "bundletrack": {
+      "auc": 0.7834374837306282,
+      "published": 658,
+      "denominator": 662,
+      "over90": 1,
+      "update_p50_ms": 54.8465,
+      "update_p95_ms": 70.41005
+    },
+    "control_pose_sha256": "6f777b9ce2072d3f885827d99d3e49179b28e4af05ded3e13aa233d692c363aa",
+    "candidate_pose_sha256": "b6a3f2e46806c2ba2b9220b2af827413591ce0f8ede5b01a1bb6e0495da932f7"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "generated/bleach_hard_00_03_chaitanya",
+    "identities": {
+      "decoded_inputs_sha256": "de56bf5740d6892c78194d3914e9c2ac2404b018821ea7629400f40de89aa52d",
+      "baseline_sha256": "6bd25889dd3bf9c5cfb08a4ada5bad442dbbafd7b1e4a756c626c62ae113bd69",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8951161183606585,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 9.387165504449513,
+      "update_p95_ms": 19.378599999617993
+    },
+    "candidate": {
+      "auc": 0.9165707800485879,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 8.860110996465664,
+      "update_p95_ms": 18.08588191124727
+    },
+    "bundletrack": {
+      "auc": 0.8635491520315323,
+      "published": 438,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 58.1315,
+      "update_p95_ms": 78.78974999999998
+    },
+    "control_pose_sha256": "0c06c9df981bd212f51f78607d13b06739c6dcb9d808678038cb6b02c6ce6d47",
+    "candidate_pose_sha256": "43bff6e8880f33acb9f67e4056f0d5a55006adbce536df700c91be61ac7a1568"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "generated/cracker_box_reorient",
+    "identities": {
+      "decoded_inputs_sha256": "9dc959577101e730239030288aa743848f93eee7ffee1e6084659df07360fc5e",
+      "baseline_sha256": "2d43f75d807d48119b2a5794f4f11f0097ee53041b10d5b4c505cd1bdc8e0282",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+    },
+    "control": {
+      "auc": 0.9353969521069894,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 16.505546496773604,
+      "update_p95_ms": 33.12132604914949
+    },
+    "candidate": {
+      "auc": 0.9354510531530774,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 13.446785502310377,
+      "update_p95_ms": 25.624722999054935
+    },
+    "bundletrack": {
+      "auc": 0.9017246657703026,
+      "published": 373,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 50.137,
+      "update_p95_ms": 72.62724999999999
+    },
+    "control_pose_sha256": "4fc74bcabb579e0ba47ae6af2c202aaef3ad97802aafd9a5075fca84eb08f432",
+    "candidate_pose_sha256": "8b430bc660759305188f958c4d29da034bcd3db98e3ebf4b7c69b9b7661b3fc0"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "generated/tomato_soup_can_yalehand0",
+    "identities": {
+      "decoded_inputs_sha256": "189f66f50eb5d76751429c482667d5bb8801ff5c62a7b61530acf2d5f45cfe6b",
+      "baseline_sha256": "72aae5b61160bebdd0202c2c45d5d7bbf9c630db79fc60c19e9d5e99579dcb7b",
+      "mesh_sha256": "4aeffdab6b5e130387cf4c385d8539246f23bb08a944d529be2c4d3b05ae0aa9"
+    },
+    "control": {
+      "auc": 0.8552144281941809,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 8.430015004705638,
+      "update_p95_ms": 23.88318239536602
+    },
+    "candidate": {
+      "auc": 0.8548319150787638,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 7.108606994734146,
+      "update_p95_ms": 22.43360840366223
+    },
+    "bundletrack": {
+      "auc": 0.8859618965141207,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 58.096,
+      "update_p95_ms": 79.593
+    },
+    "control_pose_sha256": "ab504000c0ec741faaa2b7ca89d93ab9cda3391021805b40f6ba653e664c0bf3",
+    "candidate_pose_sha256": "3bf36bd189f63dc749f0912263968684374fc07f280ad11ee3e0f97789c6af87"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "laval/clock-full",
+    "identities": {
+      "baseline_sha256": "24a2a0caf6eeee4d4b6b29f67ef421e5e1288d47cec97167b84171d30c252472",
+      "decoded_inputs_sha256": "fb3249b763ddd1a4d4dc8d0187dad433b5a4c6aba24dc4214067f77d7d3ed5dd",
+      "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852"
+    },
+    "control": {
+      "auc": 0.9165042171293227,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 40.39052050211467,
+      "update_p95_ms": 49.83489230289706
+    },
+    "candidate": {
+      "auc": 0.9183594550834125,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 31.026150507386774,
+      "update_p95_ms": 48.272133801219745
+    },
+    "bundletrack": {
+      "auc": 0.9133487233804334,
+      "published": 198,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 119.3535,
+      "update_p95_ms": 132.08554999999998
+    },
+    "control_pose_sha256": "86013f0a6dbd6af37750a2da030a176f312539d1074463ab9192b7e5227dad54",
+    "candidate_pose_sha256": "24ff96125c82f6c036d0afba91e794ecad2ec53131890494fe03bb258eef19b3"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "laval/clock-hard",
+    "identities": {
+      "baseline_sha256": "17cae98485636a07f603f048c3268dce0d206d73efb5975763276366b202024b",
+      "decoded_inputs_sha256": "e5a8614bad2449cc2d4e04c06e09c6c08c09b8f27272f85688122ea7cfcc2fb9",
+      "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852"
+    },
+    "control": {
+      "auc": 0.843618267291284,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 38.602020002144855,
+      "update_p95_ms": 49.38928169285646
+    },
+    "candidate": {
+      "auc": 0.8449717785385692,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 29.2529310027021,
+      "update_p95_ms": 44.75769715209025
+    },
+    "bundletrack": {
+      "auc": 0.895810292675926,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 117.0505,
+      "update_p95_ms": 133.0751
+    },
+    "control_pose_sha256": "9a9a55e1c0f3822dbdc59bead52a7703d1b357bd4cc62f54fbe48a6eb71d2096",
+    "candidate_pose_sha256": "2f2d64775190647f5a36853bf34bfcdafed83f321a71416131cdb76077a1841d"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "laval/cookiejar",
+    "identities": {
+      "baseline_sha256": "66933410eb0fb9759d54df5f1ebee1c7639d0f6c66ab4b66021c365efd49d973",
+      "decoded_inputs_sha256": "a333504115568c44b9f5fb4e122411432e4359a0708e0fc4d1410e9293c8bcd4",
+      "model_sha256": "009165cfcdee9f338dca1fa5e44e4b3eda430630b6cb7d110929aad8cb852bd0"
+    },
+    "control": {
+      "auc": 0.8639037905433034,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 40.55291600525379,
+      "update_p95_ms": 58.932283788453795
+    },
+    "candidate": {
+      "auc": 0.8723032783391071,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 30.699907001690008,
+      "update_p95_ms": 49.85582469380461
+    },
+    "bundletrack": {
+      "auc": 0.8132717620969273,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 122.376,
+      "update_p95_ms": 137.6667
+    },
+    "control_pose_sha256": "b00cd9c330c395a80eff12b767d7bf9954eb488ea80ed44451ec411d0e0d0a29",
+    "candidate_pose_sha256": "2d103588830c41839dc8e678b385e4f99584cba62307c12a654d428bf2d2ccd7"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "reference/bleach0",
+    "identities": {
+      "decoded_inputs_sha256": "b41844c3e830812c96e0ef95fa6c5653befd4709f0443b4196484bdb5d259d33",
+      "baseline_sha256": "c836db4e51b52c72dfcec5f582ca07d59c618449604a145fe54a1042c4b1c67c",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8361833361518755,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 8.13868850673316,
+      "update_p95_ms": 17.65817849882294
+    },
+    "candidate": {
+      "auc": 0.8380698230421104,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 6.924570501723792,
+      "update_p95_ms": 17.13340279602562
+    },
+    "bundletrack": {
+      "auc": 0.7032737307726514,
+      "published": 655,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 45.3145,
+      "update_p95_ms": 67.98895
+    },
+    "control_pose_sha256": "36854213e372f1d056b51587d2d907a3d394cc990cb68a76ca15a6a3c3ba3a54",
+    "candidate_pose_sha256": "856f556ecd22728d5569b78e740d51face85b7f678a4cc7297a0874b0444b836"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "reference/bleach_hard_00_03_chaitanya",
+    "identities": {
+      "decoded_inputs_sha256": "17cd92537346df3255f11389df0f461980203780baaaa1f2a8f29614d60f76fa",
+      "baseline_sha256": "2f7b975ed55b92cb4f8c2ddddfae376c4ebf9f8b526a4f65c43a63ba96199296",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8898239451247296,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 9.652622502471786,
+      "update_p95_ms": 19.77743401293992
+    },
+    "candidate": {
+      "auc": 0.8934537172421603,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 8.82285548868822,
+      "update_p95_ms": 18.89941255649319
+    },
+    "bundletrack": {
+      "auc": 0.8906657282012445,
+      "published": 438,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 52.2515,
+      "update_p95_ms": 72.09289999999999
+    },
+    "control_pose_sha256": "4bbe3c89487a2030ca8757de4c75d88c3fb2ee9dc65c53f2cb1bbab905e94494",
+    "candidate_pose_sha256": "c3935d297b39c4a28043de1ed890cd6a05f574d863a288599eb87e735fe361fc"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "reference/cracker_box_reorient",
+    "identities": {
+      "decoded_inputs_sha256": "0ccbf8dd8892535dab865e57f02e8bb3c73cbed4872be5aa88c96121a34bae84",
+      "baseline_sha256": "660ef74c4abd73f0c6e4681a45807e4fb82adfd1c59d65c99843c4c4e218e8af",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+    },
+    "control": {
+      "auc": 0.9294901457526661,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 13.92801699694246,
+      "update_p95_ms": 25.95438404241576
+    },
+    "candidate": {
+      "auc": 0.9294378669285217,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 13.438864996714983,
+      "update_p95_ms": 25.053938403289056
+    },
+    "bundletrack": {
+      "auc": 0.9390105972423293,
+      "published": 373,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 44.0785,
+      "update_p95_ms": 67.82129999999998
+    },
+    "control_pose_sha256": "e3a752ca0998e3957aca1a0320aba08438e88b0dd855923506e02483b176e411",
+    "candidate_pose_sha256": "3c5efee2f49ecaccb0e8fa2125561505283c25f6599f65f588cef17430599a74"
+  },
+  {
+    "arm": "opposed",
+    "commit": "f59ab25",
+    "condition": "reference/tomato_soup_can_yalehand0",
+    "identities": {
+      "decoded_inputs_sha256": "168c7f2f53ae6a501911d27a71c4b2f001b6698b79e2c9ad28104c27badf9ec3",
+      "baseline_sha256": "074c4846feb358e461923f48a1bee372445040b85a9420f84e926dcf708b16a2",
+      "mesh_sha256": "4aeffdab6b5e130387cf4c385d8539246f23bb08a944d529be2c4d3b05ae0aa9"
+    },
+    "control": {
+      "auc": 0.8724373878679633,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 8.690843998920172,
+      "update_p95_ms": 26.071850198786713
+    },
+    "candidate": {
+      "auc": 0.8778412540806555,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 7.505872999900021,
+      "update_p95_ms": 25.059559498913586
+    },
+    "bundletrack": {
+      "auc": 0.867125637615925,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 55.976,
+      "update_p95_ms": 77.37010000000001
+    },
+    "control_pose_sha256": "939b8d63289b405b58c066812c86a5abc7aadffeec205430faf5c02729af53da",
+    "candidate_pose_sha256": "e939b57b1237ed71234455cda3540b6570a0485ce2bdb91f9c83d11bafb10335"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "dex/002_master_chef_can",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "2bb65c1ce48c1b4f50ff4832b2a997512c0c547e31f843ec316558de0179f54d",
+      "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11"
+    },
+    "control": {
+      "auc": 0.9942758012875428,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9943381010836245,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9863602267578466,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "f6adeacf859b697ab4dfbe3363d5397acb713a4062f41aafc052225bf7fc58ba",
+    "candidate_pose_sha256": "5ed631326678a252c0b51b42ea13e6121e38d11d3e3cd4003a309ad781c785d3"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "dex/024_bowl",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "1df22055c61b2858996b75e9f3325d7a8fe2bdaef81bab0d7981533d80114189",
+      "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c"
+    },
+    "control": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9287589707027009,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9314580491108306,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "33744fb2e44965af567e6605685ef030e2dd715c3153f81a7b298e0aa70a65c9",
+    "candidate_pose_sha256": "1410ac05396eb0dd266e7b26015a9204a90644cb013387b736526dfbb0f497e6"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "dex/035_power_drill",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "d191851fade7e0eb9e335b237c52dafd59fed2a9b5b4a969398a69b6a37fa4c6",
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5"
+    },
+    "control": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9941196259428821,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8560308251657631,
+      "published": 68,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "d6a26f3fc0931f991e760e86663c5a8fc536d836bddddb93f966efd051044fbe",
+    "candidate_pose_sha256": "e3a3a6c9a16d2a63d86cc8b97fd3fc338bd2c4394699bd75ed78121c884ed480"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "generated/bleach0",
+    "identities": {
+      "decoded_inputs_sha256": "508781489fc76e10f805bf4b2cf98b11ee8aa741d5d8b504cb5974572f7e3a24",
+      "baseline_sha256": "dc215e11c93694059cfbfc838998978714070c3181ad27a7d3225239409a9b58",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8686283912716898,
+      "published": 660,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 8.494898494973313,
+      "update_p95_ms": 18.627975411800435
+    },
+    "candidate": {
+      "auc": 0.873036203951694,
+      "published": 660,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 6.900586005940568,
+      "update_p95_ms": 17.282335152412994
+    },
+    "bundletrack": {
+      "auc": 0.7834374837306282,
+      "published": 658,
+      "denominator": 662,
+      "over90": 1,
+      "update_p50_ms": 54.8465,
+      "update_p95_ms": 70.41005
+    },
+    "control_pose_sha256": "6f777b9ce2072d3f885827d99d3e49179b28e4af05ded3e13aa233d692c363aa",
+    "candidate_pose_sha256": "13e4d1ea561eeb1190e2104ae4cd1da737433186de47231a44ab1a5fa697741c"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "generated/bleach_hard_00_03_chaitanya",
+    "identities": {
+      "decoded_inputs_sha256": "de56bf5740d6892c78194d3914e9c2ac2404b018821ea7629400f40de89aa52d",
+      "baseline_sha256": "6bd25889dd3bf9c5cfb08a4ada5bad442dbbafd7b1e4a756c626c62ae113bd69",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8951161183606585,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 9.387165504449513,
+      "update_p95_ms": 19.378599999617993
+    },
+    "candidate": {
+      "auc": 0.9162963024088375,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 8.45564050541725,
+      "update_p95_ms": 17.78596089498023
+    },
+    "bundletrack": {
+      "auc": 0.8635491520315323,
+      "published": 438,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 58.1315,
+      "update_p95_ms": 78.78974999999998
+    },
+    "control_pose_sha256": "0c06c9df981bd212f51f78607d13b06739c6dcb9d808678038cb6b02c6ce6d47",
+    "candidate_pose_sha256": "9756fb028a7fdac76337edd4621ccc3d5bce3a9731182029b632509b4f5f55b5"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "generated/cracker_box_reorient",
+    "identities": {
+      "decoded_inputs_sha256": "9dc959577101e730239030288aa743848f93eee7ffee1e6084659df07360fc5e",
+      "baseline_sha256": "2d43f75d807d48119b2a5794f4f11f0097ee53041b10d5b4c505cd1bdc8e0282",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+    },
+    "control": {
+      "auc": 0.9353969521069894,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 16.505546496773604,
+      "update_p95_ms": 33.12132604914949
+    },
+    "candidate": {
+      "auc": 0.9361435480103932,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 13.137283502146602,
+      "update_p95_ms": 24.282062699057857
+    },
+    "bundletrack": {
+      "auc": 0.9017246657703026,
+      "published": 373,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 50.137,
+      "update_p95_ms": 72.62724999999999
+    },
+    "control_pose_sha256": "4fc74bcabb579e0ba47ae6af2c202aaef3ad97802aafd9a5075fca84eb08f432",
+    "candidate_pose_sha256": "d57297389b70722714331de9457135e8158554fd1ee5a7994a74a1eb7aa578e5"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "generated/tomato_soup_can_yalehand0",
+    "identities": {
+      "decoded_inputs_sha256": "189f66f50eb5d76751429c482667d5bb8801ff5c62a7b61530acf2d5f45cfe6b",
+      "baseline_sha256": "72aae5b61160bebdd0202c2c45d5d7bbf9c630db79fc60c19e9d5e99579dcb7b",
+      "mesh_sha256": "4aeffdab6b5e130387cf4c385d8539246f23bb08a944d529be2c4d3b05ae0aa9"
+    },
+    "control": {
+      "auc": 0.8552144281941809,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 8.430015004705638,
+      "update_p95_ms": 23.88318239536602
+    },
+    "candidate": {
+      "auc": 0.8504442056730441,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 6.69905700488016,
+      "update_p95_ms": 22.68939360656077
+    },
+    "bundletrack": {
+      "auc": 0.8859618965141207,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 58.096,
+      "update_p95_ms": 79.593
+    },
+    "control_pose_sha256": "ab504000c0ec741faaa2b7ca89d93ab9cda3391021805b40f6ba653e664c0bf3",
+    "candidate_pose_sha256": "3043bdf3525565a9446d0677fa678eb8770df0c00e4789178a2c26bcffcdbf78"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "laval/clock-full",
+    "identities": {
+      "baseline_sha256": "24a2a0caf6eeee4d4b6b29f67ef421e5e1288d47cec97167b84171d30c252472",
+      "decoded_inputs_sha256": "fb3249b763ddd1a4d4dc8d0187dad433b5a4c6aba24dc4214067f77d7d3ed5dd",
+      "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852"
+    },
+    "control": {
+      "auc": 0.9165042171293227,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 40.39052050211467,
+      "update_p95_ms": 49.83489230289706
+    },
+    "candidate": {
+      "auc": 0.9184554312957587,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 30.263546999776736,
+      "update_p95_ms": 43.22292999277124
+    },
+    "bundletrack": {
+      "auc": 0.9133487233804334,
+      "published": 198,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 119.3535,
+      "update_p95_ms": 132.08554999999998
+    },
+    "control_pose_sha256": "86013f0a6dbd6af37750a2da030a176f312539d1074463ab9192b7e5227dad54",
+    "candidate_pose_sha256": "5a15aeb9f40969e76bd681e7098f2cc30175c7f3244bc9c4a671aa8bee9fec2c"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "laval/clock-hard",
+    "identities": {
+      "baseline_sha256": "17cae98485636a07f603f048c3268dce0d206d73efb5975763276366b202024b",
+      "decoded_inputs_sha256": "e5a8614bad2449cc2d4e04c06e09c6c08c09b8f27272f85688122ea7cfcc2fb9",
+      "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852"
+    },
+    "control": {
+      "auc": 0.843618267291284,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 38.602020002144855,
+      "update_p95_ms": 49.38928169285646
+    },
+    "candidate": {
+      "auc": 0.8484669431411437,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 29.317498505406547,
+      "update_p95_ms": 45.17548504882142
+    },
+    "bundletrack": {
+      "auc": 0.895810292675926,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 117.0505,
+      "update_p95_ms": 133.0751
+    },
+    "control_pose_sha256": "9a9a55e1c0f3822dbdc59bead52a7703d1b357bd4cc62f54fbe48a6eb71d2096",
+    "candidate_pose_sha256": "b6ce2ed72bcc938822aba43c5474a8cdc3017c96d0c93638b350b536bfcb46fd"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "laval/cookiejar",
+    "identities": {
+      "baseline_sha256": "66933410eb0fb9759d54df5f1ebee1c7639d0f6c66ab4b66021c365efd49d973",
+      "decoded_inputs_sha256": "a333504115568c44b9f5fb4e122411432e4359a0708e0fc4d1410e9293c8bcd4",
+      "model_sha256": "009165cfcdee9f338dca1fa5e44e4b3eda430630b6cb7d110929aad8cb852bd0"
+    },
+    "control": {
+      "auc": 0.8639037905433034,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 40.55291600525379,
+      "update_p95_ms": 58.932283788453795
+    },
+    "candidate": {
+      "auc": 0.8401884328071066,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 30.337727002915926,
+      "update_p95_ms": 49.76386850030396
+    },
+    "bundletrack": {
+      "auc": 0.8132717620969273,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 122.376,
+      "update_p95_ms": 137.6667
+    },
+    "control_pose_sha256": "b00cd9c330c395a80eff12b767d7bf9954eb488ea80ed44451ec411d0e0d0a29",
+    "candidate_pose_sha256": "55d26a84fe1e4d0a3928540132f8340bb8788348beb90ad1a3c3e6539249ea6e"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "reference/bleach0",
+    "identities": {
+      "decoded_inputs_sha256": "b41844c3e830812c96e0ef95fa6c5653befd4709f0443b4196484bdb5d259d33",
+      "baseline_sha256": "c836db4e51b52c72dfcec5f582ca07d59c618449604a145fe54a1042c4b1c67c",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8361833361518755,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 8.13868850673316,
+      "update_p95_ms": 17.65817849882294
+    },
+    "candidate": {
+      "auc": 0.8366591078261703,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 6.609684001887217,
+      "update_p95_ms": 16.456539202044937
+    },
+    "bundletrack": {
+      "auc": 0.7032737307726514,
+      "published": 655,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 45.3145,
+      "update_p95_ms": 67.98895
+    },
+    "control_pose_sha256": "36854213e372f1d056b51587d2d907a3d394cc990cb68a76ca15a6a3c3ba3a54",
+    "candidate_pose_sha256": "5135fad0731f5c392af52541915050ce2f84f8f40447df52561f5aef388a4daf"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "reference/bleach_hard_00_03_chaitanya",
+    "identities": {
+      "decoded_inputs_sha256": "17cd92537346df3255f11389df0f461980203780baaaa1f2a8f29614d60f76fa",
+      "baseline_sha256": "2f7b975ed55b92cb4f8c2ddddfae376c4ebf9f8b526a4f65c43a63ba96199296",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8898239451247296,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 9.652622502471786,
+      "update_p95_ms": 19.77743401293992
+    },
+    "candidate": {
+      "auc": 0.889717452909546,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 8.348218492756132,
+      "update_p95_ms": 17.78926990155014
+    },
+    "bundletrack": {
+      "auc": 0.8906657282012445,
+      "published": 438,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 52.2515,
+      "update_p95_ms": 72.09289999999999
+    },
+    "control_pose_sha256": "4bbe3c89487a2030ca8757de4c75d88c3fb2ee9dc65c53f2cb1bbab905e94494",
+    "candidate_pose_sha256": "6a3fd4f46d663ab188d1bdc938194cda051810d271accbae133b2b730fb03e6f"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "reference/cracker_box_reorient",
+    "identities": {
+      "decoded_inputs_sha256": "0ccbf8dd8892535dab865e57f02e8bb3c73cbed4872be5aa88c96121a34bae84",
+      "baseline_sha256": "660ef74c4abd73f0c6e4681a45807e4fb82adfd1c59d65c99843c4c4e218e8af",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+    },
+    "control": {
+      "auc": 0.9294901457526661,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 13.92801699694246,
+      "update_p95_ms": 25.95438404241576
+    },
+    "candidate": {
+      "auc": 0.9270273655519893,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 12.757008495100308,
+      "update_p95_ms": 25.20344130534795
+    },
+    "bundletrack": {
+      "auc": 0.9390105972423293,
+      "published": 373,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 44.0785,
+      "update_p95_ms": 67.82129999999998
+    },
+    "control_pose_sha256": "e3a752ca0998e3957aca1a0320aba08438e88b0dd855923506e02483b176e411",
+    "candidate_pose_sha256": "ca732c3d7a6379924b979b7090e1b3905a89de238b1b073d381576defed1538d"
+  },
+  {
+    "arm": "bearing",
+    "commit": "bfa7e13",
+    "condition": "reference/tomato_soup_can_yalehand0",
+    "identities": {
+      "decoded_inputs_sha256": "168c7f2f53ae6a501911d27a71c4b2f001b6698b79e2c9ad28104c27badf9ec3",
+      "baseline_sha256": "074c4846feb358e461923f48a1bee372445040b85a9420f84e926dcf708b16a2",
+      "mesh_sha256": "4aeffdab6b5e130387cf4c385d8539246f23bb08a944d529be2c4d3b05ae0aa9"
+    },
+    "control": {
+      "auc": 0.8724373878679633,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 8.690843998920172,
+      "update_p95_ms": 26.071850198786713
+    },
+    "candidate": {
+      "auc": 0.8732129785004843,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 7.116100998246111,
+      "update_p95_ms": 24.89840469934279
+    },
+    "bundletrack": {
+      "auc": 0.867125637615925,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 55.976,
+      "update_p95_ms": 77.37010000000001
+    },
+    "control_pose_sha256": "939b8d63289b405b58c066812c86a5abc7aadffeec205430faf5c02729af53da",
+    "candidate_pose_sha256": "c1bc432e96bab2efa16bfe6f69a919494faeaeddb5c5abe86e8136c9393af947"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "dex/002_master_chef_can",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "2bb65c1ce48c1b4f50ff4832b2a997512c0c547e31f843ec316558de0179f54d",
+      "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11"
+    },
+    "control": {
+      "auc": 0.9942758012875428,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9942899527287029,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9863602267578466,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "f6adeacf859b697ab4dfbe3363d5397acb713a4062f41aafc052225bf7fc58ba",
+    "candidate_pose_sha256": "41e27891471731c17dd9c28a280b945e33aed42eeef0399a993c3edd8092a8f6"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "dex/024_bowl",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "1df22055c61b2858996b75e9f3325d7a8fe2bdaef81bab0d7981533d80114189",
+      "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c"
+    },
+    "control": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9245611970632677,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9314580491108306,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "33744fb2e44965af567e6605685ef030e2dd715c3153f81a7b298e0aa70a65c9",
+    "candidate_pose_sha256": "b757018324fb7ff651f11db37d3b323dff333f1d1daf02ae34e56c4c5b15c805"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "dex/035_power_drill",
+    "identities": {
+      "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a",
+      "baseline_sha256": "d191851fade7e0eb9e335b237c52dafd59fed2a9b5b4a969398a69b6a37fa4c6",
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5"
+    },
+    "control": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.9941249509961252,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8560308251657631,
+      "published": 68,
+      "denominator": 73,
+      "over90": 0
+    },
+    "control_pose_sha256": "d6a26f3fc0931f991e760e86663c5a8fc536d836bddddb93f966efd051044fbe",
+    "candidate_pose_sha256": "dc3e1dbf6d27f0ac8a102d1938b85579c6d957208a2b4780bb5cc1ddc7d0c7c4"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "generated/bleach0",
+    "identities": {
+      "decoded_inputs_sha256": "508781489fc76e10f805bf4b2cf98b11ee8aa741d5d8b504cb5974572f7e3a24",
+      "baseline_sha256": "dc215e11c93694059cfbfc838998978714070c3181ad27a7d3225239409a9b58",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8686283912716898,
+      "published": 660,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 8.494898494973313,
+      "update_p95_ms": 18.627975411800435
+    },
+    "candidate": {
+      "auc": 0.8398066264229672,
+      "published": 660,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 6.917948994669132,
+      "update_p95_ms": 17.37482410026131
+    },
+    "bundletrack": {
+      "auc": 0.7834374837306282,
+      "published": 658,
+      "denominator": 662,
+      "over90": 1,
+      "update_p50_ms": 54.8465,
+      "update_p95_ms": 70.41005
+    },
+    "control_pose_sha256": "6f777b9ce2072d3f885827d99d3e49179b28e4af05ded3e13aa233d692c363aa",
+    "candidate_pose_sha256": "ce087446cef221a57a785eec8f2461f618dec1949616b6a89966500b693aefc6"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "generated/bleach_hard_00_03_chaitanya",
+    "identities": {
+      "decoded_inputs_sha256": "de56bf5740d6892c78194d3914e9c2ac2404b018821ea7629400f40de89aa52d",
+      "baseline_sha256": "6bd25889dd3bf9c5cfb08a4ada5bad442dbbafd7b1e4a756c626c62ae113bd69",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8951161183606585,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 9.387165504449513,
+      "update_p95_ms": 19.378599999617993
+    },
+    "candidate": {
+      "auc": 0.9133028190341406,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 8.488868006679695,
+      "update_p95_ms": 18.287744300323535
+    },
+    "bundletrack": {
+      "auc": 0.8635491520315323,
+      "published": 438,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 58.1315,
+      "update_p95_ms": 78.78974999999998
+    },
+    "control_pose_sha256": "0c06c9df981bd212f51f78607d13b06739c6dcb9d808678038cb6b02c6ce6d47",
+    "candidate_pose_sha256": "91df9230edf4745587cb3f66e5da0bc9b45c0b2bea4b3b69a1eb7b1d6fb76eb9"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "generated/cracker_box_reorient",
+    "identities": {
+      "decoded_inputs_sha256": "9dc959577101e730239030288aa743848f93eee7ffee1e6084659df07360fc5e",
+      "baseline_sha256": "2d43f75d807d48119b2a5794f4f11f0097ee53041b10d5b4c505cd1bdc8e0282",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+    },
+    "control": {
+      "auc": 0.9353969521069894,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 16.505546496773604,
+      "update_p95_ms": 33.12132604914949
+    },
+    "candidate": {
+      "auc": 0.936234624900313,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 13.193173996114638,
+      "update_p95_ms": 24.88316600283724
+    },
+    "bundletrack": {
+      "auc": 0.9017246657703026,
+      "published": 373,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 50.137,
+      "update_p95_ms": 72.62724999999999
+    },
+    "control_pose_sha256": "4fc74bcabb579e0ba47ae6af2c202aaef3ad97802aafd9a5075fca84eb08f432",
+    "candidate_pose_sha256": "4a1f99103f074dae91e10573465412977bf4dc72644f517266bf2b3714f572b3"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "generated/tomato_soup_can_yalehand0",
+    "identities": {
+      "decoded_inputs_sha256": "189f66f50eb5d76751429c482667d5bb8801ff5c62a7b61530acf2d5f45cfe6b",
+      "baseline_sha256": "72aae5b61160bebdd0202c2c45d5d7bbf9c630db79fc60c19e9d5e99579dcb7b",
+      "mesh_sha256": "4aeffdab6b5e130387cf4c385d8539246f23bb08a944d529be2c4d3b05ae0aa9"
+    },
+    "control": {
+      "auc": 0.8552144281941809,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 8.430015004705638,
+      "update_p95_ms": 23.88318239536602
+    },
+    "candidate": {
+      "auc": 0.86166361738875,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 6.757467010174878,
+      "update_p95_ms": 22.484191491093952
+    },
+    "bundletrack": {
+      "auc": 0.8859618965141207,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 58.096,
+      "update_p95_ms": 79.593
+    },
+    "control_pose_sha256": "ab504000c0ec741faaa2b7ca89d93ab9cda3391021805b40f6ba653e664c0bf3",
+    "candidate_pose_sha256": "52b725236cb68795cd38b3825f5b2a105e967cddff48f1daef16851f787880b0"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "laval/clock-full",
+    "identities": {
+      "baseline_sha256": "24a2a0caf6eeee4d4b6b29f67ef421e5e1288d47cec97167b84171d30c252472",
+      "decoded_inputs_sha256": "fb3249b763ddd1a4d4dc8d0187dad433b5a4c6aba24dc4214067f77d7d3ed5dd",
+      "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852"
+    },
+    "control": {
+      "auc": 0.9165042171293227,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 40.39052050211467,
+      "update_p95_ms": 49.83489230289706
+    },
+    "candidate": {
+      "auc": 0.9187096391291445,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 30.037117001484148,
+      "update_p95_ms": 43.364200403448194
+    },
+    "bundletrack": {
+      "auc": 0.9133487233804334,
+      "published": 198,
+      "denominator": 204,
+      "over90": 0,
+      "update_p50_ms": 119.3535,
+      "update_p95_ms": 132.08554999999998
+    },
+    "control_pose_sha256": "86013f0a6dbd6af37750a2da030a176f312539d1074463ab9192b7e5227dad54",
+    "candidate_pose_sha256": "b4b5bdea9abadb0935f07630277ff3dbc2e8f1e3367f788f493a32f8556b841b"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "laval/clock-hard",
+    "identities": {
+      "baseline_sha256": "17cae98485636a07f603f048c3268dce0d206d73efb5975763276366b202024b",
+      "decoded_inputs_sha256": "e5a8614bad2449cc2d4e04c06e09c6c08c09b8f27272f85688122ea7cfcc2fb9",
+      "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852"
+    },
+    "control": {
+      "auc": 0.843618267291284,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 38.602020002144855,
+      "update_p95_ms": 49.38928169285646
+    },
+    "candidate": {
+      "auc": 0.844122836279379,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 28.851748000306543,
+      "update_p95_ms": 42.07746979373041
+    },
+    "bundletrack": {
+      "auc": 0.895810292675926,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "update_p50_ms": 117.0505,
+      "update_p95_ms": 133.0751
+    },
+    "control_pose_sha256": "9a9a55e1c0f3822dbdc59bead52a7703d1b357bd4cc62f54fbe48a6eb71d2096",
+    "candidate_pose_sha256": "3384379d8100db3ad07cef839a4bb78c7f8d5a551164819e94484f0c5c028fe1"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "laval/cookiejar",
+    "identities": {
+      "baseline_sha256": "66933410eb0fb9759d54df5f1ebee1c7639d0f6c66ab4b66021c365efd49d973",
+      "decoded_inputs_sha256": "a333504115568c44b9f5fb4e122411432e4359a0708e0fc4d1410e9293c8bcd4",
+      "model_sha256": "009165cfcdee9f338dca1fa5e44e4b3eda430630b6cb7d110929aad8cb852bd0"
+    },
+    "control": {
+      "auc": 0.8639037905433034,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 40.55291600525379,
+      "update_p95_ms": 58.932283788453795
+    },
+    "candidate": {
+      "auc": 0.8336143597040647,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 29.691371993976645,
+      "update_p95_ms": 47.13895560707897
+    },
+    "bundletrack": {
+      "auc": 0.8132717620969273,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "update_p50_ms": 122.376,
+      "update_p95_ms": 137.6667
+    },
+    "control_pose_sha256": "b00cd9c330c395a80eff12b767d7bf9954eb488ea80ed44451ec411d0e0d0a29",
+    "candidate_pose_sha256": "8b0d9c3ad5540f130f46a16c2beed5a7ef4f3dfb6e9e37b7c854549703dade4f"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "reference/bleach0",
+    "identities": {
+      "decoded_inputs_sha256": "b41844c3e830812c96e0ef95fa6c5653befd4709f0443b4196484bdb5d259d33",
+      "baseline_sha256": "c836db4e51b52c72dfcec5f582ca07d59c618449604a145fe54a1042c4b1c67c",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8361833361518755,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 8.13868850673316,
+      "update_p95_ms": 17.65817849882294
+    },
+    "candidate": {
+      "auc": 0.8360134088889464,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 6.7074730031890795,
+      "update_p95_ms": 16.932292653655164
+    },
+    "bundletrack": {
+      "auc": 0.7032737307726514,
+      "published": 655,
+      "denominator": 662,
+      "over90": 0,
+      "update_p50_ms": 45.3145,
+      "update_p95_ms": 67.98895
+    },
+    "control_pose_sha256": "36854213e372f1d056b51587d2d907a3d394cc990cb68a76ca15a6a3c3ba3a54",
+    "candidate_pose_sha256": "57156fcc7f24feb260946c72868481a058bd0819a6c4537706701d155cfeda46"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "reference/bleach_hard_00_03_chaitanya",
+    "identities": {
+      "decoded_inputs_sha256": "17cd92537346df3255f11389df0f461980203780baaaa1f2a8f29614d60f76fa",
+      "baseline_sha256": "2f7b975ed55b92cb4f8c2ddddfae376c4ebf9f8b526a4f65c43a63ba96199296",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+    },
+    "control": {
+      "auc": 0.8898239451247296,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 9.652622502471786,
+      "update_p95_ms": 19.77743401293992
+    },
+    "candidate": {
+      "auc": 0.8903715766617707,
+      "published": 440,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 8.436078001977876,
+      "update_p95_ms": 17.783459049678637
+    },
+    "bundletrack": {
+      "auc": 0.8906657282012445,
+      "published": 438,
+      "denominator": 440,
+      "over90": 0,
+      "update_p50_ms": 52.2515,
+      "update_p95_ms": 72.09289999999999
+    },
+    "control_pose_sha256": "4bbe3c89487a2030ca8757de4c75d88c3fb2ee9dc65c53f2cb1bbab905e94494",
+    "candidate_pose_sha256": "b30e6c51460dd45a5c7c7f0bf1a4a5058c78158642beae9ed4ecb5809ab3b877"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "reference/cracker_box_reorient",
+    "identities": {
+      "decoded_inputs_sha256": "0ccbf8dd8892535dab865e57f02e8bb3c73cbed4872be5aa88c96121a34bae84",
+      "baseline_sha256": "660ef74c4abd73f0c6e4681a45807e4fb82adfd1c59d65c99843c4c4e218e8af",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+    },
+    "control": {
+      "auc": 0.9294901457526661,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 13.92801699694246,
+      "update_p95_ms": 25.95438404241576
+    },
+    "candidate": {
+      "auc": 0.9273904134069382,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 12.734666997857857,
+      "update_p95_ms": 25.108117046329426
+    },
+    "bundletrack": {
+      "auc": 0.9390105972423293,
+      "published": 373,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 44.0785,
+      "update_p95_ms": 67.82129999999998
+    },
+    "control_pose_sha256": "e3a752ca0998e3957aca1a0320aba08438e88b0dd855923506e02483b176e411",
+    "candidate_pose_sha256": "9c0343570657c600cf6f4d2fddf4d48b3d6ff142b3acaa063c4efde1efc6d624"
+  },
+  {
+    "arm": "measured",
+    "commit": "340a874",
+    "condition": "reference/tomato_soup_can_yalehand0",
+    "identities": {
+      "decoded_inputs_sha256": "168c7f2f53ae6a501911d27a71c4b2f001b6698b79e2c9ad28104c27badf9ec3",
+      "baseline_sha256": "074c4846feb358e461923f48a1bee372445040b85a9420f84e926dcf708b16a2",
+      "mesh_sha256": "4aeffdab6b5e130387cf4c385d8539246f23bb08a944d529be2c4d3b05ae0aa9"
+    },
+    "control": {
+      "auc": 0.8724373878679633,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 8.690843998920172,
+      "update_p95_ms": 26.071850198786713
+    },
+    "candidate": {
+      "auc": 0.8739410591319499,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 7.240535996970721,
+      "update_p95_ms": 25.265057197248098
+    },
+    "bundletrack": {
+      "auc": 0.867125637615925,
+      "published": 1307,
+      "denominator": 1307,
+      "over90": 0,
+      "update_p50_ms": 55.976,
+      "update_p95_ms": 77.37010000000001
+    },
+    "control_pose_sha256": "939b8d63289b405b58c066812c86a5abc7aadffeec205430faf5c02729af53da",
+    "candidate_pose_sha256": "612c5de5dddace79fd1c1feba41e9acf122a16a39da02d109795eae46115dd99"
+  }
+]
