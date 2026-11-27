@@ -1,0 +1,109 @@
+"""Replay one DexYCB object from frame zero in a fresh process with no scoring data."""
+
+import argparse
+import gzip
+import hashlib
+import json
+import resource
+import sys
+import tempfile
+from contextlib import ExitStack
+from pathlib import Path
+from time import perf_counter
+from zipfile import ZipFile
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
+from cache_dex_s0 import digest
+from registered_replay_backend import open_tracker
+
+
+def decode(zipfile, name, flags):
+    data = np.frombuffer(zipfile.read(name), np.uint8)
+    image = cv2.imdecode(data, flags)
+    if image is None:
+        raise ValueError(f"could not decode {name}")
+    return image
+
+
+def run(path, backend, target, output):
+    archive_digest = digest(path)
+    if not path.stem.endswith("-" + archive_digest):
+        raise ValueError("observation archive checksum mismatch")
+    cv2.setNumThreads(1)
+    cv2.setRNGSeed(0)
+    poses, times = [], []
+    with ZipFile(path) as inputs, ExitStack() as stack:
+        info = json.loads(inputs.read("camera.json"))
+        if target not in info["object_ids"]:
+            raise ValueError("object absent from recording metadata")
+        k = np.asarray(info["intrinsics"], dtype=np.float64)
+        sequence = hashlib.sha256(k.tobytes())
+        tracker = open_tracker(stack, backend)
+        for i in range(info["frames"]):
+            stem = f"{i:06d}"
+            rgb = cv2.cvtColor(
+                decode(inputs, f"rgb/{stem}.jpg", cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB
+            )
+            depth = decode(inputs, f"depth/{stem}.png", cv2.IMREAD_UNCHANGED)
+            seg = decode(inputs, f"seg/{stem}.png", cv2.IMREAD_UNCHANGED)
+            if (
+                rgb.shape != (480, 640, 3)
+                or depth.shape != rgb.shape[:2]
+                or seg.shape != depth.shape
+                or depth.dtype != np.uint16
+                or seg.dtype != np.uint8
+            ):
+                raise ValueError(f"invalid registered grids at {stem}")
+            mask = seg == target
+            frame_hash = hashlib.sha256(stem.encode())
+            for a in (rgb, depth, mask):
+                frame_hash.update(a)
+            sequence.update(frame_hash.digest())
+            ts = 1_000_000_000 + i * 33_333_333
+            frame = RegisteredBundleTrackInput(
+                ("dexycb", archive_digest, "cam", "epoch", "color", "rgbd", target),
+                ts,
+                ts,
+                rgb,
+                depth,
+                mask,
+                k,
+                frame_hash.hexdigest(),
+            )
+            start = perf_counter()
+            row = tracker.track_registered(frame)
+            times.append((perf_counter() - start) * 1000)
+            poses.append(row["camera_from_object"])
+        boot = Path("/proc/sys/kernel/random/boot_id")
+        result = dict(
+            backend=backend,
+            target=target,
+            archive_sha256=archive_digest,
+            decoded_inputs_sha256=sequence.hexdigest(),
+            host_boot_sha256=digest(boot) if boot.exists() else None,
+            frames=len(poses),
+            poses=poses,
+            update_ms=times,
+            peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        receipt = Path(tmp) / "trajectory.json.gz"
+        receipt.write_bytes(
+            gzip.compress(json.dumps(result, allow_nan=False).encode(), mtime=0)
+        )
+        receipt.replace(output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("backend", choices=("sdk-cpu", "sdk-cuda", "bundletrack"))
+    parser.add_argument("target", type=int)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    run(args.archive, args.backend, args.target, args.output)

@@ -1,0 +1,172 @@
+"""Score complete DexYCB trajectories on original fitted annotations in a separate process."""
+
+import argparse
+import gzip
+import hashlib
+import io
+import json
+import tarfile
+from pathlib import Path
+
+import cv2
+import numpy as np
+import yaml
+
+from pack_dex_observations import CAMERAS, color_intrinsics
+from qualify import polar_so3, score
+
+# DexYCB's 1-based segmentation identifiers are positions in the publisher's class table.
+MODELS = (
+    "002_master_chef_can",
+    "003_cracker_box",
+    "004_sugar_box",
+    "005_tomato_soup_can",
+    "006_mustard_bottle",
+    "007_tuna_fish_can",
+    "008_pudding_box",
+    "009_gelatin_box",
+    "010_potted_meat_can",
+    "011_banana",
+    "019_pitcher_base",
+    "021_bleach_cleanser",
+    "024_bowl",
+    "025_mug",
+    "035_power_drill",
+    "036_wood_block",
+    "037_scissors",
+    "040_large_marker",
+    "051_large_clamp",
+    "052_extra_large_clamp",
+    "061_foam_brick",
+)
+
+
+def image(archive, name, flags):
+    data = archive.extractfile(name).read()
+    result = cv2.imdecode(np.frombuffer(data, np.uint8), flags)
+    if result is None:
+        raise ValueError(f"could not decode {name}")
+    return result
+
+
+def score_pair(action, calibration, camera, models, files, comparator):
+    arms = ("sdk-cuda", comparator)
+    runs = {
+        k: json.loads(gzip.decompress(f.read_bytes()))
+        for k, f in zip(arms, files, strict=True)
+    }
+    sdk = runs["sdk-cuda"]
+    for key in (
+        "target",
+        "frames",
+        "archive_sha256",
+        "decoded_inputs_sha256",
+        "host_boot_sha256",
+    ):
+        if sdk[key] is None or any(r[key] != sdk[key] for r in runs.values()):
+            raise ValueError(f"incomplete or unpaired {key}")
+    n = sdk["frames"]
+    target = sdk["target"]
+    if not 1 <= target <= len(MODELS):
+        raise ValueError("invalid object ID")
+    for name, run in runs.items():
+        if (
+            run["backend"] != name
+            or len(run["poses"]) != n
+            or len(run["update_ms"]) != n
+        ):
+            raise ValueError(f"incomplete or unexpected backend {name}")
+    k = np.array(color_intrinsics(calibration, camera), dtype=np.float64)
+    observations = hashlib.sha256(k.tobytes())
+    truth = []
+    with tarfile.open(action, "r:") as t:
+        meta = yaml.safe_load(t.extractfile("meta.yml"))
+        if n != meta["num_frames"] or camera not in meta["serials"]:
+            raise ValueError("recording metadata mismatch")
+        slot = meta["ycb_ids"].index(target)
+        for i in range(n):
+            stem = f"{i:06d}"
+
+            rgb = cv2.cvtColor(
+                image(t, f"{camera}/color_{stem}.jpg", cv2.IMREAD_COLOR),
+                cv2.COLOR_BGR2RGB,
+            )
+            depth = image(
+                t, f"{camera}/aligned_depth_to_color_{stem}.png", cv2.IMREAD_UNCHANGED
+            )
+            with np.load(
+                io.BytesIO(t.extractfile(f"{camera}/labels_{stem}.npz").read()),
+                allow_pickle=False,
+            ) as label:
+                mask = label["seg"] == target
+                pose = label["pose_y"][slot]
+            frame = hashlib.sha256(stem.encode())
+            for array in (rgb, depth, mask):
+                frame.update(array)
+            observations.update(frame.digest())
+            truth.append(
+                np.vstack((pose, [0.0, 0.0, 0.0, 1.0])) if pose.any() else None
+            )
+    if observations.hexdigest() != sdk["decoded_inputs_sha256"]:
+        raise ValueError(
+            "worker observations differ from original RGB, depth, target masks or calibration"
+        )
+    model = models / MODELS[target - 1] / "points.xyz"
+    vertices = np.loadtxt(model)
+    keep = [i for i, ref in enumerate(truth) if ref is not None]
+    result = dict(
+        session=action.stem,
+        camera=camera,
+        target=target,
+        grasp_target=meta["ycb_ids"][meta["ycb_grasp_ind"]] == target,
+        frames=n,
+        missing_reference=n - len(keep),
+        annotated_after_initial=sum(i > 0 for i in keep),
+        observation_sha256=observations.hexdigest(),
+        host_boot_sha256=sdk["host_boot_sha256"],
+        model_sha256=hashlib.sha256(model.read_bytes()).hexdigest(),
+        trajectory_sha256={
+            k: hashlib.sha256(f.read_bytes()).hexdigest()
+            for k, f in zip(arms, files, strict=True)
+        },
+    )
+    if truth[0] is None or len(keep) < 2:
+        result["status"] = (
+            "missing_initial_reference"
+            if truth[0] is None
+            else "no_postinitial_reference"
+        )
+        return result
+    result["status"] = "scored"
+    for name, run in runs.items():
+        poses = [polar_so3(run["poses"][i]) for i in keep]
+        result[name] = score(poses, [truth[i] for i in keep], vertices)
+    return result
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("action", type=Path)
+    p.add_argument("calibration", type=Path)
+    p.add_argument("camera", choices=CAMERAS)
+    p.add_argument("models", type=Path)
+    p.add_argument("sdk_trajectory", type=Path)
+    p.add_argument("comparator_trajectory", type=Path)
+    p.add_argument(
+        "--comparator", choices=("bundletrack", "sdk-cpu"), default="bundletrack"
+    )
+    a = p.parse_args()
+    print(
+        json.dumps(
+            score_pair(
+                a.action,
+                a.calibration,
+                a.camera,
+                a.models,
+                (a.sdk_trajectory, a.comparator_trajectory),
+                a.comparator,
+            ),
+            indent=2,
+            allow_nan=False,
+        )
+    )
