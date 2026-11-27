@@ -6,6 +6,9 @@ import hashlib
 import json
 import re
 import tarfile
+import sys
+import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 
 import cv2
@@ -92,16 +95,51 @@ def prepare(archives, work):
                     dest.write_bytes(raw)
 
 
-def run(inputs, output):
+def open_tracker(stack, backend_name):
+    if backend_name == "bundletrack":
+        suite = (
+            Path(__file__).resolve().parents[2] / "competitors/2026-11-21-public-suite"
+        )
+        sys.path.insert(0, str(suite))
+        from suite_common import default_paths
+        from evidencescene.tracking.pinned_bundletrack_runner import (
+            open_pinned_bundletrack_runtime,
+        )
+
+        paths = default_paths()
+        temporary = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        return stack.enter_context(
+            open_pinned_bundletrack_runtime(
+                output_root=temporary / "native",
+                source_root=paths["bundlesdf_source"],
+                build_root=paths["bundlesdf_build"],
+                dependency_prefix=paths["bundlesdf_prefix"],
+                checkpoint_path=paths["loftr_checkpoint"],
+                runtime_output_mode="full_audit",
+                tracking_only=True,
+            )
+        )
+
+    from evidencescene.tracking import MultiviewRgbdBackend
+
+    tracker = MultiviewRgbdBackend(device=backend_name.removeprefix("sdk-"))
+    stack.callback(tracker.close)
+    return tracker
+
+
+def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
     # Import the installed/frozen implementation selected by the caller. This
     # function receives only calibration, masks and registered RGB-D images.
     from evidencescene.primitives.bundletrack_live_input import (
         RegisteredBundleTrackInput,
     )
-    from evidencescene.tracking import MultiviewRgbdBackend
 
     cv2.setNumThreads(1)
-    for scene in SCENES:
+    if scene_name is not None and scene_name not in SCENES:
+        raise ValueError("scene outside the selected partition")
+    if backend_name == "bundletrack" and not (scene_name and target):
+        raise ValueError("native replay requires one scene and target per process")
+    for scene in [scene_name] if scene_name else SCENES:
         folder = inputs / scene
         intr = json.loads((folder / "_camera_settings.json").read_text())[
             "camera_settings"
@@ -118,6 +156,10 @@ def run(inputs, output):
             "exported_objects"
         ]
         frames = SPLIT["frame_counts"][scene]
+        if target:
+            settings = [obj for obj in settings if obj["class"] == target]
+            if len(settings) != 1:
+                raise ValueError("target missing or ambiguous in scene")
         for obj in settings:
             name, index = obj["class"], obj["segmentation_class_id"]
             if not re.fullmatch(r"\d{3}_[a-zA-Z0-9_]+", name) or index == 0:
@@ -126,8 +168,8 @@ def run(inputs, output):
             poses, recovered = [], []
             geometry_frames = []
             first = None
-            backend = MultiviewRgbdBackend(device="cuda")
-            try:
+            observed = hashlib.sha256(k.tobytes())
+            with ExitStack() as stack:
                 for i in range(frames):
                     stem = f"{i:06d}"
                     with Image.open(folder / (stem + ".seg.png")) as img:
@@ -137,6 +179,7 @@ def run(inputs, output):
                         continue
                     if first is None:
                         first = i
+                        tracker = open_tracker(stack, backend_name)
                     with Image.open(folder / (stem + ".jpg")) as img:
                         rgb = np.asarray(img.convert("RGB"))
                     with Image.open(folder / (stem + ".depth.png")) as img:
@@ -157,14 +200,20 @@ def run(inputs, output):
                         k,
                         evidence.hexdigest(),
                     )
-                    row = backend.track_registered(frame)
-                    poses.append(row["camera_from_object"])
+                    observed.update(i.to_bytes(8, "big"))
+                    observed.update(evidence.digest())
+                    row = tracker.track_registered(frame)
+                    pose = row["camera_from_object"]
+                    if backend_name == "bundletrack" and pose is not None:
+                        from suite_common import polar_so3
+
+                        pose = polar_so3(pose)
+                        pose = pose.tolist() if pose is not None else None
+                    poses.append(pose)
                     if row.get("registration_method") == "depth_surface":
                         geometry_frames.append(i)
                     if row.get("registration_method") == "verified_backward_flow":
                         recovered.append(i)
-            finally:
-                backend.close()
             dest = output / scene / (name + ".json.gz")
             dest.parent.mkdir(parents=True, exist_ok=True)
             data = dict(
@@ -172,6 +221,13 @@ def run(inputs, output):
                 object=name,
                 first_visible=first,
                 frames=frames,
+                backend=backend_name,
+                host_boot_sha256=(
+                    digest(boot)
+                    if (boot := Path("/proc/sys/kernel/random/boot_id")).is_file()
+                    else None
+                ),
+                decoded_inputs_sha256=observed.hexdigest(),
                 recovered=recovered,
                 geometry_frames=geometry_frames,
                 poses=poses,
@@ -204,9 +260,34 @@ def score(work, archives, output):
             rel = path.relative_to(output / "control")
             trial = output / "candidate" / rel
             a, b = [json.loads(gzip.decompress(p.read_bytes())) for p in (path, trial)]
-            assert all(
-                a[k] == b[k] for k in ("first_visible", "frames", "object", "scene")
-            )
+            if any(
+                a.get(k) != b.get(k)
+                for k in (
+                    "first_visible",
+                    "frames",
+                    "object",
+                    "scene",
+                    "decoded_inputs_sha256",
+                )
+            ):
+                raise ValueError(f"unpaired observations or target metadata for {rel}")
+            if (
+                a["scene"] != rel.parent.name
+                or rel.name != a["object"] + ".json.gz"
+                or a["frames"] != SPLIT["frame_counts"][a["scene"]]
+            ):
+                raise ValueError(
+                    f"trajectory does not match the registered target at {rel}"
+                )
+            if "bundletrack" in (a.get("backend"), b.get("backend")):
+                if (
+                    not a.get("decoded_inputs_sha256")
+                    or not a.get("host_boot_sha256")
+                    or a["host_boot_sha256"] != b.get("host_boot_sha256")
+                ):
+                    raise ValueError(
+                        f"native comparison requires same-input, same-host receipts at {rel}"
+                    )
             if len(a["poses"]) != a["frames"] or len(b["poses"]) != a["frames"]:
                 raise ValueError("truncated pose trajectory")
             first, name, scene = a["first_visible"], a["object"], a["scene"]
@@ -320,6 +401,15 @@ if __name__ == "__main__":
         ("score", ("work", "archives", "output")),
     ):
         sub = subs.add_parser(cmd)
+        if cmd == "run":
+            sub.add_argument(
+                "--backend",
+                dest="backend_name",
+                choices=("sdk-cpu", "sdk-cuda", "bundletrack"),
+                default="sdk-cuda",
+            )
+            sub.add_argument("--scene", dest="scene_name")
+            sub.add_argument("--target")
         for arg in args:
             sub.add_argument(arg, type=Path)
     parser.add_argument(
