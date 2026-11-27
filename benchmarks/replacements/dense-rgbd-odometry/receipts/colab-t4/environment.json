@@ -1,0 +1,1 @@
+{"python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]", "platform": "Linux-6.6.159+-x86_64-with-glibc2.39", "packages": {"torch": "2.8.0+cu128", "torchvision": "0.23.0+cu128", "opencv-python-headless": "5.1.0.95", "scipy": "1.18.1", "numpy": "2.5.4", "kornia": "0.7.4", "matplotlib": "3.11.2", "nvidia-npp-cu12": "12.4.1.87", "open3d": "0.20.0"}}

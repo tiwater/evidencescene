@@ -103,3 +103,17 @@ python check_wrong_lock.py "$LEGACY_ICP_CHECKOUT" /tmp/es-bleach-lock
 ```
 
 The [Colab replay notebook](../../colab/paired_pose_tracking.ipynb) restores immutable per-sequence input ZIPs from a private Drive, runs the registered SDK under both mask conditions, and copies each completed score and trajectory back to Drive. Its optional native cell runs each backend on the same GPU host using an installed pinned runtime. Code and data archives are separately content-addressed. The notebook's cached-input replay was also exercised locally in a clean work directory on the complete bleach0 sequence in both mask conditions.
+
+### Same-host Colab resource comparison
+
+On a private Colab Tesla T4 with a 2.00 GHz Xeon CPU, the edge-refined SDK and composed-native BundleTrack ran in separate processes on identical RGB, depth, calibration and reference-mask files for all 663 bleach0 frames. The edge configuration returned 658/662 post-initial poses with ADD AUC .8362. The fresh BundleTrack run returned 655/662 with AUC .7150. Both recorded zero rotation errors above 90°. The archived native result on the same sequence was .7033, so the accuracy comparison here uses the new T4 trajectory.
+
+| Full registered update on Colab | Edge-refined CPU | BundleTrack on T4 |
+| --- | ---: | ---: |
+| Median / 95th percentile (ms) | 57.55 / 110.80 | 230.61 / 284.27 |
+| Linux process peak RSS (MiB) | 148.1 | 2,690.0 |
+| Sampled process GPU allocation (MiB) | 0 | 3,446 |
+
+Latency excludes the initialization frame, image decoding, mask generation and downstream surface fusion. RSS includes startup and native dependencies. GPU allocation was sampled by PID at intervals of at least 250 ms. The T4 required recompiling the pinned CUDA device library for SM75. The host C++ and CPython binding checksums match the published SM120 build. One machine and one sequence constrain the resource comparison. [Same-host trajectories, resources, and independent score](receipts/colab-t4/paired-score.json) · [Native binary and input provenance](receipts/colab-t4/native-build.json)
+
+A separate patch-only repeat, after both comparison arms finished, returned the same pose values and statuses on all 663 frames as the first patch run. Its update p50/p95 was 44.08/91.03 ms with 146.6 MiB peak RSS. The first patch run overlapped native dependency startup and took 59.53/130.63 ms. The edge and BundleTrack timing rows above were collected serially after setup. [Repeat measurement](receipts/colab-t4/candidate-repeat.json) · [Colab environment](receipts/colab-t4/environment.json)

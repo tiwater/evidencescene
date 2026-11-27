@@ -272,6 +272,8 @@ Across nine YCBInEOAT sequences, the edge-refined CPU tracker and composed-nativ
 
 On three Laval Vicon sequences the mean scores are nearly equal ($0.8748/0.8741$). Clock-hard still favors BundleTrack ($0.8398/0.8958$). After freezing both configurations, we evaluated three additional DexYCB objects sharing a 74-frame action and camera. The CPU tracker and the archived single-object BundleTrack runs score $0.9725/0.9246$ against the fitted annotations. The largest difference occurs on the power drill ($0.9941/0.8560$). The bowl scores $0.9290/0.9315$.
 
+We also replayed all 663 bleach0 frames in isolated processes on the same Colab Tesla T4 host. Edge-refined CPU and CUDA BundleTrack gave ADD AUCs of $0.8362/0.7150$ and returned $658/655$ of 662 post-initial poses. The median registered update took $57.55/230.61$ ms, with $p_{95}$ of $110.80/284.27$ ms. Peak process RSS was $148/2{,}690$ MiB, and sampled per-process GPU allocation peaked at $0/3{,}446$ MiB. These timings include backend evidence bookkeeping and exclude image decoding, mask generation and downstream surface fusion.
+
 \begin{figure}[t]
     \centering
     \includegraphics[width=0.97\linewidth]{../figures/fig_paired_cpu_tracking.pdf}
@@ -618,7 +620,7 @@ streaming CPU tracker used 204 MiB of peak process memory and returned all
 threshold. The data support sharing evidence and revalidating plans while
 keeping observations, uncertainty and missing results visible to both consumers.
 
-\paragraph{Reproducibility.} Project page: \url{https://tims.lyu.ai/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The evaluated checkout passed 127 tests and a separate strict architecture DAG check. SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
+\paragraph{Reproducibility.} Project page: \url{https://tims.lyu.ai/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The evaluated checkout passed 130 tests and a separate strict architecture DAG check. SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
 
 \appendix
 
