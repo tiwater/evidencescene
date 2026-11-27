@@ -80,7 +80,11 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
 
 def test_depth_transfers_preserve_unmasked_rows_and_camera_borders():
     cp = pytest.importorskip("cupy")
-    if cp.cuda.runtime.getDeviceCount() == 0:
+    try:
+        devices = cp.cuda.runtime.getDeviceCount()
+    except cp.cuda.runtime.CUDARuntimeError as exc:
+        pytest.skip(str(exc))
+    if not devices:
         pytest.skip("no CUDA device")
     from evidencescene.tracking._multiview_cuda import CudaRegistration
     from evidencescene.tracking._multiview_registration import supported_depth
