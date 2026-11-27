@@ -1,4 +1,4 @@
-"""Replay the frozen default on the second subject's grasped mug and score its trajectory."""
+"""Replay the frozen default on an archived single-object DexYCB grasp and score its trajectory."""
 
 import argparse
 import gzip
@@ -44,7 +44,7 @@ def main():
                     receipt["session"],
                     "color",
                     "rgbd",
-                    "025_mug",
+                    receipt["object_class"],
                 ),
                 ts,
                 ts,
@@ -57,9 +57,14 @@ def main():
             poses.append(backend.track_registered(frame)["camera_from_object"])
     finally:
         backend.close()
-    model = DATA.parent / "models-025-mug/textured_simple.obj"
-    if sha(model) != "5ed579ff021939935bfc200aa1652ff1e1ff6a85f791aa30cd5ab96c3604e858":
-        raise ValueError("mug model checksum mismatch")
+    object_class = receipt["object_class"]
+    digests = {
+        "025_mug": "5ed579ff021939935bfc200aa1652ff1e1ff6a85f791aa30cd5ab96c3604e858",
+        "024_bowl": "987a06197558c309c928633ad993c9ad506df33a77588d0e8ed2829a09572f43",
+    }
+    model = DATA.parent / ("models-" + object_class.replace("_", "-")) / "textured_simple.obj"
+    if sha(model) != digests[object_class]:
+        raise ValueError("grasp object model checksum mismatch")
     vertices = trimesh.load(model, process=False, maintain_order=True).vertices
     labels = json.loads((DATA / "receipt.json").read_text())
     idx = labels["grasp_index"]
@@ -83,6 +88,9 @@ def main():
         )
     result = dict(
         device=args.device,
+        object_class=object_class,
+        session=receipt["session"],
+        camera=receipt["camera"],
         candidate=score(current, truth, vertices),
         bundletrack=score(baseline, truth, vertices),
         missing_reference=len(rows) - len(truth),

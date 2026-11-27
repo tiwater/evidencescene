@@ -1,0 +1,22 @@
+{
+  "device": "cpu",
+  "object_class": "024_bowl",
+  "session": "20200709_150906",
+  "camera": "932122062010",
+  "candidate": {
+    "auc": 0.928813816503598,
+    "published": 73,
+    "denominator": 73,
+    "over90": 0
+  },
+  "bundletrack": {
+    "auc": 0.9333755396854762,
+    "published": 73,
+    "denominator": 73,
+    "over90": 0
+  },
+  "missing_reference": 0,
+  "model_sha256": "987a06197558c309c928633ad993c9ad506df33a77588d0e8ed2829a09572f43",
+  "baseline_sha256": "45151cc5a16c5b293f98b31204b8649387fcb1d3b3bbeb8bd423fb79088c373a",
+  "source_sha256": "993cb19d487c14e92b7e2ba336f0e49bd54bb2a8bff5973a75c510147d23c53a"
+}
