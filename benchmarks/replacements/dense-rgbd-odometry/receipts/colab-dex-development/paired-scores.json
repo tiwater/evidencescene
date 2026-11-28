@@ -1,0 +1,1752 @@
+[
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 47.23753899997973,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.075136000031307,
+        "update_p95_ms": 66.3964678000184,
+        "peak_rss_kib": 468340,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 17
+      },
+      "sdk-cpu": {
+        "initialization_ms": 46.51458700004696,
+        "postinitial_calls": 73,
+        "update_p50_ms": 50.75416900001528,
+        "update_p95_ms": 103.94549480001842,
+        "peak_rss_kib": 148516
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "afbf6d2fc44003bb732ee3c2fb3b98cf72ecf5707f002807731aa6f2e34dd370",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "d774cb7547d6f64df0f3956870e643928afa0482f470d6a421410d763b139920",
+      "sdk-cpu": "13af59e31568fc55c117a148e856e80477388006a7fc8867b1312495a209fcb3"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9974170356001746,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9974170356001741,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 47.23753899997973,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.075136000031307,
+        "update_p95_ms": 66.3964678000184,
+        "peak_rss_kib": 468340,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 17
+      },
+      "bundletrack": {
+        "initialization_ms": 161.59641399997327,
+        "postinitial_calls": 73,
+        "update_p50_ms": 197.57362500001818,
+        "update_p95_ms": 207.06502240007012,
+        "peak_rss_kib": 2144904,
+        "sampled_gpu_peak_mib": 1066,
+        "gpu_samples": 62
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122060861",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "afbf6d2fc44003bb732ee3c2fb3b98cf72ecf5707f002807731aa6f2e34dd370",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "d774cb7547d6f64df0f3956870e643928afa0482f470d6a421410d763b139920",
+      "bundletrack": "49eac4c8103a550ae60aa6a7eeb9361a710af819bd2e7dbcf797dc5f3a89b017"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9974170356001746,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9925556272297564,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 47.23753899997973,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.075136000031307,
+        "update_p95_ms": 66.3964678000184,
+        "peak_rss_kib": 468340,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 17
+      },
+      "bundletrack-online": {
+        "initialization_ms": 131.97733499998776,
+        "postinitial_calls": 73,
+        "update_p50_ms": 175.36144099995,
+        "update_p95_ms": 184.8495319999983,
+        "peak_rss_kib": 2061780,
+        "sampled_gpu_peak_mib": 1046,
+        "gpu_samples": 56
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122060861",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "afbf6d2fc44003bb732ee3c2fb3b98cf72ecf5707f002807731aa6f2e34dd370",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "d774cb7547d6f64df0f3956870e643928afa0482f470d6a421410d763b139920",
+      "bundletrack-online": "e88d4d57b69b92ed80f192d6cacb31b59b877d1d0a495af4d28c1245d22d0580"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9974170356001746,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9925726435614647,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 55.661079000060454,
+        "postinitial_calls": 73,
+        "update_p50_ms": 37.82198099997913,
+        "update_p95_ms": 79.01737659999516,
+        "peak_rss_kib": 467944,
+        "sampled_gpu_peak_mib": 116,
+        "gpu_samples": 17
+      },
+      "sdk-cpu": {
+        "initialization_ms": 49.07367599992085,
+        "postinitial_calls": 73,
+        "update_p50_ms": 70.5621990000509,
+        "update_p95_ms": 126.30789899999387,
+        "peak_rss_kib": 146860
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "edef2f8a021417ab842b29dd6f85e403b6ec4323e041b2939c2a91a022099de9",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "2bb3a550eb13aa3ac546bc7dec1f99ff47a2ab86a3bd0a52bdc84075311b5f16",
+      "sdk-cpu": "8e796ab45c8b7680f035d0fa7d6a8276e95ad2886746126f518bae781b5763c0"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9375876852304365,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.937587685230437,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 55.661079000060454,
+        "postinitial_calls": 73,
+        "update_p50_ms": 37.82198099997913,
+        "update_p95_ms": 79.01737659999516,
+        "peak_rss_kib": 467944,
+        "sampled_gpu_peak_mib": 116,
+        "gpu_samples": 17
+      },
+      "bundletrack": {
+        "initialization_ms": 180.74558799992246,
+        "postinitial_calls": 73,
+        "update_p50_ms": 221.05722000003425,
+        "update_p95_ms": 305.858238599967,
+        "peak_rss_kib": 2252484,
+        "sampled_gpu_peak_mib": 3232,
+        "gpu_samples": 72
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122060861",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "edef2f8a021417ab842b29dd6f85e403b6ec4323e041b2939c2a91a022099de9",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "2bb3a550eb13aa3ac546bc7dec1f99ff47a2ab86a3bd0a52bdc84075311b5f16",
+      "bundletrack": "2ef088f9a48ac10607350a23ff7f7fc73d481c62f2c95136d0c593f179c97631"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9375876852304365,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9514946771821805,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 55.661079000060454,
+        "postinitial_calls": 73,
+        "update_p50_ms": 37.82198099997913,
+        "update_p95_ms": 79.01737659999516,
+        "peak_rss_kib": 467944,
+        "sampled_gpu_peak_mib": 116,
+        "gpu_samples": 17
+      },
+      "bundletrack-online": {
+        "initialization_ms": 163.24570500000846,
+        "postinitial_calls": 73,
+        "update_p50_ms": 191.08872000003885,
+        "update_p95_ms": 282.4158074000252,
+        "peak_rss_kib": 2182536,
+        "sampled_gpu_peak_mib": 2498,
+        "gpu_samples": 66
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122060861",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "edef2f8a021417ab842b29dd6f85e403b6ec4323e041b2939c2a91a022099de9",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "2bb3a550eb13aa3ac546bc7dec1f99ff47a2ab86a3bd0a52bdc84075311b5f16",
+      "bundletrack-online": "26a16d20c38aab396d22692b722aa035993ed48eeee56e61c321d935e8eba527"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9375876852304365,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9495345749838237,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 49.75187899992761,
+        "postinitial_calls": 73,
+        "update_p50_ms": 29.89163000006556,
+        "update_p95_ms": 68.7222164000559,
+        "peak_rss_kib": 446512,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 14
+      },
+      "sdk-cpu": {
+        "initialization_ms": 49.7481400000197,
+        "postinitial_calls": 73,
+        "update_p50_ms": 52.27929699992728,
+        "update_p95_ms": 99.49922580003658,
+        "peak_rss_kib": 144812
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e28957a934b55ff09769fc5c4a0a8facb61230962e06dd00d5c5fce670d99b41",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "21e4c1f016fbc0442db1f92f9e8c9d0337af93da164dde2dcacf795d4989ff74",
+      "sdk-cpu": "8669e09826a32ce5de46891304712de3f09448f73bc9a3ae4bd63f318669c0fe"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 49.75187899992761,
+        "postinitial_calls": 73,
+        "update_p50_ms": 29.89163000006556,
+        "update_p95_ms": 68.7222164000559,
+        "peak_rss_kib": 446512,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 14
+      },
+      "bundletrack": {
+        "initialization_ms": 173.3517299999221,
+        "postinitial_calls": 73,
+        "update_p50_ms": 194.40378599995256,
+        "update_p95_ms": 201.05748560001754,
+        "peak_rss_kib": 2110592,
+        "sampled_gpu_peak_mib": 1066,
+        "gpu_samples": 61
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e28957a934b55ff09769fc5c4a0a8facb61230962e06dd00d5c5fce670d99b41",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "21e4c1f016fbc0442db1f92f9e8c9d0337af93da164dde2dcacf795d4989ff74",
+      "bundletrack": "19ff3ea8a35c98de0cf64c36905e27e3edb4a10f8c9866a1807223c011083e58"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9964289750935615,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 49.75187899992761,
+        "postinitial_calls": 73,
+        "update_p50_ms": 29.89163000006556,
+        "update_p95_ms": 68.7222164000559,
+        "peak_rss_kib": 446512,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 14
+      },
+      "bundletrack-online": {
+        "initialization_ms": 157.33357300007356,
+        "postinitial_calls": 73,
+        "update_p50_ms": 176.58221600004254,
+        "update_p95_ms": 182.76143020004835,
+        "peak_rss_kib": 2064508,
+        "sampled_gpu_peak_mib": 1046,
+        "gpu_samples": 56
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e28957a934b55ff09769fc5c4a0a8facb61230962e06dd00d5c5fce670d99b41",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "21e4c1f016fbc0442db1f92f9e8c9d0337af93da164dde2dcacf795d4989ff74",
+      "bundletrack-online": "369bef5297a465dbac75e9fbc2eb04adc2ea5efdfaa5ac452c45ddb65abb27cc"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9965569458681743,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.81110799999533,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.37160000001404,
+        "update_p95_ms": 66.92276999999648,
+        "peak_rss_kib": 447848,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 14
+      },
+      "sdk-cpu": {
+        "initialization_ms": 46.95113799994033,
+        "postinitial_calls": 73,
+        "update_p50_ms": 50.60020799999165,
+        "update_p95_ms": 105.46991660005459,
+        "peak_rss_kib": 144488
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122062010",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "1e4b45aee7d9e63c07c0a7f4ea464ebeecfbfb8078c821d69b31680e71c729f7",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "e7bb9cbee69bcabe42e11bcb3f7f215e384b8ee8830a4e009e42980d522d50cf",
+      "sdk-cpu": "1cfd91d71a0e307f3cb1685f75e982cd78778a506f5e35d4c71bd5a0d705289a"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9942758012875426,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9942758012875422,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.81110799999533,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.37160000001404,
+        "update_p95_ms": 66.92276999999648,
+        "peak_rss_kib": 447848,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 14
+      },
+      "bundletrack": {
+        "initialization_ms": 169.45421800005533,
+        "postinitial_calls": 73,
+        "update_p50_ms": 292.83059600004435,
+        "update_p95_ms": 306.95877480006857,
+        "peak_rss_kib": 2150736,
+        "sampled_gpu_peak_mib": 1904,
+        "gpu_samples": 80
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122062010",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "1e4b45aee7d9e63c07c0a7f4ea464ebeecfbfb8078c821d69b31680e71c729f7",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "e7bb9cbee69bcabe42e11bcb3f7f215e384b8ee8830a4e009e42980d522d50cf",
+      "bundletrack": "85feed3b3304958b2c0bac600f801ce38abcbff2e631822b982e548d3727112f"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9942758012875426,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9822182377026552,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.81110799999533,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.37160000001404,
+        "update_p95_ms": 66.92276999999648,
+        "peak_rss_kib": 447848,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 14
+      },
+      "bundletrack-online": {
+        "initialization_ms": 144.2663169999605,
+        "postinitial_calls": 73,
+        "update_p50_ms": 223.72533300006126,
+        "update_p95_ms": 239.3365392000078,
+        "peak_rss_kib": 2088608,
+        "sampled_gpu_peak_mib": 1400,
+        "gpu_samples": 66
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122062010",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "1e4b45aee7d9e63c07c0a7f4ea464ebeecfbfb8078c821d69b31680e71c729f7",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "e7bb9cbee69bcabe42e11bcb3f7f215e384b8ee8830a4e009e42980d522d50cf",
+      "bundletrack-online": "0af1ba33c119796c4994c1b05b49315de420dafcf4b3abeec5f4c0e04c36a87b"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9942758012875426,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9821949084064342,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 49.63719900001706,
+        "postinitial_calls": 73,
+        "update_p50_ms": 32.618856999988566,
+        "update_p95_ms": 68.99108940001497,
+        "peak_rss_kib": 448296,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 15
+      },
+      "sdk-cpu": {
+        "initialization_ms": 46.57486799999333,
+        "postinitial_calls": 73,
+        "update_p50_ms": 58.93709500003297,
+        "update_p95_ms": 115.12193760001992,
+        "peak_rss_kib": 144984
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122062010",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "3b215db3b5fd8104ea5acbf3a564b5c9b94817a021b73f64c3c52266013a79ef",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "96c979db3c4aeb1960e6e860e5b9bff18987566982655e664cda078ae13c386c",
+      "sdk-cpu": "4868fe07ff35d0cad82f0eac2c32afad474f90dd548054e7f39fe8d0f17b48d3"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9290482849703701,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 49.63719900001706,
+        "postinitial_calls": 73,
+        "update_p50_ms": 32.618856999988566,
+        "update_p95_ms": 68.99108940001497,
+        "peak_rss_kib": 448296,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 15
+      },
+      "bundletrack": {
+        "initialization_ms": 181.83204199999636,
+        "postinitial_calls": 73,
+        "update_p50_ms": 224.25810400000046,
+        "update_p95_ms": 301.390004999962,
+        "peak_rss_kib": 2244392,
+        "sampled_gpu_peak_mib": 2516,
+        "gpu_samples": 73
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122062010",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "3b215db3b5fd8104ea5acbf3a564b5c9b94817a021b73f64c3c52266013a79ef",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "96c979db3c4aeb1960e6e860e5b9bff18987566982655e664cda078ae13c386c",
+      "bundletrack": "842b86dbfd54ecc69128cace333062aa9c21f6b3e74a7a4dd93d021a44a46c4b"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9413528178045921,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 49.63719900001706,
+        "postinitial_calls": 73,
+        "update_p50_ms": 32.618856999988566,
+        "update_p95_ms": 68.99108940001497,
+        "peak_rss_kib": 448296,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 15
+      },
+      "bundletrack-online": {
+        "initialization_ms": 161.2932150000006,
+        "postinitial_calls": 73,
+        "update_p50_ms": 209.06275100003313,
+        "update_p95_ms": 303.12026240003433,
+        "peak_rss_kib": 2186968,
+        "sampled_gpu_peak_mib": 2492,
+        "gpu_samples": 69
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122062010",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "3b215db3b5fd8104ea5acbf3a564b5c9b94817a021b73f64c3c52266013a79ef",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "96c979db3c4aeb1960e6e860e5b9bff18987566982655e664cda078ae13c386c",
+      "bundletrack-online": "1b3327a03c3bdf916a8f784f50dccbf026a99b906fb2fc36fd70044ca21c1c44"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9454291886206848,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.60020500007067,
+        "postinitial_calls": 73,
+        "update_p50_ms": 25.613862000000154,
+        "update_p95_ms": 60.42666639998515,
+        "peak_rss_kib": 447452,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 41.60627900000691,
+        "postinitial_calls": 73,
+        "update_p50_ms": 45.306181000000834,
+        "update_p95_ms": 88.09649059992351,
+        "peak_rss_kib": 144724
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122062010",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e3a36955452a6cd6c0e0a931290112bb6b7be348e2373c6ca25e9069107fe30d",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "f06139f5588bb63b811e91ecba85d3e7c8e97b5d99ed08b24fb2303165f954b5",
+      "sdk-cpu": "3d3c698ad062a095febb75728fe03f70ac8b7364b616da34d95c94248064f973"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.60020500007067,
+        "postinitial_calls": 73,
+        "update_p50_ms": 25.613862000000154,
+        "update_p95_ms": 60.42666639998515,
+        "peak_rss_kib": 447452,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 104.83403399996405,
+        "postinitial_calls": 73,
+        "update_p50_ms": 190.70616099998006,
+        "update_p95_ms": 245.92783499999766,
+        "peak_rss_kib": 2187140,
+        "sampled_gpu_peak_mib": 1900,
+        "gpu_samples": 62
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122062010",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e3a36955452a6cd6c0e0a931290112bb6b7be348e2373c6ca25e9069107fe30d",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "f06139f5588bb63b811e91ecba85d3e7c8e97b5d99ed08b24fb2303165f954b5",
+      "bundletrack": "8671e6bcf64fef427e27ce031073f30beead3ee5524c701886f3d10a996efcd4"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8468060580880871,
+      "published": 67,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.60020500007067,
+        "postinitial_calls": 73,
+        "update_p50_ms": 25.613862000000154,
+        "update_p95_ms": 60.42666639998515,
+        "peak_rss_kib": 447452,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 84.17650299998058,
+        "postinitial_calls": 73,
+        "update_p50_ms": 170.73235200007275,
+        "update_p95_ms": 229.64586020004845,
+        "peak_rss_kib": 2116172,
+        "sampled_gpu_peak_mib": 1870,
+        "gpu_samples": 55
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122062010",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e3a36955452a6cd6c0e0a931290112bb6b7be348e2373c6ca25e9069107fe30d",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "f06139f5588bb63b811e91ecba85d3e7c8e97b5d99ed08b24fb2303165f954b5",
+      "bundletrack-online": "5908143e22cdaf48b3644445751de0becbfb85e7eced44fae64dfdbc31268538"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.8476895959700246,
+      "published": 67,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 41.44657200004076,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.751354000064566,
+        "update_p95_ms": 57.06937080001347,
+        "peak_rss_kib": 449336,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 37.872782999897936,
+        "postinitial_calls": 73,
+        "update_p50_ms": 43.38279299997794,
+        "update_p95_ms": 81.02048300002022,
+        "peak_rss_kib": 147828
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 10,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "443e3c4895ab90c88c55f58361614b6ecd74efccb38954ff3e32e332b4e4f10e",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "97324b060147aeebbb62a16f9ad1464a0e4bdcb0a1ac9357058320cb52c69758",
+    "trajectory_sha256": {
+      "sdk-cuda": "b209f85e301d9c66b6308e3191b48e27879d93d0b63a456be0c17dccaa995b51",
+      "sdk-cpu": "fa93a624f692b11db5a8da2e0078189385fee0c0b8c09619d5c65c656247267e"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.6538407079989558,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.6538407079990678,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 41.44657200004076,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.751354000064566,
+        "update_p95_ms": 57.06937080001347,
+        "peak_rss_kib": 449336,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 123.45483700005389,
+        "postinitial_calls": 73,
+        "update_p50_ms": 182.09077899996373,
+        "update_p95_ms": 261.2200585999517,
+        "peak_rss_kib": 2183908,
+        "sampled_gpu_peak_mib": 2496,
+        "gpu_samples": 65
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122060861",
+    "target": 10,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "443e3c4895ab90c88c55f58361614b6ecd74efccb38954ff3e32e332b4e4f10e",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "97324b060147aeebbb62a16f9ad1464a0e4bdcb0a1ac9357058320cb52c69758",
+    "trajectory_sha256": {
+      "sdk-cuda": "b209f85e301d9c66b6308e3191b48e27879d93d0b63a456be0c17dccaa995b51",
+      "bundletrack": "9203840b30edb570ba78c7c3cbdb149c79883adfff582c03a74e7665fbccb943"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.6538407079989558,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.5640117734256562,
+      "published": 70,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 41.44657200004076,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.751354000064566,
+        "update_p95_ms": 57.06937080001347,
+        "peak_rss_kib": 449336,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 97.41811699996106,
+        "postinitial_calls": 73,
+        "update_p50_ms": 164.82312299990554,
+        "update_p95_ms": 247.31166360006682,
+        "peak_rss_kib": 2153692,
+        "sampled_gpu_peak_mib": 1908,
+        "gpu_samples": 60
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122060861",
+    "target": 10,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "443e3c4895ab90c88c55f58361614b6ecd74efccb38954ff3e32e332b4e4f10e",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "97324b060147aeebbb62a16f9ad1464a0e4bdcb0a1ac9357058320cb52c69758",
+    "trajectory_sha256": {
+      "sdk-cuda": "b209f85e301d9c66b6308e3191b48e27879d93d0b63a456be0c17dccaa995b51",
+      "bundletrack-online": "f57815cf8cfaf846d3bfd6ac4ca4d8652eef69a1d928071011e7ab05ba17132b"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.6538407079989558,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.5639861851872645,
+      "published": 70,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 44.669996999914474,
+        "postinitial_calls": 73,
+        "update_p50_ms": 27.17867399996976,
+        "update_p95_ms": 56.01568120000591,
+        "peak_rss_kib": 446768,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 40.96774100003131,
+        "postinitial_calls": 73,
+        "update_p50_ms": 47.92290300008517,
+        "update_p95_ms": 80.92445400000085,
+        "peak_rss_kib": 144352
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 12,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "af8a7ba0a5754bfd6bd3dbd75b73438c88d96df0505bf601cfabc0bd4273b579",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "0a8ada8dc4de0b414e4f85794c1317404cd60472609ab927cd933f8c78bd6e73",
+    "trajectory_sha256": {
+      "sdk-cuda": "fae5252bcc9b4395ae8eb3425d9c49fafec1e4ae0634c678808ce07230676159",
+      "sdk-cpu": "44c2727d3b485f9273f4df5a4e5eb116a781efc7ef527e49b7bccc1a2ae7ebd5"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9949311171864438,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9949246720730235,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 44.669996999914474,
+        "postinitial_calls": 73,
+        "update_p50_ms": 27.17867399996976,
+        "update_p95_ms": 56.01568120000591,
+        "peak_rss_kib": 446768,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 189.81530200005636,
+        "postinitial_calls": 73,
+        "update_p50_ms": 190.14526900002693,
+        "update_p95_ms": 211.13909020000392,
+        "peak_rss_kib": 2110096,
+        "sampled_gpu_peak_mib": 1058,
+        "gpu_samples": 60
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122060861",
+    "target": 12,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "af8a7ba0a5754bfd6bd3dbd75b73438c88d96df0505bf601cfabc0bd4273b579",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "0a8ada8dc4de0b414e4f85794c1317404cd60472609ab927cd933f8c78bd6e73",
+    "trajectory_sha256": {
+      "sdk-cuda": "fae5252bcc9b4395ae8eb3425d9c49fafec1e4ae0634c678808ce07230676159",
+      "bundletrack": "f8f00ece9e2cb3581c1dfd7581de26e577516ce30b4ebfef1c90c8e67a567c57"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9949311171864438,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9893446540874087,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 44.669996999914474,
+        "postinitial_calls": 73,
+        "update_p50_ms": 27.17867399996976,
+        "update_p95_ms": 56.01568120000591,
+        "peak_rss_kib": 446768,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 143.91559799992137,
+        "postinitial_calls": 73,
+        "update_p50_ms": 166.03766600019298,
+        "update_p95_ms": 183.67824699994344,
+        "peak_rss_kib": 2061156,
+        "sampled_gpu_peak_mib": 1046,
+        "gpu_samples": 53
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122060861",
+    "target": 12,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "af8a7ba0a5754bfd6bd3dbd75b73438c88d96df0505bf601cfabc0bd4273b579",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "0a8ada8dc4de0b414e4f85794c1317404cd60472609ab927cd933f8c78bd6e73",
+    "trajectory_sha256": {
+      "sdk-cuda": "fae5252bcc9b4395ae8eb3425d9c49fafec1e4ae0634c678808ce07230676159",
+      "bundletrack-online": "dee24baa67a3f3c6c8b6358b8cc9798654bb463b5e5f934e5420d3f2a73f1472"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9949311171864438,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9894037597785742,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 43.13400300020476,
+        "postinitial_calls": 73,
+        "update_p50_ms": 38.03788799996255,
+        "update_p95_ms": 79.50061079991427,
+        "peak_rss_kib": 448456,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 16
+      },
+      "sdk-cpu": {
+        "initialization_ms": 45.56457700005012,
+        "postinitial_calls": 73,
+        "update_p50_ms": 67.81693799985078,
+        "update_p95_ms": 128.79022700003577,
+        "peak_rss_kib": 147152
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 14,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "a113ab8cef85af656b3e4bad2475ca0a7029c4a0c105efe6f8f35bfcf3b2d739",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+    "trajectory_sha256": {
+      "sdk-cuda": "df87175f5d5dc78bf292e03862a8878a1a0e242b2f7024ca0247b66f98560261",
+      "sdk-cpu": "8b4758f93620a10cabd1f15ea8ec514678a2ac2683acb40d011c4e052d63da56"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9159232132641132,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9159260371182765,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 43.13400300020476,
+        "postinitial_calls": 73,
+        "update_p50_ms": 38.03788799996255,
+        "update_p95_ms": 79.50061079991427,
+        "peak_rss_kib": 448456,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 16
+      },
+      "bundletrack": {
+        "initialization_ms": 109.92947600016123,
+        "postinitial_calls": 73,
+        "update_p50_ms": 276.1778820001837,
+        "update_p95_ms": 314.5644882000397,
+        "peak_rss_kib": 2238920,
+        "sampled_gpu_peak_mib": 2526,
+        "gpu_samples": 75
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122060861",
+    "target": 14,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "a113ab8cef85af656b3e4bad2475ca0a7029c4a0c105efe6f8f35bfcf3b2d739",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+    "trajectory_sha256": {
+      "sdk-cuda": "df87175f5d5dc78bf292e03862a8878a1a0e242b2f7024ca0247b66f98560261",
+      "bundletrack": "83e77f175a3a49bdb2f60f45b935915e3e51a1d1eb481229204fd3d6bc28b0c7"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9159232132641132,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8596756670812715,
+      "published": 68,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 43.13400300020476,
+        "postinitial_calls": 73,
+        "update_p50_ms": 38.03788799996255,
+        "update_p95_ms": 79.50061079991427,
+        "peak_rss_kib": 448456,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 16
+      },
+      "bundletrack-online": {
+        "initialization_ms": 93.79351300003691,
+        "postinitial_calls": 73,
+        "update_p50_ms": 242.15459799984274,
+        "update_p95_ms": 272.41415299995424,
+        "peak_rss_kib": 2177752,
+        "sampled_gpu_peak_mib": 1914,
+        "gpu_samples": 67
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122060861",
+    "target": 14,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "a113ab8cef85af656b3e4bad2475ca0a7029c4a0c105efe6f8f35bfcf3b2d739",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+    "trajectory_sha256": {
+      "sdk-cuda": "df87175f5d5dc78bf292e03862a8878a1a0e242b2f7024ca0247b66f98560261",
+      "bundletrack-online": "09c5569c796d93658c582cbc5c723f1d47ad15b41ce0882812be1b03aa41fb7c"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9159232132641132,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.8589602201251273,
+      "published": 68,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.93294200003584,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.799702999871442,
+        "update_p95_ms": 56.933514400088825,
+        "peak_rss_kib": 446232,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 45.984963999899264,
+        "postinitial_calls": 73,
+        "update_p50_ms": 46.36719600011929,
+        "update_p95_ms": 88.26599279996117,
+        "peak_rss_kib": 144760
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "5ad90b2639c61e602d3ef58785904e78f86aa23941254244b0fa1b6090c34e74",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "509519217854547711d8f6fe052bdc29d7f0335312206dfae62197ee3215884f",
+      "sdk-cpu": "20bdb3cf1bdf6c4e65463e0ba2b6685da5a0c10ab18b64e5f32d0b23a5ee3689"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9977958877278605,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9977958877278598,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.93294200003584,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.799702999871442,
+        "update_p95_ms": 56.933514400088825,
+        "peak_rss_kib": 446232,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 147.2566720001396,
+        "postinitial_calls": 73,
+        "update_p50_ms": 197.05519300009655,
+        "update_p95_ms": 205.27381080005398,
+        "peak_rss_kib": 2109504,
+        "sampled_gpu_peak_mib": 1066,
+        "gpu_samples": 61
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "0791bf712bcb3645f367af4c5da89b84543be2a7bac3750da6a409bc8a22375c"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "5ad90b2639c61e602d3ef58785904e78f86aa23941254244b0fa1b6090c34e74",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "509519217854547711d8f6fe052bdc29d7f0335312206dfae62197ee3215884f",
+      "bundletrack": "3756072ad534401717514495b184f985a00d138eefe8a54103457f0be68cde77"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9977958877278605,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9954129013696608,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.93294200003584,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.799702999871442,
+        "update_p95_ms": 56.933514400088825,
+        "peak_rss_kib": 446232,
+        "sampled_gpu_peak_mib": 114,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 135.3779510000095,
+        "postinitial_calls": 73,
+        "update_p50_ms": 178.55081199991218,
+        "update_p95_ms": 184.5856815999923,
+        "peak_rss_kib": 2063272,
+        "sampled_gpu_peak_mib": 1046,
+        "gpu_samples": 56
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-c636d526-9e74-c340-1947-5ed40a9711af",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "319cb844dbc3b2782c58588a46c07a288560dbe7c759094b3b6c2b80cfd9a701"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "5ad90b2639c61e602d3ef58785904e78f86aa23941254244b0fa1b6090c34e74",
+    "host_boot_sha256": "afae434e6b10b63e11a3dd8e0d3ead4eb2c41ae454eda9919a07c7486d4ed653",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "509519217854547711d8f6fe052bdc29d7f0335312206dfae62197ee3215884f",
+      "bundletrack-online": "def5a5459bc414ff3d6f6f5fab4499e13ce25655d366a555c84478a1daf6f175"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9977958877278605,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9953885156103964,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  }
+]
