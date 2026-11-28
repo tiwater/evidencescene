@@ -132,7 +132,7 @@
     "baseline": "04a1b6b",
     "candidate": "v2.8.0",
     "candidate_label": "Native C11/AVX-512",
-    "geomean_speedup": 191.31,
+    "geomean_speedup": 171.59,
     "output_parity": "6/7 bit-identical; aperture <= 1.6e-16 (1 ULP)",
     "notes": "Warm synthetic CPU measurements on AMD Ryzen 7 9800X3D. The optimized implementation uses runtime AVX-512 dispatch.",
     "rows": [

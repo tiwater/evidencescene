@@ -213,7 +213,7 @@
           Repeated runs of the native tracker had a measured
           spread of 0.00 mm / 0.00° at report precision. Schur-complement tests determine which
           candidate poses the gated branch admits. The revisable surfel map updates earlier
-          measurements when their poses change. The C11/AVX-512 kernels achieved a 191.31×
+          measurements when their poses change. The C11/AVX-512 kernels achieved a 171.59×
           geometric-mean speedup over the historical kernel baseline in the seven published cases.
         </p>
       </div>
@@ -696,7 +696,7 @@ python3 benchmarks/performance/bench_ablation.py    # Reproduce head-to-head mec
         </table>
       </div>
       <p class="caption">
-        Geometric-mean speed-up: <strong>191.31x</strong>;
+        Geometric-mean speed-up: <strong>171.59x</strong>;
         output digests: <strong>6/7 bit-identical; aperture &lt;= 1.6e-16 (1 ULP)</strong>.
         Warm synthetic CPU measurements on AMD Ryzen 7 9800X3D. The optimized implementation uses runtime AVX-512 dispatch.
       </p>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from statistics import geometric_mean
 import sys
 from pathlib import Path
 
@@ -29,6 +30,9 @@ def test_dashboard_keeps_own_and_external_data_separate() -> None:
             r["case"]: r["median_ms"] for r in measured["results"]
         }
     assert data["historical_kernel"]["candidate"] == "v2.8.0"
+    for section in (kernel, data["historical_kernel"]):
+        expected = geometric_mean(row["speedup"] for row in section["rows"])
+        assert round(section["geomean_speedup"], 2) == round(expected, 2)
 
     snapshot = data["external_snapshot"]
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", snapshot["date"])
