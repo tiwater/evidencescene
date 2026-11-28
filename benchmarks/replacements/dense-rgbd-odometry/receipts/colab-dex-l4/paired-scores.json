@@ -1,0 +1,1752 @@
+[
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.08607300006406,
+        "postinitial_calls": 73,
+        "update_p50_ms": 23.179767000328866,
+        "update_p95_ms": 58.53109580002635,
+        "peak_rss_kib": 460880,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 15
+      },
+      "sdk-cpu": {
+        "initialization_ms": 41.86120700023821,
+        "postinitial_calls": 73,
+        "update_p50_ms": 45.13487299982444,
+        "update_p95_ms": 95.46987579988125,
+        "peak_rss_kib": 148800
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "afbf6d2fc44003bb732ee3c2fb3b98cf72ecf5707f002807731aa6f2e34dd370",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "94befe523caeae7fb706525b92caacacc428d23f05ba685e6bfe6be260e0a233",
+      "sdk-cpu": "90ce1f933a175ba15102f8e03f47dbcbb492388764af27a8bfb355c8e9e880e8"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9974170356001746,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9974170356001741,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.08607300006406,
+        "postinitial_calls": 73,
+        "update_p50_ms": 23.179767000328866,
+        "update_p95_ms": 58.53109580002635,
+        "peak_rss_kib": 460880,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 15
+      },
+      "bundletrack": {
+        "initialization_ms": 142.77547200026675,
+        "postinitial_calls": 73,
+        "update_p50_ms": 130.746758999976,
+        "update_p95_ms": 138.4099401997446,
+        "peak_rss_kib": 2219684,
+        "sampled_gpu_peak_mib": 1190,
+        "gpu_samples": 43
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122060861",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "afbf6d2fc44003bb732ee3c2fb3b98cf72ecf5707f002807731aa6f2e34dd370",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "94befe523caeae7fb706525b92caacacc428d23f05ba685e6bfe6be260e0a233",
+      "bundletrack": "993922a4654e2bd34f43d507fb961dcc049e9c8a0a532a2aad3abb709b6fab00"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9974170356001746,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9925688770466163,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.08607300006406,
+        "postinitial_calls": 73,
+        "update_p50_ms": 23.179767000328866,
+        "update_p95_ms": 58.53109580002635,
+        "peak_rss_kib": 460880,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 15
+      },
+      "bundletrack-online": {
+        "initialization_ms": 127.80434399974183,
+        "postinitial_calls": 73,
+        "update_p50_ms": 108.71011099970929,
+        "update_p95_ms": 119.78551759975744,
+        "peak_rss_kib": 2138652,
+        "sampled_gpu_peak_mib": 1170,
+        "gpu_samples": 38
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122060861",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "afbf6d2fc44003bb732ee3c2fb3b98cf72ecf5707f002807731aa6f2e34dd370",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "94befe523caeae7fb706525b92caacacc428d23f05ba685e6bfe6be260e0a233",
+      "bundletrack-online": "4ccdc9390bf33f2950346f5b7b4361f9aa9c9a560a4a98fe8b8a285d51d1d652"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9974170356001746,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9925570153237532,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.40550999961124,
+        "postinitial_calls": 73,
+        "update_p50_ms": 32.264745000247785,
+        "update_p95_ms": 68.82697820037714,
+        "peak_rss_kib": 460352,
+        "sampled_gpu_peak_mib": 200,
+        "gpu_samples": 16
+      },
+      "sdk-cpu": {
+        "initialization_ms": 46.753769000133616,
+        "postinitial_calls": 73,
+        "update_p50_ms": 67.69879999956174,
+        "update_p95_ms": 116.93404699972216,
+        "peak_rss_kib": 146440
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "edef2f8a021417ab842b29dd6f85e403b6ec4323e041b2939c2a91a022099de9",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "76aae697ef8feff6542d2995b3f9fda3d41291ea200eba2463d3de86c361ade2",
+      "sdk-cpu": "db618d4b93548b0589d0166648bb61253e88a94aee782df4eb967201373cf4be"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9375876852304365,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.937587685230437,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.40550999961124,
+        "postinitial_calls": 73,
+        "update_p50_ms": 32.264745000247785,
+        "update_p95_ms": 68.82697820037714,
+        "peak_rss_kib": 460352,
+        "sampled_gpu_peak_mib": 200,
+        "gpu_samples": 16
+      },
+      "bundletrack": {
+        "initialization_ms": 174.03428999932657,
+        "postinitial_calls": 73,
+        "update_p50_ms": 142.31645099971502,
+        "update_p95_ms": 190.5706723995536,
+        "peak_rss_kib": 2336692,
+        "sampled_gpu_peak_mib": 2628,
+        "gpu_samples": 49
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122060861",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "edef2f8a021417ab842b29dd6f85e403b6ec4323e041b2939c2a91a022099de9",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "76aae697ef8feff6542d2995b3f9fda3d41291ea200eba2463d3de86c361ade2",
+      "bundletrack": "8b521f4be5f95caf4bf04fa49662e7412ced954ba832d37d66ae2ba8f7c13b7b"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9375876852304365,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9520858149207501,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 48.40550999961124,
+        "postinitial_calls": 73,
+        "update_p50_ms": 32.264745000247785,
+        "update_p95_ms": 68.82697820037714,
+        "peak_rss_kib": 460352,
+        "sampled_gpu_peak_mib": 200,
+        "gpu_samples": 16
+      },
+      "bundletrack-online": {
+        "initialization_ms": 151.33501300078933,
+        "postinitial_calls": 73,
+        "update_p50_ms": 118.32434799998737,
+        "update_p95_ms": 164.27295499997848,
+        "peak_rss_kib": 2288188,
+        "sampled_gpu_peak_mib": 2148,
+        "gpu_samples": 42
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122060861",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "edef2f8a021417ab842b29dd6f85e403b6ec4323e041b2939c2a91a022099de9",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "76aae697ef8feff6542d2995b3f9fda3d41291ea200eba2463d3de86c361ade2",
+      "bundletrack-online": "21d1457413e4d6e2d3fe8da7123d9ec19907bdc5a318a9437d2c726d7f0072f0"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9375876852304365,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9485022688555709,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.65419699974882,
+        "postinitial_calls": 73,
+        "update_p50_ms": 25.660442999651423,
+        "update_p95_ms": 59.23913359983999,
+        "peak_rss_kib": 438488,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "sdk-cpu": {
+        "initialization_ms": 45.1823820003483,
+        "postinitial_calls": 73,
+        "update_p50_ms": 47.447562999877846,
+        "update_p95_ms": 92.07884919997014,
+        "peak_rss_kib": 145288
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e28957a934b55ff09769fc5c4a0a8facb61230962e06dd00d5c5fce670d99b41",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "2d8a666b6762555a740d48fe2e3c3f9caaaeb0714fed2baf897012157e238e81",
+      "sdk-cpu": "32f59955d06956ff9bf94b78333031caed82dd8beeaf8d0ef16b6c28da4e4284"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.65419699974882,
+        "postinitial_calls": 73,
+        "update_p50_ms": 25.660442999651423,
+        "update_p95_ms": 59.23913359983999,
+        "peak_rss_kib": 438488,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "bundletrack": {
+        "initialization_ms": 170.69196400007058,
+        "postinitial_calls": 73,
+        "update_p50_ms": 126.56518000039796,
+        "update_p95_ms": 137.82148919963217,
+        "peak_rss_kib": 2185232,
+        "sampled_gpu_peak_mib": 1190,
+        "gpu_samples": 42
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e28957a934b55ff09769fc5c4a0a8facb61230962e06dd00d5c5fce670d99b41",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "2d8a666b6762555a740d48fe2e3c3f9caaaeb0714fed2baf897012157e238e81",
+      "bundletrack": "c1a63f41e07a372651b2c591c87248ca4ec6cdd82f37112a295f265d0a94dc91"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9965312672959111,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.65419699974882,
+        "postinitial_calls": 73,
+        "update_p50_ms": 25.660442999651423,
+        "update_p95_ms": 59.23913359983999,
+        "peak_rss_kib": 438488,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "bundletrack-online": {
+        "initialization_ms": 140.65953899989836,
+        "postinitial_calls": 73,
+        "update_p50_ms": 105.25037899969902,
+        "update_p95_ms": 114.23687380065529,
+        "peak_rss_kib": 2143008,
+        "sampled_gpu_peak_mib": 1170,
+        "gpu_samples": 36
+      }
+    },
+    "action_sha256": "02cb162026fa94d43c649294133b1ad5d3959575e3540dbdb340f33748a99f4c",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e28957a934b55ff09769fc5c4a0a8facb61230962e06dd00d5c5fce670d99b41",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "2d8a666b6762555a740d48fe2e3c3f9caaaeb0714fed2baf897012157e238e81",
+      "bundletrack-online": "2f6ba462c1dff5a53b55cdbb8b2bc200336b420940a794504b76265cd2848845"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9976269286053072,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9965406971240195,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 44.53176600054576,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.111786000001302,
+        "update_p95_ms": 62.30420060001051,
+        "peak_rss_kib": 438748,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 42.50576600043132,
+        "postinitial_calls": 73,
+        "update_p50_ms": 48.14557300051092,
+        "update_p95_ms": 98.1736911993721,
+        "peak_rss_kib": 145780
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122062010",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "1e4b45aee7d9e63c07c0a7f4ea464ebeecfbfb8078c821d69b31680e71c729f7",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "978977c9a33a96e5852c4c85e9c6c2b9d79bf3945140c3a3c209f9ec2b6bf045",
+      "sdk-cpu": "94e36f7b148f7498aecd2f67b1ee1cdfec43b5a94e66a1a9b46f7e11ae71f731"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9942758012875426,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9942758012875422,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 44.53176600054576,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.111786000001302,
+        "update_p95_ms": 62.30420060001051,
+        "peak_rss_kib": 438748,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 155.63372900032846,
+        "postinitial_calls": 73,
+        "update_p50_ms": 170.1518270001543,
+        "update_p95_ms": 177.23382399999537,
+        "peak_rss_kib": 2222800,
+        "sampled_gpu_peak_mib": 1744,
+        "gpu_samples": 50
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122062010",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "1e4b45aee7d9e63c07c0a7f4ea464ebeecfbfb8078c821d69b31680e71c729f7",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "978977c9a33a96e5852c4c85e9c6c2b9d79bf3945140c3a3c209f9ec2b6bf045",
+      "bundletrack": "e73826ae84b266ffe183cf1821de48282f1b5005df09bff9ef787be675bccc4a"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9942758012875426,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9819268153749854,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 44.53176600054576,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.111786000001302,
+        "update_p95_ms": 62.30420060001051,
+        "peak_rss_kib": 438748,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 132.4536789998092,
+        "postinitial_calls": 73,
+        "update_p50_ms": 148.15326700045262,
+        "update_p95_ms": 157.06684279957696,
+        "peak_rss_kib": 2187360,
+        "sampled_gpu_peak_mib": 1724,
+        "gpu_samples": 45
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122062010",
+    "target": 1,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "1e4b45aee7d9e63c07c0a7f4ea464ebeecfbfb8078c821d69b31680e71c729f7",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "480d16ab16a5ac8040fe8decfef1d5ae802b29ebc3d0d566a28537591b413d11",
+    "trajectory_sha256": {
+      "sdk-cuda": "978977c9a33a96e5852c4c85e9c6c2b9d79bf3945140c3a3c209f9ec2b6bf045",
+      "bundletrack-online": "1e4212b460a4ce9c35ed8dd7ac27f75c3d853c056fad70cd133ecf85d8013f4a"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9942758012875426,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9818987698499143,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.0093100007507,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.998046000197064,
+        "update_p95_ms": 61.512733999552424,
+        "peak_rss_kib": 440124,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "sdk-cpu": {
+        "initialization_ms": 43.21342099956382,
+        "postinitial_calls": 73,
+        "update_p50_ms": 53.53797899988422,
+        "update_p95_ms": 103.45527719964593,
+        "peak_rss_kib": 145536
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122062010",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "3b215db3b5fd8104ea5acbf3a564b5c9b94817a021b73f64c3c52266013a79ef",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "3f9912aef62793cac45eada6342f6d7fc7f4c634ef6ec7d4b170b2061c6c8348",
+      "sdk-cpu": "483821954656ba07862a8e909ae0ff0596c983b3f544b7eac671ccbeaedcebfc"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9290482849703701,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.0093100007507,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.998046000197064,
+        "update_p95_ms": 61.512733999552424,
+        "peak_rss_kib": 440124,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "bundletrack": {
+        "initialization_ms": 157.99314099967887,
+        "postinitial_calls": 73,
+        "update_p50_ms": 139.65209999969375,
+        "update_p95_ms": 180.70924879957602,
+        "peak_rss_kib": 2289248,
+        "sampled_gpu_peak_mib": 2158,
+        "gpu_samples": 48
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122062010",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "3b215db3b5fd8104ea5acbf3a564b5c9b94817a021b73f64c3c52266013a79ef",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "3f9912aef62793cac45eada6342f6d7fc7f4c634ef6ec7d4b170b2061c6c8348",
+      "bundletrack": "892a15b4b54b237641f638d71553066906e8e0df53a3d8af886ef150ef030c6a"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9427825895893883,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 45.0093100007507,
+        "postinitial_calls": 73,
+        "update_p50_ms": 28.998046000197064,
+        "update_p95_ms": 61.512733999552424,
+        "peak_rss_kib": 440124,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "bundletrack-online": {
+        "initialization_ms": 139.33805099986785,
+        "postinitial_calls": 73,
+        "update_p50_ms": 120.29228299979877,
+        "update_p95_ms": 161.08037020021584,
+        "peak_rss_kib": 2265440,
+        "sampled_gpu_peak_mib": 2140,
+        "gpu_samples": 42
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122062010",
+    "target": 13,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "3b215db3b5fd8104ea5acbf3a564b5c9b94817a021b73f64c3c52266013a79ef",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "cef0d5f83d61b8f84fd5413e471ee764030aff401352f956ae274a9ed5d6bd3c",
+    "trajectory_sha256": {
+      "sdk-cuda": "3f9912aef62793cac45eada6342f6d7fc7f4c634ef6ec7d4b170b2061c6c8348",
+      "bundletrack-online": "52a1a1a7910a05759b6488549401c8c19ca2a490758d02a0e84b2f01eca38b3d"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9290488064613576,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9433680034966893,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.08789800031809,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.351398999897356,
+        "update_p95_ms": 55.68075879964453,
+        "peak_rss_kib": 437952,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 40.489625000191154,
+        "postinitial_calls": 73,
+        "update_p50_ms": 41.77002399956109,
+        "update_p95_ms": 80.0599170001078,
+        "peak_rss_kib": 145516
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122062010",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e3a36955452a6cd6c0e0a931290112bb6b7be348e2373c6ca25e9069107fe30d",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "d60ca9ec6f80f0a2af8266b0f831bd5d015fda42946ad482e3a0995b65dbdf5e",
+      "sdk-cpu": "91f66acf76a130e64bf3c6a702514c2323fc47555fc8274b3f8b7b410295ce4b"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.08789800031809,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.351398999897356,
+        "update_p95_ms": 55.68075879964453,
+        "peak_rss_kib": 437952,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 102.35086299962859,
+        "postinitial_calls": 73,
+        "update_p50_ms": 120.02160199972423,
+        "update_p95_ms": 166.6570577996026,
+        "peak_rss_kib": 2259316,
+        "sampled_gpu_peak_mib": 1820,
+        "gpu_samples": 42
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122062010",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e3a36955452a6cd6c0e0a931290112bb6b7be348e2373c6ca25e9069107fe30d",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "d60ca9ec6f80f0a2af8266b0f831bd5d015fda42946ad482e3a0995b65dbdf5e",
+      "bundletrack": "66a151b30383b9f67f3e75dad2e5eb031c77777be0452cca455cc3842d08ad6b"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8458747707464922,
+      "published": 67,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150906",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.08789800031809,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.351398999897356,
+        "update_p95_ms": 55.68075879964453,
+        "peak_rss_kib": 437952,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 83.99218799968367,
+        "postinitial_calls": 73,
+        "update_p50_ms": 98.98670000075072,
+        "update_p95_ms": 135.3335859997969,
+        "peak_rss_kib": 2197044,
+        "sampled_gpu_peak_mib": 1710,
+        "gpu_samples": 36
+      }
+    },
+    "action_sha256": "0bc45cb2b7ed5562717276ce9f3bbae1d9032c1ea9a4a5e623960ab78336aa07",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122062010",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "e3a36955452a6cd6c0e0a931290112bb6b7be348e2373c6ca25e9069107fe30d",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "d60ca9ec6f80f0a2af8266b0f831bd5d015fda42946ad482e3a0995b65dbdf5e",
+      "bundletrack-online": "01c2673242f69a995fddcc576c21410383b546abf6344209d97af4a638e1c6b4"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.99412561052967,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.8456704939535733,
+      "published": 67,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 37.65713400025561,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.347529999839026,
+        "update_p95_ms": 53.93478980040524,
+        "peak_rss_kib": 441944,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "sdk-cpu": {
+        "initialization_ms": 34.92760500012082,
+        "postinitial_calls": 73,
+        "update_p50_ms": 40.07095099950675,
+        "update_p95_ms": 71.6926210005112,
+        "peak_rss_kib": 147256
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 10,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "443e3c4895ab90c88c55f58361614b6ecd74efccb38954ff3e32e332b4e4f10e",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "97324b060147aeebbb62a16f9ad1464a0e4bdcb0a1ac9357058320cb52c69758",
+    "trajectory_sha256": {
+      "sdk-cuda": "c71c012b353603f5f324da6d1814193aa50f720cdb3626583cb32dc578012438",
+      "sdk-cpu": "897130194a1b36866cf6d34ef3479a4084c53014fb0ebfe2bd48d64a7c3e9b10"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.6538407079989558,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.6538407079990678,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 37.65713400025561,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.347529999839026,
+        "update_p95_ms": 53.93478980040524,
+        "peak_rss_kib": 441944,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "bundletrack": {
+        "initialization_ms": 113.77354899923375,
+        "postinitial_calls": 73,
+        "update_p50_ms": 128.5793119996015,
+        "update_p95_ms": 161.38017019984545,
+        "peak_rss_kib": 2285988,
+        "sampled_gpu_peak_mib": 2144,
+        "gpu_samples": 44
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122060861",
+    "target": 10,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "443e3c4895ab90c88c55f58361614b6ecd74efccb38954ff3e32e332b4e4f10e",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "97324b060147aeebbb62a16f9ad1464a0e4bdcb0a1ac9357058320cb52c69758",
+    "trajectory_sha256": {
+      "sdk-cuda": "c71c012b353603f5f324da6d1814193aa50f720cdb3626583cb32dc578012438",
+      "bundletrack": "1206fc878ca17d45e229ac7f16a3edd3b9730a71b0f03318e34d3bb60821a165"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.6538407079989558,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.5625478848502771,
+      "published": 70,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 37.65713400025561,
+        "postinitial_calls": 73,
+        "update_p50_ms": 26.347529999839026,
+        "update_p95_ms": 53.93478980040524,
+        "peak_rss_kib": 441944,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 14
+      },
+      "bundletrack-online": {
+        "initialization_ms": 96.5602520000175,
+        "postinitial_calls": 73,
+        "update_p50_ms": 106.43752600026346,
+        "update_p95_ms": 139.42368140051255,
+        "peak_rss_kib": 2253316,
+        "sampled_gpu_peak_mib": 1748,
+        "gpu_samples": 38
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122060861",
+    "target": 10,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "443e3c4895ab90c88c55f58361614b6ecd74efccb38954ff3e32e332b4e4f10e",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "97324b060147aeebbb62a16f9ad1464a0e4bdcb0a1ac9357058320cb52c69758",
+    "trajectory_sha256": {
+      "sdk-cuda": "c71c012b353603f5f324da6d1814193aa50f720cdb3626583cb32dc578012438",
+      "bundletrack-online": "3cea21d47e5ea71f09fda77a7bb1558928290575cc0cf44d8ed3f86ca586b756"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.6538407079989558,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.5638606375047833,
+      "published": 70,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 41.640572000687825,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.95295700009592,
+        "update_p95_ms": 52.702756400140046,
+        "peak_rss_kib": 438764,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 39.522228999885556,
+        "postinitial_calls": 73,
+        "update_p50_ms": 46.17393599983188,
+        "update_p95_ms": 79.22296740052833,
+        "peak_rss_kib": 144132
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 12,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "af8a7ba0a5754bfd6bd3dbd75b73438c88d96df0505bf601cfabc0bd4273b579",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "0a8ada8dc4de0b414e4f85794c1317404cd60472609ab927cd933f8c78bd6e73",
+    "trajectory_sha256": {
+      "sdk-cuda": "f801697040698b5173cfc1c70619abe4635d3f3ad3a0ce02c0f4bb84431acb4f",
+      "sdk-cpu": "dd457e706784671da91e9419055b9fc2a247f6cc3ed80acb3b10167a629b93bb"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9949311171864438,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9949246720730235,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 41.640572000687825,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.95295700009592,
+        "update_p95_ms": 52.702756400140046,
+        "peak_rss_kib": 438764,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 163.33202900023025,
+        "postinitial_calls": 73,
+        "update_p50_ms": 125.84928200067225,
+        "update_p95_ms": 135.31995580033254,
+        "peak_rss_kib": 2188436,
+        "sampled_gpu_peak_mib": 1190,
+        "gpu_samples": 42
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122060861",
+    "target": 12,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "af8a7ba0a5754bfd6bd3dbd75b73438c88d96df0505bf601cfabc0bd4273b579",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "0a8ada8dc4de0b414e4f85794c1317404cd60472609ab927cd933f8c78bd6e73",
+    "trajectory_sha256": {
+      "sdk-cuda": "f801697040698b5173cfc1c70619abe4635d3f3ad3a0ce02c0f4bb84431acb4f",
+      "bundletrack": "67820aeffea091332bd125919f4661cc84e9ba2a2564f1c3080253f16c1b8a5e"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9949311171864438,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9891947661254118,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 41.640572000687825,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.95295700009592,
+        "update_p95_ms": 52.702756400140046,
+        "peak_rss_kib": 438764,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 143.4854279996216,
+        "postinitial_calls": 73,
+        "update_p50_ms": 102.98372700071923,
+        "update_p95_ms": 112.36784279990388,
+        "peak_rss_kib": 2141608,
+        "sampled_gpu_peak_mib": 1170,
+        "gpu_samples": 36
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122060861",
+    "target": 12,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "af8a7ba0a5754bfd6bd3dbd75b73438c88d96df0505bf601cfabc0bd4273b579",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "0a8ada8dc4de0b414e4f85794c1317404cd60472609ab927cd933f8c78bd6e73",
+    "trajectory_sha256": {
+      "sdk-cuda": "f801697040698b5173cfc1c70619abe4635d3f3ad3a0ce02c0f4bb84431acb4f",
+      "bundletrack-online": "9c99e6f43d8eeeb13a2cd2ebeb1f90205c540f3b6a49e442a865e57857b40942"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9949311171864438,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.9892256685437422,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.52196499965066,
+        "postinitial_calls": 73,
+        "update_p50_ms": 38.57127700030105,
+        "update_p95_ms": 78.4503824002968,
+        "peak_rss_kib": 442168,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 16
+      },
+      "sdk-cpu": {
+        "initialization_ms": 42.33623300024192,
+        "postinitial_calls": 73,
+        "update_p50_ms": 65.79648699971585,
+        "update_p95_ms": 127.77106139983505,
+        "peak_rss_kib": 146908
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 14,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "a113ab8cef85af656b3e4bad2475ca0a7029c4a0c105efe6f8f35bfcf3b2d739",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+    "trajectory_sha256": {
+      "sdk-cuda": "5cffae3086fa45508177d9f703223a6a5f6b8d7e83c30c0003e9ce4fd2f7a1f4",
+      "sdk-cpu": "7c5352a33166a3306884cdb80c6f5e9a434dec85651bada2c6b92c76e5c78bde"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9159232132641132,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9159260371182765,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.52196499965066,
+        "postinitial_calls": 73,
+        "update_p50_ms": 38.57127700030105,
+        "update_p95_ms": 78.4503824002968,
+        "peak_rss_kib": 442168,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 16
+      },
+      "bundletrack": {
+        "initialization_ms": 101.90253799919446,
+        "postinitial_calls": 73,
+        "update_p50_ms": 161.0459550001906,
+        "update_p95_ms": 177.24390059975119,
+        "peak_rss_kib": 2341680,
+        "sampled_gpu_peak_mib": 2168,
+        "gpu_samples": 48
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122060861",
+    "target": 14,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "a113ab8cef85af656b3e4bad2475ca0a7029c4a0c105efe6f8f35bfcf3b2d739",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+    "trajectory_sha256": {
+      "sdk-cuda": "5cffae3086fa45508177d9f703223a6a5f6b8d7e83c30c0003e9ce4fd2f7a1f4",
+      "bundletrack": "9deaf03972aaa6034995ac80295c0fa074754fe7ed39157cc80c8f1f82d0191f"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9159232132641132,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8568045747814635,
+      "published": 68,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.52196499965066,
+        "postinitial_calls": 73,
+        "update_p50_ms": 38.57127700030105,
+        "update_p95_ms": 78.4503824002968,
+        "peak_rss_kib": 442168,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 16
+      },
+      "bundletrack-online": {
+        "initialization_ms": 87.46542500011856,
+        "postinitial_calls": 73,
+        "update_p50_ms": 137.89100400026655,
+        "update_p95_ms": 147.8210131997912,
+        "peak_rss_kib": 2267560,
+        "sampled_gpu_peak_mib": 1746,
+        "gpu_samples": 41
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122060861",
+    "target": 14,
+    "grasp_target": true,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "a113ab8cef85af656b3e4bad2475ca0a7029c4a0c105efe6f8f35bfcf3b2d739",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+    "trajectory_sha256": {
+      "sdk-cuda": "5cffae3086fa45508177d9f703223a6a5f6b8d7e83c30c0003e9ce4fd2f7a1f4",
+      "bundletrack-online": "83dca41e9f73fb06dc877b1f5bded5708512b5dfe873ccc288cf209d75246e99"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9159232132641132,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.8629656461783018,
+      "published": 68,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.544110000562796,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.260099999992235,
+        "update_p95_ms": 55.2081547999478,
+        "peak_rss_kib": 438608,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "sdk-cpu": {
+        "initialization_ms": 41.93945699989854,
+        "postinitial_calls": 73,
+        "update_p50_ms": 44.56444300012663,
+        "update_p95_ms": 82.43077360002643,
+        "peak_rss_kib": 144576
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "sdk-cpu": "d5c3e46ca1c5b37d56a9499a8de971d5f4189c91012228b8dc56ac5f71f220d4"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "5ad90b2639c61e602d3ef58785904e78f86aa23941254244b0fa1b6090c34e74",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "6f70d84cf30b9edb4088e59eec072987a142e254ce6378ba7044d40b08e80c4b",
+      "sdk-cpu": "9ec099cf94d522db7258302a3647f73eb34de12aad08bff33820a89637c87f70"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9977958877278605,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "sdk-cpu": {
+      "auc": 0.9977958877278598,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.544110000562796,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.260099999992235,
+        "update_p95_ms": 55.2081547999478,
+        "peak_rss_kib": 438608,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack": {
+        "initialization_ms": 147.76045400049043,
+        "postinitial_calls": 73,
+        "update_p50_ms": 124.49314500008768,
+        "update_p95_ms": 134.31508360044973,
+        "peak_rss_kib": 2186172,
+        "sampled_gpu_peak_mib": 1184,
+        "gpu_samples": 41
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack": "28ef02b61c5d016585c2dde12ab8e18f8d807366421a0945bba4f17c79c19c5b"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "5ad90b2639c61e602d3ef58785904e78f86aa23941254244b0fa1b6090c34e74",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "6f70d84cf30b9edb4088e59eec072987a142e254ce6378ba7044d40b08e80c4b",
+      "bundletrack": "13d1b5d58872efab54c65304952cd8a35bb85d3053768cf151d595464bd33a14"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9977958877278605,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9953612537564621,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154103",
+    "runtime": {
+      "sdk-cuda": {
+        "initialization_ms": 42.544110000562796,
+        "postinitial_calls": 73,
+        "update_p50_ms": 24.260099999992235,
+        "update_p95_ms": 55.2081547999478,
+        "peak_rss_kib": 438608,
+        "sampled_gpu_peak_mib": 198,
+        "gpu_samples": 13
+      },
+      "bundletrack-online": {
+        "initialization_ms": 117.09458800032735,
+        "postinitial_calls": 73,
+        "update_p50_ms": 103.87051799989422,
+        "update_p95_ms": 110.73563639965867,
+        "peak_rss_kib": 2138580,
+        "sampled_gpu_peak_mib": 1170,
+        "gpu_samples": 36
+      }
+    },
+    "action_sha256": "8a5e9374a722be938cec1384c6341e6722abd42148e05d6c3618ad2b74b87e43",
+    "gpu": {
+      "uuid": "GPU-953730ab-5423-bf82-01b8-e5a02ebb98be",
+      "name": "NVIDIA L4",
+      "driver": "580.82.07"
+    },
+    "implementation_sha256": {
+      "sdk-cuda": "c06abba3a1a4f81098b7e231c9114231866fdfc6812845ca1c6fcae6d6a6081f",
+      "bundletrack-online": "cb531e5f7dee26dcf3417fa04378b766fa59e7132bab3b07044d8d8937b042b5"
+    },
+    "camera": "932122060861",
+    "target": 15,
+    "grasp_target": false,
+    "frames": 74,
+    "missing_reference": 0,
+    "annotated_after_initial": 73,
+    "observation_sha256": "5ad90b2639c61e602d3ef58785904e78f86aa23941254244b0fa1b6090c34e74",
+    "host_boot_sha256": "7d4550b594052f274cdc0420363429efe5a46f372f898935dc8eae764565f11f",
+    "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+    "trajectory_sha256": {
+      "sdk-cuda": "6f70d84cf30b9edb4088e59eec072987a142e254ce6378ba7044d40b08e80c4b",
+      "bundletrack-online": "72f92a3b651678da0255b4b2b508da8309698e84bda3145897fb4d36c88b825b"
+    },
+    "status": "scored",
+    "sdk-cuda": {
+      "auc": 0.9977958877278605,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    },
+    "bundletrack-online": {
+      "auc": 0.995358313444559,
+      "published": 73,
+      "denominator": 73,
+      "over90": 0
+    }
+  }
+]
