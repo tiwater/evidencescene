@@ -27,6 +27,7 @@ def open_tracker(stack, backend_name):
                 checkpoint_path=paths["loftr_checkpoint"],
                 runtime_output_mode="online_pose" if backend_name == "bundletrack-online" else "full_audit",
                 tracking_only=True,
+                depth_zfar_m=2.0,
             )
         )
 

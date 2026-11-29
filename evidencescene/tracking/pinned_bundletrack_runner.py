@@ -268,6 +268,7 @@ def _tracking_configs(
     feature_resize: int,
     maximum_neighbor_translation_m: float,
     runtime_output_mode: str,
+    depth_zfar_m: float | None = None,
 ) -> tuple[Any, Any]:
     yaml = _yaml_backend()
     with (source_root / "BundleTrack" / "config_ho3d.yml").open(
@@ -276,6 +277,8 @@ def _tracking_configs(
         tracking = yaml.load(stream)
     tracking["SPDLOG"] = 0 if runtime_output_mode == "online_pose" else 1
     tracking["debug_dir"] = f"{output_root}/"
+    if depth_zfar_m is not None:
+        tracking["depth_processing"]["zfar"] = float(depth_zfar_m)
     tracking["depth_processing"]["percentile"] = 95
     tracking["erode_mask"] = 3
     tracking["bundle"]["max_BA_frames"] = maximum_ba_frames
@@ -371,6 +374,71 @@ def _reject_unmeasured_native_depth_fill(_frame: Any) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class _DeferredInitialNativeFrame:
+    """Placeholder returned when an uninitialized frame lacks native cloud support."""
+
+    _id_str: str
+    _status: Any = None
+    _deferred_initial: bool = True
+
+
+def _has_initial_native_depth_support(
+    depth_m: np.ndarray,
+    mask_u8: np.ndarray,
+    *,
+    zfar_m: float,
+    percentile: float = 95.0,
+    erode_diff_m: float = 0.001,
+    minimum_fg_pixels: int = 100,
+    minimum_surviving_depth_pixels: int = 16,
+) -> bool:
+    """Check whether native Frame::setNewInitCoordinate can build a nonempty cloud.
+
+    Upstream BundleTrack calls ``Frame::setNewInitCoordinate`` on its first frame
+    before checking ``n_fg < 100``.  When the eroded mask has too few foreground
+    pixels or zero depth surviving percentile trimming, ``zfar`` clipping, and
+    3x3 depth erosion, PCL/Eigen segfaults on an empty point cloud or leaves
+    ``bundler._frames`` empty so the next frame raises ``IndexError``.
+    """
+    if int(np.count_nonzero(mask_u8)) < minimum_fg_pixels:
+        return False
+    fg = mask_u8 > 0
+    valid_pct = fg & (depth_m >= np.float32(0.1))
+    if not np.any(valid_pct):
+        return False
+    if percentile < 100.0:
+        threshold = float(np.percentile(depth_m[valid_pct], percentile))
+        effective = np.where(depth_m >= threshold, np.float32(0.0), depth_m)
+    else:
+        effective = depth_m
+    in_range = fg & (effective > np.float32(0.1)) & (effective <= np.float32(zfar_m))
+    ys, xs = np.nonzero(in_range)
+    if ys.size < minimum_surviving_depth_pixels:
+        return False
+    height, width = effective.shape
+    center = effective[ys, xs]
+    tolerance = np.float32(erode_diff_m + 1e-6)
+    supported = np.zeros(ys.size, dtype=bool)
+    for dy in (-1, 0, 1):
+        ny = ys + dy
+        valid_y = (ny >= 0) & (ny < height)
+        cy = np.clip(ny, 0, height - 1)
+        for dx in (-1, 0, 1):
+            if dy == 0 and dx == 0:
+                continue
+            nx = xs + dx
+            in_bounds = valid_y & (nx >= 0) & (nx < width)
+            cx = np.clip(nx, 0, width - 1)
+            neighbor = effective[cy, cx]
+            supported |= (
+                in_bounds
+                & (neighbor >= np.float32(0.1))
+                & (np.abs(neighbor - center) <= tolerance)
+            )
+    return int(np.count_nonzero(supported)) >= minimum_surviving_depth_pixels
+
+
 class PinnedBundleTrackSession:
     """One ordered camera/object stream using an already verified backend.
 
@@ -381,7 +449,15 @@ class PinnedBundleTrackSession:
     Calls and close must be serialized by the owner.
     """
 
-    def __init__(self, tracker: Any, *, erode_mask_size: int = 3) -> None:
+    def __init__(
+        self,
+        tracker: Any,
+        *,
+        erode_mask_size: int = 3,
+        depth_zfar_m: float | None = None,
+        depth_percentile: float = 95.0,
+        depth_erode_diff_m: float = 0.001,
+    ) -> None:
         if type(erode_mask_size) is not int or erode_mask_size < 0:
             raise ValueError("mask erosion size must be a nonnegative integer")
         self.tracker = tracker
@@ -391,6 +467,9 @@ class PinnedBundleTrackSession:
             # translation recovery and must not run on the existing owner path.
             tracker._fill_frame_depth_holes = _reject_unmeasured_native_depth_fill
         self.erode_mask_size = erode_mask_size
+        self.depth_zfar_m = None if depth_zfar_m is None else float(depth_zfar_m)
+        self.depth_percentile = float(depth_percentile)
+        self.depth_erode_diff_m = float(depth_erode_diff_m)
         # The mask shape is fixed for a registered tracking stream. Keep the
         # small erosion kernel out of the per-frame hot path; this is an
         # adapter optimization only and does not change the selected evidence.
@@ -404,6 +483,7 @@ class PinnedBundleTrackSession:
         self.last_timestamp_ns: int | None = None
         self._grid: tuple[int, ...] | None = None
         self._intrinsics: np.ndarray | None = None
+        self._native_initialized = False
         self._closed = False
         self._failed = False
 
@@ -503,6 +583,22 @@ class PinnedBundleTrackSession:
             if private_input_buffers
             else np.array(mask_u8, dtype=np.uint8, copy=True, order="C")
         )
+        if (
+            not self._native_initialized
+            and self.depth_zfar_m is not None
+            and not _has_initial_native_depth_support(
+                depth,
+                mask,
+                zfar_m=self.depth_zfar_m,
+                percentile=self.depth_percentile,
+                erode_diff_m=self.depth_erode_diff_m,
+            )
+        ):
+            self._grid = depth_m.shape
+            self._intrinsics = np.array(intrinsics, copy=True)
+            self.last_timestamp_ns = timestamp_ns
+            self.frame_count += 1
+            return _DeferredInitialNativeFrame(_id_str=f"{self.frame_count - 1:06d}")
         camera_matrix = np.ascontiguousarray(intrinsics, dtype=np.float64)
         try:
             with _native_inference_context():
@@ -514,6 +610,14 @@ class PinnedBundleTrackSession:
             # an unknown state merely because the caller retries the same input.
             self._failed = True
             raise
+        if not self._native_initialized:
+            bundler = getattr(self.tracker, "bundler", None)
+            frames = getattr(bundler, "_frames", None)
+            if frames is not None and len(frames) == 0:
+                if hasattr(self.tracker, "cnt"):
+                    self.tracker.cnt = -1
+            else:
+                self._native_initialized = True
         self._grid = depth_m.shape
         self._intrinsics = np.array(intrinsics, copy=True)
         self.last_timestamp_ns = timestamp_ns
@@ -703,9 +807,12 @@ class PinnedBundleTrackRuntime:
         expected_id = f"{self.session.frame_count - 1:06d}"
         reason = None
         pose = None
+        deferred = bool(getattr(tracked, "_deferred_initial", False))
         if getattr(tracked, "_id_str", None) != expected_id:
             self.session._failed = True
             reason = "backend_frame_identity_mismatch"
+        elif deferred:
+            reason = "insufficient_initial_mask_depth_support"
         elif tracked._status == self.frame_status.Frame.FAIL:
             reason = "tracker_failed_current_observation"
         elif tracked._status == self.frame_status.Frame.NO_BA:
@@ -719,7 +826,7 @@ class PinnedBundleTrackRuntime:
                 pose = matrix.tolist()
             except (ValueError, np.linalg.LinAlgError):
                 reason = "backend_pose_invalid"
-        if reason != "backend_frame_identity_mismatch":
+        if not deferred and reason != "backend_frame_identity_mismatch":
             self._cache_pose_snapshot(tracked, expected_id, pose, reason)
         history = None
         history_started = time.perf_counter()
@@ -735,8 +842,10 @@ class PinnedBundleTrackRuntime:
             "schema": "ticos.bundletrack-camera-local-candidate.v1",
             "status": "candidate" if pose is not None else "not_observable",
             "reason": reason,
-            "tracking_status": "no_ba" if tracked._status == self.frame_status.Frame.NO_BA else
-                "fail" if tracked._status == self.frame_status.Frame.FAIL else "candidate",
+            "tracking_status": "fail" if deferred else (
+                "no_ba" if tracked._status == self.frame_status.Frame.NO_BA else
+                "fail" if tracked._status == self.frame_status.Frame.FAIL else "candidate"
+            ),
             "output_index": self.session.frame_count - 1,
             "stream_key": list(frame.stream_key),
             "camera_frame_id": frame.stream_key[4],
@@ -793,6 +902,7 @@ def open_pinned_bundletrack_runtime(
     maximum_neighbor_translation_m: float = 0.02,
     runtime_output_mode: str = "online_pose",
     tracking_only: bool = False,
+    depth_zfar_m: float | None = None,
 ) -> PinnedBundleTrackRuntime:
     """Create the original verified backend without requiring a sequence.
 
@@ -815,6 +925,13 @@ def open_pinned_bundletrack_runtime(
         raise ValueError(
             "maximum_neighbor_translation_m must be within [0.005, 0.10]"
         )
+    if depth_zfar_m is not None and (
+        isinstance(depth_zfar_m, bool)
+        or not isinstance(depth_zfar_m, (int, float))
+        or not math.isfinite(float(depth_zfar_m))
+        or not 0.1 < float(depth_zfar_m) <= 20.0
+    ):
+        raise ValueError("depth_zfar_m must be finite and within (0.1, 20.0]")
     if runtime_output_mode not in RUNTIME_OUTPUT_MODES:
         raise ValueError(
             f"runtime_output_mode must be one of {RUNTIME_OUTPUT_MODES}"
@@ -888,6 +1005,7 @@ def open_pinned_bundletrack_runtime(
             maximum_neighbor_translation_m
         ),
         runtime_output_mode=runtime_output_mode,
+        depth_zfar_m=depth_zfar_m,
     )
     yaml = _yaml_backend()
     track_config_path = output_root / "config_bundletrack.yml"
@@ -924,7 +1042,13 @@ def open_pinned_bundletrack_runtime(
             else:
                 os.environ[native_environment_key] = native_environment_previous
         raise
-    session = PinnedBundleTrackSession(tracker, erode_mask_size=int(tracking["erode_mask"]))
+    session = PinnedBundleTrackSession(
+        tracker,
+        erode_mask_size=int(tracking["erode_mask"]),
+        depth_zfar_m=float(tracking["depth_processing"]["zfar"]),
+        depth_percentile=float(tracking["depth_processing"]["percentile"]),
+        depth_erode_diff_m=float(tracking["depth_processing"]["erode"]["diff"]),
+    )
     runtime["native_depth_hole_fill_policy"] = "disabled_unmeasured_depth"
     return PinnedBundleTrackRuntime(
         session, tracking, runtime, my_cpp, debugger_guard,
