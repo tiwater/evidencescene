@@ -1,6 +1,7 @@
 """Register multiple raw RGB-D views to canonical landmarks using sparse optical flow."""
 
 from dataclasses import dataclass
+import math
 
 import cv2
 import numpy as np
@@ -41,7 +42,40 @@ def rigid(src, dst):
 
 
 def distance(a, b):
-    return np.arccos(np.clip((np.trace(a[:3, :3].T @ b[:3, :3]) - 1) / 2, -1, 1))
+    r = float(np.einsum("ij,ij->", a[:3, :3], b[:3, :3]))
+    return math.acos(min(1.0, max(-1.0, (r - 1.0) * 0.5)))
+
+
+def _cross3(a, b):
+    return np.column_stack(
+        (
+            a[:, 1] * b[:, 2] - a[:, 2] * b[:, 1],
+            a[:, 2] * b[:, 0] - a[:, 0] * b[:, 2],
+            a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0],
+        )
+    )
+
+
+def _lk_crop_extent(shape, src, guess, mask_bounds=None, pad=80):
+    """Bottom-right 4-aligned crop keeping origin (0, 0) for exact float32 LK parity."""
+    height, width = shape
+    x_max = float(src[:, 0].max())
+    y_max = float(src[:, 1].max())
+    in_bounds = (
+        (guess[:, 0] >= 0.0)
+        & (guess[:, 0] < width)
+        & (guess[:, 1] >= 0.0)
+        & (guess[:, 1] < height)
+    )
+    if np.any(in_bounds):
+        x_max = max(x_max, float(guess[in_bounds, 0].max()))
+        y_max = max(y_max, float(guess[in_bounds, 1].max()))
+    if mask_bounds is not None and mask_bounds[2] > 0:
+        x_max = max(x_max, float(mask_bounds[0] + mask_bounds[2]))
+        y_max = max(y_max, float(mask_bounds[1] + mask_bounds[3]))
+    x1 = min(width, (int(math.ceil(x_max)) + pad + 3) & ~3)
+    y1 = min(height, (int(math.ceil(y_max)) + pad + 3) & ~3)
+    return max(x1, min(width, 64)), max(y1, min(height, 64))
 
 
 def masked_corners(image, mask):
@@ -86,22 +120,29 @@ class LandmarkViews:
         view.raw = (image, mask, depth)
         return view
 
-    def matches(self, view, prediction, image, mask, depth, k):
+    def matches(self, view, prediction, image, mask, depth, k, mask_bounds=None):
         src = view.pixels
         xyz = transform(view.landmarks, prediction)
         guess = (
             xyz[:, :2] / np.maximum(0.01, xyz[:, 2:]) * k.diagonal()[:2] + k[:2, 2]
         ).astype(np.float32)
         opts = dict(winSize=(17, 17), maxLevel=2, flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
+        h, w = image.shape
+        x1, y1 = _lk_crop_extent((h, w), src, guess, mask_bounds=mask_bounds)
+        if x1 < w or y1 < h:
+            src_img = np.ascontiguousarray(view.image[:y1, :x1])
+            dst_img = np.ascontiguousarray(image[:y1, :x1])
+        else:
+            src_img, dst_img = view.image, image
         dst, forward, _ = cv2.calcOpticalFlowPyrLK(
-            view.image, image, src, guess, **opts
+            src_img, dst_img, src, guess, **opts
         )
         back, reverse, _ = cv2.calcOpticalFlowPyrLK(
-            image, view.image, dst, src.copy(), **opts
+            dst_img, src_img, dst, src.copy(), **opts
         )
         x, y = np.rint(dst).astype(int).T
-        valid = (x >= 0) & (x < image.shape[1]) & (y >= 0) & (y < image.shape[0])
-        x, y = x.clip(0, image.shape[1] - 1), y.clip(0, image.shape[0] - 1)
+        valid = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+        x, y = x.clip(0, w - 1), y.clip(0, h - 1)
         valid &= (
             (forward.ravel() > 0)
             & (reverse.ravel() > 0)
@@ -124,7 +165,11 @@ class LandmarkViews:
             for v in ranked[:3]
             if v is not self.last and distance(v.pose, prediction) < 0.85
         ]
-        matches = [self.matches(v, prediction, image, mask, depth, k) for v in selected]
+        mask_bounds = cv2.boundingRect(mask)
+        matches = [
+            self.matches(v, prediction, image, mask, depth, k, mask_bounds=mask_bounds)
+            for v in selected
+        ]
         src, uv, z = (np.concatenate(a) for a in zip(*matches))
         pose = self._fit(src, uv, z, k)
         if pose is None:
@@ -245,57 +290,97 @@ def appearance(gray):
 
 
 def samples(gray, mask, depth, k, pose):
-    y, x = np.nonzero(mask[::2, ::2])
-    x, y = x * 2, y * 2
+    bx, by, bw, bh = cv2.boundingRect(mask)
+    if not bw:
+        pts = np.empty((0, 3), dtype=np.float64)
+        col = np.empty((0,), dtype=np.float32)
+        pts.setflags(write=False)
+        col.setflags(write=False)
+        return pts, col
+    x0 = (bx + 1) & ~1
+    y0 = (by + 1) & ~1
+    ry, rx = np.nonzero(mask[y0 : by + bh : 2, x0 : bx + bw : 2])
+    x = x0 + rx * 2
+    y = y0 + ry * 2
     z = depth[y, x]
     ok = (z > 0) & np.isfinite(z)
-    uv = np.column_stack((x[ok], y[ok]))
-    return transform(lift(uv, z[ok], k), np.linalg.inv(pose)), appearance(gray)[
-        y[ok], x[ok]
-    ]
+    if not np.any(ok):
+        pts = np.empty((0, 3), dtype=np.float64)
+        col = np.empty((0,), dtype=np.float32)
+        pts.setflags(write=False)
+        col.setflags(write=False)
+        return pts, col
+    x_ok, y_ok = x[ok], y[ok]
+    uv = np.column_stack((x_ok, y_ok))
+    h, w = gray.shape
+    top, left = max(0, by - 1), max(0, bx - 1)
+    bottom, right = min(h, by + bh + 1), min(w, bx + bw + 1)
+    blurred = appearance(gray[top:bottom, left:right])
+    pts = transform(lift(uv, z[ok], k), np.linalg.inv(pose))
+    col = blurred[y_ok - top, x_ok - left]
+    pts.setflags(write=False)
+    col.setflags(write=False)
+    return pts, col
 
 
 def direct(pose, views, gray, mask, depth, k):
     if not views:
         return pose
     src, ref = (np.concatenate(v) for v in zip(*views))
-    intensity = appearance(gray)
+    h, w = gray.shape
+    bx, by, bw, bh = cv2.boundingRect(np.ascontiguousarray(mask, np.uint8))
+    if not bw:
+        return pose
+    # Include the one-pixel blur footprint, central-difference gradient stencil
+    # and bilinear interpolation neighbor (x+1, y+1).
+    top, left = max(0, by - 2), max(0, bx - 2)
+    bottom, right = min(h, by + bh + 3), min(w, bx + bw + 3)
+    intensity = appearance(gray[top:bottom, left:right])
     gy, gx = np.gradient(intensity)
     # Gradients of depth are used only on continuous foreground patches.
-    dy, dx = np.gradient(depth)
-    h, w = gray.shape
+    depth_crop = depth[top:bottom, left:right]
+    dy, dx = np.gradient(depth_crop)
     for _ in range(5):
         pts = transform(src, pose)
         uv = pts[:, :2] / np.maximum(0.01, pts[:, 2:]) * k.diagonal()[:2] + k[:2, 2]
         x, y = np.floor(uv).astype(int).T
         valid = (x >= 1) & (y >= 1) & (x < w - 2) & (y < h - 2)
         x, y = x.clip(1, w - 3), y.clip(1, h - 3)
-        valid &= (mask[y, x] > 0) & (np.abs(pts[:, 2] - depth[y, x]) < 0.016)
-        valid &= (np.abs(dx[y, x]) < 0.01) & (np.abs(dy[y, x]) < 0.01)
+        valid &= mask[y, x] > 0
+        if not np.any(valid):
+            break
+        ly = (y - top).clip(0, bottom - top - 1)
+        lx = (x - left).clip(0, right - left - 1)
+        valid &= np.abs(pts[:, 2] - depth_crop[ly, lx]) < 0.016
+        valid &= (np.abs(dx[ly, lx]) < 0.01) & (np.abs(dy[ly, lx]) < 0.01)
         if valid.sum() < 30:
             break
         p, xy, x, y = pts[valid], uv[valid], x[valid], y[valid]
+        lx, ly = x - left, y - top
         ax, ay = (xy - np.column_stack((x, y))).T
 
         def interpolate(img):
-            return (1 - ay) * ((1 - ax) * img[y, x] + ax * img[y, x + 1]) + ay * (
-                (1 - ax) * img[y + 1, x] + ax * img[y + 1, x + 1]
+            return (1 - ay) * ((1 - ax) * img[ly, lx] + ax * img[ly, lx + 1]) + ay * (
+                (1 - ax) * img[ly + 1, lx] + ax * img[ly + 1, lx + 1]
             )
 
         residual_color = (interpolate(intensity) - ref[valid]) / 9
-        residual_depth = (depth[y, x] + dx[y, x] * ax + dy[y, x] * ay - p[:, 2]) / 0.003
+        residual_depth = (
+            depth_crop[ly, lx] + dx[ly, lx] * ax + dy[ly, lx] * ay - p[:, 2]
+        ) / 0.003
         center = p.mean(0)
+        p_centered = p - center
         jacobians = []
         residuals = []
         for u, v, res, scale, is_depth in (
-            (gx[y, x], gy[y, x], residual_color, 9, False),
-            (dx[y, x], dy[y, x], residual_depth, 0.003, True),
+            (gx[ly, lx], gy[ly, lx], residual_color, 9, False),
+            (dx[ly, lx], dy[ly, lx], residual_depth, 0.003, True),
         ):
             jx = u * k[0, 0] / p[:, 2]
             jy = v * k[1, 1] / p[:, 2]
             jz = -(jx * p[:, 0] + jy * p[:, 1]) / p[:, 2] - int(is_depth)
             grad = np.column_stack((jx, jy, jz)) / scale
-            jac = np.column_stack((np.cross(p - center, grad), grad))
+            jac = np.column_stack((_cross3(p_centered, grad), grad))
             weight = 1 / np.sqrt(1 + res**2)
             jacobians.append(weight[:, None] * jac)
             residuals.append(weight * res)
@@ -391,6 +476,7 @@ class PatchKeyframes(LandmarkViews):
         super().__init__()
         self.bank = []
         self.recent_match = None
+        self._last_crop = None
         self.sift = cv2.SIFT_create(nfeatures=400, contrastThreshold=0.006)
         self.bf = cv2.BFMatcher()
 
@@ -480,7 +566,9 @@ class PatchKeyframes(LandmarkViews):
             return pose
         if mask.sum() < 20:
             return pose
-        img, mask, depth, k = calibrated_crop(gray, mask, depth, intrinsics)
+        img, crop_mask, crop_depth, k = calibrated_crop(gray, mask, depth, intrinsics)
+        self._last_crop = (self.frame_index, (img, crop_mask, crop_depth, k))
+        mask, depth = crop_mask, crop_depth
         tensor = self.prepare_image(img, mask)
         observation = (tensor, mask, depth, k, pose, None, self.frame_index)
         centers = [
@@ -514,7 +602,9 @@ class PatchKeyframes(LandmarkViews):
                 correction = np.linalg.inv(new) @ pose
                 self.last.landmarks = transform(self.last.landmarks, correction)
                 pts, colors = self.last.dense
-                self.last.dense = transform(pts, correction), colors
+                updated = transform(pts, correction)
+                updated.setflags(write=False)
+                self.last.dense = updated, colors
                 self.last.pose = new
             pose = self.pose = new
             self.velocity = new @ np.linalg.inv(previous)

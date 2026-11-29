@@ -6,6 +6,7 @@ from scipy.spatial import cKDTree
 
 from ._multiview_registration import (
     PatchKeyframes,
+    _cross3,
     lift,
     transform,
     distance,
@@ -72,13 +73,14 @@ def refine_edge_pose(pose, sources, measurement, k):
         jxy = n * k.diagonal()[:2] / q[:, 2:]
         grad = np.column_stack((jxy, -(jxy * q[:, :2]).sum(1) / q[:, 2]))
         center = q.mean(0)
-        jac = np.column_stack((np.cross(q - center, grad), grad))
+        q_centered = q - center
+        jac = np.column_stack((_cross3(q_centered, grad), grad))
         weight = 1 / np.sqrt(1 + (d / 1.5) ** 2)
         # Anchor out-of-plane motion with the independent local depth estimate.
         dz = (q[:, 2] - points[matches, 2]) / 0.004
         gz = np.zeros_like(q)
         gz[:, 2] = 1 / 0.004
-        jz = np.column_stack((np.cross(q - center, gz), gz))
+        jz = np.column_stack((_cross3(q_centered, gz), gz))
         w = 1 / np.sqrt(1 + dz**2)
         matrix = np.vstack((jac * weight[:, None], jz * w[:, None]))
         step = np.linalg.lstsq(matrix, -np.r_[d * weight, dz * w], rcond=1e-6)[0]
@@ -105,7 +107,10 @@ class EdgeKeyframes(PatchKeyframes):
             return None
         if mask.sum() < 20:
             return pose
-        gray, mask, depth, k = calibrated_crop(gray, mask, depth, intrinsics)
+        if self._last_crop is not None and self._last_crop[0] == self.frame_index:
+            gray, mask, depth, k = self._last_crop[1]
+        else:
+            gray, mask, depth, k = calibrated_crop(gray, mask, depth, intrinsics)
         obs = edge_samples(gray, mask, depth, k)
         views = sorted(self.edges, key=lambda v: distance(v[0], pose))
         selected = [
@@ -116,15 +121,19 @@ class EdgeKeyframes(PatchKeyframes):
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)
             pts, colors = self.last.dense
-            self.last.dense = transform(pts, correction), colors
+            updated = transform(pts, correction)
+            updated.setflags(write=False)
+            self.last.dense = updated, colors
             self.last.pose = new
         if self.recent_match is not None and self.recent_match[4] is pose:
             old = self.recent_match
             pts, colors = old[5]
+            updated = transform(pts, correction)
+            updated.setflags(write=False)
             self.recent_match = (
                 *old[:4],
                 new,
-                (transform(pts, correction), colors),
+                (updated, colors),
                 old[6],
             )
             if self.bank and self.bank[-1] is old:
@@ -134,11 +143,15 @@ class EdgeKeyframes(PatchKeyframes):
             and len(self.edges) < 64
             and (not views or distance(views[0][0], new) > 0.12)
         ):
+            edge_pts = transform(obs[2], np.linalg.inv(new))
+            edge_kind = np.ascontiguousarray(obs[3], dtype=np.uint8)
+            edge_pts.setflags(write=False)
+            edge_kind.setflags(write=False)
             self.edges.append(
                 (
                     new,
-                    transform(obs[2], np.linalg.inv(new)),
-                    obs[3],
+                    edge_pts,
+                    edge_kind,
                     self.frame_index - 1,
                 )
             )

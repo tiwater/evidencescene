@@ -1,8 +1,11 @@
-"""CUDA linearization for metric RGB-D alignment and depth-backed edge registration.
+"""CUDA linearization and block-reduced normal-system assembly for RGB-D and edges.
 
-Each thread contributes two robust residuals. Device reduction returns a packed
-6x6 normal system and centroid; the host performs the small rigid-pose solve.
+Each block accumulates robust residuals across cached keyframe arrays, reduces
+deterministically in shared memory to one 31-double row per block, and returns
+the compact block sums to the host for the small 6x6 rigid-pose solve.
 """
+
+from collections import OrderedDict
 
 import cv2
 import numpy as np
@@ -128,65 +131,122 @@ __device__ void accumulate(double *out, const double *q, double x, double y,
     }
 }
 
-extern "C" __global__ void photometric(
-    const double *src,const float *ref,int n,const float *image,
-    const unsigned char *mask,const double *depth,int h,int w,
-    int left,int top,int stride,const double *pose,const double *k,double *rows) {
-    int i=blockIdx.x*blockDim.x+threadIdx.x;
-    if(i>=n) return;
-    double *out=rows+31*i;
-    for(int a=0;a<31;++a) out[a]=0;
-    double q[3],u,v;
-    project(src+3*i,pose,k,q,u,v);
-    if(!(u>=1 && v>=1 && u<w-2 && v<h-2)) return;
-    int x=(int)u,y=(int)v,j=y*w+x;
-    if(!mask[j] || fabs(q[2]-depth[j])>=0.016) return;
-    double dx=(depth[j+1]-depth[j-1])*0.5,dy=(depth[j+w]-depth[j-w])*0.5;
-    if(fabs(dx)>=0.01 || fabs(dy)>=0.01) return;
-    double ax=u-x,ay=v-y;
-    int pixel=(y-top)*stride+x-left;
-    double color=(1-ay)*((1-ax)*image[pixel]+ax*image[pixel+1])
-                +ay*((1-ax)*image[pixel+stride]+ax*image[pixel+stride+1]);
-    double gx=(image[pixel+1]-image[pixel-1])*0.5*k[0]/q[2];
-    double gy=(image[pixel+stride]-image[pixel-stride])*0.5*k[4]/q[2];
-    accumulate(out,q,gx/9,gy/9,-(gx*q[0]+gy*q[1])/(q[2]*9),(color-ref[i])/9,1);
-    gx=dx*k[0]/q[2];gy=dy*k[4]/q[2];
-    accumulate(out,q,gx/.003,gy/.003,(-(gx*q[0]+gy*q[1])/q[2]-1)/.003,
-               (depth[j]+dx*ax+dy*ay-q[2])/.003,1);
-    for(int a=0;a<3;++a) out[27+a]=q[a];
-    out[30]=1;
+__device__ void reduce_block_31(const double *acc, double *block_out) {
+    __shared__ double sh_warp[4][31];
+    int tid = threadIdx.x;
+    int warp = tid >> 5;
+    int lane = tid & 31;
+    for (int a = 0; a < 31; ++a) {
+        double val = acc[a];
+        for (int step = 16; step > 0; step >>= 1)
+            val += __shfl_down_sync(0xffffffff, val, step);
+        if (lane == 0) sh_warp[warp][a] = val;
+    }
+    __syncthreads();
+    if (tid < 31) {
+        block_out[blockIdx.x * 31 + tid] =
+            sh_warp[0][tid] + sh_warp[1][tid] + sh_warp[2][tid] + sh_warp[3][tid];
+    }
 }
 
-extern "C" __global__ void edge_alignment(
-    const double *src,const unsigned char *kind,int n,const int *grid,
-    const float *norm,const double *depth,int h,int w,const double *pose,
-    const double *k,double *rows) {
-    int i=blockIdx.x*blockDim.x+threadIdx.x;
-    if(i>=n) return;
-    double *out=rows+31*i;
-    for(int a=0;a<31;++a) out[a]=0;
-    double q[3],u,v;
-    project(src+3*i,pose,k,q,u,v);
-    if(!(u>=-5 && v>=-5 && u<w+5 && v<h+5)) return;
-    int x0=(int)floor(u),y0=(int)floor(v),best=-1,bx=0,by=0;
-    double best2=25.;
-    // Search every pixel within the CPU correspondence gate. The grid contains
-    // only observed edges and keeps silhouettes separate from interior edges.
-    grid+=kind[i]*h*w;
-    for(int y=max(0,y0-4);y<=min(h-1,y0+5);++y)
-        for(int x=max(0,x0-4);x<=min(w-1,x0+5);++x) {
-            int j=grid[y*w+x];
-            if(j<0) continue;
-            double d=(u-x)*(u-x)+(v-y)*(v-y);
-            if(d<best2) {best2=d; best=j; bx=x; by=y;}
-        }
-    if(best<0 || fabs(depth[best]-q[2])>=.015) return;
-    double nx=norm[2*best],ny=norm[2*best+1];
-    double gx=nx*k[0]/q[2],gy=ny*k[4]/q[2];
-    accumulate(out,q,gx,gy,-(gx*q[0]+gy*q[1])/q[2],nx*(u-bx)+ny*(v-by),1.5);
-    accumulate(out,q,0,0,250,(q[2]-depth[best])*250,1);
-    for(int a=0;a<3;++a) out[27+a]=q[a];
-    out[30]=1;
+extern "C" __global__ void photometric_reduce(
+    const double *src0, const float *ref0, int n0,
+    const double *src1, const float *ref1, int n1,
+    const double *src2, const float *ref2, int n2,
+    const double *src3, const float *ref3, int n3,
+    const float *image,
+    const unsigned char *mask, const double *depth,
+    int h, int w,
+    int d_left, int d_top, int d_w, int d_h,
+    int left, int top, int stride,
+    const double *pose, const double *k, double *block_out) {
+    double acc[31];
+    for (int a = 0; a < 31; ++a) acc[a] = 0.0;
+    int total_n = n0 + n1 + n2 + n3;
+    int b1 = n0, b2 = n0 + n1, b3 = b2 + n2;
+    int step_n = gridDim.x * blockDim.x;
+    for (int idx = blockIdx.x * blockDim.x + threadIdx.x; idx < total_n; idx += step_n) {
+        const double *sp;
+        float rv;
+        if (idx < b1) { sp = src0 + 3 * idx; rv = ref0[idx]; }
+        else if (idx < b2) { int j = idx - b1; sp = src1 + 3 * j; rv = ref1[j]; }
+        else if (idx < b3) { int j = idx - b2; sp = src2 + 3 * j; rv = ref2[j]; }
+        else { int j = idx - b3; sp = src3 + 3 * j; rv = ref3[j]; }
+
+        double q[3], u, v;
+        project(sp, pose, k, q, u, v);
+        if (!(u >= 1.0 && v >= 1.0 && u < w - 2 && v < h - 2)) continue;
+        int x = (int)u, y = (int)v;
+        int dx_i = x - d_left, dy_i = y - d_top;
+        if (dx_i < 1 || dy_i < 1 || dx_i >= d_w - 1 || dy_i >= d_h - 1) continue;
+        int dj = dy_i * d_w + dx_i;
+        if (!mask[dj] || fabs(q[2] - depth[dj]) >= 0.016) continue;
+        double dx = (depth[dj + 1] - depth[dj - 1]) * 0.5;
+        double dy = (depth[dj + d_w] - depth[dj - d_w]) * 0.5;
+        if (fabs(dx) >= 0.01 || fabs(dy) >= 0.01) continue;
+        double ax = u - x, ay = v - y;
+        int pixel = (y - top) * stride + x - left;
+        double color = (1.0 - ay) * ((1.0 - ax) * image[pixel] + ax * image[pixel + 1])
+                     + ay * ((1.0 - ax) * image[pixel + stride] + ax * image[pixel + stride + 1]);
+        double gx = (image[pixel + 1] - image[pixel - 1]) * 0.5 * k[0] / q[2];
+        double gy = (image[pixel + stride] - image[pixel - stride]) * 0.5 * k[4] / q[2];
+        accumulate(acc, q, gx / 9.0, gy / 9.0, -(gx * q[0] + gy * q[1]) / (q[2] * 9.0),
+                   (color - rv) / 9.0, 1.0);
+        gx = dx * k[0] / q[2];
+        gy = dy * k[4] / q[2];
+        accumulate(acc, q, gx / 0.003, gy / 0.003,
+                   (-(gx * q[0] + gy * q[1]) / q[2] - 1.0) / 0.003,
+                   (depth[dj] + dx * ax + dy * ay - q[2]) / 0.003, 1.0);
+        acc[27] += q[0]; acc[28] += q[1]; acc[29] += q[2];
+        acc[30] += 1.0;
+    }
+    reduce_block_31(acc, block_out);
+}
+
+extern "C" __global__ void edge_reduce(
+    const double *src0, const unsigned char *kind0, int n0,
+    const double *src1, const unsigned char *kind1, int n1,
+    const double *src2, const unsigned char *kind2, int n2,
+    const double *src3, const unsigned char *kind3, int n3,
+    const int *grid, const float *norm, const double *depth,
+    int h, int w,
+    const double *pose, const double *k, double *block_out) {
+    double acc[31];
+    for (int a = 0; a < 31; ++a) acc[a] = 0.0;
+    int total_n = n0 + n1 + n2 + n3;
+    int b1 = n0, b2 = n0 + n1, b3 = b2 + n2;
+    int step_n = gridDim.x * blockDim.x;
+    for (int idx = blockIdx.x * blockDim.x + threadIdx.x; idx < total_n; idx += step_n) {
+        const double *sp;
+        unsigned char kv;
+        if (idx < b1) { sp = src0 + 3 * idx; kv = kind0[idx]; }
+        else if (idx < b2) { int j = idx - b1; sp = src1 + 3 * j; kv = kind1[j]; }
+        else if (idx < b3) { int j = idx - b2; sp = src2 + 3 * j; kv = kind2[j]; }
+        else { int j = idx - b3; sp = src3 + 3 * j; kv = kind3[j]; }
+
+        double q[3], u, v;
+        project(sp, pose, k, q, u, v);
+        if (!(u >= -5.0 && v >= -5.0 && u < w + 5 && v < h + 5)) continue;
+        int x0 = (int)floor(u), y0 = (int)floor(v), best = -1, bx = 0, by = 0;
+        double best2 = 25.0;
+        const int *plane = grid + kv * h * w;
+        for (int y = max(0, y0 - 4); y <= min(h - 1, y0 + 5); ++y)
+            for (int x = max(0, x0 - 4); x <= min(w - 1, x0 + 5); ++x) {
+                int j = plane[y * w + x];
+                if (j < 0) continue;
+                double d = (u - x) * (u - x) + (v - y) * (v - y);
+                if (d < best2) { best2 = d; best = j; bx = x; by = y; }
+            }
+        if (best < 0 || fabs(depth[best] - q[2]) >= 0.015) continue;
+        double nx = norm[2 * best], ny = norm[2 * best + 1];
+        double gx = nx * k[0] / q[2], gy = ny * k[4] / q[2];
+        accumulate(acc, q, gx, gy, -(gx * q[0] + gy * q[1]) / q[2],
+                   nx * (u - bx) + ny * (v - by), 1.5);
+        accumulate(acc, q, 0.0, 0.0, 250.0, (q[2] - depth[best]) * 250.0, 1.0);
+        acc[27] += q[0]; acc[28] += q[1]; acc[29] += q[2];
+        acc[30] += 1.0;
+    }
+    reduce_block_31(acc, block_out);
 }
 """
 
@@ -206,6 +266,9 @@ def cuda_available():
 
 
 class CudaRegistration:
+    _MAX_CACHED_ARRAYS = 256
+    _MAX_BLOCKS = 64
+
     def __init__(self):
         try:
             import cupy as cp
@@ -220,11 +283,22 @@ class CudaRegistration:
         self.module = cp.RawModule(code=_SOURCE, options=("--std=c++11",))
         self.pool = cp.cuda.MemoryPool()
         self.full_depth = None
+        self._array_cache: OrderedDict[tuple[int, object], tuple[np.ndarray, object]] = OrderedDict()
+        with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
+            # Preallocate tiny permanent buffers so the CUDA context is active
+            # even on empty-mask frames and per-iteration allocations are avoided.
+            self._empty_f64 = self.cp.zeros(1, dtype=self.cp.float64)
+            self._empty_f32 = self.cp.zeros(1, dtype=self.cp.float32)
+            self._empty_u8 = self.cp.zeros(1, dtype=self.cp.uint8)
+            self._pose_buf = self.cp.empty((4, 4), dtype=self.cp.float64)
+            self._k_buf = self.cp.empty((3, 3), dtype=self.cp.float64)
+            self._block_buf = self.cp.empty((self._MAX_BLOCKS, 31), dtype=self.cp.float64)
+        self._upper = np.triu_indices(6)
         self.dilate = self.module.get_function("dilate_mask")
         self.condition = self.module.get_function("condition_depth")
         self.condition_u16 = self.module.get_function("condition_depth_u16")
-        self.photo_kernel = self.module.get_function("photometric")
-        self.edge_kernel = self.module.get_function("edge_alignment")
+        self.photo_kernel = self.module.get_function("photometric_reduce")
+        self.edge_kernel = self.module.get_function("edge_reduce")
         self.distances = self.module.get_function("descriptor_distances")
         self.ratio = self.module.get_function("descriptor_ratio")
         self.calls = {
@@ -233,6 +307,21 @@ class CudaRegistration:
             "photometric": 0,
             "edge_alignment": 0,
         }
+
+    def _upload_cached(self, array, dtype):
+        """Cache device copies only for read-only keyframe buffers."""
+        if isinstance(array, np.ndarray) and not array.flags.writeable:
+            key = (id(array), dtype)
+            cached = self._array_cache.get(key)
+            if cached is not None and cached[0] is array:
+                self._array_cache.move_to_end(key)
+                return cached[1]
+            device_arr = self.cp.asarray(np.ascontiguousarray(array, dtype=dtype))
+            self._array_cache[key] = (array, device_arr)
+            if len(self._array_cache) > self._MAX_CACHED_ARRAYS:
+                self._array_cache.popitem(last=False)
+            return device_arr
+        return self.cp.asarray(np.ascontiguousarray(array, dtype=dtype))
 
     def store_descriptors(self, descriptor):
         with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
@@ -257,69 +346,129 @@ class CudaRegistration:
     def prepare_depth(self, mask, depth_mm):
         cp = self.cp
         self.full_depth = None
+        host_mask = np.ascontiguousarray(mask, np.uint8)
+        height_full, width_full = host_mask.shape
+        x, y, width, height = cv2.boundingRect(host_mask)
+        if not width:
+            out_mask = np.zeros(host_mask.shape, dtype=np.uint8)
+            out_depth = np.multiply(depth_mm, 0.001, dtype=np.float64)
+            self.calls["depth_conditioning"] += 1
+            return out_mask, out_depth
+        # Mirror the CPU 8-pixel halo around the observed mask so sensor borders
+        # are preserved while unmasked regions stay off the GPU.
+        top = max(0, y - 8)
+        bottom = min(height_full, y + height + 8)
+        left = max(0, x - 8)
+        right = min(width_full, x + width + 8)
+        crop_h, crop_w = bottom - top, right - left
         with self.device, cp.cuda.using_allocator(self.pool.malloc):
-            host_mask = np.ascontiguousarray(mask, np.uint8)
-            x, y, width, height = cv2.boundingRect(host_mask)
-            bounds = tuple(map(np.int32, (x - 3, y - 3, x + width + 3, y + height + 3)))
-            raw = cp.asarray(host_mask)
+            raw_crop = cp.asarray(np.ascontiguousarray(host_mask[top:bottom, left:right]))
             native_mm = depth_mm.dtype == np.uint16
-            mm = cp.asarray(
-                depth_mm, dtype=cp.uint16 if native_mm else cp.float64, order="C"
+            mm_crop = cp.asarray(
+                np.ascontiguousarray(
+                    depth_mm[top:bottom, left:right],
+                    dtype=np.uint16 if native_mm else np.float64,
+                )
             )
             condition = self.condition_u16 if native_mm else self.condition
-            dilated, support = cp.empty_like(raw), cp.empty_like(raw)
-            corrected = cp.empty(mm.shape, dtype=cp.float64)
-            dims = tuple(map(np.int32, mask.shape))
-            blocks = ((mask.size + 127) // 128,)
-            self.dilate(blocks, (128,), (raw, dilated, *dims, *bounds))
-            condition(blocks, (128,), (raw, dilated, mm, support, corrected, *dims))
-            # Outside the dilated mask rows the kernel returns zero support and
-            # the original millimeter depth converted to meters.
-            start = max(0, y - 3)
-            stop = min(mask.shape[0], y + height + 3) if height else 0
-            if start == 0 and stop == mask.shape[0]:
-                host_mask, host_depth = support.get(), corrected.get()
+            dilated = cp.empty_like(raw_crop)
+            support = cp.empty_like(raw_crop)
+            corrected = cp.empty((crop_h, crop_w), dtype=cp.float64)
+            bounds = tuple(
+                map(
+                    np.int32,
+                    (
+                        x - left - 3,
+                        y - top - 3,
+                        x - left + width + 3,
+                        y - top + height + 3,
+                    ),
+                )
+            )
+            dims = (np.int32(crop_h), np.int32(crop_w))
+            blocks = ((crop_h * crop_w + 127) // 128,)
+            self.dilate(blocks, (128,), (raw_crop, dilated, *dims, *bounds))
+            condition(blocks, (128,), (raw_crop, dilated, mm_crop, support, corrected, *dims))
+            if top == 0 and bottom == height_full and left == 0 and right == width_full:
+                out_mask, out_depth = support.get(), corrected.get()
             else:
-                host_mask = np.zeros(mask.shape, dtype=np.uint8)
-                host_depth = np.empty(mask.shape, dtype=np.float64)
-                for region in (slice(0, start), slice(stop, None)):
-                    np.multiply(depth_mm[region], 0.001, dtype=np.float64, out=host_depth[region])
-                if stop > start:
-                    region = slice(start, stop)
-                    support[region].get(out=host_mask[region])
-                    corrected[region].get(out=host_depth[region])
+                out_mask = np.zeros(host_mask.shape, dtype=np.uint8)
+                out_depth = np.empty(host_mask.shape, dtype=np.float64)
+                if top > 0:
+                    np.multiply(depth_mm[:top], 0.001, dtype=np.float64, out=out_depth[:top])
+                if bottom < height_full:
+                    np.multiply(depth_mm[bottom:], 0.001, dtype=np.float64, out=out_depth[bottom:])
+                if left > 0:
+                    np.multiply(
+                        depth_mm[top:bottom, :left],
+                        0.001,
+                        dtype=np.float64,
+                        out=out_depth[top:bottom, :left],
+                    )
+                if right < width_full:
+                    np.multiply(
+                        depth_mm[top:bottom, right:],
+                        0.001,
+                        dtype=np.float64,
+                        out=out_depth[top:bottom, right:],
+                    )
+                out_mask[top:bottom, left:right] = support.get()
+                out_depth[top:bottom, left:right] = corrected.get()
 
-            self.full_depth = host_mask, host_depth, support, corrected
+            self.full_depth = (
+                out_mask,
+                out_depth,
+                left,
+                top,
+                crop_w,
+                crop_h,
+                support,
+                corrected,
+            )
             self.calls["depth_conditioning"] += 1
-            return host_mask, host_depth
+            return out_mask, out_depth
 
-    def _iterate(self, kernel, name, inputs, n, pose, k, *, edge):
-        cp = self.cp
-        device_k = cp.asarray(np.ascontiguousarray(k, dtype=np.float64))
-        capacity = min(n, 8192)
-        rows = cp.empty((capacity, 31), dtype=cp.float64)
-        upper = np.triu_indices(6)
+    def _pack_slots(self, pairs, aux_dtype, empty_aux):
+        if len(pairs) > 4:
+            src_all, aux_all = (np.concatenate(v) for v in zip(*pairs))
+            pairs = [(src_all, aux_all)]
+        slots = []
+        total = 0
+        for src, aux in pairs:
+            n = int(len(src))
+            if n == 0:
+                continue
+            slots.append(
+                (
+                    self._upload_cached(src, np.float64),
+                    self._upload_cached(aux, aux_dtype),
+                    np.int32(n),
+                )
+            )
+            total += n
+        while len(slots) < 4:
+            slots.append((self._empty_f64, empty_aux, np.int32(0)))
+        flat = []
+        for s, a, n in slots:
+            flat.extend((s, a, n))
+        return tuple(flat), total
+
+    def _iterate(self, kernel, name, args, total_n, pose, k, *, edge):
+        num_blocks = min(self._MAX_BLOCKS, (total_n + 127) // 128)
+        self._k_buf.set(np.ascontiguousarray(k, dtype=np.float64))
+        upper = self._upper
+        upper_t = (upper[1], upper[0])
+        block_view = self._block_buf[:num_blocks]
         for _ in range(4 if edge else 5):
-            device_pose = cp.asarray(np.ascontiguousarray(pose, dtype=np.float64))
-            summed = None
-            for start in range(0, n, capacity):
-                count = min(capacity, n - start)
-                packet = (
-                    inputs[0][start:],
-                    inputs[1][start:],
-                    np.int32(count),
-                    *inputs[3:],
-                )
-                kernel(
-                    ((count + 127) // 128,),
-                    (128,),
-                    (*packet, device_pose, device_k, rows),
-                )
-                self.calls[name] += 1
-                partial = cp.sum(rows[:count], axis=0)
-                summed = partial if summed is None else summed + partial
-            # get() waits for the current stream, including reduction and transfer.
-            total = summed.get()
+            self._pose_buf.set(np.ascontiguousarray(pose, dtype=np.float64))
+            kernel(
+                (num_blocks,),
+                (128,),
+                (*args, self._pose_buf, self._k_buf, self._block_buf),
+            )
+            self.calls[name] += 1
+            # Copy only one compact 31-double row per block (at most 15 KiB).
+            total = block_view.get().sum(axis=0)
             count = total[30]
             if count < (40 if edge else 30):
                 break
@@ -329,7 +478,7 @@ class CudaRegistration:
             shift[3:, :3] = [[0, -z, y], [z, 0, -x], [-y, x, 0]]
             normal = np.empty((6, 6))
             normal[upper] = total[:21]
-            normal[(upper[1], upper[0])] = total[:21]
+            normal[upper_t] = total[:21]
             lhs = shift.T @ normal @ shift
             rhs = shift.T @ total[21:27]
             step = np.linalg.lstsq(lhs, rhs, rcond=1e-12 if edge else 1e-16)[0]
@@ -349,61 +498,72 @@ class CudaRegistration:
     def direct(self, pose, views, gray, mask, depth, k):
         if not views:
             return pose
-        src, colors = (np.concatenate(v) for v in zip(*views))
-        if len(src) < 30:
+        x, y, width, height = cv2.boundingRect(np.ascontiguousarray(mask, np.uint8))
+        if not width:
             return pose
+        h_full, w_full = gray.shape
+        # Include the one-pixel derivative stencil and the one-pixel blur
+        # footprint. Keep coordinates in the original calibration.
+        top, left = max(0, y - 2), max(0, x - 2)
+        bottom, right = min(h_full, y + height + 2), min(w_full, x + width + 2)
+        region = gray[top:bottom, left:right]
         with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
+            slot_args, total_n = self._pack_slots(views, np.float32, self._empty_f32)
+            if total_n < 30:
+                return pose
             arr = self.cp.asarray
             if (
                 self.full_depth is not None
                 and mask is self.full_depth[0]
                 and depth is self.full_depth[1]
             ):
-                device_mask, device_depth = self.full_depth[2:]
+                d_left, d_top, d_w, d_h, device_mask, device_depth = self.full_depth[2:]
             else:
-                device_mask = arr(np.ascontiguousarray(mask, np.uint8))
-                device_depth = arr(np.ascontiguousarray(depth, np.float64))
-            # Include the one-pixel derivative stencil and the one-pixel blur
-            # footprint. Keep coordinates in the original calibration.
-            x, y, width, height = cv2.boundingRect(np.ascontiguousarray(mask, np.uint8))
-            if not width:
-                return pose
-            top, left = max(0, y - 2), max(0, x - 2)
-            region = gray[top:y + height + 2, left:x + width + 2]
+                d_left, d_top = left, top
+                d_w, d_h = right - left, bottom - top
+                device_mask = arr(
+                    np.ascontiguousarray(mask[d_top:bottom, d_left:right], np.uint8)
+                )
+                device_depth = arr(
+                    np.ascontiguousarray(depth[d_top:bottom, d_left:right], np.float64)
+                )
             args = (
-                arr(np.ascontiguousarray(src, np.float64)),
-                arr(colors, dtype=np.float32),
-                np.int32(len(src)),
+                *slot_args,
                 arr(appearance(region)),
                 device_mask,
                 device_depth,
-                *map(np.int32, gray.shape),
-                np.int32(left), np.int32(top), np.int32(region.shape[1]),
+                np.int32(h_full),
+                np.int32(w_full),
+                np.int32(d_left),
+                np.int32(d_top),
+                np.int32(d_w),
+                np.int32(d_h),
+                np.int32(left),
+                np.int32(top),
+                np.int32(region.shape[1]),
             )
             return self._iterate(
-                self.photo_kernel, "photometric", args, len(src), pose, k, edge=False
+                self.photo_kernel, "photometric", args, total_n, pose, k, edge=False
             )
 
     def edges(self, pose, sources, measurement, k):
         uv, norm, points, inside = measurement
         if len(uv) < 24 or not sources:
             return pose
-        src, kind = map(np.concatenate, zip(*sources))
-        if len(src) < 24:
-            return pose
-        width, height = uv.max(axis=0) + 1
+        width, height = int(uv[:, 0].max()) + 1, int(uv[:, 1].max()) + 1
         grid = np.full((2, height, width), -1, np.int32)
         for value in (False, True):
             idx = np.flatnonzero(inside == value)
             if len(idx) > 3:
-                x, y = uv[idx].T
-                grid[int(value), y, x] = idx
+                gx, gy = uv[idx].T
+                grid[int(value), gy, gx] = idx
         with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
+            slot_args, total_n = self._pack_slots(sources, np.uint8, self._empty_u8)
+            if total_n < 24:
+                return pose
             arr = self.cp.asarray
             args = (
-                arr(np.ascontiguousarray(src, np.float64)),
-                arr(kind, dtype=np.uint8),
-                np.int32(len(src)),
+                *slot_args,
                 arr(grid),
                 arr(np.ascontiguousarray(norm, np.float32)),
                 arr(np.ascontiguousarray(points[:, 2], np.float64)),
@@ -411,5 +571,5 @@ class CudaRegistration:
                 np.int32(width),
             )
             return self._iterate(
-                self.edge_kernel, "edge_alignment", args, len(src), pose, k, edge=True
+                self.edge_kernel, "edge_alignment", args, total_n, pose, k, edge=True
             )

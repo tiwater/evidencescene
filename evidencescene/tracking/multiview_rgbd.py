@@ -1,11 +1,21 @@
 """CPU and CUDA RGB-D pose backend for the registered observation SDK."""
 
-from copy import deepcopy
-
 import numpy as np
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
 from ._multiview_registration import PatchKeyframes
+
+
+def _copy_row(row):
+    pose = row["camera_from_object"]
+    return {
+        **row,
+        "camera_from_object": None if pose is None else [list(r) for r in pose],
+    }
+
+
+def _copy_gauge(reference):
+    return None if reference is None else dict(reference)
 
 
 class MultiviewRgbdBackend:
@@ -86,12 +96,15 @@ class MultiviewRgbdBackend:
             raise ValueError("stream or calibration changed; start a new backend")
         if self._last_times and any(a <= b for a, b in zip(times, self._last_times)):
             raise ValueError("observation timestamps must advance")
-        evidence = frame.evidence_hash
+        # Overlap SHA-256 evidence hashing with C++/CUDA tracking; the digest
+        # is byte-identical to eager evaluation.
+        frame.prefetch_evidence_hash()
         old_view = self._tracker.last
         try:
             pose = self._tracker.update_rgbd(
                 frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
             )
+            evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
                 if self._witness is not None
@@ -136,8 +149,8 @@ class MultiviewRgbdBackend:
             as_of_color_timestamp_ns=str(times[0]),
             as_of_depth_timestamp_ns=str(times[1]),
             stream_key=list(key),
-            tracking_gauge_reference=deepcopy(self._gauge_reference),
-            observations=deepcopy(list(rows.values())),
+            tracking_gauge_reference=_copy_gauge(self._gauge_reference),
+            observations=[_copy_row(value) for value in rows.values()],
             retired_backend_frame_ids=sorted(set(self._rows) - set(rows)),
             world_pose_authorized=False,
         )
@@ -146,7 +159,7 @@ class MultiviewRgbdBackend:
         self._index += 1
         return dict(
             schema="evidencescene.multiview-rgbd-camera-local-candidate.v1",
-            **deepcopy(row),
+            **_copy_row(row),
             pose_source="multiview_rgbd",
             registration_device=self.registration_device,
             **(
@@ -159,7 +172,7 @@ class MultiviewRgbdBackend:
             selected_object_id=key[6],
             output_index=self._index - 1,
             object_frame_definition="initial_camera_tracking_gauge",
-            tracking_gauge_reference=deepcopy(self._gauge_reference),
+            tracking_gauge_reference=_copy_gauge(self._gauge_reference),
             pose_time_basis="depth_sensor_timestamp",
             world_pose_authorized=False,
             reason=None if pose is not None else "insufficient_registration_support",

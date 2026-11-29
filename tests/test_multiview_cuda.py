@@ -100,3 +100,44 @@ def test_depth_transfers_preserve_unmasked_rows_and_camera_borders():
             actual = gpu.prepare_depth(mask, z)
             np.testing.assert_array_equal(expected[0], actual[0])
             np.testing.assert_array_equal(expected[1], actual[1])
+
+
+def test_cuda_readonly_cache_and_multiview_pack_slots():
+    cp = pytest.importorskip("cupy")
+    try:
+        devices = cp.cuda.runtime.getDeviceCount()
+    except cp.cuda.runtime.CUDARuntimeError as exc:
+        pytest.skip(str(exc))
+    if not devices:
+        pytest.skip("no CUDA device")
+    from evidencescene.tracking._multiview_cuda import CudaRegistration
+
+    gpu = CudaRegistration()
+    writable = np.ones((16, 3), dtype=np.float64)
+    readonly = writable.copy()
+    readonly.setflags(write=False)
+    with gpu.device, cp.cuda.using_allocator(gpu.pool.malloc):
+        w1 = gpu._upload_cached(writable, np.float64)
+        w2 = gpu._upload_cached(writable, np.float64)
+        assert w1 is not w2
+        r1 = gpu._upload_cached(readonly, np.float64)
+        r2 = gpu._upload_cached(readonly, np.float64)
+        assert r1 is r2
+
+    # Verify >4 views fallback concatenation agrees with CPU direct().
+    y, x = np.indices((64, 80))
+    gray = np.random.default_rng(7).integers(0, 256, x.shape, dtype=np.uint8)
+    mask = ((x > 12) & (x < 68) & (y > 10) & (y < 54)).astype(np.uint8)
+    depth = 0.65 + 0.0002 * x + 0.0001 * y
+    k = np.array([[180.0, 0.0, 40.0], [0.0, 180.0, 32.0], [0.0, 0.0, 1.0]])
+    pose = np.eye(4)
+    seed = pose.copy()
+    seed[:3, :3] = cv2.Rodrigues(np.array([0.002, -0.003, 0.004]))[0]
+    seed[:3, 3] = [0.001, -0.001, 0.0005]
+    view = samples(gray, mask, depth, k, pose)
+    views = [view] * 5
+    np.testing.assert_allclose(
+        gpu.direct(seed, views, gray, mask, depth, k),
+        direct(seed, views, gray, mask, depth, k),
+        atol=1e-7,
+    )

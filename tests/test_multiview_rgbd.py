@@ -199,3 +199,52 @@ def test_masked_corner_scan_matches_whole_frame(repeated_texture):
         mask[y:y+71, x:x+65] = 1
         baseline = cv2.goodFeaturesToTrack(image, 200, 0.004, 4, mask=mask)
         np.testing.assert_array_equal(masked_corners(image, mask), baseline)
+
+
+def test_lk_bottom_right_crop_matches_full_frame_optical_flow():
+    import cv2
+    from evidencescene.tracking._multiview_registration import _lk_crop_extent
+
+    rng = np.random.default_rng(1337)
+    prev = rng.integers(0, 256, (320, 480), dtype=np.uint8)
+    curr = np.roll(prev, (2, -3), axis=(0, 1))
+    mask = np.zeros_like(prev)
+    mask[40:140, 60:180] = 1
+    corners = cv2.goodFeaturesToTrack(prev, 80, 0.004, 4, mask=mask)
+    assert corners is not None and len(corners) >= 20
+    src = corners[:, 0].astype(np.float32)
+    guess = (src + np.array([[-3.0, 2.0]], dtype=np.float32)).astype(np.float32)
+    x1, y1 = _lk_crop_extent(prev.shape, src, guess, mask_bounds=cv2.boundingRect(mask))
+    assert x1 < prev.shape[1] and y1 < prev.shape[0]
+    opts = dict(winSize=(17, 17), maxLevel=2, flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
+    full_dst, full_fwd, _ = cv2.calcOpticalFlowPyrLK(prev, curr, src, guess.copy(), **opts)
+    crop_dst, crop_fwd, _ = cv2.calcOpticalFlowPyrLK(
+        np.ascontiguousarray(prev[:y1, :x1]),
+        np.ascontiguousarray(curr[:y1, :x1]),
+        src,
+        guess.copy(),
+        **opts,
+    )
+    np.testing.assert_array_equal(crop_fwd, full_fwd)
+    np.testing.assert_array_equal(crop_dst, full_dst)
+
+
+def test_backend_pose_rows_are_isolated_from_caller_mutation():
+    rgb = np.random.default_rng(19).integers(0, 256, (48, 64, 3), dtype=np.uint8)
+    depth = np.full((48, 64), 600, dtype=np.uint16)
+    mask = np.ones((48, 64), bool)
+    k = np.array([[80.0, 0.0, 32.0], [0.0, 80.0, 24.0], [0.0, 0.0, 1.0]])
+    backend = MultiviewRgbdBackend(device="cpu")
+    try:
+        first = RegisteredBundleTrackInput(
+            ("lab", "s", "cam", "e", "color", "rgbd", "obj"), 1, 1, rgb, depth, mask, k, "m0"
+        )
+        out0 = backend.track_registered(first)
+        expected_pose = [list(r) for r in out0["camera_from_object"]]
+        out0["camera_from_object"][0][3] = 999.0
+        out0["retained_pose_snapshot"]["observations"][0]["camera_from_object"][1][3] = -999.0
+        second = replace(first, color_timestamp_ns=2, depth_timestamp_ns=2)
+        out1 = backend.track_registered(second)
+        assert out1["retained_pose_snapshot"]["observations"][0]["camera_from_object"] == expected_pose
+    finally:
+        backend.close()
