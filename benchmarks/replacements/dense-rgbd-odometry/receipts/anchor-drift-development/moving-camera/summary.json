@@ -122,6 +122,14 @@
         "scored_poses": 504,
         "severe_rotations": 0,
         "frame_mean_auc": 0.5494487043768117
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 672,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7299474434470496
       }
     }
   },
@@ -231,7 +239,7 @@
         "denominator": 1059,
         "scored_poses": 994,
         "severe_rotations": 4,
-        "frame_mean_auc": 0.8363023783828724
+        "frame_mean_auc": 0.8363023783828722
       },
       "observed-motion-check": {
         "visible_tracks": 7,
@@ -242,6 +250,14 @@
         "frame_mean_auc": 0.8250472247407589
       },
       "verified-support": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 979,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8240089904403146
+      },
+      "sparse-measured-link": {
         "visible_tracks": 7,
         "initialized_on_first_visible": 7,
         "denominator": 1059,
@@ -358,6 +374,14 @@
         "scored_poses": 1067,
         "severe_rotations": 0,
         "frame_mean_auc": 0.7467556217546936
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 1067,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7467556217546936
       }
     }
   },
@@ -387,7 +411,7 @@
         "denominator": 1294,
         "scored_poses": 1294,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.04913449954143808
+        "frame_mean_auc": 0.049134499541438094
       },
       "metric-bootstrap": {
         "visible_tracks": 7,
@@ -451,7 +475,7 @@
         "denominator": 1294,
         "scored_poses": 618,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.3985755727603352
+        "frame_mean_auc": 0.39857557276033506
       },
       "observed-motion-check": {
         "visible_tracks": 7,
@@ -459,7 +483,7 @@
         "denominator": 1294,
         "scored_poses": 618,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.3985755727603352
+        "frame_mean_auc": 0.39857557276033506
       },
       "verified-support": {
         "visible_tracks": 7,
@@ -467,7 +491,15 @@
         "denominator": 1294,
         "scored_poses": 618,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.3985755727603352
+        "frame_mean_auc": 0.39857557276033506
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 618,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.39857557276033506
       }
     }
   },
@@ -570,6 +602,14 @@
         "scored_poses": 479,
         "severe_rotations": 0,
         "frame_mean_auc": 0.3982343389142914
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 630,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.5002716747892916
       }
     }
   },
@@ -591,7 +631,7 @@
         "denominator": 1098,
         "scored_poses": 1098,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.043568012281541266
+        "frame_mean_auc": 0.04356801228154127
       },
       "metric-bootstrap": {
         "visible_tracks": 6,
@@ -672,6 +712,14 @@
         "scored_poses": 0,
         "severe_rotations": 0,
         "frame_mean_auc": 0.0
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
       }
     }
   },
@@ -701,7 +749,7 @@
         "denominator": 810,
         "scored_poses": 589,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.3585429747100827
+        "frame_mean_auc": 0.35854297471008273
       },
       "measured-gauge-link": {
         "visible_tracks": 5,
@@ -709,7 +757,7 @@
         "denominator": 810,
         "scored_poses": 589,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.3585429747100827
+        "frame_mean_auc": 0.35854297471008273
       },
       "verified-bootstrap": {
         "visible_tracks": 5,
@@ -725,7 +773,7 @@
         "denominator": 810,
         "scored_poses": 791,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.8233129019142462
+        "frame_mean_auc": 0.8233129019142461
       },
       "metric-prior-link": {
         "visible_tracks": 5,
@@ -733,7 +781,7 @@
         "denominator": 810,
         "scored_poses": 791,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.8233129019142462
+        "frame_mean_auc": 0.8233129019142461
       },
       "scene-motion-verification": {
         "visible_tracks": 5,
@@ -741,7 +789,7 @@
         "denominator": 810,
         "scored_poses": 791,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.8233129019142462
+        "frame_mean_auc": 0.8233129019142461
       },
       "scene-motion-recovery": {
         "visible_tracks": 5,
@@ -749,7 +797,7 @@
         "denominator": 810,
         "scored_poses": 791,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.8233129019142462
+        "frame_mean_auc": 0.8233129019142461
       },
       "observed-motion-check": {
         "visible_tracks": 5,
@@ -757,7 +805,7 @@
         "denominator": 810,
         "scored_poses": 783,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.8157883061439107
+        "frame_mean_auc": 0.8157883061439106
       },
       "verified-support": {
         "visible_tracks": 5,
@@ -766,6 +814,14 @@
         "scored_poses": 714,
         "severe_rotations": 0,
         "frame_mean_auc": 0.7491398038475336
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 783,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8157883061439106
       }
     }
   },
@@ -787,7 +843,7 @@
         "denominator": 984,
         "scored_poses": 984,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.05680538295159303
+        "frame_mean_auc": 0.056805382951593035
       },
       "spatial-scale": {
         "visible_tracks": 6,
@@ -819,7 +875,7 @@
         "denominator": 984,
         "scored_poses": 813,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.6706487419221568
+        "frame_mean_auc": 0.6706487419221567
       },
       "metric-prior-link": {
         "visible_tracks": 6,
@@ -827,7 +883,7 @@
         "denominator": 984,
         "scored_poses": 813,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.6706487419221568
+        "frame_mean_auc": 0.6706487419221567
       },
       "scene-motion-verification": {
         "visible_tracks": 6,
@@ -843,7 +899,7 @@
         "denominator": 984,
         "scored_poses": 814,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.6886380428019998
+        "frame_mean_auc": 0.6886380428019997
       },
       "observed-motion-check": {
         "visible_tracks": 6,
@@ -851,9 +907,17 @@
         "denominator": 984,
         "scored_poses": 814,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.6886380428019998
+        "frame_mean_auc": 0.6886380428019997
       },
       "verified-support": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 814,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6888009415904617
+      },
+      "sparse-measured-link": {
         "visible_tracks": 6,
         "initialized_on_first_visible": 6,
         "denominator": 984,
@@ -881,7 +945,7 @@
         "denominator": 927,
         "scored_poses": 927,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.05494642065159696
+        "frame_mean_auc": 0.05494642065159697
       },
       "exposure-link": {
         "visible_tracks": 6,
@@ -913,7 +977,7 @@
         "denominator": 927,
         "scored_poses": 614,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.6224270557620397
+        "frame_mean_auc": 0.6224270557620396
       },
       "observed-motion-check": {
         "visible_tracks": 6,
@@ -921,7 +985,7 @@
         "denominator": 927,
         "scored_poses": 614,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.6224270557620397
+        "frame_mean_auc": 0.6224270557620396
       },
       "verified-support": {
         "visible_tracks": 6,
@@ -929,7 +993,15 @@
         "denominator": 927,
         "scored_poses": 614,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.6224270557620397
+        "frame_mean_auc": 0.6224270557620396
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 927,
+        "scored_poses": 614,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6224270557620396
       }
     }
   },
@@ -991,7 +1063,7 @@
         "denominator": 835,
         "scored_poses": 568,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.48000163383274536
+        "frame_mean_auc": 0.4800016338327454
       },
       "verified-support": {
         "visible_tracks": 5,
@@ -999,7 +1071,15 @@
         "denominator": 835,
         "scored_poses": 568,
         "severe_rotations": 0,
-        "frame_mean_auc": 0.48000163383274536
+        "frame_mean_auc": 0.4800016338327454
+      },
+      "sparse-measured-link": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 4,
+        "denominator": 835,
+        "scored_poses": 568,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.4800016338327454
       }
     }
   }
