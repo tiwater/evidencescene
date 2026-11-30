@@ -1,5 +1,7 @@
 """CPU and CUDA RGB-D pose backend for the registered observation SDK."""
 
+from copy import deepcopy
+
 import numpy as np
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
@@ -15,7 +17,7 @@ def _copy_row(row):
 
 
 def _copy_gauge(reference):
-    return None if reference is None else dict(reference)
+    return deepcopy(reference)
 
 
 class MultiviewRgbdBackend:
@@ -26,7 +28,7 @@ class MultiviewRgbdBackend:
     the bounded reference set.
     """
 
-    def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto"):
+    def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto", metric_depth_model=None):
         if edge_refinement:
             from ._multiview_edges import EdgeKeyframes
 
@@ -41,6 +43,8 @@ class MultiviewRgbdBackend:
             raise ValueError("device must be auto, cpu or cuda")
         self.registration_device = device
         self._accelerator = None
+        if metric_depth_model is not None and (device != "cuda" or not edge_refinement):
+            raise ValueError("metric_depth_model requires CUDA with edge refinement")
         self._bootstrap = None
         self._initial_geometry = None
         self._first_bearings = None
@@ -64,7 +68,7 @@ class MultiviewRgbdBackend:
                 self._tracker.refine_edges = self._accelerator.edges
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
-                self._bootstrap = MetricBootstrap()
+                self._bootstrap = MetricBootstrap(metric_depth_model)
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness

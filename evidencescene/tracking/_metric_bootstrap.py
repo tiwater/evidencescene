@@ -1,4 +1,5 @@
-"""Experimental first-view depth completion with independent sensor scale checks."""
+"""First-view depth completion with independent sensor scale checks."""
+import hashlib
 from pathlib import Path
 import os
 
@@ -55,18 +56,32 @@ def sparse_patch_scales(depth_mm, target, direct, reflected):
 
 
 class MetricBootstrap:
-    def __init__(self):
+    def __init__(self, model_directory=None):
+        configured = model_directory if model_directory is not None else os.environ.get("EVIDENCESCENE_BOOTSTRAP_MODEL")
+        self.directory = Path(configured).expanduser().resolve() if configured else None
         self.model = None
+        self.artifact_sha256 = None
 
     def infer(self, rgb):
         import torch
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
         if self.model is None:
-            directory = Path(os.environ["EVIDENCESCENE_BOOTSTRAP_MODEL"])
+            directory = self.directory
+            if directory is None:
+                raise ValueError("a local metric depth model directory is required")
+            artifacts = {}
+            for name in ("model.safetensors", "config.json", "preprocessor_config.json"):
+                checksum = hashlib.sha256()
+                with (directory / name).open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        checksum.update(block)
+                artifacts[name] = checksum.hexdigest()
             self.processor = AutoImageProcessor.from_pretrained(directory, local_files_only=True)
-            self.model = AutoModelForDepthEstimation.from_pretrained(directory, local_files_only=True).to("cuda").eval()
+            self.model = AutoModelForDepthEstimation.from_pretrained(
+                directory, local_files_only=True, use_safetensors=True).to("cuda").eval()
+            self.artifact_sha256 = artifacts
         with torch.inference_mode():
-            pixels = self.processor(images=rgb,return_tensors="pt").pixel_values.to("cuda")
+            pixels = self.processor(images=np.array(rgb, copy=True, order="C"),return_tensors="pt").pixel_values.to("cuda")
             prediction = self.model(pixel_values=pixels).predicted_depth[:,None]
             image = torch.nn.functional.interpolate(prediction, size=rgb.shape[:2],
                                                    mode="bilinear", align_corners=False)
@@ -113,6 +128,7 @@ class MetricBootstrap:
                     else "uncalibrated_pretrained_metric_depth_prior"),
             **({"range_calibration": calibration} if calibration else {}),
             model="Depth-Anything-V2-Metric-Indoor-Small-hf",
+            model_artifact_sha256=self.artifact_sha256,
             flip_log_depth_difference_p90=float(np.percentile(disagreement, 90)),
             measured_foreground_pixels=int(np.count_nonzero(known)),
             missing_pixels_filled=int(np.count_nonzero(fill)),
@@ -125,7 +141,7 @@ class MetricBootstrap:
         measured = original>0
         if mask.sum()<32 or (mask & measured).sum() >= .30*mask.sum():
             return original,None
-        if not os.environ.get("EVIDENCESCENE_BOOTSTRAP_MODEL"):
+        if self.directory is None:
             return original, None
         z=self.infer(frame.color_rgb)
         # Estimate scale from one set of spatial cells and check it on another.
@@ -168,6 +184,7 @@ class MetricBootstrap:
         completed[fill]=np.rint(1000*estimate[fill]).astype(completed.dtype)
         evidence=dict(source="rgb_metric_depth_estimate_calibrated_to_sensor",
                       model="Depth-Anything-V2-Metric-Indoor-Small-hf",
+                      model_artifact_sha256=self.artifact_sha256,
                       missing_pixels_filled=int(fill.sum()), measured_foreground_pixels=int(observed_mask.sum()),
                       scale=scale, local_scale=local_scale, held_out_scale_median_abs_log_error=deviation)
         return completed,evidence

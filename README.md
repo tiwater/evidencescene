@@ -213,6 +213,16 @@ make leaderboard          # Regenerate docs/index.html performance tables from d
 
 For registered RGB-D tracking, `ObjectCentricObservationSession(masks=masks)` creates an edge-refined `MultiviewRgbdBackend` for each session. With the CUDA 12 extra installed (`pip install 'evidencescene[cuda12]'`) it uses CUDA when available and otherwise runs on CPU. For a direct stream of registered observations, instantiate `MultiviewRgbdBackend()` and call `track_registered(frame)`. To select pinned BundleTrack, pass its opened runtime as `poses=runtime`.
 
+For sparse-depth initialization on CUDA, install the vision and CUDA extras and pass a local Depth Anything metric indoor small model directory to the tracker. The model loads on demand. The returned initial geometry identifies the model files by SHA-256, and subsequent poses in a provisional gauge require verification against measured depth.
+
+```python
+from evidencescene.tracking import MultiviewRgbdBackend
+
+tracker = MultiviewRgbdBackend(device="cuda", metric_depth_model="/models/depth-anything-metric-indoor-small")
+```
+
+The benchmark configures the same directory through `EVIDENCESCENE_BOOTSTRAP_MODEL`. It contains `model.safetensors`, `config.json` and `preprocessor_config.json`. With neither setting supplied, initialization uses the available sensor measurements.
+
 The default backend reports `tracking_gauge_reference` on each result and retained snapshot. It is null until a pose can be initialized. Once established, it identifies the observation defining the camera-local coordinates by backend frame ID, sensor timestamps and input evidence hash. When the first observation lacks usable depth, initialization can occur later.
 
 To apply the deterministic C++/CUDA patches (`0001–0004`) to an upstream `BundleSDF / BundleTrack` checkout, see [`native/bundletrack/`](native/bundletrack/).
