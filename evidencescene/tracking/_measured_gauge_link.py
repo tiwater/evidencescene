@@ -51,9 +51,15 @@ class FirstViewBearings:
                                            mask=cv2.erode(self.mask,np.ones((3,3),np.uint8)))
         self.pixels = None if corners is None else corners[:,0]
         self.attempts = 0
+        from ._scene_motion_link import SceneMotionLink
+        self.scene_motion = SceneMotionLink(frame)
 
     def link(self, frame):
         self.attempts += 1
+        estimate = self.object_link(frame)
+        return estimate if estimate is not None else self.scene_motion.estimate(frame)
+
+    def object_link(self, frame):
         if self.pixels is None or len(self.pixels)<20:
             return None
         mask=np.asarray(frame.mask>0,np.uint8)
