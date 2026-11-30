@@ -33,15 +33,19 @@ class MetricBootstrap:
         z=self.infer(frame.color_rgb)
         # Estimate scale from one set of spatial cells and check it on another.
         # Foreground measurements remain available for a separate local check.
-        y,x=np.nonzero((measured & ~mask & np.isfinite(z) & (z>.05))[::4,::4])
-        y,x=4*y,4*x
+        y,x=np.nonzero(measured & ~mask & np.isfinite(z) & (z>.05))
         if len(y)<80:
             return original,None
         observed=original[y,x]*.001
         ratio=observed/z[y,x]
         key=(y//32)*((mask.shape[1]+31)//32)+x//32
-        cells=np.unique(key)
-        vote=np.array([np.median(ratio[key==c]) for c in cells])
+        order=np.argsort(key,kind="stable")
+        cells, starts=np.unique(key[order],return_index=True)
+        # Sample within occupied cells so a sparse sensor packet cannot vanish
+        # merely because its surviving rays fall between a regular pixel grid.
+        ends=np.r_[starts[1:],len(key)]
+        vote=np.array([np.median(ratio[order[np.linspace(start,end-1,min(32,end-start),dtype=int)]])
+                       for start,end in zip(starts,ends)])
         valid=(vote>.25)&(vote<4.)
         fit=valid & (cells%3!=0)
         check=valid & (cells%3==0)
