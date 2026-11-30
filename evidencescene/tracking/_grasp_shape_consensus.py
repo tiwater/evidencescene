@@ -46,6 +46,7 @@ class MaterialAnchor:
     pose: np.ndarray
     evidence: dict
     surface: _bidirectional_surface.TargetSurface | None = None
+    grasp: tuple | None = None
 
     def prepared(self):
         if self.surface is None:
@@ -63,6 +64,7 @@ class GraspShapeConsensus:
         self.references = []
         self.last_contact = None
         self.last_side = None
+        self.current_grasp = None
         self.material_anchors = []
         self.latest_material_anchor = None
 
@@ -77,7 +79,7 @@ class GraspShapeConsensus:
             # Each anchor keeps its independent gauge evidence. Never extend the
             # bank with a transform that came from this bank.
             pose, evidence = accepted
-            anchor = MaterialAnchor(index, frame, pose.copy(), evidence)
+            anchor = MaterialAnchor(index, frame, pose.copy(), evidence, grasp=self.current_grasp)
             self.latest_material_anchor = anchor
             if not self.material_anchors or self.material_anchors[-1].index + 3 <= index:
                 self.material_anchors = (self.material_anchors + [anchor])[-3:]
@@ -104,6 +106,8 @@ class GraspShapeConsensus:
             # may retain material that has already left every older view.
             latest = [self.latest_material_anchor]
             candidates = candidates_for(latest) or candidates_for(latest, clipped=True)
+        if not candidates and self.current_grasp is not None:
+            return self.link_from_measured_grasp(target, frame.evidence_hash)
         if not candidates:
             return None
         pose, correspondence, ancestor = max(candidates, key=lambda c: min(c[1]["forward"]["checked_cells"], c[1]["reverse"]["checked_cells"]))
@@ -115,7 +119,51 @@ class GraspShapeConsensus:
         return pose, dict(method="verified_material_link_to_grasp_pose",
                           source=ancestor, correspondence=correspondence, target_hash=frame.evidence_hash)
 
+    def link_from_measured_grasp(self, target, evidence_hash):
+        """Use measured joint motion to seed a separate target-surface registration."""
+        hand, side = self.current_grasp
+        anchors = list(reversed(self.material_anchors))
+        if self.latest_material_anchor is not self.material_anchors[-1]:
+            anchors.insert(0, self.latest_material_anchor)
+        candidates = []
+        for anchor in anchors:
+            if anchor.grasp is None or anchor.grasp[1] != side:
+                continue
+            previous = anchor.grasp[0]
+            ids = np.flatnonzero(np.isfinite(previous).all(axis=1) & np.isfinite(hand).all(axis=1))
+            if len(ids) < 7:
+                continue
+            old, now = previous[ids], hand[ids]
+            if min(np.linalg.svd(v-v.mean(0), compute_uv=False)[1] for v in (old, now)) < .015:
+                continue
+            seed = rigid(old, now)
+            errors = np.linalg.norm(old @ seed[:3, :3].T + seed[:3, 3] - now, axis=1)
+            if np.percentile(errors, 80) > .025:
+                continue
+            source = anchor.prepared()
+            result = _bidirectional_surface.link_surfaces(source, target, seed=seed)
+            if result is None and (source.touches_edge or target.touches_edge):
+                result = _bidirectional_surface.link_surfaces(source, target, clipped=True, seed=seed)
+            if result is None:
+                continue
+            motion, check = result
+            if Rotation.from_matrix(motion[:3, :3] @ seed[:3, :3].T).magnitude() > np.deg2rad(30):
+                continue
+            pose = motion @ anchor.pose
+            candidates.append((pose, check, anchor, ids))
+        if len(candidates) < 2:
+            return None
+        pose, _, _, _ = candidates[0]
+        for other, _, _, _ in candidates[1:]:
+            angle = Rotation.from_matrix(other[:3, :3] @ pose[:3, :3].T).magnitude()
+            if angle > np.deg2rad(15) or np.linalg.norm(((other-pose) @ np.r_[self.center, 1])[:3]) > .025:
+                return None
+        return pose, dict(method="joint_seeded_and_verified_grasp_surfaces", target_hash=evidence_hash,
+                          anchors=[dict(source=a.evidence, correspondence=c, measured_joints=ids.tolist())
+                                   for _, c, a, ids in candidates])
+
     def update(self, frame, index, landmarks, primary_pose, missing):
+        self.current_grasp = None
         if self.source is None:
             if primary_pose is None:
                 return None
@@ -148,6 +196,7 @@ class GraspShapeConsensus:
         if points is None or not len(fingers) or np.min(np.linalg.norm(points[:, None] - fingers, axis=2)) >= .055:
             return None
         self.last_contact = index
+        self.current_grasp = (hand, side)
         if primary_pose is not None:
             self.references = (self.references + [(frame.evidence_hash, hand, primary_pose.copy())])[-8:]
             return None

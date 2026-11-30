@@ -129,7 +129,7 @@ def dense_link(previous, current):
     return link_surfaces(TargetSurface(previous), TargetSurface(current))
 
 
-def link_surfaces(a, b, *, clipped=False):
+def link_surfaces(a, b, *, clipped=False, seed=None):
     """Fit and verify two prepared observations without rebuilding their image pyramids."""
     import cupy as cp
 
@@ -172,6 +172,9 @@ def link_surfaces(a, b, *, clipped=False):
         return ((values[:6]-values[6:])/(2*steps[:,None])).T
 
     params = np.zeros(6)
+    if seed is not None:
+        params[:3] = cv2.Rodrigues(seed[:3, :3])[0].ravel()
+        params[3:] = (seed[:3, :3] @ a.center + seed[:3, 3] - b.center) / .01
     for level in range(2):
         params = least_squares(lambda t: residual(t,level)[0], params,
                                jac=lambda t: jacobian(t,level), loss="soft_l1", max_nfev=16).x
