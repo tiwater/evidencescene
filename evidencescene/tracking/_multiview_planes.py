@@ -5,43 +5,63 @@ import numpy as np
 
 
 def observed_planes(mask, depth, intrinsics, seed):
-    """Fit a bounded number of planes from the current registered foreground."""
-    y, x = np.nonzero((mask > 0) & (depth > 0))
-    if len(x) < 100:
+    """Measure independent local normals and retain connected, flat surface patches."""
+    left, top, width, height = cv2.boundingRect(mask)
+    if min(width, height) < 12:
         return []
-    rng = np.random.default_rng(seed)
-    indices = rng.choice(len(x), min(len(x), 1600), replace=False)
-    pixels = np.column_stack((x[indices], y[indices]))
-    xy = (pixels - intrinsics[:2, 2]) / intrinsics.diagonal()[:2]
-    points = (
-        np.column_stack((xy, np.ones(len(xy)))) * depth[y[indices], x[indices], None]
-    )
-    minimum = max(80, len(points) * 0.075)
-    planes = []
-    for _ in range(4):
-        if len(points) < minimum:
+    stride = max(5, int(np.ceil(max(width, height) / 18)))
+    u, v = np.meshgrid(np.arange(left, left + width, stride),
+                       np.arange(top, top + height, stride))
+    # A thin slab on a cylinder can pass a point-distance threshold. Measure
+    # independent local normal directions before admitting the surface as flat.
+    radius = max(2, stride // 2)
+    off = np.unique(np.rint(np.linspace(-radius, radius, 7)).astype(int))
+    ox, oy = np.meshgrid(off, off)
+    x = (u.ravel()[:, None] + ox.ravel()).clip(0, depth.shape[1] - 1)
+    y = (v.ravel()[:, None] + oy.ravel()).clip(0, depth.shape[0] - 1)
+    z = depth[y, x]
+    good = (z > 0) & (mask[y, x] > 0)
+    valid = good.mean(1) > .9
+    if valid.sum() < 6:
+        return []
+    xyz = np.stack(((x - intrinsics[0, 2]) / intrinsics[0, 0] * z,
+                    (y - intrinsics[1, 2]) / intrinsics[1, 1] * z, z), axis=-1)
+    centers = np.sum(xyz * good[..., None], axis=1) / np.maximum(good.sum(1), 1)[:, None]
+    centered = (xyz - centers[:, None]) * good[..., None]
+    values, basis = np.linalg.eigh(centered.transpose(0, 2, 1) @ centered)
+    normals = basis[:, :, 0].copy()
+    normals[np.sum(normals * centers, axis=1) > 0] *= -1
+    valid &= values[:, 0] < .10 * values[:, 1]
+    result = []
+    while valid.sum() >= 6 and len(result) < 4:
+        ids = np.flatnonzero(valid)
+        n, c = normals[ids], centers[ids]
+        offsets = c @ n.T - np.sum(c * n, axis=1)
+        agree = (n @ n.T > np.cos(.20)) & (np.abs(offsets) < .003)
+        best = np.argmax(agree.sum(0))
+        if agree[:, best].sum() < 6:
             break
-        a, b, c = points[rng.integers(0, len(points), (3, 80))]
-        normals = np.cross(b - a, c - a)
-        sizes = np.linalg.norm(normals, axis=1)
-        normals /= np.maximum(sizes[:, None], 1e-10)
-        inliers = np.abs(points @ normals.T - (normals * a).sum(1)) < 0.003
-        votes = inliers.sum(0)
-        votes[sizes < 1e-5] = 0
-        best = np.argmax(votes)
-        if votes[best] < minimum:
-            break
-        support = points[inliers[:, best]]
-        center = support.mean(0)
-        _, singular, axes = np.linalg.svd(support - center, full_matrices=False)
-        if (
-            singular[1] / np.sqrt(len(support)) > 0.009
-            and singular[2] / singular[1] < 0.16
-        ):
-            normal = axes[-1]
-            planes.append((-normal if normal @ center > 0 else normal, center))
-        points = points[~inliers[:, best]]
-    return planes
+        support = np.zeros(len(valid), dtype=np.uint8)
+        support[ids[agree[:, best]]] = 1
+        _, labels = cv2.connectedComponents(support.reshape(u.shape), connectivity=8)
+        cluster = np.flatnonzero(labels.ravel() == labels.ravel()[ids[best]])
+        valid[cluster] = False
+        if len(cluster) < 6:
+            continue
+        loc = centers[cluster]
+        center = loc.mean(0)
+        _, spread, axes = np.linalg.svd(loc - center, full_matrices=False)
+        if spread[1] / np.sqrt(len(loc)) < .012:
+            continue
+        normal = axes[-1]
+        tangent = (loc - center) @ axes[:2].T
+        # Angular change across two standard deviations of measured support.
+        gradient = np.linalg.lstsq(tangent, normals[cluster] - normals[cluster].mean(0),
+                                   rcond=None)[0]
+        if np.linalg.norm(2 * tangent.std(0)[:, None] * gradient, ord=2) > .10:
+            continue
+        result.append((-normal if normal @ center > 0 else normal, center))
+    return result
 
 
 class PlaneConstraints:
