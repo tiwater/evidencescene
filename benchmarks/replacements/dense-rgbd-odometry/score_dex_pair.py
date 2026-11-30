@@ -57,7 +57,8 @@ def verify_replay_sources(sdk_sources, control_sources, reused_native):
     # previously scored native bytes. The native runner and replay stay pinned.
     sdk_only_changes = {"_bidirectional_surface.py", "_free_space_pose.py", "_measured_gauge_link.py",
                         "_metric_bootstrap.py", "_multiview_registration.py",
-                        "_scene_motion_link.py", "_surface_recovery.py", "multiview_rgbd.py"}
+                        "_occluded_patch_link.py", "_rectilinear_pose.py", "_scene_motion_link.py",
+                        "_surface_recovery.py", "_target_range_layers.py", "multiview_rgbd.py"}
     if changed and (not reused_native or not changed <= sdk_only_changes):
         raise ValueError(f"replay package changed outside the paired protocol: {sorted(changed)}")
 
