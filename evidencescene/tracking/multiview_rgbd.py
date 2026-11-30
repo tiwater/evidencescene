@@ -46,6 +46,8 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._metric_link_evidence = None
         self._scene_anchor = None
+        self._last_measured_pose = None
+        self._rejected_update = None
         self._awaits_measured_link = False
         if device == "cuda":
             from ._multiview_cuda import CudaRegistration
@@ -131,7 +133,7 @@ class MultiviewRgbdBackend:
                 link = self._first_bearings.link(frame)
                 if link is not None:
                     pose = self._start_measured_map(frame, link)
-            if pose is None and not self._awaits_measured_link:
+            if pose is None and not self._awaits_measured_link and self._rejected_update is None:
                 pose = self._tracker.update_rgbd(frame.color_rgb,depth,frame.mask,frame.intrinsics)
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
@@ -143,7 +145,13 @@ class MultiviewRgbdBackend:
                                else SceneMotionLink(frame))
                 self._scene_anchor = (first_scene, pose.copy())
             elif self._scene_anchor is not None and not self._awaits_measured_link and self._index % 8 == 0:
-                pose = self._recover_using_scene(frame, pose)
+                if self._rejected_update is None:
+                    pose = self._recover_using_scene(frame, pose)
+            temporal_evidence = None
+            if self._bootstrap is not None and self._last_measured_pose is not None:
+                pose, temporal_evidence = self._check_motion(frame, pose)
+            if pose is not None and not self._awaits_measured_link:
+                self._last_measured_pose = (frame, pose.copy(), self._index)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -177,7 +185,9 @@ class MultiviewRgbdBackend:
             retained.add(self._tracker.last)
         ids = {view: value for view, value in self._ids.items() if view in retained}
         if self._tracker.last is not old_view:
-            ids[self._tracker.last] = identity
+            ids[self._tracker.last] = (f"{self._last_measured_pose[2]:06d}" if temporal_evidence and
+                                       temporal_evidence["method"] == "unverified_pose_jump" and pose is None
+                                       and self._rejected_update is None else identity)
         wanted = set(ids.values())
         wanted.update(f"{i:06d}" for i in self._tracker.retained_anchor_indices())
         if pose is not None:
@@ -205,6 +215,7 @@ class MultiviewRgbdBackend:
             registration_device=self.registration_device,
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
+            temporal_motion_evidence=_copy_gauge(temporal_evidence),
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
@@ -222,7 +233,7 @@ class MultiviewRgbdBackend:
             retained_pose_snapshot=history,
         )
 
-    def _start_measured_map(self, frame, link):
+    def _start_measured_map(self, frame, link, frame_index=None):
         from ._multiview_edges import EdgeKeyframes
         from ._volumetric_anchor import VolumetricAnchor
 
@@ -234,14 +245,52 @@ class MultiviewRgbdBackend:
         replacement.refine_edges = self._accelerator.edges
         replacement.volume = VolumetricAnchor()
         replacement.pose = link[0]
-        replacement.frame_index = self._index
+        replacement.frame_index = self._index if frame_index is None else frame_index
         pose = replacement.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
         if pose is not None:
             self._tracker = replacement
             self._metric_link_evidence = link[1]
             self._first_bearings = None
             self._awaits_measured_link = False
+            self._rejected_update = None
         return pose
+
+    def _check_motion(self, frame, pose):
+        from ._measured_gauge_link import FirstViewBearings
+
+        previous, reference_pose, reference_index = self._last_measured_pose
+        check = self._rejected_update
+        if check is None:
+            if pose is None:
+                return None, None
+            relative = pose @ np.linalg.inv(reference_pose)
+            # An unusually large one-observation rotation requests independent
+            # verification. It is never sufficient grounds to reject real motion.
+            if np.trace(relative[:3,:3]) >= 1 + 2*np.cos(np.pi/4):
+                return pose, None
+            check = FirstViewBearings(previous)
+            import cv2
+            gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+            direct = check.scene_motion.verify_target(gray, np.asarray(frame.mask > 0, np.uint8),
+                                                     frame.depth_mm, np.linalg.inv(relative))
+            if direct is not None:
+                return pose, dict(method="large_motion_confirmed_by_target_reprojection", **direct)
+        link = check.link(frame)
+        if link is not None:
+            corrected = self._start_measured_map(frame, (link[0] @ reference_pose, link[1]))
+            if corrected is not None:
+                return corrected, dict(method="reacquired_from_previous_verified_observation", **{"link":link[1]})
+        reason = dict(method="unverified_pose_jump", source_hash=previous.evidence_hash,
+                      target_hash=frame.evidence_hash)
+        if self._rejected_update is None:
+            # Discard updates already fused into the map by the rejected branch.
+            # Seed only from an observation published before this frame.
+            restored = self._start_measured_map(previous, (reference_pose,reason), reference_index)
+            if restored is not None:
+                self._tracker.frame_index = self._index + 1
+                return None, reason
+        self._rejected_update = check
+        return None, reason
 
     def _recover_using_scene(self, frame, pose):
         import cv2
@@ -271,6 +320,8 @@ class MultiviewRgbdBackend:
         self._bootstrap = None
         self._first_bearings = None
         self._scene_anchor = None
+        self._last_measured_pose = None
+        self._rejected_update = None
         self._witness = None
         self._gauge_reference = None
         self._rows.clear()
