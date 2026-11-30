@@ -958,5 +958,116 @@
         "over90": 1
       }
     }
+  },
+  "metric-prior-link": {
+    "commit": "62e2685133324adfc4a6f8449b9307ab1f2d7b56",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.872152344875689,
+        "poses_sha256": "e9f944911f0336e5e3300e00c120df9f7aa3ca84afb7cf2fa798a6f3f6026247",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.9337273575395434,
+        "poses_sha256": "bd7d9521a359b894940b48b0f89d397c7252917b1307422f5f122da3dab13180",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8841829767779099,
+        "poses_sha256": "6b10c3456882766f014402abbf572abf4fc4f41d74e92e891220d7bb8563aece",
+        "identical_control_poses": false
+      }
+    },
+    "ycb": {
+      "reference": {
+        "trial": {
+          "mean_sequence_auc": 0.88898794459431,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "control": {
+          "mean_sequence_auc": 0.8863647958690587,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8555434459696104,
+          "published": 7364,
+          "denominator": 7440,
+          "over90": 0
+        },
+        "poses_sha256": {
+          "bleach0": "cef427884126b54dcd47342d86d0d3185a5e09990415783c44dfd27c70619ea1",
+          "bleach_hard_00_03_chaitanya": "5d226e4fbd17bb1e113f1cf6d2c2cf212cc9615c3e743b2f961dfefaf160532b",
+          "cracker_box_reorient": "ec833ffbd37457f69354c9d3ec689ab7550c61bf3e31884c79494500424edc22",
+          "cracker_box_yalehand0": "f36cce62833a8ef1a1dc6d2100f6180b67058eabe40ba3b4608cd287f9a2b484",
+          "mustard0": "0579030f10e546f43fc97cd79f4cb8d60e81af8c33ba823776400bc0cfe8cf42",
+          "mustard_easy_00_02": "268655e9aaadab6087547af69d429d4e9e6cc931d42ed2b19160355b2934c480",
+          "sugar_box1": "7ecc4ee48c20f103ce8ff2558c8cadbd795e1417c7179327eb0338508d08039e",
+          "sugar_box_yalehand0": "df664bbd99a1e15c0d5593dc1c1c4df578044fa3a863cc8b1d49301f0c9f3eb7",
+          "tomato_soup_can_yalehand0": "189249315ab9cd746809535ec6202abbefe2598857fdd420ed4ee311f12938b1"
+        }
+      },
+      "generated": {
+        "trial": {
+          "mean_sequence_auc": 0.889447943826258,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "control": {
+          "mean_sequence_auc": 0.8917967453948871,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8681989135559561,
+          "published": 7366,
+          "denominator": 7440,
+          "over90": 1
+        },
+        "poses_sha256": {
+          "bleach0": "b96bd1697e7edc29ae43255ec2c284332d14e0f513584457786cc40a9db664a5",
+          "bleach_hard_00_03_chaitanya": "f90f2e6dd4eefb6b4b7b041fbc519265a435780bb7c84f92848b8a01a0556301",
+          "cracker_box_reorient": "caeaaa2fb199acc33bf4affba9ad32ee8bb2d2b8b5e426d87397c5c432ebff64",
+          "cracker_box_yalehand0": "9f9c676311bde78ec0b837442aab47121b4dcc08123472a7caf9abb95da702b1",
+          "mustard0": "8743aff8e8021990a2a86a5ef16a7f3628f97eb7f429056cfe90293cc54bf2f2",
+          "mustard_easy_00_02": "33951a21e78ddf47728e1207062ee75e7b597e9ae256697a179140aa386f71f4",
+          "sugar_box1": "67f6a919c657df6d4b42955a3806822b8efb2eecf80f22cd8a753e5a9a2e1e58",
+          "sugar_box_yalehand0": "68dcee9c5aa364d05b35640fcc6fad5371d732a3527514e5047276f4867a8a01",
+          "tomato_soup_can_yalehand0": "fe705c7e2de7375488555daa439fcf5b754bc840a3a08b5288a410a59d21e0e6"
+        }
+      }
+    },
+    "all_28": {
+      "candidate": {
+        "wins_vs_archived_bundletrack": 24,
+        "mean_condition_auc": 0.9013897544465108,
+        "published": 16310,
+        "denominator": 16380,
+        "over90": 0
+      },
+      "control": {
+        "wins_vs_archived_bundletrack": 23,
+        "mean_condition_auc": 0.8987438835251764,
+        "published": 16310,
+        "denominator": 16380,
+        "over90": 0
+      },
+      "bundletrack": {
+        "wins_vs_archived_bundletrack": 0,
+        "mean_condition_auc": 0.8627412073164401,
+        "published": 16176,
+        "denominator": 16380,
+        "over90": 1
+      }
+    }
   }
 }
