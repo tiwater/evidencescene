@@ -182,3 +182,29 @@ def test_sparse_first_map_recovers_from_disjoint_ranges_after_primary_abstention
         np.testing.assert_allclose(recovered["camera_from_object"], np.eye(4), atol=0.004)
     finally:
         backend.close()
+
+
+def test_depth_rays_falsify_a_rotation_but_cannot_distinguish_identical_poses():
+    from types import SimpleNamespace
+
+    from evidencescene.tracking._multiview_cuda import cuda_available
+    if not cuda_available():
+        pytest.skip("no CUDA device")
+    from evidencescene.tracking._free_space_pose import Surface, validate_correction
+
+    y, x = np.indices((100, 140))
+    mask = (x > 15) & (x < 125) & (y > 10) & (y < 90)
+    raised = (x > 31) & (x < 52) & (y > 19) & (y < 79)
+    depth = np.where(mask, np.where(raised, 540, 600), 950).astype(np.uint16)
+    frame = SimpleNamespace(
+        mask=mask, depth_mm=depth, color_rgb=np.zeros((*mask.shape, 3), np.uint8)+128,
+        intrinsics=np.array([[200., 0, 70], [0, 200., 50], [0, 0, 1.]]),
+    )
+    surface = Surface(frame)
+    correct = np.eye(4)
+    wrong = np.diag([-1., -1., 1., 1.])
+    check = validate_correction(surface, surface, wrong, correct)
+    assert check["forward"]["lower_bound"] > 0
+    assert check["reverse"]["improved_cells"] >= 3
+    assert validate_correction(surface, surface, correct, wrong) is None
+    assert validate_correction(surface, surface, correct, correct) is None

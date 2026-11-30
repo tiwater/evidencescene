@@ -203,7 +203,7 @@ class MultiviewRgbdBackend:
                   and self._rejected_update is None):
                 pose, temporal_evidence = self._recover_gap(frame)
             free_space_evidence = None
-            if self._motion_hypotheses is not None and pose is not None and not self._awaits_measured_link:
+            if self._motion_hypotheses is not None and not self._awaits_measured_link:
                 pose, free_space_evidence = self._motion_hypotheses.advance(frame, pose)
             evidence = frame.evidence_hash
             evidence_check = (
@@ -269,7 +269,7 @@ class MultiviewRgbdBackend:
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
             temporal_motion_evidence=_copy_gauge(temporal_evidence),
-            free_space_evidence=free_space_evidence,
+            free_space_evidence=_copy_gauge(free_space_evidence),
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
