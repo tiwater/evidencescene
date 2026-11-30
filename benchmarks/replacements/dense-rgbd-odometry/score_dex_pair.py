@@ -53,11 +53,19 @@ def image(archive, name, flags):
 def verify_replay_sources(sdk_sources, control_sources, reused_native):
     changed = {name for name in sdk_sources.keys() | control_sources.keys()
                if sdk_sources.get(name) != control_sources.get(name)}
-    # Only candidate registration modules can differ when reusing the exact
-    # previously scored native bytes. The native runner and replay stay pinned.
+    # ae3443c adds only SDK weight/version reporting to the d9b5f47 replay.
+    # Keep the exception directional and byte-pinned. A native archive digest
+    # is verified before this function can authorize any difference.
+    replay = "replay_dex_observations.py"
+    if reused_native and (control_sources.get(replay), sdk_sources.get(replay)) == (
+        "9c16184f5851027daaf483cc94d4c107a077c3a63b1a9913f699c66ef911a522",
+        "60e5c08358e9b083f3f711e292b7e620f0167dcb718c4bc4ef79ab3c08f3019d",
+    ):
+        changed.discard(replay)
     sdk_only_changes = {"_bearing_range_support.py", "_bidirectional_surface.py", "_context_rgbd_flow.py",
                         "_gap_motion_hypotheses.py", "_observed_surface_comparison.py", "_oriented_surface_pairs.py", "_free_space_pose.py", "_measured_gauge_link.py",
-                        "_metric_bootstrap.py", "_multiview_registration.py",
+                        "_metric_bootstrap.py", "_multiview_registration.py", "_grasp_submap.py", "_grasp_support.py",
+                        "_grasp_surface.py", "_grasp_shape_consensus.py", "_measured_patch_gauge.py",
                         "_occluded_patch_link.py", "_rectilinear_pose.py", "_scene_motion_link.py",
                         "_surface_recovery.py", "_target_range_layers.py", "multiview_rgbd.py"}
     if changed and (not reused_native or not changed <= sdk_only_changes):

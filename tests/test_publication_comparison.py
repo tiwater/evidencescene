@@ -68,3 +68,15 @@ def test_reusing_native_trajectory_preserves_executable_and_native_identity(tmp_
     path.write_bytes(b"substituted control")
     with pytest.raises(ValueError, match="archived"):
         score_pair(None, None, None, None, [None,path], "bundletrack", archived_native_sha256="0"*64)
+
+
+def test_only_exact_sdk_metadata_replay_change_is_accepted_with_archived_native():
+    from score_dex_pair import verify_replay_sources
+
+    before = {"replay_dex_observations.py": "9c16184f5851027daaf483cc94d4c107a077c3a63b1a9913f699c66ef911a522"}
+    after = {"replay_dex_observations.py": "60e5c08358e9b083f3f711e292b7e620f0167dcb718c4bc4ef79ab3c08f3019d"}
+    verify_replay_sources(after, before, True)
+    for candidate, control, reuse in ((after, before, False), (before, after, True),
+                                      (after, {"replay_dex_observations.py": "other"}, True)):
+        with pytest.raises(ValueError):
+            verify_replay_sources(candidate, control, reuse)
