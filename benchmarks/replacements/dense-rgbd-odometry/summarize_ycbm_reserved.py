@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import mean, median
 
 from publication_comparison import publication_comparison, stream_performance
+from frozen_pose_workers import identity_digest, verify_row
 from ycbm_validation import SPLIT
 
 
@@ -39,7 +40,7 @@ def summarize_rows(rows):
                 arms=totals)
 
 
-def summarize(plan, rows):
+def summarize(plan, rows, frozen_workers=None):
     scenes = SPLIT["partitions"]["reserved_test"]
     if set(plan) != set(scenes):
         raise ValueError("missing or extra reserved scene groups")
@@ -55,6 +56,8 @@ def summarize(plan, rows):
             if r["status"] != "never_visible":
                 raise ValueError("incorrect invisible target status")
             continue
+        if frozen_workers is not None:
+            verify_row(frozen_workers, r)
         calls = r["frames"] - first - 1
         for arm in ("control", "candidate"):
             if r["runtime"][arm]["postinitial_calls"] != calls:
@@ -73,14 +76,21 @@ def summarize(plan, rows):
          for r in rows if "control" in r and "candidate" in r),
         {(scene, scene) for scene in scenes},
     )
-    return dict(all_scenes=summarize_rows(rows), publication_comparison=comparison, per_scene={
-        s: summarize_rows([r for r in rows if r["scene"] == s]) for s in scenes
-    })
+    result = dict(
+        all_scenes=summarize_rows(rows),
+        publication_comparison=comparison,
+        per_scene={s: summarize_rows([r for r in rows if r["scene"] == s]) for s in scenes},
+    )
+    if frozen_workers is not None:
+        result["frozen_workers_sha256"] = identity_digest(frozen_workers)
+    return result
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("plan", type=Path)
     p.add_argument("paired_score", type=Path)
+    p.add_argument("--frozen-workers", type=Path, help="verify all visible workers against the preregistered JSON lock")
     args = p.parse_args()
-    print(json.dumps(summarize(json.loads(args.plan.read_bytes()),json.loads(args.paired_score.read_bytes())),indent=2,allow_nan=False))
+    lock = json.loads(args.frozen_workers.read_bytes()) if args.frozen_workers else None
+    print(json.dumps(summarize(json.loads(args.plan.read_bytes()),json.loads(args.paired_score.read_bytes()),lock),indent=2,allow_nan=False))

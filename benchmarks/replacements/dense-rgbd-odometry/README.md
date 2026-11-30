@@ -304,3 +304,15 @@ Preserving individual landmarks across frames improved Cookiejar to .88072. On a
 The geometry-only volume led archived BundleTrack in 20/28 development conditions, with equal-condition mean AUC .89307. Adding surface intensity and its across-view variance improved this to 24/28 and .90139. The SDK control led in 23/28 with .89874, and BundleTrack averaged .86274. The textured candidate and SDK control each published 16,310/16,380 poses with zero rotations over 90°. Native published 16,176 with one severe rotation. Textured fusion gained wins on the DexYCB bowl and reference-mask bleach-hard, and lost reference-mask sugar-box YaleHand. Clock-hard, reference-mask cracker reorientation and generated-mask tomato also remained behind native. [All 28 paired scores](receipts/anchor-drift-development/textured-volume/all-conditions.json)
 
 On two prospectively selected YCB-M development recordings, textured fusion and the production SDK each produced 336 scorable poses on 1,899 post-initial labeled frames. An RGB-based metric depth initialization subsequently produced 1,739 scorable poses on those recordings. Its frozen follow-up on two more development groups yielded zero scorable poses in 2,535 frames, as did the production control. Some first frames had hundreds of background depth readings spread across valid image cells, yet fixed-stride sampling skipped most of them. The initialization experiment treats RGB-inferred depth as a separate source. [Frozen transfer protocol](receipts/anchor-drift-development/transfer-protocol.md) · [Scored availability, motion accuracy and stationary control](receipts/anchor-drift-development/moving-camera/summary.json)
+
+### Freeze the two GPU workers before a final comparison
+
+Generate the comparison manifest on development data before opening the evaluation labels. The measured environment supplies the two backends’ libraries, model hashes, native binary hashes and tracking configuration. Git supplies the tracker and replay sources at the specified commits. Keep the manifest with the registered split, scoring revision and initialization protocol.
+
+```sh
+python frozen_pose_workers.py SDK_COMMIT HARNESS_COMMIT implementations.json frozen-workers.json
+python summarize_dex_s0.py CACHE SCORES --frozen-workers frozen-workers.json
+python summarize_ycbm_reserved.py PLAN PAIRED_SCORE --frozen-workers frozen-workers.json
+```
+
+Both summaries verify the worker identities and GPU model and driver, and record the manifest digest. The original paired scorers check physical GPU and VM identity within each pair. YCB-M targets that never appear have no worker measurement. For older YCB-M score files, regenerate the per-target rows from the archived trajectories before applying the manifest.

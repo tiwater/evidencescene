@@ -364,6 +364,15 @@ def score(work, archives, output):
                 control_sha256=digest(path),
                 candidate_sha256=digest(trial),
             )
+            if (first is not None and (a.get("backend"), b.get("backend")) == ("bundletrack", "sdk-cuda")
+                    and all(track.get("implementation") for track in (a, b))
+                    and a.get("gpu") and a["gpu"] == b.get("gpu")):
+                from frozen_pose_workers import identity_digest
+
+                row["implementation_sha256"] = {
+                    track["backend"]: identity_digest(track["implementation"]) for track in (a, b)
+                }
+                row["gpu"] = b["gpu"]
             if first is not None and scene in SPLIT["partitions"]["reserved_test"]:
                 row["runtime"] = {}
                 for key, arm in (("control", a), ("candidate", b)):

@@ -9,12 +9,13 @@ from statistics import mean, median
 import yaml
 
 from publication_comparison import publication_comparison, stream_performance
+from frozen_pose_workers import identity_digest, verify_row
 from cache_dex_s0 import CAMERAS, SUBJECTS, digest
 
 ARMS = ("sdk-cuda", "bundletrack")
 
 
-def summarize(cache, scores):
+def summarize(cache, scores, frozen_workers=None):
     expected = set()
     rows = []
     versions = {}
@@ -72,6 +73,8 @@ def summarize(cache, scores):
                         or not row.get("observation_sha256")
                     ):
                         raise ValueError(f"missing paired replay identity at {path}")
+                    if frozen_workers is not None:
+                        verify_row(frozen_workers, row)
                     boots.add(row["host_boot_sha256"])
                     gpu_models.add((row["gpu"]["name"], row["gpu"]["driver"]))
                     model = row["model_sha256"]
@@ -155,7 +158,7 @@ def summarize(cache, scores):
                 if r["status"] == "missing_initial_reference"
             ),
         )
-    return dict(
+    result = dict(
         camera_clips=len(clips),
         gpu_models_and_drivers=sorted(gpu_models),
         host_boot_sha256=sorted(boots),
@@ -177,11 +180,16 @@ def summarize(cache, scores):
         ),
         totals=totals,
     )
+    if frozen_workers is not None:
+        result["frozen_workers_sha256"] = identity_digest(frozen_workers)
+    return result
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("cache", type=Path)
     p.add_argument("scores", type=Path)
+    p.add_argument("--frozen-workers", type=Path, help="verify all worker identities against the preregistered JSON lock")
     args = p.parse_args()
-    print(json.dumps(summarize(args.cache, args.scores), indent=2, allow_nan=False))
+    lock = json.loads(args.frozen_workers.read_bytes()) if args.frozen_workers else None
+    print(json.dumps(summarize(args.cache, args.scores, lock), indent=2, allow_nan=False))
