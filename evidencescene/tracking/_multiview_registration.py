@@ -512,7 +512,7 @@ class PatchKeyframes(LandmarkViews):
     def pair(self, view, current):
         (image, uv, desc), ma, za, ka, pa, _, _ = view
         (target, xy, now), mb, zb, kb, _, _, _ = current
-        if desc is None or now is None or min(len(desc), len(now)) < 8:
+        if desc is None or now is None or min(len(uv), len(xy)) < 8:
             return None
         source_indices, target_indices = self.match_descriptors(desc, now)
         if len(source_indices) < 8:
