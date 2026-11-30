@@ -97,11 +97,13 @@ def refine_edge_pose(pose, sources, measurement, k):
 class EdgeKeyframes(PatchKeyframes):
     def __init__(self):
         super().__init__()
+        self.bundle = None
         self.edges = []
         self.refine_edges = refine_edge_pose
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
+        edge_count = len(self.edges)
         pose = super().track_observation(gray, mask, depth, intrinsics)
         if pose is None:
             return None
@@ -156,6 +158,10 @@ class EdgeKeyframes(PatchKeyframes):
                 )
             )
         self.pose, self.velocity = new, new @ np.linalg.inv(previous)
+        if self.bundle is not None and len(self.edges) != edge_count:
+            from ._rgbd_bundle_adjustment import adjust_tracker
+            self._bundle_crop = gray, mask, depth, k
+            return adjust_tracker(self, new, previous)
         return new
 
     def retained_anchor_indices(self):

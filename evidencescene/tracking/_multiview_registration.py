@@ -115,6 +115,7 @@ class LandmarkViews:
             return None
         xyz = lift(uv[keep], z[keep], k)
         view = View(image, uv[keep], transform(xyz, np.linalg.inv(pose)), pose)
+        view.measurement_index = self.frame_index - 1
         view.intrinsics = k.copy()
         view.dense = samples(image, mask, depth, k, pose)
         view.raw = (image, mask, depth)
