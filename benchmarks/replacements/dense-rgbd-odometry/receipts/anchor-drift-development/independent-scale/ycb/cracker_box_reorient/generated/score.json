@@ -1,0 +1,24 @@
+{
+  "sequence": "cracker_box_reorient",
+  "masks": "generated",
+  "candidate": {
+    "auc": 0.9187961280447424,
+    "published": 374,
+    "denominator": 374,
+    "over90": 0,
+    "update_p50_ms": 12.764608996803872,
+    "update_p95_ms": 64.90898265328721
+  },
+  "bundletrack": {
+    "auc": 0.9017246657703026,
+    "published": 373,
+    "denominator": 374,
+    "over90": 0,
+    "update_p50_ms": 50.137,
+    "update_p95_ms": 72.62724999999999
+  },
+  "update_process_peak_rss_kib": 754472,
+  "decoded_inputs_sha256": "9dc959577101e730239030288aa743848f93eee7ffee1e6084659df07360fc5e",
+  "baseline_sha256": "2d43f75d807d48119b2a5794f4f11f0097ee53041b10d5b4c505cd1bdc8e0282",
+  "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+}

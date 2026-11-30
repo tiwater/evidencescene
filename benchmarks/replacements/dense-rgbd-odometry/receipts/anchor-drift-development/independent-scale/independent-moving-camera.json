@@ -1,0 +1,1323 @@
+{
+  "003_009_036_040_052_061": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "candidate": {
+        "auc": 0.9151705208485025,
+        "denominator": 159,
+        "published": 152,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.003028299146178865,
+        "denominator": 159,
+        "published": 92,
+        "over90": 0
+      }
+    },
+    "004_sugar_box": {
+      "status": "never_visible"
+    },
+    "005_tomato_soup_can": {
+      "status": "never_visible"
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "status": "never_visible"
+    },
+    "008_pudding_box": {
+      "status": "never_visible"
+    },
+    "009_gelatin_box": {
+      "candidate": {
+        "auc": 0.9511940696139979,
+        "denominator": 159,
+        "published": 159,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 159,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "status": "never_visible"
+    },
+    "019_pitcher_base": {
+      "status": "never_visible"
+    },
+    "021_bleach_cleanser": {
+      "status": "never_visible"
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "status": "never_visible"
+    },
+    "035_power_drill": {
+      "status": "never_visible"
+    },
+    "036_wood_block": {
+      "candidate": {
+        "auc": 0.9124385726611217,
+        "denominator": 159,
+        "published": 159,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 159,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "037_scissors": {
+      "status": "never_visible"
+    },
+    "040_large_marker": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 143,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 143,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "051_large_clamp": {
+      "status": "never_visible"
+    },
+    "052_extra_large_clamp": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 159,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 159,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "061_foam_brick": {
+      "candidate": {
+        "auc": 0.9185397355806862,
+        "denominator": 148,
+        "published": 145,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 148,
+        "published": 0,
+        "over90": 0
+      }
+    }
+  },
+  "003_011_019_021_051": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "candidate": {
+        "auc": 0.8216804273407471,
+        "denominator": 163,
+        "published": 160,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 163,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "004_sugar_box": {
+      "status": "never_visible"
+    },
+    "005_tomato_soup_can": {
+      "status": "never_visible"
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "status": "never_visible"
+    },
+    "008_pudding_box": {
+      "status": "never_visible"
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "candidate": {
+        "auc": 0.8147914364069899,
+        "denominator": 163,
+        "published": 159,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 163,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "019_pitcher_base": {
+      "candidate": {
+        "auc": 0.8129865152751857,
+        "denominator": 163,
+        "published": 163,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 163,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "021_bleach_cleanser": {
+      "candidate": {
+        "auc": 0.8025408681478781,
+        "denominator": 163,
+        "published": 160,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 163,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "status": "never_visible"
+    },
+    "035_power_drill": {
+      "status": "never_visible"
+    },
+    "036_wood_block": {
+      "status": "never_visible"
+    },
+    "037_scissors": {
+      "status": "never_visible"
+    },
+    "040_large_marker": {
+      "status": "never_visible"
+    },
+    "051_large_clamp": {
+      "candidate": {
+        "auc": 0.8272952575172597,
+        "denominator": 158,
+        "published": 141,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 158,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "052_extra_large_clamp": {
+      "status": "never_visible"
+    },
+    "061_foam_brick": {
+      "status": "never_visible"
+    }
+  },
+  "004_005_008_025_037": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "candidate": {
+        "auc": 0.9159057473027048,
+        "denominator": 168,
+        "published": 168,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.9016783740207224,
+        "denominator": 168,
+        "published": 168,
+        "over90": 0
+      }
+    },
+    "005_tomato_soup_can": {
+      "candidate": {
+        "auc": 0.9024936953511894,
+        "denominator": 168,
+        "published": 168,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 168,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "status": "never_visible"
+    },
+    "008_pudding_box": {
+      "candidate": {
+        "auc": 0.9244731014248971,
+        "denominator": 168,
+        "published": 168,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.9039191402974437,
+        "denominator": 168,
+        "published": 168,
+        "over90": 0
+      }
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "status": "never_visible"
+    },
+    "019_pitcher_base": {
+      "status": "never_visible"
+    },
+    "021_bleach_cleanser": {
+      "status": "never_visible"
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "candidate": {
+        "auc": 0.9068646731564569,
+        "denominator": 168,
+        "published": 168,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 168,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "035_power_drill": {
+      "status": "never_visible"
+    },
+    "036_wood_block": {
+      "status": "never_visible"
+    },
+    "037_scissors": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 168,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 168,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "040_large_marker": {
+      "status": "never_visible"
+    },
+    "051_large_clamp": {
+      "status": "never_visible"
+    },
+    "052_extra_large_clamp": {
+      "status": "never_visible"
+    },
+    "061_foam_brick": {
+      "status": "never_visible"
+    }
+  },
+  "004_007_009_036_037_040_061": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "candidate": {
+        "auc": 0.8715881917920156,
+        "denominator": 155,
+        "published": 155,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 155,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "005_tomato_soup_can": {
+      "status": "never_visible"
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "candidate": {
+        "auc": 0.8709360672533093,
+        "denominator": 155,
+        "published": 155,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 155,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "008_pudding_box": {
+      "status": "never_visible"
+    },
+    "009_gelatin_box": {
+      "candidate": {
+        "auc": 0.8077918478003374,
+        "denominator": 142,
+        "published": 127,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 142,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "status": "never_visible"
+    },
+    "019_pitcher_base": {
+      "status": "never_visible"
+    },
+    "021_bleach_cleanser": {
+      "status": "never_visible"
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "status": "never_visible"
+    },
+    "035_power_drill": {
+      "status": "never_visible"
+    },
+    "036_wood_block": {
+      "candidate": {
+        "auc": 0.8724807936462533,
+        "denominator": 155,
+        "published": 155,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 155,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "037_scissors": {
+      "candidate": {
+        "auc": 0.7783784804466092,
+        "denominator": 155,
+        "published": 134,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 155,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "040_large_marker": {
+      "candidate": {
+        "auc": 0.7700455624529482,
+        "denominator": 155,
+        "published": 131,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 155,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "051_large_clamp": {
+      "status": "never_visible"
+    },
+    "052_extra_large_clamp": {
+      "status": "never_visible"
+    },
+    "061_foam_brick": {
+      "candidate": {
+        "auc": 0.8061145937857044,
+        "denominator": 142,
+        "published": 124,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 142,
+        "published": 0,
+        "over90": 0
+      }
+    }
+  },
+  "004_007_024_037_040_052": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "candidate": {
+        "auc": 0.8673059499368762,
+        "denominator": 171,
+        "published": 171,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.8941978971570413,
+        "denominator": 171,
+        "published": 171,
+        "over90": 0
+      }
+    },
+    "005_tomato_soup_can": {
+      "status": "never_visible"
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "008_pudding_box": {
+      "status": "never_visible"
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "status": "never_visible"
+    },
+    "019_pitcher_base": {
+      "status": "never_visible"
+    },
+    "021_bleach_cleanser": {
+      "status": "never_visible"
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "candidate": {
+        "auc": 0.5937260186878663,
+        "denominator": 171,
+        "published": 151,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "035_power_drill": {
+      "status": "never_visible"
+    },
+    "036_wood_block": {
+      "status": "never_visible"
+    },
+    "037_scissors": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 159,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 159,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "040_large_marker": {
+      "candidate": {
+        "auc": 0.8629184170077181,
+        "denominator": 152,
+        "published": 148,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.8702800860224957,
+        "denominator": 152,
+        "published": 148,
+        "over90": 0
+      }
+    },
+    "051_large_clamp": {
+      "status": "never_visible"
+    },
+    "052_extra_large_clamp": {
+      "candidate": {
+        "auc": 0.7024824252763442,
+        "denominator": 171,
+        "published": 165,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "061_foam_brick": {
+      "status": "never_visible"
+    }
+  },
+  "005_007_010_019_051": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "status": "never_visible"
+    },
+    "005_tomato_soup_can": {
+      "candidate": {
+        "auc": 0.39795415378533794,
+        "denominator": 171,
+        "published": 91,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "candidate": {
+        "auc": 0.6207163965680965,
+        "denominator": 151,
+        "published": 136,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 151,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "008_pudding_box": {
+      "status": "never_visible"
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "candidate": {
+        "auc": 0.735985605530545,
+        "denominator": 171,
+        "published": 171,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "011_banana": {
+      "status": "never_visible"
+    },
+    "019_pitcher_base": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "021_bleach_cleanser": {
+      "status": "never_visible"
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "status": "never_visible"
+    },
+    "035_power_drill": {
+      "status": "never_visible"
+    },
+    "036_wood_block": {
+      "status": "never_visible"
+    },
+    "037_scissors": {
+      "status": "never_visible"
+    },
+    "040_large_marker": {
+      "status": "never_visible"
+    },
+    "051_large_clamp": {
+      "candidate": {
+        "auc": 0.665091281956165,
+        "denominator": 171,
+        "published": 171,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "052_extra_large_clamp": {
+      "status": "never_visible"
+    },
+    "061_foam_brick": {
+      "status": "never_visible"
+    }
+  },
+  "005_008_019_025_036_051": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "status": "never_visible"
+    },
+    "005_tomato_soup_can": {
+      "candidate": {
+        "auc": 0.637846178091638,
+        "denominator": 185,
+        "published": 162,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 185,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "status": "never_visible"
+    },
+    "008_pudding_box": {
+      "candidate": {
+        "auc": 0.8172987890049018,
+        "denominator": 179,
+        "published": 172,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 179,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "status": "never_visible"
+    },
+    "019_pitcher_base": {
+      "candidate": {
+        "auc": 0.4958845723071535,
+        "denominator": 185,
+        "published": 185,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 185,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "021_bleach_cleanser": {
+      "status": "never_visible"
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "candidate": {
+        "auc": 0.7477879941383196,
+        "denominator": 179,
+        "published": 165,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 179,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "035_power_drill": {
+      "status": "never_visible"
+    },
+    "036_wood_block": {
+      "candidate": {
+        "auc": 0.6310457670122066,
+        "denominator": 185,
+        "published": 165,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 185,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "037_scissors": {
+      "status": "never_visible"
+    },
+    "040_large_marker": {
+      "status": "never_visible"
+    },
+    "051_large_clamp": {
+      "candidate": {
+        "auc": 0.872823888199223,
+        "denominator": 185,
+        "published": 185,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 185,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "052_extra_large_clamp": {
+      "status": "never_visible"
+    },
+    "061_foam_brick": {
+      "status": "never_visible"
+    }
+  },
+  "005_011_019_024_035_052": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "status": "never_visible"
+    },
+    "005_tomato_soup_can": {
+      "candidate": {
+        "auc": 0.8554532198484897,
+        "denominator": 164,
+        "published": 162,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 164,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "status": "never_visible"
+    },
+    "008_pudding_box": {
+      "status": "never_visible"
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "candidate": {
+        "auc": 0.8122119463017237,
+        "denominator": 164,
+        "published": 162,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 164,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "019_pitcher_base": {
+      "candidate": {
+        "auc": 0.8840300510999999,
+        "denominator": 164,
+        "published": 164,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 164,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "021_bleach_cleanser": {
+      "status": "never_visible"
+    },
+    "024_bowl": {
+      "candidate": {
+        "auc": 0.7581095908954234,
+        "denominator": 164,
+        "published": 164,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 164,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "025_mug": {
+      "status": "never_visible"
+    },
+    "035_power_drill": {
+      "candidate": {
+        "auc": 0.823000841397135,
+        "denominator": 164,
+        "published": 162,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 164,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "036_wood_block": {
+      "status": "never_visible"
+    },
+    "037_scissors": {
+      "status": "never_visible"
+    },
+    "040_large_marker": {
+      "status": "never_visible"
+    },
+    "051_large_clamp": {
+      "status": "never_visible"
+    },
+    "052_extra_large_clamp": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 164,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 164,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "061_foam_brick": {
+      "status": "never_visible"
+    }
+  },
+  "005_011_021_025_035_036_040_061": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "status": "never_visible"
+    },
+    "005_tomato_soup_can": {
+      "candidate": {
+        "auc": 0.8240993736169157,
+        "denominator": 158,
+        "published": 139,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 158,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "006_mustard_bottle": {
+      "status": "never_visible"
+    },
+    "007_tuna_fish_can": {
+      "status": "never_visible"
+    },
+    "008_pudding_box": {
+      "status": "never_visible"
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "candidate": {
+        "auc": 0.3502987332955558,
+        "denominator": 158,
+        "published": 68,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 158,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "019_pitcher_base": {
+      "status": "never_visible"
+    },
+    "021_bleach_cleanser": {
+      "candidate": {
+        "auc": 0.7642426816658102,
+        "denominator": 158,
+        "published": 133,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 158,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "candidate": {
+        "auc": 0.8162572332818104,
+        "denominator": 156,
+        "published": 147,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 156,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "035_power_drill": {
+      "candidate": {
+        "auc": 0.8828980693055005,
+        "denominator": 158,
+        "published": 158,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 158,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "036_wood_block": {
+      "candidate": {
+        "auc": 0.9174507700183367,
+        "denominator": 158,
+        "published": 158,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 158,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "037_scissors": {
+      "status": "never_visible"
+    },
+    "040_large_marker": {
+      "candidate": {
+        "auc": 0.8336257350440901,
+        "denominator": 143,
+        "published": 135,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 143,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "051_large_clamp": {
+      "status": "never_visible"
+    },
+    "052_extra_large_clamp": {
+      "status": "never_visible"
+    },
+    "061_foam_brick": {
+      "candidate": {
+        "auc": 0.6044280644339166,
+        "denominator": 152,
+        "published": 132,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 152,
+        "published": 0,
+        "over90": 0
+      }
+    }
+  },
+  "006_008_011_021_035_037_052": {
+    "002_master_chef_can": {
+      "status": "never_visible"
+    },
+    "003_cracker_box": {
+      "status": "never_visible"
+    },
+    "004_sugar_box": {
+      "status": "never_visible"
+    },
+    "005_tomato_soup_can": {
+      "status": "never_visible"
+    },
+    "006_mustard_bottle": {
+      "candidate": {
+        "auc": 0.7428314527688259,
+        "denominator": 187,
+        "published": 167,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 187,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "007_tuna_fish_can": {
+      "status": "never_visible"
+    },
+    "008_pudding_box": {
+      "candidate": {
+        "auc": 0.8559032057299713,
+        "denominator": 178,
+        "published": 170,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 178,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "009_gelatin_box": {
+      "status": "never_visible"
+    },
+    "010_potted_meat_can": {
+      "status": "never_visible"
+    },
+    "011_banana": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 181,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 181,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "019_pitcher_base": {
+      "status": "never_visible"
+    },
+    "021_bleach_cleanser": {
+      "candidate": {
+        "auc": 0.6626322765464189,
+        "denominator": 187,
+        "published": 149,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 187,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "024_bowl": {
+      "status": "never_visible"
+    },
+    "025_mug": {
+      "status": "never_visible"
+    },
+    "035_power_drill": {
+      "candidate": {
+        "auc": 0.5405712445899731,
+        "denominator": 187,
+        "published": 133,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 187,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "036_wood_block": {
+      "status": "never_visible"
+    },
+    "037_scissors": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 187,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 187,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "040_large_marker": {
+      "status": "never_visible"
+    },
+    "051_large_clamp": {
+      "status": "never_visible"
+    },
+    "052_extra_large_clamp": {
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 187,
+        "published": 0,
+        "over90": 0
+      },
+      "control": {
+        "auc": 0.0,
+        "denominator": 187,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    "061_foam_brick": {
+      "status": "never_visible"
+    }
+  }
+}
