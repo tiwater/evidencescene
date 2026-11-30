@@ -78,8 +78,13 @@ class MultiviewRgbdBackend:
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
         self._motion_hypotheses = None
+        self._grasp_support = None
         if self._bootstrap is not None:
             import os
+            hand_model = os.environ.get("EVIDENCESCENE_GRASP_HAND_MODEL")
+            if hand_model:
+                from ._grasp_support import GraspSupport
+                self._grasp_support = GraspSupport(hand_model)
             weights = os.environ.get("EVIDENCESCENE_OCCLUSION_FLOW_WEIGHTS")
             if weights:
                 from ._gap_motion_hypotheses import GapMotionHypotheses
@@ -254,6 +259,10 @@ class MultiviewRgbdBackend:
                 recovered, motion_evidence = self._motion_hypotheses.update(frame, measured_pose, self._index)
                 if pose is None and motion_evidence is not None:
                     pose, temporal_evidence = recovered, motion_evidence
+            if self._grasp_support is not None and self._object_axes is None and not self._awaits_measured_link:
+                link = self._grasp_support.update(frame, self._index, pose)
+                if link is not None:
+                    pose, temporal_evidence = link
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -481,6 +490,9 @@ class MultiviewRgbdBackend:
         return dict(self._accelerator.calls) if self._accelerator is not None else {}
 
     def close(self):
+        if self._grasp_support is not None:
+            self._grasp_support.close()
+            self._grasp_support = None
         if self._geometry_recovery is not None:
             self._geometry_recovery.close()
         self._geometry_recovery = None
