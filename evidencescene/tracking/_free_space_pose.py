@@ -30,9 +30,19 @@ class Surface:
         if min(held.sum(), (~held).sum()) < 12:
             return
         rgb = frame.color_rgb[y, x]
-        self.validation_cells = cell[take][held] * 3 // 7
         self.samples = [cp.asarray(np.column_stack((xyz[use], rgb[use])), dtype=cp.float32)
                         for use in (~held, held)]
+        # Re-examine all original readings in withheld regions when comparing
+        # the two finalists. The fit never sees any sample from these cells.
+        vy, vx = np.nonzero(good)
+        use = (vx//7 + 2*(vy//7)) % 4 == 0
+        vx, vy = vx[use], vy[use]
+        if len(vx) > 4096:
+            subset = np.linspace(0, len(vx)-1, 4096, dtype=int)
+            vx, vy = vx[subset], vy[subset]
+        self.validation_cells = np.column_stack((vx//7, vy//7))
+        held_xyz = lift(np.column_stack((vx, vy)), z[vy, vx]*.001, frame.intrinsics)
+        self.samples[1] = cp.asarray(np.column_stack((held_xyz, frame.color_rgb[vy, vx])), dtype=cp.float32)
         self.center = np.median(xyz, axis=0)
         _, axes = np.linalg.eigh(np.cov(xyz.T))
         self.axes = axes.T
@@ -138,12 +148,20 @@ def validate_correction(anchor, current, raw, fitted):
         improvement = float(delta.mean())
         lower = improvement - 2*delta.std(ddof=1)/np.sqrt(len(delta))
         fitted_observed = samples[1, observed]
-        if (lower <= 0 or np.count_nonzero(delta > .1) < 3 or
-                fitted_observed[:, 2].mean() < .18 or fitted_observed[:, 3].mean() < .08):
+        if fitted_observed[:, 2].mean() < .18 or fitted_observed[:, 3].mean() < .08:
             return None
         checks.append(dict(observed_cells=len(delta), improved_cells=int(np.sum(delta > .1)),
+                           newly_contradicted_cells=int(np.sum(delta < -.1)),
                            mean_penetration_reduction=improvement, lower_bound=float(lower),
                            measured_surface_fraction=float(fitted_observed[:, 2].mean())))
+    # One direction can falsify a pose when a protrusion is visible only
+    # from that side. Require corroborating geometry in both directions,
+    # a positive paired margin on at least one, and no net increase in
+    # contradictions on either side.
+    if min(c["mean_penetration_reduction"] for c in checks) <= 0:
+        return None
+    if not any(c["lower_bound"] > 0 and c["improved_cells"] >= 3 for c in checks):
+        return None
     return dict(method="bidirectional_free_space_correction", forward=checks[0], reverse=checks[1])
 
 
@@ -154,13 +172,21 @@ class MotionHypotheses:
         self.base_pose = None
         self.active = False
         self.source_hash = None
+        self.correction = np.eye(4)
+        self.correction_evidence = None
+        self.pending = None
 
     def advance(self, frame, base):
         if base is None:
+            self.pending = None
             return None, None
         current = Surface(frame)
         if not current.ready:
-            return base, None
+            self.pending = None
+            if self.correction_evidence is None:
+                return base, None
+            return base @ np.linalg.inv(self.origin) @ self.correction @ self.origin, dict(
+                self.correction_evidence, applied="propagated_by_primary_motion")
         if self.anchor is None:
             self.anchor = self.previous = current
             self.source_hash = frame.evidence_hash
@@ -224,7 +250,29 @@ class MotionHypotheses:
         self.previous = current
         self.base_pose = base.copy()
         best = self.poses[0]
-        validation = validate_correction(self.anchor, current, raw, best)
-        if validation is None:
+        incumbent = raw @ self.correction
+        # A confirmed correction updates the alignment of the primary map to
+        # the original gauge. Carry that alignment through ordinary measured
+        # updates until new depth evidence favors a different alignment.
+        contenders = [best]
+        if self.correction_evidence is not None:
+            contenders.append(raw)
+        proposed = min(contenders, key=lambda p: float(cost(evidence(self.anchor, current, p[None]))[0]))
+        validation = validate_correction(self.anchor, current, incumbent, proposed)
+        if validation is not None:
+            alignment = np.linalg.inv(raw) @ proposed
+            if self.pending is not None:
+                close = np.trace(self.pending[:3, :3].T @ alignment[:3, :3]) > 1+2*np.cos(.20)
+                shift = np.linalg.norm((self.pending[:3] - alignment[:3]) @ np.r_[pivot, 1.])
+                if close and shift < .015:
+                    self.correction = alignment
+                    self.correction_evidence = dict(validation, source_hash=self.source_hash,
+                                                    verified_hash=frame.evidence_hash)
+                    self.pending = None
+                    return proposed @ self.origin, dict(self.correction_evidence, applied="measured")
+            self.pending = alignment
+        else:
+            self.pending = None
+        if self.correction_evidence is None:
             return base, None
-        return best @ self.origin, dict(validation, source_hash=self.source_hash, target_hash=frame.evidence_hash)
+        return incumbent @ self.origin, dict(self.correction_evidence, applied="propagated_by_primary_motion")
