@@ -1624,5 +1624,116 @@
         "over90": 1
       }
     }
+  },
+  "measured-object-axes": {
+    "commit": "c882f65f775b90830f716eecb5882567eee37ec8",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8819802389677848,
+        "poses_sha256": "f04307fefd7cacc887609c4e9931ac3e57982a684ce866cf839eecf3f35be406",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.7726774961751562,
+        "poses_sha256": "e571a6c5b8ef2fbff55374824047802cc7c2c1353a6ab8999ab6cecd67ed797e",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8837865336899794,
+        "poses_sha256": "03dc7a3682c9be0c15f4211a47974372e3fb95f0bfd590f6477828fac9278b71",
+        "identical_control_poses": false
+      }
+    },
+    "ycb": {
+      "reference": {
+        "trial": {
+          "mean_sequence_auc": 0.8895335561783453,
+          "published": 7400,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "control": {
+          "mean_sequence_auc": 0.8863647958690587,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8555434459696104,
+          "published": 7364,
+          "denominator": 7440,
+          "over90": 0
+        },
+        "poses_sha256": {
+          "bleach0": "14d3dea0a60634c4e31e4563961ec9b894a87b9f777c6c8a3f8265f788a1972a",
+          "bleach_hard_00_03_chaitanya": "6ba509a86d029e304cef6f39996e52a35bf9a0618b54da0e1b4cc16b61682beb",
+          "cracker_box_reorient": "a5896d9033be56ccb199e33e4df8452b9f118ff8c64c7f8a683c310fac0a7b2b",
+          "cracker_box_yalehand0": "35a6216f08ba4d002e4411db63de378941cb800e0c8eecdf4529cbca6300389f",
+          "mustard0": "84da548eb5a411949e4fe337e18181d5792bbb0209429aa09d78b28d158d7fc4",
+          "mustard_easy_00_02": "8ab5a74a05c078eba28de5a4369a7a2705a86fcc483c8cb56738ebe238756128",
+          "sugar_box1": "49f9cf0090f3f4d511244ff2d38178fb098500568e92de111be7426210399898",
+          "sugar_box_yalehand0": "a1ec5939c7e60beae9e190c8541fe0355520b58d7e482cd5858e48e1e2857579",
+          "tomato_soup_can_yalehand0": "95756654a15f7c45bf5d29b037b9d41a7ab02b672273881a5eb868ada65d308a"
+        }
+      },
+      "generated": {
+        "trial": {
+          "mean_sequence_auc": 0.8604970242713395,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 26,
+          "wins_vs_archived_bundletrack": 6
+        },
+        "control": {
+          "mean_sequence_auc": 0.8917967453948871,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8681989135559561,
+          "published": 7366,
+          "denominator": 7440,
+          "over90": 1
+        },
+        "poses_sha256": {
+          "bleach0": "a5e1c4e56f0f90dd0e00970d7d5891ad116563ae1e0e6c74c935abdddb4d23f0",
+          "bleach_hard_00_03_chaitanya": "c8f4ed522d96065d9c90b8dc81892da0c7e47d7ff03d74b18619d3834b21e6b6",
+          "cracker_box_reorient": "b4ef9f7aa36793bcca13fa8523072021f34631a18cc7607d060e973ff9c6b65e",
+          "cracker_box_yalehand0": "19512fdb1e8c1dd9eb42fb41ed9896f5b3a655ae69bfe9f1ceca4101ad6a2283",
+          "mustard0": "4ae228b006b4cac472281b1008311818c11a5bcc2e72280917181d1443c83d7e",
+          "mustard_easy_00_02": "552eb8bed3ed66c3510ead5b72ef20fa711d38a5e7ad4bf2b870a197f15b9480",
+          "sugar_box1": "d61151868d9a6dc0010725591561e364414fc8e932868581e914c339ac0fbfa1",
+          "sugar_box_yalehand0": "201d9d0f122547719916801a41fd7639df7fdf98b277080bc6fc9dbff30fe674",
+          "tomato_soup_can_yalehand0": "678181df311138fa7ca33cdbea2bf094ea3c4739666e42d961c6164dfcc49697"
+        }
+      }
+    },
+    "all_28": {
+      "candidate": {
+        "wins_vs_archived_bundletrack": 22,
+        "mean_condition_auc": 0.8869227453252021,
+        "published": 16308,
+        "denominator": 16380,
+        "over90": 34
+      },
+      "control": {
+        "wins_vs_archived_bundletrack": 23,
+        "mean_condition_auc": 0.8987438835251764,
+        "published": 16310,
+        "denominator": 16380,
+        "over90": 0
+      },
+      "bundletrack": {
+        "wins_vs_archived_bundletrack": 0,
+        "mean_condition_auc": 0.8627412073164401,
+        "published": 16176,
+        "denominator": 16380,
+        "over90": 1
+      }
+    }
   }
 }

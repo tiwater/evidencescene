@@ -1,0 +1,2634 @@
+{
+  "20200813_155058-840412060917": {
+    "model": "040_large_marker",
+    "principal_variances_m2": [
+      2.8992021181383e-05,
+      4.5623379418579976e-05,
+      0.001475735179210874
+    ],
+    "steps": [
+      {
+        "frame": 1,
+        "rotation_deg": 0.008021073606088175,
+        "angle_to_long_axis_deg": 60.283804651896226,
+        "axis_tilt_deg": 0.00696623343099813,
+        "centroid_displacement_mm": 0.011763384531845056,
+        "candidate_step_deg": 0.3205480740233865,
+        "control_step_deg": 0.8125992645094341
+      },
+      {
+        "frame": 2,
+        "rotation_deg": 0.20826603739771926,
+        "angle_to_long_axis_deg": 6.556563785509443,
+        "axis_tilt_deg": 0.023780643918756204,
+        "centroid_displacement_mm": 0.038515836887410206,
+        "candidate_step_deg": 0.9619909916945664,
+        "control_step_deg": 2.085331402347673
+      },
+      {
+        "frame": 3,
+        "rotation_deg": 0.17918736948515823,
+        "angle_to_long_axis_deg": 4.721084317128624,
+        "axis_tilt_deg": 0.014748056350819378,
+        "centroid_displacement_mm": 0.03153031602394386,
+        "candidate_step_deg": 0.7260742205655436,
+        "control_step_deg": 2.0886722571857836
+      },
+      {
+        "frame": 4,
+        "rotation_deg": 0.13941627548287785,
+        "angle_to_long_axis_deg": 16.884920759970978,
+        "axis_tilt_deg": 0.04049349920762424,
+        "centroid_displacement_mm": 0.02997687515887142,
+        "candidate_step_deg": 0.6999474811107589,
+        "control_step_deg": 1.8887207934360626
+      },
+      {
+        "frame": 5,
+        "rotation_deg": 0.30097567251457125,
+        "angle_to_long_axis_deg": 0.32303382505380446,
+        "axis_tilt_deg": 0.001696889458880175,
+        "centroid_displacement_mm": 0.05520651317170447,
+        "candidate_step_deg": 0.6245836662117005,
+        "control_step_deg": 1.5607061638414204
+      },
+      {
+        "frame": 6,
+        "rotation_deg": 0.4674804988613883,
+        "angle_to_long_axis_deg": 6.314464930808305,
+        "axis_tilt_deg": 0.05141581559950732,
+        "centroid_displacement_mm": 0.07984300248327539,
+        "candidate_step_deg": 1.4762428058500217,
+        "control_step_deg": 3.1482763915443184
+      },
+      {
+        "frame": 7,
+        "rotation_deg": 0.3104268501023705,
+        "angle_to_long_axis_deg": 7.250908940543497,
+        "axis_tilt_deg": 0.0391803865048528,
+        "centroid_displacement_mm": 0.059571829245306254,
+        "candidate_step_deg": 2.102520460675666,
+        "control_step_deg": 3.6990409765435404
+      },
+      {
+        "frame": 8,
+        "rotation_deg": 0.3599842476732481,
+        "angle_to_long_axis_deg": 4.471260892674369,
+        "axis_tilt_deg": 0.028063980500727632,
+        "centroid_displacement_mm": 0.09835404241087191,
+        "candidate_step_deg": 0.8111463084750729,
+        "control_step_deg": 2.9513167866860393
+      },
+      {
+        "frame": 9,
+        "rotation_deg": 0.029501532000170205,
+        "angle_to_long_axis_deg": 45.24711547415167,
+        "axis_tilt_deg": 0.020950510786875935,
+        "centroid_displacement_mm": 0.049973675991309356,
+        "candidate_step_deg": 0.7918601958818233,
+        "control_step_deg": 3.6020182410826993
+      },
+      {
+        "frame": 10,
+        "rotation_deg": 0.0715155179529225,
+        "angle_to_long_axis_deg": 21.329992822837927,
+        "axis_tilt_deg": 0.026012974016218094,
+        "centroid_displacement_mm": 0.02847594180011841,
+        "candidate_step_deg": 0.7438282803195828,
+        "control_step_deg": 1.485114980587551
+      },
+      {
+        "frame": 11,
+        "rotation_deg": 0.2578459913166907,
+        "angle_to_long_axis_deg": 6.340105238133716,
+        "axis_tilt_deg": 0.02847391557173066,
+        "centroid_displacement_mm": 0.06118873127240497,
+        "candidate_step_deg": 1.2471600050476372,
+        "control_step_deg": 2.8614788975645644
+      },
+      {
+        "frame": 12,
+        "rotation_deg": 0.030821300193795392,
+        "angle_to_long_axis_deg": 57.13790705342272,
+        "axis_tilt_deg": 0.025889246243394715,
+        "centroid_displacement_mm": 0.014941799525802515,
+        "candidate_step_deg": 0.6947657266424941,
+        "control_step_deg": 4.69040594271646
+      },
+      {
+        "frame": 13,
+        "rotation_deg": 0.06677774352385016,
+        "angle_to_long_axis_deg": 21.19774730819603,
+        "axis_tilt_deg": 0.02414602377756325,
+        "centroid_displacement_mm": 0.030353301882239718,
+        "candidate_step_deg": 0.8902443474898747,
+        "control_step_deg": 1.2340619268069004
+      },
+      {
+        "frame": 14,
+        "rotation_deg": 0.40181852920879085,
+        "angle_to_long_axis_deg": 0.3459272556352894,
+        "axis_tilt_deg": 0.0024259869616528574,
+        "centroid_displacement_mm": 0.07362963100935241,
+        "candidate_step_deg": 0.7374171577977475,
+        "control_step_deg": 2.4856208426707336
+      },
+      {
+        "frame": 15,
+        "rotation_deg": 0.3658114216639704,
+        "angle_to_long_axis_deg": 2.1523234265412023,
+        "axis_tilt_deg": 0.013738498654937878,
+        "centroid_displacement_mm": 0.06278627311565003,
+        "candidate_step_deg": 0.8374841231220549,
+        "control_step_deg": 5.776102411128454
+      },
+      {
+        "frame": 16,
+        "rotation_deg": 0.10747152260019169,
+        "angle_to_long_axis_deg": 13.587239011642483,
+        "axis_tilt_deg": 0.025247811692781286,
+        "centroid_displacement_mm": 0.027656205371760553,
+        "candidate_step_deg": 1.4798570448768333,
+        "control_step_deg": 5.813216786123006
+      },
+      {
+        "frame": 17,
+        "rotation_deg": 0.13007056673763495,
+        "angle_to_long_axis_deg": 2.2308886693921313,
+        "axis_tilt_deg": 0.005063192516169755,
+        "centroid_displacement_mm": 0.07146539671462261,
+        "candidate_step_deg": 2.069670728357317,
+        "control_step_deg": 3.192222275288066
+      },
+      {
+        "frame": 18,
+        "rotation_deg": 0.10250828856731839,
+        "angle_to_long_axis_deg": 20.646902578521644,
+        "axis_tilt_deg": 0.03614521709218828,
+        "centroid_displacement_mm": 0.21338450932097414,
+        "candidate_step_deg": 1.9598699488529918,
+        "control_step_deg": 2.506351618204877
+      },
+      {
+        "frame": 19,
+        "rotation_deg": 0.421231935260354,
+        "angle_to_long_axis_deg": 5.979513350535315,
+        "axis_tilt_deg": 0.043880835844269196,
+        "centroid_displacement_mm": 0.17093746002584326,
+        "candidate_step_deg": 1.8157910669635382,
+        "control_step_deg": 7.706101740290209
+      },
+      {
+        "frame": 20,
+        "rotation_deg": 0.04640806055951612,
+        "angle_to_long_axis_deg": 37.55163028513239,
+        "axis_tilt_deg": 0.02828460258638061,
+        "centroid_displacement_mm": 0.021578104885456483,
+        "candidate_step_deg": 1.3895159329369866,
+        "control_step_deg": 1.36853549518725
+      },
+      {
+        "frame": 21,
+        "rotation_deg": 0.4272561248151479,
+        "angle_to_long_axis_deg": 2.9479596466701286,
+        "axis_tilt_deg": 0.021973263359992983,
+        "centroid_displacement_mm": 0.07970990603360038,
+        "candidate_step_deg": 3.1672336293503367,
+        "control_step_deg": 6.8922648491539835
+      },
+      {
+        "frame": 22,
+        "rotation_deg": 0.23733355038364035,
+        "angle_to_long_axis_deg": 9.018527329333624,
+        "axis_tilt_deg": 0.03720291902770554,
+        "centroid_displacement_mm": 0.03932879424510751,
+        "candidate_step_deg": 0.6947955367080965,
+        "control_step_deg": 2.809328381319923
+      },
+      {
+        "frame": 23,
+        "rotation_deg": 0.10838507140627142,
+        "angle_to_long_axis_deg": 9.957881494419807,
+        "axis_tilt_deg": 0.01874239802604685,
+        "centroid_displacement_mm": 0.025259434923724653,
+        "candidate_step_deg": 6.979682611410968,
+        "control_step_deg": 2.1924596852748293
+      },
+      {
+        "frame": 24,
+        "rotation_deg": 0.49666840745539576,
+        "angle_to_long_axis_deg": 2.997941370016466,
+        "axis_tilt_deg": 0.025975714068672617,
+        "centroid_displacement_mm": 0.1035399267243174,
+        "candidate_step_deg": 5.596779533321695,
+        "control_step_deg": 4.15544406717387
+      },
+      {
+        "frame": 25,
+        "rotation_deg": 0.3773233117180994,
+        "angle_to_long_axis_deg": 7.330333829598177,
+        "axis_tilt_deg": 0.04814249184105468,
+        "centroid_displacement_mm": 0.04705363711298013,
+        "candidate_step_deg": 1.3101123899151865,
+        "control_step_deg": 4.126673089344934
+      },
+      {
+        "frame": 26,
+        "rotation_deg": 0.9693057430293957,
+        "angle_to_long_axis_deg": 15.188964505201337,
+        "axis_tilt_deg": 0.2539584886317709,
+        "centroid_displacement_mm": 0.13611469822062228,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.1540051714572046
+      },
+      {
+        "frame": 27,
+        "rotation_deg": 1.1025053490709729,
+        "angle_to_long_axis_deg": 3.736823468148457,
+        "axis_tilt_deg": 0.07185318948701522,
+        "centroid_displacement_mm": 0.19751936930072297,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 28,
+        "rotation_deg": 1.652672247836467,
+        "angle_to_long_axis_deg": 5.307529307420361,
+        "axis_tilt_deg": 0.15286930188885614,
+        "centroid_displacement_mm": 0.854750812895358,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 29,
+        "rotation_deg": 6.948643948749655,
+        "angle_to_long_axis_deg": 24.564961275803988,
+        "axis_tilt_deg": 2.88725827398604,
+        "centroid_displacement_mm": 3.9884914686727777,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 30,
+        "rotation_deg": 6.095300994806097,
+        "angle_to_long_axis_deg": 50.97113494821062,
+        "axis_tilt_deg": 4.73411951137873,
+        "centroid_displacement_mm": 5.006737974183609,
+        "candidate_step_deg": null,
+        "control_step_deg": 21.089387083703784
+      },
+      {
+        "frame": 31,
+        "rotation_deg": 4.62860118702672,
+        "angle_to_long_axis_deg": 81.03351228868371,
+        "axis_tilt_deg": 4.572007934683689,
+        "centroid_displacement_mm": 5.567864886906952,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.720153042802178
+      },
+      {
+        "frame": 32,
+        "rotation_deg": 14.308641891738302,
+        "angle_to_long_axis_deg": 32.63885069840983,
+        "axis_tilt_deg": 7.70301170375148,
+        "centroid_displacement_mm": 7.854821625817635,
+        "candidate_step_deg": null,
+        "control_step_deg": 21.419622501293322
+      },
+      {
+        "frame": 33,
+        "rotation_deg": 20.363886185345805,
+        "angle_to_long_axis_deg": 21.180933982889858,
+        "axis_tilt_deg": 7.3240833544120605,
+        "centroid_displacement_mm": 8.206710073319332,
+        "candidate_step_deg": null,
+        "control_step_deg": 6.299682650394947
+      },
+      {
+        "frame": 34,
+        "rotation_deg": 12.923830954191127,
+        "angle_to_long_axis_deg": 52.93636746428578,
+        "axis_tilt_deg": 10.304820484053712,
+        "centroid_displacement_mm": 9.56000669261915,
+        "candidate_step_deg": null,
+        "control_step_deg": 9.181337268685086
+      },
+      {
+        "frame": 35,
+        "rotation_deg": 15.56351787968713,
+        "angle_to_long_axis_deg": 79.07320885827289,
+        "axis_tilt_deg": 15.279654084968087,
+        "centroid_displacement_mm": 15.82770028503561,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 36,
+        "rotation_deg": 95.07868917275714,
+        "angle_to_long_axis_deg": 12.95907668103349,
+        "axis_tilt_deg": 19.045843821350445,
+        "centroid_displacement_mm": 11.41639048211844,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 37,
+        "rotation_deg": 14.496716892108578,
+        "angle_to_long_axis_deg": 23.667250382645634,
+        "axis_tilt_deg": 5.806309169300155,
+        "centroid_displacement_mm": 27.292502620970925,
+        "candidate_step_deg": null,
+        "control_step_deg": 25.181609643276087
+      },
+      {
+        "frame": 38,
+        "rotation_deg": 6.382032998107423,
+        "angle_to_long_axis_deg": 68.75990252504083,
+        "axis_tilt_deg": 5.948100635965567,
+        "centroid_displacement_mm": 25.324004971735942,
+        "candidate_step_deg": null,
+        "control_step_deg": 39.14995044233621
+      },
+      {
+        "frame": 39,
+        "rotation_deg": 14.38205213711138,
+        "angle_to_long_axis_deg": 17.213970900817042,
+        "axis_tilt_deg": 4.246044814602781,
+        "centroid_displacement_mm": 23.155934516626488,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 40,
+        "rotation_deg": 6.12608207402524,
+        "angle_to_long_axis_deg": 63.210528000749505,
+        "axis_tilt_deg": 5.468031800468338,
+        "centroid_displacement_mm": 20.778625113795954,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 41,
+        "rotation_deg": 20.533275624223474,
+        "angle_to_long_axis_deg": 13.041816281885971,
+        "axis_tilt_deg": 4.6100700263662535,
+        "centroid_displacement_mm": 22.03499074072317,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 42,
+        "rotation_deg": 10.599549063240502,
+        "angle_to_long_axis_deg": 33.003354574587526,
+        "axis_tilt_deg": 5.767654166286249,
+        "centroid_displacement_mm": 21.91855385231409,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 43,
+        "rotation_deg": 4.160410656566567,
+        "angle_to_long_axis_deg": 88.11223272078445,
+        "axis_tilt_deg": 4.158151692689019,
+        "centroid_displacement_mm": 20.31732000149722,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 44,
+        "rotation_deg": 13.482386798261201,
+        "angle_to_long_axis_deg": 17.789314034821675,
+        "axis_tilt_deg": 4.110492705852662,
+        "centroid_displacement_mm": 18.608768233475594,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 45,
+        "rotation_deg": 4.547193289594114,
+        "angle_to_long_axis_deg": 53.628557387061406,
+        "axis_tilt_deg": 3.661014109054066,
+        "centroid_displacement_mm": 17.810176720387812,
+        "candidate_step_deg": null,
+        "control_step_deg": 5.563283303019726
+      },
+      {
+        "frame": 46,
+        "rotation_deg": 3.8722148425152922,
+        "angle_to_long_axis_deg": 70.90202478759703,
+        "axis_tilt_deg": 3.6590154022455548,
+        "centroid_displacement_mm": 13.911648213581229,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.977405665963662
+      },
+      {
+        "frame": 47,
+        "rotation_deg": 18.72762539550578,
+        "angle_to_long_axis_deg": 12.620237848833586,
+        "axis_tilt_deg": 4.074428445365098,
+        "centroid_displacement_mm": 9.586447961416528,
+        "candidate_step_deg": null,
+        "control_step_deg": 8.442303459745553
+      },
+      {
+        "frame": 48,
+        "rotation_deg": 6.927927218511248,
+        "angle_to_long_axis_deg": 11.13386172465737,
+        "axis_tilt_deg": 1.3370112560652083,
+        "centroid_displacement_mm": 9.922396237028282,
+        "candidate_step_deg": null,
+        "control_step_deg": 8.019740909164284
+      },
+      {
+        "frame": 49,
+        "rotation_deg": 1.8214584069954365,
+        "angle_to_long_axis_deg": 67.90941549714444,
+        "axis_tilt_deg": 1.6877359013971651,
+        "centroid_displacement_mm": 8.421350671268677,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.821110272090663
+      },
+      {
+        "frame": 50,
+        "rotation_deg": 3.494152428973914,
+        "angle_to_long_axis_deg": 41.470814163062016,
+        "axis_tilt_deg": 2.3137607497527166,
+        "centroid_displacement_mm": 6.36095487755354,
+        "candidate_step_deg": null,
+        "control_step_deg": 5.188606902264656
+      },
+      {
+        "frame": 51,
+        "rotation_deg": 4.192740161960003,
+        "angle_to_long_axis_deg": 12.243602022421301,
+        "axis_tilt_deg": 0.8889588589189967,
+        "centroid_displacement_mm": 6.4675268938485155,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.6727548413656628
+      },
+      {
+        "frame": 52,
+        "rotation_deg": 1.0934074019439894,
+        "angle_to_long_axis_deg": 63.616184697703844,
+        "axis_tilt_deg": 0.9795122250853107,
+        "centroid_displacement_mm": 5.418725220330739,
+        "candidate_step_deg": null,
+        "control_step_deg": 5.9055091528327
+      },
+      {
+        "frame": 53,
+        "rotation_deg": 4.693838317772966,
+        "angle_to_long_axis_deg": 15.5701805161426,
+        "axis_tilt_deg": 1.2595861496219793,
+        "centroid_displacement_mm": 5.002090237187548,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.051446575041068
+      },
+      {
+        "frame": 54,
+        "rotation_deg": 7.350266280984109,
+        "angle_to_long_axis_deg": 11.403577886464221,
+        "axis_tilt_deg": 1.4523265531006095,
+        "centroid_displacement_mm": 5.124964661786083,
+        "candidate_step_deg": null,
+        "control_step_deg": 6.385672622736842
+      },
+      {
+        "frame": 55,
+        "rotation_deg": 12.11876319025779,
+        "angle_to_long_axis_deg": 7.726676431274409,
+        "axis_tilt_deg": 1.6263573048623028,
+        "centroid_displacement_mm": 5.023511225228859,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.0391200575267265
+      },
+      {
+        "frame": 56,
+        "rotation_deg": 7.037907581171644,
+        "angle_to_long_axis_deg": 5.801444802205107,
+        "axis_tilt_deg": 0.7109588437536144,
+        "centroid_displacement_mm": 3.5373664351046537,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.620884865899726
+      },
+      {
+        "frame": 57,
+        "rotation_deg": 1.1654481100612162,
+        "angle_to_long_axis_deg": 11.087921083974303,
+        "axis_tilt_deg": 0.2241295361877262,
+        "centroid_displacement_mm": 3.7677063090019067,
+        "candidate_step_deg": null,
+        "control_step_deg": 6.540842229679108
+      },
+      {
+        "frame": 58,
+        "rotation_deg": 0.8922615652163515,
+        "angle_to_long_axis_deg": 12.941687180445252,
+        "axis_tilt_deg": 0.19982833277484668,
+        "centroid_displacement_mm": 3.883715042070943,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.1618256503810818
+      },
+      {
+        "frame": 59,
+        "rotation_deg": 1.0373537322158566,
+        "angle_to_long_axis_deg": 22.514109402412128,
+        "axis_tilt_deg": 0.39720945375580935,
+        "centroid_displacement_mm": 3.069378290896663,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.734680677029707
+      },
+      {
+        "frame": 60,
+        "rotation_deg": 2.9944953878307703,
+        "angle_to_long_axis_deg": 7.616665836578994,
+        "axis_tilt_deg": 0.3968601245362149,
+        "centroid_displacement_mm": 2.411208490696093,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.2614151934531836
+      },
+      {
+        "frame": 61,
+        "rotation_deg": 5.707847539521951,
+        "angle_to_long_axis_deg": 5.6129749821833546,
+        "axis_tilt_deg": 0.5580460892968239,
+        "centroid_displacement_mm": 1.6161156393379958,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.6007185761813387
+      },
+      {
+        "frame": 62,
+        "rotation_deg": 3.6428887757518456,
+        "angle_to_long_axis_deg": 10.203246878907503,
+        "axis_tilt_deg": 0.6451979091372306,
+        "centroid_displacement_mm": 1.4748395363455198,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.6519729864551963
+      },
+      {
+        "frame": 63,
+        "rotation_deg": 2.4490921417144023,
+        "angle_to_long_axis_deg": 14.65432332598634,
+        "axis_tilt_deg": 0.6195437119700171,
+        "centroid_displacement_mm": 1.529516850712211,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.6939025162933983
+      },
+      {
+        "frame": 64,
+        "rotation_deg": 2.429522317933732,
+        "angle_to_long_axis_deg": 10.427585214981464,
+        "axis_tilt_deg": 0.4396938616181145,
+        "centroid_displacement_mm": 1.0602207334353246,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.6789274853742495
+      },
+      {
+        "frame": 65,
+        "rotation_deg": 7.294747778487507,
+        "angle_to_long_axis_deg": 6.403733277520367,
+        "axis_tilt_deg": 0.8130675101906747,
+        "centroid_displacement_mm": 0.9483958155408652,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.9520195640361795
+      },
+      {
+        "frame": 66,
+        "rotation_deg": 2.7051873483995887,
+        "angle_to_long_axis_deg": 15.809888193612858,
+        "axis_tilt_deg": 0.7369549199629819,
+        "centroid_displacement_mm": 1.421621712923654,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.267539676435402
+      },
+      {
+        "frame": 67,
+        "rotation_deg": 3.192157101385391,
+        "angle_to_long_axis_deg": 12.326680002034344,
+        "axis_tilt_deg": 0.6813945872170094,
+        "centroid_displacement_mm": 0.7500567187773978,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.0726543647690792
+      },
+      {
+        "frame": 68,
+        "rotation_deg": 0.7743611024098384,
+        "angle_to_long_axis_deg": 62.88584864809788,
+        "axis_tilt_deg": 0.6892579315929875,
+        "centroid_displacement_mm": 2.1662995678057673,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.0390165554053232
+      },
+      {
+        "frame": 69,
+        "rotation_deg": 3.6602062874057104,
+        "angle_to_long_axis_deg": 7.563002178868355,
+        "axis_tilt_deg": 0.48166232001586684,
+        "centroid_displacement_mm": 0.5187703960211897,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.9779887347590233
+      },
+      {
+        "frame": 70,
+        "rotation_deg": 1.8998083658568257,
+        "angle_to_long_axis_deg": 7.154415143491821,
+        "axis_tilt_deg": 0.2365987995351953,
+        "centroid_displacement_mm": 1.2296664298641504,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.2678628726498213
+      },
+      {
+        "frame": 71,
+        "rotation_deg": 4.921375659662455,
+        "angle_to_long_axis_deg": 11.144310827165798,
+        "axis_tilt_deg": 0.9509260100252507,
+        "centroid_displacement_mm": 1.437774554683607,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.0337405956953005
+      },
+      {
+        "frame": 72,
+        "rotation_deg": 1.248314908424397,
+        "angle_to_long_axis_deg": 11.945328923254381,
+        "axis_tilt_deg": 0.25836915308596475,
+        "centroid_displacement_mm": 0.2929651314931904,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.9305111595262074
+      },
+      {
+        "frame": 73,
+        "rotation_deg": 1.2411183263080274,
+        "angle_to_long_axis_deg": 14.085455109347206,
+        "axis_tilt_deg": 0.30204391701421013,
+        "centroid_displacement_mm": 1.329953697400094,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.789462154601064
+      },
+      {
+        "frame": 74,
+        "rotation_deg": 5.1407722791467965,
+        "angle_to_long_axis_deg": 6.769046031278606,
+        "axis_tilt_deg": 0.6057295857680611,
+        "centroid_displacement_mm": 0.991292444489764,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.6195867390156127
+      },
+      {
+        "frame": 75,
+        "rotation_deg": 3.470039192593162,
+        "angle_to_long_axis_deg": 13.19034589891287,
+        "axis_tilt_deg": 0.7917025080535449,
+        "centroid_displacement_mm": 1.1014065042461243,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.9925816657273832
+      }
+    ]
+  },
+  "20200813_155058-932122061900": {
+    "model": "040_large_marker",
+    "principal_variances_m2": [
+      2.8992021181383e-05,
+      4.5623379418579976e-05,
+      0.001475735179210874
+    ],
+    "steps": [
+      {
+        "frame": 1,
+        "rotation_deg": 0.008020255817027807,
+        "angle_to_long_axis_deg": 60.28034016340172,
+        "axis_tilt_deg": 0.00696528278651668,
+        "centroid_displacement_mm": 0.011751849201308527,
+        "candidate_step_deg": 0.4623915792758725,
+        "control_step_deg": 1.6361515023320425
+      },
+      {
+        "frame": 2,
+        "rotation_deg": 0.20826527023167013,
+        "angle_to_long_axis_deg": 6.556246766983469,
+        "axis_tilt_deg": 0.02377941146845339,
+        "centroid_displacement_mm": 0.038499790892133005,
+        "candidate_step_deg": 0.7963732899627615,
+        "control_step_deg": 0.9898272954067999
+      },
+      {
+        "frame": 3,
+        "rotation_deg": 0.17918655167609118,
+        "angle_to_long_axis_deg": 4.720746926750452,
+        "axis_tilt_deg": 0.014746937439557649,
+        "centroid_displacement_mm": 0.03154738698432692,
+        "candidate_step_deg": 0.22563459613678216,
+        "control_step_deg": 0.8343051510987989
+      },
+      {
+        "frame": 4,
+        "rotation_deg": 0.13941734361203953,
+        "angle_to_long_axis_deg": 16.885222204895644,
+        "axis_tilt_deg": 0.040494511273558915,
+        "centroid_displacement_mm": 0.029970617845886692,
+        "candidate_step_deg": 0.23036627196376322,
+        "control_step_deg": 0.6128998587612061
+      },
+      {
+        "frame": 5,
+        "rotation_deg": 0.3009761034817611,
+        "angle_to_long_axis_deg": 0.32305490092986205,
+        "axis_tilt_deg": 0.0016970030758168822,
+        "centroid_displacement_mm": 0.05522549034439374,
+        "candidate_step_deg": 0.3313742953854487,
+        "control_step_deg": 0.9109666590952262
+      },
+      {
+        "frame": 6,
+        "rotation_deg": 0.46748016214807525,
+        "angle_to_long_axis_deg": 6.31456394283459,
+        "axis_tilt_deg": 0.05141658159210143,
+        "centroid_displacement_mm": 0.07991669378403207,
+        "candidate_step_deg": 1.148811963509683,
+        "control_step_deg": 2.7896948099099994
+      },
+      {
+        "frame": 7,
+        "rotation_deg": 0.31042647069460766,
+        "angle_to_long_axis_deg": 7.251013189482982,
+        "axis_tilt_deg": 0.0391808989517424,
+        "centroid_displacement_mm": 0.05960743277747581,
+        "candidate_step_deg": 0.028858579121759435,
+        "control_step_deg": 0.860306469097683
+      },
+      {
+        "frame": 8,
+        "rotation_deg": 0.35998430936928905,
+        "angle_to_long_axis_deg": 4.4713302826565835,
+        "axis_tilt_deg": 0.028064419883830093,
+        "centroid_displacement_mm": 0.0983273497795372,
+        "candidate_step_deg": 0.1784442498775284,
+        "control_step_deg": 1.5553694166882683
+      },
+      {
+        "frame": 9,
+        "rotation_deg": 0.029500996140680465,
+        "angle_to_long_axis_deg": 45.24831469935227,
+        "axis_tilt_deg": 0.02095056478541889,
+        "centroid_displacement_mm": 0.0499908682708743,
+        "candidate_step_deg": 0.38153464488143873,
+        "control_step_deg": 3.2838642809236376
+      },
+      {
+        "frame": 10,
+        "rotation_deg": 0.07151641106676994,
+        "angle_to_long_axis_deg": 21.330547946214782,
+        "axis_tilt_deg": 0.026013944307804283,
+        "centroid_displacement_mm": 0.028475046940037045,
+        "candidate_step_deg": 1.7942257754538873,
+        "control_step_deg": 3.054438647131995
+      },
+      {
+        "frame": 11,
+        "rotation_deg": 0.2578466705742666,
+        "angle_to_long_axis_deg": 6.340372267182442,
+        "axis_tilt_deg": 0.028475185017009564,
+        "centroid_displacement_mm": 0.0611614341481299,
+        "candidate_step_deg": 0.9606820621113831,
+        "control_step_deg": 1.4589309298538913
+      },
+      {
+        "frame": 12,
+        "rotation_deg": 0.03082162827882146,
+        "angle_to_long_axis_deg": 57.13898694515905,
+        "axis_tilt_deg": 0.02588983705554876,
+        "centroid_displacement_mm": 0.014961892051835858,
+        "candidate_step_deg": 1.3452019306624434,
+        "control_step_deg": 1.9962946895697575
+      },
+      {
+        "frame": 13,
+        "rotation_deg": 0.06677825506887108,
+        "angle_to_long_axis_deg": 21.198096512329336,
+        "axis_tilt_deg": 0.02414658814282428,
+        "centroid_displacement_mm": 0.030346997345081696,
+        "candidate_step_deg": 0.7621925970175036,
+        "control_step_deg": 3.464154201290936
+      },
+      {
+        "frame": 14,
+        "rotation_deg": 0.4018172522588205,
+        "angle_to_long_axis_deg": 0.34582647415957707,
+        "axis_tilt_deg": 0.0024252721951911176,
+        "centroid_displacement_mm": 0.07362966698365955,
+        "candidate_step_deg": 0.09152544853345979,
+        "control_step_deg": 0.6840305378033376
+      },
+      {
+        "frame": 15,
+        "rotation_deg": 0.3658100081455292,
+        "angle_to_long_axis_deg": 2.152358030905997,
+        "axis_tilt_deg": 0.013738666182755205,
+        "centroid_displacement_mm": 0.062774279365868,
+        "candidate_step_deg": 0.15097181276656882,
+        "control_step_deg": 3.530206348773931
+      },
+      {
+        "frame": 16,
+        "rotation_deg": 0.10747260187425549,
+        "angle_to_long_axis_deg": 13.58694649403033,
+        "axis_tilt_deg": 0.025247531902411743,
+        "centroid_displacement_mm": 0.027661511430209257,
+        "candidate_step_deg": 0.5397465713678958,
+        "control_step_deg": 1.00367439887681
+      },
+      {
+        "frame": 17,
+        "rotation_deg": 0.13007093091290964,
+        "angle_to_long_axis_deg": 2.229761183021111,
+        "axis_tilt_deg": 0.005060648927308746,
+        "centroid_displacement_mm": 0.0714921329216643,
+        "candidate_step_deg": 1.6653184354170003,
+        "control_step_deg": 2.354901114810517
+      },
+      {
+        "frame": 18,
+        "rotation_deg": 0.10250882196820861,
+        "angle_to_long_axis_deg": 20.64694495137697,
+        "axis_tilt_deg": 0.03614547608201202,
+        "centroid_displacement_mm": 0.21340068434137505,
+        "candidate_step_deg": 0.727918363679888,
+        "control_step_deg": 0.9949330371603915
+      },
+      {
+        "frame": 19,
+        "rotation_deg": 0.4212317627361189,
+        "angle_to_long_axis_deg": 5.979490389090393,
+        "axis_tilt_deg": 0.04388065000195311,
+        "centroid_displacement_mm": 0.17096438004406755,
+        "candidate_step_deg": 0.30080932650015474,
+        "control_step_deg": 2.0923316179142164
+      },
+      {
+        "frame": 20,
+        "rotation_deg": 0.0464068316753453,
+        "angle_to_long_axis_deg": 37.551121458410044,
+        "axis_tilt_deg": 0.02828352686120522,
+        "centroid_displacement_mm": 0.021615891254037754,
+        "candidate_step_deg": 0.5841727908852661,
+        "control_step_deg": 0.5908665643006821
+      },
+      {
+        "frame": 21,
+        "rotation_deg": 0.42725637986218684,
+        "angle_to_long_axis_deg": 2.947911635711258,
+        "axis_tilt_deg": 0.021972919016646032,
+        "centroid_displacement_mm": 0.07972851412889041,
+        "candidate_step_deg": 0.4277905439225557,
+        "control_step_deg": 0.7014835813519443
+      },
+      {
+        "frame": 22,
+        "rotation_deg": 0.2373332635837928,
+        "angle_to_long_axis_deg": 9.018118827991954,
+        "axis_tilt_deg": 0.03720120293471699,
+        "centroid_displacement_mm": 0.03933932348641982,
+        "candidate_step_deg": 0.42068507957196555,
+        "control_step_deg": 1.909257013092822
+      },
+      {
+        "frame": 23,
+        "rotation_deg": 0.10838526206917277,
+        "angle_to_long_axis_deg": 9.958063176227544,
+        "axis_tilt_deg": 0.018742769635477923,
+        "centroid_displacement_mm": 0.025197732410124015,
+        "candidate_step_deg": 4.241976209227523,
+        "control_step_deg": 1.9908608526427638
+      },
+      {
+        "frame": 24,
+        "rotation_deg": 0.4966691777510841,
+        "angle_to_long_axis_deg": 2.9979856531082354,
+        "axis_tilt_deg": 0.025976137772759648,
+        "centroid_displacement_mm": 0.10355733381234107,
+        "candidate_step_deg": 2.1633991300990627,
+        "control_step_deg": 5.32385961677834
+      },
+      {
+        "frame": 25,
+        "rotation_deg": 0.3773227993997194,
+        "angle_to_long_axis_deg": 7.330390652592665,
+        "axis_tilt_deg": 0.04814279762942098,
+        "centroid_displacement_mm": 0.04706012899321096,
+        "candidate_step_deg": 10.71857787675615,
+        "control_step_deg": 5.03604913811938
+      },
+      {
+        "frame": 26,
+        "rotation_deg": 0.9693063645257355,
+        "angle_to_long_axis_deg": 15.188970275197622,
+        "axis_tilt_deg": 0.2539587456665989,
+        "centroid_displacement_mm": 0.13611755917097718,
+        "candidate_step_deg": 1.1625880675253195,
+        "control_step_deg": 16.440437613726488
+      },
+      {
+        "frame": 27,
+        "rotation_deg": 1.1025050815980422,
+        "angle_to_long_axis_deg": 3.736817952092416,
+        "axis_tilt_deg": 0.07185306614754883,
+        "centroid_displacement_mm": 0.1975420395884282,
+        "candidate_step_deg": null,
+        "control_step_deg": 7.69874203933159
+      },
+      {
+        "frame": 28,
+        "rotation_deg": 1.652672523945296,
+        "angle_to_long_axis_deg": 5.307544581228472,
+        "axis_tilt_deg": 0.15286976608445635,
+        "centroid_displacement_mm": 0.8547632776334917,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 29,
+        "rotation_deg": 6.948643859646105,
+        "angle_to_long_axis_deg": 24.564956844277432,
+        "axis_tilt_deg": 2.887257748346738,
+        "centroid_displacement_mm": 3.9885277546925684,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 30,
+        "rotation_deg": 6.095301067928641,
+        "angle_to_long_axis_deg": 50.97113248300912,
+        "axis_tilt_deg": 4.734119402941964,
+        "centroid_displacement_mm": 5.00670627065417,
+        "candidate_step_deg": null,
+        "control_step_deg": 6.1149948010936335
+      },
+      {
+        "frame": 31,
+        "rotation_deg": 4.628600690743777,
+        "angle_to_long_axis_deg": 81.0335075725341,
+        "axis_tilt_deg": 4.572007385064588,
+        "centroid_displacement_mm": 5.5679087587095495,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.679527703641572
+      },
+      {
+        "frame": 32,
+        "rotation_deg": 14.308641439015638,
+        "angle_to_long_axis_deg": 32.638849935474106,
+        "axis_tilt_deg": 7.703011300543446,
+        "centroid_displacement_mm": 7.854812237358032,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.288615204402396
+      },
+      {
+        "frame": 33,
+        "rotation_deg": 20.36388620529419,
+        "angle_to_long_axis_deg": 21.18093600834021,
+        "axis_tilt_deg": 7.324084030606885,
+        "centroid_displacement_mm": 8.206692268538825,
+        "candidate_step_deg": null,
+        "control_step_deg": 6.674536224290095
+      },
+      {
+        "frame": 34,
+        "rotation_deg": 12.92383127074688,
+        "angle_to_long_axis_deg": 52.93637115648237,
+        "axis_tilt_deg": 10.304821238981756,
+        "centroid_displacement_mm": 9.559959965035349,
+        "candidate_step_deg": null,
+        "control_step_deg": 8.471633841481399
+      },
+      {
+        "frame": 35,
+        "rotation_deg": 15.563517606352006,
+        "angle_to_long_axis_deg": 79.0732099047682,
+        "axis_tilt_deg": 15.279653870877647,
+        "centroid_displacement_mm": 15.827726550250256,
+        "candidate_step_deg": null,
+        "control_step_deg": 22.681425253881265
+      },
+      {
+        "frame": 36,
+        "rotation_deg": 95.07868940024743,
+        "angle_to_long_axis_deg": 12.95907535186785,
+        "axis_tilt_deg": 19.045841918355876,
+        "centroid_displacement_mm": 11.416357765243779,
+        "candidate_step_deg": null,
+        "control_step_deg": 20.92557244428481
+      },
+      {
+        "frame": 37,
+        "rotation_deg": 14.496717721895433,
+        "angle_to_long_axis_deg": 23.667257426410888,
+        "axis_tilt_deg": 5.806311130187312,
+        "centroid_displacement_mm": 27.292525836073825,
+        "candidate_step_deg": null,
+        "control_step_deg": 20.898031118943912
+      },
+      {
+        "frame": 38,
+        "rotation_deg": 6.382031441553507,
+        "angle_to_long_axis_deg": 68.75989671483127,
+        "axis_tilt_deg": 5.948098950788479,
+        "centroid_displacement_mm": 25.323957923191696,
+        "candidate_step_deg": null,
+        "control_step_deg": 11.759921704354474
+      },
+      {
+        "frame": 39,
+        "rotation_deg": 14.382052432611163,
+        "angle_to_long_axis_deg": 17.21397460065079,
+        "axis_tilt_deg": 4.246045786815472,
+        "centroid_displacement_mm": 23.155946142232505,
+        "candidate_step_deg": null,
+        "control_step_deg": 16.77096431059782
+      },
+      {
+        "frame": 40,
+        "rotation_deg": 6.126082374840231,
+        "angle_to_long_axis_deg": 63.21052585503583,
+        "axis_tilt_deg": 5.4680319654466185,
+        "centroid_displacement_mm": 20.778630830567902,
+        "candidate_step_deg": null,
+        "control_step_deg": 14.984906102327267
+      },
+      {
+        "frame": 41,
+        "rotation_deg": 20.53327469301675,
+        "angle_to_long_axis_deg": 13.041813350456609,
+        "axis_tilt_deg": 4.610068800620711,
+        "centroid_displacement_mm": 22.03495138224592,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 42,
+        "rotation_deg": 10.599548910688204,
+        "angle_to_long_axis_deg": 33.00336682252053,
+        "axis_tilt_deg": 5.76765598335426,
+        "centroid_displacement_mm": 21.918610501624602,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 43,
+        "rotation_deg": 4.1604097856196995,
+        "angle_to_long_axis_deg": 88.11221955133576,
+        "axis_tilt_deg": 4.158150790700924,
+        "centroid_displacement_mm": 20.317290319801543,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 44,
+        "rotation_deg": 13.482387456866237,
+        "angle_to_long_axis_deg": 17.789313284473682,
+        "axis_tilt_deg": 4.110492737961929,
+        "centroid_displacement_mm": 18.608763255108105,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 45,
+        "rotation_deg": 4.547193294991363,
+        "angle_to_long_axis_deg": 53.62854460488416,
+        "axis_tilt_deg": 3.6610135116698324,
+        "centroid_displacement_mm": 17.81018428147035,
+        "candidate_step_deg": null,
+        "control_step_deg": 9.78491675899691
+      },
+      {
+        "frame": 46,
+        "rotation_deg": 3.872215073068884,
+        "angle_to_long_axis_deg": 70.90202441289487,
+        "axis_tilt_deg": 3.6590156118082713,
+        "centroid_displacement_mm": 13.911634316458894,
+        "candidate_step_deg": null,
+        "control_step_deg": 14.069382679963404
+      },
+      {
+        "frame": 47,
+        "rotation_deg": 18.72762421899084,
+        "angle_to_long_axis_deg": 12.62023803902169,
+        "axis_tilt_deg": 4.07442825200689,
+        "centroid_displacement_mm": 9.586454958817704,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.6726751401761158
+      },
+      {
+        "frame": 48,
+        "rotation_deg": 6.927925940105503,
+        "angle_to_long_axis_deg": 11.133870509758605,
+        "axis_tilt_deg": 1.337012051331951,
+        "centroid_displacement_mm": 9.922387613743602,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.408502985083963
+      },
+      {
+        "frame": 49,
+        "rotation_deg": 1.8214585691649388,
+        "angle_to_long_axis_deg": 67.90939068435405,
+        "axis_tilt_deg": 1.6877357549907033,
+        "centroid_displacement_mm": 8.421375046711415,
+        "candidate_step_deg": null,
+        "control_step_deg": 5.721004977287236
+      },
+      {
+        "frame": 50,
+        "rotation_deg": 3.4941537294564164,
+        "angle_to_long_axis_deg": 41.47082347789693,
+        "axis_tilt_deg": 2.3137620364217386,
+        "centroid_displacement_mm": 6.360948629044074,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.97504392306209
+      },
+      {
+        "frame": 51,
+        "rotation_deg": 4.192741107301765,
+        "angle_to_long_axis_deg": 12.243604654020091,
+        "axis_tilt_deg": 0.8889592474251315,
+        "centroid_displacement_mm": 6.467513731030437,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.4736328078339205
+      },
+      {
+        "frame": 52,
+        "rotation_deg": 1.0934037239859027,
+        "angle_to_long_axis_deg": 63.61613989224333,
+        "axis_tilt_deg": 0.9795085502862126,
+        "centroid_displacement_mm": 5.418710159185498,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.7840684013704529
+      },
+      {
+        "frame": 53,
+        "rotation_deg": 4.693838855975345,
+        "angle_to_long_axis_deg": 15.570204837711486,
+        "axis_tilt_deg": 1.259588212927164,
+        "centroid_displacement_mm": 5.002116643814029,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.2413961340376156
+      },
+      {
+        "frame": 54,
+        "rotation_deg": 7.350265347794582,
+        "angle_to_long_axis_deg": 11.40357173980081,
+        "axis_tilt_deg": 1.4523255964589536,
+        "centroid_displacement_mm": 5.124943759815326,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.195137769286234
+      },
+      {
+        "frame": 55,
+        "rotation_deg": 12.118762453988191,
+        "angle_to_long_axis_deg": 7.726678306292188,
+        "axis_tilt_deg": 1.626357598711396,
+        "centroid_displacement_mm": 5.023535815721379,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.573613255287278
+      },
+      {
+        "frame": 56,
+        "rotation_deg": 7.037908333907644,
+        "angle_to_long_axis_deg": 5.801441223004119,
+        "axis_tilt_deg": 0.7109584825690543,
+        "centroid_displacement_mm": 3.537369777252903,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.4489523049654323
+      },
+      {
+        "frame": 57,
+        "rotation_deg": 1.16544699465317,
+        "angle_to_long_axis_deg": 11.087885770449157,
+        "axis_tilt_deg": 0.22412861680945959,
+        "centroid_displacement_mm": 3.7677087402353604,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.327947665383409
+      },
+      {
+        "frame": 58,
+        "rotation_deg": 0.8922642321970065,
+        "angle_to_long_axis_deg": 12.941697967509691,
+        "axis_tilt_deg": 0.1998290937780794,
+        "centroid_displacement_mm": 3.883721641428261,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.959655243303784
+      },
+      {
+        "frame": 59,
+        "rotation_deg": 1.0373536495168312,
+        "angle_to_long_axis_deg": 22.514188346768986,
+        "axis_tilt_deg": 0.3972107424510715,
+        "centroid_displacement_mm": 3.069357352686219,
+        "candidate_step_deg": null,
+        "control_step_deg": 5.151980583346283
+      },
+      {
+        "frame": 60,
+        "rotation_deg": 2.9944952562434946,
+        "angle_to_long_axis_deg": 7.616677593470307,
+        "axis_tilt_deg": 0.3968607160695153,
+        "centroid_displacement_mm": 2.411218721983652,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.735304209566031
+      },
+      {
+        "frame": 61,
+        "rotation_deg": 5.707849323268818,
+        "angle_to_long_axis_deg": 5.612973776691715,
+        "axis_tilt_deg": 0.5580461440752146,
+        "centroid_displacement_mm": 1.6161267255213878,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.8982662289675586
+      },
+      {
+        "frame": 62,
+        "rotation_deg": 3.6428900941411158,
+        "angle_to_long_axis_deg": 10.203235148501951,
+        "axis_tilt_deg": 0.6451974086445054,
+        "centroid_displacement_mm": 1.4747942992047813,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.2679258197781826
+      },
+      {
+        "frame": 63,
+        "rotation_deg": 2.4490916418471373,
+        "angle_to_long_axis_deg": 14.654341102176039,
+        "axis_tilt_deg": 0.6195443206147181,
+        "centroid_displacement_mm": 1.5295513378520118,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.340280355986446
+      },
+      {
+        "frame": 64,
+        "rotation_deg": 2.4295244274701786,
+        "angle_to_long_axis_deg": 10.427551894016043,
+        "axis_tilt_deg": 0.439692853861727,
+        "centroid_displacement_mm": 1.0601764979500137,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.0326434147595616
+      },
+      {
+        "frame": 65,
+        "rotation_deg": 7.2947486577143925,
+        "angle_to_long_axis_deg": 6.40374185101807,
+        "axis_tilt_deg": 0.8130686920949115,
+        "centroid_displacement_mm": 0.9483830060208132,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.862188729162485
+      },
+      {
+        "frame": 66,
+        "rotation_deg": 2.7051895936568644,
+        "angle_to_long_axis_deg": 15.809859879314898,
+        "axis_tilt_deg": 0.736954245334988,
+        "centroid_displacement_mm": 1.4216180229823694,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.4280497834283663
+      },
+      {
+        "frame": 67,
+        "rotation_deg": 3.192159175924863,
+        "angle_to_long_axis_deg": 12.326641668618311,
+        "axis_tilt_deg": 0.6813929437124356,
+        "centroid_displacement_mm": 0.7500805408617481,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.3273173832005123
+      },
+      {
+        "frame": 68,
+        "rotation_deg": 0.7743613264870025,
+        "angle_to_long_axis_deg": 62.885901641823935,
+        "axis_tilt_deg": 0.6892584574761376,
+        "centroid_displacement_mm": 2.166294637749403,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.1274379489679898
+      },
+      {
+        "frame": 69,
+        "rotation_deg": 3.6602066822373347,
+        "angle_to_long_axis_deg": 7.563005867472219,
+        "axis_tilt_deg": 0.4816626055110978,
+        "centroid_displacement_mm": 0.5187875537165743,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.1299702513299128
+      },
+      {
+        "frame": 70,
+        "rotation_deg": 1.8998070354759786,
+        "angle_to_long_axis_deg": 7.154398002137499,
+        "axis_tilt_deg": 0.23659806995187732,
+        "centroid_displacement_mm": 1.2296501095254337,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.2692377922813158
+      },
+      {
+        "frame": 71,
+        "rotation_deg": 4.921374723684128,
+        "angle_to_long_axis_deg": 11.144313660501819,
+        "axis_tilt_deg": 0.9509260679915079,
+        "centroid_displacement_mm": 1.4377802990610336,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.710368640322513
+      },
+      {
+        "frame": 72,
+        "rotation_deg": 1.2483155639313952,
+        "angle_to_long_axis_deg": 11.945332761573056,
+        "axis_tilt_deg": 0.25836937056711856,
+        "centroid_displacement_mm": 0.2929979716247262,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.1328006705163178
+      },
+      {
+        "frame": 73,
+        "rotation_deg": 1.2411199397742112,
+        "angle_to_long_axis_deg": 14.085442792965239,
+        "axis_tilt_deg": 0.30204405089508357,
+        "centroid_displacement_mm": 1.3299379863412637,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.093929183870785
+      },
+      {
+        "frame": 74,
+        "rotation_deg": 5.1407731695005365,
+        "angle_to_long_axis_deg": 6.769053026242398,
+        "axis_tilt_deg": 0.6057303136449157,
+        "centroid_displacement_mm": 0.9912805028125149,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.6690066622793958
+      },
+      {
+        "frame": 75,
+        "rotation_deg": 3.470038160482506,
+        "angle_to_long_axis_deg": 13.190366002794786,
+        "axis_tilt_deg": 0.7917034579317839,
+        "centroid_displacement_mm": 1.1013834854833415,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.1420531061452244
+      }
+    ]
+  },
+  "20200813_155356-840412060917": {
+    "model": "052_extra_large_clamp",
+    "principal_variances_m2": [
+      9.927483478552267e-05,
+      0.0016575604178428144,
+      0.0028544939995609597
+    ],
+    "steps": [
+      {
+        "frame": 1,
+        "rotation_deg": 0.01695017597216923,
+        "angle_to_long_axis_deg": 47.67348169453593,
+        "axis_tilt_deg": 0.012531596013779869,
+        "centroid_displacement_mm": 0.027240264149777937,
+        "candidate_step_deg": 1.095502619593975,
+        "control_step_deg": 0.23219856691617102
+      },
+      {
+        "frame": 2,
+        "rotation_deg": 0.010965725795621007,
+        "angle_to_long_axis_deg": 46.07753375493127,
+        "axis_tilt_deg": 0.007898383998203168,
+        "centroid_displacement_mm": 0.025694656537974325,
+        "candidate_step_deg": 0.7143671760598462,
+        "control_step_deg": 0.24819738683294665
+      },
+      {
+        "frame": 3,
+        "rotation_deg": 0.009570753460751667,
+        "angle_to_long_axis_deg": 81.70790151945721,
+        "axis_tilt_deg": 0.00947069806539309,
+        "centroid_displacement_mm": 0.02378147018397796,
+        "candidate_step_deg": 1.3886571279835294,
+        "control_step_deg": 0.4538433916664982
+      },
+      {
+        "frame": 4,
+        "rotation_deg": 0.01002094980174584,
+        "angle_to_long_axis_deg": 74.79739386806963,
+        "axis_tilt_deg": 0.009670262532861145,
+        "centroid_displacement_mm": 0.012950820444094362,
+        "candidate_step_deg": 1.8896175833490085,
+        "control_step_deg": 1.0991881781734991
+      },
+      {
+        "frame": 5,
+        "rotation_deg": 0.00534037078579999,
+        "angle_to_long_axis_deg": 75.18737293504549,
+        "axis_tilt_deg": 0.005162894897864792,
+        "centroid_displacement_mm": 0.02048513000106319,
+        "candidate_step_deg": 0.3476136092768716,
+        "control_step_deg": 0.2664856448584686
+      },
+      {
+        "frame": 6,
+        "rotation_deg": 0.005566095792904786,
+        "angle_to_long_axis_deg": 69.94859543849685,
+        "axis_tilt_deg": 0.005228709239922434,
+        "centroid_displacement_mm": 0.00622604660492913,
+        "candidate_step_deg": 0.8811154009995465,
+        "control_step_deg": 0.6030035568476926
+      },
+      {
+        "frame": 7,
+        "rotation_deg": 0.005909829875067139,
+        "angle_to_long_axis_deg": 24.2493877699937,
+        "axis_tilt_deg": 0.0024272205164743966,
+        "centroid_displacement_mm": 0.011544497455907961,
+        "candidate_step_deg": 1.7236660886966226,
+        "control_step_deg": 0.5470061841030933
+      },
+      {
+        "frame": 8,
+        "rotation_deg": 0.0076682089311130045,
+        "angle_to_long_axis_deg": 86.81991009501958,
+        "axis_tilt_deg": 0.007656400533400326,
+        "centroid_displacement_mm": 0.01343221355272671,
+        "candidate_step_deg": 1.6922236066317993,
+        "control_step_deg": 0.6490225429285584
+      },
+      {
+        "frame": 9,
+        "rotation_deg": 0.005133409729084817,
+        "angle_to_long_axis_deg": 81.15778843356061,
+        "axis_tilt_deg": 0.005072401372505833,
+        "centroid_displacement_mm": 0.021313310912263128,
+        "candidate_step_deg": 1.4927801081389886,
+        "control_step_deg": 1.086269203957577
+      },
+      {
+        "frame": 10,
+        "rotation_deg": 0.01082506772761631,
+        "angle_to_long_axis_deg": 89.19228978249747,
+        "axis_tilt_deg": 0.010823992295860804,
+        "centroid_displacement_mm": 0.019490556363621264,
+        "candidate_step_deg": 1.2374729900211168,
+        "control_step_deg": 0.46659965545067744
+      },
+      {
+        "frame": 11,
+        "rotation_deg": 0.05945317348460209,
+        "angle_to_long_axis_deg": 77.27066159631995,
+        "axis_tilt_deg": 0.05799192394385956,
+        "centroid_displacement_mm": 0.9199520015277359,
+        "candidate_step_deg": 1.119747769519479,
+        "control_step_deg": 0.3906288018316308
+      },
+      {
+        "frame": 12,
+        "rotation_deg": 0.05164968156660189,
+        "angle_to_long_axis_deg": 82.48957879013915,
+        "axis_tilt_deg": 0.051206584302272054,
+        "centroid_displacement_mm": 0.9188466488336877,
+        "candidate_step_deg": 0.9726864468785918,
+        "control_step_deg": 0.9526995666086804
+      },
+      {
+        "frame": 13,
+        "rotation_deg": 0.27793582789128884,
+        "angle_to_long_axis_deg": 22.656627705958083,
+        "axis_tilt_deg": 0.10706289835109987,
+        "centroid_displacement_mm": 0.1905357254669599,
+        "candidate_step_deg": 2.45272483800112,
+        "control_step_deg": 1.704162085805089
+      },
+      {
+        "frame": 14,
+        "rotation_deg": 0.2663079577683695,
+        "angle_to_long_axis_deg": 22.837249072078958,
+        "axis_tilt_deg": 0.10335798745686917,
+        "centroid_displacement_mm": 0.1883395215975794,
+        "candidate_step_deg": 4.401345628131774,
+        "control_step_deg": 3.985860886463004
+      },
+      {
+        "frame": 15,
+        "rotation_deg": 0.07188400525136837,
+        "angle_to_long_axis_deg": 70.08472319781751,
+        "axis_tilt_deg": 0.06758514985303507,
+        "centroid_displacement_mm": 1.0449722517039208,
+        "candidate_step_deg": 5.426077389768199,
+        "control_step_deg": 1.0531173049646483
+      },
+      {
+        "frame": 16,
+        "rotation_deg": 0.3072820045561063,
+        "angle_to_long_axis_deg": 26.758724566323522,
+        "axis_tilt_deg": 0.13834880040201614,
+        "centroid_displacement_mm": 1.0700604512286207,
+        "candidate_step_deg": 6.729906935627574,
+        "control_step_deg": 7.820059473223508
+      },
+      {
+        "frame": 17,
+        "rotation_deg": 0.35168300861078916,
+        "angle_to_long_axis_deg": 37.34758804992091,
+        "axis_tilt_deg": 0.213347893777237,
+        "centroid_displacement_mm": 0.32776436622151567,
+        "candidate_step_deg": 9.948450284048336,
+        "control_step_deg": 1.8659530338677612
+      },
+      {
+        "frame": 18,
+        "rotation_deg": 1.3693341653284679,
+        "angle_to_long_axis_deg": 61.56496561479587,
+        "axis_tilt_deg": 1.2041278810150264,
+        "centroid_displacement_mm": 1.0964317375740626,
+        "candidate_step_deg": 2.4999550489913758,
+        "control_step_deg": 2.3311293087019527
+      },
+      {
+        "frame": 19,
+        "rotation_deg": 1.681896204868198,
+        "angle_to_long_axis_deg": 65.39758719182979,
+        "axis_tilt_deg": 1.5292017589998308,
+        "centroid_displacement_mm": 0.3424534015815371,
+        "candidate_step_deg": 7.232230655101817,
+        "control_step_deg": 4.855242621298923
+      },
+      {
+        "frame": 20,
+        "rotation_deg": 1.417649133960358,
+        "angle_to_long_axis_deg": 81.06428047963307,
+        "axis_tilt_deg": 1.4004425816909798,
+        "centroid_displacement_mm": 0.4113112606834038,
+        "candidate_step_deg": 13.332967248390956,
+        "control_step_deg": 1.9757247054968157
+      },
+      {
+        "frame": 21,
+        "rotation_deg": 1.029699615525078,
+        "angle_to_long_axis_deg": 41.14355761290374,
+        "axis_tilt_deg": 0.6774835626733002,
+        "centroid_displacement_mm": 0.8555118889394729,
+        "candidate_step_deg": 13.261132355789067,
+        "control_step_deg": 5.123403837661486
+      },
+      {
+        "frame": 22,
+        "rotation_deg": 1.9837649588726496,
+        "angle_to_long_axis_deg": 24.604559483483598,
+        "axis_tilt_deg": 0.8259126781271938,
+        "centroid_displacement_mm": 1.3144332557174103,
+        "candidate_step_deg": 6.355877092265349,
+        "control_step_deg": null
+      },
+      {
+        "frame": 23,
+        "rotation_deg": 1.2315219983684884,
+        "angle_to_long_axis_deg": 54.85757666627739,
+        "axis_tilt_deg": 1.0070383560229312,
+        "centroid_displacement_mm": 0.8837985988778534,
+        "candidate_step_deg": 2.819960018947559,
+        "control_step_deg": null
+      },
+      {
+        "frame": 24,
+        "rotation_deg": 2.6400797768715956,
+        "angle_to_long_axis_deg": 25.8418623191492,
+        "axis_tilt_deg": 1.1506987097575823,
+        "centroid_displacement_mm": 3.8621045804498,
+        "candidate_step_deg": 3.2955922103334814,
+        "control_step_deg": 1.9095314655394087
+      },
+      {
+        "frame": 25,
+        "rotation_deg": 5.7250137119791304,
+        "angle_to_long_axis_deg": 8.31448304035116,
+        "axis_tilt_deg": 0.8275360343237947,
+        "centroid_displacement_mm": 2.3999975275571415,
+        "candidate_step_deg": 3.8648980292460076,
+        "control_step_deg": 2.846155215770593
+      },
+      {
+        "frame": 26,
+        "rotation_deg": 2.4195766508026124,
+        "angle_to_long_axis_deg": 47.39195186075433,
+        "axis_tilt_deg": 1.78075260787976,
+        "centroid_displacement_mm": 3.4500259616389606,
+        "candidate_step_deg": 10.607480008284119,
+        "control_step_deg": 13.21706167206396
+      },
+      {
+        "frame": 27,
+        "rotation_deg": 3.9938577528651713,
+        "angle_to_long_axis_deg": 59.884223997493415,
+        "axis_tilt_deg": 3.4545639312242113,
+        "centroid_displacement_mm": 4.8584663355513875,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.9021198143845304
+      },
+      {
+        "frame": 28,
+        "rotation_deg": 1.7020946991062855,
+        "angle_to_long_axis_deg": 77.80795366401244,
+        "axis_tilt_deg": 1.6637015996685365,
+        "centroid_displacement_mm": 8.089340365078739,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.350988822483927
+      },
+      {
+        "frame": 29,
+        "rotation_deg": 1.7671677060335347,
+        "angle_to_long_axis_deg": 43.02520409030787,
+        "axis_tilt_deg": 1.2057483476891258,
+        "centroid_displacement_mm": 7.595594026085543,
+        "candidate_step_deg": null,
+        "control_step_deg": 6.7719199766531375
+      },
+      {
+        "frame": 30,
+        "rotation_deg": 5.51274285734934,
+        "angle_to_long_axis_deg": 69.22755457085839,
+        "axis_tilt_deg": 5.154144149560459,
+        "centroid_displacement_mm": 16.56244555228611,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.3323950890582097
+      },
+      {
+        "frame": 31,
+        "rotation_deg": 7.051613254336246,
+        "angle_to_long_axis_deg": 67.94913738696744,
+        "axis_tilt_deg": 6.5352122551026035,
+        "centroid_displacement_mm": 16.725188090432386,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.0972228355129365
+      },
+      {
+        "frame": 32,
+        "rotation_deg": 9.198955350200762,
+        "angle_to_long_axis_deg": 56.58444702320423,
+        "axis_tilt_deg": 7.675848001513179,
+        "centroid_displacement_mm": 19.14830497916572,
+        "candidate_step_deg": null,
+        "control_step_deg": 6.357728413451046
+      },
+      {
+        "frame": 33,
+        "rotation_deg": 9.99659838197522,
+        "angle_to_long_axis_deg": 63.842547467310624,
+        "axis_tilt_deg": 8.970589543230528,
+        "centroid_displacement_mm": 21.59974120107707,
+        "candidate_step_deg": null,
+        "control_step_deg": 11.699647024801724
+      },
+      {
+        "frame": 34,
+        "rotation_deg": 7.333680614098311,
+        "angle_to_long_axis_deg": 59.27459291639821,
+        "axis_tilt_deg": 6.30309632133717,
+        "centroid_displacement_mm": 20.6699003960415,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 35,
+        "rotation_deg": 7.411730931985771,
+        "angle_to_long_axis_deg": 59.98123015898686,
+        "axis_tilt_deg": 6.416411644878669,
+        "centroid_displacement_mm": 20.657425244143592,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 36,
+        "rotation_deg": 7.062324765980528,
+        "angle_to_long_axis_deg": 80.54488118310952,
+        "axis_tilt_deg": 6.966260964360251,
+        "centroid_displacement_mm": 20.91948345141315,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 37,
+        "rotation_deg": 6.245617552240905,
+        "angle_to_long_axis_deg": 82.59471319998099,
+        "axis_tilt_deg": 6.193473568532984,
+        "centroid_displacement_mm": 19.223788140880302,
+        "candidate_step_deg": 7.572343905691479,
+        "control_step_deg": null
+      },
+      {
+        "frame": 38,
+        "rotation_deg": 9.454888658394207,
+        "angle_to_long_axis_deg": 76.92449768129885,
+        "axis_tilt_deg": 9.209213525961342,
+        "centroid_displacement_mm": 22.870403176727468,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 39,
+        "rotation_deg": 9.087042973127273,
+        "angle_to_long_axis_deg": 70.14241038588021,
+        "axis_tilt_deg": 8.545689919203792,
+        "centroid_displacement_mm": 21.1271444742889,
+        "candidate_step_deg": null,
+        "control_step_deg": 7.476694602204928
+      },
+      {
+        "frame": 40,
+        "rotation_deg": 7.219663085027698,
+        "angle_to_long_axis_deg": 68.71843470061732,
+        "axis_tilt_deg": 6.726753119160182,
+        "centroid_displacement_mm": 20.47129157891181,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 41,
+        "rotation_deg": 6.617301961124237,
+        "angle_to_long_axis_deg": 68.22826620499899,
+        "axis_tilt_deg": 6.14481228439441,
+        "centroid_displacement_mm": 19.776041616149435,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 42,
+        "rotation_deg": 5.4383145473459535,
+        "angle_to_long_axis_deg": 58.305055775582716,
+        "axis_tilt_deg": 4.626750801957121,
+        "centroid_displacement_mm": 17.933098358989692,
+        "candidate_step_deg": null,
+        "control_step_deg": 4.695223342182075
+      },
+      {
+        "frame": 43,
+        "rotation_deg": 5.42525320817621,
+        "angle_to_long_axis_deg": 65.19597611904312,
+        "axis_tilt_deg": 4.924438823314277,
+        "centroid_displacement_mm": 17.3632522771297,
+        "candidate_step_deg": null,
+        "control_step_deg": 5.0395780564439745
+      },
+      {
+        "frame": 44,
+        "rotation_deg": 6.1196002374333665,
+        "angle_to_long_axis_deg": 43.889111179233964,
+        "axis_tilt_deg": 4.241456045302944,
+        "centroid_displacement_mm": 17.325851035772278,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.5661893454787617
+      },
+      {
+        "frame": 45,
+        "rotation_deg": 6.26808908379212,
+        "angle_to_long_axis_deg": 40.756779337865126,
+        "axis_tilt_deg": 4.09094672025237,
+        "centroid_displacement_mm": 15.178786349790887,
+        "candidate_step_deg": null,
+        "control_step_deg": 3.7776657951007597
+      },
+      {
+        "frame": 46,
+        "rotation_deg": 4.396387817315048,
+        "angle_to_long_axis_deg": 76.8423756219147,
+        "axis_tilt_deg": 4.280917301828827,
+        "centroid_displacement_mm": 16.693737148559098,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.185187862619074
+      },
+      {
+        "frame": 47,
+        "rotation_deg": 3.3803631677543344,
+        "angle_to_long_axis_deg": 39.39109585771273,
+        "axis_tilt_deg": 2.1450278324270227,
+        "centroid_displacement_mm": 11.683419609520186,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.9493839196855736
+      },
+      {
+        "frame": 48,
+        "rotation_deg": 1.8958973050048948,
+        "angle_to_long_axis_deg": 69.70206599584293,
+        "axis_tilt_deg": 1.7781550565969633,
+        "centroid_displacement_mm": 9.512199220371045,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.727769814871191
+      },
+      {
+        "frame": 49,
+        "rotation_deg": 2.2478266089924324,
+        "angle_to_long_axis_deg": 57.30510724838952,
+        "axis_tilt_deg": 1.891643165532757,
+        "centroid_displacement_mm": 8.531262539958908,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.4992568489613627
+      },
+      {
+        "frame": 50,
+        "rotation_deg": 0.7752491069929002,
+        "angle_to_long_axis_deg": 74.80428145539071,
+        "axis_tilt_deg": 0.7481429702193119,
+        "centroid_displacement_mm": 6.109069220528057,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.14968728659225
+      },
+      {
+        "frame": 51,
+        "rotation_deg": 0.7212663397157167,
+        "angle_to_long_axis_deg": 72.22723995857245,
+        "axis_tilt_deg": 0.6868432076739959,
+        "centroid_displacement_mm": 3.8865561245198688,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.9487971618846736
+      },
+      {
+        "frame": 52,
+        "rotation_deg": 0.6599742460863544,
+        "angle_to_long_axis_deg": 77.01129019972363,
+        "axis_tilt_deg": 0.6430882114206969,
+        "centroid_displacement_mm": 3.756001206119572,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.9872659636756854
+      },
+      {
+        "frame": 53,
+        "rotation_deg": 0.7651862655457908,
+        "angle_to_long_axis_deg": 76.56332968587141,
+        "axis_tilt_deg": 0.7442407958254141,
+        "centroid_displacement_mm": 2.6542318680051458,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.097086844412059
+      },
+      {
+        "frame": 54,
+        "rotation_deg": 0.911858100437555,
+        "angle_to_long_axis_deg": 21.07859306921244,
+        "axis_tilt_deg": 0.3279451216910446,
+        "centroid_displacement_mm": 2.24754055963303,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.883962034939018
+      },
+      {
+        "frame": 55,
+        "rotation_deg": 0.33061659457056375,
+        "angle_to_long_axis_deg": 43.86864451086237,
+        "axis_tilt_deg": 0.2291195807842671,
+        "centroid_displacement_mm": 2.1239998647512803,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.8585484885850625
+      },
+      {
+        "frame": 56,
+        "rotation_deg": 0.6017542404767231,
+        "angle_to_long_axis_deg": 24.59517033522128,
+        "axis_tilt_deg": 0.2504516592933293,
+        "centroid_displacement_mm": 1.979654049322199,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.7616991484380251
+      },
+      {
+        "frame": 57,
+        "rotation_deg": 0.7778352183797238,
+        "angle_to_long_axis_deg": 5.922399560669828,
+        "axis_tilt_deg": 0.0802575202239278,
+        "centroid_displacement_mm": 1.6299172578543761,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.0555548073651486
+      },
+      {
+        "frame": 58,
+        "rotation_deg": 0.43274463450771355,
+        "angle_to_long_axis_deg": 11.9133176323841,
+        "axis_tilt_deg": 0.08933197311052603,
+        "centroid_displacement_mm": 1.9503449264367674,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.4937252782909607
+      },
+      {
+        "frame": 59,
+        "rotation_deg": 0.5345825770960614,
+        "angle_to_long_axis_deg": 10.018526079500594,
+        "axis_tilt_deg": 0.09299918481459356,
+        "centroid_displacement_mm": 2.937900790044545,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.0026080299481046
+      },
+      {
+        "frame": 60,
+        "rotation_deg": 0.4102840630272174,
+        "angle_to_long_axis_deg": 15.865553322708312,
+        "axis_tilt_deg": 0.11216363039113879,
+        "centroid_displacement_mm": 0.9798748937075459,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.1935923187774484
+      },
+      {
+        "frame": 61,
+        "rotation_deg": 0.15209622126885158,
+        "angle_to_long_axis_deg": 69.9290902977979,
+        "axis_tilt_deg": 0.14285920207395542,
+        "centroid_displacement_mm": 0.8422892416141896,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.4357401828243956
+      },
+      {
+        "frame": 62,
+        "rotation_deg": 0.20682854779366422,
+        "angle_to_long_axis_deg": 67.77125071994618,
+        "axis_tilt_deg": 0.19145721709144112,
+        "centroid_displacement_mm": 1.5103365719216133,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.7849795782551602
+      },
+      {
+        "frame": 63,
+        "rotation_deg": 0.47916806964267844,
+        "angle_to_long_axis_deg": 37.302015069482216,
+        "axis_tilt_deg": 0.29038316178073337,
+        "centroid_displacement_mm": 1.5964204789704357,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.788588085977576
+      },
+      {
+        "frame": 64,
+        "rotation_deg": 0.22630991032123235,
+        "angle_to_long_axis_deg": 79.91230182754116,
+        "axis_tilt_deg": 0.2228113379289163,
+        "centroid_displacement_mm": 1.357270482875206,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.4538967607379928
+      },
+      {
+        "frame": 65,
+        "rotation_deg": 0.4818414442855592,
+        "angle_to_long_axis_deg": 10.505651915193775,
+        "axis_tilt_deg": 0.08785511316404018,
+        "centroid_displacement_mm": 1.266878547261076,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.375946199296328
+      },
+      {
+        "frame": 66,
+        "rotation_deg": 0.6090527982190368,
+        "angle_to_long_axis_deg": 19.872786011155085,
+        "axis_tilt_deg": 0.207036221633453,
+        "centroid_displacement_mm": 1.6992736936586539,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.7748860649790785
+      },
+      {
+        "frame": 67,
+        "rotation_deg": 0.4564401623634035,
+        "angle_to_long_axis_deg": 51.01232161522769,
+        "axis_tilt_deg": 0.3547820225573307,
+        "centroid_displacement_mm": 1.5358925746180558,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.5008380246436472
+      },
+      {
+        "frame": 68,
+        "rotation_deg": 0.1685646227931861,
+        "angle_to_long_axis_deg": 73.66117189866843,
+        "axis_tilt_deg": 0.16175711395839557,
+        "centroid_displacement_mm": 1.5650091830929909,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.2600665540120675
+      },
+      {
+        "frame": 69,
+        "rotation_deg": 0.3808696164983417,
+        "angle_to_long_axis_deg": 31.69267257919262,
+        "axis_tilt_deg": 0.2000944761259299,
+        "centroid_displacement_mm": 2.0225867979852894,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.433412568023364
+      }
+    ]
+  },
+  "20200813_155356-932122061900": {
+    "model": "052_extra_large_clamp",
+    "principal_variances_m2": [
+      9.927483478552267e-05,
+      0.0016575604178428144,
+      0.0028544939995609597
+    ],
+    "steps": [
+      {
+        "frame": 1,
+        "rotation_deg": 0.016949550809236522,
+        "angle_to_long_axis_deg": 47.67814010217456,
+        "axis_tilt_deg": 0.01253206160550075,
+        "centroid_displacement_mm": 0.027244802315275367,
+        "candidate_step_deg": 1.2211496986096875,
+        "control_step_deg": 0.5043761591844669
+      },
+      {
+        "frame": 2,
+        "rotation_deg": 0.010964772226675879,
+        "angle_to_long_axis_deg": 46.08616128759192,
+        "axis_tilt_deg": 0.007898842150815202,
+        "centroid_displacement_mm": 0.02567852236527349,
+        "candidate_step_deg": 0.5766847521022114,
+        "control_step_deg": 0.38349576833313465
+      },
+      {
+        "frame": 3,
+        "rotation_deg": 0.009572377174507218,
+        "angle_to_long_axis_deg": 81.7195988928593,
+        "axis_tilt_deg": 0.009472586334863125,
+        "centroid_displacement_mm": 0.023719961067072606,
+        "candidate_step_deg": 0.5621496393400222,
+        "control_step_deg": 0.23126275204887506
+      },
+      {
+        "frame": 4,
+        "rotation_deg": 0.010020275173639343,
+        "angle_to_long_axis_deg": 74.8006157737375,
+        "axis_tilt_deg": 0.009669759104749955,
+        "centroid_displacement_mm": 0.013028875713734556,
+        "candidate_step_deg": 0.6271434814659029,
+        "control_step_deg": 0.5228962473800752
+      },
+      {
+        "frame": 5,
+        "rotation_deg": 0.005339964486394818,
+        "angle_to_long_axis_deg": 75.19106667128383,
+        "axis_tilt_deg": 0.0051625898560981945,
+        "centroid_displacement_mm": 0.020451177614773223,
+        "candidate_step_deg": 0.5475637761319848,
+        "control_step_deg": 0.49766921295221295
+      },
+      {
+        "frame": 6,
+        "rotation_deg": 0.005564918695172976,
+        "angle_to_long_axis_deg": 69.94604228097141,
+        "axis_tilt_deg": 0.00522751834181631,
+        "centroid_displacement_mm": 0.006222614296379602,
+        "candidate_step_deg": 0.85349000132169,
+        "control_step_deg": 0.30816263827481155
+      },
+      {
+        "frame": 7,
+        "rotation_deg": 0.005911451207436898,
+        "angle_to_long_axis_deg": 24.25646903572845,
+        "axis_tilt_deg": 0.0024285523460653015,
+        "centroid_displacement_mm": 0.011568394841357804,
+        "candidate_step_deg": 0.8244593156469542,
+        "control_step_deg": 0.25542800783234043
+      },
+      {
+        "frame": 8,
+        "rotation_deg": 0.0076679154362011975,
+        "angle_to_long_axis_deg": 86.80757815169771,
+        "axis_tilt_deg": 0.007656015608943809,
+        "centroid_displacement_mm": 0.013456597548939976,
+        "candidate_step_deg": 0.5399587907883896,
+        "control_step_deg": 0.17499866872986275
+      },
+      {
+        "frame": 9,
+        "rotation_deg": 0.005132215970259833,
+        "angle_to_long_axis_deg": 81.14287871482941,
+        "axis_tilt_deg": 0.0050710159389540065,
+        "centroid_displacement_mm": 0.021385821565511626,
+        "candidate_step_deg": 0.8038027228634165,
+        "control_step_deg": 0.23827229284689913
+      },
+      {
+        "frame": 10,
+        "rotation_deg": 0.010824472487845627,
+        "angle_to_long_axis_deg": 89.19795107549629,
+        "axis_tilt_deg": 0.010823411978245448,
+        "centroid_displacement_mm": 0.019448164489899278,
+        "candidate_step_deg": 0.8702529626616301,
+        "control_step_deg": 0.3267185863242362
+      },
+      {
+        "frame": 11,
+        "rotation_deg": 0.05945334512704847,
+        "angle_to_long_axis_deg": 77.27002394740846,
+        "axis_tilt_deg": 0.05799194562624524,
+        "centroid_displacement_mm": 0.9199559507472377,
+        "candidate_step_deg": 1.0238524955782287,
+        "control_step_deg": 0.3183446637017048
+      },
+      {
+        "frame": 12,
+        "rotation_deg": 0.05164991417171193,
+        "angle_to_long_axis_deg": 82.49071872236345,
+        "axis_tilt_deg": 0.051206949252690856,
+        "centroid_displacement_mm": 0.9188494846430977,
+        "candidate_step_deg": 1.6264331449706606,
+        "control_step_deg": 0.3795833429022279
+      },
+      {
+        "frame": 13,
+        "rotation_deg": 0.2779371194416893,
+        "angle_to_long_axis_deg": 22.65639879274211,
+        "axis_tilt_deg": 0.1070623711188784,
+        "centroid_displacement_mm": 0.19057376992674613,
+        "candidate_step_deg": 1.2833151526582411,
+        "control_step_deg": 0.5150859357927873
+      },
+      {
+        "frame": 14,
+        "rotation_deg": 0.266307928261244,
+        "angle_to_long_axis_deg": 22.83721622127316,
+        "axis_tilt_deg": 0.10335783528545986,
+        "centroid_displacement_mm": 0.18833992315521908,
+        "candidate_step_deg": 1.7599108831030827,
+        "control_step_deg": 0.9396094095486993
+      },
+      {
+        "frame": 15,
+        "rotation_deg": 0.07188321237535625,
+        "angle_to_long_axis_deg": 70.0857686540394,
+        "axis_tilt_deg": 0.06758485117902431,
+        "centroid_displacement_mm": 1.0449783106541375,
+        "candidate_step_deg": 1.8302176493821156,
+        "control_step_deg": 0.7178600924130291
+      },
+      {
+        "frame": 16,
+        "rotation_deg": 0.3072786064736756,
+        "angle_to_long_axis_deg": 26.75865251123246,
+        "axis_tilt_deg": 0.13834692544195318,
+        "centroid_displacement_mm": 1.0700834317487447,
+        "candidate_step_deg": 2.1966722112897834,
+        "control_step_deg": 0.4129892293388832
+      },
+      {
+        "frame": 17,
+        "rotation_deg": 0.35168476396583537,
+        "angle_to_long_axis_deg": 37.34755411854141,
+        "axis_tilt_deg": 0.2133487930959467,
+        "centroid_displacement_mm": 0.32773507697527554,
+        "candidate_step_deg": 1.0078135812899256,
+        "control_step_deg": 0.6419620058990698
+      },
+      {
+        "frame": 18,
+        "rotation_deg": 1.369333595725628,
+        "angle_to_long_axis_deg": 61.5649547662146,
+        "axis_tilt_deg": 1.2041272566765766,
+        "centroid_displacement_mm": 1.0964174867551917,
+        "candidate_step_deg": 1.1662513977561468,
+        "control_step_deg": 1.2797017273701263
+      },
+      {
+        "frame": 19,
+        "rotation_deg": 1.6818963172672727,
+        "angle_to_long_axis_deg": 65.39754443996678,
+        "axis_tilt_deg": 1.5292013386978933,
+        "centroid_displacement_mm": 0.3424571872138815,
+        "candidate_step_deg": 1.8854112806903076,
+        "control_step_deg": 1.3634248605274943
+      },
+      {
+        "frame": 20,
+        "rotation_deg": 1.4176488041258068,
+        "angle_to_long_axis_deg": 81.06427739290685,
+        "axis_tilt_deg": 1.4004422439966413,
+        "centroid_displacement_mm": 0.4113315708986239,
+        "candidate_step_deg": 0.6718280238430109,
+        "control_step_deg": 1.5431385061023735
+      },
+      {
+        "frame": 21,
+        "rotation_deg": 1.029700416284962,
+        "angle_to_long_axis_deg": 41.14361620591412,
+        "axis_tilt_deg": 0.6774848825118388,
+        "centroid_displacement_mm": 0.8554956889225448,
+        "candidate_step_deg": 3.3648901878001123,
+        "control_step_deg": 1.2889069870936125
+      },
+      {
+        "frame": 22,
+        "rotation_deg": 1.9837639110618195,
+        "angle_to_long_axis_deg": 24.60460352107019,
+        "axis_tilt_deg": 0.8259136281706446,
+        "centroid_displacement_mm": 1.3144541507501029,
+        "candidate_step_deg": 0.9793794739523491,
+        "control_step_deg": 0.9014806202436308
+      },
+      {
+        "frame": 23,
+        "rotation_deg": 1.2315214460817072,
+        "angle_to_long_axis_deg": 54.857558814080484,
+        "axis_tilt_deg": 1.0070376835368384,
+        "centroid_displacement_mm": 0.8837773955803144,
+        "candidate_step_deg": 0.40448865124636,
+        "control_step_deg": 0.4438511704596966
+      },
+      {
+        "frame": 24,
+        "rotation_deg": 2.6400802006682516,
+        "angle_to_long_axis_deg": 25.841878726592224,
+        "axis_tilt_deg": 1.1506995748393594,
+        "centroid_displacement_mm": 3.8620991237233886,
+        "candidate_step_deg": 5.540574148102132,
+        "control_step_deg": 1.2409567819530316
+      },
+      {
+        "frame": 25,
+        "rotation_deg": 5.72501543215758,
+        "angle_to_long_axis_deg": 8.314476812367696,
+        "axis_tilt_deg": 0.827535667243355,
+        "centroid_displacement_mm": 2.3999711649423707,
+        "candidate_step_deg": 1.4619238307110014,
+        "control_step_deg": 1.1514432293815882
+      },
+      {
+        "frame": 26,
+        "rotation_deg": 2.419575497364685,
+        "angle_to_long_axis_deg": 47.39196150294492,
+        "axis_tilt_deg": 1.7807520347021277,
+        "centroid_displacement_mm": 3.4500303937175096,
+        "candidate_step_deg": 4.238669209476783,
+        "control_step_deg": 0.8600631214412418
+      },
+      {
+        "frame": 27,
+        "rotation_deg": 3.9938584902659047,
+        "angle_to_long_axis_deg": 59.88421779695618,
+        "axis_tilt_deg": 3.454564352070378,
+        "centroid_displacement_mm": 4.8585239855816535,
+        "candidate_step_deg": 4.9000159916396,
+        "control_step_deg": 2.540983652609422
+      },
+      {
+        "frame": 28,
+        "rotation_deg": 1.7020959844946273,
+        "angle_to_long_axis_deg": 77.80792618304169,
+        "axis_tilt_deg": 1.663702683637027,
+        "centroid_displacement_mm": 8.089297928780008,
+        "candidate_step_deg": 5.617835121537179,
+        "control_step_deg": 2.6528681127940605
+      },
+      {
+        "frame": 29,
+        "rotation_deg": 1.7671652261279727,
+        "angle_to_long_axis_deg": 43.025231414287944,
+        "axis_tilt_deg": 1.2057472718134037,
+        "centroid_displacement_mm": 7.595536427443536,
+        "candidate_step_deg": 0.7804161466305213,
+        "control_step_deg": 2.2223563870288086
+      },
+      {
+        "frame": 30,
+        "rotation_deg": 5.512742744333633,
+        "angle_to_long_axis_deg": 69.22756554430728,
+        "axis_tilt_deg": 5.154144418594446,
+        "centroid_displacement_mm": 16.56246227494873,
+        "candidate_step_deg": 1.485769532345456,
+        "control_step_deg": 2.2659484244036285
+      },
+      {
+        "frame": 31,
+        "rotation_deg": 7.051613934260954,
+        "angle_to_long_axis_deg": 67.9491180133066,
+        "axis_tilt_deg": 6.535211989059968,
+        "centroid_displacement_mm": 16.72520150959011,
+        "candidate_step_deg": 4.939721356555697,
+        "control_step_deg": 2.1538408751660074
+      },
+      {
+        "frame": 32,
+        "rotation_deg": 9.198956886467506,
+        "angle_to_long_axis_deg": 56.58444391639604,
+        "axis_tilt_deg": 7.675849007559079,
+        "centroid_displacement_mm": 19.148288442304782,
+        "candidate_step_deg": 4.242357050006693,
+        "control_step_deg": 8.1165939737984
+      },
+      {
+        "frame": 33,
+        "rotation_deg": 9.996597959873572,
+        "angle_to_long_axis_deg": 63.84255198982292,
+        "axis_tilt_deg": 8.970589513113593,
+        "centroid_displacement_mm": 21.599756958161777,
+        "candidate_step_deg": 8.706351320243721,
+        "control_step_deg": 8.232226912600455
+      },
+      {
+        "frame": 34,
+        "rotation_deg": 7.3336807680166896,
+        "angle_to_long_axis_deg": 59.27459554434673,
+        "axis_tilt_deg": 6.303096625580606,
+        "centroid_displacement_mm": 20.6698958855958,
+        "candidate_step_deg": 10.959752685267764,
+        "control_step_deg": 11.326846141819662
+      },
+      {
+        "frame": 35,
+        "rotation_deg": 7.411730979627995,
+        "angle_to_long_axis_deg": 59.98122818867422,
+        "axis_tilt_deg": 6.416411558486755,
+        "centroid_displacement_mm": 20.657409529665312,
+        "candidate_step_deg": 9.190794945744816,
+        "control_step_deg": 8.662557434786406
+      },
+      {
+        "frame": 36,
+        "rotation_deg": 7.062322936583712,
+        "angle_to_long_axis_deg": 80.54489260206213,
+        "axis_tilt_deg": 6.966259391409013,
+        "centroid_displacement_mm": 20.91952195320524,
+        "candidate_step_deg": 8.731855898535674,
+        "control_step_deg": 8.758932019989006
+      },
+      {
+        "frame": 37,
+        "rotation_deg": 6.245617681279648,
+        "angle_to_long_axis_deg": 82.59470169862348,
+        "axis_tilt_deg": 6.1934735347472545,
+        "centroid_displacement_mm": 19.223786323557423,
+        "candidate_step_deg": 6.52389743206413,
+        "control_step_deg": 4.560837263687406
+      },
+      {
+        "frame": 38,
+        "rotation_deg": 9.454889520815538,
+        "angle_to_long_axis_deg": 76.92450428341256,
+        "axis_tilt_deg": 9.209214612870015,
+        "centroid_displacement_mm": 22.870368430284497,
+        "candidate_step_deg": 10.012773691394292,
+        "control_step_deg": 9.447214850748944
+      },
+      {
+        "frame": 39,
+        "rotation_deg": 9.087043200221968,
+        "angle_to_long_axis_deg": 70.14240372837685,
+        "axis_tilt_deg": 8.545689773432427,
+        "centroid_displacement_mm": 21.12714668816377,
+        "candidate_step_deg": 11.050725973488936,
+        "control_step_deg": null
+      },
+      {
+        "frame": 40,
+        "rotation_deg": 7.219663375197367,
+        "angle_to_long_axis_deg": 68.71843687242952,
+        "axis_tilt_deg": 6.726753488903628,
+        "centroid_displacement_mm": 20.471308140536674,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 41,
+        "rotation_deg": 6.617302502142786,
+        "angle_to_long_axis_deg": 68.22826315036113,
+        "axis_tilt_deg": 6.144812655736572,
+        "centroid_displacement_mm": 19.776029454932093,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 42,
+        "rotation_deg": 5.438314324082328,
+        "angle_to_long_axis_deg": 58.30505773739739,
+        "axis_tilt_deg": 4.626750709927043,
+        "centroid_displacement_mm": 17.933108174150327,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 43,
+        "rotation_deg": 5.425252989026019,
+        "angle_to_long_axis_deg": 65.19597286302661,
+        "axis_tilt_deg": 4.924438495009273,
+        "centroid_displacement_mm": 17.3632466679487,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 44,
+        "rotation_deg": 6.119598105010635,
+        "angle_to_long_axis_deg": 43.88910625323566,
+        "axis_tilt_deg": 4.241454188811444,
+        "centroid_displacement_mm": 17.325883728182514,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 45,
+        "rotation_deg": 6.268091633911729,
+        "angle_to_long_axis_deg": 40.756794035884916,
+        "axis_tilt_deg": 4.090949601834546,
+        "centroid_displacement_mm": 15.178781393127322,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 46,
+        "rotation_deg": 4.396386125150328,
+        "angle_to_long_axis_deg": 76.84235566163811,
+        "axis_tilt_deg": 4.280915305357439,
+        "centroid_displacement_mm": 16.693728307108973,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 47,
+        "rotation_deg": 3.3803650783184023,
+        "angle_to_long_axis_deg": 39.391094707649835,
+        "axis_tilt_deg": 2.1450289921355585,
+        "centroid_displacement_mm": 11.683395976416913,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 48,
+        "rotation_deg": 1.8958959336248058,
+        "angle_to_long_axis_deg": 69.70205916905077,
+        "axis_tilt_deg": 1.7781536920284147,
+        "centroid_displacement_mm": 9.512189620956024,
+        "candidate_step_deg": null,
+        "control_step_deg": null
+      },
+      {
+        "frame": 49,
+        "rotation_deg": 2.2478261784297717,
+        "angle_to_long_axis_deg": 57.30510807320001,
+        "axis_tilt_deg": 1.8916428206898162,
+        "centroid_displacement_mm": 8.531272347153363,
+        "candidate_step_deg": null,
+        "control_step_deg": 2.59827759155171
+      },
+      {
+        "frame": 50,
+        "rotation_deg": 0.7752498740442967,
+        "angle_to_long_axis_deg": 74.80436720239605,
+        "axis_tilt_deg": 0.7481440145660454,
+        "centroid_displacement_mm": 6.109078860542066,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.4646713097719066
+      },
+      {
+        "frame": 51,
+        "rotation_deg": 0.7212654400654985,
+        "angle_to_long_axis_deg": 72.22729878747036,
+        "axis_tilt_deg": 0.6868425770156411,
+        "centroid_displacement_mm": 3.8865651730626274,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.9808220558596431
+      },
+      {
+        "frame": 52,
+        "rotation_deg": 0.6599742492444182,
+        "angle_to_long_axis_deg": 77.01144479960504,
+        "axis_tilt_deg": 0.6430886147465958,
+        "centroid_displacement_mm": 3.75598482080449,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.6559102760741521
+      },
+      {
+        "frame": 53,
+        "rotation_deg": 0.7651848833041405,
+        "angle_to_long_axis_deg": 76.5634676866363,
+        "axis_tilt_deg": 0.7442398796823632,
+        "centroid_displacement_mm": 2.654229365758004,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.4916118908340981
+      },
+      {
+        "frame": 54,
+        "rotation_deg": 0.9118598361409265,
+        "angle_to_long_axis_deg": 21.078603832541038,
+        "axis_tilt_deg": 0.32794590574806826,
+        "centroid_displacement_mm": 2.247527024367873,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.7876398032047753
+      },
+      {
+        "frame": 55,
+        "rotation_deg": 0.330619463681399,
+        "angle_to_long_axis_deg": 43.86897728500613,
+        "axis_tilt_deg": 0.2291229534492284,
+        "centroid_displacement_mm": 2.124028963478672,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.9215173886164418
+      },
+      {
+        "frame": 56,
+        "rotation_deg": 0.6017542444621922,
+        "angle_to_long_axis_deg": 24.595109466349147,
+        "axis_tilt_deg": 0.25045107968296776,
+        "centroid_displacement_mm": 1.9796394613719805,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.5161541590792903
+      },
+      {
+        "frame": 57,
+        "rotation_deg": 0.7778337522204566,
+        "angle_to_long_axis_deg": 5.922349835810978,
+        "axis_tilt_deg": 0.0802566975009711,
+        "centroid_displacement_mm": 1.6299406912851453,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.7587942404363636
+      },
+      {
+        "frame": 58,
+        "rotation_deg": 0.4327432230873082,
+        "angle_to_long_axis_deg": 11.913402167500267,
+        "axis_tilt_deg": 0.08933230648609829,
+        "centroid_displacement_mm": 1.9503027171011535,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.6129989638840105
+      },
+      {
+        "frame": 59,
+        "rotation_deg": 0.5345830713244454,
+        "angle_to_long_axis_deg": 10.018564577020767,
+        "axis_tilt_deg": 0.09299962454624508,
+        "centroid_displacement_mm": 2.9378529268908,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.9912690257941573
+      },
+      {
+        "frame": 60,
+        "rotation_deg": 0.4102837910393192,
+        "angle_to_long_axis_deg": 15.865668011986763,
+        "axis_tilt_deg": 0.11216434600835425,
+        "centroid_displacement_mm": 0.9798991174592849,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.26978540472350704
+      },
+      {
+        "frame": 61,
+        "rotation_deg": 0.1520945479564904,
+        "angle_to_long_axis_deg": 69.9294215076244,
+        "axis_tilt_deg": 0.14285793209194914,
+        "centroid_displacement_mm": 0.8422696032050417,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.6304190366427384
+      },
+      {
+        "frame": 62,
+        "rotation_deg": 0.20682734333743616,
+        "angle_to_long_axis_deg": 67.77143744591683,
+        "axis_tilt_deg": 0.19145635713969286,
+        "centroid_displacement_mm": 1.5103639264605049,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.5609499811441704
+      },
+      {
+        "frame": 63,
+        "rotation_deg": 0.47916767612390776,
+        "angle_to_long_axis_deg": 37.302239235166226,
+        "axis_tilt_deg": 0.2903844145441156,
+        "centroid_displacement_mm": 1.5964155432794818,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.0588993251902816
+      },
+      {
+        "frame": 64,
+        "rotation_deg": 0.22631107294410813,
+        "angle_to_long_axis_deg": 79.9127085593891,
+        "axis_tilt_deg": 0.2228127639659114,
+        "centroid_displacement_mm": 1.357241716079798,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.5256520600544383
+      },
+      {
+        "frame": 65,
+        "rotation_deg": 0.4818433875000103,
+        "angle_to_long_axis_deg": 10.505987328949836,
+        "axis_tilt_deg": 0.0878582409724392,
+        "centroid_displacement_mm": 1.266908971157086,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.33394054109523186
+      },
+      {
+        "frame": 66,
+        "rotation_deg": 0.6090537329837421,
+        "angle_to_long_axis_deg": 19.872816061410642,
+        "axis_tilt_deg": 0.20703683980576842,
+        "centroid_displacement_mm": 1.6992853590145724,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.449506959077849
+      },
+      {
+        "frame": 67,
+        "rotation_deg": 0.4564398930301571,
+        "angle_to_long_axis_deg": 51.01219029252438,
+        "axis_tilt_deg": 0.3547811550036926,
+        "centroid_displacement_mm": 1.5358696017736337,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.34110540168527226
+      },
+      {
+        "frame": 68,
+        "rotation_deg": 0.16856740444446353,
+        "angle_to_long_axis_deg": 73.66129618064178,
+        "axis_tilt_deg": 0.16175988613221606,
+        "centroid_displacement_mm": 1.5650294792754542,
+        "candidate_step_deg": null,
+        "control_step_deg": 1.0765041026609483
+      },
+      {
+        "frame": 69,
+        "rotation_deg": 0.3808696497926651,
+        "angle_to_long_axis_deg": 31.692557346414652,
+        "axis_tilt_deg": 0.20009384184280016,
+        "centroid_displacement_mm": 2.022594561130623,
+        "candidate_step_deg": null,
+        "control_step_deg": 0.7795287653893705
+      }
+    ]
+  }
+}
