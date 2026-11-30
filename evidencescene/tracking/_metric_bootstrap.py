@@ -5,6 +5,55 @@ import os
 import numpy as np
 
 
+def sparse_patch_scales(depth_mm, target, direct, reflected):
+    """Test the metric scale against spatially separate patches of real background range."""
+    import cv2
+
+    usable = (depth_mm > 0) & ~target & np.isfinite(direct) & np.isfinite(reflected)
+    usable &= (direct > .05) & (reflected > .05)
+    y, x = np.nonzero(usable)
+    if len(x) < 9:
+        return None
+    # Neighboring readings from the same patch get one vote, including a
+    # connected patch that crosses an arbitrary image-grid boundary.
+    nearby = cv2.dilate(usable.astype(np.uint8), np.ones((5,5),np.uint8))
+    _, labels = cv2.connectedComponents(nearby)
+    ids = labels[y,x]
+    order = np.argsort(ids, kind="stable")
+    clusters = np.split(order, np.flatnonzero(np.diff(ids[order]))+1)
+    centers, votes = [], []
+    for indices in clusters:
+        if len(indices) < 3:
+            continue
+        u, v = x[indices], y[indices]
+        observed = depth_mm[v,u]*.001
+        ratios = np.log(observed[:,None]/np.column_stack((direct[v,u],reflected[v,u])))
+        median = np.median(ratios,axis=0)
+        if np.max(np.median(abs(ratios-median),axis=0)) > .08:
+            continue
+        centers.append([u.mean(),v.mean()])
+        votes.append(median)
+    if len(votes) < 3:
+        return None
+    votes, centers = np.asarray(votes), np.asarray(centers)
+    central = np.median(votes,axis=0)
+    agree = (abs(votes-central) < .12).all(axis=1)
+    if agree.sum() < 3 or 2*agree.sum() <= len(votes):
+        return None
+    if np.linalg.eigvalsh(np.cov(centers[agree].T))[0] < 8**2:
+        return None
+    # A held-out agreeing patch must obtain the same scale when excluded
+    # from the fit; dissenting patch votes are still present in each refit.
+    error = max(np.max(abs(votes[i]-np.median(np.delete(votes,i,axis=0),axis=0)))
+                for i in np.flatnonzero(agree))
+    scales = np.exp(np.median(votes[agree],axis=0))
+    if error > .12 or np.min(scales) < .25 or np.max(scales) > 4:
+        return None
+    return scales, dict(measured_range_patches=len(votes), consistent_range_patches=int(agree.sum()),
+                        max_left_out_abs_log_error=float(error), direct_scale=float(scales[0]),
+                        reflected_scale=float(scales[1]))
+
+
 class MetricBootstrap:
     def __init__(self):
         self.model = None
@@ -33,8 +82,20 @@ class MetricBootstrap:
         if valid.sum() < .9 * mask.sum():
             return original, None
         disagreement = np.abs(np.log(prediction[valid] / reflected[valid]))
+        calibration = None
         if np.percentile(disagreement, 90) > .12:
-            return original, None
+            fitted = sparse_patch_scales(original, mask, prediction, reflected)
+            if fitted is None:
+                return original, None
+            scales, calibration = fitted
+            prediction = prediction * scales[0]
+            reflected = reflected * scales[1]
+            valid &= (prediction > .08) & (prediction < 8) & (reflected > .08) & (reflected < 8)
+            if valid.sum() < .9 * mask.sum():
+                return original, None
+            disagreement = np.abs(np.log(prediction[valid] / reflected[valid]))
+            if np.percentile(disagreement, 90) > .12:
+                return original, None
         estimate = np.zeros(prediction.shape, dtype=np.float32)
         estimate[valid] = np.sqrt(prediction[valid] * reflected[valid])
         known = valid & (original > 0)
@@ -48,7 +109,9 @@ class MetricBootstrap:
         completed = original.copy()
         completed[fill] = np.rint(estimate[fill] * 1000).astype(original.dtype)
         return completed, dict(
-            source="uncalibrated_pretrained_metric_depth_prior",
+            source=("pretrained_metric_depth_prior_checked_by_range_patches" if calibration
+                    else "uncalibrated_pretrained_metric_depth_prior"),
+            **({"range_calibration": calibration} if calibration else {}),
             model="Depth-Anything-V2-Metric-Indoor-Small-hf",
             flip_log_depth_difference_p90=float(np.percentile(disagreement, 90)),
             measured_foreground_pixels=int(np.count_nonzero(known)),
