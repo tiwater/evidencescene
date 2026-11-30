@@ -128,6 +128,16 @@ class MultiviewRgbdBackend:
                         frame.intrinsics, self._tracker.pose, sensor_grid=(frame.mask, frame.depth_mm))
                     if measured_view is None:
                         depth, initial_geometry = self._bootstrap.complete(frame)
+                    elif measured_view.used_distributed_gradients:
+                        # A few isolated ranges can seed the first coordinate frame.
+                        # Verify the metric link on a later observation before
+                        # treating that sparse surface as a persistent object map.
+                        initial_geometry = dict(
+                            source="sparse_measured_target_gradients",
+                            measured_foreground_pixels=int(np.count_nonzero(raw & (depth > 0))),
+                            target_mask_pixels=int(np.count_nonzero(raw)),
+                            requires_measured_pose_link=True,
+                        )
             pose = None
             if self._first_bearings is not None and (self._first_bearings.attempts < 8 or self._index % 8 == 0):
                 link = self._first_bearings.link(frame)

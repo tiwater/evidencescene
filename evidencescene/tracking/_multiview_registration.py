@@ -16,6 +16,7 @@ class View:
     intrinsics: np.ndarray | None = None
     raw: tuple | None = None
     dense: tuple | None = None
+    used_distributed_gradients: bool = False
 
 
 def transform(points, pose):
@@ -146,7 +147,8 @@ class LandmarkViews:
         x, y = np.rint(uv).astype(int).T
         z = depth[y,x]
         uv = uv[(z > 0) & np.isfinite(z)]
-        if len(uv) < 6:
+        used_distributed_gradients = len(uv) < 6
+        if used_distributed_gradients:
             raw = sensor_grid if sensor_grid is not None else self._sensor_grid
             if raw is None:
                 return None
@@ -158,6 +160,7 @@ class LandmarkViews:
         x, y = np.rint(uv).astype(int).T
         xyz = lift(uv, depth[y,x], k)
         view = View(image, uv, transform(xyz, np.linalg.inv(pose)), pose)
+        view.used_distributed_gradients = used_distributed_gradients
         view.intrinsics = k.copy()
         view.dense = samples(image, mask, depth, k, pose)
         view.raw = (image, mask, depth)
