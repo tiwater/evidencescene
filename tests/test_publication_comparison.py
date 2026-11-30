@@ -51,3 +51,20 @@ def test_pooled_time_weights_each_update_and_includes_abstaining_workers():
     assert result["scorable_postinitial_poses_per_second"] == pytest.approx(3/5)
     assert result["steady_tracker_update_p50_p95_ms"] == pytest.approx([10,802])
     assert stream_performance([{}, first], 3) is None
+
+
+def test_reusing_native_trajectory_preserves_executable_and_native_identity(tmp_path):
+    from score_dex_pair import score_pair, verify_replay_sources
+
+    original = {"pinned_bundletrack_runner.py": "native", "multiview_rgbd.py": "old"}
+    updated = dict(original, **{"multiview_rgbd.py": "new", "_bidirectional_surface.py": "gpu"})
+    verify_replay_sources(updated, original, reused_native=True)
+    with pytest.raises(ValueError):
+        verify_replay_sources(updated, original, reused_native=False)
+    for filename in ("pinned_bundletrack_runner.py", "replay_dex_observations.py", "bundletrack_live_input.py"):
+        with pytest.raises(ValueError):
+            verify_replay_sources(dict(updated, **{filename: "different"}), original, reused_native=True)
+    path = tmp_path/"native.json.gz"
+    path.write_bytes(b"substituted control")
+    with pytest.raises(ValueError, match="archived"):
+        score_pair(None, None, None, None, [None,path], "bundletrack", archived_native_sha256="0"*64)

@@ -50,7 +50,21 @@ def image(archive, name, flags):
     return result
 
 
-def score_pair(action, calibration, camera, models, files, comparator):
+def verify_replay_sources(sdk_sources, control_sources, reused_native):
+    changed = {name for name in sdk_sources.keys() | control_sources.keys()
+               if sdk_sources.get(name) != control_sources.get(name)}
+    # These are the only changed files in the frozen gap-recovery experiment.
+    # The native entry point imports none of their registration routines.
+    sdk_only_changes = {"_bidirectional_surface.py", "_multiview_registration.py",
+                        "_surface_recovery.py", "multiview_rgbd.py"}
+    if changed and (not reused_native or not changed <= sdk_only_changes):
+        raise ValueError(f"replay package changed outside the paired protocol: {sorted(changed)}")
+
+
+def score_pair(action, calibration, camera, models, files, comparator, *, archived_native_sha256=None):
+    if archived_native_sha256 is not None:
+        if comparator != "bundletrack" or hashlib.sha256(files[1].read_bytes()).hexdigest() != archived_native_sha256:
+            raise ValueError("native trajectory differs from the archived primary comparison")
     arms = ("sdk-cuda", comparator)
     runs = {
         k: json.loads(gzip.decompress(f.read_bytes()))
@@ -115,13 +129,10 @@ def score_pair(action, calibration, camera, models, files, comparator):
                 )
             ):
                 raise ValueError(f"incomplete implementation identity for {arm}")
-        if (
-            implementations["sdk-cuda"]["python_sources"]
-            != implementations[comparator]["python_sources"]
-        ):
-            raise ValueError(
-                "the two workers used different registered replay packages"
-            )
+        verify_replay_sources(implementations["sdk-cuda"]["python_sources"],
+                              implementations[comparator]["python_sources"], archived_native_sha256 is not None)
+    elif archived_native_sha256 is not None:
+        raise ValueError("reusing a native trajectory requires the original implementation identities")
     if comparator in ("bundletrack", "bundletrack-online") and any(implementations.values()):
         if not sdk.get("gpu") or sdk["gpu"] != runs[comparator].get("gpu"):
             raise ValueError("GPU worker allocations differ")

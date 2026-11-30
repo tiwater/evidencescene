@@ -34,13 +34,23 @@ def report(rows):
     return result
 
 
-def evaluate(data, calibration, results, session=None):
+def evaluate(data, calibration, results, session=None, original_native_rows=None):
     plan = json.loads((data / "plan.json").read_text())
     manifests = [json.loads(p.read_text()) for p in sorted((data / "data").glob("*/manifest.json"))]
     expected = {(m["subject"], action, camera) for m in manifests for action in m["actions"] for camera in m["cameras"]}
     keys = [(clip["subject"], clip["session"], clip["camera"]) for clip in plan]
     if len(keys) != len(expected) or set(keys) != expected or len(keys) != 8:
         raise ValueError("plan does not cover the registered four two-camera actions")
+    original = {}
+    if original_native_rows is not None:
+        for row in json.loads(original_native_rows.read_text()):
+            name = (row["subject"], row["session"], row["camera"], row["target"])
+            if name in original:
+                raise ValueError("duplicate native trajectory in archived rows")
+            original[name] = row["trajectory_sha256"]["bundletrack"]
+        roster = {(s, a, c, t) for (s,a,c), clip in zip(keys, plan, strict=True) for t in clip["objects"]}
+        if original.keys() != roster:
+            raise ValueError("archived native roster differs from this cohort")
     rows, devices, boots, implementations = [], set(), set(), {}
     for clip, key in zip(plan, keys, strict=True):
         subject, action, camera = key
@@ -68,7 +78,8 @@ def evaluate(data, calibration, results, session=None):
                 if implementations.setdefault(arm, receipt["implementation"]) != receipt["implementation"]:
                     raise ValueError(f"implementation changed within the cohort for {arm}")
                 files.append(path)
-            row = score_pair(shard, calibration, camera, data / "models", files, "bundletrack")
+            row = score_pair(shard, calibration, camera, data / "models", files, "bundletrack",
+                             archived_native_sha256=original.get((*key, target)))
             rows.append(dict(row, subject=subject))
     if not rows or len(devices) != 1 or len(boots) != 1:
         raise ValueError("comparison needs complete results on one device and boot")
@@ -80,8 +91,9 @@ if __name__ == "__main__":
     for argument in ("data", "calibration", "results", "output"):
         parser.add_argument(argument, type=Path)
     parser.add_argument("--session", help="score both registered cameras and every target of this recording")
+    parser.add_argument("--original-native-rows", type=Path, help="verify each reused native trajectory against the original scored cohort")
     args = parser.parse_args()
-    rows = evaluate(args.data, args.calibration, args.results, args.session)
+    rows = evaluate(args.data, args.calibration, args.results, args.session, args.original_native_rows)
     out = args.output / ("recording-" + args.session) if args.session else args.output
     out.mkdir(parents=True, exist_ok=True)
     for name, value in (("rows", rows), ("summary", report(rows))):
