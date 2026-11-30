@@ -95,6 +95,7 @@ def masked_corners(image, mask):
 
 class LandmarkViews:
     def __init__(self):
+        self.flow_evidence = []
         self.refine = direct
         self.frame_index = 0
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
@@ -149,7 +150,9 @@ class LandmarkViews:
             & (np.linalg.norm(back - src, axis=1) < 1.2)
         )
         valid &= (mask[y, x] > 0) & (depth[y, x] > 0)
-        return view.landmarks[valid], dst[valid], depth[y[valid], x[valid]]
+        correspondence = view.landmarks[valid], dst[valid], depth[y[valid], x[valid]]
+        self.flow_evidence.append(correspondence)
+        return correspondence
 
     def track_local(self, image, mask, depth, k):
         if self.last is None:
@@ -554,6 +557,7 @@ class PatchKeyframes(LandmarkViews):
         return self.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
 
     def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
+        self.flow_evidence.clear()
         self.frame_index += 1
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         support, depth = self.prepare_depth(mask, depth_mm)

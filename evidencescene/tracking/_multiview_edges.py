@@ -119,7 +119,7 @@ class EdgeKeyframes(PatchKeyframes):
         ]
         new = self.refine_edges(pose, selected, obs, k)
         if self.volume is not None:
-            new = self.volume.refine(new, mask, depth, k)
+            new = self.volume.refine(new, mask, depth, k, self.flow_evidence, intrinsics)
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)

@@ -71,7 +71,36 @@ class VolumetricAnchor:
         normal = (packed.T * weight) @ packed
         return normal.get(), int(valid.sum().get()), radius
 
-    def refine(self, pose, mask, depth, k):
+    def bearing_system(self, pose, center, radius, observations, k):
+        """Camera bearings constrain rotations and translations that move textured corners."""
+        if not observations:
+            return None
+        obj, uv, measured_z = (np.concatenate(v) for v in zip(*observations))
+        if len(obj) < 8:
+            return None
+        q = transform(obj, pose)
+        predicted = q[:,:2]/np.maximum(q[:,2:], .01)*k.diagonal()[:2]+k[:2,2]
+        residual = predicted-uv
+        valid = (q[:,2]>.01) & (np.abs(q[:,2]-measured_z)<.012)
+        valid &= np.linalg.norm(residual,axis=1)<4
+        if valid.sum()<8:
+            return None
+        q, uv, obj, residual = q[valid], uv[valid], obj[valid], residual[valid]
+        # Balance correlated returns from several views onto the same image corner.
+        _, idx, counts = np.unique(np.floor(uv/3),axis=0,return_inverse=True,return_counts=True)
+        weight = 1/(counts[idx]*(1+(residual**2).sum(1)/2.25))
+        normal = np.zeros((7,7))
+        for i in range(2):
+            gradient = np.zeros_like(obj)
+            gradient[:,i] = k[i,i]/q[:,2]
+            gradient[:,2] = -gradient[:,i]*q[:,i]/q[:,2]
+            gradient = -gradient @ pose[:3,:3]
+            rows = np.column_stack((np.cross(obj-center,gradient)/radius,gradient,residual[:,i]))
+            rows *= self.pitch/1.5
+            normal += (rows.T*weight) @ rows
+        return normal/max(1,len(counts))
+
+    def refine(self, pose, mask, depth, k, observations, source_k):
         interior = cv2.erode(mask, np.ones((3,3), np.uint8))
         y, x = np.nonzero(interior[::2,::2] & (depth[::2,::2] > 0))
         if len(x) < 40:
@@ -89,6 +118,9 @@ class VolumetricAnchor:
                                                        cp.asarray(center, dtype=cp.float32))
                 if count < max(40, .20*len(points)):
                     break
+                bearing = self.bearing_system(np.linalg.inv(inverse),center,radius,observations,source_k)
+                if bearing is not None:
+                    normal = normal/count + bearing
                 step = np.linalg.lstsq(normal[:6,:6], -normal[:6,6], rcond=.025)[0]
                 angle, shift = step[:3]/radius, step[3:]
                 scale = min(.65, .03/max(np.linalg.norm(angle),1e-12),
