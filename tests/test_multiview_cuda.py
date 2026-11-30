@@ -141,3 +141,44 @@ def test_cuda_readonly_cache_and_multiview_pack_slots():
         direct(seed, views, gray, mask, depth, k),
         atol=1e-7,
     )
+
+
+def test_sparse_first_map_recovers_from_disjoint_ranges_after_primary_abstention(monkeypatch):
+    from dataclasses import replace
+
+    from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
+    from evidencescene.tracking import MultiviewRgbdBackend
+    from evidencescene.tracking._multiview_cuda import cuda_available
+
+    if not cuda_available():
+        pytest.skip("no CUDA device")
+    y, x = np.indices((100, 160))
+    rgb = np.random.default_rng(35).integers(0, 256, (100, 160, 3), dtype=np.uint8)
+    mask = (x >= 10) & (x < 150) & (y > 10) & (y < 90)
+    depth = (600 + 5 * np.sin(x / 13) + 7 * np.cos(y / 11)).astype(np.uint16)
+    first = RegisteredBundleTrackInput(
+        ("lab", "sparse", "cam", "epoch", "color", "rgbd", "item"),
+        1, 1, rgb, np.where(mask & (x < 42), depth, 0), mask,
+        np.array([[220., 0, 80.], [0, 220., 50.], [0, 0, 1.]]), "sparse",
+    )
+    backend = MultiviewRgbdBackend(device="cuda")
+    try:
+        initial = backend.track_registered(first)
+        assert initial["status"] == "candidate"
+        assert initial["initial_geometry_evidence"] is None
+        # The second measured surface has no overlap with the first one.
+        second = replace(first, depth_mm=np.where(mask & (x > 72), depth, 0),
+                         color_timestamp_ns=2, depth_timestamp_ns=2)
+        # Exercise the fallback regardless of whether the primary solver can
+        # solve this synthetic pair from appearance alone.
+        monkeypatch.setattr(backend._tracker, "update_rgbd", lambda *args, **kwargs: None)
+        recovered = backend.track_registered(second)
+        assert recovered["status"] == "candidate"
+        link = recovered["metric_link_evidence"]
+        assert link["source_hash"] == first.evidence_hash
+        assert link["target_hash"] == second.evidence_hash
+        assert link["validated_points"] >= 4
+        assert recovered["tracking_gauge_reference"] == initial["tracking_gauge_reference"]
+        np.testing.assert_allclose(recovered["camera_from_object"], np.eye(4), atol=0.004)
+    finally:
+        backend.close()
