@@ -45,6 +45,36 @@ class GraspShapeConsensus:
         self.references = []
         self.last_contact = None
         self.last_side = None
+        self.material_anchors = []
+
+    def verify_material_motion(self, frame, index, accepted):
+        if accepted is not None:
+            # Each anchor keeps its independent gauge evidence. Never extend the
+            # bank with a transform that came from this bank.
+            pose, evidence = accepted
+            if not self.material_anchors or self.material_anchors[-1][0] + 3 <= index:
+                self.material_anchors = (self.material_anchors + [(index, frame, pose.copy(), evidence)])[-3:]
+            return accepted
+        if not self.material_anchors:
+            return None
+        from ._occluded_patch_link import patch_link
+
+        candidates = []
+        for _, source, base, anchor_evidence in reversed(self.material_anchors):
+            paired = patch_link(source, frame)
+            if paired is not None:
+                motion, correspondence = paired
+                candidates.append((motion @ base, correspondence, anchor_evidence))
+        if not candidates:
+            return None
+        pose, correspondence, ancestor = max(candidates, key=lambda c: c[1]["verified_cells"])
+        for other, _, _ in candidates:
+            turn = Rotation.from_matrix(other[:3, :3] @ pose[:3, :3].T).magnitude()
+            offset = np.linalg.norm(((other - pose) @ np.r_[self.center, 1])[:3])
+            if turn > np.deg2rad(15) or offset > .025:
+                return None
+        return pose, dict(method="verified_material_link_to_grasp_pose",
+                          source=ancestor, correspondence=correspondence, target_hash=frame.evidence_hash)
 
     def update(self, frame, index, landmarks, primary_pose, missing):
         if self.source is None:

@@ -280,6 +280,10 @@ class MultiviewRgbdBackend:
                 fallback = self._grasp_support.shape.update(
                     frame, self._index, self._grasp_support.landmarks, primary_pose, pose is None
                 )
+                if primary_pose is not None:
+                    self._grasp_support.shape.material_anchors.clear()
+                elif pose is None:
+                    fallback = self._grasp_support.shape.verify_material_motion(frame, self._index, fallback)
                 if fallback is not None:
                     pose, temporal_evidence = fallback
             evidence = frame.evidence_hash
