@@ -53,6 +53,7 @@ class MultiviewRgbdBackend:
         self._sparse_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None
+        self._shape_uncertainty_m = 0.0
         self._rejected_update = None
         self._awaits_measured_link = False
         if device == "cuda":
@@ -193,6 +194,7 @@ class MultiviewRgbdBackend:
             if pose is not None and not self._awaits_measured_link:
                 self._last_measured_pose = (frame, pose.copy(), self._index)
                 self._gap_observation = None
+                self._shape_uncertainty_m = 0.0
             elif temporal_evidence is not None:
                 self._gap_observation = None
             elif (pose is None and self._bootstrap is not None
@@ -313,7 +315,37 @@ class MultiviewRgbdBackend:
         if link is None:
             link = dense_link(previous, frame)
         if link is None:
-            return None, None
+            from ._oriented_surface_link import shape_link
+            link = shape_link(previous, frame)
+            if link is None:
+                return None, None
+            relative, evidence = link
+            def positional_uncertainty(receipt):
+                # Bound the displacement of a surface point, including the
+                # effect of uncertain rotation about the measured target center.
+                return max(c["center_sd_mm"]*.001 + receipt["radius_m"]*np.deg2rad(c["rotation_sd_deg"])
+                           for c in (receipt["forward"], receipt["reverse"]))
+            bound = self._shape_uncertainty_m + positional_uncertainty(evidence)
+            primary, primary_pose, primary_index = self._last_measured_pose
+            if reference_index != primary_index:
+                local = relative @ reference_pose
+                direct = shape_link(primary, frame, local @ np.linalg.inv(primary_pose))
+                if direct is not None:
+                    absolute = direct[0] @ primary_pose
+                    discrepancy = absolute @ np.linalg.inv(local)
+                    center = np.r_[evidence["target_center"], 1.]
+                    error = np.linalg.norm((discrepancy-np.eye(4))@center)
+                    angle = np.arccos(np.clip((np.trace(discrepancy[:3,:3])-1)*.5,-1,1))
+                    direct_bound = positional_uncertainty(direct[1])
+                    if error+evidence["radius_m"]*angle > 2*(bound+direct_bound):
+                        return None, None
+                    previous, reference_pose, reference_index = primary, primary_pose, primary_index
+                    relative, evidence, bound = direct[0], dict(direct[1], cycle_error_m=float(error),
+                                                               cycle_rotation_rad=float(angle)), direct_bound
+            if bound > .015:
+                return None, None
+            self._shape_uncertainty_m = bound
+            link = relative, dict(evidence, accumulated_surface_uncertainty_m=float(bound))
         pose = link[0] @ reference_pose
         # The temporary trajectory shares the camera gauge but contributes no
         # landmarks or velocity estimates to the primary map. The next normal
@@ -390,6 +422,7 @@ class MultiviewRgbdBackend:
         self._sparse_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None
+        self._shape_uncertainty_m = 0.0
         self._rejected_update = None
         self._witness = None
         self._gauge_reference = None
