@@ -85,6 +85,7 @@ class GraspSupport:
         self.anchor = None
         self.references = []
         self.last_contact = None
+        self.range_conflict = None
 
     def _infer(self, frame):
         import mediapipe as mp
@@ -159,8 +160,14 @@ class GraspSupport:
             return None
         self.last_contact = index
         if pose is not None:
-            self._observe(hand, side, pose, points, frame.evidence_hash)
-            return None
+            center, radius, _ = self.geometry
+            reported_center = (pose @ center)[:3]
+            surface_center = np.median(points, axis=0)
+            measured_radius = np.percentile(np.linalg.norm(points - surface_center, axis=1), 90)
+            if np.linalg.norm(reported_center - surface_center) < radius + measured_radius + .015:
+                self.range_conflict = None
+                self._observe(hand, side, pose, points, frame.evidence_hash)
+                return None
         if self.anchor is None:
             return None
         old, old_side, base, bounds, anchor_hash, motion_hash = self.anchor
@@ -179,8 +186,24 @@ class GraspSupport:
             return None
         center, _, initial_hash = self.geometry
         estimate = motion @ base
+        method = "measured_object_range_and_observed_grasp"
+        previous_conflict = None
+        if pose is not None:
+            # Keep the measured orientation. Correct its position only when
+            # two consecutive registered frames contradict the original range
+            # and the independent grasp estimate lies inside the target extent.
+            if np.linalg.norm((estimate @ center)[:3] - target) > radius:
+                self.range_conflict = None
+                return None
+            previous_conflict = self.range_conflict
+            self.range_conflict = (index, frame.evidence_hash)
+            if previous_conflict is None or previous_conflict[0] != index - 1:
+                return None
+            estimate = pose.copy()
+            method = "grasp_verified_correction_to_observed_target_range"
         estimate[:3, 3] += target - (estimate @ center)[:3]
-        return estimate, dict(method="measured_object_range_and_observed_grasp",
+        return estimate, dict(method=method,
+                              previous_range_conflict_hash=previous_conflict[1] if previous_conflict else None,
                               reference_geometry_hash=initial_hash, attachment_hashes=[motion_hash, anchor_hash],
                               target_hash=frame.evidence_hash, hand_model_sha256=MODEL_SHA256,
                               anatomical_rotation_disagreement_deg=float(disagreement),
