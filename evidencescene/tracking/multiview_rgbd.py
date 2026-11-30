@@ -43,6 +43,8 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._bootstrap = None
         self._initial_geometry = None
+        self._first_bearings = None
+        self._metric_link_evidence = None
         if device == "cuda":
             from ._multiview_cuda import CudaRegistration
 
@@ -112,9 +114,33 @@ class MultiviewRgbdBackend:
             initial_geometry = None
             if self._bootstrap is not None and old_view is None:
                 depth, initial_geometry = self._bootstrap.complete(frame)
-            pose = self._tracker.update_rgbd(
-                frame.color_rgb, depth, frame.mask, frame.intrinsics
-            )
+            pose = None
+            if self._first_bearings is not None:
+                link = self._first_bearings.link(frame)
+                if link is not None:
+                    from ._multiview_edges import EdgeKeyframes
+                    from ._volumetric_anchor import VolumetricAnchor
+                    replacement = EdgeKeyframes()
+                    replacement.store_descriptors = self._accelerator.store_descriptors
+                    replacement.match_descriptors = self._accelerator.match_descriptors
+                    replacement.prepare_depth = self._accelerator.prepare_depth
+                    replacement.refine = self._accelerator.direct
+                    replacement.refine_edges = self._accelerator.edges
+                    replacement.volume = VolumetricAnchor()
+                    replacement.pose = link[0]
+                    replacement.frame_index = self._index
+                    pose = replacement.update_rgbd(frame.color_rgb,frame.depth_mm,frame.mask,frame.intrinsics)
+                    if pose is not None:
+                        self._tracker = replacement
+                        self._metric_link_evidence = link[1]
+                        self._first_bearings = None
+                if self._first_bearings is not None and self._first_bearings.attempts >= 8:
+                    self._first_bearings = None
+            if pose is None:
+                pose = self._tracker.update_rgbd(frame.color_rgb,depth,frame.mask,frame.intrinsics)
+            if pose is not None and initial_geometry is not None:
+                from ._measured_gauge_link import FirstViewBearings
+                self._first_bearings = FirstViewBearings(frame)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -174,7 +200,8 @@ class MultiviewRgbdBackend:
             **_copy_row(row),
             pose_source="multiview_rgbd",
             registration_device=self.registration_device,
-            initial_geometry_evidence=self._initial_geometry,
+            initial_geometry_evidence=_copy_gauge(self._initial_geometry),
+            metric_link_evidence=_copy_gauge(self._metric_link_evidence),
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
@@ -200,6 +227,7 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._tracker = None
         self._bootstrap = None
+        self._first_bearings = None
         self._witness = None
         self._gauge_reference = None
         self._rows.clear()
