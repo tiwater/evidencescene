@@ -55,7 +55,8 @@ def verify_replay_sources(sdk_sources, control_sources, reused_native):
                if sdk_sources.get(name) != control_sources.get(name)}
     # Only candidate registration modules can differ when reusing the exact
     # previously scored native bytes. The native runner and replay stay pinned.
-    sdk_only_changes = {"_bearing_range_support.py", "_bidirectional_surface.py", "_free_space_pose.py", "_measured_gauge_link.py",
+    sdk_only_changes = {"_bearing_range_support.py", "_bidirectional_surface.py", "_context_rgbd_flow.py",
+                        "_gap_motion_hypotheses.py", "_observed_surface_comparison.py", "_oriented_surface_pairs.py", "_free_space_pose.py", "_measured_gauge_link.py",
                         "_metric_bootstrap.py", "_multiview_registration.py",
                         "_occluded_patch_link.py", "_rectilinear_pose.py", "_scene_motion_link.py",
                         "_surface_recovery.py", "_target_range_layers.py", "multiview_rgbd.py"}
