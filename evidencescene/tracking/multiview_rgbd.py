@@ -50,6 +50,7 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._metric_link_evidence = None
         self._scene_anchor = None
+        self._sparse_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None
         self._rejected_update = None
@@ -121,6 +122,7 @@ class MultiviewRgbdBackend:
         try:
             depth = frame.depth_mm
             initial_geometry = None
+            sparse_measured_origin = False
             if self._bootstrap is not None and old_view is None:
                 raw = frame.mask > 0
                 if raw.any() and np.count_nonzero(raw & (depth > 0)) < .30 * np.count_nonzero(raw):
@@ -143,6 +145,8 @@ class MultiviewRgbdBackend:
                             target_mask_pixels=int(np.count_nonzero(raw)),
                             requires_measured_pose_link=True,
                         )
+                    else:
+                        sparse_measured_origin = True
             pose = None
             if self._first_bearings is not None and (self._first_bearings.attempts < 8 or self._index % 8 == 0):
                 link = self._first_bearings.link(frame)
@@ -151,14 +155,34 @@ class MultiviewRgbdBackend:
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:
                 pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,
                                                  sensor_depth_mm=frame.depth_mm)
+            if (pose is None and self._sparse_anchor is not None and not self._awaits_measured_link
+                    and self._rejected_update is None):
+                anchor, anchor_pose = self._sparse_anchor
+                if anchor.attempts < 8 or self._index % 8 == 0:
+                    link = anchor.link(frame)
+                    if link is not None:
+                        recovered = self._start_measured_map(frame, (link[0] @ anchor_pose, link[1]))
+                        if recovered is not None:
+                            self._sparse_anchor = None
+                            pose = recovered
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
                 self._first_bearings = FirstViewBearings(frame)
                 self._awaits_measured_link = True
             if self._bootstrap is not None and self._scene_anchor is None and pose is not None:
                 from ._scene_motion_link import SceneMotionLink
-                first_scene = (self._first_bearings.scene_motion if self._first_bearings is not None
-                               else SceneMotionLink(frame))
+                if self._first_bearings is not None:
+                    first_scene = self._first_bearings.scene_motion
+                elif sparse_measured_origin:
+                    # A valid but sparsely sampled first surface can be lost
+                    # before the primary map sees another object view. Retain
+                    # the original bearings for a separately validated recovery.
+                    from ._measured_gauge_link import FirstViewBearings
+                    anchor = FirstViewBearings(frame)
+                    self._sparse_anchor = anchor, pose.copy()
+                    first_scene = anchor.scene_motion
+                else:
+                    first_scene = SceneMotionLink(frame)
                 self._scene_anchor = (first_scene, pose.copy())
             elif self._scene_anchor is not None and not self._awaits_measured_link and self._index % 8 == 0:
                 if self._rejected_update is None:
@@ -363,6 +387,7 @@ class MultiviewRgbdBackend:
         self._bootstrap = None
         self._first_bearings = None
         self._scene_anchor = None
+        self._sparse_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None
         self._rejected_update = None
