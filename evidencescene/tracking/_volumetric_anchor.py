@@ -22,10 +22,12 @@ class VolumetricAnchor:
         shape = (self.side,) * 3
         self.weight = cp.zeros(shape, dtype=cp.float32)
         self.field = cp.zeros_like(self.weight)
+        self.color = cp.zeros_like(self.weight)
+        self.square = cp.zeros_like(self.weight)
         indices = cp.indices(shape, dtype=cp.float32).reshape(3, -1).T
         self.positions = self.origin + indices * self.pitch
 
-    def integrate(self, pose, mask, depth, k):
+    def integrate(self, pose, image, mask, depth, k):
         measured = cp.asarray(np.where(mask, depth, 0), dtype=cp.float32)
         camera = self.positions @ cp.asarray(pose[:3,:3].T, dtype=cp.float32)
         camera += cp.asarray(pose[:3,3], dtype=cp.float32)
@@ -44,9 +46,13 @@ class VolumetricAnchor:
         # One vote per selected raw view. A pixel observed for many consecutive
         # frames cannot drown out the first observation of the same surface.
         field += cp.where(valid, (residual - field) / (weight + 1), 0)
+        observed_color = cp.asarray(image)[y.clip(0,h-1), x.clip(0,w-1)]
+        for values, measurement in ((self.color,observed_color),(self.square,observed_color**2)):
+            values = values.ravel()
+            values += cp.where(valid,(measurement-values)/(weight+1),0)
         weight += valid
 
-    def linearize(self, points, pivot):
+    def linearize(self, points, pivot, observed_color):
         grid = (points - self.origin) / self.pitch
         lower = cp.floor(grid).astype(cp.int32)
         frac = grid - lower
@@ -69,14 +75,40 @@ class VolumetricAnchor:
         weight = valid / (1 + (residual/self.pitch)**2)
         packed = cp.column_stack((jac, residual))
         normal = (packed.T * weight) @ packed
+        color = self.color[coords]
+        blend = factors.prod(2)
+        predicted = (color * blend).sum(1)
+        variance = cp.maximum(0,(self.square[coords]*blend).sum(1)-predicted**2)
+        sigma = cp.sqrt(12**2+variance)
+        color_grad = cp.stack([
+            (color*self.signs[None,:,i]*factors[:,:,(i+1)%3]*factors[:,:,(i+2)%3]).sum(1)
+            / self.pitch for i in range(3)
+        ],axis=1)
+        # Geometry constrains motion normal to the surface. Use the in-plane
+        # intensity gradient to constrain the remaining tangential directions.
+        color_grad -= grad * ((color_grad*grad).sum(1)/cp.maximum(norm**2,.01))[:,None]
+        gain = self.pitch/sigma
+        color_grad *= gain[:,None]
+        difference = predicted-observed_color
+        color_weight = valid/(1+(difference/sigma)**2)
+        color_jac = cp.column_stack((cp.cross(points-pivot,color_grad)/radius,color_grad,
+                                     gain, difference*gain))
+        photo = (color_jac.T * color_weight) @ color_jac
+        # Eliminate one common illumination offset from this frame's normal system.
+        ids = [0,1,2,3,4,5,7]
+        normal += photo[cp.ix_(cp.asarray(ids),cp.asarray(ids))] - (
+            photo[ids,6,None]*photo[6,ids][None,:]/cp.maximum(photo[6,6],1e-12)
+        )
         return normal.get(), int(valid.sum().get()), radius
 
-    def refine(self, pose, mask, depth, k):
+    def refine(self, pose, gray, mask, depth, k):
         interior = cv2.erode(mask, np.ones((3,3), np.uint8))
         y, x = np.nonzero(interior[::2,::2] & (depth[::2,::2] > 0))
         if len(x) < 40:
             return pose
         x, y = 2*x, 2*y
+        image = cv2.GaussianBlur(gray.astype(np.float32),(3,3),.8)
+        observed_color = cp.asarray(image[y,x])
         camera = lift(np.column_stack((x,y)), depth[y,x], k)
         inverse = np.linalg.inv(pose)
         if not self.views:
@@ -86,7 +118,7 @@ class VolumetricAnchor:
                 points = transform(camera, inverse)
                 center = points.mean(0)
                 normal, count, radius = self.linearize(cp.asarray(points, dtype=cp.float32),
-                                                       cp.asarray(center, dtype=cp.float32))
+                                                       cp.asarray(center, dtype=cp.float32),observed_color)
                 if count < max(40, .20*len(points)):
                     break
                 step = np.linalg.lstsq(normal[:6,:6], -normal[:6,6], rcond=.025)[0]
@@ -100,6 +132,6 @@ class VolumetricAnchor:
                 inverse = delta@inverse
             pose = np.linalg.inv(inverse)
         if len(self.views)<64 and all(distance(v,pose)>.13 for v in self.views):
-            self.integrate(pose, interior, depth, k)
+            self.integrate(pose, image, interior, depth, k)
             self.views.append(pose)
         return pose
