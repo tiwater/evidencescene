@@ -98,6 +98,7 @@ class EdgeKeyframes(PatchKeyframes):
     def __init__(self):
         super().__init__()
         self.edges = []
+        self.volume = None
         self.refine_edges = refine_edge_pose
 
     def track_observation(self, gray, mask, depth, intrinsics):
@@ -117,6 +118,8 @@ class EdgeKeyframes(PatchKeyframes):
             (src, kind) for rot, src, kind, _ in views[:2] if distance(rot, pose) < 0.20
         ]
         new = self.refine_edges(pose, selected, obs, k)
+        if self.volume is not None:
+            new = self.volume.refine(new, mask, depth, k)
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)
