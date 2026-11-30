@@ -154,3 +154,27 @@ def test_last_independent_grasp_can_verify_a_gap_and_is_released_on_reset(monkey
     state.clear_material_anchors()
     assert state.latest_material_anchor is None
     assert state.verify_material_motion(frame(3), 3, None) is None
+
+
+def test_clipped_hand_reports_only_joints_measured_by_the_sensor():
+    from types import SimpleNamespace
+    from evidencescene.tracking._grasp_support import partial_measured_hand
+
+    uv = np.array([(x, y) for y in (18, 29, 40) for x in (5, 17, 29, 41, 53, 65, 77)], dtype=float)
+    uv[[1, 3]] = [[-2, 24], [-9, 32]]
+    k = np.array([[240., 0., 50.], [0., 240., 35.], [0., 0., 1.]])
+    z = .8 + .004 * np.sin(np.arange(21))
+    xyz = np.column_stack(((uv[:, 0] - 50) * z / 240, (uv[:, 1] - 35) * z / 240, z))
+    world = xyz - [0., 0., .8]
+    depth = np.zeros((70, 100), np.uint16)
+    for n, (x, y) in enumerate(uv.astype(int)):
+        if x >= 2 and n != 7:
+            depth[y-2:y+3, x-2:x+3] = round(z[n]*1000)
+    frame = SimpleNamespace(mask=np.zeros_like(depth), depth_mm=depth, intrinsics=k)
+    measured = partial_measured_hand(frame, uv / [100, 70], world)
+    assert measured is not None
+    observed = np.isfinite(measured).all(axis=1)
+    np.testing.assert_array_equal(np.flatnonzero(~observed), [1, 3, 7])
+    np.testing.assert_allclose(measured[observed], xyz[observed], atol=.001)
+    frame.mask[:] = 1
+    assert partial_measured_hand(frame, uv / [100, 70], world) is None

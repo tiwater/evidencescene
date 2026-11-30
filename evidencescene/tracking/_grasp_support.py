@@ -86,6 +86,45 @@ def measured_hand(frame, landmarks, world, *, use_surface_consensus=False):
     return lift(uv, np.median(consensus) + relative[:, 2], k)
 
 
+def partial_measured_hand(frame, landmarks, world):
+    """Recover only in-image hand joints with consistent local skin-side ranges."""
+    h, w = frame.mask.shape
+    uv = landmarks * (w, h)
+    pixels = np.rint(uv).astype(int)
+    inside = ((pixels >= 0) & (pixels < (w,h))).all(axis=1)
+    ids = np.flatnonzero(inside)
+    if inside.all() or len(ids) < 8 or len(set(ids) & set(TIPS)) < 2:
+        return None
+    ok, r, t = cv2.solvePnP(world[ids], uv[ids], frame.intrinsics, None, flags=cv2.SOLVEPNP_SQPNP)
+    if not ok or t[2,0] <= 0:
+        return None
+    relative = world @ cv2.Rodrigues(r)[0].T
+    measured = []
+    for j in ids:
+        x, y = pixels[j]
+        window = np.s_[max(0,y-2):y+3, max(0,x-2):x+3]
+        depth = frame.depth_mm[window]*.001
+        values = depth[(frame.mask[window] == 0) & (depth>0)]
+        if len(values) >= 6 and np.ptp(np.percentile(values,[25,75])) <= .018:
+            measured.append((j, np.median(values) - relative[j,2]))
+    if len(measured)<7:
+        return None
+    observed = np.array([j for j,_ in measured])
+    shifts = np.array([s for _,s in measured])
+    close = abs(shifts[:,None]-shifts)<.025
+    agree = close[np.argmax(close.sum(axis=1))]
+    joints = observed[agree]
+    if (len(joints)<max(7,.7*len(measured)) or len(set(joints) & set(PALM))<2
+            or len(set(joints) & set(TIPS))<2):
+        return None
+    points = lift(uv[joints],np.median(shifts[agree])+relative[joints,2],frame.intrinsics)
+    if np.linalg.svd(points-points.mean(axis=0),compute_uv=False)[1] < .015:
+        return None
+    hand = np.full((len(uv),3),np.nan)
+    hand[joints] = points
+    return hand
+
+
 def rotation_error(a, b):
     return np.degrees(Rotation.from_matrix(a @ b.T).magnitude())
 

@@ -6,7 +6,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
 from . import _bidirectional_surface
-from ._grasp_support import DISTAL, PALM, TIPS, measured_hand, rigid, target_points
+from ._grasp_support import DISTAL, PALM, TIPS, measured_hand, partial_measured_hand, rigid, target_points
 
 
 def visible_layer(points):
@@ -135,10 +135,17 @@ class GraspShapeConsensus:
             self.references.clear()
             self.last_side = side
         hand = measured_hand(frame, uv, world, use_surface_consensus=True)
-        if hand is None:
-            return None
+        partial = hand is None
+        if partial:
+            if not missing or primary_pose is not None:
+                return None
+            hand = partial_measured_hand(frame, uv, world)
+            if hand is None:
+                return None
+        visible = np.isfinite(hand).all(axis=1)
+        fingers = hand[np.array(TIPS)[visible[TIPS]]]
         points = target_points(frame)
-        if points is None or np.min(np.linalg.norm(points[:, None] - hand[TIPS], axis=2)) >= .055:
+        if points is None or not len(fingers) or np.min(np.linalg.norm(points[:, None] - fingers, axis=2)) >= .055:
             return None
         self.last_contact = index
         if primary_pose is not None:
@@ -152,7 +159,14 @@ class GraspShapeConsensus:
         poses, anchors, parts = [], [], []
         target_center = np.median(target, axis=0)
         for source_hash, previous, reference in self.references:
-            for part, ids in enumerate((slice(None), PALM, DISTAL)):
+            groups = (slice(None), PALM, DISTAL)
+            if partial:
+                # Each anatomical group must independently determine a rotation.
+                groups = tuple(np.asarray(ids)[visible[ids]] for ids in
+                               (np.arange(len(hand)), PALM, [3,4,7,8,11,12,15,16,19,20]))
+            for part, ids in enumerate(groups):
+                if partial and (len(ids) < 3 or np.linalg.svd(hand[ids]-hand[ids].mean(0),compute_uv=False)[1]<.008):
+                    continue
                 pose = rigid(previous[ids], hand[ids]) @ reference
                 cloud = self.source @ pose[:3, :3].T + pose[:3, 3]
                 delta = target_center - np.median(cloud, axis=0)
@@ -184,7 +198,9 @@ class GraspShapeConsensus:
         sources = sorted({anchors[i] for i in accepted})
         if len(sources) < 3 or len({parts[i] for i in accepted}) < 2 or agreeing.mean() < .7:
             return None
-        return best, dict(method="hand_motion_with_bidirectional_measured_shape_consensus",
+        method = ("visible_grasp_joints_with_measured_shape" if partial
+                  else "hand_motion_with_bidirectional_measured_shape_consensus")
+        return best, dict(method=method, **({"measured_joint_ids": np.flatnonzero(visible).tolist()} if partial else {}),
                           source_geometry_hash=self.origin, attachment_hashes=sources,
                           target_hash=frame.evidence_hash, surface_agreement=float(strength),
                           pose_agreement_fraction=float(agreeing.mean()))
