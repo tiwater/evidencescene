@@ -1,7 +1,8 @@
-"""Cache the two prospectively registered camera views of four non-test DexYCB actions."""
+"""Cache a registered development cohort from the original DexYCB subject archives."""
 
 import argparse
 from contextlib import ExitStack
+import fcntl
 import hashlib
 import json
 from pathlib import Path
@@ -21,6 +22,10 @@ SOURCES = {
     "20200813-subject-02": ("1Uo7MLqTbXEa-8s7YQZ3duugJ1nXFEo62", "19da5de3a2552cb70cc895cfdc77a87fad479d0507446b36ee087ad73f0d433f"),
 }
 CAMERAS = ("836212060125", "932122060857")
+COHORTS = {
+    "metric-prior": (1, CAMERAS),
+    "verified-support": (3, ("839512060362", "932122060861")),
+}
 
 
 class ArchivePrefix:
@@ -60,22 +65,31 @@ class ArchivePrefix:
         return self.stream.read(n)
 
 
-def prepare(subject, original, cache):
+def prepare(subject, original, cache, cohort="metric-prior", prefix_cache=None):
+    first, cameras = COHORTS[cohort]
+    stop = first + 2
     file_id, expected = SOURCES[subject]
     cache.mkdir(exist_ok=True, parents=True)
     folder = cache / subject
     if folder.exists():
         manifest = json.loads((folder / "manifest.json").read_text())
+        if manifest.get("cohort", "metric-prior") != cohort or tuple(manifest["cameras"]) != cameras:
+            raise ValueError("cached action directory belongs to another development cohort")
         if any(digest(folder / (name + ".tar")) != sha for name, sha in manifest["actions"].items()):
             raise ValueError("retained action checksum mismatch")
         return
-    prefix = cache / (subject + ".prefix")
-    if not prefix.exists():
-        source = original / ("subject" + subject[-2:] + "-prefix-64m.part")
-        if digest(source) != expected:
-            raise ValueError("original publisher prefix checksum mismatch")
-        shutil.copyfile(source, prefix)
-    with tempfile.TemporaryDirectory(dir=cache) as temporary, prefix.open("r+b") as stream:
+    prefix_cache = prefix_cache or cache
+    prefix_cache.mkdir(parents=True, exist_ok=True)
+    prefix = prefix_cache / (subject + ".prefix")
+    with tempfile.TemporaryDirectory(dir=cache) as temporary, prefix.open("a+b") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        if not stream.seek(0, 2):
+            source = original / ("subject" + subject[-2:] + "-prefix-64m.part")
+            if digest(source) != expected:
+                raise ValueError("original publisher prefix checksum mismatch")
+            with source.open("rb") as initial:
+                shutil.copyfileobj(initial, stream)
+        stream.seek(0)
         if hashlib.sha256(stream.read(64 << 20)).hexdigest() != expected:
             raise ValueError("prefix identity mismatch")
         stream.seek(0)
@@ -93,16 +107,16 @@ def prepare(subject, original, cache):
                 action = parts[1]
                 if action not in order:
                     order.append(action)
-                if len(order) == 4:
+                if len(order) > stop:
                     break
-                if action == order[0]:
+                if len(order) <= first:
                     continue
                 if action not in archives:
                     archives[action] = stack.enter_context(tarfile.open(out / (action + ".tar"), "w"))
                     counts[action] = set()
                 if len(parts) == 3 and parts[2] == "meta.yml":
                     name = "meta.yml"
-                elif len(parts) == 4 and parts[2] in CAMERAS and FRAME.fullmatch(parts[3]):
+                elif len(parts) == 4 and parts[2] in cameras and FRAME.fullmatch(parts[3]):
                     name = "/".join(parts[2:])
                 else:
                     continue
@@ -112,15 +126,15 @@ def prepare(subject, original, cache):
                 info = tarfile.TarInfo(name)
                 info.size = member.size
                 archives[action].addfile(info, tar.extractfile(member))
-        if len(order) != 4 or len(archives) != 2:
+        if len(order) != stop + 1 or len(archives) != 2:
             raise ValueError("incomplete registered actions")
         actions = {}
-        for action in order[1:3]:
+        for action in order[first:stop]:
             path = out / (action + ".tar")
             with tarfile.open(path) as tar:
                 metadata = yaml.safe_load(tar.extractfile("meta.yml"))
             required = {"meta.yml"}
-            for camera in CAMERAS:
+            for camera in cameras:
                 for frame in range(metadata["num_frames"]):
                     for stem, ext in (("color","jpg"),("aligned_depth_to_color","png"),("labels","npz")):
                         required.add(f"{camera}/{stem}_{frame:06d}.{ext}")
@@ -128,7 +142,7 @@ def prepare(subject, original, cache):
                 raise ValueError(f"incomplete registered camera packets for {action}")
             actions[action] = digest(path)
         manifest = dict(subject=subject, publisher_file_id=file_id, prefix_bytes=prefix.stat().st_size,
-                        prefix_sha256=digest(prefix), skipped_action=order[0], cameras=CAMERAS, actions=actions)
+                        prefix_sha256=digest(prefix), skipped_action=order[0], cohort=cohort, skipped_actions=order[:first], cameras=cameras, actions=actions)
         (out / "manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
         out.rename(folder)
         print(subject, actions, flush=True)
@@ -139,5 +153,7 @@ if __name__ == "__main__":
     parser.add_argument("subject", choices=SOURCES)
     parser.add_argument("prefix_directory", type=Path)
     parser.add_argument("cache", type=Path)
+    parser.add_argument("--cohort", choices=COHORTS, default="metric-prior")
+    parser.add_argument("--prefix-cache", type=Path, help="reuse a growing publisher archive prefix across cohorts")
     options = parser.parse_args()
-    prepare(options.subject, options.prefix_directory, options.cache)
+    prepare(options.subject, options.prefix_directory, options.cache, options.cohort, options.prefix_cache)

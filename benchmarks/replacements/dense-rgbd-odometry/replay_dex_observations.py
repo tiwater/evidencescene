@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import hashlib
+from importlib.metadata import version
 import json
 import os
 import subprocess
@@ -74,6 +75,13 @@ def implementation(backend, tracker):
         identity["libraries"].update(
             cupy=cupy.__version__, cuda_runtime=cupy.cuda.runtime.runtimeGetVersion()
         )
+        if model_dir := os.environ.get("EVIDENCESCENE_BOOTSTRAP_MODEL"):
+            folder = Path(model_dir)
+            identity["metric_depth_prior"] = {
+                filename: digest(folder / filename)
+                for filename in ("model.safetensors", "config.json", "preprocessor_config.json")
+            }
+            identity["libraries"].update(torch=version("torch"), transformers=version("transformers"))
     elif backend in ("bundletrack", "bundletrack-online"):
         import torch
 
