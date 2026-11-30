@@ -1,0 +1,24 @@
+{
+  "sequence": "mustard_easy_00_02",
+  "masks": "generated",
+  "candidate": {
+    "auc": 0.9238060211843742,
+    "published": 688,
+    "denominator": 688,
+    "over90": 0,
+    "update_p50_ms": 12.704910495813238,
+    "update_p95_ms": 46.517091752684784
+  },
+  "bundletrack": {
+    "auc": 0.9060945582648309,
+    "published": 685,
+    "denominator": 688,
+    "over90": 0,
+    "update_p50_ms": 56.538,
+    "update_p95_ms": 79.6794
+  },
+  "update_process_peak_rss_kib": 742244,
+  "decoded_inputs_sha256": "b5e99bebbadd51ffedebc9a0d664693001a55f0c33c29a0b84f7318bdeafc405",
+  "baseline_sha256": "e452c4baebba89d1312dd0f711fadf5eec5fb68f0ce3f99e385085b5cddb1683",
+  "mesh_sha256": "f156897814cba5889427759c52d76f7d7c7dd7902aef87e38ec898195bbc6d79"
+}
