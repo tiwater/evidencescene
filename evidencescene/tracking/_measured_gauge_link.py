@@ -5,9 +5,44 @@ import numpy as np
 from ._multiview_registration import lift, transform
 
 
+def normalized_gray(rgb, mask):
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    values = gray[mask != 0]
+    if values.size == 0:
+        return gray
+    lower, upper = np.percentile(values, [10, 90])
+    gain = 160 / max(upper - lower, 16)
+    return np.clip((gray.astype(np.float32) - lower) * gain + 40, 0, 255).astype(np.uint8)
+
+
+def measured_pixels(gray, depth_m, mask):
+    # Every lifted point uses its own measured range. Reject isolated readings
+    # and depth boundaries without requiring a fully populated neighborhood.
+    interior = cv2.erode(mask, np.ones((3, 3), np.uint8)).astype(bool)
+    usable = interior & (depth_m > 0)
+    padded = np.pad(depth_m, 1)
+    support = np.zeros(depth_m.shape, np.uint8)
+    for dy in range(3):
+        for dx in range(3):
+            neighbor = padded[dy:dy + depth_m.shape[0], dx:dx + depth_m.shape[1]]
+            support += (neighbor > 0) & (abs(neighbor - depth_m) < .012)
+    usable &= support >= 4
+    # Select the strongest measured image location per cell. Unlike detecting
+    # corners first, this preserves correspondences on partially sampled depth.
+    strength = cv2.cornerMinEigenVal(gray, 5)
+    y, x = np.nonzero(usable & (strength > 1e-5))
+    cell = (y // 4) * ((gray.shape[1] + 3) // 4) + x // 4
+    order = np.lexsort((-strength[y, x], cell))
+    first = np.unique(cell[order], return_index=True)[1]
+    indices = order[first]
+    if len(indices) > 800:
+        indices = indices[np.linspace(0, len(indices) - 1, 800, dtype=int)]
+    return np.column_stack((x[indices], y[indices])).astype(np.float32)
+
+
 class FirstViewBearings:
     def __init__(self, frame):
-        self.image = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+        self.image = normalized_gray(frame.color_rgb, frame.mask)
         self.mask = np.asarray(frame.mask > 0, np.uint8)
         self.depth = frame.depth_mm
         self.intrinsics = frame.intrinsics.copy()
@@ -25,27 +60,26 @@ class FirstViewBearings:
         z=frame.depth_mm*.001
         if np.count_nonzero(mask & (z>0)) < max(30,.25*mask.sum()):
             return None
-        current=cv2.cvtColor(frame.color_rgb,cv2.COLOR_RGB2GRAY)
-        src=self.pixels
-        sxy=cv2.boundingRect(self.mask)
-        txy=cv2.boundingRect(mask)
-        shift=np.array(txy[:2])+np.array(txy[2:])*.5-np.array(sxy[:2])-np.array(sxy[2:])*.5
-        guess=(src+shift).astype(np.float32)
-        opts=dict(winSize=(19,19),maxLevel=3,flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
-        dst,fw,_=cv2.calcOpticalFlowPyrLK(self.image,current,src,guess,**opts)
-        reverse,rv,_=cv2.calcOpticalFlowPyrLK(current,self.image,dst,src.copy(),**opts)
-        x,y=np.rint(dst).astype(int).T
-        h,w=mask.shape
-        ok=(x>=0)&(x<w)&(y>=0)&(y<h)
-        x,y=x.clip(0,w-1),y.clip(0,h-1)
-        ok &= (fw.ravel()>0)&(rv.ravel()>0)&(np.linalg.norm(reverse-src,axis=1)<.8)
-        # Use true, locally continuous sensor depth for the metric link.
-        low=cv2.erode(z,np.ones((3,3),np.uint8))
-        high=cv2.dilate(z,np.ones((3,3),np.uint8))
-        ok &= (mask[y,x]>0)&(low[y,x]>0)&((high[y,x]-low[y,x])<.012)
-        src,dst,depth=src[ok],dst[ok],z[y[ok],x[ok]]
-        if len(src)<20:
+        current = normalized_gray(frame.color_rgb, mask)
+        dst = measured_pixels(current, z, mask)
+        if len(dst) < 20:
             return None
+        first_box = np.asarray(cv2.boundingRect(self.mask))
+        current_box = np.asarray(cv2.boundingRect(mask))
+        shift = first_box[:2] - current_box[:2] + .5 * (first_box[2:] - current_box[2:])
+        opts = dict(winSize=(19, 19), maxLevel=3, flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
+        src, found, _ = cv2.calcOpticalFlowPyrLK(current, self.image, dst, (dst + shift).astype(np.float32), **opts)
+        back, reverse, _ = cv2.calcOpticalFlowPyrLK(self.image, current, src, dst.copy(), **opts)
+        h, w = mask.shape
+        u, v = np.rint(src).astype(int).T
+        keep = (u >= 0) & (u < w) & (v >= 0) & (v < h)
+        keep &= self.mask[v.clip(0, h - 1), u.clip(0, w - 1)] > 0
+        keep &= (found.ravel() > 0) & (reverse.ravel() > 0) & (np.linalg.norm(back - dst, axis=1) < .8)
+        src, dst = src[keep], dst[keep]
+        if len(src) < 20:
+            return None
+        x, y = dst.astype(int).T
+        depth = z[y, x]
         points=lift(dst,depth,frame.intrinsics)
         cell=np.floor(src/8).astype(int)
         held=(cell[:,0]+2*cell[:,1])%4==0
