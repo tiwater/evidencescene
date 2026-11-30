@@ -97,7 +97,10 @@ def refine_edge_pose(pose, sources, measurement, k):
 class EdgeKeyframes(PatchKeyframes):
     def __init__(self):
         super().__init__()
+        from ._raw_edge_closure import RawEdgeClosure
+
         self.edges = []
+        self.raw_closure = RawEdgeClosure()
         self.refine_edges = refine_edge_pose
 
     def track_observation(self, gray, mask, depth, intrinsics):
@@ -117,6 +120,18 @@ class EdgeKeyframes(PatchKeyframes):
             (src, kind) for rot, src, kind, _ in views[:2] if distance(rot, pose) < 0.20
         ]
         new = self.refine_edges(pose, selected, obs, k)
+        admit = (
+            len(obs[0]) >= 24
+            and len(self.edges) < 64
+            and (not views or distance(views[0][0], new) > 0.12)
+        )
+        if admit:
+            new = self.raw_closure.add(new, gray, mask, depth, k, self.refine)
+            for i, (old, xyz, kind, frame_index) in enumerate(self.edges):
+                revised = self.raw_closure.poses[i]
+                anchored = transform(xyz, np.linalg.inv(revised) @ old)
+                anchored.setflags(write=False)
+                self.edges[i] = revised, anchored, kind, frame_index
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)
@@ -138,11 +153,7 @@ class EdgeKeyframes(PatchKeyframes):
             )
             if self.bank and self.bank[-1] is old:
                 self.bank[-1] = self.recent_match
-        if (
-            len(obs[0]) >= 24
-            and len(self.edges) < 64
-            and (not views or distance(views[0][0], new) > 0.12)
-        ):
+        if admit:
             edge_pts = transform(obs[2], np.linalg.inv(new))
             edge_kind = np.ascontiguousarray(obs[3], dtype=np.uint8)
             edge_pts.setflags(write=False)
