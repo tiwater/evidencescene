@@ -122,18 +122,48 @@ def checked_contact_pose(anchor, material, hand, side, proposed, points):
     held = cells.sum(axis=1) % 2 == 0
     if min(len(np.unique(cells[side], axis=0)) for side in (held, ~held)) < 3:
         return None
-    errors = []
-    for transform in transforms:
-        observed = material @ transform[:3, :3].T + transform[:3, 3]
-        distances = np.linalg.norm(observed[:, None] - contact, axis=2).min(axis=1)
-        errors.append([float(np.median(distances[group])) for group in (held, ~held)])
-    if any(primary < .065 or alternative > .03 or primary - alternative < .05
-           for primary, alternative in zip(*errors)):
+    primary, direct = [material @ m[:3, :3].T + m[:3, 3] for m in transforms]
+
+    def nearest(points):
+        distances = np.linalg.norm(points[:, None] - contact, axis=2)
+        ids = np.argmin(distances, axis=1)
+        return ids, distances[np.arange(len(points)), ids]
+
+    def partition_medians(errors):
+        return [float(np.median(errors[group])) for group in (held, ~held)]
+
+    primary_errors = partition_medians(nearest(primary)[1])
+    if min(primary_errors) < .065:
         return None
-    return motion @ base, dict(method="measured_contact_contradicts_primary_pose",
-                               attachment_hashes=[motion_source, source],
-                               primary_contact_medians_m=errors[0], grasp_contact_medians_m=errors[1],
-                               measured_target_rays=len(contact))
+    indices, direct_distances = nearest(direct)
+    alternative = partition_medians(direct_distances)
+    adjustment = np.zeros(3)
+    if max(alternative) > .03:
+        # Each disjoint set of source cells predicts a range-based translation.
+        # Its prediction must improve alignment on the opposite half too.
+        hints = []
+        for group in (held, ~held):
+            close = group & (direct_distances < .05)
+            if len(np.unique(cells[close], axis=0)) < 3 or len(np.unique(indices[close])) < 3:
+                return None
+            hints.append(np.median(contact[indices[close]] - direct[close], axis=0))
+        if max(np.linalg.norm(h) for h in hints) > .025 or np.linalg.norm(hints[0]-hints[1]) > .012:
+            return None
+        for hint, group in zip(hints, (~held, held)):
+            error = np.median(nearest(direct[group]+hint)[1])
+            if error > .025 or np.median(direct_distances[group]) - error < .005:
+                return None
+        adjustment = np.mean(hints, axis=0)
+        alternative = partition_medians(nearest(direct+adjustment)[1])
+    if any(estimate > .03 or error - estimate < .05 for error, estimate in zip(primary_errors, alternative)):
+        return None
+    prediction = motion @ base
+    prediction[:3, 3] += adjustment
+    return prediction, dict(method="measured_contact_contradicts_primary_pose",
+                            attachment_hashes=[motion_source, source],
+                            primary_contact_medians_m=primary_errors, grasp_contact_medians_m=alternative,
+                            contact_translation_adjustment_m=adjustment.tolist(), measured_target_rays=len(contact))
+
 
 
 class GraspSupport:
