@@ -1,0 +1,186 @@
+{
+  "004_005_008_025_037": {
+    "group": "rotation-transfer",
+    "scene": "004_005_008_025_037",
+    "arms": {
+      "control": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 3,
+        "denominator": 840,
+        "scored_poses": 336,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.36111950286363353
+      },
+      "textured-volume": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 3,
+        "denominator": 840,
+        "scored_poses": 336,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.36565530484656433
+      },
+      "static-identity-diagnostic": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 840,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.08498443211431507
+      },
+      "volumetric-anchor": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 3,
+        "denominator": 840,
+        "scored_poses": 336,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.3646210283014604
+      },
+      "rgbd-bundle-adjustment": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 3,
+        "denominator": 840,
+        "scored_poses": 336,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.14607766713837644
+      },
+      "metric-bootstrap": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 828,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.731358926536716
+      }
+    }
+  },
+  "004_007_009_036_037_040_061": {
+    "group": "rotation-transfer",
+    "scene": "004_007_009_036_037_040_061",
+    "arms": {
+      "control": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 0,
+        "denominator": 1059,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "textured-volume": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 0,
+        "denominator": 1059,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "static-identity-diagnostic": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 1059,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.06070186773005763
+      },
+      "volumetric-anchor": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 0,
+        "denominator": 1059,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "rgbd-bundle-adjustment": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 0,
+        "denominator": 1059,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "metric-bootstrap": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 911,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6092736741487821
+      }
+    }
+  },
+  "005_011_021_025_035_036_040_061": {
+    "group": "metric-transfer",
+    "scene": "005_011_021_025_035_036_040_061",
+    "arms": {
+      "control": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 0,
+        "denominator": 1241,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "textured-volume": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 0,
+        "denominator": 1241,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "static-identity-diagnostic": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 1241,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0566393415938324
+      },
+      "metric-bootstrap": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 0,
+        "denominator": 1241,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      }
+    }
+  },
+  "006_008_011_021_035_037_052": {
+    "group": "metric-transfer",
+    "scene": "006_008_011_021_035_037_052",
+    "arms": {
+      "control": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 0,
+        "denominator": 1294,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "textured-volume": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 0,
+        "denominator": 1294,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "static-identity-diagnostic": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 1294,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.049134499541438094
+      },
+      "metric-bootstrap": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 0,
+        "denominator": 1294,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      }
+    }
+  }
+}
