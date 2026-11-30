@@ -119,7 +119,10 @@ class EdgeKeyframes(PatchKeyframes):
         ]
         new = self.refine_edges(pose, selected, obs, k)
         if self.volume is not None:
-            new = self.volume.refine(new, mask, depth, k)
+            affine = k @ np.linalg.inv(intrinsics)
+            silhouette = cv2.warpAffine(np.asarray(self._raw_segmentation > 0, np.uint8),
+                                        affine[:2], (gray.shape[1],gray.shape[0]),flags=cv2.INTER_NEAREST)
+            new = self.volume.refine(new, mask, depth, k, silhouette)
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)
