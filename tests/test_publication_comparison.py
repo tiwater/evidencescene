@@ -37,3 +37,17 @@ def test_end_to_end_includes_cold_start_and_all_tracker_calls():
     assert stream_receipt(run, 2)["stream_frames"] == 2
     with pytest.raises(ValueError):
         stream_receipt({**run, "update_ms": [900, 200]}, 2)
+
+
+def test_pooled_time_weights_each_update_and_includes_abstaining_workers():
+    from publication_comparison import stream_performance, stream_receipt
+
+    first = stream_receipt(dict(stream_elapsed_s=2.,cold_start_to_first_output_s=.5,
+                                update_ms=[100,10,10,10,10]), 5)
+    second = stream_receipt(dict(stream_elapsed_s=3.,cold_start_to_first_output_s=.75,
+                                 update_ms=[100,1000]), 2)
+    result = stream_performance([dict(first,postinitial_calls=4), dict(second,postinitial_calls=1)], 3)
+    assert result["decode_to_pose_fps"] == pytest.approx(7/5)
+    assert result["scorable_postinitial_poses_per_second"] == pytest.approx(3/5)
+    assert result["steady_tracker_update_p50_p95_ms"] == pytest.approx([10,802])
+    assert stream_performance([{}, first], 3) is None

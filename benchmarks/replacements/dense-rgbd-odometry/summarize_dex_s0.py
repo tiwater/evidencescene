@@ -8,7 +8,7 @@ from statistics import mean, median
 
 import yaml
 
-from publication_comparison import publication_comparison
+from publication_comparison import publication_comparison, stream_performance
 from cache_dex_s0 import CAMERAS, SUBJECTS, digest
 
 ARMS = ("sdk-cuda", "bundletrack")
@@ -127,6 +127,7 @@ def summarize(cache, scores):
                 median_track_update_p50_ms=median(r["update_p50_ms"] for r in updates) if updates else None,
                 median_track_update_p95_ms=median(r["update_p95_ms"] for r in updates) if updates else None,
                 max_process_peak_rss_kib=max(r["peak_rss_kib"] for r in runtime),
+                end_to_end=stream_performance(runtime, sum(r[arm]["published"] for r in measured)),
                 denominator=n,
                 published=sum(r[arm]["published"] for r in measured),
                 over90=sum(r[arm]["over90"] for r in measured),
@@ -158,6 +159,16 @@ def summarize(cache, scores):
         camera_clips=len(clips),
         gpu_models_and_drivers=sorted(gpu_models),
         host_boot_sha256=sorted(boots),
+        per_gpu_end_to_end={
+            name + " / driver " + driver: {
+                arm: stream_performance(
+                    [r["runtime"][arm] for r in rows if (r["gpu"]["name"], r["gpu"]["driver"]) == (name, driver)],
+                    sum(r[arm]["published"] for r in rows if r["status"] == "scored"
+                        and (r["gpu"]["name"], r["gpu"]["driver"]) == (name, driver)),
+                )
+                for arm in ARMS
+            } for name, driver in sorted(gpu_models)
+        },
         implementations=versions,
         publication_comparison=publication_comparison(
             ((r["subject"], r["session"], r["bundletrack"], r["sdk-cuda"])

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import mean, median
 
-from publication_comparison import publication_comparison
+from publication_comparison import publication_comparison, stream_performance
 from ycbm_validation import SPLIT
 
 
@@ -19,6 +19,7 @@ def summarize_rows(rows):
         runtime = [r["runtime"][arm] for r in visible]
         updates = [r for r in runtime if r["postinitial_calls"]]
         totals[arm] = dict(
+            end_to_end=stream_performance(runtime, sum(s["published"] for s in stats)),
             scored_tracks=len(stats),
             initialized_with_initial_reference=sum(r[arm]["initialized"] for r in measured),
             annotated_postinitial_frames=count,

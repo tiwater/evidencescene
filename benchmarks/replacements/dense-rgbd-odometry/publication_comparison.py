@@ -14,7 +14,29 @@ def stream_receipt(run, frames):
         raise ValueError("missing or inconsistent end-to-end timing")
     if sum(run["update_ms"]) / 1000 > elapsed + 1e-6:
         raise ValueError("stream wall time below measured tracker calls")
-    return dict(stream_elapsed_s=elapsed, cold_start_to_first_output_s=cold, stream_frames=frames)
+    times = np.asarray(run["update_ms"],dtype=float)
+    if times.shape != (frames,) or not np.isfinite(times).all() or (times < 0).any():
+        raise ValueError("missing or invalid individual tracker times")
+    return dict(stream_elapsed_s=elapsed, cold_start_to_first_output_s=cold, stream_frames=frames,
+                postinitial_update_ms=times[1:].tolist())
+
+
+def stream_performance(runtime, published):
+    """Aggregate complete target workers with identical timing boundaries."""
+    if not runtime or any("stream_elapsed_s" not in r for r in runtime):
+        return None
+    total_time = sum(r["stream_elapsed_s"] for r in runtime)
+    total_frames = sum(r["stream_frames"] for r in runtime)
+    updates = [t for r in runtime for t in r.get("postinitial_update_ms", ())]
+    cold = [r["cold_start_to_first_output_s"] for r in runtime]
+    expected_updates = sum(r["postinitial_calls"] for r in runtime)
+    quantiles = np.percentile(updates,[50,95]).tolist() if updates and len(updates)==expected_updates else None
+    return dict(decoded_frames=total_frames, elapsed_seconds=total_time,
+                decode_to_pose_fps=total_frames/total_time,
+                scorable_postinitial_poses_per_second=published/total_time,
+                cold_start_to_first_output_p50_p95_s=np.percentile(cold,[50,95]).tolist(),
+                steady_tracker_update_p50_p95_ms=quantiles)
+
 
 
 def publication_comparison(tracks, expected_recordings):
