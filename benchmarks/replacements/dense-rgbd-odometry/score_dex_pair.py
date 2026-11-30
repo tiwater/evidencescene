@@ -53,10 +53,11 @@ def image(archive, name, flags):
 def verify_replay_sources(sdk_sources, control_sources, reused_native):
     changed = {name for name in sdk_sources.keys() | control_sources.keys()
                if sdk_sources.get(name) != control_sources.get(name)}
-    # These are the only changed files in the frozen gap-recovery experiment.
-    # The native entry point imports none of their registration routines.
-    sdk_only_changes = {"_bidirectional_surface.py", "_multiview_registration.py",
-                        "_surface_recovery.py", "multiview_rgbd.py"}
+    # Only candidate registration modules can differ when reusing the exact
+    # previously scored native bytes. The native runner and replay stay pinned.
+    sdk_only_changes = {"_bidirectional_surface.py", "_measured_gauge_link.py",
+                        "_metric_bootstrap.py", "_multiview_registration.py",
+                        "_scene_motion_link.py", "_surface_recovery.py", "multiview_rgbd.py"}
     if changed and (not reused_native or not changed <= sdk_only_changes):
         raise ValueError(f"replay package changed outside the paired protocol: {sorted(changed)}")
 

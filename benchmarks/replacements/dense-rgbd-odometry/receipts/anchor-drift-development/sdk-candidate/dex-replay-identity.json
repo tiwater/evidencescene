@@ -1,0 +1,182 @@
+[
+  {
+    "path": "20200709-subject-01/20200709_145132/836212060125/10.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/836212060125/12.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/836212060125/16.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/836212060125/2.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/836212060125/9.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/932122060857/10.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/932122060857/12.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/932122060857/16.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/932122060857/2.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_145132/932122060857/9.json.gz",
+    "frames": 74,
+    "pose_rows": 74,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_150654/836212060125/13.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_150654/836212060125/16.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_150654/932122060857/15.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/836212060125/11.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/836212060125/16.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/836212060125/17.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/932122060857/11.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/932122060857/16.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/932122060857/17.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+    "frames": 70,
+    "pose_rows": 70,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_155922/836212060125/1.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_155922/836212060125/5.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_155922/932122060857/1.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_155922/932122060857/21.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  },
+  {
+    "path": "20200813-subject-02/20200813_155922/932122060857/5.json.gz",
+    "frames": 72,
+    "pose_rows": 72,
+    "different_pose_rows": 0
+  }
+]
