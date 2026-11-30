@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from statistics import mean, median
 
+from publication_comparison import publication_comparison
 from ycbm_validation import SPLIT
 
 
@@ -66,7 +67,12 @@ def summarize(plan, rows):
                 raise ValueError("invalid postinitial pose accounting")
             if s["denominator"] and not 0 <= s["auc"] <= s["published"]/s["denominator"] + 1e-12:
                 raise ValueError("invalid failure-inclusive AUC")
-    return dict(all_scenes=summarize_rows(rows), per_scene={
+    comparison = publication_comparison(
+        ((r["scene"], r["scene"], r["control"], r["candidate"])
+         for r in rows if "control" in r and "candidate" in r),
+        {(scene, scene) for scene in scenes},
+    )
+    return dict(all_scenes=summarize_rows(rows), publication_comparison=comparison, per_scene={
         s: summarize_rows([r for r in rows if r["scene"] == s]) for s in scenes
     })
 

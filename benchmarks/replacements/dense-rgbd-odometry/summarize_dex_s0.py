@@ -8,6 +8,7 @@ from statistics import mean, median
 
 import yaml
 
+from publication_comparison import publication_comparison
 from cache_dex_s0 import CAMERAS, SUBJECTS, digest
 
 ARMS = ("sdk-cuda", "bundletrack")
@@ -107,6 +108,7 @@ def summarize(cache, scores):
                         "no_postinitial_reference",
                     ) or (row["status"] == "no_postinitial_reference" and annotated):
                         raise ValueError(f"unexpected reference status at {path}")
+                    row["subject"] = subject
                     rows.append(row)
     if set(scores.rglob("*.json")) != expected:
         raise ValueError("unexpected extra score files")
@@ -157,6 +159,11 @@ def summarize(cache, scores):
         gpu_models_and_drivers=sorted(gpu_models),
         host_boot_sha256=sorted(boots),
         implementations=versions,
+        publication_comparison=publication_comparison(
+            ((r["subject"], r["session"], r["bundletrack"], r["sdk-cuda"])
+             for r in rows if r["status"] == "scored"),
+            {(subject, session) for subject, session, _ in clips},
+        ),
         totals=totals,
     )
 
