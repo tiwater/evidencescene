@@ -109,7 +109,8 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
     cv2.setNumThreads(1)
     if scene_name is not None and scene_name not in SCENES:
         raise ValueError("scene outside the selected partition")
-    if backend_name == "bundletrack" and not (scene_name and target):
+    native = backend_name in ("bundletrack", "bundletrack-online")
+    if native and not (scene_name and target):
         raise ValueError("native replay requires one scene and target per process")
     for scene in [scene_name] if scene_name else SCENES:
         folder = inputs / scene
@@ -162,7 +163,7 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
                         if measured:
                             stream_start = packet_start
                             from replay_dex_observations import implementation, sample_worker_gpu
-                            if backend_name not in ("sdk-cuda", "bundletrack") or not target:
+                            if (backend_name != "sdk-cuda" and not native) or not target:
                                 raise ValueError("reserved replay requires an isolated GPU target")
                             stop = Event()
                             pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
@@ -202,7 +203,7 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
                     if row.get("stationary_evidence"):
                         stationary_frames.append(i)
                     pose = row["camera_from_object"]
-                    if backend_name == "bundletrack" and pose is not None:
+                    if native and pose is not None:
                         from suite_common import polar_so3
 
                         pose = polar_so3(pose)
@@ -324,7 +325,7 @@ def score(work, archives, output):
                 raise ValueError(
                     f"trajectory does not match the registered target at {rel}"
                 )
-            if "bundletrack" in (a.get("backend"), b.get("backend")):
+            if {a.get("backend"), b.get("backend")} & {"bundletrack", "bundletrack-online"}:
                 if (
                     not a.get("decoded_inputs_sha256")
                     or not a.get("host_boot_sha256")
@@ -484,7 +485,7 @@ if __name__ == "__main__":
             sub.add_argument(
                 "--backend",
                 dest="backend_name",
-                choices=("sdk-cpu", "sdk-cuda", "bundletrack"),
+                choices=("sdk-cpu", "sdk-cuda", "bundletrack", "bundletrack-online"),
                 default="sdk-cuda",
             )
             sub.add_argument("--scene", dest="scene_name")
