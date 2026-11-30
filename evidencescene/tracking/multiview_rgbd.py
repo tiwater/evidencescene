@@ -43,6 +43,7 @@ class MultiviewRgbdBackend:
             raise ValueError("device must be auto, cpu or cuda")
         self.registration_device = device
         self._accelerator = None
+        self._motion_hypotheses = None
         if metric_depth_model is not None and (device != "cuda" or not edge_refinement):
             raise ValueError("metric_depth_model requires CUDA with edge refinement")
         self._bootstrap = None
@@ -68,6 +69,8 @@ class MultiviewRgbdBackend:
 
                 self._tracker.refine_edges = self._accelerator.edges
                 self._tracker.volume = VolumetricAnchor()
+                from ._free_space_pose import MotionHypotheses
+                self._motion_hypotheses = MotionHypotheses()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
         self._witness = None
@@ -199,6 +202,9 @@ class MultiviewRgbdBackend:
                   and self._last_measured_pose is not None and not self._awaits_measured_link
                   and self._rejected_update is None):
                 pose, temporal_evidence = self._recover_gap(frame)
+            free_space_evidence = None
+            if self._motion_hypotheses is not None and pose is not None and not self._awaits_measured_link:
+                pose, free_space_evidence = self._motion_hypotheses.advance(frame, pose)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -263,6 +269,7 @@ class MultiviewRgbdBackend:
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
             temporal_motion_evidence=_copy_gauge(temporal_evidence),
+            free_space_evidence=free_space_evidence,
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
@@ -383,6 +390,7 @@ class MultiviewRgbdBackend:
 
     def close(self):
         self._accelerator = None
+        self._motion_hypotheses = None
         self._tracker = None
         self._bootstrap = None
         self._first_bearings = None
