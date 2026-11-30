@@ -103,3 +103,7 @@ Evaluate 9316da3864626e3bb85f15b0cf528bcb2bf1dc81 across the ten opened YCB-M re
 ### Prospective transfer of measured small-surface initialization
 
 Freeze b8f3faf8f0e61def405794b289c00a06af8e57f9 for the same four-action, 32-track prospective development comparison before opening any trajectories or scores from those actions. Its 138-track development gain came from one previously inspected object. Use the existing eight observation packets, ae3443c harness, pinned metric-depth, flow and hand models and identical native output bytes on the same T4 and VM boot. Independently score all tracks from the original labels, including abstentions. Report every added, changed and removed pose relative to 9316da3. Report all three frozen SDKs on these actions. They share the same four recordings and contribute one cohort. The nine moving-camera and official DexYCB test partitions remain reserved.
+
+### Paired GPU descriptor-matching cost on two opened moving-camera streams
+
+Profile-guided optimization selected the marker and sugar box from the opened recording 004_007_024_037_040_052. Repeat both streams on the same dedicated T4 with the full 2c7f977 and 14c83fd SDKs, identical ae3443c replay and model weights. Per object use control, candidate, candidate, control order in separate processes. Preserve every trajectory and report any pose-row differences, end-to-end throughput, steady p50/p95 update latency and peak sampled worker memory. Keep the RTX 5090 experiment and T4 experiment distinct. Interpretation applies to these two selected development streams.
