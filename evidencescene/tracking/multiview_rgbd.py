@@ -48,6 +48,7 @@ class MultiviewRgbdBackend:
         self._bootstrap = None
         self._initial_geometry = None
         self._first_bearings = None
+        self._bounded_bearings = None
         self._metric_link_evidence = None
         self._scene_anchor = None
         self._sparse_anchor = None
@@ -123,7 +124,7 @@ class MultiviewRgbdBackend:
             depth = frame.depth_mm
             initial_geometry = None
             sparse_measured_origin = False
-            if self._bootstrap is not None and old_view is None:
+            if self._bootstrap is not None and old_view is None and not self._awaits_measured_link:
                 raw = frame.mask > 0
                 if raw.any() and np.count_nonzero(raw & (depth > 0)) < .30 * np.count_nonzero(raw):
                     # Try the exact existing measured-view initializer before making
@@ -148,7 +149,9 @@ class MultiviewRgbdBackend:
                     else:
                         sparse_measured_origin = True
             pose = None
-            if self._first_bearings is not None and (self._first_bearings.attempts < 8 or self._index % 8 == 0):
+            image_only = self._bounded_bearings is not None and not np.any((frame.mask > 0) & (frame.depth_mm > 0))
+            if (self._first_bearings is not None and not image_only
+                    and (self._first_bearings.attempts < 8 or self._index % 8 == 0)):
                 link = self._first_bearings.link(frame)
                 if link is not None:
                     pose = self._start_measured_map(frame, link)
@@ -165,6 +168,14 @@ class MultiviewRgbdBackend:
                         if recovered is not None:
                             self._sparse_anchor = None
                             pose = recovered
+            if initial_geometry is not None and initial_geometry["source"] == "metric_prior_calibrated_by_local_background":
+                from ._bearing_range_support import BoundedBearingRegistration
+
+                anchor = BoundedBearingRegistration(frame, depth, initial_geometry)
+                if anchor.ready and self._bounded_bearings is None:
+                    if pose is None:
+                        pose = np.eye(4)
+                    self._bounded_bearings = anchor, pose.copy()
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
                 self._first_bearings = FirstViewBearings(frame)
@@ -199,6 +210,12 @@ class MultiviewRgbdBackend:
                   and self._last_measured_pose is not None and not self._awaits_measured_link
                   and self._rejected_update is None):
                 pose, temporal_evidence = self._recover_gap(frame)
+            if pose is None and self._awaits_measured_link and image_only:
+                anchor, reference = self._bounded_bearings
+                if anchor.source != frame.evidence_hash:
+                    link = anchor.link(frame, self._first_bearings.scene_motion)
+                    if link is not None:
+                        pose, temporal_evidence = link[0] @ reference, link[1]
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -386,6 +403,7 @@ class MultiviewRgbdBackend:
         self._tracker = None
         self._bootstrap = None
         self._first_bearings = None
+        self._bounded_bearings = None
         self._scene_anchor = None
         self._sparse_anchor = None
         self._last_measured_pose = None

@@ -167,6 +167,13 @@ class MetricBootstrap:
         scale=float(np.median(vote[fit]))
         deviation=float(np.median(np.abs(np.log(vote[check]/scale))))
         if deviation>.12:
+            if not (measured & mask).any():
+                from ._bearing_range_support import local_ranges
+                reflected = self.infer(np.ascontiguousarray(frame.color_rgb[:, ::-1]))[:, ::-1]
+                local = local_ranges(frame, z, reflected)
+                if local is not None:
+                    local[1]["model_artifact_sha256"] = self.artifact_sha256
+                    return local
             return original,None
         predicted=z*scale
         observed_mask=mask & measured & np.isfinite(predicted) & (predicted>.05)

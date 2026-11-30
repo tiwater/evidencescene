@@ -25,7 +25,7 @@ class SceneMotionLink:
         keypoints, descriptors = self.sift.detectAndCompute(gray, keep)
         return np.array([key.pt for key in keypoints], np.float32).reshape(-1, 2), descriptors
 
-    def estimate(self, frame):
+    def estimate_background(self, frame):
         gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
         mask = np.asarray(frame.mask > 0, np.uint8)
         points, desc = self.background(gray, mask)
@@ -65,12 +65,20 @@ class SceneMotionLink:
         valid = (check[:,2] > 0) & (errors < 2.)
         if valid.mean() < .7 or len(np.unique(cells[held][valid],axis=0)) < 5:
             return None
+        return first_from_now, gray, mask, dict(
+            fit_inliers=len(selected), background_validation_inliers=int(valid.sum())
+        )
+
+    def estimate(self, frame):
+        background = self.estimate_background(frame)
+        if background is None:
+            return None
+        first_from_now, gray, mask, evidence = background
         object_support = self.verify_target(gray, mask, frame.depth_mm, first_from_now)
         if object_support is None:
             return None
         return np.linalg.inv(first_from_now), dict(method="background_motion_verified_on_target",
-            source_hash=self.evidence,target_hash=frame.evidence_hash,fit_inliers=len(selected),
-            background_validation_inliers=int(valid.sum()),**object_support)
+            source_hash=self.evidence,target_hash=frame.evidence_hash,**evidence,**object_support)
 
     def verify_target(self, gray, mask, depth_mm, pose):
         interior = cv2.erode(mask, np.ones((3,3),np.uint8)) > 0
