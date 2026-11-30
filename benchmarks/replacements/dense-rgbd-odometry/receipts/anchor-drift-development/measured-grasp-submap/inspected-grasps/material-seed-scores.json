@@ -1,0 +1,176 @@
+[
+  {
+    "key": "20200813_154304-932122062010-15",
+    "parent": {
+      "auc": 0.4489128128536313,
+      "denominator": 73,
+      "published": 36,
+      "over90": 0
+    },
+    "maps": {
+      "36": {
+        "recenter": {
+          "auc": 0.4578940983088104,
+          "denominator": 73,
+          "published": 72,
+          "over90": 0
+        },
+        "direct": {
+          "auc": 0.5690379393469015,
+          "denominator": 73,
+          "published": 72,
+          "over90": 0
+        },
+        "initial": {
+          "auc": 0.5690379393469015,
+          "denominator": 73,
+          "published": 72,
+          "over90": 0
+        },
+        "grasp": {
+          "auc": 0.5690379393469015,
+          "denominator": 73,
+          "published": 72,
+          "over90": 0
+        },
+        "both": {
+          "auc": 0.5690379393469015,
+          "denominator": 73,
+          "published": 72,
+          "over90": 0
+        },
+        "material_translation": {
+          "auc": 0.5619872052666667,
+          "denominator": 73,
+          "published": 72,
+          "over90": 0
+        },
+        "material_rigid": {
+          "auc": 0.5268045769722031,
+          "denominator": 73,
+          "published": 72,
+          "over90": 0
+        }
+      },
+      "38": {
+        "recenter": {
+          "auc": 0.45115675210271117,
+          "denominator": 73,
+          "published": 71,
+          "over90": 0
+        },
+        "direct": {
+          "auc": 0.5369023877599166,
+          "denominator": 73,
+          "published": 71,
+          "over90": 0
+        },
+        "initial": {
+          "auc": 0.5369023877599166,
+          "denominator": 73,
+          "published": 71,
+          "over90": 0
+        },
+        "grasp": {
+          "auc": 0.5369023877599166,
+          "denominator": 73,
+          "published": 71,
+          "over90": 0
+        },
+        "both": {
+          "auc": 0.5369023877599166,
+          "denominator": 73,
+          "published": 71,
+          "over90": 0
+        },
+        "material_translation": {
+          "auc": 0.5253971026724253,
+          "denominator": 73,
+          "published": 71,
+          "over90": 0
+        },
+        "material_rigid": {
+          "auc": 0.4489128128536313,
+          "denominator": 73,
+          "published": 71,
+          "over90": 31
+        }
+      }
+    }
+  },
+  {
+    "key": "20200813_155058-932122061900-18",
+    "parent": {
+      "auc": 0.3525777404415882,
+      "denominator": 75,
+      "published": 27,
+      "over90": 0
+    },
+    "maps": {}
+  },
+  {
+    "key": "20200813_155356-840412060917-20",
+    "parent": {
+      "auc": 0.48386722490366063,
+      "denominator": 69,
+      "published": 49,
+      "over90": 0
+    },
+    "maps": {
+      "38": {
+        "recenter": {
+          "auc": 0.6260351375851072,
+          "denominator": 69,
+          "published": 69,
+          "over90": 0
+        },
+        "direct": {
+          "auc": 0.5135005197765432,
+          "denominator": 69,
+          "published": 69,
+          "over90": 0
+        },
+        "initial": {
+          "auc": 0.5135005197765432,
+          "denominator": 69,
+          "published": 69,
+          "over90": 0
+        },
+        "grasp": {
+          "auc": 0.5135005197765432,
+          "denominator": 69,
+          "published": 69,
+          "over90": 0
+        },
+        "both": {
+          "auc": 0.5135005197765432,
+          "denominator": 69,
+          "published": 69,
+          "over90": 0
+        },
+        "material_translation": {
+          "auc": 0.5135005197765432,
+          "denominator": 69,
+          "published": 69,
+          "over90": 0
+        },
+        "material_rigid": {
+          "auc": 0.5135005197765432,
+          "denominator": 69,
+          "published": 69,
+          "over90": 0
+        }
+      }
+    }
+  },
+  {
+    "key": "20200813_155633-841412060263-20",
+    "parent": {
+      "auc": 0.47523289806441005,
+      "denominator": 71,
+      "published": 36,
+      "over90": 0
+    },
+    "maps": {}
+  }
+]

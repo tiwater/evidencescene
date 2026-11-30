@@ -1,0 +1,156 @@
+[
+  {
+    "key": "20200813_154304-932122062010-15",
+    "prior": {
+      "auc": 0.4489128128536313,
+      "denominator": 73,
+      "published": 36,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.45214438382393507,
+      "denominator": 73,
+      "published": 43,
+      "over90": 0
+    },
+    "extra": [
+      {
+        "index": 35,
+        "centroid_mm": 75.9804994599075,
+        "rotation_deg": 24.369632480796177
+      },
+      {
+        "index": 37,
+        "centroid_mm": 83.74584152429888,
+        "rotation_deg": 46.167982784054274
+      },
+      {
+        "index": 39,
+        "centroid_mm": 85.30039530733788,
+        "rotation_deg": 58.82543062848887
+      },
+      {
+        "index": 40,
+        "centroid_mm": 88.95526905423422,
+        "rotation_deg": 62.04407272848217
+      },
+      {
+        "index": 41,
+        "centroid_mm": 99.94086978255098,
+        "rotation_deg": 61.76206528217035
+      },
+      {
+        "index": 42,
+        "centroid_mm": 107.93563483575889,
+        "rotation_deg": 61.68284313546889
+      },
+      {
+        "index": 43,
+        "centroid_mm": 126.25380933197428,
+        "rotation_deg": 67.9332062274058
+      }
+    ]
+  },
+  {
+    "key": "20200813_155058-840412060917-18",
+    "prior": {
+      "auc": 0.5384105139027744,
+      "denominator": 75,
+      "published": 47,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.55695952483629,
+      "denominator": 75,
+      "published": 49,
+      "over90": 0
+    },
+    "extra": [
+      {
+        "index": 53,
+        "centroid_mm": 19.262275094419163,
+        "rotation_deg": 49.53597449752977
+      },
+      {
+        "index": 54,
+        "centroid_mm": 19.17833108746685,
+        "rotation_deg": 48.7815798665684
+      }
+    ]
+  },
+  {
+    "key": "20200813_155058-932122061900-18",
+    "prior": {
+      "auc": 0.3525777404415882,
+      "denominator": 75,
+      "published": 27,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.3525777404415882,
+      "denominator": 75,
+      "published": 27,
+      "over90": 0
+    },
+    "extra": []
+  },
+  {
+    "key": "20200813_155356-840412060917-20",
+    "prior": {
+      "auc": 0.48386722490366063,
+      "denominator": 69,
+      "published": 49,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.5007429736773057,
+      "denominator": 69,
+      "published": 49,
+      "over90": 0
+    },
+    "extra": []
+  },
+  {
+    "key": "20200813_155356-932122061900-20",
+    "prior": {
+      "auc": 0.6611087063697807,
+      "denominator": 69,
+      "published": 69,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.6611087063697807,
+      "denominator": 69,
+      "published": 69,
+      "over90": 0
+    },
+    "extra": []
+  },
+  {
+    "key": "20200813_155633-841412060263-20",
+    "prior": {
+      "auc": 0.47523289806441005,
+      "denominator": 71,
+      "published": 36,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.4848017176653294,
+      "denominator": 71,
+      "published": 38,
+      "over90": 0
+    },
+    "extra": [
+      {
+        "index": 37,
+        "centroid_mm": 53.27905004406869,
+        "rotation_deg": 35.92786529541973
+      },
+      {
+        "index": 38,
+        "centroid_mm": 62.20867771984243,
+        "rotation_deg": 50.8926625283999
+      }
+    ]
+  }
+]
