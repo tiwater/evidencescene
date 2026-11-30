@@ -263,7 +263,13 @@ class MultiviewRgbdBackend:
         check = self._rejected_update
         if check is None:
             if pose is None:
-                return None, None
+                from ._surface_recovery import surface_link
+
+                link = surface_link(previous, frame)
+                if link is None:
+                    return None, None
+                recovered = self._start_measured_map(frame, (link[0] @ reference_pose, link[1]))
+                return (recovered, link[1]) if recovered is not None else (None, None)
             relative = pose @ np.linalg.inv(reference_pose)
             # An unusually large one-observation rotation requests independent
             # verification. It is never sufficient grounds to reject real motion.
