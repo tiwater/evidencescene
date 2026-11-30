@@ -95,6 +95,10 @@ def masked_corners(image, mask):
 
 class LandmarkViews:
     def __init__(self):
+        from ._covisible_anchors import AnchorAdjustment
+
+        self.adjustment = AnchorAdjustment()
+        self.seen = []
         self.refine = direct
         self.frame_index = 0
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
@@ -149,6 +153,7 @@ class LandmarkViews:
             & (np.linalg.norm(back - src, axis=1) < 1.2)
         )
         valid &= (mask[y, x] > 0) & (depth[y, x] > 0)
+        self.seen.append((view, np.flatnonzero(valid), dst[valid]))
         return view.landmarks[valid], dst[valid], depth[y[valid], x[valid]]
 
     def track_local(self, image, mask, depth, k):
@@ -557,7 +562,16 @@ class PatchKeyframes(LandmarkViews):
         self.frame_index += 1
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         support, depth = self.prepare_depth(mask, depth_mm)
-        return self.track_observation(gray, support, depth, intrinsics)
+        self.seen.clear()
+        previously_retained = len(self.views)
+        pose = self.track_observation(gray, support, depth, intrinsics)
+        new_view = len(self.views) > previously_retained
+        if new_view:
+            v = self.views[-1]
+            self.seen.append((v, np.arange(len(v.pixels)), v.pixels))
+        if new_view or self.frame_index % 6 == 0:
+            self.adjustment.update(self.views, self.seen)
+        return pose
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
