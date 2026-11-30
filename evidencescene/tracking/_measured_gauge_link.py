@@ -53,11 +53,25 @@ class FirstViewBearings:
         self.attempts = 0
         from ._scene_motion_link import SceneMotionLink
         self.scene_motion = SceneMotionLink(frame)
+        self.silhouette = None
 
-    def link(self, frame):
+    def link(self, frame, *, verify_silhouette=False):
         self.attempts += 1
         estimate = self.object_link(frame)
-        return estimate if estimate is not None else self.scene_motion.estimate(frame)
+        if estimate is not None:
+            return estimate
+        if not verify_silhouette:
+            return self.scene_motion.estimate(frame)
+        background = self.scene_motion.estimate_background(frame)
+        if background is None:
+            return None
+        linked = self.scene_motion.link_target(frame, background)
+        if linked is not None:
+            return linked
+        if self.silhouette is None:
+            from ._silhouette_gauge import SilhouetteGauge
+            self.silhouette = SilhouetteGauge(self.scene_motion)
+        return self.silhouette.check(frame, background)
 
     def object_link(self, frame):
         if self.pixels is None or len(self.pixels)<20:
