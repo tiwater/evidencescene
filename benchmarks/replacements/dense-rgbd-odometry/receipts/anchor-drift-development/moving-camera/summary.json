@@ -90,6 +90,30 @@
         "scored_poses": 672,
         "severe_rotations": 0,
         "frame_mean_auc": 0.7275269785480937
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 672,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7275269785480937
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 672,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7299474434470496
+      },
+      "observed-motion-check": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 672,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7299474434470496
       }
     }
   },
@@ -184,6 +208,30 @@
         "scored_poses": 736,
         "severe_rotations": 0,
         "frame_mean_auc": 0.6132507550985508
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 996,
+        "severe_rotations": 4,
+        "frame_mean_auc": 0.8339456516512996
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 994,
+        "severe_rotations": 4,
+        "frame_mean_auc": 0.8363023783828722
+      },
+      "observed-motion-check": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 979,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8250472247407589
       }
     }
   },
@@ -262,6 +310,30 @@
         "scored_poses": 1067,
         "severe_rotations": 0,
         "frame_mean_auc": 0.7350010817343833
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 1067,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7350010817343833
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 1067,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7467575160480345
+      },
+      "observed-motion-check": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 1067,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7467575160480345
       }
     }
   },
@@ -340,6 +412,30 @@
         "scored_poses": 614,
         "severe_rotations": 0,
         "frame_mean_auc": 0.3959867642039901
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 614,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.3959867642039901
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 618,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.39857557276033506
+      },
+      "observed-motion-check": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 618,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.39857557276033506
       }
     }
   },
@@ -410,6 +506,30 @@
         "scored_poses": 631,
         "severe_rotations": 0,
         "frame_mean_auc": 0.49184932851320284
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 631,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.49184932851320284
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 631,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.4887857418549188
+      },
+      "observed-motion-check": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 630,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.48794367861465243
       }
     }
   },
@@ -480,6 +600,30 @@
         "scored_poses": 0,
         "severe_rotations": 0,
         "frame_mean_auc": 0.0
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "observed-motion-check": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
       }
     }
   },
@@ -542,6 +686,30 @@
         "scored_poses": 791,
         "severe_rotations": 0,
         "frame_mean_auc": 0.8233129019142461
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 791,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8233129019142461
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 791,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8233129019142461
+      },
+      "observed-motion-check": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 783,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8157883061439106
       }
     }
   },
@@ -604,6 +772,30 @@
         "scored_poses": 813,
         "severe_rotations": 0,
         "frame_mean_auc": 0.6706487419221567
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 814,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6933031322720488
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 814,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6886380428019997
+      },
+      "observed-motion-check": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 814,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6886380428019997
       }
     }
   },
@@ -642,6 +834,30 @@
         "scored_poses": 551,
         "severe_rotations": 0,
         "frame_mean_auc": 0.4626019650899873
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 927,
+        "scored_poses": 551,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.4626019650899873
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 927,
+        "scored_poses": 614,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6224270557620396
+      },
+      "observed-motion-check": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 927,
+        "scored_poses": 614,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6224270557620396
       }
     }
   },
@@ -680,6 +896,30 @@
         "scored_poses": 576,
         "severe_rotations": 0,
         "frame_mean_auc": 0.4826673949438696
+      },
+      "scene-motion-verification": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 4,
+        "denominator": 835,
+        "scored_poses": 577,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.4867218787355249
+      },
+      "scene-motion-recovery": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 4,
+        "denominator": 835,
+        "scored_poses": 577,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.48704455096344496
+      },
+      "observed-motion-check": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 4,
+        "denominator": 835,
+        "scored_poses": 568,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.4800016338327454
       }
     }
   }
