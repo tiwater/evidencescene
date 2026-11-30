@@ -130,6 +130,22 @@
         "scored_poses": 672,
         "severe_rotations": 0,
         "frame_mean_auc": 0.7299474434470496
+      },
+      "verified-gap-track": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 672,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7299474434470496
+      },
+      "independent-scale": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 672,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7299474434470496
       }
     }
   },
@@ -264,6 +280,22 @@
         "scored_poses": 979,
         "severe_rotations": 0,
         "frame_mean_auc": 0.8240089904403146
+      },
+      "verified-gap-track": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 981,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.825784914562648
+      },
+      "independent-scale": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 981,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.825784914562648
       }
     }
   },
@@ -382,6 +414,22 @@
         "scored_poses": 1067,
         "severe_rotations": 0,
         "frame_mean_auc": 0.7467556217546936
+      },
+      "verified-gap-track": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 1070,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7487333082238176
+      },
+      "independent-scale": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 1070,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.7487333082238176
       }
     }
   },
@@ -500,6 +548,22 @@
         "scored_poses": 618,
         "severe_rotations": 0,
         "frame_mean_auc": 0.39857557276033506
+      },
+      "verified-gap-track": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 619,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.39896391865549496
+      },
+      "independent-scale": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 619,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.39896391865549496
       }
     }
   },
@@ -610,6 +674,22 @@
         "scored_poses": 630,
         "severe_rotations": 0,
         "frame_mean_auc": 0.5002716747892916
+      },
+      "verified-gap-track": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 635,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.5036427746153359
+      },
+      "independent-scale": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 635,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.5036427746153359
       }
     }
   },
@@ -720,6 +800,22 @@
         "scored_poses": 0,
         "severe_rotations": 0,
         "frame_mean_auc": 0.0
+      },
+      "verified-gap-track": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "independent-scale": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 1098,
+        "scored_poses": 1034,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6995506459203347
       }
     }
   },
@@ -816,6 +912,22 @@
         "frame_mean_auc": 0.7491398038475336
       },
       "sparse-measured-link": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 783,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8157883061439106
+      },
+      "verified-gap-track": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 783,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8157883061439106
+      },
+      "independent-scale": {
         "visible_tracks": 5,
         "initialized_on_first_visible": 5,
         "denominator": 810,
@@ -924,6 +1036,22 @@
         "scored_poses": 814,
         "severe_rotations": 0,
         "frame_mean_auc": 0.6888009415904617
+      },
+      "verified-gap-track": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 814,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6888009415904617
+      },
+      "independent-scale": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 814,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6888009415904617
       }
     }
   },
@@ -1002,6 +1130,22 @@
         "scored_poses": 614,
         "severe_rotations": 0,
         "frame_mean_auc": 0.6224270557620396
+      },
+      "verified-gap-track": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 927,
+        "scored_poses": 615,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6232724744364588
+      },
+      "independent-scale": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 927,
+        "scored_poses": 615,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6232724744364588
       }
     }
   },
@@ -1080,6 +1224,22 @@
         "scored_poses": 568,
         "severe_rotations": 0,
         "frame_mean_auc": 0.4800016338327454
+      },
+      "verified-gap-track": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 4,
+        "denominator": 835,
+        "scored_poses": 569,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.48067363346024283
+      },
+      "independent-scale": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 4,
+        "denominator": 835,
+        "scored_poses": 569,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.48067363346024283
       }
     }
   }
