@@ -133,20 +133,26 @@ class LandmarkViews:
     def __init__(self):
         self.refine = direct
         self.frame_index = 0
+        self._sensor_grid = None
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
         self.views = []
         self.last = None
         self.pose = np.eye(4)
         self.velocity = np.eye(4)
 
-    def make_view(self, image, mask, depth, k, pose):
+    def make_view(self, image, mask, depth, k, pose, *, sensor_grid=None):
         corners = masked_corners(image, mask)
         uv = np.empty((0,2),np.float32) if corners is None else corners[:,0]
         x, y = np.rint(uv).astype(int).T
         z = depth[y,x]
         uv = uv[(z > 0) & np.isfinite(z)]
         if len(uv) < 6:
-            uv = distributed_measured_features(image, mask, depth)
+            raw = sensor_grid if sensor_grid is not None else self._sensor_grid
+            if raw is None:
+                return None
+            measured_mask, measured_mm = raw
+            eligible = (mask > 0) & (measured_mask > 0) & (measured_mm > 0)
+            uv = distributed_measured_features(image, eligible, depth)
             if uv is None:
                 return None
         x, y = np.rint(uv).astype(int).T
@@ -590,11 +596,15 @@ class PatchKeyframes(LandmarkViews):
     def update(self, frame):
         return self.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
 
-    def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
+    def update_rgbd(self, rgb, depth_mm, mask, intrinsics, *, sensor_depth_mm=None):
         self.frame_index += 1
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         support, depth = self.prepare_depth(mask, depth_mm)
-        return self.track_observation(gray, support, depth, intrinsics)
+        self._sensor_grid = (mask, depth_mm if sensor_depth_mm is None else sensor_depth_mm)
+        try:
+            return self.track_observation(gray, support, depth, intrinsics)
+        finally:
+            self._sensor_grid = None
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()

@@ -125,7 +125,7 @@ class MultiviewRgbdBackend:
                     mask, measured = self._tracker.prepare_depth(frame.mask, depth)
                     measured_view = self._tracker.make_view(
                         cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY), mask, measured,
-                        frame.intrinsics, self._tracker.pose)
+                        frame.intrinsics, self._tracker.pose, sensor_grid=(frame.mask, frame.depth_mm))
                     if measured_view is None:
                         depth, initial_geometry = self._bootstrap.complete(frame)
             pose = None
@@ -134,7 +134,8 @@ class MultiviewRgbdBackend:
                 if link is not None:
                     pose = self._start_measured_map(frame, link)
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:
-                pose = self._tracker.update_rgbd(frame.color_rgb,depth,frame.mask,frame.intrinsics)
+                pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,
+                                                 sensor_depth_mm=frame.depth_mm)
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
                 self._first_bearings = FirstViewBearings(frame)
