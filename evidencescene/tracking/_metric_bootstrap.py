@@ -2,7 +2,6 @@
 from pathlib import Path
 import os
 
-import cv2
 import numpy as np
 
 
@@ -24,18 +23,53 @@ class MetricBootstrap:
                                                    mode="bilinear", align_corners=False)
             return image[0,0].float().cpu().numpy()
 
+    def from_metric_prior(self, frame, prediction):
+        """Return an explicitly provisional surface when sensor scale is unobservable."""
+        original = frame.depth_mm
+        mask = frame.mask > 0
+        reflected = self.infer(np.ascontiguousarray(frame.color_rgb[:, ::-1]))[:, ::-1]
+        valid = mask & np.isfinite(prediction) & np.isfinite(reflected)
+        valid &= (prediction > .08) & (prediction < 8) & (reflected > .08) & (reflected < 8)
+        if valid.sum() < .9 * mask.sum():
+            return original, None
+        disagreement = np.abs(np.log(prediction[valid] / reflected[valid]))
+        if np.percentile(disagreement, 90) > .12:
+            return original, None
+        estimate = np.zeros(prediction.shape, dtype=np.float32)
+        estimate[valid] = np.sqrt(prediction[valid] * reflected[valid])
+        known = valid & (original > 0)
+        if known.any():
+            sensor_error = np.abs(np.log(estimate[known] / (original[known] * .001)))
+            if np.median(sensor_error) > .12:
+                return original, None
+        fill = valid & (original == 0)
+        if np.count_nonzero(fill) < 16:
+            return original, None
+        completed = original.copy()
+        completed[fill] = np.rint(estimate[fill] * 1000).astype(original.dtype)
+        return completed, dict(
+            source="uncalibrated_pretrained_metric_depth_prior",
+            model="Depth-Anything-V2-Metric-Indoor-Small-hf",
+            flip_log_depth_difference_p90=float(np.percentile(disagreement, 90)),
+            measured_foreground_pixels=int(np.count_nonzero(known)),
+            missing_pixels_filled=int(np.count_nonzero(fill)),
+            requires_measured_pose_link=True,
+        )
+
     def complete(self, frame):
         original = frame.depth_mm
         mask = np.asarray(frame.mask>0)
         measured = original>0
         if mask.sum()<32 or (mask & measured).sum() >= .30*mask.sum():
             return original,None
+        if not os.environ.get("EVIDENCESCENE_BOOTSTRAP_MODEL"):
+            return original, None
         z=self.infer(frame.color_rgb)
         # Estimate scale from one set of spatial cells and check it on another.
         # Foreground measurements remain available for a separate local check.
         y,x=np.nonzero(measured & ~mask & np.isfinite(z) & (z>.05))
         if len(y)<80:
-            return original,None
+            return self.from_metric_prior(frame, z)
         observed=original[y,x]*.001
         ratio=observed/z[y,x]
         key=(y//32)*((mask.shape[1]+31)//32)+x//32
@@ -50,7 +84,7 @@ class MetricBootstrap:
         fit=valid & (cells%3!=0)
         check=valid & (cells%3==0)
         if fit.sum()<8 or check.sum()<4:
-            return original,None
+            return self.from_metric_prior(frame, z)
         scale=float(np.median(vote[fit]))
         deviation=float(np.median(np.abs(np.log(vote[check]/scale))))
         if deviation>.12:
