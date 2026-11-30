@@ -280,6 +280,10 @@ class MultiviewRgbdBackend:
             if self._grasp_support is not None and self._object_axes is None and not self._awaits_measured_link:
                 primary_pose = pose
                 link = self._grasp_support.update(frame, self._index, pose)
+                if primary_pose is not None and link is not None:
+                    # An independently measured contact contradicted this primary.
+                    # Keep the disputed pose out of the shape reference bank.
+                    primary_pose = None
                 if pose is not None and self._grasp_map is not None:
                     self._grasp_map.close()
                     self._grasp_map = None

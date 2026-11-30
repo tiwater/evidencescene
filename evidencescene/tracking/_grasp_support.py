@@ -90,6 +90,52 @@ def rotation_error(a, b):
     return np.degrees(Rotation.from_matrix(a @ b.T).magnitude())
 
 
+def contact_material(points, hand):
+    """Keep the measured target surface close to the observed fingertips."""
+    distances = np.linalg.norm(points[:, None] - hand[TIPS], axis=2).min(axis=1)
+    return points[distances < min(.06, np.percentile(distances, 25) + .01)]
+
+
+def checked_contact_pose(anchor, material, hand, side, proposed, points):
+    """Check a disputed object pose against independently measured grasp contact rays."""
+    if anchor is None or material is None or len(material) < 12:
+        return None
+    old, old_side, base, _, source, motion_source = anchor
+    if old_side != side:
+        return None
+    motion = rigid(old, hand)
+    residual = np.linalg.norm(old @ motion[:3, :3].T + motion[:3, 3] - hand, axis=1)
+    if np.percentile(residual, 80) > .025:
+        return None
+    palm = rigid(old[PALM], hand[PALM])
+    distal = rigid(old[DISTAL], hand[DISTAL])
+    if rotation_error(palm[:3, :3], distal[:3, :3]) > 40:
+        return None
+    contact = points[np.linalg.norm(points[:, None] - hand[TIPS], axis=2).min(axis=1) < .075]
+    if len(contact) < 8:
+        return None
+    transforms = (proposed @ np.linalg.inv(base), motion)
+    center = np.r_[np.median(material, axis=0), 1.]
+    if np.linalg.norm(((transforms[0] - motion) @ center)[:3]) < .07:
+        return None
+    cells = np.floor(material / .008).astype(int)
+    held = cells.sum(axis=1) % 2 == 0
+    if min(len(np.unique(cells[side], axis=0)) for side in (held, ~held)) < 3:
+        return None
+    errors = []
+    for transform in transforms:
+        observed = material @ transform[:3, :3].T + transform[:3, 3]
+        distances = np.linalg.norm(observed[:, None] - contact, axis=2).min(axis=1)
+        errors.append([float(np.median(distances[group])) for group in (held, ~held)])
+    if any(primary < .065 or alternative > .03 or primary - alternative < .05
+           for primary, alternative in zip(*errors)):
+        return None
+    return motion @ base, dict(method="measured_contact_contradicts_primary_pose",
+                               attachment_hashes=[motion_source, source],
+                               primary_contact_medians_m=errors[0], grasp_contact_medians_m=errors[1],
+                               measured_target_rays=len(contact))
+
+
 class GraspSupport:
     def __init__(self, model):
         with Path(model).open("rb") as stream:
@@ -100,6 +146,7 @@ class GraspSupport:
         self.last_ms = -1
         self.geometry = None
         self.anchor = None
+        self.contact_material = None
         self.references = []
         self.last_contact = None
         self.origin_surface = None
@@ -157,6 +204,7 @@ class GraspSupport:
             if (np.linalg.norm(((predicted - pose) @ center)[:3]) < .025
                     and rotation_error(predicted[:3, :3], pose[:3, :3]) < 25):
                 self.anchor = hand, side, pose.copy(), bounds, source, origin
+                self.contact_material = contact_material(points, hand)
                 break
         self.references = (self.references + [(hand, side, pose.copy(), bounds, source)])[-8:]
 
@@ -186,6 +234,10 @@ class GraspSupport:
             return None
         self.last_contact = index
         if pose is not None:
+            checked = checked_contact_pose(self.anchor, self.contact_material, hand, side, pose, points)
+            if checked is not None:
+                checked[1].update(target_hash=frame.evidence_hash, hand_model_sha256=MODEL_SHA256)
+                return checked
             self._observe(hand, side, pose, points, frame.evidence_hash)
             return None
         if self.anchor is None:

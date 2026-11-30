@@ -154,3 +154,26 @@ def test_last_independent_grasp_can_verify_a_gap_and_is_released_on_reset(monkey
     state.clear_material_anchors()
     assert state.latest_material_anchor is None
     assert state.verify_material_motion(frame(3), 3, None) is None
+
+
+def test_attached_contact_can_falsify_a_primary_pose_on_two_sets_of_range_cells():
+    from evidencescene.tracking._grasp_support import checked_contact_pose, TIPS
+
+    rng = np.random.default_rng(29)
+    hand = rng.normal(0, .022, (21, 3)) + [0., 0., .80]
+    contact = np.repeat(hand[TIPS], 8, axis=0) + rng.uniform(-.009, .009, (40, 3))
+    anchor = (hand, "Right", np.eye(4), None, "attached", "co-motion")
+    moved = np.eye(4)
+    moved[:3, 3] = [.018, -.016, -.007]
+    current = hand + moved[:3, 3]
+    observed = contact + moved[:3, 3]
+    wrong = moved.copy()
+    wrong[2, 3] += .18
+    corrected, proof = checked_contact_pose(anchor, contact, current, "Right", wrong, observed)
+    np.testing.assert_allclose(corrected, moved, atol=1e-9)
+    assert min(proof["primary_contact_medians_m"]) > .10
+    assert max(proof["grasp_contact_medians_m"]) < 1e-9
+    assert checked_contact_pose(anchor, contact, current, "Right", moved, observed) is None
+    assert checked_contact_pose(anchor, contact, current, "Left", wrong, observed) is None
+    assert checked_contact_pose(anchor, contact, current, "Right", wrong, observed + [.2, 0, 0]) is None
+    assert checked_contact_pose(anchor, contact[:2], current, "Right", wrong, observed) is None
