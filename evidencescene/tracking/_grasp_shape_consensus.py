@@ -81,12 +81,18 @@ class GraspShapeConsensus:
         target = _bidirectional_surface.TargetSurface(frame)
         if not target.count:
             return None
-        candidates = []
-        for anchor in reversed(self.material_anchors):
-            paired = _bidirectional_surface.link_surfaces(anchor.prepared(), target)
-            if paired is not None:
-                motion, correspondence = paired
-                candidates.append((motion @ anchor.pose, correspondence, anchor.evidence))
+        def candidates_for(**options):
+            candidates = []
+            for anchor in reversed(self.material_anchors):
+                paired = _bidirectional_surface.link_surfaces(anchor.prepared(), target, **options)
+                if paired is not None:
+                    motion, correspondence = paired
+                    candidates.append((motion @ anchor.pose, correspondence, anchor.evidence))
+            return candidates
+
+        candidates = candidates_for()
+        if not candidates:
+            candidates = candidates_for(clipped=True)
         if not candidates:
             return None
         pose, correspondence, ancestor = max(candidates, key=lambda c: min(c[1]["forward"]["checked_cells"], c[1]["reverse"]["checked_cells"]))

@@ -79,3 +79,29 @@ def test_dense_cuda_link_needs_bidirectional_texture_and_range():
     assert log["source_hash"]=="first" and log["target_hash"]=="second"
     assert min(log[side]["checked_cells"] for side in ("forward","reverse"))>=4
     assert dense_link(first,frame(np.full_like(image,128),moved.mask,"flat")) is None
+
+
+def test_projected_rays_distinguish_sensor_edge_from_object_crop():
+    import pytest
+    from evidencescene.tracking._bidirectional_surface import _SAMPLE, TargetSurface
+    from evidencescene.tracking._multiview_cuda import cuda_available
+
+    if not cuda_available():
+        pytest.skip("CUDA required")
+    import cupy as cp
+
+    y, x = np.mgrid[:96, :144]
+    mask = (x >= 0) & (x < 32) & (y > 20) & (y < 70)
+    frame = SimpleNamespace(
+        color_rgb=np.zeros((*mask.shape, 3), np.uint8), mask=mask,
+        depth_mm=mask.astype(np.uint16)*1000, evidence_hash="border",
+        intrinsics=np.array([[100., 0, 72.], [0, 100., 48.], [0, 0, 1.]]),
+    )
+    surface = TargetSurface(frame)
+    assert surface.touches_edge
+    poses = np.repeat(np.eye(4)[None], 3, axis=0)
+    poses[1, 0, 3] = .6    # All projected rays land in observed background.
+    poses[2, 0, 3] = -.6   # All rays leave the camera field of view.
+    residuals = surface.errors(surface, poses, 1, cp.RawKernel(_SAMPLE, "sample"), cp)
+    np.testing.assert_array_equal(residuals[:,:,6].mean(axis=1), [1., 1., 0.])
+    np.testing.assert_array_equal(residuals[:,:,5].mean(axis=1), [1., 0., 0.])

@@ -13,7 +13,7 @@ _SAMPLE = r"""
 extern "C" __global__ void sample(
     const double* xyz, const float* source, const float* image, const double* poses,
     float* errors, int count, int batch, int width, int height,
-    double fx, double fy, double cx, double cy) {
+    double fx, double fy, double cx, double cy, int x0, int y0, int sensor_w, int sensor_h) {
     int j = blockIdx.x * blockDim.x + threadIdx.x;
     if (j >= count * batch) return;
     int i = j % count;
@@ -37,11 +37,12 @@ extern "C" __global__ void sample(
         const float* values = image + (py*width+px)*6;
         for (int k=0; k<6; k++) sample[k] += weight * values[k];
     }
-    float* out = errors + j*6;
+    float* out = errors + j*7;
     const float* ref = source + i*4;
     for (int k=0; k<4; k++) out[k] = sample[k]-ref[k];
     out[4] = sample[4]-z;
     out[5] = sample[5]>.7f && sample[4]>0.f && z>0.;
+    out[6] = z>0. && u+x0>=0 && v+y0>=0 && u+x0<=sensor_w-1 && v+y0<=sensor_h-1;
 }
 """
 
@@ -59,6 +60,9 @@ class TargetSurface:
         # Distance and Gaussian kernels need surrounding background at the
         # crop boundary. Projection still uses the original sensor calibration.
         x0, y0 = max(0, left-12), max(0, top-12)
+        rows, cols = mask.shape
+        self.sensor = tuple(np.int32(v) for v in (x0, y0, cols, rows))
+        self.touches_edge = left == 0 or top == 0 or left + width == cols or top + height == rows
         crop = np.s_[y0:top+height+12, x0:left+width+12]
         mask, rgb = mask[crop], frame.color_rgb[crop]
         depth = frame.depth_mm[crop].astype(np.float32)*.001
@@ -105,10 +109,10 @@ class TargetSurface:
         image = other.images[level]
         height, width = image.shape[:2]
         n = self.count * len(poses)
-        output = cp.empty((len(poses), self.count, 6), cp.float32)
+        output = cp.empty((len(poses), self.count, 7), cp.float32)
         kernel(((n+127)//128,), (128,), (
             self.xyz, self.refs[level], image, cp.asarray(np.ascontiguousarray(poses)), output,
-            np.int32(self.count), np.int32(len(poses)), np.int32(width), np.int32(height), *other.camera))
+            np.int32(self.count), np.int32(len(poses)), np.int32(width), np.int32(height), *other.camera, *other.sensor))
         return output.get()
 
 
@@ -125,11 +129,13 @@ def dense_link(previous, current):
     return link_surfaces(TargetSurface(previous), TargetSurface(current))
 
 
-def link_surfaces(a, b):
+def link_surfaces(a, b, *, clipped=False):
     """Fit and verify two prepared observations without rebuilding their image pyramids."""
     import cupy as cp
 
     if not a.count or not b.count:
+        return None
+    if clipped and not (a.touches_edge or b.touches_edge):
         return None
     kernel = cp.RawKernel(_SAMPLE, "sample")
 
@@ -147,9 +153,16 @@ def link_surfaces(a, b):
             full = source.errors(dest, batch, level, kernel, cp)
             e = exposure_corrected(full, ~source.held)[:,~source.held]
             visible = e[:,:,5] > 0
-            blocks.extend((e[:,:,0].clip(-8,8)/2,
-                           np.where(visible,e[:,:,4].clip(-.035,.035),.025)/.006,
-                           np.where(visible[:,:,None],e[:,:,1:4].clip(-70,70),50).reshape(len(batch),-1)/24))
+            contour = e[:,:,0].clip(-8,8)/2
+            depth = np.where(visible,e[:,:,4].clip(-.035,.035),.025)/.006
+            color = np.where(visible[:,:,None],e[:,:,1:4].clip(-70,70),50)/24
+            if clipped:
+                # A projected ray beyond the physical sensor has no observed
+                # color, range or silhouette. An in-image crop miss still does.
+                observed = e[:,:,6] > 0
+                weight = observed / np.sqrt(np.maximum(observed.mean(axis=1, keepdims=True), .4))
+                contour, depth, color = contour*weight, depth*weight, color*weight[:,:,None]
+            blocks.extend((contour, depth, color.reshape(len(batch),-1)))
         return np.concatenate(blocks, axis=1).astype(np.float64)
 
     steps = np.array([.008,.008,.008,.015,.015,.025])
@@ -168,10 +181,16 @@ def link_surfaces(a, b):
     for source, dest, batch in ((a,b,pose),(b,a,np.linalg.inv(pose))):
         errors = source.errors(dest,batch,1,kernel,cp)
         e = exposure_corrected(errors, ~source.held)[0,source.held]
-        comparable = (e[:,5]>0) & (abs(e[:,4])<.02) & (abs(e[:,0])<5)
+        if clipped:
+            within = e[:,6] > 0
+            if within.mean() < .4:
+                return None
+        else:
+            within = np.ones(len(e), dtype=bool)
+        comparable = within & (e[:,5]>0) & (abs(e[:,4])<.02) & (abs(e[:,0])<5)
         good = comparable & (abs(e[:,4])<.012) & (abs(e[:,0])<4) & (abs(e[:,1:4]).max(axis=1)<35)
         regions = np.unique(source.cells[source.held][good],axis=0)
-        if good.mean()<.55 or len(regions)<4 or comparable.sum()<8:
+        if good[within].mean()<.55 or len(regions)<4 or comparable.sum()<8:
             return None
         source_color = source.intensity[1][source.held][comparable]
         observed_color = source_color + e[comparable,1:4].mean(axis=1)
@@ -180,7 +199,12 @@ def link_surfaces(a, b):
         correlation = float(np.corrcoef(source_color,observed_color)[0,1])
         if not np.isfinite(correlation) or correlation<.75:
             return None
-        checks.append(dict(coverage=float(good.mean()), checked_cells=len(regions),
+        checks.append(dict(coverage=float(good[within].mean()), checked_cells=len(regions),
                            median_mm=float(np.median(abs(e[good,4]))*1000), texture_correlation=correlation))
-    return pose[0], dict(method="bidirectional_measured_surface", source_hash=a.evidence_hash,
+        if clipped:
+            checks[-1]["in_sensor_fraction"] = float(within.mean())
+    if clipped and min(c["in_sensor_fraction"] for c in checks) > .95:
+        return None
+    method = "bidirectional_sensor_clipped_surface" if clipped else "bidirectional_measured_surface"
+    return pose[0], dict(method=method, source_hash=a.evidence_hash,
                          target_hash=b.evidence_hash, forward=checks[0], reverse=checks[1])
