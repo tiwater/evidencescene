@@ -1,0 +1,960 @@
+{
+  "summary": {
+    "all": {
+      "control": {
+        "track_mean_auc": 0.9370429555070771,
+        "published": 2531,
+        "over90": 0,
+        "labeled": 2600,
+        "witnessed": 0,
+        "max_confirmed_rotation_deg": null
+      },
+      "candidate": {
+        "track_mean_auc": 0.937774810255441,
+        "published": 2531,
+        "over90": 0,
+        "labeled": 2600,
+        "witnessed": 0,
+        "max_confirmed_rotation_deg": null
+      }
+    },
+    "grasped": {
+      "control": {
+        "track_mean_auc": 0.7742303598363405,
+        "published": 529,
+        "over90": 0,
+        "labeled": 580,
+        "witnessed": 0,
+        "max_confirmed_rotation_deg": null
+      },
+      "candidate": {
+        "track_mean_auc": 0.7775237062039777,
+        "published": 529,
+        "over90": 0,
+        "labeled": 580,
+        "witnessed": 0,
+        "max_confirmed_rotation_deg": null
+      }
+    },
+    "other": {
+      "control": {
+        "track_mean_auc": 0.9835608399844304,
+        "published": 2002,
+        "over90": 0,
+        "labeled": 2020,
+        "witnessed": 0,
+        "max_confirmed_rotation_deg": null
+      },
+      "candidate": {
+        "track_mean_auc": 0.9835608399844304,
+        "published": 2002,
+        "over90": 0,
+        "labeled": 2020,
+        "witnessed": 0,
+        "max_confirmed_rotation_deg": null
+      }
+    }
+  },
+  "rows": [
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 4,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9974255320589999,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "fba50469a0a9909dc280623fb1e586424fa860e17cdb6825edb95995f8fd1fd2",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9974255320589999,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "24f8871fdf124b5bbbc9e46bc66375d44ba1a7ec0b561901d30f5b57ba00130f",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9953969226745943,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "75dd3b782592d37cdd24cb4a64de5c3078e562465c6662cbd109dc05ec822cd6",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9953969226745943,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "14584a221987db35461af69202bfe8d1aa24a209b4b23c73f26a5bebe6ca2403",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9955787237931981,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "112569da210feaa899554932967a6faea7ce45896b1741409263c95923a91790",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9955787237931981,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "54cf0fc3ad375e39e18198ea8b30e1fcd4879f94b2524f6060e1a28f2685461a",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 17,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9610231430604766,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "48ed3033b4f1db81b78cfc1663a5911e28de52aed445342f3821350112935aee",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9610231430604766,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "7ff6a6216b1e447539281eff87f817c9fc02b1778c5c108c563fdfaa48008007",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 18,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9940396603094719,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "5d6e435950dba3d45bb7adbb005764be09f671f2dc39e19a8de4ab350fd64373",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9940396603094719,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "0e5cfd8a1b7d4372e0fb2bd57a9839b4e1a078d729a35190952d5fb534c38d71",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 4,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.994517909564418,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "436f751e282900ac31df295da13fc24bb4c8a53d7074c19760e16a31dd99cb61",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.994517909564418,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "dedda47561fa9a9e67b059b98faf5e33d2cf41728328e832b7841070e2b8a75e",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9969657672121193,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "80a61c738c0f69a5ce10f47ecea0c1bcaaae0490efb4e318feda847d9eb47cd8",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9969657672121193,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "ab7adba98633d5986c12e18132587f937ac4b65722b559a9286092f7cf4e7a72",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.998383674016934,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "d0090de27eddabe460761e9602b63d3e9729d4c6cfbd6a1ea4cb9250c5fdf3bc",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.998383674016934,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "b69a384d81667425d3ad20fdd1567f758be5019ff52e686368525cf4efe09986",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 17,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9112043107701181,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "3922a367e6e965c55b872d9a1d68cf167ae92f1a7f8988f3ec2fa692881ceee0",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9112043107701181,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "6ee30f1866af29588aad8fd5eaedeca0862bd6c43fd4bb251910af02febc1bb5",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 18,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9936606605039817,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "64c54c1600712b2677fa276be2009d7d826a5c7bda98b357c9354f912609a206",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9936606605039817,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "44126a711c99c29d830b482f6c91c03bb8dd206f0deec0cb3e1b8ce0e5116806",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 4,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9961061215994647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "b9008460184220140b19ec1eb2d075ecba96e9856351f0aa685f784ca4ce5fc4",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9961061215994647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "319fa911bb366d40533ec9054b549743bc973d52554e92e23c6cb207a680177c",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9953382507415174,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "e14028f63a6ba5b8c2fd3291a62e535711af83044364a3ca67fce0195bf7b239",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9953382507415174,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "9a171fdd7b56de3bb65212a82a7058d5315e31ffcc749b39a30cc3f693c35bae",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9909986860400662,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "731bfba80d4e70d10774f0e20b3b1944728e0817657ea0473bfc6e94f82c8a89",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9909986860400662,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "fbb00c77e6ba73c1100cd03727aa5776ad48b014480233a8748020cf659f9549",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 17,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9446423057784021,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "78407be97bbbfdd2fd32ec0096f59e46a6911817e3bf8c3d8cc22dd87df6159e",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9446423057784021,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "cbd6b26c05a4c9a67f7cff316ce45447e22c601bc4ecce1f6e5f80cee2ce97f6",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 18,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9932601159503548,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "fe520180e40ae4459e80ff8d32e0badd3be0cab7bc49ef690e4b39d64315b601",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9932601159503548,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "1f188ec11f1fdc79a1562dc9092f444040811e61eb41f8dc20b479648f47d09f",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 4,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9982783212897177,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "80f75cdd6a486af85a5fe16a6e43e19928f830102f1c289cf69eda3e65200ccf",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9982783212897177,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "cbff4da40879d1105db2a09f63fe7ed922cd955052e2107bd37369342debb830",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9935269127081812,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "95b5832dc43475c76e1e0556d79df0718db4a292a811431951c370f3df10d5f5",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9935269127081812,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "faa3a3f9b98683a7f487ac1aa83a8d642a04809427d5e2679db8b528b1b7c6d2",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9884050198512196,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "44ce6619309ee54fbf3096ce4ef2ae153f31c622b071780c097e6bec3b3e6a35",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9884050198512196,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "3a099de7a0a309202891b8a419921079688be019caf405b05dec67628d87aae9",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 17,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9101450444449112,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "53ea822cb872c5a65c6080b76a57cb1cc9b6f514686743f23e04e3f2db07abc1",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9101450444449112,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "33d1490b5f5dfb218ffb6234ba1b126c73180ec4664a9bcaadb594eb6d465be8",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 18,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9839581314282358,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "a6a60abd7772a4316759d41555bef56dfe3165e0340f04ce2f791f85bc157d9c",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9839581314282358,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "21dee35f05e09c1d937b407345df9ccd67960e3e3d0fe4d409d6896e0b00bede",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "840412060917",
+      "target": 7,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9950238545112838,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0,
+        "trajectory_sha256": "c27335867ef7684f64fe4912e6ed0c58c4da5aad46714af0825f9d42ebaf8e1c",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9950238545112838,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0,
+        "trajectory_sha256": "dc72725f97e7a611bd6e932573f48f012de3496f604142bc875516a7be515550",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "840412060917",
+      "target": 10,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9919021444883694,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0,
+        "trajectory_sha256": "64cbca3db7ae70398405427a9084385838b2daafb77fc699e1c9412f09fb4d8f",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9919021444883694,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0,
+        "trajectory_sha256": "0c051fb1f1a311ce3752e4c0ca05fa1298ab30784c2014c7733559e225799634",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "840412060917",
+      "target": 18,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.5826061252689317,
+        "denominator": 75,
+        "published": 52,
+        "over90": 0,
+        "trajectory_sha256": "7801c1a4eae2842985cdd58043426e0c3db191c7ce7e76d92a0bdd6ef527bfa6",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.5826061252689317,
+        "denominator": 75,
+        "published": 52,
+        "over90": 0,
+        "trajectory_sha256": "8540d0422f0b03404362dfce16a26e5797739159d59d6977a78ebad07994efcb",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "932122061900",
+      "target": 7,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9966863689820169,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0,
+        "trajectory_sha256": "1a19888a06391440b11c67ad13f67bb9dd3c14648f1315b52725e14a5e526edd",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9966863689820169,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0,
+        "trajectory_sha256": "f04856a3641b351129d3334e685149edfb187fd00e0a64143ba7bfea78a14770",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "932122061900",
+      "target": 10,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.8862833955085184,
+        "denominator": 75,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "1649a6fb64cfc2efc9aa7378d609d352c4d5200f9d53d95e0f526c0c52ee8a25",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.8862833955085184,
+        "denominator": 75,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "21ac9d81c96a4d2afbedd7b74bfa252be2a586c0df2bf1ea3722e25309b253c7",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "932122061900",
+      "target": 18,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.7078304574972885,
+        "denominator": 75,
+        "published": 64,
+        "over90": 0,
+        "trajectory_sha256": "071c437f9df6c0f161e26a820444335844689d7429db7d19db4f71f4e74359d3",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.7078304574972885,
+        "denominator": 75,
+        "published": 64,
+        "over90": 0,
+        "trajectory_sha256": "f99529b6ad514b846a831c603e24cefc70eef30db34c133c7119114d101ef837",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 2,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9979135677792248,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "0a511a7da1beb2662ff820b48bd1da0ce57c648318e086a368e15ee7e558dc86",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9979135677792248,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "6df110f0c38ca6f1860a0d56430d496dda0a36e49f7ca9f5e0ae0ea7e88dec1f",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 5,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.993454327736304,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "48334b1aa08f8295b5740c836e4fc62abe37ff32c00f050538cfd9cfbda7b27c",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.993454327736304,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "dbed8194c9dfd6ccde70f4f8bf7b0c02e53f376d0a4ad81125746d0c96820a93",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9967427577200787,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "31c835d77c7d441b9f51fadc578e54d599198a3611365e3e55b6f02a2d4ccfc2",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9967427577200787,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "b746c188845686af217023200648844d0389d1ef98d13e3804f5c2f86581c207",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 20,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.5416295578952467,
+        "denominator": 69,
+        "published": 52,
+        "over90": 0,
+        "trajectory_sha256": "602250bf89be27dc09b8d1ef22f8a2f6874d23271078f8e6eac6aa3b768b3c19",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.5152827869541485,
+        "denominator": 69,
+        "published": 52,
+        "over90": 0,
+        "trajectory_sha256": "15cbf7ff6065b02c3c8cec6b794e3ce644f99535f76a6a574cd03b2b5083c8e2",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 21,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9882965590005255,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "3ab1fc0090030f1ac184ef86a60f34bba2732b6638e9fd37c381eb445e93b529",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9882965590005255,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "aa94a3a99ea70b4e24e6584715b45fa8ef5d454b7d991d2622691b6fbf005c91",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 2,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9982114837160418,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "455515da1dd9a237de2213d62d96506fb372787b9582d92f38913f57d9f47ab7",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9982114837160418,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "b83915b89fafae8c35d4de8912b07ded84675e7e84facfd5d23b94006781f561",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 5,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9976158249760656,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "3637943e21e217c1af90a6f87779ed2c9d991f95ee96182b699dd3ab2169dff9",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9976158249760656,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "17b5cfc125dbc28373440a0e9ce6dabf1aa782500ed60276a0e10734fa5c9438",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9952600082350951,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "d84b11949882904af081aa074b8ed87ab800e651192c57f1d5b6546969e009e4",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.9952600082350951,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "d8678b830e6449084c4ec7a4ab71c527ae38dbeef6776c35f04b113f1b2904b8",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 20,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.661108704916447,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "4a6c7fbd490541f29e19c3f26d090c0403bd3575a3016d6c4188fb2ddd7c47b4",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.661108704916447,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "trajectory_sha256": "92d83758e63145357a24bcee84bb7e11244c5fa5d67cc38e304afe5bf166f777",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 21,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.796472817168053,
+        "denominator": 69,
+        "published": 57,
+        "over90": 0,
+        "trajectory_sha256": "97f6fa9e20bbd83b3a2244b72e456cb08c55a3ee6204708f8c2c58ff81612f3f",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      },
+      "control": {
+        "auc": 0.796472817168053,
+        "denominator": 69,
+        "published": 57,
+        "over90": 0,
+        "trajectory_sha256": "a808b63677c80016c84d897205bd4932b26f2e40bf4d41324f4adad15fadfc52",
+        "witnessed_frames": 0,
+        "max_physical_rotation_while_stationary_deg": null
+      }
+    }
+  ]
+}
