@@ -248,3 +248,29 @@ def test_backend_pose_rows_are_isolated_from_caller_mutation():
         assert out1["retained_pose_snapshot"]["observations"][0]["camera_from_object"] == expected_pose
     finally:
         backend.close()
+
+
+def test_measured_surfaces_allow_partial_occlusion_and_require_appearance_support():
+    from evidencescene.tracking._visible_surface_link import visible_surface_link
+
+    y, x = np.indices((100, 160))
+    rng = np.random.default_rng(10)
+    rgb = rng.integers(0, 256, (100, 160, 3), dtype=np.uint8)
+    mask = (x > 20) & (x < 140) & (y > 15) & (y < 90)
+    depth = (620 + 12*np.sin(x/15) + 8*np.cos(y/9)).astype(np.uint16)
+    first = RegisteredBundleTrackInput(
+        ("lab", "partial", "cam", "epoch", "color", "rgbd", "item"),
+        1, 1, rgb, depth, mask, np.array([[220., 0, 80], [0, 220., 50], [0, 0, 1.]]), "surface",
+    )
+    current_depth = np.roll(depth, 1, axis=1)
+    current_depth[x > 95] = 450
+    second = replace(first, color_timestamp_ns=2, depth_timestamp_ns=2,
+                     color_rgb=np.roll(rgb, 1, axis=1), mask=np.roll(mask, 1, axis=1) & (x <= 95),
+                     depth_mm=current_depth)
+    pose, evidence = visible_surface_link(first, second, np.eye(4))
+    center = np.array([0., 0., .62, 1.])
+    np.testing.assert_allclose((pose @ center - center)[:3], [.62/220., 0., 0.], atol=.0003)
+    assert evidence["source_hash"] == first.evidence_hash
+    assert evidence["target_hash"] == second.evidence_hash
+    unrelated = replace(second, color_rgb=rng.integers(0, 256, rgb.shape, dtype=np.uint8))
+    assert visible_surface_link(first, unrelated, np.eye(4)) is None
