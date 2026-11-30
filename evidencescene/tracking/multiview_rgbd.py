@@ -47,6 +47,7 @@ class MultiviewRgbdBackend:
         self._metric_link_evidence = None
         self._scene_anchor = None
         self._last_measured_pose = None
+        self._gap_observation = None
         self._rejected_update = None
         self._awaits_measured_link = False
         if device == "cuda":
@@ -163,6 +164,13 @@ class MultiviewRgbdBackend:
                 pose, temporal_evidence = self._check_motion(frame, pose)
             if pose is not None and not self._awaits_measured_link:
                 self._last_measured_pose = (frame, pose.copy(), self._index)
+                self._gap_observation = None
+            elif temporal_evidence is not None:
+                self._gap_observation = None
+            elif (pose is None and self._bootstrap is not None
+                  and self._last_measured_pose is not None and not self._awaits_measured_link
+                  and self._rejected_update is None):
+                pose, temporal_evidence = self._recover_gap(frame)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -266,6 +274,26 @@ class MultiviewRgbdBackend:
             self._rejected_update = None
         return pose
 
+    def _recover_gap(self, frame):
+        from ._surface_recovery import surface_link
+        from ._bidirectional_surface import dense_link
+
+        previous, reference_pose, reference_index = self._gap_observation or self._last_measured_pose
+        if not np.any((frame.mask > 0) & (frame.depth_mm > 0)):
+            return None, None
+        link = surface_link(previous, frame)
+        if link is None:
+            link = dense_link(previous, frame)
+        if link is None:
+            return None, None
+        pose = link[0] @ reference_pose
+        # The temporary trajectory shares the camera gauge but contributes no
+        # landmarks or velocity estimates to the primary map. The next normal
+        # observation can still reacquire that map independently.
+        self._gap_observation = (frame, pose.copy(), self._index)
+        return pose, dict(link[1], source_frame_index=reference_index,
+                          primary_anchor_frame_index=self._last_measured_pose[2])
+
     def _check_motion(self, frame, pose):
         from ._measured_gauge_link import FirstViewBearings
 
@@ -332,6 +360,7 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._scene_anchor = None
         self._last_measured_pose = None
+        self._gap_observation = None
         self._rejected_update = None
         self._witness = None
         self._gauge_reference = None

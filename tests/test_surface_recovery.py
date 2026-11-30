@@ -1,0 +1,81 @@
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+
+from evidencescene.tracking._surface_recovery import surface_link
+
+
+def test_recover_measured_motion_and_reject_mask_only_motion():
+    rng = np.random.default_rng(53)
+    rgb = cv2.GaussianBlur(rng.integers(0, 256, (120, 160, 3), dtype=np.uint8), (3, 3), .6)
+    mask = np.zeros(rgb.shape[:2], bool)
+    mask[30:90, 40:110] = True
+    intrinsics = np.array([[240., 0, 80.], [0, 240., 60.], [0, 0, 1.]])
+
+    def frame(color, region, key):
+        return SimpleNamespace(color_rgb=color, mask=region, depth_mm=(region * 1000).astype(np.uint16),
+                               intrinsics=intrinsics, evidence_hash=key)
+
+    orig = frame(rgb, mask, "old")
+    moved = frame(np.roll(rgb, 8, axis=1), np.roll(mask, 8, axis=1), "new")
+    transform, evidence = surface_link(orig, moved)
+    np.testing.assert_allclose(transform[:3, 3], [8/240, 0, 0], atol=.001)
+    np.testing.assert_allclose(transform[:3, :3], np.eye(3), atol=.001)
+    assert evidence["source_hash"] == "old" and evidence["target_hash"] == "new"
+    assert evidence["texture_confirmations"] >= 3
+    blank = np.full_like(rgb, 128)
+    assert surface_link(frame(blank, mask, "a"), frame(blank, moved.mask, "b")) is None
+    moved.depth_mm[:] = 0
+    assert surface_link(orig, moved) is None
+
+
+def test_checked_gap_does_not_advance_primary_map(monkeypatch):
+    from evidencescene.tracking import MultiviewRgbdBackend
+    from evidencescene.tracking import _surface_recovery
+
+    backend = MultiviewRgbdBackend(device="cpu")
+    first = SimpleNamespace(mask=np.ones((4,4),bool), depth_mm=np.ones((4,4),np.uint16))
+    anchor = np.eye(4)
+    backend._last_measured_pose = first, anchor, 0
+    step = np.eye(4)
+    step[0,3] = .01
+    monkeypatch.setattr(_surface_recovery, "surface_link", lambda a,b: (step, {"method":"measured"}))
+    try:
+        for i in (1,2):
+            backend._index = i
+            pose, log = backend._recover_gap(first)
+            assert pose[0,3] == i*.01
+            assert log["source_frame_index"] == i-1 and log["primary_anchor_frame_index"] == 0
+            assert backend._last_measured_pose[2] == 0
+            np.testing.assert_array_equal(backend._tracker.pose,np.eye(4))
+        blank = SimpleNamespace(mask=first.mask,depth_mm=np.zeros_like(first.depth_mm))
+        assert backend._recover_gap(blank) == (None,None)
+        assert backend._gap_observation[2] == 2
+    finally:
+        backend.close()
+
+
+def test_dense_cuda_link_needs_bidirectional_texture_and_range():
+    import pytest
+    from evidencescene.tracking._multiview_cuda import cuda_available
+    from evidencescene.tracking._bidirectional_surface import dense_link
+
+    if not cuda_available():
+        pytest.skip("CUDA registration unavailable")
+    y, x = np.mgrid[:80,:112]
+    rng = np.random.default_rng(912)
+    image = cv2.GaussianBlur(rng.integers(0,256,(80,112,3),dtype=np.uint8),(3,3),.7)
+    region = (x>30)&(x<74)&(y>20)&(y<59)
+    k = np.array([[230.,0,56.],[0,230.,40.],[0,0,1.]])
+    def frame(rgb,mask,name):
+        return SimpleNamespace(color_rgb=rgb,mask=mask,depth_mm=mask.astype(np.uint16)*800,
+                               intrinsics=k,evidence_hash=name)
+    first = frame(image,region,"first")
+    moved = frame(np.roll(image,7,axis=1),np.roll(region,7,axis=1),"second")
+    pose,log = dense_link(first,moved)
+    np.testing.assert_allclose(pose[:3,3],[7*.8/230,0,0],atol=.002)
+    np.testing.assert_allclose(pose[:3,:3],np.eye(3),atol=.002)
+    assert log["source_hash"]=="first" and log["target_hash"]=="second"
+    assert min(log[side]["checked_cells"] for side in ("forward","reverse"))>=4
+    assert dense_link(first,frame(np.full_like(image,128),moved.mask,"flat")) is None
