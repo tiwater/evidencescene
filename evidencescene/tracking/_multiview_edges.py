@@ -97,6 +97,8 @@ def refine_edge_pose(pose, sources, measurement, k):
 class EdgeKeyframes(PatchKeyframes):
     def __init__(self):
         super().__init__()
+        from ._line_directions import LineDirections
+        self.lines = LineDirections()
         self.edges = []
         self.refine_edges = refine_edge_pose
 
@@ -117,6 +119,7 @@ class EdgeKeyframes(PatchKeyframes):
             (src, kind) for rot, src, kind, _ in views[:2] if distance(rot, pose) < 0.20
         ]
         new = self.refine_edges(pose, selected, obs, k)
+        new = self.lines.refine(new, gray, mask, depth, k)
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)
