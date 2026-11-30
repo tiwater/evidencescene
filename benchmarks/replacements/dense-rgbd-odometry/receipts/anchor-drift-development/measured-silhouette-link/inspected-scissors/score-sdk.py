@@ -1,27 +1,59 @@
+"""Recompute this comparison from archived trajectories, YCB-M annotations and mesh."""
+import argparse
+import gzip
+import hashlib
+import json
 from pathlib import Path
-import json,numpy as np
-from scipy.spatial.transform import Rotation
-from score_dex_pair import polar_so3
-c=Path.home()/'.cache/evidencescene-colab'
-p=c/'multiview-bearing-study'
-t=c/'spatial-transfer/data/truth/004_007_024_037_040_052';truth=[]
-for f in sorted(t.glob('[0-9]*.json')):
- rows=[r for r in json.loads(f.read_text())['objects'] if r['class']=='037_scissors']
- if not rows:truth.append(None);continue
- v=np.array(rows[0]['pose_transform_permuted']).T.copy();v[:3,:3]=v[:3,:3]@[[0,0,1],[1,0,0],[0,-1,0]];v[:3,3]/=100;truth.append(polar_so3(v))
-import tarfile,gzip,hashlib
+import sys
+import tarfile
+
+import numpy as np
+
+here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here.parents[3]))
 from audit_development_poses import independent_score
-obj='037_scissors';scene=t.name
-arc=Path('/home/hugh/tc/ticos-edge/artifacts/public-benchmark-ycbm-20261029/ycb_models_aligned_cm.tar.gz')
-with tarfile.open(arc) as tar:raw=tar.extractfile('ycb_models_aligned_cm/'+obj+'/google_16k/textured.obj').read()
-mesh=np.array([line.split()[1:4] for line in raw.splitlines() if line.startswith(b'v ')],dtype=float)/100
-data={};base=c/'cloud-combined-moving/returned/results'
-for name,path in [('candidate',p/'sdk'/scene/(obj+'.json.gz')),('previous',base/'candidate'/scene/(obj+'.json.gz')),('native',base/'control'/scene/(obj+'.json.gz'))]:
- b=path.read_bytes();scores=independent_score(json.loads(gzip.decompress(b))['poses'],truth,mesh);print(name,scores)
- data[name]=dict(**scores,raw_sha256=hashlib.sha256(b).hexdigest())
-official=next(r for r in json.loads((c/'cloud-combined-moving/scored'/scene/'paired-score.json').read_text()) if r['object']==obj)
-for k,arm in [('previous','candidate'),('native','control')]:
- assert abs(official[arm]['auc']-data[k]['auc'])<1e-10 and official[arm]['published']==data[k]['published']
-hull=json.loads((p/(obj+'-hull.json')).read_text())
-data['silhouette_only_diagnostic']=independent_score(hull['poses'],truth,mesh)
-(p/'inspected-scores.json').write_text(json.dumps(data,indent=2))
+from score_dex_pair import polar_so3
+
+
+def main():
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument("annotations", type=Path, help="directory of numbered frame annotation JSON files")
+    args.add_argument("model_archive", type=Path, help="YCB-M ycb_models_aligned_cm.tar.gz")
+    options = args.parse_args()
+    expected = json.loads((here / "inspected-scores.json").read_text())
+    native = json.loads(gzip.decompress((here / "native.json.gz").read_bytes()))
+    target = native["object"]
+    with tarfile.open(options.model_archive) as models:
+        data = models.extractfile(f"ycb_models_aligned_cm/{target}/google_16k/textured.obj").read()
+    vertices = np.array([line.split()[1:4] for line in data.splitlines() if line.startswith(b"v ")], dtype=float) / 100
+    references = []
+    for i in range(native["frames"]):
+        labels = json.loads((options.annotations / f"{i:06d}.json").read_text())["objects"]
+        poses = [label["pose_transform_permuted"] for label in labels if label["class"] == target]
+        if len(poses) > 1:
+            raise ValueError(f"ambiguous reference for {target}, frame {i}")
+        if not poses:
+            references.append(None)
+            continue
+        reference = np.asarray(poses[0], dtype=float).T.copy()
+        reference[:3, :3] = reference[:3, :3] @ [[0, 0, 1], [1, 0, 0], [0, -1, 0]]
+        reference[:3, 3] /= 100
+        references.append(polar_so3(reference))
+    for name, recorded in expected.items():
+        filename = "silhouette-only-probe" if name == "silhouette_only_diagnostic" else name
+        raw = (here / (filename + ".json.gz")).read_bytes()
+        if "raw_sha256" in recorded and hashlib.sha256(raw).hexdigest() != recorded["raw_sha256"]:
+            raise ValueError(f"trajectory digest differs for {name}")
+        poses = json.loads(gzip.decompress(raw))["poses"]
+        if len(poses) != len(references):
+            raise ValueError(f"trajectory length differs for {name}")
+        scores = independent_score(poses, references, vertices)
+        if any(scores[k] != recorded[k] for k in ("denominator", "published", "over90")) or not np.isclose(
+            scores["auc"], recorded["auc"], rtol=0, atol=1e-10
+        ):
+            raise ValueError(f"score differs for {name}, recomputed {scores}")
+        print(name, json.dumps(scores))
+
+
+if __name__ == "__main__":
+    main()
