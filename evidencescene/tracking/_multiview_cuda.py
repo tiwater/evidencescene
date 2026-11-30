@@ -10,7 +10,12 @@ from collections import OrderedDict
 import cv2
 import numpy as np
 
-from ._multiview_registration import appearance
+from ._multiview_registration import (
+    SPARSE_DIRECT_WEIGHT,
+    SPARSE_EDGE_WEIGHT,
+    appearance,
+    sparse_normal_terms,
+)
 
 _SOURCE = r"""
 // Each warp computes one squared RootSIFT distance. Adjacent lanes read
@@ -149,6 +154,30 @@ __device__ void reduce_block_31(const double *acc, double *block_out) {
     }
 }
 
+extern "C" __global__ void smooth_depth_crop(const double *in_d, double *out_d, int h, int w) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= h * w) return;
+    int x = i % w, y = i / w;
+    double z0 = in_d[i];
+    if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1 || !(z0 > 0.0) || !isfinite(z0)) {
+        out_d[i] = z0;
+        return;
+    }
+    double sum = 0.0;
+    int cnt = 0;
+    for (int dv = -1; dv <= 1; ++dv) {
+        const double *row = in_d + (y + dv) * w + x;
+        for (int du = -1; du <= 1; ++du) {
+            double zn = row[du];
+            if (zn > 0.0 && fabs(zn - z0) < 0.006) {
+                sum += zn;
+                ++cnt;
+            }
+        }
+    }
+    out_d[i] = cnt > 0 ? sum / cnt : z0;
+}
+
 extern "C" __global__ void photometric_reduce(
     const double *src0, const float *ref0, int n0,
     const double *src1, const float *ref1, int n1,
@@ -167,11 +196,11 @@ extern "C" __global__ void photometric_reduce(
     int step_n = gridDim.x * blockDim.x;
     for (int idx = blockIdx.x * blockDim.x + threadIdx.x; idx < total_n; idx += step_n) {
         const double *sp;
-        float rv;
-        if (idx < b1) { sp = src0 + 3 * idx; rv = ref0[idx]; }
-        else if (idx < b2) { int j = idx - b1; sp = src1 + 3 * j; rv = ref1[j]; }
-        else if (idx < b3) { int j = idx - b2; sp = src2 + 3 * j; rv = ref2[j]; }
-        else { int j = idx - b3; sp = src3 + 3 * j; rv = ref3[j]; }
+        const float *ra;
+        if (idx < b1) { sp = src0 + 3 * idx; ra = ref0 + 4 * idx; }
+        else if (idx < b2) { int j = idx - b1; sp = src1 + 3 * j; ra = ref1 + 4 * j; }
+        else if (idx < b3) { int j = idx - b2; sp = src2 + 3 * j; ra = ref2 + 4 * j; }
+        else { int j = idx - b3; sp = src3 + 3 * j; ra = ref3 + 4 * j; }
 
         double q[3], u, v;
         project(sp, pose, k, q, u, v);
@@ -180,10 +209,31 @@ extern "C" __global__ void photometric_reduce(
         int dx_i = x - d_left, dy_i = y - d_top;
         if (dx_i < 1 || dy_i < 1 || dx_i >= d_w - 1 || dy_i >= d_h - 1) continue;
         int dj = dy_i * d_w + dx_i;
-        if (!mask[dj] || fabs(q[2] - depth[dj]) >= 0.016) continue;
-        double dx = (depth[dj + 1] - depth[dj - 1]) * 0.5;
-        double dy = (depth[dj + d_w] - depth[dj - d_w]) * 0.5;
-        if (fabs(dx) >= 0.01 || fabs(dy) >= 0.01) continue;
+        double z0 = depth[dj];
+        if (!mask[dj] || !(z0 > 0.0) || fabs(q[2] - z0) >= 0.016) continue;
+        double zr = depth[dj + 1], zl = depth[dj - 1];
+        double zd = depth[dj + d_w], zu = depth[dj - d_w];
+        if (!(zr > 0.0 && zl > 0.0 && zd > 0.0 && zu > 0.0)) continue;
+        double dx = (zr - zl) * 0.5;
+        double dy = (zd - zu) * 0.5;
+        if (fabs(dx) >= 0.010 || fabs(dy) >= 0.010) continue;
+
+        double tnx = -dx * k[0] / z0;
+        double tny = -dy * k[4] / z0;
+        double tnz = 1.0 + ((x - k[2]) * dx + (y - k[5]) * dy) / z0;
+        double inv_tn = rsqrt(tnx * tnx + tny * tny + tnz * tnz);
+        double ntx = tnx * inv_tn, nty = tny * inv_tn, ntz = tnz * inv_tn;
+        if (ntz <= 0.25) continue;
+
+        double ns0 = ra[1], ns1 = ra[2], ns2 = ra[3];
+        bool has_n = (ns0 * ns0 + ns1 * ns1 + ns2 * ns2) > 0.5;
+        if (has_n) {
+            double nqx = pose[0] * ns0 + pose[1] * ns1 + pose[2] * ns2;
+            double nqy = pose[4] * ns0 + pose[5] * ns1 + pose[6] * ns2;
+            double nqz = pose[8] * ns0 + pose[9] * ns1 + pose[10] * ns2;
+            if (nqx * ntx + nqy * nty + nqz * ntz <= 0.68) continue;
+        }
+
         double ax = u - x, ay = v - y;
         int pixel = (y - top) * stride + x - left;
         double color = (1.0 - ay) * ((1.0 - ax) * image[pixel] + ax * image[pixel + 1])
@@ -191,14 +241,17 @@ extern "C" __global__ void photometric_reduce(
         double gx = (image[pixel + 1] - image[pixel - 1]) * 0.5 * k[0] / q[2];
         double gy = (image[pixel + stride] - image[pixel - stride]) * 0.5 * k[4] / q[2];
         accumulate(acc, q, gx / 9.0, gy / 9.0, -(gx * q[0] + gy * q[1]) / (q[2] * 9.0),
-                   (color - rv) / 9.0, 1.0);
-        gx = dx * k[0] / q[2];
-        gy = dy * k[4] / q[2];
-        accumulate(acc, q, gx / 0.003, gy / 0.003,
-                   (-(gx * q[0] + gy * q[1]) / q[2] - 1.0) / 0.003,
-                   (depth[dj] + dx * ax + dy * ay - q[2]) / 0.003, 1.0);
+                   (color - ra[0]) / 9.0, 1.0);
         acc[27] += q[0]; acc[28] += q[1]; acc[29] += q[2];
         acc[30] += 1.0;
+
+        if (has_n) {
+            double z_tgt = z0 + dx * ax + dy * ay;
+            double ptx = (u - k[2]) / k[0] * z_tgt;
+            double pty = (v - k[5]) / k[4] * z_tgt;
+            double res_d = (ntx * (ptx - q[0]) + nty * (pty - q[1]) + ntz * (z_tgt - q[2])) / 0.003;
+            accumulate(acc, q, -ntx / 0.003, -nty / 0.003, -ntz / 0.003, res_d, 1.0);
+        }
     }
     reduce_block_31(acc, block_out);
 }
@@ -288,7 +341,7 @@ class CudaRegistration:
             # Preallocate tiny permanent buffers so the CUDA context is active
             # even on empty-mask frames and per-iteration allocations are avoided.
             self._empty_f64 = self.cp.zeros(1, dtype=self.cp.float64)
-            self._empty_f32 = self.cp.zeros(1, dtype=self.cp.float32)
+            self._empty_f32 = self.cp.zeros(4, dtype=self.cp.float32)
             self._empty_u8 = self.cp.zeros(1, dtype=self.cp.uint8)
             self._pose_buf = self.cp.empty((4, 4), dtype=self.cp.float64)
             self._k_buf = self.cp.empty((3, 3), dtype=self.cp.float64)
@@ -297,6 +350,7 @@ class CudaRegistration:
         self.dilate = self.module.get_function("dilate_mask")
         self.condition = self.module.get_function("condition_depth")
         self.condition_u16 = self.module.get_function("condition_depth_u16")
+        self.smooth_depth = self.module.get_function("smooth_depth_crop")
         self.photo_kernel = self.module.get_function("photometric_reduce")
         self.edge_kernel = self.module.get_function("edge_reduce")
         self.distances = self.module.get_function("descriptor_distances")
@@ -453,12 +507,13 @@ class CudaRegistration:
             flat.extend((s, a, n))
         return tuple(flat), total
 
-    def _iterate(self, kernel, name, args, total_n, pose, k, *, edge):
+    def _iterate(self, kernel, name, args, total_n, pose, k, *, edge, sparse=None):
         num_blocks = min(self._MAX_BLOCKS, (total_n + 127) // 128)
         self._k_buf.set(np.ascontiguousarray(k, dtype=np.float64))
         upper = self._upper
         upper_t = (upper[1], upper[0])
         block_view = self._block_buf[:num_blocks]
+        sparse_weight = SPARSE_EDGE_WEIGHT if edge else SPARSE_DIRECT_WEIGHT
         for _ in range(4 if edge else 5):
             self._pose_buf.set(np.ascontiguousarray(pose, dtype=np.float64))
             kernel(
@@ -481,6 +536,11 @@ class CudaRegistration:
             normal[upper_t] = total[:21]
             lhs = shift.T @ normal @ shift
             rhs = shift.T @ total[21:27]
+            sparse_terms = sparse_normal_terms(sparse, pose, center, sparse_weight)
+            if sparse_terms is not None:
+                s_jac, s_res = sparse_terms
+                lhs = lhs + s_jac.T @ s_jac
+                rhs = rhs - s_jac.T @ s_res
             step = np.linalg.lstsq(lhs, rhs, rcond=1e-12 if edge else 1e-16)[0]
             angle, translation = np.linalg.norm(step[:3]), np.linalg.norm(step[3:])
             if angle > (0.07 if edge else 0.12) or translation > (
@@ -495,7 +555,7 @@ class CudaRegistration:
                 break
         return pose
 
-    def direct(self, pose, views, gray, mask, depth, k):
+    def direct(self, pose, views, gray, mask, depth, k, sparse=None):
         if not views:
             return pose
         x, y, width, height = cv2.boundingRect(np.ascontiguousarray(mask, np.uint8))
@@ -517,16 +577,26 @@ class CudaRegistration:
                 and mask is self.full_depth[0]
                 and depth is self.full_depth[1]
             ):
-                d_left, d_top, d_w, d_h, device_mask, device_depth = self.full_depth[2:]
+                d_left, d_top, d_w, d_h, device_mask, raw_device_depth = self.full_depth[2:]
             else:
-                d_left, d_top = left, top
-                d_w, d_h = right - left, bottom - top
+                d_top, d_left = max(0, y - 4), max(0, x - 4)
+                d_bottom = min(h_full, y + height + 4)
+                d_right = min(w_full, x + width + 4)
+                d_w, d_h = d_right - d_left, d_bottom - d_top
                 device_mask = arr(
-                    np.ascontiguousarray(mask[d_top:bottom, d_left:right], np.uint8)
+                    np.ascontiguousarray(mask[d_top:d_bottom, d_left:d_right], np.uint8)
                 )
-                device_depth = arr(
-                    np.ascontiguousarray(depth[d_top:bottom, d_left:right], np.float64)
+                raw_device_depth = arr(
+                    np.ascontiguousarray(
+                        depth[d_top:d_bottom, d_left:d_right], np.float64
+                    )
                 )
+            device_depth = self.cp.empty((d_h, d_w), dtype=self.cp.float64)
+            self.smooth_depth(
+                ((d_h * d_w + 127) // 128,),
+                (128,),
+                (raw_device_depth, device_depth, np.int32(d_h), np.int32(d_w)),
+            )
             args = (
                 *slot_args,
                 arr(appearance(region)),
@@ -543,10 +613,17 @@ class CudaRegistration:
                 np.int32(region.shape[1]),
             )
             return self._iterate(
-                self.photo_kernel, "photometric", args, total_n, pose, k, edge=False
+                self.photo_kernel,
+                "photometric",
+                args,
+                total_n,
+                pose,
+                k,
+                edge=False,
+                sparse=sparse,
             )
 
-    def edges(self, pose, sources, measurement, k):
+    def edges(self, pose, sources, measurement, k, sparse=None):
         uv, norm, points, inside = measurement
         if len(uv) < 24 or not sources:
             return pose
@@ -571,5 +648,12 @@ class CudaRegistration:
                 np.int32(width),
             )
             return self._iterate(
-                self.edge_kernel, "edge_alignment", args, total_n, pose, k, edge=True
+                self.edge_kernel,
+                "edge_alignment",
+                args,
+                total_n,
+                pose,
+                k,
+                edge=True,
+                sparse=sparse,
             )

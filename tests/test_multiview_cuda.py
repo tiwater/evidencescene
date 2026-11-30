@@ -64,6 +64,32 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
     measured = gpu.edges(seed, sources, observation, k)
     assert not np.allclose(reference, seed)
     np.testing.assert_allclose(measured, reference, atol=1e-7)
+
+    # Verify coupled sparse normal priors agree between CPU and CUDA on both direct and edges.
+    from evidencescene.tracking._multiview_registration import lift
+
+    sparse_uv = np.column_stack((np.linspace(28.0, 82.0, 16), np.linspace(24.0, 68.0, 16)))
+    sparse_z = depth[np.rint(sparse_uv[:, 1]).astype(int), np.rint(sparse_uv[:, 0]).astype(int)]
+    sparse_prior = (lift(sparse_uv, sparse_z, k), sparse_uv, sparse_z, k, 1.0)
+    np.testing.assert_allclose(
+        gpu.direct(seed, views, gray, mask, depth, k, sparse=sparse_prior),
+        direct(seed, views, gray, mask, depth, k, sparse=sparse_prior),
+        atol=1e-7,
+    )
+    np.testing.assert_allclose(
+        gpu.edges(seed, sources, observation, k, sparse=sparse_prior),
+        refine_edge_pose(seed, sources, observation, k, sparse=sparse_prior),
+        atol=1e-7,
+    )
+
+    # Verify occluder-aware contour filtering drops foreground-occluded boundary pixels
+    # while keeping true silhouettes against farther background.
+    occ_depth = depth.copy()
+    occ_depth[:, :22] = 0.55  # closer external occluder on the left of mask (x > 21)
+    occ_obs = edge_samples(gray, mask, occ_depth, k)
+    clean_contour_n = int((~observation[3]).sum())
+    occ_contour_n = int((~occ_obs[3]).sum())
+    assert occ_contour_n < clean_contour_n - 20
     rng = np.random.default_rng(9)
     descriptors = rng.random((43, 128), dtype=np.float32)
     candidates = descriptors[::-1].copy()
@@ -141,3 +167,40 @@ def test_cuda_readonly_cache_and_multiview_pack_slots():
         direct(seed, views, gray, mask, depth, k),
         atol=1e-7,
     )
+
+
+def test_oblique_surface_normal_icp_and_rebase_cpu_cuda_parity():
+    cp = pytest.importorskip("cupy")
+    try:
+        devices = cp.cuda.runtime.getDeviceCount()
+    except cp.cuda.runtime.CUDARuntimeError as exc:
+        pytest.skip(str(exc))
+    if not devices:
+        pytest.skip("no CUDA device")
+    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from evidencescene.tracking._multiview_registration import rebase_dense
+
+    gpu = CudaRegistration()
+    y, x = np.indices((80, 96))
+    gray = np.random.default_rng(31).integers(0, 256, x.shape, dtype=np.uint8)
+    mask = ((x > 16) & (x < 80) & (y > 14) & (y < 66)).astype(np.uint8)
+    # Oblique two-faceted surface + isolated speckle holes + grazing/incompatible outlier normals
+    depth = np.where(x < 48, 0.70 + 0.0022 * (x - 48), 0.70 - 0.0018 * (x - 48)) + 0.0008 * (y - 40)
+    depth[30, 30] = 0.0
+    k = np.array([[220.0, 0.0, 48.0], [0.0, 220.0, 40.0], [0.0, 0.0, 1.0]])
+    pose = np.eye(4)
+    pts, aux = samples(gray, mask, depth, k, pose)
+    # Flip a subset of normals to verify normal-compatibility rejection matches CPU & CUDA
+    aux_mod = aux.copy()
+    aux_mod[:15, 1:] *= -1.0
+    aux_mod.setflags(write=False)
+    corr = np.eye(4)
+    corr[:3, :3] = cv2.Rodrigues(np.array([0.05, -0.04, 0.03]))[0]
+    corr[:3, 3] = [0.01, -0.005, 0.002]
+    rebased = rebase_dense((pts, aux_mod), corr)
+    seed = np.linalg.inv(corr)
+    seed[:3, :3] = cv2.Rodrigues(np.array([0.003, -0.002, 0.004]))[0] @ seed[:3, :3]
+    seed[:3, 3] += [0.0015, -0.001, 0.0008]
+    cpu_pose = direct(seed, [rebased], gray, mask, depth, k)
+    cuda_pose = gpu.direct(seed, [rebased], gray, mask, depth, k)
+    np.testing.assert_allclose(cuda_pose, cpu_pose, atol=1e-7)

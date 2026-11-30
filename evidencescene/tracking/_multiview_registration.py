@@ -102,6 +102,8 @@ class LandmarkViews:
         self.last = None
         self.pose = np.eye(4)
         self.velocity = np.eye(4)
+        self._last_fit_inliers = None
+        self._frame_sparse_inliers = None
 
     def make_view(self, image, mask, depth, k, pose):
         corners = masked_corners(image, mask)
@@ -166,12 +168,16 @@ class LandmarkViews:
             if v is not self.last and distance(v.pose, prediction) < 0.85
         ]
         mask_bounds = cv2.boundingRect(mask)
+        px_unit = max(1.0, max(mask_bounds[2], mask_bounds[3]) / 144.0)
         matches = [
             self.matches(v, prediction, image, mask, depth, k, mask_bounds=mask_bounds)
             for v in selected
         ]
         src, uv, z = (np.concatenate(a) for a in zip(*matches))
+        self._frame_sparse_inliers = None
         pose = self._fit(src, uv, z, k)
+        if pose is not None and self._last_fit_inliers is not None:
+            self._frame_sparse_inliers = (*self._last_fit_inliers[:4], px_unit)
         if pose is None:
             delta = register(
                 self.last.raw, (image, mask, depth), k, self.flow, self.last.intrinsics
@@ -185,7 +191,14 @@ class LandmarkViews:
         if pose is None:
             self.velocity = np.eye(4)
             return None
-        pose = self.refine(pose, [v.dense for v in selected], image, mask, depth, k)
+        views = [v.dense for v in selected]
+        pose = (
+            self.refine(
+                pose, views, image, mask, depth, k, sparse=self._frame_sparse_inliers
+            )
+            if self._frame_sparse_inliers is not None
+            else self.refine(pose, views, image, mask, depth, k)
+        )
         self.velocity = pose @ np.linalg.inv(self.pose)
         self.pose = pose
         view = self.make_view(image, mask, depth, k, pose)
@@ -200,6 +213,7 @@ class LandmarkViews:
         return pose
 
     def _fit(self, src, uv, z, k):
+        self._last_fit_inliers = None
         if len(src) < 8:
             return None
         ok, r, t, inliers = cv2.solvePnPRansac(
@@ -230,6 +244,13 @@ class LandmarkViews:
             if len(keep) < 8:
                 return None
             pose = rigid(src[keep], dst[keep])
+        self._last_fit_inliers = (
+            np.ascontiguousarray(src[keep], dtype=np.float64),
+            np.ascontiguousarray(uv[keep], dtype=np.float64),
+            np.ascontiguousarray(z[keep], dtype=np.float64),
+            np.ascontiguousarray(k, dtype=np.float64),
+            1.0,
+        )
         return pose
 
 
@@ -285,18 +306,99 @@ def _condition_crop(raw, depth):
     return foreground, corrected
 
 
+SPARSE_DIRECT_WEIGHT = 1.0
+SPARSE_EDGE_WEIGHT = 1.0
+
+
 def appearance(gray):
     return cv2.GaussianBlur(gray.astype(np.float32), (3, 3), 0.8)
+
+
+def smooth_depth_crop(depth_crop):
+    d = np.asarray(depth_crop, dtype=np.float64)
+    h, w = d.shape
+    if h < 3 or w < 3:
+        return d.copy()
+    out = d.copy()
+    center = d[1 : h - 1, 1 : w - 1]
+    valid0 = (center > 0.0) & np.isfinite(center)
+    acc = np.zeros_like(center)
+    cnt = np.zeros(center.shape, dtype=np.int32)
+    for dv in (-1, 0, 1):
+        for du in (-1, 0, 1):
+            nb = d[1 + dv : h - 1 + dv, 1 + du : w - 1 + du]
+            ok = valid0 & (nb > 0.0) & (np.abs(nb - center) < 0.006)
+            acc += np.where(ok, nb, 0.0)
+            cnt += ok
+    out[1 : h - 1, 1 : w - 1] = np.where(cnt > 0, acc / np.maximum(cnt, 1), center)
+    return out
+
+
+def rebase_dense(dense, correction):
+    pts, aux = dense
+    updated_pts = transform(pts, correction)
+    updated_aux = aux.copy()
+    if len(aux):
+        updated_aux[:, 1:] = (
+            aux[:, 1:].astype(np.float64) @ correction[:3, :3].T
+        ).astype(np.float32)
+    updated_pts.setflags(write=False)
+    updated_aux.setflags(write=False)
+    return updated_pts, updated_aux
+
+
+def sparse_normal_terms(sparse, pose, center, weight=1.0):
+    if sparse is None:
+        return None
+    if len(sparse) == 5:
+        src, uv, z, k, px_scale = sparse
+    else:
+        src, uv, z, k = sparse
+        px_scale = 1.0
+    n = len(src)
+    if n == 0:
+        return None
+    q = transform(src, pose)
+    qc = q - center
+    inv_z = 1.0 / np.maximum(0.01, q[:, 2])
+    fx, fy = float(k[0, 0]), float(k[1, 1])
+    su = 1.8 * px_scale
+    sz = 0.008
+    ru = (q[:, 0] * inv_z * fx + k[0, 2] - uv[:, 0]) / su
+    rv = (q[:, 1] * inv_z * fy + k[1, 2] - uv[:, 1]) / su
+    rz = (q[:, 2] - z) / sz
+
+    zeros = np.zeros(n, dtype=np.float64)
+    gu = np.column_stack((fx * inv_z / su, zeros, -fx * q[:, 0] * inv_z * inv_z / su))
+    gv = np.column_stack((zeros, fy * inv_z / su, -fy * q[:, 1] * inv_z * inv_z / su))
+    gz = np.zeros_like(q)
+    gz[:, 2] = 1.0 / sz
+
+    res = np.concatenate((ru, rv, rz))
+    jac = np.vstack(
+        (
+            np.column_stack((_cross3(qc, gu), gu)),
+            np.column_stack((_cross3(qc, gv), gv)),
+            np.column_stack((_cross3(qc, gz), gz)),
+        )
+    )
+    abs_r = np.abs(res)
+    w = np.where(abs_r <= 1.345, 1.0, np.sqrt(1.345 / np.maximum(abs_r, 1e-12)))
+    eff_weight = weight * min(1.0, 64.0 / n)
+    if eff_weight != 1.0:
+        w = w * math.sqrt(eff_weight)
+    return w[:, None] * jac, w * res
 
 
 def samples(gray, mask, depth, k, pose):
     bx, by, bw, bh = cv2.boundingRect(mask)
     if not bw:
         pts = np.empty((0, 3), dtype=np.float64)
-        col = np.empty((0,), dtype=np.float32)
+        aux = np.empty((0, 4), dtype=np.float32)
         pts.setflags(write=False)
-        col.setflags(write=False)
-        return pts, col
+        aux.setflags(write=False)
+        return pts, aux
+    h, w = gray.shape
     x0 = (bx + 1) & ~1
     y0 = (by + 1) & ~1
     ry, rx = np.nonzero(mask[y0 : by + bh : 2, x0 : bx + bw : 2])
@@ -306,27 +408,77 @@ def samples(gray, mask, depth, k, pose):
     ok = (z > 0) & np.isfinite(z)
     if not np.any(ok):
         pts = np.empty((0, 3), dtype=np.float64)
-        col = np.empty((0,), dtype=np.float32)
+        aux = np.empty((0, 4), dtype=np.float32)
         pts.setflags(write=False)
-        col.setflags(write=False)
-        return pts, col
-    x_ok, y_ok = x[ok], y[ok]
+        aux.setflags(write=False)
+        return pts, aux
+    x_ok, y_ok, z_ok = x[ok], y[ok], z[ok]
+    d_top, d_left = max(0, by - 4), max(0, bx - 4)
+    d_bottom, d_right = min(h, by + bh + 4), min(w, bx + bw + 4)
+    zs = smooth_depth_crop(depth[d_top:d_bottom, d_left:d_right])
+    dh, dw = zs.shape
+    lx = (x_ok - d_left).clip(1, max(1, dw - 2))
+    ly = (y_ok - d_top).clip(1, max(1, dh - 2))
+    in_d = (
+        (x_ok - d_left >= 1)
+        & (y_ok - d_top >= 1)
+        & (x_ok - d_left < dw - 1)
+        & (y_ok - d_top < dh - 1)
+    )
+    z0 = np.where(in_d & (zs[ly, lx] > 0), zs[ly, lx], z_ok)
+    zr_raw, zl_raw = zs[ly, lx + 1], zs[ly, lx - 1]
+    zd_raw, zu_raw = zs[ly + 1, lx], zs[ly - 1, lx]
+    ok_r = in_d & (zr_raw > 0) & (np.abs(zr_raw - z0) < 0.010)
+    ok_l = in_d & (zl_raw > 0) & (np.abs(zl_raw - z0) < 0.010)
+    ok_d = in_d & (zd_raw > 0) & (np.abs(zd_raw - z0) < 0.010)
+    ok_u = in_d & (zu_raw > 0) & (np.abs(zu_raw - z0) < 0.010)
+    zr = np.where(ok_r, zr_raw, z0)
+    zl = np.where(ok_l, zl_raw, z0)
+    zd = np.where(ok_d, zd_raw, z0)
+    zu = np.where(ok_u, zu_raw, z0)
+    dx = (zr - zl) / np.maximum(1, ok_r.astype(int) + ok_l.astype(int))
+    dy = (zd - zu) / np.maximum(1, ok_d.astype(int) + ok_u.astype(int))
+    has_grad = (ok_r | ok_l) & (ok_d | ok_u)
+    fx, fy, cx, cy = k[0, 0], k[1, 1], k[0, 2], k[1, 2]
+    tnx = -dx * fx / z0
+    tny = -dy * fy / z0
+    tnz = 1.0 + ((x_ok - cx) * dx + (y_ok - cy) * dy) / z0
+    inv_n = 1.0 / np.sqrt(tnx * tnx + tny * tny + tnz * tnz)
+    ncx, ncy, ncz = tnx * inv_n, tny * inv_n, tnz * inv_n
+    keep_pt = (~has_grad) | (ncz >= 0.22)
+    if not np.any(keep_pt):
+        pts = np.empty((0, 3), dtype=np.float64)
+        aux = np.empty((0, 4), dtype=np.float32)
+        pts.setflags(write=False)
+        aux.setflags(write=False)
+        return pts, aux
+    x_ok, y_ok, z_ok = x_ok[keep_pt], y_ok[keep_pt], z_ok[keep_pt]
+    valid_n = has_grad[keep_pt]
+    n_cam = np.where(
+        valid_n[:, None],
+        np.column_stack((ncx[keep_pt], ncy[keep_pt], ncz[keep_pt])),
+        0.0,
+    )
+    n_obj = (n_cam @ pose[:3, :3]).astype(np.float32)
     uv = np.column_stack((x_ok, y_ok))
-    h, w = gray.shape
     top, left = max(0, by - 1), max(0, bx - 1)
     bottom, right = min(h, by + bh + 1), min(w, bx + bw + 1)
     blurred = appearance(gray[top:bottom, left:right])
-    pts = transform(lift(uv, z[ok], k), np.linalg.inv(pose))
+    pts = transform(lift(uv, z_ok, k), np.linalg.inv(pose))
     col = blurred[y_ok - top, x_ok - left]
+    aux = np.ascontiguousarray(np.column_stack((col, n_obj)), dtype=np.float32)
     pts.setflags(write=False)
-    col.setflags(write=False)
-    return pts, col
+    aux.setflags(write=False)
+    return pts, aux
 
 
-def direct(pose, views, gray, mask, depth, k):
+def direct(pose, views, gray, mask, depth, k, sparse=None):
     if not views:
         return pose
-    src, ref = (np.concatenate(v) for v in zip(*views))
+    src, aux = (np.concatenate(v) for v in zip(*views))
+    ref = aux[:, 0]
+    n_src = aux[:, 1:].astype(np.float64)
+    has_ns = (n_src * n_src).sum(1) > 0.5
     h, w = gray.shape
     bx, by, bw, bh = cv2.boundingRect(np.ascontiguousarray(mask, np.uint8))
     if not bw:
@@ -337,53 +489,103 @@ def direct(pose, views, gray, mask, depth, k):
     bottom, right = min(h, by + bh + 3), min(w, bx + bw + 3)
     intensity = appearance(gray[top:bottom, left:right])
     gy, gx = np.gradient(intensity)
-    # Gradients of depth are used only on continuous foreground patches.
-    depth_crop = depth[top:bottom, left:right]
-    dy, dx = np.gradient(depth_crop)
+    # 4-pixel halo covers 1-px central difference + bilateral smoothing stencil.
+    d_top, d_left = max(0, by - 4), max(0, bx - 4)
+    d_bottom, d_right = min(h, by + bh + 4), min(w, bx + bw + 4)
+    depth_crop = smooth_depth_crop(depth[d_top:d_bottom, d_left:d_right])
+    d_h, d_w = depth_crop.shape
+    fx, fy, cx, cy = k[0, 0], k[1, 1], k[0, 2], k[1, 2]
     for _ in range(5):
         pts = transform(src, pose)
         uv = pts[:, :2] / np.maximum(0.01, pts[:, 2:]) * k.diagonal()[:2] + k[:2, 2]
         x, y = np.floor(uv).astype(int).T
         valid = (x >= 1) & (y >= 1) & (x < w - 2) & (y < h - 2)
         x, y = x.clip(1, w - 3), y.clip(1, h - 3)
+        dx_i = x - d_left
+        dy_i = y - d_top
+        valid &= (dx_i >= 1) & (dy_i >= 1) & (dx_i < d_w - 1) & (dy_i < d_h - 1)
         valid &= mask[y, x] > 0
         if not np.any(valid):
             break
-        ly = (y - top).clip(0, bottom - top - 1)
-        lx = (x - left).clip(0, right - left - 1)
-        valid &= np.abs(pts[:, 2] - depth_crop[ly, lx]) < 0.016
-        valid &= (np.abs(dx[ly, lx]) < 0.01) & (np.abs(dy[ly, lx]) < 0.01)
-        if valid.sum() < 30:
+        idx = np.flatnonzero(valid)
+        dx_v, dy_v = dx_i[idx], dy_i[idx]
+        z0 = depth_crop[dy_v, dx_v]
+        zr, zl = depth_crop[dy_v, dx_v + 1], depth_crop[dy_v, dx_v - 1]
+        zd, zu = depth_crop[dy_v + 1, dx_v], depth_crop[dy_v - 1, dx_v]
+        dx = (zr - zl) * 0.5
+        dy = (zd - zu) * 0.5
+        ok = (
+            (z0 > 0)
+            & (zr > 0)
+            & (zl > 0)
+            & (zd > 0)
+            & (zu > 0)
+            & (np.abs(pts[idx, 2] - z0) < 0.016)
+            & (np.abs(dx) < 0.010)
+            & (np.abs(dy) < 0.010)
+        )
+        if ok.sum() < 30:
             break
-        p, xy, x, y = pts[valid], uv[valid], x[valid], y[valid]
-        lx, ly = x - left, y - top
-        ax, ay = (xy - np.column_stack((x, y))).T
+        idx = idx[ok]
+        z0, dx, dy = z0[ok], dx[ok], dy[ok]
+        xv, yv = x[idx], y[idx]
+        tnx = -dx * fx / z0
+        tny = -dy * fy / z0
+        tnz = 1.0 + ((xv - cx) * dx + (yv - cy) * dy) / z0
+        inv_tn = 1.0 / np.sqrt(tnx * tnx + tny * tny + tnz * tnz)
+        ntx, nty, ntz = tnx * inv_tn, tny * inv_tn, tnz * inv_tn
+        nq = n_src[idx] @ pose[:3, :3].T
+        has_n = has_ns[idx]
+        ndot = nq[:, 0] * ntx + nq[:, 1] * nty + nq[:, 2] * ntz
+        keep = (ntz > 0.25) & ((~has_n) | (ndot > 0.68))
+        if keep.sum() < 30:
+            break
+        idx = idx[keep]
+        z0, dx, dy = z0[keep], dx[keep], dy[keep]
+        ntx, nty, ntz, has_n = ntx[keep], nty[keep], ntz[keep], has_n[keep]
+        p, xy, xv, yv = pts[idx], uv[idx], x[idx], y[idx]
+        lx, ly = xv - left, yv - top
+        ax, ay = (xy - np.column_stack((xv, yv))).T
 
         def interpolate(img):
             return (1 - ay) * ((1 - ax) * img[ly, lx] + ax * img[ly, lx + 1]) + ay * (
                 (1 - ax) * img[ly + 1, lx] + ax * img[ly + 1, lx + 1]
             )
 
-        residual_color = (interpolate(intensity) - ref[valid]) / 9
-        residual_depth = (
-            depth_crop[ly, lx] + dx[ly, lx] * ax + dy[ly, lx] * ay - p[:, 2]
-        ) / 0.003
+        residual_color = (interpolate(intensity) - ref[idx]) / 9
         center = p.mean(0)
         p_centered = p - center
-        jacobians = []
-        residuals = []
-        for u, v, res, scale, is_depth in (
-            (gx[ly, lx], gy[ly, lx], residual_color, 9, False),
-            (dx[ly, lx], dy[ly, lx], residual_depth, 0.003, True),
-        ):
-            jx = u * k[0, 0] / p[:, 2]
-            jy = v * k[1, 1] / p[:, 2]
-            jz = -(jx * p[:, 0] + jy * p[:, 1]) / p[:, 2] - int(is_depth)
-            grad = np.column_stack((jx, jy, jz)) / scale
-            jac = np.column_stack((_cross3(p_centered, grad), grad))
-            weight = 1 / np.sqrt(1 + res**2)
-            jacobians.append(weight[:, None] * jac)
-            residuals.append(weight * res)
+        jx = gx[ly, lx] * fx / p[:, 2]
+        jy = gy[ly, lx] * fy / p[:, 2]
+        jz = -(jx * p[:, 0] + jy * p[:, 1]) / p[:, 2]
+        grad_c = np.column_stack((jx, jy, jz)) / 9
+        jac_c = np.column_stack((_cross3(p_centered, grad_c), grad_c))
+        wc = 1 / np.sqrt(1 + residual_color**2)
+        jacobians = [wc[:, None] * jac_c]
+        residuals = [wc * residual_color]
+
+        if np.any(has_n):
+            ntx_s, nty_s, ntz_s = ntx[has_n], nty[has_n], ntz[has_n]
+            z_tgt = z0[has_n] + dx[has_n] * ax[has_n] + dy[has_n] * ay[has_n]
+            ptx = (xy[has_n, 0] - cx) / fx * z_tgt
+            pty = (xy[has_n, 1] - cy) / fy * z_tgt
+            p_s = p[has_n]
+            residual_depth = (
+                ntx_s * (ptx - p_s[:, 0])
+                + nty_s * (pty - p_s[:, 1])
+                + ntz_s * (z_tgt - p_s[:, 2])
+            ) / 0.003
+            grad_d = np.column_stack((-ntx_s, -nty_s, -ntz_s)) / 0.003
+            jac_d = np.column_stack((_cross3(p_centered[has_n], grad_d), grad_d))
+            wd = 1 / np.sqrt(1 + residual_depth**2)
+            jacobians.append(wd[:, None] * jac_d)
+            residuals.append(wd * residual_depth)
+
+        sparse_terms = sparse_normal_terms(sparse, pose, center, SPARSE_DIRECT_WEIGHT)
+        if sparse_terms is not None:
+            jacobians.append(sparse_terms[0])
+            residuals.append(sparse_terms[1])
+
         jac = np.vstack(jacobians)
         step = np.linalg.lstsq(jac, -np.concatenate(residuals), rcond=1e-8)[0]
         if np.linalg.norm(step[:3]) > 0.12 or np.linalg.norm(step[3:]) > 0.012:
@@ -399,7 +601,7 @@ def direct(pose, views, gray, mask, depth, k):
 
 def recover_pose(last, velocity, image, mask, depth, k, refine=direct):
     """Seed translational capture from visible depth, then verify the raw view."""
-    src, colors = last.dense
+    src, aux = last.dense
     y, x = np.nonzero(mask & (depth > 0))
     if len(src) < 30 or len(x) < 30:
         return None
@@ -414,7 +616,7 @@ def recover_pose(last, velocity, image, mask, depth, k, refine=direct):
     valid = (u >= 0) & (v >= 0) & (u < w) & (v < h)
     u, v = u.clip(0, w - 1), v.clip(0, h - 1)
     supported = valid & (mask[v, u] > 0) & (np.abs(depth[v, u] - pts[:, 2]) < 0.008)
-    supported &= np.abs(appearance(image)[v, u] - colors) < 18
+    supported &= np.abs(appearance(image)[v, u] - aux[:, 0]) < 18
     return pose if supported.sum() >= max(24, 0.45 * len(src)) else None
 
 
@@ -567,6 +769,7 @@ class PatchKeyframes(LandmarkViews):
         if mask.sum() < 20:
             return pose
         img, crop_mask, crop_depth, k = calibrated_crop(gray, mask, depth, intrinsics)
+        crop_px_unit = max(1.0, float(k[0, 0] / intrinsics[0, 0]))
         self._last_crop = (self.frame_index, (img, crop_mask, crop_depth, k))
         mask, depth = crop_mask, crop_depth
         tensor = self.prepare_image(img, mask)
@@ -585,6 +788,7 @@ class PatchKeyframes(LandmarkViews):
             checks.append(self.recent_match)
         bestscore = 0
         best = None
+        best_sparse = None
         for view in checks:
             result = self.pair(view, observation)
             if result is None:
@@ -595,16 +799,20 @@ class PatchKeyframes(LandmarkViews):
             if quality > bestscore:
                 bestscore = quality
                 best = proposal, view
+                if self._last_fit_inliers is not None:
+                    best_sparse = (*self._last_fit_inliers[:4], crop_px_unit)
         if best is not None:
             new, view = best
-            new = self.refine(new, [view[5]], img, mask, depth, k)
+            self._frame_sparse_inliers = best_sparse
+            new = (
+                self.refine(new, [view[5]], img, mask, depth, k, sparse=best_sparse)
+                if best_sparse is not None
+                else self.refine(new, [view[5]], img, mask, depth, k)
+            )
             if pose is not None and self.last.pose is pose:
                 correction = np.linalg.inv(new) @ pose
                 self.last.landmarks = transform(self.last.landmarks, correction)
-                pts, colors = self.last.dense
-                updated = transform(pts, correction)
-                updated.setflags(write=False)
-                self.last.dense = updated, colors
+                self.last.dense = rebase_dense(self.last.dense, correction)
                 self.last.pose = new
             pose = self.pose = new
             self.velocity = new @ np.linalg.inv(previous)
