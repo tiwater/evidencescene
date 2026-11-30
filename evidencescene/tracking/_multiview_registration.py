@@ -102,6 +102,11 @@ class LandmarkViews:
         self.last = None
         self.pose = np.eye(4)
         self.velocity = np.eye(4)
+        self._raw_frame = None
+        self._seen_foreground = False
+        self._sparse_init_raw = None
+        self._sparse_init_forced = False
+        self._bridged_this_frame = False
 
     def make_view(self, image, mask, depth, k, pose):
         corners = masked_corners(image, mask)
@@ -151,13 +156,68 @@ class LandmarkViews:
         valid &= (mask[y, x] > 0) & (depth[y, x] > 0)
         return view.landmarks[valid], dst[valid], depth[y[valid], x[valid]]
 
+    def _try_sparse_bridge(self, image, mask, depth, k):
+        if self._sparse_init_raw is None:
+            return None
+        from ._sparse_init_bridge import bridge_sparse_to_dense
+
+        raw_mask = self._raw_frame[0] if self._raw_frame is not None else mask
+        pose = bridge_sparse_to_dense(
+            self._sparse_init_raw, image, mask, depth, raw_mask, k, self.flow
+        )
+        if pose is None:
+            return None
+        view = self.make_view(image, mask, depth, k, pose)
+        if view is None:
+            return None
+        self.velocity = pose @ np.linalg.inv(self.pose)
+        self.pose = pose
+        self.last.raw = None
+        self.last = view
+        self.views = [view]
+        self._sparse_init_raw = None
+        self._sparse_init_forced = False
+        self._bridged_this_frame = True
+        return pose
+
     def track_local(self, image, mask, depth, k):
+        self._bridged_this_frame = False
         if self.last is None:
+            is_first_fg = False
+            if self._raw_frame is not None:
+                raw_mask, raw_depth = self._raw_frame
+                if raw_mask.any():
+                    is_first_fg = not self._seen_foreground
+                    self._seen_foreground = True
             self.last = self.make_view(image, mask, depth, k, self.pose)
             if self.last is None:
-                return None
+                if is_first_fg:
+                    from ._sparse_init_bridge import sparse_initial_view
+
+                    self.last = sparse_initial_view(
+                        image, raw_mask, raw_depth, k, self.pose
+                    )
+                    if self.last is not None:
+                        self._sparse_init_raw = (image, raw_mask, raw_depth, k.copy())
+                        self._sparse_init_forced = True
+                if self.last is None:
+                    return None
+            elif is_first_fg:
+                from ._sparse_init_bridge import is_sparse_initial_support
+
+                if is_sparse_initial_support(self.last, raw_mask, raw_depth):
+                    self._sparse_init_raw = (image, raw_mask, raw_depth, k.copy())
+                    self._sparse_init_forced = False
             self.views.append(self.last)
             return self.pose
+        if self._sparse_init_raw is not None and self._sparse_init_forced:
+            pose = self._try_sparse_bridge(image, mask, depth, k)
+            if pose is None:
+                self.velocity = np.eye(4)
+                if len(self.views) > 1 or self.frame_index > 4:
+                    self._sparse_init_raw = None
+                    self._sparse_init_forced = False
+            return pose
         prediction = self.velocity @ self.pose
         ranked = sorted(self.views, key=lambda v: distance(v.pose, prediction))
         selected = [self.last] + [
@@ -185,6 +245,8 @@ class LandmarkViews:
         if pose is None:
             self.velocity = np.eye(4)
             return None
+        self._sparse_init_raw = None
+        self._sparse_init_forced = False
         pose = self.refine(pose, [v.dense for v in selected], image, mask, depth, k)
         self.velocity = pose @ np.linalg.inv(self.pose)
         self.pose = pose
@@ -556,12 +618,42 @@ class PatchKeyframes(LandmarkViews):
     def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
         self.frame_index += 1
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-        support, depth = self.prepare_depth(mask, depth_mm)
-        return self.track_observation(gray, support, depth, intrinsics)
+        if self.last is None or self._sparse_init_raw is not None:
+            self._raw_frame = (
+                np.ascontiguousarray(mask > 0, dtype=np.uint8),
+                depth_mm * 0.001,
+            )
+        else:
+            self._raw_frame = None
+        try:
+            support, depth = self.prepare_depth(mask, depth_mm)
+            return self.track_observation(gray, support, depth, intrinsics)
+        finally:
+            self._raw_frame = None
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
+        full_mask, full_depth = mask, depth
         pose = self.track_local(gray, mask, depth, intrinsics)
+        if self._bridged_this_frame:
+            if full_mask.sum() >= 20:
+                img, crop_mask, crop_depth, k = calibrated_crop(
+                    gray, full_mask, full_depth, intrinsics
+                )
+                self._last_crop = (self.frame_index, (img, crop_mask, crop_depth, k))
+                tensor = self.prepare_image(img, crop_mask)
+                stored = (
+                    tensor,
+                    crop_mask,
+                    crop_depth,
+                    k,
+                    pose,
+                    samples(img, crop_mask, crop_depth, k, pose),
+                    self.frame_index,
+                )
+                self.recent_match = stored
+                self.bank = [stored]
+            return pose
         if self.bank and self.frame_index % 8 and pose is not None:
             return pose
         if mask.sum() < 20:
@@ -596,6 +688,8 @@ class PatchKeyframes(LandmarkViews):
                 bestscore = quality
                 best = proposal, view
         if best is not None:
+            self._sparse_init_raw = None
+            self._sparse_init_forced = False
             new, view = best
             new = self.refine(new, [view[5]], img, mask, depth, k)
             if pose is not None and self.last.pose is pose:
@@ -608,6 +702,24 @@ class PatchKeyframes(LandmarkViews):
                 self.last.pose = new
             pose = self.pose = new
             self.velocity = new @ np.linalg.inv(previous)
+        elif pose is None and self._sparse_init_raw is not None:
+            pose = self._try_sparse_bridge(gray, full_mask, full_depth, intrinsics)
+            if pose is not None:
+                stored = (
+                    tensor,
+                    mask,
+                    depth,
+                    k,
+                    pose,
+                    samples(img, mask, depth, k, pose),
+                    self.frame_index,
+                )
+                self.recent_match = stored
+                self.bank = [stored]
+                return pose
+            if len(self.views) > 1 or self.frame_index > 4:
+                self._sparse_init_raw = None
+                self._sparse_init_forced = False
         if pose is not None:
             stored = (
                 tensor,
