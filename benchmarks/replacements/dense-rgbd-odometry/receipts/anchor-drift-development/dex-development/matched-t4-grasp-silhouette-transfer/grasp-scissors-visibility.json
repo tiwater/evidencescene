@@ -1,0 +1,2581 @@
+[
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_154808",
+    "camera": "836212060125",
+    "target": 17,
+    "trajectory_sha256": {
+      "sdk-cuda": "780a7a124926af10694baea0aa25463a682092226cda406810c7f3bfb3dabf61",
+      "bundletrack": "26271da6496a73d116f22730f2f5bd4532de6f47d7f9757ad6405fc70ab2a83c"
+    },
+    "observations_sha256": "b47310bca1a1a80ceebf7436295f8183963a26f97786a27fb494885165bf7862",
+    "frames": [
+      {
+        "frame": 0,
+        "mask_pixels": 693,
+        "depth_pixels": 400,
+        "interior_depth_pixels": 252,
+        "depth_mm_p10_p50_p90": [
+          608.0,
+          775.0,
+          901.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.0,
+          "rotation_deg": 0.0
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.0,
+          "rotation_deg": 0.0
+        }
+      },
+      {
+        "frame": 1,
+        "mask_pixels": 692,
+        "depth_pixels": 430,
+        "interior_depth_pixels": 276,
+        "depth_mm_p10_p50_p90": [
+          610.9,
+          779.5,
+          893.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 1.563033011892752,
+          "rotation_deg": 0.29909092376374535
+        },
+        "sdk-cuda": {
+          "centroid_mm": 1.3116211316541446,
+          "rotation_deg": 0.021429104906430803
+        }
+      },
+      {
+        "frame": 2,
+        "mask_pixels": 695,
+        "depth_pixels": 394,
+        "interior_depth_pixels": 251,
+        "depth_mm_p10_p50_p90": [
+          606.0,
+          779.0,
+          900.7
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.5175316883645893,
+          "rotation_deg": 0.3788545883363959
+        },
+        "sdk-cuda": {
+          "centroid_mm": 4.133976457251729,
+          "rotation_deg": 5.588500153083554
+        }
+      },
+      {
+        "frame": 3,
+        "mask_pixels": 681,
+        "depth_pixels": 417,
+        "interior_depth_pixels": 262,
+        "depth_mm_p10_p50_p90": [
+          609.6,
+          780.0,
+          893.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.8300360344857256,
+          "rotation_deg": 0.7387847921337937
+        },
+        "sdk-cuda": {
+          "centroid_mm": 6.460921523990501,
+          "rotation_deg": 4.068581783961458
+        }
+      },
+      {
+        "frame": 4,
+        "mask_pixels": 682,
+        "depth_pixels": 421,
+        "interior_depth_pixels": 272,
+        "depth_mm_p10_p50_p90": [
+          607.0,
+          778.0,
+          898.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 1.1506155192033272,
+          "rotation_deg": 0.6162534174371374
+        },
+        "sdk-cuda": {
+          "centroid_mm": 2.0733598760541034,
+          "rotation_deg": 1.5409153382356962
+        }
+      },
+      {
+        "frame": 5,
+        "mask_pixels": 681,
+        "depth_pixels": 411,
+        "interior_depth_pixels": 259,
+        "depth_mm_p10_p50_p90": [
+          610.0,
+          781.0,
+          901.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 3.424757312307209,
+          "rotation_deg": 0.8894188120095303
+        },
+        "sdk-cuda": {
+          "centroid_mm": 4.462163104203168,
+          "rotation_deg": 1.092250842007551
+        }
+      },
+      {
+        "frame": 6,
+        "mask_pixels": 689,
+        "depth_pixels": 407,
+        "interior_depth_pixels": 258,
+        "depth_mm_p10_p50_p90": [
+          608.0,
+          777.0,
+          899.4000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 1.6307967581766738,
+          "rotation_deg": 0.8327840535909076
+        },
+        "sdk-cuda": {
+          "centroid_mm": 3.3342357849671993,
+          "rotation_deg": 1.2299659679658264
+        }
+      },
+      {
+        "frame": 7,
+        "mask_pixels": 702,
+        "depth_pixels": 421,
+        "interior_depth_pixels": 279,
+        "depth_mm_p10_p50_p90": [
+          610.0,
+          774.0,
+          900.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.0694581474747165,
+          "rotation_deg": 1.5589554417920584
+        },
+        "sdk-cuda": {
+          "centroid_mm": 3.104893079351474,
+          "rotation_deg": 1.5128810582505938
+        }
+      },
+      {
+        "frame": 8,
+        "mask_pixels": 692,
+        "depth_pixels": 446,
+        "interior_depth_pixels": 276,
+        "depth_mm_p10_p50_p90": [
+          609.5,
+          829.0,
+          897.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 3.1140678015242225,
+          "rotation_deg": 1.492944921113344
+        },
+        "sdk-cuda": {
+          "centroid_mm": 3.6436726861936855,
+          "rotation_deg": 1.3267189063787392
+        }
+      },
+      {
+        "frame": 9,
+        "mask_pixels": 688,
+        "depth_pixels": 440,
+        "interior_depth_pixels": 271,
+        "depth_mm_p10_p50_p90": [
+          609.0,
+          797.0,
+          900.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.311570589094028,
+          "rotation_deg": 0.6768427954869548
+        },
+        "sdk-cuda": {
+          "centroid_mm": 2.474772006016878,
+          "rotation_deg": 1.9763829885150128
+        }
+      },
+      {
+        "frame": 10,
+        "mask_pixels": 708,
+        "depth_pixels": 434,
+        "interior_depth_pixels": 287,
+        "depth_mm_p10_p50_p90": [
+          610.0,
+          805.0,
+          902.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.7013917111817003,
+          "rotation_deg": 1.2348833415036582
+        },
+        "sdk-cuda": {
+          "centroid_mm": 2.6969158949645275,
+          "rotation_deg": 1.0760518457108015
+        }
+      },
+      {
+        "frame": 11,
+        "mask_pixels": 698,
+        "depth_pixels": 417,
+        "interior_depth_pixels": 262,
+        "depth_mm_p10_p50_p90": [
+          617.0,
+          813.0,
+          901.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.9056479012002407,
+          "rotation_deg": 1.0088818162481055
+        },
+        "sdk-cuda": {
+          "centroid_mm": 3.201288916512903,
+          "rotation_deg": 1.2816560795330172
+        }
+      },
+      {
+        "frame": 12,
+        "mask_pixels": 715,
+        "depth_pixels": 454,
+        "interior_depth_pixels": 296,
+        "depth_mm_p10_p50_p90": [
+          611.3,
+          831.0,
+          901.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 1.6425872939789274,
+          "rotation_deg": 1.1939653692152938
+        },
+        "sdk-cuda": {
+          "centroid_mm": 2.0354729027142855,
+          "rotation_deg": 1.382486202030026
+        }
+      },
+      {
+        "frame": 13,
+        "mask_pixels": 678,
+        "depth_pixels": 404,
+        "interior_depth_pixels": 250,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          786.0,
+          897.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 3.8292941700987884,
+          "rotation_deg": 3.021953721430278
+        },
+        "sdk-cuda": {
+          "centroid_mm": 4.46764624662932,
+          "rotation_deg": 1.9177386175827111
+        }
+      },
+      {
+        "frame": 14,
+        "mask_pixels": 683,
+        "depth_pixels": 407,
+        "interior_depth_pixels": 265,
+        "depth_mm_p10_p50_p90": [
+          614.0,
+          778.0,
+          899.4000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 4.357760522814614,
+          "rotation_deg": 2.6799090850254514
+        },
+        "sdk-cuda": {
+          "centroid_mm": 4.9548299639059925,
+          "rotation_deg": 0.9040865695308552
+        }
+      },
+      {
+        "frame": 15,
+        "mask_pixels": 691,
+        "depth_pixels": 418,
+        "interior_depth_pixels": 270,
+        "depth_mm_p10_p50_p90": [
+          608.7,
+          779.0,
+          899.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.1087883006150325,
+          "rotation_deg": 2.697178059283507
+        },
+        "sdk-cuda": {
+          "centroid_mm": 2.3107818367272905,
+          "rotation_deg": 1.1091317965143679
+        }
+      },
+      {
+        "frame": 16,
+        "mask_pixels": 686,
+        "depth_pixels": 406,
+        "interior_depth_pixels": 253,
+        "depth_mm_p10_p50_p90": [
+          763.5,
+          786.0,
+          894.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.0658792357390725,
+          "rotation_deg": 3.0012422493326425
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.652694129932055,
+          "rotation_deg": 1.0219785793003915
+        }
+      },
+      {
+        "frame": 17,
+        "mask_pixels": 690,
+        "depth_pixels": 427,
+        "interior_depth_pixels": 272,
+        "depth_mm_p10_p50_p90": [
+          766.0,
+          780.0,
+          897.4000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.908654041905782,
+          "rotation_deg": 3.177735981758286
+        },
+        "sdk-cuda": {
+          "centroid_mm": 1.3465293080568552,
+          "rotation_deg": 1.0221379629392926
+        }
+      },
+      {
+        "frame": 18,
+        "mask_pixels": 681,
+        "depth_pixels": 404,
+        "interior_depth_pixels": 268,
+        "depth_mm_p10_p50_p90": [
+          766.0,
+          773.0,
+          894.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 1.7559064983132062,
+          "rotation_deg": 3.193185834067863
+        },
+        "sdk-cuda": {
+          "centroid_mm": 5.273498629493569,
+          "rotation_deg": 8.189943569404313
+        }
+      },
+      {
+        "frame": 19,
+        "mask_pixels": 641,
+        "depth_pixels": 402,
+        "interior_depth_pixels": 262,
+        "depth_mm_p10_p50_p90": [
+          762.0,
+          769.0,
+          889.9000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.6278692020552574,
+          "rotation_deg": 17.891237999592907
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 20,
+        "mask_pixels": 579,
+        "depth_pixels": 402,
+        "interior_depth_pixels": 229,
+        "depth_mm_p10_p50_p90": [
+          747.0,
+          754.0,
+          890.9000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 23.125718395114628,
+          "rotation_deg": 19.155202374560442
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 21,
+        "mask_pixels": 460,
+        "depth_pixels": 350,
+        "interior_depth_pixels": 176,
+        "depth_mm_p10_p50_p90": [
+          741.0,
+          746.0,
+          889.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 21.730340931063235,
+          "rotation_deg": 9.424975426655402
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 22,
+        "mask_pixels": 437,
+        "depth_pixels": 343,
+        "interior_depth_pixels": 172,
+        "depth_mm_p10_p50_p90": [
+          741.0,
+          746.0,
+          892.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 21.529077872020974,
+          "rotation_deg": 14.14781173695804
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 23,
+        "mask_pixels": 412,
+        "depth_pixels": 323,
+        "interior_depth_pixels": 153,
+        "depth_mm_p10_p50_p90": [
+          737.0,
+          747.0,
+          893.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 18.790637059941027,
+          "rotation_deg": 20.42836544708903
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 24,
+        "mask_pixels": 418,
+        "depth_pixels": 339,
+        "interior_depth_pixels": 166,
+        "depth_mm_p10_p50_p90": [
+          607.0,
+          751.0,
+          897.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 15.172097318797217,
+          "rotation_deg": 18.899750929438433
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 25,
+        "mask_pixels": 403,
+        "depth_pixels": 326,
+        "interior_depth_pixels": 155,
+        "depth_mm_p10_p50_p90": [
+          611.0,
+          752.0,
+          893.5
+        ],
+        "bundletrack": {
+          "centroid_mm": 15.028678031595026,
+          "rotation_deg": 15.098987493275887
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 26,
+        "mask_pixels": 390,
+        "depth_pixels": 317,
+        "interior_depth_pixels": 143,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          750.0,
+          901.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 16.342148298148654,
+          "rotation_deg": 13.681234525674334
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 27,
+        "mask_pixels": 364,
+        "depth_pixels": 298,
+        "interior_depth_pixels": 128,
+        "depth_mm_p10_p50_p90": [
+          608.0,
+          748.0,
+          911.3
+        ],
+        "bundletrack": {
+          "centroid_mm": 18.543309618436073,
+          "rotation_deg": 12.203211824050145
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 28,
+        "mask_pixels": 329,
+        "depth_pixels": 273,
+        "interior_depth_pixels": 111,
+        "depth_mm_p10_p50_p90": [
+          609.0,
+          747.0,
+          919.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 21.466778473481003,
+          "rotation_deg": 22.10768222611648
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 29,
+        "mask_pixels": 392,
+        "depth_pixels": 263,
+        "interior_depth_pixels": 124,
+        "depth_mm_p10_p50_p90": [
+          611.0,
+          746.0,
+          946.8
+        ],
+        "bundletrack": {
+          "centroid_mm": 22.562717217761524,
+          "rotation_deg": 31.829012967460987
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 30,
+        "mask_pixels": 507,
+        "depth_pixels": 181,
+        "interior_depth_pixels": 105,
+        "depth_mm_p10_p50_p90": [
+          740.0,
+          744.0,
+          745.0
+        ],
+        "bundletrack": null,
+        "sdk-cuda": null
+      },
+      {
+        "frame": 31,
+        "mask_pixels": 477,
+        "depth_pixels": 247,
+        "interior_depth_pixels": 152,
+        "depth_mm_p10_p50_p90": [
+          735.0,
+          743.0,
+          937.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 29.004861539483798,
+          "rotation_deg": 79.05176533043043
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 32,
+        "mask_pixels": 525,
+        "depth_pixels": 206,
+        "interior_depth_pixels": 114,
+        "depth_mm_p10_p50_p90": [
+          734.5,
+          746.0,
+          1167.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.706362602356286,
+          "rotation_deg": 91.5062820379369
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 33,
+        "mask_pixels": 543,
+        "depth_pixels": 160,
+        "interior_depth_pixels": 64,
+        "depth_mm_p10_p50_p90": [
+          595.9,
+          748.0,
+          756.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 43.21423818231185,
+          "rotation_deg": 95.88121802862227
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 34,
+        "mask_pixels": 505,
+        "depth_pixels": 128,
+        "interior_depth_pixels": 38,
+        "depth_mm_p10_p50_p90": [
+          595.0,
+          753.0,
+          762.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 40.40562465148813,
+          "rotation_deg": 92.24586110164367
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 35,
+        "mask_pixels": 654,
+        "depth_pixels": 333,
+        "interior_depth_pixels": 156,
+        "depth_mm_p10_p50_p90": [
+          759.2,
+          765.0,
+          1733.4
+        ],
+        "bundletrack": null,
+        "sdk-cuda": null
+      },
+      {
+        "frame": 36,
+        "mask_pixels": 822,
+        "depth_pixels": 501,
+        "interior_depth_pixels": 281,
+        "depth_mm_p10_p50_p90": [
+          762.0,
+          1617.0,
+          1731.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 28.381843351865967,
+          "rotation_deg": 83.98751527373926
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 37,
+        "mask_pixels": 1079,
+        "depth_pixels": 483,
+        "interior_depth_pixels": 264,
+        "depth_mm_p10_p50_p90": [
+          764.0,
+          784.0,
+          1624.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 26.78559570381293,
+          "rotation_deg": 74.63923141959361
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 38,
+        "mask_pixels": 1471,
+        "depth_pixels": 1056,
+        "interior_depth_pixels": 690,
+        "depth_mm_p10_p50_p90": [
+          766.0,
+          833.0,
+          1741.5
+        ],
+        "bundletrack": {
+          "centroid_mm": 27.607215077188204,
+          "rotation_deg": 73.21437797536285
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 39,
+        "mask_pixels": 1731,
+        "depth_pixels": 993,
+        "interior_depth_pixels": 620,
+        "depth_mm_p10_p50_p90": [
+          771.0,
+          831.0,
+          6857.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 25.418696308854425,
+          "rotation_deg": 73.2002851135259
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 40,
+        "mask_pixels": 1945,
+        "depth_pixels": 1269,
+        "interior_depth_pixels": 784,
+        "depth_mm_p10_p50_p90": [
+          775.0,
+          827.0,
+          6436.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 27.686673350390063,
+          "rotation_deg": 72.97473587733715
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 41,
+        "mask_pixels": 1970,
+        "depth_pixels": 1353,
+        "interior_depth_pixels": 847,
+        "depth_mm_p10_p50_p90": [
+          781.0,
+          823.0,
+          9186.999999999996
+        ],
+        "bundletrack": {
+          "centroid_mm": 26.978231042470654,
+          "rotation_deg": 74.03092764821413
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 42,
+        "mask_pixels": 2011,
+        "depth_pixels": 1369,
+        "interior_depth_pixels": 854,
+        "depth_mm_p10_p50_p90": [
+          782.0,
+          823.0,
+          9555.400000000003
+        ],
+        "bundletrack": {
+          "centroid_mm": 28.125241644206803,
+          "rotation_deg": 70.15186273793067
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 43,
+        "mask_pixels": 2054,
+        "depth_pixels": 1389,
+        "interior_depth_pixels": 887,
+        "depth_mm_p10_p50_p90": [
+          785.0,
+          823.0,
+          9714.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 29.8941928497549,
+          "rotation_deg": 67.37721453041543
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 44,
+        "mask_pixels": 2055,
+        "depth_pixels": 1590,
+        "interior_depth_pixels": 998,
+        "depth_mm_p10_p50_p90": [
+          800.9,
+          822.5,
+          1726.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 27.21454727544202,
+          "rotation_deg": 78.82457603136557
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 45,
+        "mask_pixels": 2045,
+        "depth_pixels": 1547,
+        "interior_depth_pixels": 951,
+        "depth_mm_p10_p50_p90": [
+          806.0,
+          820.0,
+          1737.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 28.25004489271094,
+          "rotation_deg": 80.65505775600343
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 46,
+        "mask_pixels": 2028,
+        "depth_pixels": 1519,
+        "interior_depth_pixels": 985,
+        "depth_mm_p10_p50_p90": [
+          800.0,
+          815.0,
+          1825.6000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 29.600439629400512,
+          "rotation_deg": 85.27600791351891
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 47,
+        "mask_pixels": 2074,
+        "depth_pixels": 1612,
+        "interior_depth_pixels": 1101,
+        "depth_mm_p10_p50_p90": [
+          784.1,
+          805.0,
+          833.0
+        ],
+        "bundletrack": null,
+        "sdk-cuda": null
+      },
+      {
+        "frame": 48,
+        "mask_pixels": 2053,
+        "depth_pixels": 1741,
+        "interior_depth_pixels": 1237,
+        "depth_mm_p10_p50_p90": [
+          774.0,
+          805.0,
+          829.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.771186708240087,
+          "rotation_deg": 79.40469674892704
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 49,
+        "mask_pixels": 2027,
+        "depth_pixels": 1627,
+        "interior_depth_pixels": 1154,
+        "depth_mm_p10_p50_p90": [
+          787.0,
+          805.0,
+          5551.0
+        ],
+        "bundletrack": null,
+        "sdk-cuda": null
+      },
+      {
+        "frame": 50,
+        "mask_pixels": 2000,
+        "depth_pixels": 1694,
+        "interior_depth_pixels": 1190,
+        "depth_mm_p10_p50_p90": [
+          781.0,
+          800.0,
+          854.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 29.522067039650132,
+          "rotation_deg": 82.66827641036959
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 51,
+        "mask_pixels": 2004,
+        "depth_pixels": 1822,
+        "interior_depth_pixels": 1347,
+        "depth_mm_p10_p50_p90": [
+          769.0,
+          794.0,
+          842.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.344586530115293,
+          "rotation_deg": 82.52802542787533
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 52,
+        "mask_pixels": 1997,
+        "depth_pixels": 1784,
+        "interior_depth_pixels": 1345,
+        "depth_mm_p10_p50_p90": [
+          762.0,
+          789.0,
+          823.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.3794017781991,
+          "rotation_deg": 81.48372367482477
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 53,
+        "mask_pixels": 1993,
+        "depth_pixels": 1800,
+        "interior_depth_pixels": 1355,
+        "depth_mm_p10_p50_p90": [
+          761.0,
+          786.0,
+          813.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 32.17177981266645,
+          "rotation_deg": 79.6109497338247
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 54,
+        "mask_pixels": 2035,
+        "depth_pixels": 1869,
+        "interior_depth_pixels": 1434,
+        "depth_mm_p10_p50_p90": [
+          756.0,
+          783.0,
+          809.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.536465713626594,
+          "rotation_deg": 80.59461225536171
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 55,
+        "mask_pixels": 2063,
+        "depth_pixels": 1912,
+        "interior_depth_pixels": 1458,
+        "depth_mm_p10_p50_p90": [
+          753.0,
+          781.0,
+          806.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.943538871783915,
+          "rotation_deg": 81.23556072370452
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 56,
+        "mask_pixels": 2076,
+        "depth_pixels": 1898,
+        "interior_depth_pixels": 1459,
+        "depth_mm_p10_p50_p90": [
+          747.0,
+          777.0,
+          799.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.998446293094393,
+          "rotation_deg": 82.06441235701223
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 57,
+        "mask_pixels": 2100,
+        "depth_pixels": 1915,
+        "interior_depth_pixels": 1486,
+        "depth_mm_p10_p50_p90": [
+          740.0,
+          773.0,
+          798.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.78757918378979,
+          "rotation_deg": 84.09975246905712
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 58,
+        "mask_pixels": 2086,
+        "depth_pixels": 1924,
+        "interior_depth_pixels": 1493,
+        "depth_mm_p10_p50_p90": [
+          738.0,
+          773.0,
+          798.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.236716343989638,
+          "rotation_deg": 84.53732207265698
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 59,
+        "mask_pixels": 2055,
+        "depth_pixels": 1939,
+        "interior_depth_pixels": 1509,
+        "depth_mm_p10_p50_p90": [
+          738.0,
+          770.0,
+          795.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.71405730291219,
+          "rotation_deg": 83.47040447564059
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 60,
+        "mask_pixels": 2051,
+        "depth_pixels": 1934,
+        "interior_depth_pixels": 1503,
+        "depth_mm_p10_p50_p90": [
+          738.0,
+          770.0,
+          793.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.694369287393837,
+          "rotation_deg": 83.21691432029708
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 61,
+        "mask_pixels": 2032,
+        "depth_pixels": 1889,
+        "interior_depth_pixels": 1471,
+        "depth_mm_p10_p50_p90": [
+          738.0,
+          771.0,
+          795.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.936918316289592,
+          "rotation_deg": 84.28431879258476
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 62,
+        "mask_pixels": 2039,
+        "depth_pixels": 1863,
+        "interior_depth_pixels": 1455,
+        "depth_mm_p10_p50_p90": [
+          739.0,
+          771.0,
+          796.8
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.66621499859611,
+          "rotation_deg": 84.40422051095561
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 63,
+        "mask_pixels": 2028,
+        "depth_pixels": 1847,
+        "interior_depth_pixels": 1436,
+        "depth_mm_p10_p50_p90": [
+          740.0,
+          771.0,
+          796.4000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.927830647236046,
+          "rotation_deg": 84.05790883442565
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 64,
+        "mask_pixels": 2034,
+        "depth_pixels": 1841,
+        "interior_depth_pixels": 1421,
+        "depth_mm_p10_p50_p90": [
+          742.0,
+          771.0,
+          797.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.41431186997875,
+          "rotation_deg": 83.4778689433084
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 65,
+        "mask_pixels": 2027,
+        "depth_pixels": 1818,
+        "interior_depth_pixels": 1404,
+        "depth_mm_p10_p50_p90": [
+          742.0,
+          774.0,
+          799.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.184937628925418,
+          "rotation_deg": 84.21461128865485
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 66,
+        "mask_pixels": 2029,
+        "depth_pixels": 1839,
+        "interior_depth_pixels": 1421,
+        "depth_mm_p10_p50_p90": [
+          744.0,
+          774.0,
+          800.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.18036696764654,
+          "rotation_deg": 84.71847046831552
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 67,
+        "mask_pixels": 1993,
+        "depth_pixels": 1819,
+        "interior_depth_pixels": 1406,
+        "depth_mm_p10_p50_p90": [
+          744.0,
+          775.0,
+          799.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.268980594481626,
+          "rotation_deg": 83.13960420637434
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 68,
+        "mask_pixels": 2000,
+        "depth_pixels": 1842,
+        "interior_depth_pixels": 1433,
+        "depth_mm_p10_p50_p90": [
+          745.0,
+          775.0,
+          801.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.856413591188627,
+          "rotation_deg": 83.1951846030937
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 69,
+        "mask_pixels": 1983,
+        "depth_pixels": 1838,
+        "interior_depth_pixels": 1436,
+        "depth_mm_p10_p50_p90": [
+          745.0,
+          776.0,
+          800.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.797932478424162,
+          "rotation_deg": 82.00769124606273
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 70,
+        "mask_pixels": 1985,
+        "depth_pixels": 1813,
+        "interior_depth_pixels": 1402,
+        "depth_mm_p10_p50_p90": [
+          744.0,
+          778.0,
+          800.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.712662099166838,
+          "rotation_deg": 82.03978125364652
+        },
+        "sdk-cuda": null
+      },
+      {
+        "frame": 71,
+        "mask_pixels": 1984,
+        "depth_pixels": 1808,
+        "interior_depth_pixels": 1395,
+        "depth_mm_p10_p50_p90": [
+          744.0,
+          778.0,
+          800.3
+        ],
+        "bundletrack": {
+          "centroid_mm": 30.275762334790414,
+          "rotation_deg": 82.25568678713948
+        },
+        "sdk-cuda": null
+      }
+    ]
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_154808",
+    "camera": "932122061900",
+    "target": 17,
+    "trajectory_sha256": {
+      "sdk-cuda": "d1158bc5a23fdef3a8d36890e09ce8479557e98411f1da722e2afbab903a8c24",
+      "bundletrack": "00b1bb4ec83349697f08edbe561c12d22272b04784a93b1544688a9e81491de7"
+    },
+    "observations_sha256": "c890804caa7408bee6b30cd6ad81a7d5e636c8b2490ac921463309617bb74ab5",
+    "frames": [
+      {
+        "frame": 0,
+        "mask_pixels": 1832,
+        "depth_pixels": 1832,
+        "interior_depth_pixels": 1328,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1025.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.0,
+          "rotation_deg": 2.4148365394514667e-06
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.0,
+          "rotation_deg": 2.4148365394514667e-06
+        }
+      },
+      {
+        "frame": 1,
+        "mask_pixels": 1834,
+        "depth_pixels": 1834,
+        "interior_depth_pixels": 1330,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1026.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.13913513551275494,
+          "rotation_deg": 0.2490715557657441
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.3179112551028035,
+          "rotation_deg": 0.12608220724116337
+        }
+      },
+      {
+        "frame": 2,
+        "mask_pixels": 1829,
+        "depth_pixels": 1829,
+        "interior_depth_pixels": 1321,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1026.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.2833724629184212,
+          "rotation_deg": 0.46745000819126564
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.35265553733299554,
+          "rotation_deg": 0.6363290753187558
+        }
+      },
+      {
+        "frame": 3,
+        "mask_pixels": 1838,
+        "depth_pixels": 1838,
+        "interior_depth_pixels": 1332,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1026.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.4573373381538307,
+          "rotation_deg": 0.7989541689928139
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.17595778692651456,
+          "rotation_deg": 0.7428663827288416
+        }
+      },
+      {
+        "frame": 4,
+        "mask_pixels": 1837,
+        "depth_pixels": 1837,
+        "interior_depth_pixels": 1331,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1026.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.061893741458220464,
+          "rotation_deg": 0.766809858328939
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.13601489190240162,
+          "rotation_deg": 1.2885040111885648
+        }
+      },
+      {
+        "frame": 5,
+        "mask_pixels": 1836,
+        "depth_pixels": 1836,
+        "interior_depth_pixels": 1330,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1027.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.28853253694777037,
+          "rotation_deg": 0.5699890374116627
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.2497424894927591,
+          "rotation_deg": 0.6278470462146113
+        }
+      },
+      {
+        "frame": 6,
+        "mask_pixels": 1828,
+        "depth_pixels": 1828,
+        "interior_depth_pixels": 1314,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          953.0,
+          1027.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.11266176502500976,
+          "rotation_deg": 0.8459615891757938
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.22711676147576523,
+          "rotation_deg": 1.152600196990449
+        }
+      },
+      {
+        "frame": 7,
+        "mask_pixels": 1827,
+        "depth_pixels": 1827,
+        "interior_depth_pixels": 1323,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          953.0,
+          1026.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.22483485024982305,
+          "rotation_deg": 0.7291145377793099
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.3016465963112475,
+          "rotation_deg": 0.9963301043513377
+        }
+      },
+      {
+        "frame": 8,
+        "mask_pixels": 1836,
+        "depth_pixels": 1836,
+        "interior_depth_pixels": 1332,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          953.0,
+          1026.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.4620279091746416,
+          "rotation_deg": 1.0566128152298706
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.4656151568426717,
+          "rotation_deg": 0.616406100379285
+        }
+      },
+      {
+        "frame": 9,
+        "mask_pixels": 1831,
+        "depth_pixels": 1831,
+        "interior_depth_pixels": 1324,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1026.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.2875028868927586,
+          "rotation_deg": 1.199535877278653
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.2586128749257445,
+          "rotation_deg": 0.4087654099170197
+        }
+      },
+      {
+        "frame": 10,
+        "mask_pixels": 1837,
+        "depth_pixels": 1837,
+        "interior_depth_pixels": 1333,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1030.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.9439705768716465,
+          "rotation_deg": 1.7429098677733361
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.6366946887240054,
+          "rotation_deg": 0.5188818386959815
+        }
+      },
+      {
+        "frame": 11,
+        "mask_pixels": 1827,
+        "depth_pixels": 1827,
+        "interior_depth_pixels": 1321,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          953.0,
+          1027.4
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.5037503106151171,
+          "rotation_deg": 1.7260805988517542
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.5272403600917744,
+          "rotation_deg": 0.8148612737757474
+        }
+      },
+      {
+        "frame": 12,
+        "mask_pixels": 1833,
+        "depth_pixels": 1833,
+        "interior_depth_pixels": 1329,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          953.0,
+          1029.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.7412621710883012,
+          "rotation_deg": 1.3749942986554904
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.826569801656285,
+          "rotation_deg": 0.4355055644860321
+        }
+      },
+      {
+        "frame": 13,
+        "mask_pixels": 1829,
+        "depth_pixels": 1829,
+        "interior_depth_pixels": 1319,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          953.0,
+          1029.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.5087521988928997,
+          "rotation_deg": 1.4196474858329298
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.6939914098275507,
+          "rotation_deg": 0.9533066043702418
+        }
+      },
+      {
+        "frame": 14,
+        "mask_pixels": 1830,
+        "depth_pixels": 1830,
+        "interior_depth_pixels": 1314,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          952.0,
+          1026.1000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.6465630069933143,
+          "rotation_deg": 0.9410508585047717
+        },
+        "sdk-cuda": {
+          "centroid_mm": 1.0757191776691397,
+          "rotation_deg": 1.0888321451928513
+        }
+      },
+      {
+        "frame": 15,
+        "mask_pixels": 1841,
+        "depth_pixels": 1841,
+        "interior_depth_pixels": 1335,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          953.0,
+          1029.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.5081650904105686,
+          "rotation_deg": 1.5025830785322116
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.5028077755998385,
+          "rotation_deg": 0.9795845297202813
+        }
+      },
+      {
+        "frame": 16,
+        "mask_pixels": 1805,
+        "depth_pixels": 1805,
+        "interior_depth_pixels": 1296,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          951.0,
+          1021.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.46122802496805715,
+          "rotation_deg": 1.1564708045600451
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.7726006260078022,
+          "rotation_deg": 0.7124724304936879
+        }
+      },
+      {
+        "frame": 17,
+        "mask_pixels": 1717,
+        "depth_pixels": 1717,
+        "interior_depth_pixels": 1236,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          949.0,
+          1004.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.39804956838436156,
+          "rotation_deg": 2.1340124145634665
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.7166427220778746,
+          "rotation_deg": 0.9149394980220282
+        }
+      },
+      {
+        "frame": 18,
+        "mask_pixels": 1639,
+        "depth_pixels": 1639,
+        "interior_depth_pixels": 1166,
+        "depth_mm_p10_p50_p90": [
+          919.0,
+          947.0,
+          984.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.6209702447155754,
+          "rotation_deg": 1.3469543438403526
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.42467274869402016,
+          "rotation_deg": 1.2342348771522362
+        }
+      },
+      {
+        "frame": 19,
+        "mask_pixels": 1613,
+        "depth_pixels": 1613,
+        "interior_depth_pixels": 1152,
+        "depth_mm_p10_p50_p90": [
+          919.0,
+          947.0,
+          977.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.621846534018123,
+          "rotation_deg": 2.233564796484996
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.3757543515565862,
+          "rotation_deg": 2.5656788086895195
+        }
+      },
+      {
+        "frame": 20,
+        "mask_pixels": 1628,
+        "depth_pixels": 1628,
+        "interior_depth_pixels": 1165,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          947.0,
+          976.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.6063832164502213,
+          "rotation_deg": 2.8324051178158047
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.5349318617738305,
+          "rotation_deg": 2.7386005664656126
+        }
+      },
+      {
+        "frame": 21,
+        "mask_pixels": 1649,
+        "depth_pixels": 1649,
+        "interior_depth_pixels": 1185,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          947.0,
+          976.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.5187321594073205,
+          "rotation_deg": 2.4286198611581677
+        },
+        "sdk-cuda": {
+          "centroid_mm": 0.8478134545062513,
+          "rotation_deg": 2.646026184302025
+        }
+      },
+      {
+        "frame": 22,
+        "mask_pixels": 1648,
+        "depth_pixels": 1648,
+        "interior_depth_pixels": 1189,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          947.0,
+          976.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.8099484406464768,
+          "rotation_deg": 2.131873804834694
+        },
+        "sdk-cuda": {
+          "centroid_mm": 1.0859205767942661,
+          "rotation_deg": 2.5077121289126225
+        }
+      },
+      {
+        "frame": 23,
+        "mask_pixels": 1659,
+        "depth_pixels": 1659,
+        "interior_depth_pixels": 1200,
+        "depth_mm_p10_p50_p90": [
+          918.0,
+          947.0,
+          976.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.7084369556780358,
+          "rotation_deg": 1.4715492809276107
+        },
+        "sdk-cuda": {
+          "centroid_mm": 1.398573376326202,
+          "rotation_deg": 2.0150790808123302
+        }
+      },
+      {
+        "frame": 24,
+        "mask_pixels": 1623,
+        "depth_pixels": 1623,
+        "interior_depth_pixels": 1175,
+        "depth_mm_p10_p50_p90": [
+          920.0,
+          946.0,
+          974.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 0.588156723338028,
+          "rotation_deg": 2.550677268667953
+        },
+        "sdk-cuda": {
+          "centroid_mm": 1.8402175436966293,
+          "rotation_deg": 3.0462387674427065
+        }
+      },
+      {
+        "frame": 25,
+        "mask_pixels": 1603,
+        "depth_pixels": 1603,
+        "interior_depth_pixels": 1145,
+        "depth_mm_p10_p50_p90": [
+          919.0,
+          946.0,
+          974.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 1.300510771045913,
+          "rotation_deg": 3.7458489241747905
+        },
+        "sdk-cuda": {
+          "centroid_mm": 3.2102406183352525,
+          "rotation_deg": 3.5408173317521547
+        }
+      },
+      {
+        "frame": 26,
+        "mask_pixels": 1586,
+        "depth_pixels": 1586,
+        "interior_depth_pixels": 1137,
+        "depth_mm_p10_p50_p90": [
+          922.0,
+          948.0,
+          978.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 2.8381012778516523,
+          "rotation_deg": 5.035553630150376
+        },
+        "sdk-cuda": {
+          "centroid_mm": 2.833932949253407,
+          "rotation_deg": 4.44190007109555
+        }
+      },
+      {
+        "frame": 27,
+        "mask_pixels": 1566,
+        "depth_pixels": 1566,
+        "interior_depth_pixels": 1126,
+        "depth_mm_p10_p50_p90": [
+          925.0,
+          949.0,
+          980.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 5.342872329187007,
+          "rotation_deg": 5.883831273070835
+        },
+        "sdk-cuda": {
+          "centroid_mm": 5.130180368808092,
+          "rotation_deg": 8.015155387299885
+        }
+      },
+      {
+        "frame": 28,
+        "mask_pixels": 1544,
+        "depth_pixels": 1544,
+        "interior_depth_pixels": 1111,
+        "depth_mm_p10_p50_p90": [
+          928.0,
+          951.0,
+          980.7
+        ],
+        "bundletrack": {
+          "centroid_mm": 7.327802029730258,
+          "rotation_deg": 6.091687340234923
+        },
+        "sdk-cuda": {
+          "centroid_mm": 6.805491413605795,
+          "rotation_deg": 3.2609677339342014
+        }
+      },
+      {
+        "frame": 29,
+        "mask_pixels": 1497,
+        "depth_pixels": 1497,
+        "interior_depth_pixels": 1086,
+        "depth_mm_p10_p50_p90": [
+          926.0,
+          950.0,
+          978.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 10.26983885122049,
+          "rotation_deg": 13.923546426395468
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.699810860324751,
+          "rotation_deg": 8.270061241434718
+        }
+      },
+      {
+        "frame": 30,
+        "mask_pixels": 1137,
+        "depth_pixels": 1137,
+        "interior_depth_pixels": 907,
+        "depth_mm_p10_p50_p90": [
+          928.0,
+          953.0,
+          978.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 22.94178254991101,
+          "rotation_deg": 33.827414898898496
+        },
+        "sdk-cuda": {
+          "centroid_mm": 27.431991005337718,
+          "rotation_deg": 23.500029592202388
+        }
+      },
+      {
+        "frame": 31,
+        "mask_pixels": 690,
+        "depth_pixels": 690,
+        "interior_depth_pixels": 485,
+        "depth_mm_p10_p50_p90": [
+          926.0,
+          957.0,
+          985.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 26.714658968557565,
+          "rotation_deg": 49.56450119761568
+        },
+        "sdk-cuda": {
+          "centroid_mm": 20.790694451922167,
+          "rotation_deg": 33.78236186967244
+        }
+      },
+      {
+        "frame": 32,
+        "mask_pixels": 1076,
+        "depth_pixels": 1073,
+        "interior_depth_pixels": 858,
+        "depth_mm_p10_p50_p90": [
+          922.0,
+          967.0,
+          1007.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 29.063763123703747,
+          "rotation_deg": 50.60790530976774
+        },
+        "sdk-cuda": {
+          "centroid_mm": 22.77467354976458,
+          "rotation_deg": 32.30124140716305
+        }
+      },
+      {
+        "frame": 33,
+        "mask_pixels": 1306,
+        "depth_pixels": 1300,
+        "interior_depth_pixels": 969,
+        "depth_mm_p10_p50_p90": [
+          908.0,
+          955.0,
+          1027.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 28.295732657740505,
+          "rotation_deg": 42.342508027531046
+        },
+        "sdk-cuda": {
+          "centroid_mm": 16.42569303101638,
+          "rotation_deg": 49.52273830300413
+        }
+      },
+      {
+        "frame": 34,
+        "mask_pixels": 1181,
+        "depth_pixels": 1154,
+        "interior_depth_pixels": 945,
+        "depth_mm_p10_p50_p90": [
+          889.0,
+          923.5,
+          1001.7
+        ],
+        "bundletrack": {
+          "centroid_mm": 25.822913995158796,
+          "rotation_deg": 38.69452652535594
+        },
+        "sdk-cuda": {
+          "centroid_mm": 4.43672987449902,
+          "rotation_deg": 44.50242610144695
+        }
+      },
+      {
+        "frame": 35,
+        "mask_pixels": 885,
+        "depth_pixels": 872,
+        "interior_depth_pixels": 648,
+        "depth_mm_p10_p50_p90": [
+          875.0,
+          905.5,
+          957.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 21.473090232328545,
+          "rotation_deg": 38.805261710448576
+        },
+        "sdk-cuda": {
+          "centroid_mm": 12.070828608017012,
+          "rotation_deg": 38.088139996576
+        }
+      },
+      {
+        "frame": 36,
+        "mask_pixels": 719,
+        "depth_pixels": 559,
+        "interior_depth_pixels": 377,
+        "depth_mm_p10_p50_p90": [
+          884.0,
+          939.0,
+          995.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 34.468887794326086,
+          "rotation_deg": 19.525387072907854
+        },
+        "sdk-cuda": {
+          "centroid_mm": 20.007158872489192,
+          "rotation_deg": 19.101440216181278
+        }
+      },
+      {
+        "frame": 37,
+        "mask_pixels": 757,
+        "depth_pixels": 748,
+        "interior_depth_pixels": 543,
+        "depth_mm_p10_p50_p90": [
+          836.0,
+          917.0,
+          994.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 31.104361539198226,
+          "rotation_deg": 21.676007936629883
+        },
+        "sdk-cuda": {
+          "centroid_mm": 15.105126973607597,
+          "rotation_deg": 5.510322241069861
+        }
+      },
+      {
+        "frame": 38,
+        "mask_pixels": 817,
+        "depth_pixels": 811,
+        "interior_depth_pixels": 605,
+        "depth_mm_p10_p50_p90": [
+          834.0,
+          905.0,
+          1016.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 36.39451838976014,
+          "rotation_deg": 6.357615840180865
+        },
+        "sdk-cuda": {
+          "centroid_mm": 12.518607741607571,
+          "rotation_deg": 6.942414323500836
+        }
+      },
+      {
+        "frame": 39,
+        "mask_pixels": 894,
+        "depth_pixels": 892,
+        "interior_depth_pixels": 678,
+        "depth_mm_p10_p50_p90": [
+          826.0,
+          887.0,
+          1023.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 37.37972400136435,
+          "rotation_deg": 6.60002285394637
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.125787945811924,
+          "rotation_deg": 3.027686753663441
+        }
+      },
+      {
+        "frame": 40,
+        "mask_pixels": 980,
+        "depth_pixels": 973,
+        "interior_depth_pixels": 767,
+        "depth_mm_p10_p50_p90": [
+          816.0,
+          873.0,
+          896.0
+        ],
+        "bundletrack": null,
+        "sdk-cuda": {
+          "centroid_mm": 14.501725952891801,
+          "rotation_deg": 8.07501986755068
+        }
+      },
+      {
+        "frame": 41,
+        "mask_pixels": 1057,
+        "depth_pixels": 1054,
+        "interior_depth_pixels": 840,
+        "depth_mm_p10_p50_p90": [
+          801.0,
+          862.0,
+          899.7
+        ],
+        "bundletrack": {
+          "centroid_mm": 39.627765490778714,
+          "rotation_deg": 14.274107735346345
+        },
+        "sdk-cuda": {
+          "centroid_mm": 16.77560897641898,
+          "rotation_deg": 8.811237570803057
+        }
+      },
+      {
+        "frame": 42,
+        "mask_pixels": 1244,
+        "depth_pixels": 1237,
+        "interior_depth_pixels": 1014,
+        "depth_mm_p10_p50_p90": [
+          784.0,
+          841.0,
+          866.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 42.13407219533873,
+          "rotation_deg": 16.6395066510933
+        },
+        "sdk-cuda": {
+          "centroid_mm": 18.62473269044316,
+          "rotation_deg": 31.045839736297875
+        }
+      },
+      {
+        "frame": 43,
+        "mask_pixels": 1427,
+        "depth_pixels": 1417,
+        "interior_depth_pixels": 1175,
+        "depth_mm_p10_p50_p90": [
+          767.0,
+          820.0,
+          854.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 44.54954341605377,
+          "rotation_deg": 17.734928259806605
+        },
+        "sdk-cuda": {
+          "centroid_mm": 25.993394227254196,
+          "rotation_deg": 16.8931938843772
+        }
+      },
+      {
+        "frame": 44,
+        "mask_pixels": 1587,
+        "depth_pixels": 1532,
+        "interior_depth_pixels": 1218,
+        "depth_mm_p10_p50_p90": [
+          752.0,
+          799.0,
+          839.0
+        ],
+        "bundletrack": null,
+        "sdk-cuda": {
+          "centroid_mm": 6.991051070433291,
+          "rotation_deg": 14.4639464592794
+        }
+      },
+      {
+        "frame": 45,
+        "mask_pixels": 1830,
+        "depth_pixels": 1634,
+        "interior_depth_pixels": 1276,
+        "depth_mm_p10_p50_p90": [
+          733.0,
+          780.0,
+          831.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 62.27979945744926,
+          "rotation_deg": 161.81650438093794
+        },
+        "sdk-cuda": {
+          "centroid_mm": 13.104103633075658,
+          "rotation_deg": 14.438355343039337
+        }
+      },
+      {
+        "frame": 46,
+        "mask_pixels": 2019,
+        "depth_pixels": 1684,
+        "interior_depth_pixels": 1315,
+        "depth_mm_p10_p50_p90": [
+          707.3,
+          767.0,
+          816.0
+        ],
+        "bundletrack": null,
+        "sdk-cuda": {
+          "centroid_mm": 22.98877537010494,
+          "rotation_deg": 15.089751829585838
+        }
+      },
+      {
+        "frame": 47,
+        "mask_pixels": 2083,
+        "depth_pixels": 1694,
+        "interior_depth_pixels": 1287,
+        "depth_mm_p10_p50_p90": [
+          696.0,
+          742.0,
+          796.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 62.30766006894171,
+          "rotation_deg": 164.49216149495487
+        },
+        "sdk-cuda": {
+          "centroid_mm": 28.02151033560103,
+          "rotation_deg": 8.820330047577347
+        }
+      },
+      {
+        "frame": 48,
+        "mask_pixels": 2173,
+        "depth_pixels": 1788,
+        "interior_depth_pixels": 1370,
+        "depth_mm_p10_p50_p90": [
+          684.0,
+          724.0,
+          783.0
+        ],
+        "bundletrack": null,
+        "sdk-cuda": {
+          "centroid_mm": 17.165886267039596,
+          "rotation_deg": 19.36818262133382
+        }
+      },
+      {
+        "frame": 49,
+        "mask_pixels": 2317,
+        "depth_pixels": 2049,
+        "interior_depth_pixels": 1598,
+        "depth_mm_p10_p50_p90": [
+          672.0,
+          714.0,
+          1333.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 64.67015940847881,
+          "rotation_deg": 165.4682287783138
+        },
+        "sdk-cuda": {
+          "centroid_mm": 35.14872906436531,
+          "rotation_deg": 19.301638980453486
+        }
+      },
+      {
+        "frame": 50,
+        "mask_pixels": 2372,
+        "depth_pixels": 2105,
+        "interior_depth_pixels": 1644,
+        "depth_mm_p10_p50_p90": [
+          658.0,
+          699.0,
+          1351.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 59.59224708001574,
+          "rotation_deg": 165.0259024343917
+        },
+        "sdk-cuda": {
+          "centroid_mm": 29.063364075942346,
+          "rotation_deg": 19.364141231436122
+        }
+      },
+      {
+        "frame": 51,
+        "mask_pixels": 2426,
+        "depth_pixels": 2272,
+        "interior_depth_pixels": 1791,
+        "depth_mm_p10_p50_p90": [
+          646.0,
+          691.0,
+          796.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 56.61445543714547,
+          "rotation_deg": 165.84089521744318
+        },
+        "sdk-cuda": {
+          "centroid_mm": 8.538456247512597,
+          "rotation_deg": 6.194929039875504
+        }
+      },
+      {
+        "frame": 52,
+        "mask_pixels": 2461,
+        "depth_pixels": 2359,
+        "interior_depth_pixels": 1888,
+        "depth_mm_p10_p50_p90": [
+          636.0,
+          679.0,
+          738.4000000000019
+        ],
+        "bundletrack": {
+          "centroid_mm": 55.1550763710198,
+          "rotation_deg": 166.11234730173265
+        },
+        "sdk-cuda": {
+          "centroid_mm": 10.666254228995236,
+          "rotation_deg": 8.32051845884777
+        }
+      },
+      {
+        "frame": 53,
+        "mask_pixels": 2402,
+        "depth_pixels": 2313,
+        "interior_depth_pixels": 1906,
+        "depth_mm_p10_p50_p90": [
+          631.0,
+          672.0,
+          717.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 56.14033836606143,
+          "rotation_deg": 164.48510092313433
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.160031798965841,
+          "rotation_deg": 16.51193091404284
+        }
+      },
+      {
+        "frame": 54,
+        "mask_pixels": 2518,
+        "depth_pixels": 2456,
+        "interior_depth_pixels": 2009,
+        "depth_mm_p10_p50_p90": [
+          623.0,
+          666.0,
+          713.5
+        ],
+        "bundletrack": {
+          "centroid_mm": 54.580135798794075,
+          "rotation_deg": 165.58337289488156
+        },
+        "sdk-cuda": {
+          "centroid_mm": 9.474152062812076,
+          "rotation_deg": 16.895216575899294
+        }
+      },
+      {
+        "frame": 55,
+        "mask_pixels": 2577,
+        "depth_pixels": 2497,
+        "interior_depth_pixels": 2062,
+        "depth_mm_p10_p50_p90": [
+          617.0,
+          662.0,
+          707.4000000000001
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.18796429306443,
+          "rotation_deg": 167.0996225088532
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.834868799133107,
+          "rotation_deg": 16.526231223600092
+        }
+      },
+      {
+        "frame": 56,
+        "mask_pixels": 2603,
+        "depth_pixels": 2566,
+        "interior_depth_pixels": 2119,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          656.0,
+          698.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 51.45749033212048,
+          "rotation_deg": 165.43911990405667
+        },
+        "sdk-cuda": {
+          "centroid_mm": 14.750956852103222,
+          "rotation_deg": 15.080410923913018
+        }
+      },
+      {
+        "frame": 57,
+        "mask_pixels": 2622,
+        "depth_pixels": 2573,
+        "interior_depth_pixels": 2137,
+        "depth_mm_p10_p50_p90": [
+          611.2,
+          653.0,
+          691.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 52.48721458382624,
+          "rotation_deg": 166.58708790511292
+        },
+        "sdk-cuda": {
+          "centroid_mm": 14.433719633791243,
+          "rotation_deg": 15.559900840027183
+        }
+      },
+      {
+        "frame": 58,
+        "mask_pixels": 2620,
+        "depth_pixels": 2574,
+        "interior_depth_pixels": 2148,
+        "depth_mm_p10_p50_p90": [
+          612.0,
+          653.0,
+          692.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 52.41191725856604,
+          "rotation_deg": 165.7714938768137
+        },
+        "sdk-cuda": {
+          "centroid_mm": 13.399852033425503,
+          "rotation_deg": 6.47670974084854
+        }
+      },
+      {
+        "frame": 59,
+        "mask_pixels": 2573,
+        "depth_pixels": 2513,
+        "interior_depth_pixels": 2119,
+        "depth_mm_p10_p50_p90": [
+          611.0,
+          651.0,
+          690.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 52.18132226134506,
+          "rotation_deg": 165.1404607549569
+        },
+        "sdk-cuda": {
+          "centroid_mm": 12.852072238211523,
+          "rotation_deg": 7.768634959201256
+        }
+      },
+      {
+        "frame": 60,
+        "mask_pixels": 2573,
+        "depth_pixels": 2529,
+        "interior_depth_pixels": 2120,
+        "depth_mm_p10_p50_p90": [
+          612.0,
+          654.0,
+          692.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 52.42876801307505,
+          "rotation_deg": 165.06398228944965
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.701221550350494,
+          "rotation_deg": 7.963900714852947
+        }
+      },
+      {
+        "frame": 61,
+        "mask_pixels": 2632,
+        "depth_pixels": 2592,
+        "interior_depth_pixels": 2163,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          656.0,
+          694.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.12667416108983,
+          "rotation_deg": 166.04501186931714
+        },
+        "sdk-cuda": {
+          "centroid_mm": 10.989358609591054,
+          "rotation_deg": 6.649154228151068
+        }
+      },
+      {
+        "frame": 62,
+        "mask_pixels": 2674,
+        "depth_pixels": 2651,
+        "interior_depth_pixels": 2208,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          656.0,
+          696.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.098998505225005,
+          "rotation_deg": 165.58142265336696
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.043755994543128,
+          "rotation_deg": 6.115041882472717
+        }
+      },
+      {
+        "frame": 63,
+        "mask_pixels": 2657,
+        "depth_pixels": 2653,
+        "interior_depth_pixels": 2199,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          658.0,
+          697.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 52.95916542263133,
+          "rotation_deg": 165.85064930846966
+        },
+        "sdk-cuda": {
+          "centroid_mm": 10.899784026950716,
+          "rotation_deg": 5.809545279304276
+        }
+      },
+      {
+        "frame": 64,
+        "mask_pixels": 2699,
+        "depth_pixels": 2687,
+        "interior_depth_pixels": 2234,
+        "depth_mm_p10_p50_p90": [
+          614.0,
+          658.0,
+          698.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.23241849758438,
+          "rotation_deg": 166.7253389870181
+        },
+        "sdk-cuda": {
+          "centroid_mm": 10.344730134227538,
+          "rotation_deg": 5.138427930662109
+        }
+      },
+      {
+        "frame": 65,
+        "mask_pixels": 2699,
+        "depth_pixels": 2686,
+        "interior_depth_pixels": 2233,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          659.0,
+          698.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.09608255386806,
+          "rotation_deg": 167.2220220358133
+        },
+        "sdk-cuda": {
+          "centroid_mm": 10.381616658376153,
+          "rotation_deg": 4.667170627741739
+        }
+      },
+      {
+        "frame": 66,
+        "mask_pixels": 2718,
+        "depth_pixels": 2705,
+        "interior_depth_pixels": 2242,
+        "depth_mm_p10_p50_p90": [
+          612.0,
+          659.0,
+          699.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.65360328157335,
+          "rotation_deg": 168.15845528123188
+        },
+        "sdk-cuda": {
+          "centroid_mm": 10.34537562256205,
+          "rotation_deg": 3.9206829581782885
+        }
+      },
+      {
+        "frame": 67,
+        "mask_pixels": 2718,
+        "depth_pixels": 2709,
+        "interior_depth_pixels": 2242,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          659.0,
+          699.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.77041665661134,
+          "rotation_deg": 168.33264391769177
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.232692910295604,
+          "rotation_deg": 4.389221064551022
+        }
+      },
+      {
+        "frame": 68,
+        "mask_pixels": 2711,
+        "depth_pixels": 2695,
+        "interior_depth_pixels": 2245,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          659.0,
+          703.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.39817149343611,
+          "rotation_deg": 168.21666516997288
+        },
+        "sdk-cuda": {
+          "centroid_mm": 11.994769828166921,
+          "rotation_deg": 4.4373364604304575
+        }
+      },
+      {
+        "frame": 69,
+        "mask_pixels": 2650,
+        "depth_pixels": 2639,
+        "interior_depth_pixels": 2194,
+        "depth_mm_p10_p50_p90": [
+          613.8,
+          657.0,
+          701.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.735190079467216,
+          "rotation_deg": 167.81717039698273
+        },
+        "sdk-cuda": {
+          "centroid_mm": 12.75358125696806,
+          "rotation_deg": 5.157538252419695
+        }
+      },
+      {
+        "frame": 70,
+        "mask_pixels": 2624,
+        "depth_pixels": 2620,
+        "interior_depth_pixels": 2168,
+        "depth_mm_p10_p50_p90": [
+          613.0,
+          658.0,
+          700.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.5870069901224,
+          "rotation_deg": 167.88826269640936
+        },
+        "sdk-cuda": {
+          "centroid_mm": 13.724748028034552,
+          "rotation_deg": 5.337894448761874
+        }
+      },
+      {
+        "frame": 71,
+        "mask_pixels": 2586,
+        "depth_pixels": 2581,
+        "interior_depth_pixels": 2139,
+        "depth_mm_p10_p50_p90": [
+          612.0,
+          657.0,
+          698.0
+        ],
+        "bundletrack": {
+          "centroid_mm": 53.46504271270074,
+          "rotation_deg": 167.54657954530288
+        },
+        "sdk-cuda": {
+          "centroid_mm": 14.642281468564809,
+          "rotation_deg": 5.444718571628299
+        }
+      }
+    ]
+  }
+]

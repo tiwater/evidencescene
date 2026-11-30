@@ -1413,3 +1413,19 @@ A range-supported optical-flow diagnostic exposed a false recovery during a gras
 A second SDK (c7b7c72) estimated hand landmarks from RGB on the GPU, required observed hand and object motion to establish attachment, and used measured object depth for translation. Across the four inspected grasp streams it returned 192/288 poses, up from 166, with zero severe rotations in both cases. Native returned 267, including 65 severe rotations. The earlier SDK's clamp centroid was already 290 mm off at its last available pose in one camera. The hand experiment verifies the anchor against the initial measured object geometry before using it for recovery. [Independent scores and raw SDK outputs](../../benchmarks/replacements/dense-rgbd-odometry/receipts/anchor-drift-development/measured-grasp-support/inspected-grasps/sdk-scores.json)
 
 The exact CUDA matcher at `14c83fd` also reproduced its parent’s entire pose stream across all four opened DexYCB cohorts on the RTX 5090. Direct comparison of archived trajectories covered 138 targets and 9,996 entries, including first frames and abstentions. There were zero added, removed or changed poses. Both SDKs used identical decoded observations on each paired stream. This extends the numerical check beyond the two selected timing streams. The full-roster comparison with native still has coverage deficits in two cohorts. [Per-cohort counts and trajectory archive hashes](../../benchmarks/replacements/dense-rgbd-odometry/receipts/anchor-drift-development/dex-development/cuda-sift-pose-parity.json)
+
+### Prospective DexYCB transfer on four more grasp recordings
+
+The preregistered SDK `34bd46a` and pinned native BundleTrack ran on the same Tesla T4 on all 32 targets from eight camera clips across four new development actions (two cameras per action). Both received the same public observations and supplied masks. The recording-balanced failure-inclusive AUC difference was +0.00208. Its subject-cluster bootstrap interval was [+0.00104, +0.00313] with only two independent subjects. Two of four action differences were negative. The grasped-only difference was −0.00471 [−0.01036, +0.00094]. The all-object gain fell below the preregistered +0.01 threshold. [Scores, individual action effects and GPU identities](../../benchmarks/replacements/dense-rgbd-odometry/receipts/anchor-drift-development/dex-development/matched-t4-grasp-silhouette-transfer/summary.json)
+
+| Measurement | EvidenceScene | BundleTrack |
+|---|---:|---:|
+| Published / 2,300 labeled postinitial poses | 2,237 | 2,287 |
+| Published rotations wrong by more than 90° | 0 | 28 |
+| Published centroids wrong by more than 100 mm | 0 | 0 |
+| End-to-end stream FPS | 6.50 | 2.90 |
+| Steady update p50 / p95, ms | 74 / 272 | 207 / 302 |
+| Grasped-only steady update p95, ms | 874 | 331 |
+| Highest sampled worker GPU allocation, MiB | 324 | 3,402 |
+
+In one scissors view the SDK published 18 of 71 poses and native published 67. In the other view of the same action the counts were 71 and 67. On the 49 native-only frames in the first camera the target had a median of 1,993 mask pixels and 985 interior pixels with measured depth. Native’s median centroid and rotation errors on those frames were 30 mm and 81°. Substantial target surface was still visible in much of the gap. This view warrants a test of reacquisition under motion and a change of viewpoint. [Per-frame observations and aligned errors](../../benchmarks/replacements/dense-rgbd-odometry/receipts/anchor-drift-development/dex-development/matched-t4-grasp-silhouette-transfer/grasp-scissors-visibility.json) · [All-target paired geometry](../../benchmarks/replacements/dense-rgbd-odometry/receipts/anchor-drift-development/dex-development/matched-t4-grasp-silhouette-transfer/paired-geometry.json)
