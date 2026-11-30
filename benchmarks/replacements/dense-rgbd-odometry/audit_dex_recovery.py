@@ -74,11 +74,11 @@ def audit(data, receipt):
                         if not i or reference[i] is None:
                             continue
                         sample = dict(index=i)
-                        truth = polar_so3(reference[i])
+                        frame_truth = polar_so3(reference[i])
                         for arm, stream, gauge in zip(("before", "after"), (before, after), gauges):
                             estimate = polar_so3(stream[i]) @ gauge
-                            centroid, rotation, _ = pose_geometry(estimate, truth, center, axis)
-                            difference = estimate - truth
+                            centroid, rotation, _ = pose_geometry(estimate, frame_truth, center, axis)
+                            difference = estimate - frame_truth
                             add = np.linalg.norm(mesh @ difference[:3, :3].T + difference[:3, 3], axis=1).mean()
                             sample[arm] = dict(centroid_mm=float(centroid), rotation_deg=float(rotation),
                                                add_mm=float(1000 * add))
