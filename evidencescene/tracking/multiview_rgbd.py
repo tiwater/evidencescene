@@ -50,7 +50,10 @@ class MultiviewRgbdBackend:
             self._tracker.prepare_depth = self._accelerator.prepare_depth
             self._tracker.refine = self._accelerator.direct
             if edge_refinement:
+                from ._surfel_registration import SurfelRegistration
+
                 self._tracker.refine_edges = self._accelerator.edges
+                self._tracker.surfel = SurfelRegistration()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
