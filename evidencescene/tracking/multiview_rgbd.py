@@ -70,6 +70,13 @@ class MultiviewRgbdBackend:
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
+        self._motion_hypotheses = None
+        if self._bootstrap is not None:
+            import os
+            weights = os.environ.get("EVIDENCESCENE_OCCLUSION_FLOW_WEIGHTS")
+            if weights:
+                from ._gap_motion_hypotheses import GapMotionHypotheses
+                self._motion_hypotheses = GapMotionHypotheses(weights)
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -199,6 +206,10 @@ class MultiviewRgbdBackend:
                   and self._last_measured_pose is not None and not self._awaits_measured_link
                   and self._rejected_update is None):
                 pose, temporal_evidence = self._recover_gap(frame)
+            if self._motion_hypotheses is not None and not self._awaits_measured_link:
+                recovered, motion_evidence = self._motion_hypotheses.update(frame, pose, self._index)
+                if motion_evidence is not None:
+                    pose, temporal_evidence = recovered, motion_evidence
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -384,6 +395,7 @@ class MultiviewRgbdBackend:
     def close(self):
         self._accelerator = None
         self._tracker = None
+        self._motion_hypotheses = None
         self._bootstrap = None
         self._first_bearings = None
         self._scene_anchor = None
