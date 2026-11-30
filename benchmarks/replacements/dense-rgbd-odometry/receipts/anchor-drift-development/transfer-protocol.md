@@ -67,3 +67,5 @@ On the 30 previously inspected tracks, measure the original-cohort throughput an
 ## Calibration near an object with unmeasured depth
 
 Freeze b77ebca for a development ablation. The inspected 38-track cohort contains a visible target with no measured foreground depth in any frame. The candidate checks locally calibrated depth priors and tests image correspondences against independently measured camera motion or a depth-sensitive pose fit. Inference receives the registered images, depth, visible masks, intrinsics and the existing depth-model weights. Recheck all tracks from both inspected cohorts, the 28-condition suite and the ten moving-camera recordings. Compare all 38 targets of the affected cohort on the original Colab T4 and boot with the original native bytes. This experiment used the 38-track outcomes during development.
+
+Replay the same frozen b77ebca on every stream of the third 36-track cohort, using the original native bytes and worker on its original Colab T4 and boot. This is a transfer check after observing earlier candidates on these actions and the 38-track result for b77ebca. Both official evaluations remain reserved.
