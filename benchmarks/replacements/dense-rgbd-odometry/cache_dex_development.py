@@ -26,6 +26,7 @@ COHORTS = {
     "metric-prior": (1, CAMERAS),
     "verified-support": (3, ("839512060362", "932122060861")),
     "sparse-origin": (5, ("840412060917", "932122061900")),
+    "integrated-recovery": (7, ("841412060263", "932122062010")),
 }
 
 
