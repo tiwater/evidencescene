@@ -1,0 +1,68 @@
+diff --git a/evidencescene/tracking/_learned_anchor_matching.py b/evidencescene/tracking/_learned_anchor_matching.py
+new file mode 100644
+index 0000000..d4788a3
+--- /dev/null
++++ b/evidencescene/tracking/_learned_anchor_matching.py
+@@ -0,0 +1,32 @@
++"""Experimental learned RGB correspondences for bounded, depth-verified keyframes."""
++
++import numpy as np
++import torch
++from lightglue import ALIKED, LightGlue
++
++
++class LearnedAnchorMatcher:
++    def __init__(self):
++        self.extractor = ALIKED(max_num_keypoints=400).eval().cuda()
++        self.matcher = LightGlue(features="aliked").eval().cuda()
++
++    @torch.inference_mode()
++    def extract(self, gray, mask):
++        image = torch.as_tensor(gray, device="cuda").float()[None, None] / 255
++        features = self.extractor.extract(image.expand(-1, 3, -1, -1), resize=None)
++        pixels = features["keypoints"][0].cpu().numpy()
++        height, width = mask.shape
++        x, y = np.rint(pixels).astype(int).T
++        good = np.flatnonzero(mask[y.clip(0, height - 1), x.clip(0, width - 1)])
++        if len(good) < 8:
++            return gray, pixels[good], None
++        indices = torch.as_tensor(good, device=image.device)
++        selected = {key: features[key][:, indices] for key in ("keypoints", "descriptors")}
++        selected["image_size"] = features["image_size"]
++        return gray, pixels[good], selected
++
++    @torch.inference_mode()
++    def match(self, first, second):
++        matches = self.matcher({"image0": first, "image1": second})["matches"][0]
++        a, b = matches.cpu().numpy().T
++        return a, b
+diff --git a/evidencescene/tracking/_multiview_registration.py b/evidencescene/tracking/_multiview_registration.py
+index 6c02a73..2090053 100644
+--- a/evidencescene/tracking/_multiview_registration.py
++++ b/evidencescene/tracking/_multiview_registration.py
+@@ -512,7 +512,7 @@ class PatchKeyframes(LandmarkViews):
+     def pair(self, view, current):
+         (image, uv, desc), ma, za, ka, pa, _, _ = view
+         (target, xy, now), mb, zb, kb, _, _, _ = current
+-        if desc is None or now is None or min(len(desc), len(now)) < 8:
++        if desc is None or now is None or min(len(uv), len(xy)) < 8:
+             return None
+         source_indices, target_indices = self.match_descriptors(desc, now)
+         if len(source_indices) < 8:
+diff --git a/evidencescene/tracking/multiview_rgbd.py b/evidencescene/tracking/multiview_rgbd.py
+index f835248..be80513 100644
+--- a/evidencescene/tracking/multiview_rgbd.py
++++ b/evidencescene/tracking/multiview_rgbd.py
+@@ -46,7 +46,11 @@ class MultiviewRgbdBackend:
+ 
+             self._accelerator = CudaRegistration()
+             self._tracker.store_descriptors = self._accelerator.store_descriptors
+-            self._tracker.match_descriptors = self._accelerator.match_descriptors
++            from ._learned_anchor_matching import LearnedAnchorMatcher
++
++            matcher = LearnedAnchorMatcher()
++            self._tracker.prepare_image = matcher.extract
++            self._tracker.match_descriptors = matcher.match
+             self._tracker.prepare_depth = self._accelerator.prepare_depth
+             self._tracker.refine = self._accelerator.direct
+             if edge_refinement:

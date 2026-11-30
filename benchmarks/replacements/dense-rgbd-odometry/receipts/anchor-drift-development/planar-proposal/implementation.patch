@@ -1,0 +1,44 @@
+diff --git a/evidencescene/tracking/_multiview_registration.py b/evidencescene/tracking/_multiview_registration.py
+index 6c02a73..b0be734 100644
+--- a/evidencescene/tracking/_multiview_registration.py
++++ b/evidencescene/tracking/_multiview_registration.py
+@@ -230,6 +230,39 @@ class LandmarkViews:
+             if len(keep) < 8:
+                 return None
+             pose = rigid(src[keep], dst[keep])
++        # For patches flatter than the depth noise, compare both planar image
++        # solutions with the metric fit using the original non-flattened points.
++        points = src[keep]
++        center = points.mean(axis=0)
++        axes, variance, _ = np.linalg.svd((points - center).T @ (points - center) / len(points))
++        if variance[-1] > 0.003**2 or variance[1] < 0.007**2:
++            return pose
++        axes[:, 2] = np.cross(axes[:, 0], axes[:, 1])
++        plane = (points - center) @ axes
++        plane[:, 2] = 0
++        ok, rotations, translations, _ = cv2.solvePnPGeneric(
++            plane, uv[keep], k, None, flags=cv2.SOLVEPNP_IPPE
++        )
++        if not ok:
++            return pose
++
++        def cost(proposal):
++            camera = transform(points, proposal)
++            if not np.isfinite(camera).all() or camera[:, 2].min() <= 0:
++                return np.inf
++            image = camera[:, :2] / camera[:, 2:] * k.diagonal()[:2] + k[:2, 2]
++            pixel_sq = np.sum((image - uv[keep])**2, axis=1) / 2.5**2
++            depth_sq = ((camera[:, 2] - z[keep]) / 0.003)**2
++            return np.mean(np.log1p(pixel_sq + depth_sq))
++
++        best = cost(pose)
++        for rotation, translation in zip(rotations, translations):
++            proposal = np.eye(4)
++            proposal[:3, :3] = cv2.Rodrigues(rotation)[0] @ axes.T
++            proposal[:3, 3] = translation.ravel() - proposal[:3, :3] @ center
++            value = cost(proposal)
++            if value < best:
++                pose, best = proposal, value
+         return pose
+ 
+ 

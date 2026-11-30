@@ -1,0 +1,23 @@
+{
+  "scene": "clock-full",
+  "candidate": {
+    "auc": 0.9165042171293288,
+    "published": 204,
+    "denominator": 204,
+    "over90": 0,
+    "update_p50_ms": 16.12909300092724,
+    "update_p95_ms": 32.68083749717334
+  },
+  "bundletrack": {
+    "auc": 0.9133487233804334,
+    "published": 198,
+    "denominator": 204,
+    "over90": 0,
+    "update_p50_ms": 119.3535,
+    "update_p95_ms": 132.08554999999998
+  },
+  "update_process_peak_rss_kib": 1729356,
+  "baseline_sha256": "24a2a0caf6eeee4d4b6b29f67ef421e5e1288d47cec97167b84171d30c252472",
+  "decoded_inputs_sha256": "fb3249b763ddd1a4d4dc8d0187dad433b5a4c6aba24dc4214067f77d7d3ed5dd",
+  "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852"
+}

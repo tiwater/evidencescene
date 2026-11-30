@@ -1,0 +1,13 @@
+{
+  "scene": "clock-full",
+  "intervention": "control",
+  "device": "cpu",
+  "development_diagnostic_only": true,
+  "decoded_inputs_sha256": "fb3249b763ddd1a4d4dc8d0187dad433b5a4c6aba24dc4214067f77d7d3ed5dd",
+  "metrics": {
+    "auc": 0.9182444979750523,
+    "published": 204,
+    "denominator": 204,
+    "over90": 0
+  }
+}

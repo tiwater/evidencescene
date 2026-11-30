@@ -1240,3 +1240,7 @@ On the nine YCBInEOAT development recordings with reference masks, the CUDA SDK 
 | BundleTrack CUDA | 0.8499 | 7364 | 0 | 242.64 | 308.44 | 3298 | 5710 |
 
 [Trajectory and resource receipts](../../benchmarks/replacements/dense-rgbd-odometry/receipts/colab-ycb-suite/reference-summary.json)
+
+#### Pose tracking development on stored geometry
+
+A Vicon intervention on the inspected Clock-hard development recording raised CPU ADD AUC from .84365 to .96557 when correcting the poses used to store previous observations. Supplying only the true current pose as the motion prediction yielded .84141. An observation-only CUDA implementation using a bounded volumetric surface model reached .88528 on Clock-hard against .89581 for the archived BundleTrack trajectory, with all 202 post-initial poses. It also improved Clock-full and regressed on Cookiejar relative to the production tracker. These experiments provide development evidence. The official DexYCB comparison remains sealed. [Per-condition evidence and controlled interventions](../../benchmarks/replacements/dense-rgbd-odometry/README.md#how-much-laval-drift-comes-from-stored-views)

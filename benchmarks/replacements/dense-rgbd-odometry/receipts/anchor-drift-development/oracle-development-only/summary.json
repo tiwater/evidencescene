@@ -1,0 +1,137 @@
+{
+  "clock-hard": {
+    "control": {
+      "auc": 0.8436517989616638,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0,
+      "max_matrix_entry_delta_vs_colab_cpu": 0.0
+    },
+    "seed": {
+      "auc": 0.8414119059845319,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0
+    },
+    "anchors": {
+      "auc": 0.9655740888384072,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0
+    },
+    "both": {
+      "auc": 0.966073902685403,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0
+    },
+    "local": {
+      "auc": 0.9531289962027265,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0
+    },
+    "descriptor": {
+      "auc": 0.8465056577469905,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0
+    },
+    "edge": {
+      "auc": 0.9520026277220383,
+      "published": 202,
+      "denominator": 202,
+      "over90": 0
+    }
+  },
+  "clock-full": {
+    "control": {
+      "auc": 0.9182444979750523,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0,
+      "max_matrix_entry_delta_vs_colab_cpu": 0.0
+    },
+    "seed": {
+      "auc": 0.9197950290151924,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0
+    },
+    "anchors": {
+      "auc": 0.9679047465268197,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0
+    },
+    "both": {
+      "auc": 0.9680370510543169,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0
+    },
+    "local": {
+      "auc": 0.9630086149906739,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0
+    },
+    "descriptor": {
+      "auc": 0.9168637937154862,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0
+    },
+    "edge": {
+      "auc": 0.958815823829116,
+      "published": 204,
+      "denominator": 204,
+      "over90": 0
+    }
+  },
+  "cookiejar": {
+    "control": {
+      "auc": 0.8643075519327652,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0,
+      "max_matrix_entry_delta_vs_colab_cpu": 0.0
+    },
+    "seed": {
+      "auc": 0.8667210289168099,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0
+    },
+    "anchors": {
+      "auc": 0.9854603992510622,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0
+    },
+    "both": {
+      "auc": 0.9853398503808926,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0
+    },
+    "local": {
+      "auc": 0.9761062915166013,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0
+    },
+    "descriptor": {
+      "auc": 0.918830452513204,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0
+    },
+    "edge": {
+      "auc": 0.8727846885186783,
+      "published": 295,
+      "denominator": 295,
+      "over90": 0
+    }
+  }
+}

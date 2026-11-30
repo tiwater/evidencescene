@@ -1,0 +1,13 @@
+{
+  "scene": "clock-hard",
+  "intervention": "descriptor",
+  "device": "cpu",
+  "development_diagnostic_only": true,
+  "decoded_inputs_sha256": "e5a8614bad2449cc2d4e04c06e09c6c08c09b8f27272f85688122ea7cfcc2fb9",
+  "metrics": {
+    "auc": 0.8465056577469905,
+    "published": 202,
+    "denominator": 202,
+    "over90": 0
+  }
+}

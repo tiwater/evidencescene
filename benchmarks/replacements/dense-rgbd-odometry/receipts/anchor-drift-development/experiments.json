@@ -1,0 +1,338 @@
+{
+  "control": {
+    "commit": "24f749e65bed154dea1ab0de6d6c043a2e34d677",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8436182672912905,
+        "poses_sha256": "87294f2e8877691a5978b5866ff79d41fda79697128d8d5ba1264490daa578ce",
+        "identical_control_poses": true
+      },
+      "clock-full": {
+        "auc": 0.9165042171293288,
+        "poses_sha256": "11348a88e93987a25cca8f4db0983de4159a9abd860e4ce7f527cbaeaaa37298",
+        "identical_control_poses": true
+      },
+      "cookiejar": {
+        "auc": 0.8639037905433061,
+        "poses_sha256": "9eec2e1be6ac6d22cb93842dd5a2a319612d34e4b3b90621a950f24064738194",
+        "identical_control_poses": true
+      }
+    }
+  },
+  "landmark-continuity": {
+    "commit": "02fa7b57dcc1e805e9a1264b67b4fe4512b6a937",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8404019704032187,
+        "poses_sha256": "2fa6460466bcc3022f3054470f9f66a2575ab5f8dca8457f342e5a9cce0a4964",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.9204537276412262,
+        "poses_sha256": "569f3a67f36e686f59e6497b38a1e8766c6287103f57f5993a36a38a17fbde11",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8807249581184405,
+        "poses_sha256": "1f7980832925d921f3d4fd9e057295d790b6e1322512a6580255b88a245294f0",
+        "identical_control_poses": false
+      }
+    },
+    "ycb": {
+      "reference": {
+        "trial": {
+          "mean_sequence_auc": 0.8865751564328613,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "control": {
+          "mean_sequence_auc": 0.8863647958690587,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8555434459696104,
+          "published": 7364,
+          "denominator": 7440,
+          "over90": 0
+        },
+        "poses_sha256": {
+          "bleach0": "b76d73af1efc5f10097499ff99d0696e701276ce602ea31d5b8f7897a8c8b399",
+          "bleach_hard_00_03_chaitanya": "81a2c35569daad501c8283c6899c8ec10877159938842a5a343e30d85c039c49",
+          "cracker_box_reorient": "7ae4a81ab50e7cc4c0e468aacce00f9c8f71b89feef04f4b3189241c9d14b584",
+          "cracker_box_yalehand0": "ccbe02a915be5ec521268e05764adbc7d2ebba2a0cc838551ad7c62880d3f515",
+          "mustard0": "a64634391925d9253693a15696a3ad210abecf207728a6b4ecde7788c5b342f5",
+          "mustard_easy_00_02": "5ad8325ff27db7392e0100715a58157956e8b049b287468c5c622a76c39d2cf0",
+          "sugar_box1": "bca106f1b94eb8675e0fc55ed6eba39a132f20def63ad1e7fc4da42711f1144c",
+          "sugar_box_yalehand0": "920fbddf12a5d40cf5efb991bfae60d79d05a7dd0eacf1613f56721e4cfb8ea7",
+          "tomato_soup_can_yalehand0": "afe8109a0a084eb82ebbdc7b526cc0b43a575515175dfa206f80ed413e58e285"
+        }
+      },
+      "generated": {
+        "trial": {
+          "mean_sequence_auc": 0.8905173860873229,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "control": {
+          "mean_sequence_auc": 0.8917967453948871,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8681989135559561,
+          "published": 7366,
+          "denominator": 7440,
+          "over90": 1
+        },
+        "poses_sha256": {
+          "bleach0": "10060186599ac43667687b4c4b36cbab7ae7962c734a514bb5c1162d8277a71f",
+          "bleach_hard_00_03_chaitanya": "c1542571ce32e23487bc81d8575708f4b3cf1ec1cf376d1196d38299ca947eb3",
+          "cracker_box_reorient": "e2535d213b5bf8e4a4cd5d3ab2b32cc484a668c9f889d9c959e9917060bf3331",
+          "cracker_box_yalehand0": "f2fe4961987ac7a7bc2ece701ec03b46ceea241c15895880362540bb3a69286d",
+          "mustard0": "ebd68fd62df551d70ba649fdf79038bf3961cb3bc3850e9eea36066174857832",
+          "mustard_easy_00_02": "0aff0ab685ea109eabe759d123e08f6fd3253e8d190fc5b0018d3bee2d183226",
+          "sugar_box1": "0374bdcd799bef00762af48fc7286b56282edfc85b9c58469026d9b347461676",
+          "sugar_box_yalehand0": "43025f3f3af1673b4f37f9e88d9b949d10af50fa2c4ff3addaa1a3b038182ac6",
+          "tomato_soup_can_yalehand0": "ed09dd72a6aa5ebd43895aaeb39fba17763087c798f104bd35b45750c9549160"
+        }
+      }
+    }
+  },
+  "planar-proposal": {
+    "commit": "f955199c262ca17765c6360023041276e0f79499",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8436182672912905,
+        "poses_sha256": "1009f32b7a9669abd2164582a46701a2077714ef74e0613808c8e8542dcdfcbf",
+        "identical_control_poses": true
+      },
+      "clock-full": {
+        "auc": 0.9165042171293288,
+        "poses_sha256": "343ec95b72a91c0154c9b2db9c1115668adb4cc35f976cfa116f4a0b30b71515",
+        "identical_control_poses": true
+      },
+      "cookiejar": {
+        "auc": 0.8639037905433061,
+        "poses_sha256": "5002ef325ad6d09a04faaaa4d4c8abdd0db8e9c124132f7f96bf91750ddb10d4",
+        "identical_control_poses": true
+      }
+    }
+  },
+  "learned-anchors": {
+    "commit": "13e704b1c01f63f2661538b01e073e445d5e7a12",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8314244884063869,
+        "poses_sha256": "9fff523e1f117101acc7492951e94664057989f954ab3ef0894cb8dd7af875bd",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.9163471737930127,
+        "poses_sha256": "58aa415a007f5669997b9a93fe7164ba8245d6fcf96c1cf15cfef4c6d3f6f7ad",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8359463130531438,
+        "poses_sha256": "2cfac51c17be1f01e706211607de20f3b845ee2783a6065e7fa4a9300af12b3e",
+        "identical_control_poses": false
+      }
+    }
+  },
+  "line-directions": {
+    "commit": "119e511b596a30034390bac6bbae53f2206074da",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8417811665407485,
+        "poses_sha256": "004d8ffa63db03589df20e5e086bacd9117f18928a809414561e2b8851fa9cf6",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.923789200811021,
+        "poses_sha256": "399282588264a7dcdffb225011dee6c42f6e5e32c6017b4e018d733a962e6907",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.83085372405003,
+        "poses_sha256": "feeaaf3fea1912d4da4402d406091c4fbb5d48fbb224d4ae3986849df366415e",
+        "identical_control_poses": false
+      }
+    }
+  },
+  "facet-curvature": {
+    "commit": "e6fd94a55387742efaee59218ecf9920d82c383a",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8362486853060371,
+        "poses_sha256": "ad75e1094eb0aea2464a36dbeb01ba516540c071fafaf601eff2d566015f786c",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.9224859450119863,
+        "poses_sha256": "d62e48505edf52085a9f16fc0a46811ed0122a53c504166c35912d682c93ebc5",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8639037905433061,
+        "poses_sha256": "41043c7388398f27bfd914cc117d31340622452b02b6ac37c49de2915523dd00",
+        "identical_control_poses": true
+      }
+    },
+    "ycb": {
+      "reference": {
+        "trial": {
+          "mean_sequence_auc": 0.8749038059356887,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "control": {
+          "mean_sequence_auc": 0.8863647958690587,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8555434459696104,
+          "published": 7364,
+          "denominator": 7440,
+          "over90": 0
+        },
+        "poses_sha256": {
+          "bleach0": "448057c243e447e938f2d308b4daa848869e159a82ca52adc8502fe56354e08d",
+          "bleach_hard_00_03_chaitanya": "f92b22b206d8d5e3568144a449dae1551b31ade14e7891930f460efb4ef82474",
+          "cracker_box_reorient": "4d2c2813fa141c294491ca7a26a63f80977e3a6e55daba852a9a565a83fba2f0",
+          "cracker_box_yalehand0": "4e0783700077e1d796e5d1d4429ee4cbb037c3508a7c220a3e6c5dbe56dd8699",
+          "mustard0": "085edc97dc15cdadd07ad387688f584b4376e732f067e81e72f2517fec7173c3",
+          "mustard_easy_00_02": "5fcbae5ea7fcdb1f40918a7f7dbf0a1abef85b5ee18ff96f5ef9b03d8c281360",
+          "sugar_box1": "21e52211ead1e60c673ff0d580b1ccaae2c39ecd395be5ca5fe4f0c08ff86920",
+          "sugar_box_yalehand0": "6307133c42159062088257c5e7b9741fe2c57cfb19f43efe32463ea38c43bd6c",
+          "tomato_soup_can_yalehand0": "e505c8f065c55b8044f686082e309260f342154cdf422a769095e1a5cb7ceb9d"
+        }
+      },
+      "generated": {
+        "trial": {
+          "mean_sequence_auc": 0.8975345375358144,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "control": {
+          "mean_sequence_auc": 0.8917967453948871,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8681989135559561,
+          "published": 7366,
+          "denominator": 7440,
+          "over90": 1
+        },
+        "poses_sha256": {
+          "bleach0": "14800c42cb32f6108b2d7ac2e37c0be458b8aa01847b7d2cfac08e40830fe4bc",
+          "bleach_hard_00_03_chaitanya": "12e6ab2f46b591520201e6f9c969572887bf17a2e519d1abde4ec3826ede59d8",
+          "cracker_box_reorient": "9fc72aacaddc8d80efb248209423c4c7259d5d3b1aa3798b806a4b5a229358ba",
+          "cracker_box_yalehand0": "34bb9168c9de5532962fe84651fbf0afa6e1a0e4cf86c35260f9d18bb66bb813",
+          "mustard0": "5d6a1b29d9f77e899b6d8392052a0976db1b7f795dc10395e3699fd4a523c5a1",
+          "mustard_easy_00_02": "e570c2681611ecb9ba07a43d85ac4c11d819b61bbb9f2d8ec0cf4ac43c528734",
+          "sugar_box1": "ee86a8d51b94616e98803aeed7c124ba0cfacdd949bf60b4a0c2b90f7da3e501",
+          "sugar_box_yalehand0": "4919adb67f8630736dbaa035333edd248db9524983a95fb8cfb3042bc2aad882",
+          "tomato_soup_can_yalehand0": "8df4694c53a3406666b426436c1552de6683a673e5629ebcc08f9a59758fc4fb"
+        }
+      }
+    }
+  },
+  "dense-revisit": {
+    "commit": "73ae5d1ec390c22e465cd52baf70be9633719803",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8436182672912905,
+        "poses_sha256": "9f395234657b805a178a07b6d543030dde98016ae4e771f940844885bf049a16",
+        "identical_control_poses": true
+      },
+      "clock-full": {
+        "auc": 0.9165042171293288,
+        "poses_sha256": "02b2d79ada1a52f15cfcc718f6ac868ba8744cd00c612a8006ab3661226c8ca1",
+        "identical_control_poses": true
+      },
+      "cookiejar": {
+        "auc": 0.8639037905433061,
+        "poses_sha256": "975150a145ef284c21113338c04e4262483352944699714bfb57a469198c5a26",
+        "identical_control_poses": true
+      }
+    }
+  },
+  "volumetric-anchor": {
+    "commit": "6fbbd9abb44cd588e8bb7c1e0942c3e2eb11c5da",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8852815562788076,
+        "poses_sha256": "845cbb178acc4bf69fd3c574503b99efe233e1ba5f200d5bd52e8d9f1a666619",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.9336662654257116,
+        "poses_sha256": "c22da7dd666ef25f522e752de451e1ddaa38cea297e1a154c4c134c1097963b0",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8290501013797001,
+        "poses_sha256": "f939912ca9d7f02a4545ab02f5944929f85bc4765ffddcc970eb949c2596fea2",
+        "identical_control_poses": false
+      }
+    }
+  },
+  "covisible-anchors": {
+    "commit": "253a145071cf592289c413f16af3da5604017bdd",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8289393438631053,
+        "poses_sha256": "b6585eb0f4cb72d5ebf3b3a2ade1605626dda77d8db2f6102a308b6864aaaeb0",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.9155152790496953,
+        "poses_sha256": "f56d26c865290360e88f28edb045b294cdf3200dcfc43fc63131a6b864c935e3",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8980356295923,
+        "poses_sha256": "e13f2a2ca7670d6f527b8a971c64ae3e626c2305baff6988cc3575bd2928b743",
+        "identical_control_poses": false
+      }
+    }
+  },
+  "raw-anchor-closure": {
+    "commit": "3e1b222737c40a50fe6e954f02c57fcb137ee411",
+    "laval": {
+      "clock-hard": {
+        "auc": 0.8174352401008742,
+        "poses_sha256": "d754f96c7d5aed2a3892a31eb3644eea4f0a7bc4e8d9f2494496c542d4221bbb",
+        "identical_control_poses": false
+      },
+      "clock-full": {
+        "auc": 0.9096985161464652,
+        "poses_sha256": "403bfd20f7952e059fb75953575d5128c420bb724f7a9367392a1b96b274edca",
+        "identical_control_poses": false
+      },
+      "cookiejar": {
+        "auc": 0.8651253078298438,
+        "poses_sha256": "79e765e394b5c0a7f6ae0ba6a999e89f006206cfcb63485ea3ac49a4d95584b0",
+        "identical_control_poses": false
+      }
+    }
+  }
+}

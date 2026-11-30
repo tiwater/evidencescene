@@ -1,0 +1,51 @@
+diff --git a/evidencescene/tracking/_multiview_edges.py b/evidencescene/tracking/_multiview_edges.py
+index a64ed34..1f05441 100644
+--- a/evidencescene/tracking/_multiview_edges.py
++++ b/evidencescene/tracking/_multiview_edges.py
+@@ -100,6 +100,46 @@ class EdgeKeyframes(PatchKeyframes):
+         self.edges = []
+         self.refine_edges = refine_edge_pose
+ 
++    def matches(self, view, prediction, image, mask, depth, k, mask_bounds=None):
++        result = super().matches(view, prediction, image, mask, depth, k, mask_bounds)
++        if view is self.last:
++            self._flow_landmarks = result
++        return result
++
++    def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
++        self._flow_landmarks = None
++        previous = self.last
++        pose = super().update_rgbd(rgb, depth_mm, mask, intrinsics)
++        observation = self._flow_landmarks
++        self._flow_landmarks = None
++        if pose is None or observation is None or self.last is previous:
++            return pose
++        points, pixels, depths = observation
++        if not len(points):
++            return pose
++        camera = transform(points, pose)
++        good = (camera[:, 2] > 0) & (np.abs(camera[:, 2] - depths) < 0.007)
++        projection = camera[:, :2] / np.maximum(camera[:, 2:], 0.01)
++        projection = projection * intrinsics.diagonal()[:2] + intrinsics[:2, 2]
++        good &= np.linalg.norm(projection - pixels, axis=1) < 2.5
++        if not good.any():
++            return pose
++        points, pixels = points[good], pixels[good]
++        # Keep the original 3-D landmark for corners that survived forward/backward
++        # flow and still agree with the final pose and the measured foreground depth.
++        distances, indices = cKDTree(self.last.pixels).query(pixels)
++        order = np.argsort(distances, kind="stable")
++        used = set()
++        for source in order:
++            if distances[source] > 1.2:
++                break
++            target = indices[source]
++            if target not in used:
++                self.last.pixels[target] = pixels[source]
++                self.last.landmarks[target] = points[source]
++                used.add(target)
++        return pose
++
+     def track_observation(self, gray, mask, depth, intrinsics):
+         previous = self.pose.copy()
+         pose = super().track_observation(gray, mask, depth, intrinsics)
