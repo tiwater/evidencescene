@@ -78,12 +78,15 @@ class MultiviewRgbdBackend:
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
         self._motion_hypotheses = None
+        self._independent_motion = None
         if self._bootstrap is not None:
             import os
             weights = os.environ.get("EVIDENCESCENE_OCCLUSION_FLOW_WEIGHTS")
             if weights:
                 from ._gap_motion_hypotheses import GapMotionHypotheses
                 self._motion_hypotheses = GapMotionHypotheses(weights)
+                from ._independent_motion_paths import IndependentMotionPaths
+                self._independent_motion = IndependentMotionPaths()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -254,6 +257,9 @@ class MultiviewRgbdBackend:
                 recovered, motion_evidence = self._motion_hypotheses.update(frame, measured_pose, self._index)
                 if pose is None and motion_evidence is not None:
                     pose, temporal_evidence = recovered, motion_evidence
+                link = self._independent_motion.update(frame, self._index, measured_pose, pose, self._motion_hypotheses)
+                if link is not None:
+                    pose, temporal_evidence = link
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -491,6 +497,7 @@ class MultiviewRgbdBackend:
         self._object_axes = None
         self._tracker = None
         self._motion_hypotheses = None
+        self._independent_motion = None
         self._bootstrap = None
         self._first_bearings = None
         self._bounded_bearings = None
