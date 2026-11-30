@@ -15,7 +15,7 @@ class LineDirections:
         if lines is None:
             return []
         observed = []
-        for segment in lines[:, 0, :].reshape(-1, 2, 2):
+        for segment in lines.reshape(-1, 2, 2):
             length = np.linalg.norm(segment[1] - segment[0])
             if length < 12:
                 continue
