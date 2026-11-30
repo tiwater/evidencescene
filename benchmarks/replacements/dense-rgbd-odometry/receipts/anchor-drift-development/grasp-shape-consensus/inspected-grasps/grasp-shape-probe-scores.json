@@ -1,0 +1,367 @@
+[
+  {
+    "key": "20200813_154304-932122062010-15",
+    "prior": {
+      "auc": 0.4489128128536313,
+      "denominator": 73,
+      "published": 36,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.5692630053345243,
+      "denominator": 73,
+      "published": 71,
+      "over90": 0
+    },
+    "extra": [
+      {
+        "index": 39,
+        "centroid_mm": 41.919423350214096,
+        "rotation_deg": 46.822145060725056
+      },
+      {
+        "index": 40,
+        "centroid_mm": 43.04702511660461,
+        "rotation_deg": 49.52845307851866
+      },
+      {
+        "index": 41,
+        "centroid_mm": 43.96073682384908,
+        "rotation_deg": 51.43082606881738
+      },
+      {
+        "index": 42,
+        "centroid_mm": 43.58847128719381,
+        "rotation_deg": 51.72480695538479
+      },
+      {
+        "index": 43,
+        "centroid_mm": 42.294099541801266,
+        "rotation_deg": 53.19374004123382
+      },
+      {
+        "index": 44,
+        "centroid_mm": 42.7105317478602,
+        "rotation_deg": 57.411797912825556
+      },
+      {
+        "index": 45,
+        "centroid_mm": 42.99304751754714,
+        "rotation_deg": 59.001387777346096
+      },
+      {
+        "index": 46,
+        "centroid_mm": 46.402597350580976,
+        "rotation_deg": 62.490384601161246
+      },
+      {
+        "index": 47,
+        "centroid_mm": 49.609349363835236,
+        "rotation_deg": 63.20662425017879
+      },
+      {
+        "index": 48,
+        "centroid_mm": 50.62244703240647,
+        "rotation_deg": 68.69120211411345
+      },
+      {
+        "index": 49,
+        "centroid_mm": 48.59467997780011,
+        "rotation_deg": 70.55365142189584
+      },
+      {
+        "index": 50,
+        "centroid_mm": 50.378721707568815,
+        "rotation_deg": 70.6103040734369
+      },
+      {
+        "index": 51,
+        "centroid_mm": 52.31235433621362,
+        "rotation_deg": 69.29293827566562
+      },
+      {
+        "index": 52,
+        "centroid_mm": 53.62577346857384,
+        "rotation_deg": 69.58537210248056
+      },
+      {
+        "index": 53,
+        "centroid_mm": 54.22183076780927,
+        "rotation_deg": 68.37527882575398
+      },
+      {
+        "index": 54,
+        "centroid_mm": 54.82000015126144,
+        "rotation_deg": 68.87068476237165
+      },
+      {
+        "index": 55,
+        "centroid_mm": 56.3735598779015,
+        "rotation_deg": 69.68219997665697
+      },
+      {
+        "index": 56,
+        "centroid_mm": 55.604950004663486,
+        "rotation_deg": 69.12686096306155
+      },
+      {
+        "index": 57,
+        "centroid_mm": 54.07831658099041,
+        "rotation_deg": 68.44800741011898
+      },
+      {
+        "index": 58,
+        "centroid_mm": 53.64147328045509,
+        "rotation_deg": 68.74166131167443
+      },
+      {
+        "index": 59,
+        "centroid_mm": 52.59350877591891,
+        "rotation_deg": 66.60539211319539
+      },
+      {
+        "index": 60,
+        "centroid_mm": 51.25297413022433,
+        "rotation_deg": 65.67067710536031
+      },
+      {
+        "index": 61,
+        "centroid_mm": 50.299638840735085,
+        "rotation_deg": 65.48987340447707
+      },
+      {
+        "index": 62,
+        "centroid_mm": 47.24838527049299,
+        "rotation_deg": 65.90426433004708
+      },
+      {
+        "index": 63,
+        "centroid_mm": 46.674510967969745,
+        "rotation_deg": 65.94407272334901
+      },
+      {
+        "index": 64,
+        "centroid_mm": 46.99698871730918,
+        "rotation_deg": 65.3328422609507
+      },
+      {
+        "index": 65,
+        "centroid_mm": 47.128921201447504,
+        "rotation_deg": 65.38999315660462
+      },
+      {
+        "index": 66,
+        "centroid_mm": 46.82494062477312,
+        "rotation_deg": 65.73686876024222
+      },
+      {
+        "index": 67,
+        "centroid_mm": 47.361906148226716,
+        "rotation_deg": 65.87352706460167
+      },
+      {
+        "index": 68,
+        "centroid_mm": 46.3806179165775,
+        "rotation_deg": 65.63386800498225
+      },
+      {
+        "index": 69,
+        "centroid_mm": 46.115350327982185,
+        "rotation_deg": 65.44983821738714
+      },
+      {
+        "index": 70,
+        "centroid_mm": 46.16905767543548,
+        "rotation_deg": 65.28285864868874
+      },
+      {
+        "index": 71,
+        "centroid_mm": 45.76399525522768,
+        "rotation_deg": 65.40168704564068
+      },
+      {
+        "index": 72,
+        "centroid_mm": 46.28062735517635,
+        "rotation_deg": 65.19883376687662
+      },
+      {
+        "index": 73,
+        "centroid_mm": 46.83772219190715,
+        "rotation_deg": 65.40566457131924
+      }
+    ]
+  },
+  {
+    "key": "20200813_155058-840412060917-18",
+    "prior": {
+      "auc": 0.5384105139027744,
+      "denominator": 75,
+      "published": 47,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.5826061240689723,
+      "denominator": 75,
+      "published": 52,
+      "over90": 0
+    },
+    "extra": [
+      {
+        "index": 36,
+        "centroid_mm": 27.622338761666718,
+        "rotation_deg": 69.65022456621452
+      },
+      {
+        "index": 38,
+        "centroid_mm": 31.972567800869655,
+        "rotation_deg": 37.13908858332784
+      },
+      {
+        "index": 40,
+        "centroid_mm": 26.03558178280873,
+        "rotation_deg": 33.55312225941283
+      },
+      {
+        "index": 53,
+        "centroid_mm": 19.26299869553856,
+        "rotation_deg": 49.63719971692066
+      },
+      {
+        "index": 54,
+        "centroid_mm": 19.179080813248124,
+        "rotation_deg": 48.878570913659445
+      }
+    ]
+  },
+  {
+    "key": "20200813_155058-932122061900-18",
+    "prior": {
+      "auc": 0.3525777404415882,
+      "denominator": 75,
+      "published": 27,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.42040443352856355,
+      "denominator": 75,
+      "published": 35,
+      "over90": 0
+    },
+    "extra": [
+      {
+        "index": 28,
+        "centroid_mm": 41.66311554710276,
+        "rotation_deg": 22.332893481796507
+      },
+      {
+        "index": 29,
+        "centroid_mm": 34.59954720041528,
+        "rotation_deg": 19.4368911545204
+      },
+      {
+        "index": 30,
+        "centroid_mm": 35.90805607562908,
+        "rotation_deg": 18.103866856169013
+      },
+      {
+        "index": 31,
+        "centroid_mm": 42.17378662034355,
+        "rotation_deg": 34.379228537630745
+      },
+      {
+        "index": 32,
+        "centroid_mm": 42.089318144817426,
+        "rotation_deg": 27.936489482328067
+      },
+      {
+        "index": 33,
+        "centroid_mm": 34.08523504462788,
+        "rotation_deg": 30.410954249183742
+      },
+      {
+        "index": 41,
+        "centroid_mm": 24.16500200089582,
+        "rotation_deg": 23.158440586612045
+      },
+      {
+        "index": 48,
+        "centroid_mm": 15.049520592806738,
+        "rotation_deg": 31.535707870920003
+      }
+    ]
+  },
+  {
+    "key": "20200813_155356-840412060917-20",
+    "prior": {
+      "auc": 0.48386722490366063,
+      "denominator": 69,
+      "published": 49,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.5007429736773057,
+      "denominator": 69,
+      "published": 49,
+      "over90": 0
+    },
+    "extra": []
+  },
+  {
+    "key": "20200813_155356-932122061900-20",
+    "prior": {
+      "auc": 0.6611087063697807,
+      "denominator": 69,
+      "published": 69,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.6611087063697807,
+      "denominator": 69,
+      "published": 69,
+      "over90": 0
+    },
+    "extra": []
+  },
+  {
+    "key": "20200813_155633-841412060263-20",
+    "prior": {
+      "auc": 0.47523289806441005,
+      "denominator": 71,
+      "published": 36,
+      "over90": 0
+    },
+    "candidate": {
+      "auc": 0.5010193605844455,
+      "denominator": 71,
+      "published": 41,
+      "over90": 0
+    },
+    "extra": [
+      {
+        "index": 37,
+        "centroid_mm": 45.413721415774624,
+        "rotation_deg": 37.05097419405532
+      },
+      {
+        "index": 38,
+        "centroid_mm": 56.86722201663715,
+        "rotation_deg": 33.54973104770262
+      },
+      {
+        "index": 39,
+        "centroid_mm": 72.60276237834289,
+        "rotation_deg": 32.8979674492747
+      },
+      {
+        "index": 40,
+        "centroid_mm": 60.66541247008243,
+        "rotation_deg": 62.09094991998546
+      },
+      {
+        "index": 52,
+        "centroid_mm": 46.386496715955815,
+        "rotation_deg": 36.491706559154196
+      }
+    ]
+  }
+]
