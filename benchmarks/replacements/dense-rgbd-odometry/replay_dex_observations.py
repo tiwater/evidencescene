@@ -82,6 +82,16 @@ def implementation(backend, tracker):
                 for filename in ("model.safetensors", "config.json", "preprocessor_config.json")
             }
             identity["libraries"].update(torch=version("torch"), transformers=version("transformers"))
+        if getattr(tracker, "_motion_hypotheses", None) is not None:
+            weight = Path(os.environ["EVIDENCESCENE_OCCLUSION_FLOW_WEIGHTS"])
+            identity["flow_weights_sha256"] = digest(weight)
+            identity["libraries"]["torchvision"] = version("torchvision")
+        grasp = getattr(tracker, "_grasp_support", None)
+        if grasp is not None:
+            import mediapipe
+
+            identity["hand_landmarker_weights_sha256"] = digest(Path(grasp.model))
+            identity["libraries"]["mediapipe"] = mediapipe.__version__
     elif backend in ("bundletrack", "bundletrack-online"):
         import torch
 
