@@ -14,6 +14,7 @@ class SilhouetteGauge:
         self.samples = None
         self.witnesses = []
         self.recent = None
+        self.cuda = getattr(origin, "cuda", False)
         self.intrinsics = origin.intrinsics
         self.source_hash = origin.evidence
         y, x = np.nonzero(origin.first_mask)
@@ -82,7 +83,7 @@ class SilhouetteGauge:
                 self.hits += hit
                 self.conflicts += wrong
                 self.witnesses.append(frame.evidence_hash)
-                self.recent = SceneMotionLink(frame), pose
+                self.recent = SceneMotionLink(frame, cuda=self.cuda), pose
             return None
         other = self.recent[0].estimate_background(frame)
         if other is None:

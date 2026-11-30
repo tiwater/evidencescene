@@ -212,7 +212,7 @@ class MultiviewRgbdBackend:
                     pose = np.eye(4)
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
-                self._first_bearings = FirstViewBearings(frame)
+                self._first_bearings = FirstViewBearings(frame, cuda=self._accelerator is not None)
                 self._awaits_measured_link = True
                 if patch is not None and patch.ready:
                     from ._measured_patch_gauge import MeasuredPatchGauge
@@ -226,11 +226,11 @@ class MultiviewRgbdBackend:
                     # before the primary map sees another object view. Retain
                     # the original bearings for a separately validated recovery.
                     from ._measured_gauge_link import FirstViewBearings
-                    anchor = FirstViewBearings(frame)
+                    anchor = FirstViewBearings(frame, cuda=self._accelerator is not None)
                     self._sparse_anchor = anchor, pose.copy()
                     first_scene = anchor.scene_motion
                 else:
-                    first_scene = SceneMotionLink(frame)
+                    first_scene = SceneMotionLink(frame, cuda=self._accelerator is not None)
                 self._scene_anchor = (first_scene, pose.copy())
             elif self._scene_anchor is not None and not self._awaits_measured_link and self._index % 8 == 0:
                 if self._rejected_update is None:
@@ -496,7 +496,7 @@ class MultiviewRgbdBackend:
             # verification. It is never sufficient grounds to reject real motion.
             if np.trace(relative[:3,:3]) >= 1 + 2*np.cos(np.pi/4):
                 return pose, None
-            check = FirstViewBearings(previous)
+            check = FirstViewBearings(previous, cuda=self._accelerator is not None)
             import cv2
             gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
             direct = check.scene_motion.verify_target(gray, np.asarray(frame.mask > 0, np.uint8),

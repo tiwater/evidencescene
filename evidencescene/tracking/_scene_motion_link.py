@@ -11,7 +11,9 @@ def image_points(points, intrinsics):
 
 
 class SceneMotionLink:
-    def __init__(self, frame):
+    def __init__(self, frame, *, cuda=False):
+        self.cuda = cuda
+        self.gpu_descriptors = None
         self.intrinsics = frame.intrinsics.copy()
         self.first_gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
         self.first_mask = np.asarray(frame.mask > 0, np.uint8)
@@ -31,15 +33,24 @@ class SceneMotionLink:
         points, desc = self.background(gray, mask)
         if desc is None or self.descriptors is None or min(len(desc),len(self.descriptors)) < 24:
             return None
-        matcher = cv2.BFMatcher()
-        pairs = matcher.knnMatch(desc, self.descriptors, k=2)
-        reverse = matcher.match(self.descriptors, desc)
-        unique = {m.queryIdx: m.trainIdx for m in reverse}
-        pairs = [a for a,b in pairs if a.distance < .75*b.distance and unique[a.trainIdx] == a.queryIdx]
-        if len(pairs) < 24:
+        if self.cuda:
+            import cupy as cp
+            from ._sift_background_matches import cuda_sift_pairs
+
+            if self.gpu_descriptors is None:
+                self.gpu_descriptors = cp.asarray(self.descriptors)
+            current_ids, reference_ids = cuda_sift_pairs(desc, self.gpu_descriptors)
+        else:
+            matcher = cv2.BFMatcher()
+            pairs = matcher.knnMatch(desc, self.descriptors, k=2)
+            reverse = {m.queryIdx: m.trainIdx for m in matcher.match(self.descriptors, desc)}
+            pairs = [a for a,b in pairs if a.distance < .75*b.distance and reverse[a.trainIdx] == a.queryIdx]
+            current_ids = [m.queryIdx for m in pairs]
+            reference_ids = [m.trainIdx for m in pairs]
+        if len(current_ids) < 24:
             return None
-        first = self.points[[m.trainIdx for m in pairs]]
-        now = points[[m.queryIdx for m in pairs]]
+        first = self.points[reference_ids]
+        now = points[current_ids]
         x,y = np.rint(now).astype(int).T
         z = frame.depth_mm[y,x] * .001
         good = z > 0

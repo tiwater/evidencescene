@@ -29,3 +29,21 @@ def test_background_translation_requires_consistent_object_evidence():
     inconsistent = moved.copy()
     inconsistent[moved_mask > 0] = np.roll(moved, 18, axis=1)[moved_mask > 0]
     assert source.estimate(frame(inconsistent, moved_mask, "independent-motion")) is None
+
+
+def test_cuda_background_matching_preserves_exact_cpu_pairs_across_tiles_and_ties():
+    from evidencescene.tracking._sift_background_matches import cuda_sift_pairs
+
+    rng = np.random.default_rng(107)
+    ref = rng.integers(0, 256, (2080, 128), dtype=np.uint8).astype(np.float32)
+    query = ref[rng.permutation(len(ref))[:600]].copy()
+    query += rng.integers(-4, 5, query.shape)
+    query = query.clip(0, 255)
+    ref[[2, 2049]] = query[1]
+    query[552] = query[0]
+    matcher = cv2.BFMatcher()
+    reverse = {m.queryIdx: m.trainIdx for m in matcher.match(ref, query)}
+    expected = [(a.queryIdx, a.trainIdx) for a, b in matcher.knnMatch(query, ref, k=2)
+                if a.distance < .75*b.distance and reverse[a.trainIdx] == a.queryIdx]
+    q, r = cuda_sift_pairs(query, ref)
+    assert list(zip(q, r)) == expected

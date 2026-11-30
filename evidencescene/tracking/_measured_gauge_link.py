@@ -41,7 +41,7 @@ def measured_pixels(gray, depth_m, mask):
 
 
 class FirstViewBearings:
-    def __init__(self, frame):
+    def __init__(self, frame, *, cuda=False):
         self.image = normalized_gray(frame.color_rgb, frame.mask)
         self.mask = np.asarray(frame.mask > 0, np.uint8)
         self.depth = frame.depth_mm
@@ -52,7 +52,7 @@ class FirstViewBearings:
         self.pixels = None if corners is None else corners[:,0]
         self.attempts = 0
         from ._scene_motion_link import SceneMotionLink
-        self.scene_motion = SceneMotionLink(frame)
+        self.scene_motion = SceneMotionLink(frame, cuda=cuda)
         self.silhouette = None
 
     def link(self, frame, *, verify_silhouette=False):
