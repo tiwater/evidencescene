@@ -30,6 +30,8 @@ def summarize_geometry(measurements):
         return None
     values = np.asarray(measurements)
     return dict(count=len(values), over90=int((values[:, 1] > 90).sum()),
+                centroid_over100mm=int((values[:, 0] > 100).sum()),
+                p95_centroid_mm=float(np.percentile(values[:, 0], 95)),
                 median_centroid_mm=float(np.median(values[:, 0])),
                 median_rotation_deg=float(np.median(values[:, 1])),
                 median_longest_axis_deg=float(np.median(values[:, 2])))
@@ -171,6 +173,15 @@ def analyze(data, receipt, geometry=False):
             frames={group: sum(r["frames"][group] for r in rows) for group in paired},
             recording_weighted_auc_difference=paired,
         )
+        if geometry:
+            counts = {}
+            for backend in ("sdk-cuda", "bundletrack"):
+                sampled = [g[backend] for r in rows for g in r["geometry"].values() if g.get(backend)]
+                published = sum(part["count"] for part in sampled)
+                over100 = sum(part["centroid_over100mm"] for part in sampled)
+                counts[backend] = dict(published=published, centroid_over100mm=over100,
+                                       over100mm_per_published=over100 / published if published else None)
+            summaries[name]["pooled_centroid_errors"] = counts
     return dict(summaries=summaries, tracks=components)
 
 
