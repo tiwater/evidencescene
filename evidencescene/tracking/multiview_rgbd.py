@@ -41,6 +41,8 @@ class MultiviewRgbdBackend:
             raise ValueError("device must be auto, cpu or cuda")
         self.registration_device = device
         self._accelerator = None
+        self._bootstrap = None
+        self._initial_geometry = None
         if device == "cuda":
             from ._multiview_cuda import CudaRegistration
 
@@ -54,6 +56,8 @@ class MultiviewRgbdBackend:
 
                 self._tracker.refine_edges = self._accelerator.edges
                 self._tracker.volume = VolumetricAnchor()
+                from ._metric_bootstrap import MetricBootstrap
+                self._bootstrap = MetricBootstrap()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -104,8 +108,12 @@ class MultiviewRgbdBackend:
         frame.prefetch_evidence_hash()
         old_view = self._tracker.last
         try:
+            depth = frame.depth_mm
+            initial_geometry = None
+            if self._bootstrap is not None and old_view is None:
+                depth, initial_geometry = self._bootstrap.complete(frame)
             pose = self._tracker.update_rgbd(
-                frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
+                frame.color_rgb, depth, frame.mask, frame.intrinsics
             )
             evidence = frame.evidence_hash
             evidence_check = (
@@ -120,6 +128,7 @@ class MultiviewRgbdBackend:
         identity = f"{self._index:06d}"
         status = "not_observable" if pose is None else "candidate"
         if pose is not None and self._gauge_reference is None:
+            self._initial_geometry = initial_geometry
             self._gauge_reference = dict(
                 backend_frame_id=identity,
                 color_timestamp_ns=str(times[0]),
@@ -165,6 +174,7 @@ class MultiviewRgbdBackend:
             **_copy_row(row),
             pose_source="multiview_rgbd",
             registration_device=self.registration_device,
+            initial_geometry_evidence=self._initial_geometry,
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
@@ -189,6 +199,7 @@ class MultiviewRgbdBackend:
     def close(self):
         self._accelerator = None
         self._tracker = None
+        self._bootstrap = None
         self._witness = None
         self._gauge_reference = None
         self._rows.clear()
