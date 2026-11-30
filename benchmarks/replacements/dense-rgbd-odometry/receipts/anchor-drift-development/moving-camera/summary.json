@@ -408,6 +408,14 @@
         "scored_poses": 0,
         "severe_rotations": 0,
         "frame_mean_auc": 0.0
+      },
+      "exposure-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
       }
     }
   },
@@ -446,6 +454,14 @@
         "scored_poses": 0,
         "severe_rotations": 0,
         "frame_mean_auc": 0.0
+      },
+      "exposure-link": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 791,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.8233129019142461
       }
     }
   },
@@ -484,6 +500,14 @@
         "scored_poses": 0,
         "severe_rotations": 0,
         "frame_mean_auc": 0.0
+      },
+      "exposure-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 813,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6706487419221567
       }
     }
   }
