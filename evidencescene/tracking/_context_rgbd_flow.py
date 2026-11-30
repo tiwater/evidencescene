@@ -37,7 +37,7 @@ def crop(frame):
     return image, scale, origin
 
 
-def link(previous, current, model):
+def link(previous, current, model, *, certify=False):
     a, b = crop(previous), crop(current)
     if a is None or b is None:
         return None
@@ -147,4 +147,18 @@ def link(previous, current, model):
         return float(np.minimum(2.0, metric + pixels).mean())
 
     ranks = [cost(P) for P in choices]
-    return choices[int(np.argmin(ranks))]
+    pose = choices[int(np.argmin(ranks))]
+    if certify:
+        predicted = transform(src[check], pose)
+        residual = np.linalg.norm(predicted - dst[check], axis=1)
+        reprojection = np.linalg.norm(image_points(predicted, current.intrinsics) - q[check], axis=1)
+        good = (residual < 0.008) & (reprojection < 2.5)
+        support = src[check][good]
+        if (good.mean() < 0.65 or len(support) < 10
+                or len(np.unique(cells[check][good], axis=0)) < 4):
+            return None
+        # A nearly collinear set cannot constrain rotation around its long axis.
+        singular = np.linalg.svd(support - support.mean(axis=0), compute_uv=False)
+        if singular[1] / np.sqrt(len(support)) < 0.003:
+            return None
+    return pose

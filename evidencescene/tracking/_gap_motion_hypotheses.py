@@ -24,6 +24,8 @@ class GapMotionHypotheses:
         self.previous_frame = None
         self.previous_model = None
         self.anchors = []
+        self.anchor_frames = {}
+        self.pending = None
         self.hypotheses = []
 
     def update(self, frame, pose, index):
@@ -31,6 +33,7 @@ class GapMotionHypotheses:
         self.previous_frame, self.previous_model = frame, None
         if pose is not None:
             self.hypotheses = [(0.0, pose.copy())]
+            self.pending = None
             if not self.anchors or index % 8 == 0:
                 current = PairModel(frame)
                 self.previous_model = current
@@ -40,13 +43,20 @@ class GapMotionHypotheses:
                         + self.anchors[1:][-2:]
                         + [(current, pose.copy())]
                     )
+                    self.anchor_frames[current.source_hash] = frame
+                    self.anchor_frames = {
+                        anchor.source_hash: self.anchor_frames[anchor.source_hash]
+                        for anchor, _ in self.anchors
+                    }
             return pose, None
-        if previous is None or not self.hypotheses or not self.anchors:
+        if previous is None or not self.anchors:
             return pose, None
         from ._context_rgbd_flow import WEIGHTS_SHA256, link, load_model
 
         if self.flow_model is None:
             self.flow_model = load_model(self.weights)
+        if not self.hypotheses:
+            return self._reacquire(frame, previous)
         relative = link(previous, frame, self.flow_model)
         current = PairModel(frame)
         self.previous_model = current
@@ -152,5 +162,47 @@ class GapMotionHypotheses:
             score_margin=None
             if len(order) < 2
             else float(total[order[1]] - total[order[0]]),
+            optical_flow_weights_sha256=WEIGHTS_SHA256,
+        )
+
+    def _reacquire(self, frame, previous):
+        """Require two agreeing absolute views and a separate temporal measurement."""
+        from ._context_rgbd_flow import WEIGHTS_SHA256, link
+
+        prior = self.pending
+        self.pending = None
+        if len(self.anchors) < 2 or not np.any((frame.mask > 0) & (frame.depth_mm > 0)):
+            return None, None
+        center = np.linalg.solve(self.anchors[0][1], np.r_[self.anchors[0][0].center, 1.])
+
+        def agrees(a, b):
+            return (angle(a[:3, :3], b[:3, :3]) < np.deg2rad(12)
+                    and np.linalg.norm((a - b)[:3] @ center) < 0.012)
+
+        estimates = []
+        for model, gauge in reversed(self.anchors):
+            anchor_frame = self.anchor_frames[model.source_hash]
+            motion = link(anchor_frame, frame, self.flow_model, certify=True)
+            if motion is not None:
+                estimates.append((motion @ gauge, model.source_hash))
+        if len(estimates) < 2:
+            return None, None
+        # Different visible anchors that support incompatible rotations make
+        # the absolute orientation ambiguous. Wait for a clearer observation.
+        best = estimates[0][0]
+        if not all(agrees(best, pose) for pose, _ in estimates[1:]):
+            return None, None
+        self.pending = best
+        if prior is None:
+            return None, None
+        temporal = link(previous, frame, self.flow_model, certify=True)
+        if temporal is None or not agrees(temporal @ prior, best):
+            return None, None
+        self.hypotheses = [(0., best)]
+        return best, dict(
+            method="measured_multiview_grasp_reacquisition",
+            source_hash=previous.evidence_hash,
+            target_hash=frame.evidence_hash,
+            raw_anchor_hashes=[source for _, source in estimates],
             optical_flow_weights_sha256=WEIGHTS_SHA256,
         )
