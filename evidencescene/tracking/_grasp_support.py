@@ -1,6 +1,7 @@
 """Use observed grasp motion only after a measured object track confirms attachment."""
 
 import hashlib
+from itertools import combinations
 from pathlib import Path
 
 import cv2
@@ -73,6 +74,34 @@ def rotation_error(a, b):
     return np.degrees(Rotation.from_matrix(a @ b.T).magnitude())
 
 
+def measured_contacts(points, hand):
+    tips = hand[TIPS]
+    distances = np.linalg.norm(points[:, None] - tips, axis=2)
+    closest = np.argmin(distances, axis=0)
+    span = np.linalg.norm(hand[5] - hand[17])
+    visible = distances[closest, np.arange(len(tips))] <= max(.015, .4 * span)
+    return points[closest], visible
+
+
+def contact_triangle(first, current, motion):
+    old, valid = first
+    new, visible = current
+    for indices in combinations(np.flatnonzero(valid & visible), 3):
+        ids = list(indices)
+        a, b = old[ids], new[ids]
+        # Three separated fingertips are required. A nearly straight contact
+        # line does not observe rotation around the line.
+        if min(np.linalg.svd(x - x.mean(0), compute_uv=False)[1] for x in (a, b)) < .006:
+            continue
+        measured = rigid(a, b)
+        if rotation_error(motion[:3, :3], measured[:3, :3]) > 25:
+            continue
+        errors = np.linalg.norm(a @ motion[:3, :3].T + motion[:3, 3] - b, axis=1)
+        if max(errors) < .015:
+            return [TIPS[i] for i in ids]
+    return None
+
+
 class GraspSupport:
     def __init__(self, model):
         with Path(model).open("rb") as stream:
@@ -84,6 +113,7 @@ class GraspSupport:
         self.geometry = None
         self.anchor = None
         self.references = []
+        self.contact_reference = None
         self.last_contact = None
 
     def _infer(self, frame):
@@ -120,6 +150,9 @@ class GraspSupport:
         if np.linalg.norm((pose @ center)[:3] - np.median(points, axis=0)) > 1.4 * radius:
             return
         bounds = np.percentile(points, [5, 95], axis=0)
+        contacts = measured_contacts(points, hand)
+        if contacts[1].sum() >= 3:
+            self.contact_reference = (hand, side, pose.copy(), bounds, source, contacts)
         for prior_hand, prior_side, prior_pose, _, origin in self.references:
             if side != prior_side:
                 continue
@@ -146,6 +179,7 @@ class GraspSupport:
         if self.last_contact is not None and index - self.last_contact > 4:
             self.anchor = None
             self.references.clear()
+            self.contact_reference = None
         observation = self._infer(frame)
         if observation is None:
             return None
@@ -161,9 +195,17 @@ class GraspSupport:
         if pose is not None:
             self._observe(hand, side, pose, points, frame.evidence_hash)
             return None
-        if self.anchor is None:
+        fingers_on_object = None
+        if self.anchor is not None:
+            old, old_side, base, bounds, anchor_hash, motion_hash = self.anchor
+        elif self.contact_reference is not None:
+            old, old_side, base, bounds, anchor_hash, contacts = self.contact_reference
+            motion_hash = None
+            fingers_on_object = contact_triangle(contacts, measured_contacts(points, hand), rigid(old, hand))
+            if fingers_on_object is None:
+                return None
+        else:
             return None
-        old, old_side, base, bounds, anchor_hash, motion_hash = self.anchor
         if old_side != side:
             return None
         palm, fingers = rigid(old[PALM], hand[PALM]), rigid(old[DISTAL], hand[DISTAL])
@@ -181,7 +223,8 @@ class GraspSupport:
         estimate = motion @ base
         estimate[:3, 3] += target - (estimate @ center)[:3]
         return estimate, dict(method="measured_object_range_and_observed_grasp",
-                              reference_geometry_hash=initial_hash, attachment_hashes=[motion_hash, anchor_hash],
+                              reference_geometry_hash=initial_hash, attachment_hashes=[h for h in (motion_hash, anchor_hash) if h],
+                              measured_fingertip_contacts=fingers_on_object,
                               target_hash=frame.evidence_hash, hand_model_sha256=MODEL_SHA256,
                               anatomical_rotation_disagreement_deg=float(disagreement),
                               contact_range_residual_m=float(distance), measured_target_rays=len(points))
