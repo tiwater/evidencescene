@@ -77,6 +77,13 @@ class MultiviewRgbdBackend:
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
+        self._motion_hypotheses = None
+        if self._bootstrap is not None:
+            import os
+            weights = os.environ.get("EVIDENCESCENE_OCCLUSION_FLOW_WEIGHTS")
+            if weights:
+                from ._gap_motion_hypotheses import GapMotionHypotheses
+                self._motion_hypotheses = GapMotionHypotheses(weights)
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -227,6 +234,7 @@ class MultiviewRgbdBackend:
                     link = anchor.link(frame, self._first_bearings.scene_motion)
                     if link is not None:
                         pose, temporal_evidence = link[0] @ reference, link[1]
+            measured_pose = pose
             axes_evidence = None
             if self._object_axes is not None and not self._awaits_measured_link:
                 pose, axes_evidence = self._object_axes.update(frame, pose)
@@ -242,6 +250,10 @@ class MultiviewRgbdBackend:
                     link = patch_link(old, frame)
                     if link is not None:
                         pose, temporal_evidence = link[0] @ reference, link[1]
+            if self._motion_hypotheses is not None and not self._awaits_measured_link:
+                recovered, motion_evidence = self._motion_hypotheses.update(frame, measured_pose, self._index)
+                if pose is None and motion_evidence is not None:
+                    pose, temporal_evidence = recovered, motion_evidence
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -340,6 +352,7 @@ class MultiviewRgbdBackend:
                 device="cuda", edge_refinement=True, metric_depth_model=self._bootstrap.directory
             )
             alternate._object_axes = ObjectAxes()
+            alternate._motion_hypotheses = None
             self._geometry_recovery = alternate
         row = self._geometry_recovery.track_registered(frame)
         candidate = row["camera_from_object"]
@@ -477,6 +490,7 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._object_axes = None
         self._tracker = None
+        self._motion_hypotheses = None
         self._bootstrap = None
         self._first_bearings = None
         self._bounded_bearings = None
