@@ -16,7 +16,26 @@ from qualify import polar_so3, score
 from score_dex_pair import MODELS
 
 
-def analyze(data, receipt):
+def pose_geometry(pose, truth, center, axis):
+    center_distance = np.linalg.norm((pose[:3] - truth[:3]) @ center)
+    angle = np.degrees(np.arccos(np.clip((np.trace(pose[:3, :3].T @ truth[:3, :3]) - 1) / 2, -1, 1)))
+    # Preserve the sign of the same model axis across frames. A 180-degree
+    # reversal of an elongated object is a real discrepancy in this diagnostic.
+    axis_angle = np.degrees(np.arccos(np.clip((pose[:3, :3] @ axis) @ (truth[:3, :3] @ axis), -1, 1)))
+    return center_distance * 1000, angle, axis_angle
+
+
+def summarize_geometry(measurements):
+    if not measurements:
+        return None
+    values = np.asarray(measurements)
+    return dict(count=len(values), over90=int((values[:, 1] > 90).sum()),
+                median_centroid_mm=float(np.median(values[:, 0])),
+                median_rotation_deg=float(np.median(values[:, 1])),
+                median_longest_axis_deg=float(np.median(values[:, 2])))
+
+
+def analyze(data, receipt, geometry=False):
     paired_rows = json.loads((receipt / "rows.json").read_text())
     expected = json.loads((receipt / "summary.json").read_text())
     components = []
@@ -62,7 +81,12 @@ def analyze(data, receipt):
                     raise ValueError(f"trajectory digest mismatch for {path}")
                 track = json.loads(gzip.decompress(packed))["poses"]
                 poses[backend] = [polar_so3(track[i]) for i in valid]
-            counts, effects = {}, {}
+            counts, effects, geometry_by_group = {}, {}, {}
+            if geometry:
+                center = np.r_[vertices.mean(axis=0), 1.]
+                eigenvalues, axes = np.linalg.eigh(np.cov(vertices.T))
+                axis = axes[:, -1]
+
             for name, present in (
                 ("both", (True, True)),
                 ("sdk_only", (True, False)),
@@ -91,6 +115,15 @@ def analyze(data, receipt):
                         * len(indices)
                         / (len(truth) - 1)
                     )
+                if geometry:
+                    geometry_by_group[name] = {}
+                    for backend, arm in poses.items():
+                        if arm[0] is None:
+                            continue
+                        object_in_initial_gauge = np.linalg.solve(arm[0], truth[0])
+                        measurements = [pose_geometry(arm[i] @ object_in_initial_gauge, truth[i], center, axis)
+                                        for i in indices if arm[i] is not None]
+                        geometry_by_group[name][backend] = summarize_geometry(measurements)
             np.testing.assert_allclose(
                 sum(effects.values()),
                 row["sdk-cuda"]["auc"] - row["bundletrack"]["auc"],
@@ -105,6 +138,9 @@ def analyze(data, receipt):
                     grasp_target=row["grasp_target"],
                     frames=counts,
                     auc_difference=effects,
+                    **(dict(geometry=geometry_by_group,
+                            longest_to_second_mesh_variance=float(eigenvalues[-1] / eigenvalues[-2]))
+                       if geometry else {}),
                 )
             )
     summaries = {}
@@ -142,7 +178,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("data", "receipt", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--geometry", action="store_true",
+                        help="measure centroid, rotation and longest-axis errors within each availability group")
     args = parser.parse_args()
     args.output.write_text(
-        json.dumps(analyze(args.data, args.receipt), indent=2, allow_nan=False) + "\n"
+        json.dumps(analyze(args.data, args.receipt, args.geometry), indent=2, allow_nan=False) + "\n"
     )
