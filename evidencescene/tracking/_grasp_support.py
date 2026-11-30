@@ -214,13 +214,15 @@ class GraspSupport:
         center_hits, center_conflicts, center_total = ray_agreement(self.origin_surface, centered, frame)
         supported = (direct_hits >= 12 and direct_hits >= .15 * direct_total
                      and direct_hits > center_hits and direct_hits - direct_conflicts > center_hits - center_conflicts)
-        self.map_seed = (estimate if supported else centered, target, dict(
+        if not supported:
+            estimate = centered
+        self.map_seed = (estimate, target, dict(
             geometry_hash=initial_hash, attachment_hashes=[motion_hash, anchor_hash],
             hand_model_sha256=MODEL_SHA256, uses_direct_hand_translation=bool(supported),
             direct_hits_conflicts_valid=[direct_hits, direct_conflicts, direct_total],
             centered_hits_conflicts_valid=[center_hits, center_conflicts, center_total]))
-        estimate = centered
         return estimate, dict(method="measured_object_range_and_observed_grasp",
+                              uses_direct_hand_translation=bool(supported),
                               reference_geometry_hash=initial_hash, attachment_hashes=[motion_hash, anchor_hash],
                               target_hash=frame.evidence_hash, hand_model_sha256=MODEL_SHA256,
                               anatomical_rotation_disagreement_deg=float(disagreement),
