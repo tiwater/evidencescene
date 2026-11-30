@@ -47,7 +47,10 @@ extern "C" __global__ void sample(
 
 
 class TargetSurface:
-    def __init__(self, frame, cp):
+    def __init__(self, frame):
+        import cupy as cp
+
+        self.evidence_hash = frame.evidence_hash
         self.count = 0
         mask = np.asarray(frame.mask > 0, np.uint8)
         left, top, width, height = cv2.boundingRect(mask)
@@ -119,9 +122,13 @@ def exposure_corrected(errors, fit):
 
 
 def dense_link(previous, current):
+    return link_surfaces(TargetSurface(previous), TargetSurface(current))
+
+
+def link_surfaces(a, b):
+    """Fit and verify two prepared observations without rebuilding their image pyramids."""
     import cupy as cp
 
-    a, b = TargetSurface(previous, cp), TargetSurface(current, cp)
     if not a.count or not b.count:
         return None
     kernel = cp.RawKernel(_SAMPLE, "sample")
@@ -175,5 +182,5 @@ def dense_link(previous, current):
             return None
         checks.append(dict(coverage=float(good.mean()), checked_cells=len(regions),
                            median_mm=float(np.median(abs(e[good,4]))*1000), texture_correlation=correlation))
-    return pose[0], dict(method="bidirectional_measured_surface", source_hash=previous.evidence_hash,
-                         target_hash=current.evidence_hash, forward=checks[0], reverse=checks[1])
+    return pose[0], dict(method="bidirectional_measured_surface", source_hash=a.evidence_hash,
+                         target_hash=b.evidence_hash, forward=checks[0], reverse=checks[1])

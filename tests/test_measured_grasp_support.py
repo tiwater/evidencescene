@@ -102,12 +102,19 @@ def test_grasp_material_checks_do_not_create_recursive_anchors(monkeypatch):
     source = (np.eye(4), {"method": "independent"})
     for i in (0, 3, 6, 9):
         state.verify_material_motion(frame(i), i, source)
-    assert [a[0] for a in state.material_anchors] == [3, 6, 9]
+    assert [a.index for a in state.material_anchors] == [3, 6, 9]
     checks = {"forward": {"checked_cells": 8}, "reverse": {"checked_cells": 8}}
-    monkeypatch.setattr(_bidirectional_surface, "dense_link", lambda a, b: (np.eye(4), checks))
+    prepared = []
+
+    def prepare(frame):
+        prepared.append(frame.evidence_hash)
+        return SimpleNamespace(count=36, evidence_hash=frame.evidence_hash)
+
+    monkeypatch.setattr(_bidirectional_surface, "TargetSurface", prepare)
+    monkeypatch.setattr(_bidirectional_surface, "link_surfaces", lambda a, b: (np.eye(4), checks))
     pose, evidence = state.verify_material_motion(frame(10), 10, None)
     assert np.array_equal(pose, np.eye(4)) and evidence["source"] == source[1]
-    assert [a[0] for a in state.material_anchors] == [3, 6, 9]
+    assert [a.index for a in state.material_anchors] == [3, 6, 9]
 
     def contradictory(a, b):
         t = np.eye(4)
@@ -115,5 +122,7 @@ def test_grasp_material_checks_do_not_create_recursive_anchors(monkeypatch):
             t[0, 3] = .20
         return t, checks
 
-    monkeypatch.setattr(_bidirectional_surface, "dense_link", contradictory)
+    monkeypatch.setattr(_bidirectional_surface, "link_surfaces", contradictory)
     assert state.verify_material_motion(frame(11), 11, None) is None
+    assert prepared == ["10", "9", "6", "3", "11"]
+    assert all(a.frame is None for a in state.material_anchors)

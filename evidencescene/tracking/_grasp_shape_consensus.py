@@ -1,8 +1,11 @@
 """Verify grasp motion against measured shape from both sides of an occlusion."""
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
+from . import _bidirectional_surface
 from ._grasp_support import DISTAL, PALM, TIPS, measured_hand, rigid, target_points
 
 
@@ -36,6 +39,21 @@ def surface_scores(xp, source, target, poses, tolerance):
     return values if xp is np else xp.asnumpy(values)
 
 
+@dataclass
+class MaterialAnchor:
+    index: int
+    frame: object
+    pose: np.ndarray
+    evidence: dict
+    surface: _bidirectional_surface.TargetSurface | None = None
+
+    def prepared(self):
+        if self.surface is None:
+            self.surface = _bidirectional_surface.TargetSurface(self.frame)
+            self.frame = None
+        return self.surface
+
+
 class GraspShapeConsensus:
     def __init__(self):
         self.source = None
@@ -54,19 +72,21 @@ class GraspShapeConsensus:
             # Each anchor keeps its independent gauge evidence. Never extend the
             # bank with a transform that came from this bank.
             pose, evidence = accepted
-            if not self.material_anchors or self.material_anchors[-1][0] + 3 <= index:
-                self.material_anchors = (self.material_anchors + [(index, frame, pose.copy(), evidence)])[-3:]
+            if not self.material_anchors or self.material_anchors[-1].index + 3 <= index:
+                anchor = MaterialAnchor(index, frame, pose.copy(), evidence)
+                self.material_anchors = (self.material_anchors + [anchor])[-3:]
             return accepted
         if not self.material_anchors:
             return None
-        from ._bidirectional_surface import dense_link
-
+        target = _bidirectional_surface.TargetSurface(frame)
+        if not target.count:
+            return None
         candidates = []
-        for _, source, base, anchor_evidence in reversed(self.material_anchors):
-            paired = dense_link(source, frame)
+        for anchor in reversed(self.material_anchors):
+            paired = _bidirectional_surface.link_surfaces(anchor.prepared(), target)
             if paired is not None:
                 motion, correspondence = paired
-                candidates.append((motion @ base, correspondence, anchor_evidence))
+                candidates.append((motion @ anchor.pose, correspondence, anchor.evidence))
         if not candidates:
             return None
         pose, correspondence, ancestor = max(candidates, key=lambda c: min(c[1]["forward"]["checked_cells"], c[1]["reverse"]["checked_cells"]))
