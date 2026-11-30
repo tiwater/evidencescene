@@ -1,0 +1,3483 @@
+{
+  "registered": 210,
+  "tracks": [
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "003_cracker_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.8052996641075376,
+          "denominator": 159,
+          "published": 144,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.943618747257345,
+          "denominator": 159,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 144,
+        "candidate": 159
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8052996641075376,
+          "denominator": 159,
+          "published": 144,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.943618747257345,
+          "denominator": 159,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "004_sugar_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "005_tomato_soup_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "007_tuna_fish_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "008_pudding_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "009_gelatin_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 159,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9511940696140002,
+          "denominator": 159,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 147,
+        "candidate": 159
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8866836760245137,
+          "denominator": 158,
+          "published": 146,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9625676629476165,
+          "denominator": 158,
+          "published": 158,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "011_banana",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "019_pitcher_base",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "021_bleach_cleanser",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "025_mug",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "035_power_drill",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "036_wood_block",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7702061482705542,
+          "denominator": 159,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9124385726611226,
+          "denominator": 159,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 142,
+        "candidate": 159
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7702061482705542,
+          "denominator": 159,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9124385726611226,
+          "denominator": 159,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "037_scissors",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "040_large_marker",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7600695743521865,
+          "denominator": 143,
+          "published": 129,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9294493128895533,
+          "denominator": 143,
+          "published": 140,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 129,
+        "candidate": 140
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7600695743521865,
+          "denominator": 143,
+          "published": 129,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9294493128895533,
+          "denominator": 143,
+          "published": 140,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "051_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "052_extra_large_clamp",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 159,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 159,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "shared_anchor": null,
+      "raw_postinitial": {
+        "control": 141,
+        "candidate": 0
+      },
+      "status": "no_shared_anchor",
+      "omitted_labeled_frames": 159
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "object": "061_foam_brick",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 148,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9185397355806834,
+          "denominator": 148,
+          "published": 145,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 134,
+        "candidate": 145
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.853274018194418,
+          "denominator": 147,
+          "published": 133,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9311605108157387,
+          "denominator": 147,
+          "published": 144,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "003_cracker_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7448812080562092,
+          "denominator": 163,
+          "published": 146,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8216804273407474,
+          "denominator": 163,
+          "published": 160,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 146,
+        "candidate": 160
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7448812080562092,
+          "denominator": 163,
+          "published": 146,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8216804273407474,
+          "denominator": 163,
+          "published": 160,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "004_sugar_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "005_tomato_soup_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "007_tuna_fish_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "008_pudding_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "011_banana",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7142543922001058,
+          "denominator": 163,
+          "published": 149,
+          "over90": 2
+        },
+        "candidate": {
+          "auc": 0.8147914364069901,
+          "denominator": 163,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 149,
+        "candidate": 159
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7142543922001058,
+          "denominator": 163,
+          "published": 149,
+          "over90": 2
+        },
+        "candidate": {
+          "auc": 0.8147914364069901,
+          "denominator": 163,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "019_pitcher_base",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 163,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8129865152751896,
+          "denominator": 163,
+          "published": 163,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 146,
+        "candidate": 163
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7399303737431306,
+          "denominator": 162,
+          "published": 145,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8413031750981934,
+          "denominator": 162,
+          "published": 162,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "021_bleach_cleanser",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 163,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8025408681478805,
+          "denominator": 163,
+          "published": 160,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 149,
+        "candidate": 160
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8777905275715181,
+          "denominator": 162,
+          "published": 148,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9497079181355823,
+          "denominator": 162,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "025_mug",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "035_power_drill",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "036_wood_block",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "037_scissors",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "040_large_marker",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "051_large_clamp",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.756221541234208,
+          "denominator": 158,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8272952575172595,
+          "denominator": 158,
+          "published": 141,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 142,
+        "candidate": 141
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.756221541234208,
+          "denominator": 158,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8272952575172595,
+          "denominator": 158,
+          "published": 141,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "052_extra_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "object": "061_foam_brick",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "004_sugar_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.8336500092781404,
+          "denominator": 168,
+          "published": 156,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9159057473026987,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 156,
+        "candidate": 168
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8336500092781404,
+          "denominator": 168,
+          "published": 156,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9159057473026987,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "005_tomato_soup_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 168,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9024936953511916,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 155,
+        "candidate": 168
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8588529391413642,
+          "denominator": 167,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9332268473778255,
+          "denominator": 167,
+          "published": 167,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "007_tuna_fish_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "008_pudding_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.8346123190281447,
+          "denominator": 168,
+          "published": 157,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9244731014249002,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 157,
+        "candidate": 168
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8346123190281447,
+          "denominator": 168,
+          "published": 157,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9244731014249002,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "011_banana",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "019_pitcher_base",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "021_bleach_cleanser",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "025_mug",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7537403029205165,
+          "denominator": 168,
+          "published": 152,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9068646731564575,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 152,
+        "candidate": 168
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7537403029205165,
+          "denominator": 168,
+          "published": 152,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9068646731564575,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "035_power_drill",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "036_wood_block",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "037_scissors",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.8048666868162316,
+          "denominator": 168,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7778343976112034,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 154,
+        "candidate": 168
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8048666868162316,
+          "denominator": 168,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7778343976112034,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "040_large_marker",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "051_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "052_extra_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "object": "061_foam_brick",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "004_sugar_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 155,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8715881917920119,
+          "denominator": 155,
+          "published": 155,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 143,
+        "candidate": 155
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8722248250144078,
+          "denominator": 154,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8939923971228743,
+          "denominator": 154,
+          "published": 154,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "005_tomato_soup_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "007_tuna_fish_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 155,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8709360672533146,
+          "denominator": 155,
+          "published": 155,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 144,
+        "candidate": 155
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8516006683016489,
+          "denominator": 154,
+          "published": 143,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.92868727476411,
+          "denominator": 154,
+          "published": 154,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "008_pudding_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "009_gelatin_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 142,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8077918478003399,
+          "denominator": 142,
+          "published": 127,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 130,
+        "candidate": 127
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8421252445584915,
+          "denominator": 141,
+          "published": 129,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8219008819661373,
+          "denominator": 141,
+          "published": 126,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "011_banana",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "019_pitcher_base",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "021_bleach_cleanser",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "025_mug",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "035_power_drill",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "036_wood_block",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 155,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8724807936462528,
+          "denominator": 155,
+          "published": 155,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 142,
+        "candidate": 155
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8358333316385254,
+          "denominator": 154,
+          "published": 141,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9141142938047504,
+          "denominator": 154,
+          "published": 154,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "037_scissors",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 155,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7783784804466096,
+          "denominator": 155,
+          "published": 134,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 143,
+        "candidate": 134
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8718195838522514,
+          "denominator": 154,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8129538874985651,
+          "denominator": 154,
+          "published": 133,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "040_large_marker",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 155,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7700455624529462,
+          "denominator": 155,
+          "published": 131,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 132,
+        "candidate": 131
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7779654547075608,
+          "denominator": 154,
+          "published": 131,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7531753953141445,
+          "denominator": 154,
+          "published": 130,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "051_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "052_extra_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "object": "061_foam_brick",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 142,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8252944648050357,
+          "denominator": 142,
+          "published": 127,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 132,
+        "candidate": 127
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8608032031424598,
+          "denominator": 141,
+          "published": 131,
+          "over90": 1
+        },
+        "candidate": {
+          "auc": 0.8398058227570867,
+          "denominator": 141,
+          "published": 126,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "004_sugar_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.780577208907736,
+          "denominator": 171,
+          "published": 155,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8673059499368718,
+          "denominator": 171,
+          "published": 171,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 155,
+        "candidate": 171
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.780577208907736,
+          "denominator": 171,
+          "published": 155,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8673059499368718,
+          "denominator": 171,
+          "published": 171,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "005_tomato_soup_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "007_tuna_fish_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.6815421565108509,
+          "denominator": 171,
+          "published": 146,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7922229037695018,
+          "denominator": 171,
+          "published": 151,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 146,
+        "candidate": 151
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.6815421565108509,
+          "denominator": 171,
+          "published": 146,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7922229037695018,
+          "denominator": 171,
+          "published": 151,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "008_pudding_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "011_banana",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "019_pitcher_base",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "021_bleach_cleanser",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "025_mug",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7292017147317634,
+          "denominator": 171,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.5965205325815468,
+          "denominator": 171,
+          "published": 152,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 154,
+        "candidate": 152
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7292017147317634,
+          "denominator": 171,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.5965205325815468,
+          "denominator": 171,
+          "published": 152,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "035_power_drill",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "036_wood_block",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "037_scissors",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.6408663184244632,
+          "denominator": 159,
+          "published": 143,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 159,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 143,
+        "candidate": 0
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.6408663184244632,
+          "denominator": 159,
+          "published": 143,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 159,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "040_large_marker",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7570059364561087,
+          "denominator": 152,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8629184170077201,
+          "denominator": 152,
+          "published": 148,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 142,
+        "candidate": 148
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7570059364561087,
+          "denominator": 152,
+          "published": 142,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8629184170077201,
+          "denominator": 152,
+          "published": 148,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "051_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "052_extra_large_clamp",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.7519430475407722,
+          "denominator": 171,
+          "published": 158,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7066676999763227,
+          "denominator": 171,
+          "published": 166,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 158,
+        "candidate": 166
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7519430475407722,
+          "denominator": 171,
+          "published": 158,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7066676999763227,
+          "denominator": 171,
+          "published": 166,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "object": "061_foam_brick",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "004_sugar_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "005_tomato_soup_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 171,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.39795415378533855,
+          "denominator": 171,
+          "published": 91,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 154,
+        "candidate": 91
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.6770954935280133,
+          "denominator": 170,
+          "published": 153,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.4905298997741515,
+          "denominator": 170,
+          "published": 90,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "007_tuna_fish_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 151,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6207163965680956,
+          "denominator": 151,
+          "published": 136,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 138,
+        "candidate": 136
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7988363357668463,
+          "denominator": 150,
+          "published": 137,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.803387397737816,
+          "denominator": 150,
+          "published": 135,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "008_pudding_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "010_potted_meat_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 171,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7359856055152989,
+          "denominator": 171,
+          "published": 171,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 160,
+        "candidate": 171
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8625468766935704,
+          "denominator": 170,
+          "published": 159,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9159528457794215,
+          "denominator": 170,
+          "published": 170,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "011_banana",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "019_pitcher_base",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 171,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 171,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 160,
+        "candidate": 171
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8220258980241265,
+          "denominator": 170,
+          "published": 159,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8823542954597816,
+          "denominator": 170,
+          "published": 170,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "021_bleach_cleanser",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "025_mug",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "035_power_drill",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "036_wood_block",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "037_scissors",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "040_large_marker",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "051_large_clamp",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 171,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.665091281956149,
+          "denominator": 171,
+          "published": 171,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 159,
+        "candidate": 171
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8548225409138149,
+          "denominator": 170,
+          "published": 158,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9116435083132579,
+          "denominator": 170,
+          "published": 170,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "052_extra_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "object": "061_foam_brick",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "004_sugar_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "005_tomato_soup_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 185,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6378461780916437,
+          "denominator": 185,
+          "published": 162,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 162,
+        "candidate": 162
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8259974927362468,
+          "denominator": 184,
+          "published": 161,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8434920172126844,
+          "denominator": 184,
+          "published": 161,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "007_tuna_fish_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "008_pudding_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 179,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8210281327703941,
+          "denominator": 179,
+          "published": 173,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 163,
+        "candidate": 173
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8481597295244943,
+          "denominator": 178,
+          "published": 162,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9085401002914112,
+          "denominator": 178,
+          "published": 172,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "011_banana",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "019_pitcher_base",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 185,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.49588457230705796,
+          "denominator": 185,
+          "published": 185,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 173,
+        "candidate": 185
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7885006650112214,
+          "denominator": 184,
+          "published": 172,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8930393202712349,
+          "denominator": 184,
+          "published": 184,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "021_bleach_cleanser",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "025_mug",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 179,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7477879941383152,
+          "denominator": 179,
+          "published": 165,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 161,
+        "candidate": 165
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7969250230748938,
+          "denominator": 178,
+          "published": 160,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8414208504147919,
+          "denominator": 178,
+          "published": 164,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "035_power_drill",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "036_wood_block",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 185,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6310457670122042,
+          "denominator": 185,
+          "published": 165,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 166,
+        "candidate": 165
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.799849197349982,
+          "denominator": 184,
+          "published": 165,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8428568047846092,
+          "denominator": 184,
+          "published": 164,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "037_scissors",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "040_large_marker",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "051_large_clamp",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 185,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8728238881992219,
+          "denominator": 185,
+          "published": 185,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 176,
+        "candidate": 185
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8731548104914743,
+          "denominator": 184,
+          "published": 175,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9030622394002666,
+          "denominator": 184,
+          "published": 184,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "052_extra_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "object": "061_foam_brick",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "004_sugar_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "005_tomato_soup_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 164,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8554532198484884,
+          "denominator": 164,
+          "published": 162,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 148,
+        "candidate": 162
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8530174700062252,
+          "denominator": 163,
+          "published": 147,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9490759167534359,
+          "denominator": 163,
+          "published": 161,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "007_tuna_fish_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "008_pudding_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "011_banana",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 164,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8122119463017388,
+          "denominator": 164,
+          "published": 162,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 147,
+        "candidate": 162
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7428533620880478,
+          "denominator": 163,
+          "published": 146,
+          "over90": 1
+        },
+        "candidate": {
+          "auc": 0.8638424502281613,
+          "denominator": 163,
+          "published": 161,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "019_pitcher_base",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 164,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8840300511000002,
+          "denominator": 164,
+          "published": 164,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 148,
+        "candidate": 164
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7709476705493867,
+          "denominator": 163,
+          "published": 147,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9331455066386973,
+          "denominator": 163,
+          "published": 163,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "021_bleach_cleanser",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "024_bowl",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 164,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.75810959089542,
+          "denominator": 164,
+          "published": 164,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 148,
+        "candidate": 164
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7521275333937953,
+          "denominator": 163,
+          "published": 147,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8624047022134669,
+          "denominator": 163,
+          "published": 163,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "025_mug",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "035_power_drill",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 164,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8230008413971373,
+          "denominator": 164,
+          "published": 162,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 147,
+        "candidate": 162
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.822660672284654,
+          "denominator": 163,
+          "published": 146,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9264007997353073,
+          "denominator": 163,
+          "published": 161,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "036_wood_block",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "037_scissors",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "040_large_marker",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "051_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "052_extra_large_clamp",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 164,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 164,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "shared_anchor": null,
+      "raw_postinitial": {
+        "control": 144,
+        "candidate": 0
+      },
+      "status": "no_shared_anchor",
+      "omitted_labeled_frames": 164
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "object": "061_foam_brick",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "004_sugar_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "005_tomato_soup_can",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 158,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8240993736169161,
+          "denominator": 158,
+          "published": 139,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 132,
+        "candidate": 139
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7890757861822132,
+          "denominator": 157,
+          "published": 131,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8505100905818835,
+          "denominator": 157,
+          "published": 138,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "006_mustard_bottle",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "007_tuna_fish_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "008_pudding_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "011_banana",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 158,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.3502987332955611,
+          "denominator": 158,
+          "published": 68,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 110,
+        "candidate": 68
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.2728590864932387,
+          "denominator": 157,
+          "published": 109,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.3566852166593669,
+          "denominator": 157,
+          "published": 67,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "019_pitcher_base",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "021_bleach_cleanser",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 158,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.764242681665811,
+          "denominator": 158,
+          "published": 133,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 130,
+        "candidate": 133
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7173732099843223,
+          "denominator": 157,
+          "published": 129,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7860622830961344,
+          "denominator": 157,
+          "published": 132,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "025_mug",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 156,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8210043191434928,
+          "denominator": 156,
+          "published": 148,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 136,
+        "candidate": 148
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7884613256788232,
+          "denominator": 155,
+          "published": 135,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8815685530917147,
+          "denominator": 155,
+          "published": 147,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "035_power_drill",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 158,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8828980693055054,
+          "denominator": 158,
+          "published": 158,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 142,
+        "candidate": 158
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8517675639136446,
+          "denominator": 157,
+          "published": 141,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9481762489956069,
+          "denominator": 157,
+          "published": 157,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "036_wood_block",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 158,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9174507700183364,
+          "denominator": 158,
+          "published": 158,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 142,
+        "candidate": 158
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.838394000231188,
+          "denominator": 157,
+          "published": 141,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9297830895379342,
+          "denominator": 157,
+          "published": 157,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "037_scissors",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "040_large_marker",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 143,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8336257350440969,
+          "denominator": 143,
+          "published": 135,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 130,
+        "candidate": 135
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8354241769883715,
+          "denominator": 142,
+          "published": 129,
+          "over90": 5
+        },
+        "candidate": {
+          "auc": 0.8684960017532537,
+          "denominator": 142,
+          "published": 134,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "051_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "052_extra_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "object": "061_foam_brick",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 152,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6044280644339101,
+          "denominator": 152,
+          "published": 132,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 2,
+      "raw_postinitial": {
+        "control": 128,
+        "candidate": 132
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7878534703887231,
+          "denominator": 150,
+          "published": 126,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8210133005162558,
+          "denominator": 150,
+          "published": 131,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 2
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "002_master_chef_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "003_cracker_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "004_sugar_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "005_tomato_soup_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "006_mustard_bottle",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 187,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7428314527688267,
+          "denominator": 187,
+          "published": 167,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 168,
+        "candidate": 167
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.5458173282992739,
+          "denominator": 186,
+          "published": 167,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8546841095544255,
+          "denominator": 186,
+          "published": 166,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "007_tuna_fish_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "008_pudding_box",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 178,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.8559032057299713,
+          "denominator": 178,
+          "published": 170,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 164,
+        "candidate": 170
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.878827021062869,
+          "denominator": 177,
+          "published": 163,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.9046617237356612,
+          "denominator": 177,
+          "published": 169,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "009_gelatin_box",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "010_potted_meat_can",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "011_banana",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 181,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 181,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "shared_anchor": null,
+      "raw_postinitial": {
+        "control": 100,
+        "candidate": 0
+      },
+      "status": "no_shared_anchor",
+      "omitted_labeled_frames": 181
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "019_pitcher_base",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "021_bleach_cleanser",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 187,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6626322765464157,
+          "denominator": 187,
+          "published": 149,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 149,
+        "candidate": 149
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.6992175434288128,
+          "denominator": 186,
+          "published": 148,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7620472811470859,
+          "denominator": 186,
+          "published": 148,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "024_bowl",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "025_mug",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "035_power_drill",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 187,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.5433042439506152,
+          "denominator": 187,
+          "published": 134,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 1,
+      "raw_postinitial": {
+        "control": 148,
+        "candidate": 134
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.5783898377011513,
+          "denominator": 186,
+          "published": 147,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6063908265370739,
+          "denominator": 186,
+          "published": 133,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 1
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "036_wood_block",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "037_scissors",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 187,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 187,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "shared_anchor": null,
+      "raw_postinitial": {
+        "control": 111,
+        "candidate": 0
+      },
+      "status": "no_shared_anchor",
+      "omitted_labeled_frames": 187
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "040_large_marker",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "051_large_clamp",
+      "first_visible": null,
+      "status": "never_visible"
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "052_extra_large_clamp",
+      "first_visible": 0,
+      "primary": {
+        "control": {
+          "auc": 0.0,
+          "denominator": 187,
+          "published": 0,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.0,
+          "denominator": 187,
+          "published": 0,
+          "over90": 0
+        }
+      },
+      "shared_anchor": null,
+      "raw_postinitial": {
+        "control": 163,
+        "candidate": 0
+      },
+      "status": "no_shared_anchor",
+      "omitted_labeled_frames": 187
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "object": "061_foam_brick",
+      "first_visible": null,
+      "status": "never_visible"
+    }
+  ],
+  "primary": {
+    "per_recording": [
+      {
+        "cluster": "003_009_036_040_052_061",
+        "recording": "003_009_036_040_052_061",
+        "paired_auc_gain": 0.3866108418787377,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "003_011_019_021_051",
+        "recording": "003_011_019_021_051",
+        "paired_auc_gain": 0.37278747263950884,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_005_008_025_037",
+        "recording": "004_005_008_025_037",
+        "paired_auc_gain": 0.24014045936068365,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_007_009_036_037_040_061",
+        "recording": "004_007_009_036_037_040_061",
+        "paired_auc_gain": 0.8280736297423587,
+        "scored_camera_object_tracks": 7
+      },
+      {
+        "cluster": "004_007_024_037_040_052",
+        "recording": "004_007_024_037_040_052",
+        "paired_auc_gain": -0.08591681321662187,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_007_010_019_051",
+        "recording": "005_007_010_019_051",
+        "paired_auc_gain": 0.4839494875649764,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "005_008_019_025_036_051",
+        "recording": "005_008_019_025_036_051",
+        "paired_auc_gain": 0.7010694220864728,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_011_019_024_035_052",
+        "recording": "005_011_019_024_035_052",
+        "paired_auc_gain": 0.6888009415904641,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_011_021_025_035_036_040_061",
+        "recording": "005_011_021_025_035_036_040_061",
+        "paired_auc_gain": 0.7497559683154538,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "006_008_011_021_035_037_052",
+        "recording": "006_008_011_021_035_037_052",
+        "paired_auc_gain": 0.4006673112851184,
+        "scored_camera_object_tracks": 7
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 10083,
+        "published": 2369,
+        "over90": 2,
+        "coverage": 0.23494991569969256,
+        "severe_per_labeled": 0.00019835366458395318,
+        "severe_per_published": 0.0008442380751371887
+      },
+      "candidate": {
+        "labeled": 10083,
+        "published": 8266,
+        "over90": 0,
+        "coverage": 0.8197956957254785,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": true,
+    "recording_mean_paired_auc_gain": 0.47659387212471527,
+    "worst_recording": {
+      "cluster": "004_007_024_037_040_052",
+      "recording": "004_007_024_037_040_052",
+      "paired_auc_gain": -0.08591681321662187,
+      "scored_camera_object_tracks": 6
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.30541784568838315,
+      0.6295939308392939
+    ],
+    "leave_one_cluster_out": {
+      "003_009_036_040_052_061": 0.4865919865964905,
+      "003_011_019_021_051": 0.48812791651196036,
+      "004_005_008_025_037": 0.5028664735429409,
+      "004_007_009_036_037_040_061": 0.43754056572275485,
+      "004_007_024_037_040_052": 0.5390950593848638,
+      "005_007_010_019_051": 0.4757765815202417,
+      "005_008_019_025_036_051": 0.45165214435118656,
+      "005_011_019_024_035_052": 0.45301530885074315,
+      "005_011_021_025_035_036_040_061": 0.446242528103522,
+      "006_008_011_021_035_037_052": 0.4850301566624482
+    }
+  },
+  "common": {
+    "per_recording": [
+      {
+        "cluster": "003_009_036_040_052_061",
+        "recording": "003_009_036_040_052_061",
+        "paired_auc_gain": 0.12074034512443324,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "003_011_019_021_051",
+        "recording": "003_011_019_021_051",
+        "paired_auc_gain": 0.08434003433872021,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_005_008_025_037",
+        "recording": "004_005_008_025_037",
+        "paired_auc_gain": 0.07451650193773758,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_007_009_036_037_040_061",
+        "recording": "004_007_009_036_037_040_061",
+        "paired_auc_gain": 0.007465377430331789,
+        "scored_camera_object_tracks": 7
+      },
+      {
+        "cluster": "004_007_024_037_040_052",
+        "recording": "004_007_024_037_040_052",
+        "paired_auc_gain": -0.08591681321662187,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_007_010_019_051",
+        "recording": "005_007_010_019_051",
+        "paired_auc_gain": -0.00229183957238861,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "005_008_019_025_036_051",
+        "recording": "005_008_019_025_036_051",
+        "paired_auc_gain": 0.04997073569778095,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_011_019_024_035_052",
+        "recording": "005_011_019_024_035_052",
+        "paired_auc_gain": 0.11865253344939194,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "005_011_021_025_035_036_040_061",
+        "recording": "005_011_021_025_035_036_040_061",
+        "paired_auc_gain": 0.07013577054645317,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "006_008_011_021_035_037_052",
+        "recording": "006_008_011_021_035_037_052",
+        "paired_auc_gain": 0.10638305262053488,
+        "scored_camera_object_tracks": 4
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 9164,
+        "published": 8214,
+        "over90": 9,
+        "coverage": 0.8963334788302052,
+        "severe_per_labeled": 0.0009821038847664775,
+        "severe_per_published": 0.001095690284879474
+      },
+      "candidate": {
+        "labeled": 9164,
+        "published": 8397,
+        "over90": 0,
+        "coverage": 0.9163029244871236,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": true,
+    "recording_mean_paired_auc_gain": 0.05439956983563733,
+    "worst_recording": {
+      "cluster": "004_007_024_037_040_052",
+      "recording": "004_007_024_037_040_052",
+      "paired_auc_gain": -0.08591681321662187,
+      "scored_camera_object_tracks": 6
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.012753793575841357,
+      0.08938661398002037
+    ],
+    "leave_one_cluster_out": {
+      "003_009_036_040_052_061": 0.047028372581326666,
+      "003_011_019_021_051": 0.05107285155751699,
+      "004_005_008_025_037": 0.05216435515762618,
+      "004_007_009_036_037_040_061": 0.05961448010289348,
+      "004_007_024_037_040_052": 0.06999027906366612,
+      "005_007_010_019_051": 0.06069861532541798,
+      "005_008_019_025_036_051": 0.05489166251762136,
+      "005_011_019_024_035_052": 0.047260351656331245,
+      "005_011_021_025_035_036_040_061": 0.052651103089991116,
+      "006_008_011_021_035_037_052": 0.04862362730398204
+    }
+  }
+}
