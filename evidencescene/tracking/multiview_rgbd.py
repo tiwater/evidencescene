@@ -176,7 +176,7 @@ class MultiviewRgbdBackend:
             image_only = self._bounded_bearings is not None and not np.any((frame.mask > 0) & (frame.depth_mm > 0))
             if (self._first_bearings is not None and not image_only
                     and (self._first_bearings.attempts < 8 or self._index % 8 == 0)):
-                link = self._first_bearings.link(frame)
+                link = self._first_bearings.link(frame, verify_silhouette=self._awaits_measured_link)
                 if link is not None:
                     pose = self._start_measured_map(frame, link)
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:

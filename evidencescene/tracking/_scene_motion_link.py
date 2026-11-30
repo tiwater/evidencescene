@@ -73,6 +73,9 @@ class SceneMotionLink:
         background = self.estimate_background(frame)
         if background is None:
             return None
+        return self.link_target(frame, background)
+
+    def link_target(self, frame, background):
         first_from_now, gray, mask, evidence = background
         object_support = self.verify_target(gray, mask, frame.depth_mm, first_from_now)
         if object_support is None:
