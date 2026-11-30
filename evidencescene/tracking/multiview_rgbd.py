@@ -309,6 +309,12 @@ class MultiviewRgbdBackend:
                     )
                 if fallback is not None:
                     pose, temporal_evidence = fallback
+                independently_measured = link is not None and temporal_evidence is link[1]
+                partial = self._grasp_support.partial_material.update(
+                    frame, self._index, self._grasp_support.landmarks, pose, independently_measured
+                )
+                if partial is not None:
+                    pose, temporal_evidence = partial
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
