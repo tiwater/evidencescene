@@ -1,0 +1,108 @@
+{
+  "boot_id_sha256": "c8b1d9ae39379248bf63b58bd765fc9e7ef2c54997661915e086f70c42739a79",
+  "gpu": [
+    "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+    "Tesla T4",
+    "580.82.07"
+  ],
+  "scenes": {
+    "003_009_036_040_052_061": {
+      "control": {
+        "visible": 6,
+        "labeled": 927,
+        "published": 415,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.38748152459598634,
+        "update_only_initial_ms": [
+          92.97816500020417,
+          8.280681000087498,
+          95.62608299984277,
+          100.61925299987706,
+          8.23077099994407,
+          10.760656999991625
+        ],
+        "update_only_steady_p50_p95_ms": [
+          295.94462149998435,
+          418.872302250179
+        ],
+        "decode_to_pose_fps": 2.7737950515618732,
+        "scorable_postinitial_poses_per_wall_second": 1.1990884858314348,
+        "cold_start_to_first_output_p50_s": 7.480072943499863,
+        "max_worker_rss_kib": 2761536,
+        "max_sampled_worker_gpu_mib": 6248
+      },
+      "candidate": {
+        "visible": 6,
+        "labeled": 927,
+        "published": 551,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.4626019650899886,
+        "update_only_initial_ms": [
+          95.45939399981762,
+          6721.573885999987,
+          6468.954260999908,
+          89.22309699983089,
+          6416.507306999847,
+          7412.881557999754
+        ],
+        "update_only_steady_p50_p95_ms": [
+          41.42758150010195,
+          98.72915524991866
+        ],
+        "decode_to_pose_fps": 10.285166385093323,
+        "scorable_postinitial_poses_per_wall_second": 5.903256956444189,
+        "cold_start_to_first_output_p50_s": 6.986573403999955,
+        "max_worker_rss_kib": 1385964,
+        "max_sampled_worker_gpu_mib": 586
+      }
+    },
+    "005_007_010_019_051": {
+      "control": {
+        "visible": 5,
+        "labeled": 835,
+        "published": 0,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.0,
+        "update_only_initial_ms": [
+          6.396808000317833,
+          6.761686000118061,
+          11.155148999932862,
+          8.54823600002419,
+          7.027708999885363
+        ],
+        "update_only_steady_p50_p95_ms": [
+          290.45743500000754,
+          396.1839545002476
+        ],
+        "decode_to_pose_fps": 2.826098911766681,
+        "scorable_postinitial_poses_per_wall_second": 0.0,
+        "cold_start_to_first_output_p50_s": 7.911413643999822,
+        "max_worker_rss_kib": 2780200,
+        "max_sampled_worker_gpu_mib": 6232
+      },
+      "candidate": {
+        "visible": 5,
+        "labeled": 835,
+        "published": 576,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.4826673949438658,
+        "update_only_initial_ms": [
+          6813.621852999859,
+          6447.173844999725,
+          7520.328404999873,
+          6470.777293000083,
+          6826.629028999832
+        ],
+        "update_only_steady_p50_p95_ms": [
+          42.49011000001701,
+          88.63866959986807
+        ],
+        "decode_to_pose_fps": 8.86419646310241,
+        "scorable_postinitial_poses_per_wall_second": 5.936950189240684,
+        "cold_start_to_first_output_p50_s": 7.360664926000027,
+        "max_worker_rss_kib": 1407376,
+        "max_sampled_worker_gpu_mib": 580
+      }
+    }
+  }
+}
