@@ -16,6 +16,7 @@ class View:
     intrinsics: np.ndarray | None = None
     raw: tuple | None = None
     dense: tuple | None = None
+    used_distributed_gradients: bool = False
 
 
 def transform(points, pose):
@@ -93,28 +94,73 @@ def masked_corners(image, mask):
     return corners
 
 
+def distributed_measured_features(image, mask, depth):
+    """Sample image gradients on distinct parts of the measured object surface."""
+    support = np.asarray((mask > 0) & np.isfinite(depth) & (depth > 0), np.uint8)
+    x, y, width, height = cv2.boundingRect(support)
+    if width < 3 or height < 3:
+        return None
+    left, top = max(0,x-3), max(0,y-3)
+    crop = image[top:y+height+3,left:x+width+3]
+    response = cv2.cornerMinEigenVal(crop, 3)[y-top:y-top+height,x-left:x-left+width]
+    usable = support[y:y+height,x:x+width] > 0
+    strength = response[usable]
+    if not len(strength) or strength.max() <= 1e-5:
+        return None
+    v,u = np.nonzero(usable & (response >= max(1e-5,.01*strength.max())))
+    if len(u) < 6:
+        return None
+    # One location per spatial cell, with independent image support across
+    # both axes. Repeating a single strong corner cannot create a view.
+    cells = np.minimum(3,4*v//height)*4 + np.minimum(3,4*u//width)
+    order = np.argsort(-response[v,u],kind="stable")
+    occupied, selected = set(), []
+    for i in order:
+        cell = int(cells[i])
+        if cell in occupied: continue
+        point = np.array([x+u[i],y+v[i]],dtype=np.float32)
+        if all(np.linalg.norm(point-other) >= 3 for other in selected):
+            selected.append(point)
+            occupied.add(cell)
+    if len(selected) < 6:
+        return None
+    xy = np.asarray(selected,np.float32)
+    if np.linalg.eigvalsh(np.cov(xy.T))[0] < 1.:
+        return None
+    return xy
+
+
 class LandmarkViews:
     def __init__(self):
         self.refine = direct
         self.frame_index = 0
+        self._sensor_grid = None
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
         self.views = []
         self.last = None
         self.pose = np.eye(4)
         self.velocity = np.eye(4)
 
-    def make_view(self, image, mask, depth, k, pose):
+    def make_view(self, image, mask, depth, k, pose, *, sensor_grid=None):
         corners = masked_corners(image, mask)
-        if corners is None:
-            return None
-        uv = corners[:, 0]
+        uv = np.empty((0,2),np.float32) if corners is None else corners[:,0]
         x, y = np.rint(uv).astype(int).T
-        z = depth[y, x]
-        keep = (z > 0) & np.isfinite(z)
-        if keep.sum() < 6:
-            return None
-        xyz = lift(uv[keep], z[keep], k)
-        view = View(image, uv[keep], transform(xyz, np.linalg.inv(pose)), pose)
+        z = depth[y,x]
+        uv = uv[(z > 0) & np.isfinite(z)]
+        used_distributed_gradients = len(uv) < 6
+        if used_distributed_gradients:
+            raw = sensor_grid if sensor_grid is not None else self._sensor_grid
+            if raw is None:
+                return None
+            measured_mask, measured_mm = raw
+            eligible = (mask > 0) & (measured_mask > 0) & (measured_mm > 0)
+            uv = distributed_measured_features(image, eligible, depth)
+            if uv is None:
+                return None
+        x, y = np.rint(uv).astype(int).T
+        xyz = lift(uv, depth[y,x], k)
+        view = View(image, uv, transform(xyz, np.linalg.inv(pose)), pose)
+        view.used_distributed_gradients = used_distributed_gradients
         view.intrinsics = k.copy()
         view.dense = samples(image, mask, depth, k, pose)
         view.raw = (image, mask, depth)
@@ -553,11 +599,15 @@ class PatchKeyframes(LandmarkViews):
     def update(self, frame):
         return self.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
 
-    def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
+    def update_rgbd(self, rgb, depth_mm, mask, intrinsics, *, sensor_depth_mm=None):
         self.frame_index += 1
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         support, depth = self.prepare_depth(mask, depth_mm)
-        return self.track_observation(gray, support, depth, intrinsics)
+        self._sensor_grid = (mask, depth_mm if sensor_depth_mm is None else sensor_depth_mm)
+        try:
+            return self.track_observation(gray, support, depth, intrinsics)
+        finally:
+            self._sensor_grid = None
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
