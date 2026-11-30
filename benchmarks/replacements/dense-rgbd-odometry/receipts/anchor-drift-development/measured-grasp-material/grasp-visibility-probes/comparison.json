@@ -1,0 +1,132 @@
+{
+  "visible-joints": {
+    "revision": "82d9590ec1e9e88d8a2d3dfc0bf249439258e31a",
+    "tracks": [
+      {
+        "recording": "20200813_154304",
+        "camera": "932122062010",
+        "target": 15,
+        "target_frames": 74,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "7ff2f3e7100c13e9b9adc1c384ed8a6a98a92438fbdec9815deb9bbb5e295e31",
+        "control_trajectory_sha256": "e5fbfe7e92e938fdb9d7f374e3a917873952294928544695fe9c067500cf3b82",
+        "trial_trajectory_sha256": "a129aa45f1434b847617c6ed224861ab81cc66f03725d9e4baa7877ccdea82b8"
+      },
+      {
+        "recording": "20200813_155058",
+        "camera": "840412060917",
+        "target": 18,
+        "target_frames": 76,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "24e231c9b23f03e6dd2c32a1d46be3ca8bb301d95c319908525b8c2f4bda8c68",
+        "control_trajectory_sha256": "8540d0422f0b03404362dfce16a26e5797739159d59d6977a78ebad07994efcb",
+        "trial_trajectory_sha256": "d64a1866d012922d50273e27f226a3cab31bff7005801b064993882ce6a3cfd4"
+      },
+      {
+        "recording": "20200813_155058",
+        "camera": "932122061900",
+        "target": 18,
+        "target_frames": 76,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "ffe9d0c9c3bc44cb0b6ae21fee95f0a68e88f219de11ac2d79ae2d372e7e08c6",
+        "control_trajectory_sha256": "f99529b6ad514b846a831c603e24cefc70eef30db34c133c7119114d101ef837",
+        "trial_trajectory_sha256": "305adc157f1b80f36fb4db93bf5b0eb68314982d5cb8ee6fad343fe42914f804"
+      },
+      {
+        "recording": "20200813_155356",
+        "camera": "840412060917",
+        "target": 20,
+        "target_frames": 70,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "709fa7a5ccd4aa473cf49f0a6771a9a5b4bfe8932a9298cacd841a9dd3b93090",
+        "control_trajectory_sha256": "15cbf7ff6065b02c3c8cec6b794e3ce644f99535f76a6a574cd03b2b5083c8e2",
+        "trial_trajectory_sha256": "95ae6502aac1a24fec7e1e2b6724b67b98207004f16c61e306a833d5ffc82740"
+      },
+      {
+        "recording": "20200813_155356",
+        "camera": "932122061900",
+        "target": 20,
+        "target_frames": 70,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "494b880afdbd56ece1b1b1d127ad95e10c87a18d2f5a647f91f29270e72cb82a",
+        "control_trajectory_sha256": "92d83758e63145357a24bcee84bb7e11244c5fa5d67cc38e304afe5bf166f777",
+        "trial_trajectory_sha256": "1e409cb19d9f95499b393a006eecffdc405bac47d2bb34afe0d79ae5bf432601"
+      },
+      {
+        "recording": "20200813_155633",
+        "camera": "841412060263",
+        "target": 20,
+        "target_frames": 72,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "4a367e19e6c42506998e7647a4e28ecd5497264c42241c06cd3e640382faf14e",
+        "control_trajectory_sha256": "5cf3bc981aa5ffe8e7878ded6279618a2c594e6898b0de8d4e6f6713d714dce1",
+        "trial_trajectory_sha256": "9176229fc489d5f7f67d5c12ebe08de595957376bb486833b27cb09386736c21"
+      }
+    ]
+  },
+  "measured-foreground": {
+    "revision": "774f883423999852ff293fa90fae13ae15d528c7",
+    "tracks": [
+      {
+        "recording": "20200813_154304",
+        "camera": "932122062010",
+        "target": 15,
+        "target_frames": 74,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "7ff2f3e7100c13e9b9adc1c384ed8a6a98a92438fbdec9815deb9bbb5e295e31",
+        "control_trajectory_sha256": "e5fbfe7e92e938fdb9d7f374e3a917873952294928544695fe9c067500cf3b82",
+        "trial_trajectory_sha256": "8343fdc41e1e8c0c167b73cfa2c120771f3423d5ace98dd35348ba1332a7360a"
+      },
+      {
+        "recording": "20200813_155058",
+        "camera": "840412060917",
+        "target": 18,
+        "target_frames": 76,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "24e231c9b23f03e6dd2c32a1d46be3ca8bb301d95c319908525b8c2f4bda8c68",
+        "control_trajectory_sha256": "8540d0422f0b03404362dfce16a26e5797739159d59d6977a78ebad07994efcb",
+        "trial_trajectory_sha256": "e89e593a60c1a5fb090de24e0b1d3d05ee68bb605d4e18234282004e28afffd2"
+      },
+      {
+        "recording": "20200813_155058",
+        "camera": "932122061900",
+        "target": 18,
+        "target_frames": 76,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "ffe9d0c9c3bc44cb0b6ae21fee95f0a68e88f219de11ac2d79ae2d372e7e08c6",
+        "control_trajectory_sha256": "f99529b6ad514b846a831c603e24cefc70eef30db34c133c7119114d101ef837",
+        "trial_trajectory_sha256": "6dc83af9b5cbb94d1dff9dc3dd384e71c4c6641c4a8171442ad9da54633c6e31"
+      },
+      {
+        "recording": "20200813_155356",
+        "camera": "840412060917",
+        "target": 20,
+        "target_frames": 70,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "709fa7a5ccd4aa473cf49f0a6771a9a5b4bfe8932a9298cacd841a9dd3b93090",
+        "control_trajectory_sha256": "15cbf7ff6065b02c3c8cec6b794e3ce644f99535f76a6a574cd03b2b5083c8e2",
+        "trial_trajectory_sha256": "914ae3d381c98fe436fe0ead45b26b0903ef12b2d1c1c7e60bb4e55184a40b56"
+      },
+      {
+        "recording": "20200813_155356",
+        "camera": "932122061900",
+        "target": 20,
+        "target_frames": 70,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "494b880afdbd56ece1b1b1d127ad95e10c87a18d2f5a647f91f29270e72cb82a",
+        "control_trajectory_sha256": "92d83758e63145357a24bcee84bb7e11244c5fa5d67cc38e304afe5bf166f777",
+        "trial_trajectory_sha256": "6777dc0def6320a49c7e20a7614a74ff4089c550b8f99dbbfeace760bfdeb1d8"
+      },
+      {
+        "recording": "20200813_155633",
+        "camera": "841412060263",
+        "target": 20,
+        "target_frames": 72,
+        "identical_pose_rows": true,
+        "decoded_inputs_sha256": "4a367e19e6c42506998e7647a4e28ecd5497264c42241c06cd3e640382faf14e",
+        "control_trajectory_sha256": "5cf3bc981aa5ffe8e7878ded6279618a2c594e6898b0de8d4e6f6713d714dce1",
+        "trial_trajectory_sha256": "90b1889cd4dc63ece267cfd0c0221d243cf9db2611ca4002583d7480994d3eda"
+      }
+    ]
+  }
+}
