@@ -137,6 +137,7 @@ def run(path, backend, target, output):
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
     poses, times = [], []
+    pose_checks, stationary_frames = [], []
     with ZipFile(path) as inputs, ExitStack() as stack:
         info = json.loads(inputs.read("camera.json"))
         if target not in info["object_ids"]:
@@ -185,6 +186,12 @@ def run(path, backend, target, output):
             start = perf_counter()
             row = tracker.track_registered(frame)
             times.append((perf_counter() - start) * 1000)
+            temporal = row.get("temporal_motion_evidence")
+            metric_link = row.get("metric_link_evidence")
+            if temporal or (metric_link and metric_link.get("target_hash") == frame.evidence_hash):
+                pose_checks.append(dict(frame=i, temporal=temporal, metric_link=metric_link))
+            if row.get("stationary_evidence"):
+                stationary_frames.append(i)
             poses.append(row["camera_from_object"])
             if i == 0:
                 first_output = perf_counter()
@@ -204,6 +211,8 @@ def run(path, backend, target, output):
             host_boot_sha256=digest(boot) if boot.exists() else None,
             frames=len(poses),
             poses=poses,
+            **({"pose_checks": pose_checks} if pose_checks else {}),
+            **({"verified_stationary_frames": stationary_frames} if stationary_frames else {}),
             update_ms=times,
             stream_elapsed_s=stream_end - stream_start,
             cold_start_to_first_output_s=first_output - stream_start,

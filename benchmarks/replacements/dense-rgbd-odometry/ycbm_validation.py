@@ -139,6 +139,8 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
             cv2.setRNGSeed(0)
             poses, recovered = [], []
             geometry_frames = []
+            pose_checks = []
+            stationary_frames = []
             first = None
             observed = hashlib.sha256(k.tobytes())
             measured = measure_resources or scene in SPLIT["partitions"]["reserved_test"]
@@ -193,6 +195,12 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
                     row = tracker.track_registered(frame)
                     if measured:
                         times.append((perf_counter() - started) * 1000)
+                    temporal = row.get("temporal_motion_evidence")
+                    metric_link = row.get("metric_link_evidence")
+                    if temporal or (metric_link and metric_link.get("target_hash") == frame.evidence_hash):
+                        pose_checks.append(dict(frame=i, temporal=temporal, metric_link=metric_link))
+                    if row.get("stationary_evidence"):
+                        stationary_frames.append(i)
                     pose = row["camera_from_object"]
                     if backend_name == "bundletrack" and pose is not None:
                         from suite_common import polar_so3
@@ -235,6 +243,8 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
                 recovered=recovered,
                 geometry_frames=geometry_frames,
                 poses=poses,
+                **({"pose_checks": pose_checks} if pose_checks else {}),
+                **({"verified_stationary_frames": stationary_frames} if stationary_frames else {}),
                 **receipt,
             )
             dest.write_bytes(
