@@ -64,6 +64,11 @@ class GraspShapeConsensus:
         self.last_contact = None
         self.last_side = None
         self.material_anchors = []
+        self.latest_material_anchor = None
+
+    def clear_material_anchors(self):
+        self.material_anchors.clear()
+        self.latest_material_anchor = None
 
     def verify_material_motion(self, frame, index, accepted):
         if self.center is None:
@@ -72,8 +77,9 @@ class GraspShapeConsensus:
             # Each anchor keeps its independent gauge evidence. Never extend the
             # bank with a transform that came from this bank.
             pose, evidence = accepted
+            anchor = MaterialAnchor(index, frame, pose.copy(), evidence)
+            self.latest_material_anchor = anchor
             if not self.material_anchors or self.material_anchors[-1].index + 3 <= index:
-                anchor = MaterialAnchor(index, frame, pose.copy(), evidence)
                 self.material_anchors = (self.material_anchors + [anchor])[-3:]
             return accepted
         if not self.material_anchors:
@@ -81,18 +87,23 @@ class GraspShapeConsensus:
         target = _bidirectional_surface.TargetSurface(frame)
         if not target.count:
             return None
-        def candidates_for(**options):
+        def candidates_for(anchors, **options):
             candidates = []
-            for anchor in reversed(self.material_anchors):
+            for anchor in anchors:
                 paired = _bidirectional_surface.link_surfaces(anchor.prepared(), target, **options)
                 if paired is not None:
                     motion, correspondence = paired
                     candidates.append((motion @ anchor.pose, correspondence, anchor.evidence))
             return candidates
 
-        candidates = candidates_for()
+        candidates = candidates_for(reversed(self.material_anchors))
         if not candidates:
-            candidates = candidates_for(clipped=True)
+            candidates = candidates_for(reversed(self.material_anchors), clipped=True)
+        if not candidates and self.latest_material_anchor is not self.material_anchors[-1]:
+            # During continuous motion the most recent independent observation
+            # may retain material that has already left every older view.
+            latest = [self.latest_material_anchor]
+            candidates = candidates_for(latest) or candidates_for(latest, clipped=True)
         if not candidates:
             return None
         pose, correspondence, ancestor = max(candidates, key=lambda c: min(c[1]["forward"]["checked_cells"], c[1]["reverse"]["checked_cells"]))

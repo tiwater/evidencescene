@@ -126,3 +126,31 @@ def test_grasp_material_checks_do_not_create_recursive_anchors(monkeypatch):
     assert state.verify_material_motion(frame(11), 11, None) is None
     assert prepared == ["10", "9", "6", "3", "11"]
     assert all(a.frame is None for a in state.material_anchors)
+
+
+def test_last_independent_grasp_can_verify_a_gap_and_is_released_on_reset(monkeypatch):
+    from types import SimpleNamespace
+    from evidencescene.tracking import _bidirectional_surface
+    from evidencescene.tracking._grasp_shape_consensus import GraspShapeConsensus
+
+    state = GraspShapeConsensus()
+    state.center = np.array([0., 0., 1.])
+    frame = lambda i: SimpleNamespace(evidence_hash=str(i), count=40)
+    monkeypatch.setattr(_bidirectional_surface, "TargetSurface", lambda f: f)
+    correspondence = {"forward": {"checked_cells": 7}, "reverse": {"checked_cells": 8}}
+
+    def link(source, target, **options):
+        if source.evidence_hash == "1":
+            return np.eye(4), correspondence
+        return None
+
+    monkeypatch.setattr(_bidirectional_surface, "link_surfaces", link)
+    for i in (0, 1):
+        state.verify_material_motion(frame(i), i, (np.eye(4), {"evidence_hash": str(i)}))
+    pose, record = state.verify_material_motion(frame(2), 2, None)
+    assert np.array_equal(pose, np.eye(4))
+    assert record["source"] == {"evidence_hash": "1"}
+    assert state.latest_material_anchor.index == 1
+    state.clear_material_anchors()
+    assert state.latest_material_anchor is None
+    assert state.verify_material_motion(frame(3), 3, None) is None
