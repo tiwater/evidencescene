@@ -79,6 +79,7 @@ class MultiviewRgbdBackend:
                 self._bootstrap = MetricBootstrap(metric_depth_model)
         self._motion_hypotheses = None
         self._grasp_support = None
+        self._grasp_map = None
         if self._bootstrap is not None:
             import os
             hand_model = os.environ.get("EVIDENCESCENE_GRASP_HAND_MODEL")
@@ -261,6 +262,18 @@ class MultiviewRgbdBackend:
                     pose, temporal_evidence = recovered, motion_evidence
             if self._grasp_support is not None and self._object_axes is None and not self._awaits_measured_link:
                 link = self._grasp_support.update(frame, self._index, pose)
+                if pose is not None and self._grasp_map is not None:
+                    self._grasp_map.close()
+                    self._grasp_map = None
+                if pose is None and (self._grasp_map is not None or link is not None):
+                    if self._grasp_map is None:
+                        from ._grasp_submap import GraspSubmap
+                        self._grasp_map = GraspSubmap(self._bootstrap.directory)
+                    measured = self._grasp_map.update(frame, self._index, self._grasp_support.map_seed)
+                    if measured is not None:
+                        link = measured
+                    if self._grasp_map.closed:
+                        self._grasp_map = None
                 if link is not None:
                     pose, temporal_evidence = link
             evidence = frame.evidence_hash
@@ -490,6 +503,9 @@ class MultiviewRgbdBackend:
         return dict(self._accelerator.calls) if self._accelerator is not None else {}
 
     def close(self):
+        if self._grasp_map is not None:
+            self._grasp_map.close()
+            self._grasp_map = None
         if self._grasp_support is not None:
             self._grasp_support.close()
             self._grasp_support = None

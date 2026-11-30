@@ -85,6 +85,8 @@ class GraspSupport:
         self.anchor = None
         self.references = []
         self.last_contact = None
+        self.origin_surface = None
+        self.map_seed = None
 
     def _infer(self, frame):
         import mediapipe as mp
@@ -113,6 +115,7 @@ class GraspSupport:
         if len(near) >= 12:
             center = np.median(near, axis=0)
             radius = max(.012, np.percentile(np.linalg.norm(near - center, axis=1), 90))
+            self.origin_surface = np.linalg.solve(pose, np.vstack((points.T, np.ones(len(points)))))[:3].T
             self.geometry = np.linalg.solve(pose, np.r_[center, 1.]), radius, frame.evidence_hash
 
     def _observe(self, hand, side, pose, points, source):
@@ -136,6 +139,7 @@ class GraspSupport:
         self.references = (self.references + [(hand, side, pose.copy(), bounds, source)])[-8:]
 
     def update(self, frame, index, pose):
+        self.map_seed = None
         points = target_points(frame)
         if points is None:
             return None
@@ -179,7 +183,20 @@ class GraspSupport:
             return None
         center, _, initial_hash = self.geometry
         estimate = motion @ base
-        estimate[:3, 3] += target - (estimate @ center)[:3]
+        from ._grasp_surface import ray_agreement
+
+        centered = estimate.copy()
+        centered[:3, 3] += target - (estimate @ center)[:3]
+        direct_hits, direct_conflicts, direct_total = ray_agreement(self.origin_surface, estimate, frame)
+        center_hits, center_conflicts, center_total = ray_agreement(self.origin_surface, centered, frame)
+        supported = (direct_hits >= 12 and direct_hits >= .15 * direct_total
+                     and direct_hits > center_hits and direct_hits - direct_conflicts > center_hits - center_conflicts)
+        self.map_seed = (estimate if supported else centered, target, dict(
+            geometry_hash=initial_hash, attachment_hashes=[motion_hash, anchor_hash],
+            hand_model_sha256=MODEL_SHA256, uses_direct_hand_translation=bool(supported),
+            direct_hits_conflicts_valid=[direct_hits, direct_conflicts, direct_total],
+            centered_hits_conflicts_valid=[center_hits, center_conflicts, center_total]))
+        estimate = centered
         return estimate, dict(method="measured_object_range_and_observed_grasp",
                               reference_geometry_hash=initial_hash, attachment_hashes=[motion_hash, anchor_hash],
                               target_hash=frame.evidence_hash, hand_model_sha256=MODEL_SHA256,

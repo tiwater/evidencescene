@@ -29,3 +29,39 @@ def test_corrupt_model_rejected_before_detector_initialization(tmp_path):
     weights.write_bytes(b"unexpected")
     with pytest.raises(ValueError, match="pinned model"):
         GraspSupport(weights)
+
+
+def test_surface_visibility_distinguishes_background_and_occluder():
+    from types import SimpleNamespace
+    from evidencescene.tracking._grasp_surface import ray_agreement
+
+    frame = SimpleNamespace(intrinsics=np.eye(3), depth_mm=np.array([[1000, 1300, 800, 0, 1000]]),
+                            mask=np.array([[1, 0, 0, 0, 0]]))
+    points = np.column_stack((np.arange(5), np.zeros(5), np.ones(5)))
+    # A second sample in the same ray is hidden behind the first.
+    points = np.vstack((points, [0, 0, 1.4]))
+    assert ray_agreement(points, np.eye(4), frame) == (1, 2, 4)
+
+
+def test_submap_requires_a_later_grasp_and_retires_on_contradiction():
+    from types import SimpleNamespace
+    from evidencescene.tracking._grasp_submap import GraspSubmap
+
+    state = GraspSubmap.__new__(GraspSubmap)
+    state.gauge = state.confirmation = state.first_index = None
+    state.tracker = SimpleNamespace(track_registered=lambda f: {"camera_from_object": np.eye(4)},
+                                    _awaits_measured_link=False, close=lambda: None)
+    frame = SimpleNamespace(evidence_hash="seed")
+    seed = (np.eye(4), [0, 0, .8], {})
+    assert state.update(frame, 1, seed) is None
+    frame.evidence_hash = "second"
+    assert state.update(frame, 2, seed) is None
+    assert state.update(frame, 3, None) is None
+    pose, evidence = state.update(frame, 4, seed)
+    assert np.array_equal(pose, np.eye(4))
+    assert evidence["seed"]["frame_hash"] == "seed"
+    assert evidence["confirmation"]["frame_hash"] == "second"
+    disagree = np.eye(4)
+    disagree[0, 3] = .1
+    assert state.update(frame, 5, (disagree, seed[1], {})) is None
+    assert state.closed
