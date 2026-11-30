@@ -99,7 +99,7 @@ def prepare(archives, work):
                     dest.write_bytes(raw)
 
 
-def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
+def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, measure_resources=False):
     # Import the installed/frozen implementation selected by the caller. This
     # function receives only calibration, masks and registered RGB-D images.
     from evidencescene.primitives.bundletrack_live_input import (
@@ -141,7 +141,8 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
             geometry_frames = []
             first = None
             observed = hashlib.sha256(k.tobytes())
-            measured = scene in SPLIT["partitions"]["reserved_test"]
+            measured = measure_resources or scene in SPLIT["partitions"]["reserved_test"]
+            initial_geometry_evidence = None
             receipt = {}
             times = []
             with ExitStack() as stack:
@@ -196,6 +197,8 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                         pose = polar_so3(pose)
                         pose = pose.tolist() if pose is not None else None
                     poses.append(pose)
+                    if pose is not None and initial_geometry_evidence is None:
+                        initial_geometry_evidence = row.get("initial_geometry_evidence")
                     if row.get("registration_method") == "depth_surface":
                         geometry_frames.append(i)
                     if row.get("registration_method") == "verified_backward_flow":
@@ -220,6 +223,7 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                     else None
                 ),
                 decoded_inputs_sha256=observed.hexdigest(),
+                **({"initial_geometry_evidence": initial_geometry_evidence} if initial_geometry_evidence else {}),
                 recovered=recovered,
                 geometry_frames=geometry_frames,
                 poses=poses,
@@ -462,6 +466,7 @@ if __name__ == "__main__":
             )
             sub.add_argument("--scene", dest="scene_name")
             sub.add_argument("--target")
+            sub.add_argument("--measure-resources", action="store_true", help="Measure an isolated GPU target on a development group")
         for arg in args:
             sub.add_argument(arg, type=Path)
     partition = parser.add_mutually_exclusive_group()
