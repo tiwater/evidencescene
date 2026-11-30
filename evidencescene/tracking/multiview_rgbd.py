@@ -55,6 +55,7 @@ class MultiviewRgbdBackend:
         self._initial_geometry = None
         self._first_bearings = None
         self._bounded_bearings = None
+        self._patch_gauge = None
         self._metric_link_evidence = None
         self._scene_anchor = None
         self._sparse_anchor = None
@@ -200,10 +201,22 @@ class MultiviewRgbdBackend:
                     if pose is None:
                         pose = np.eye(4)
                     self._bounded_bearings = anchor, pose.copy()
+            patch = None
+            if (pose is None and self._bootstrap is not None and self._gauge_reference is None
+                    and initial_geometry is None):
+                from ._measured_patch_gauge import MeasuredPatch
+                patch = MeasuredPatch(frame)
+                if patch.ready:
+                    initial_geometry = dict(source="measured_target_surface", source_hash=frame.evidence_hash,
+                                            requires_measured_pose_link=True, **patch.measurements)
+                    pose = np.eye(4)
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
                 self._first_bearings = FirstViewBearings(frame)
                 self._awaits_measured_link = True
+                if patch is not None and patch.ready:
+                    from ._measured_patch_gauge import MeasuredPatchGauge
+                    self._patch_gauge = MeasuredPatchGauge(patch, self._first_bearings.scene_motion)
             if self._bootstrap is not None and self._scene_anchor is None and pose is not None:
                 from ._scene_motion_link import SceneMotionLink
                 if self._first_bearings is not None:
@@ -234,6 +247,10 @@ class MultiviewRgbdBackend:
                   and self._last_measured_pose is not None and not self._awaits_measured_link
                   and self._rejected_update is None):
                 pose, temporal_evidence = self._recover_gap(frame)
+            if pose is None and self._awaits_measured_link and self._patch_gauge is not None:
+                link = self._patch_gauge.link(frame)
+                if link is not None:
+                    pose, temporal_evidence = link
             if pose is None and self._awaits_measured_link and image_only:
                 anchor, reference = self._bounded_bearings
                 if anchor.source != frame.evidence_hash:
@@ -429,6 +446,7 @@ class MultiviewRgbdBackend:
         pose = replacement.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
         if pose is not None:
             self._tracker = replacement
+            self._patch_gauge = None
             self._metric_link_evidence = link[1]
             self._first_bearings = None
             self._awaits_measured_link = False
@@ -534,6 +552,7 @@ class MultiviewRgbdBackend:
         self._bootstrap = None
         self._first_bearings = None
         self._bounded_bearings = None
+        self._patch_gauge = None
         self._scene_anchor = None
         self._sparse_anchor = None
         self._last_measured_pose = None
