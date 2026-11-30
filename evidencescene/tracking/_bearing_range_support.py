@@ -101,7 +101,11 @@ class BoundedBearingRegistration:
             chosen = chosen[np.linspace(0, len(chosen) - 1, 320, dtype=int)]
         self.pixels = np.float32(np.column_stack((x[chosen], y[chosen])))
         self.depth = modeled_depth[y[chosen], x[chosen]].astype(float) * 0.001
-        self.spread = max(0.10, calibration["target_p90_abs_log_disagreement"])
+        self.spread = (
+            max(0.10, calibration["target_p90_abs_log_disagreement"])
+            if calibration
+            else 0.0
+        )
         self.ready = (
             len(chosen) >= 14 and np.linalg.eigvalsh(np.cov(self.pixels.T))[0] > 3
         )
@@ -172,19 +176,54 @@ class BoundedBearingRegistration:
         background = scene_motion.estimate_background(frame)
         if background is not None:
             camera = np.linalg.inv(background[0])
+            if self.calibration is None:
+                # Both observations have measured ranges at the same verified
+                # target features. The background pose must explain their
+                # metric displacement and their independent image bearings.
+                points = transform(lift(p, z, self.intrinsics), camera)
+                ranges = frame.depth_mm[y[use], x[use]] * 0.001
+                measured = ranges > 0
+                if measured.sum() < 8 or len(np.unique(cells[measured], axis=0)) < 4:
+                    return None
+                range_errors = abs(ranges[measured] - points[measured, 2])
+                image_errors = np.linalg.norm(
+                    image_points(points, self.intrinsics) - q, axis=1
+                )
+                range_limit = 0.004 + 0.003 * np.median(ranges[measured]) ** 2
+                if (
+                    np.quantile(range_errors, 0.8) > range_limit
+                    or np.quantile(image_errors, 0.9) > 0.65
+                ):
+                    return None
+                return camera, dict(
+                    method="camera_motion_verified_on_visible_target_ranges",
+                    source_hash=self.source,
+                    target_hash=frame.evidence_hash,
+                    verified_object_cells=len(np.unique(cells[measured], axis=0)),
+                    metric_target_range_measured=True,
+                    range_p80_mm=float(1000 * np.quantile(range_errors, 0.8)),
+                    target_p90_reprojection_px=float(np.quantile(image_errors, 0.9)),
+                    **background[3],
+                )
             errors = []
             for distances in probes:
                 points = transform(lift(p, distances, self.intrinsics), camera)
-                displacement = np.linalg.norm(image_points(points, self.intrinsics) - q, axis=1)
-                errors.append(float(np.quantile(displacement, .90)))
-            if max(errors) < .55 and len(np.unique(cells, axis=0)) >= 7:
+                displacement = np.linalg.norm(
+                    image_points(points, self.intrinsics) - q, axis=1
+                )
+                errors.append(float(np.quantile(displacement, 0.90)))
+            if max(errors) < 0.55 and len(np.unique(cells, axis=0)) >= 7:
                 return camera, dict(
                     method="measured_camera_motion_validated_on_target_bearings",
-                    source_hash=self.source, target_hash=frame.evidence_hash,
+                    source_hash=self.source,
+                    target_hash=frame.evidence_hash,
                     verified_object_cells=len(np.unique(cells, axis=0)),
                     target_p90_reprojection_px=max(errors),
-                    metric_target_range_measured=False, **background[3],
+                    metric_target_range_measured=False,
+                    **background[3],
                 )
+        if self.calibration is None:
+            return None
         poses = []
         checks = []
         for distances in probes:

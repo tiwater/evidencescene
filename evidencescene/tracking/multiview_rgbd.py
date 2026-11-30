@@ -51,6 +51,8 @@ class MultiviewRgbdBackend:
         self._bounded_bearings = None
         self._metric_link_evidence = None
         self._scene_anchor = None
+        self._measured_bearing_seed = None
+        self._visible_bearings = None
         self._sparse_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None
@@ -195,6 +197,8 @@ class MultiviewRgbdBackend:
                 else:
                     first_scene = SceneMotionLink(frame)
                 self._scene_anchor = (first_scene, pose.copy())
+                if initial_geometry is None and np.count_nonzero((frame.mask > 0) & (frame.depth_mm > 0)) >= 24:
+                    self._measured_bearing_seed = frame
             elif self._scene_anchor is not None and not self._awaits_measured_link and self._index % 8 == 0:
                 if self._rejected_update is None:
                     pose = self._recover_using_scene(frame, pose)
@@ -214,6 +218,17 @@ class MultiviewRgbdBackend:
                 anchor, reference = self._bounded_bearings
                 if anchor.source != frame.evidence_hash:
                     link = anchor.link(frame, self._first_bearings.scene_motion)
+                    if link is not None:
+                        pose, temporal_evidence = link[0] @ reference, link[1]
+            if pose is None and not self._awaits_measured_link and self._scene_anchor is not None:
+                if self._measured_bearing_seed is not None:
+                    from ._bearing_range_support import BoundedBearingRegistration
+                    seed = self._measured_bearing_seed
+                    self._visible_bearings = BoundedBearingRegistration(seed, seed.depth_mm, None)
+                    self._measured_bearing_seed = None
+                if self._visible_bearings is not None and self._visible_bearings.ready:
+                    scene, reference = self._scene_anchor
+                    link = self._visible_bearings.link(frame, scene)
                     if link is not None:
                         pose, temporal_evidence = link[0] @ reference, link[1]
             evidence = frame.evidence_hash
@@ -405,6 +420,8 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._bounded_bearings = None
         self._scene_anchor = None
+        self._measured_bearing_seed = None
+        self._visible_bearings = None
         self._sparse_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None

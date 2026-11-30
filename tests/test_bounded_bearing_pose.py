@@ -69,3 +69,20 @@ def test_external_camera_motion_requires_observed_target_agreement():
         assert moved[1]["method"] == "bounded_depth_prior_target_bearings"
         assert np.linalg.norm(moved[0][:3, 3]) > 0.005
     assert anchor.link(frame(image, mask & False, raw, "occluded"), background) is None
+
+
+def test_measured_object_cannot_borrow_camera_motion_across_a_range_change():
+    mask = np.zeros((80, 100), bool)
+    mask[24:57, 30:74] = True
+    image = np.random.default_rng(21).integers(0, 255, (*mask.shape, 3), np.uint8)
+    measured = np.full(mask.shape, 900, np.uint16)
+    origin = frame(image, mask, measured, "source")
+    anchor = BoundedBearingRegistration(origin, measured, None)
+    camera = SimpleNamespace(
+        estimate_background=lambda observation: (np.eye(4), None, None, {})
+    )
+    link = anchor.link(frame(image, mask, measured, "same"), camera)
+    assert link is not None and link[1]["metric_target_range_measured"]
+    moved = measured.copy()
+    moved[mask] += 200
+    assert anchor.link(frame(image, mask, moved, "range-changed"), camera) is None
