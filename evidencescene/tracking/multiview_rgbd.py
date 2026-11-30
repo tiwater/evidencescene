@@ -282,8 +282,10 @@ class MultiviewRgbdBackend:
                 )
                 if primary_pose is not None:
                     self._grasp_support.shape.material_anchors.clear()
-                elif pose is None:
-                    fallback = self._grasp_support.shape.verify_material_motion(frame, self._index, fallback)
+                elif pose is None or link is not None:
+                    fallback = self._grasp_support.shape.verify_material_motion(
+                        frame, self._index, link if pose is not None else fallback
+                    )
                 if fallback is not None:
                     pose, temporal_evidence = fallback
             evidence = frame.evidence_hash

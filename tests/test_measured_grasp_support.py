@@ -89,3 +89,31 @@ def test_gaps_in_observed_contact_retire_grasp_shape_anchors():
     state.references.append(("old", None, None))
     assert state.update(None, 9, None, None, True) is None
     assert state.references == []
+
+
+def test_grasp_material_checks_do_not_create_recursive_anchors(monkeypatch):
+    from types import SimpleNamespace
+    from evidencescene.tracking import _bidirectional_surface
+    from evidencescene.tracking._grasp_shape_consensus import GraspShapeConsensus
+
+    state = GraspShapeConsensus()
+    state.center = np.array([0., 0., 1.])
+    frame = lambda n: SimpleNamespace(evidence_hash=str(n))
+    source = (np.eye(4), {"method": "independent"})
+    for i in (0, 3, 6, 9):
+        state.verify_material_motion(frame(i), i, source)
+    assert [a[0] for a in state.material_anchors] == [3, 6, 9]
+    checks = {"forward": {"checked_cells": 8}, "reverse": {"checked_cells": 8}}
+    monkeypatch.setattr(_bidirectional_surface, "dense_link", lambda a, b: (np.eye(4), checks))
+    pose, evidence = state.verify_material_motion(frame(10), 10, None)
+    assert np.array_equal(pose, np.eye(4)) and evidence["source"] == source[1]
+    assert [a[0] for a in state.material_anchors] == [3, 6, 9]
+
+    def contradictory(a, b):
+        t = np.eye(4)
+        if a.evidence_hash == "3":
+            t[0, 3] = .20
+        return t, checks
+
+    monkeypatch.setattr(_bidirectional_surface, "dense_link", contradictory)
+    assert state.verify_material_motion(frame(11), 11, None) is None

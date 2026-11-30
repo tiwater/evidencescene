@@ -48,6 +48,8 @@ class GraspShapeConsensus:
         self.material_anchors = []
 
     def verify_material_motion(self, frame, index, accepted):
+        if self.center is None:
+            return accepted
         if accepted is not None:
             # Each anchor keeps its independent gauge evidence. Never extend the
             # bank with a transform that came from this bank.
@@ -57,17 +59,17 @@ class GraspShapeConsensus:
             return accepted
         if not self.material_anchors:
             return None
-        from ._occluded_patch_link import patch_link
+        from ._bidirectional_surface import dense_link
 
         candidates = []
         for _, source, base, anchor_evidence in reversed(self.material_anchors):
-            paired = patch_link(source, frame)
+            paired = dense_link(source, frame)
             if paired is not None:
                 motion, correspondence = paired
                 candidates.append((motion @ base, correspondence, anchor_evidence))
         if not candidates:
             return None
-        pose, correspondence, ancestor = max(candidates, key=lambda c: c[1]["verified_cells"])
+        pose, correspondence, ancestor = max(candidates, key=lambda c: min(c[1]["forward"]["checked_cells"], c[1]["reverse"]["checked_cells"]))
         for other, _, _ in candidates:
             turn = Rotation.from_matrix(other[:3, :3] @ pose[:3, :3].T).magnitude()
             offset = np.linalg.norm(((other - pose) @ np.r_[self.center, 1])[:3])
