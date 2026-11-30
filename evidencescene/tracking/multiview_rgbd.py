@@ -45,6 +45,7 @@ class MultiviewRgbdBackend:
         self._initial_geometry = None
         self._first_bearings = None
         self._metric_link_evidence = None
+        self._awaits_measured_link = False
         if device == "cuda":
             from ._multiview_cuda import CudaRegistration
 
@@ -113,9 +114,19 @@ class MultiviewRgbdBackend:
             depth = frame.depth_mm
             initial_geometry = None
             if self._bootstrap is not None and old_view is None:
-                depth, initial_geometry = self._bootstrap.complete(frame)
+                raw = frame.mask > 0
+                if raw.any() and np.count_nonzero(raw & (depth > 0)) < .30 * np.count_nonzero(raw):
+                    # Try the exact existing measured-view initializer before making
+                    # any use of model depth. A sparse but sufficient measured view wins.
+                    import cv2
+                    mask, measured = self._tracker.prepare_depth(frame.mask, depth)
+                    measured_view = self._tracker.make_view(
+                        cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY), mask, measured,
+                        frame.intrinsics, self._tracker.pose)
+                    if measured_view is None:
+                        depth, initial_geometry = self._bootstrap.complete(frame)
             pose = None
-            if self._first_bearings is not None:
+            if self._first_bearings is not None and (self._first_bearings.attempts < 8 or self._index % 8 == 0):
                 link = self._first_bearings.link(frame)
                 if link is not None:
                     from ._multiview_edges import EdgeKeyframes
@@ -134,13 +145,13 @@ class MultiviewRgbdBackend:
                         self._tracker = replacement
                         self._metric_link_evidence = link[1]
                         self._first_bearings = None
-                if self._first_bearings is not None and self._first_bearings.attempts >= 8:
-                    self._first_bearings = None
-            if pose is None:
+                        self._awaits_measured_link = False
+            if pose is None and not self._awaits_measured_link:
                 pose = self._tracker.update_rgbd(frame.color_rgb,depth,frame.mask,frame.intrinsics)
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
                 self._first_bearings = FirstViewBearings(frame)
+                self._awaits_measured_link = True
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -215,7 +226,7 @@ class MultiviewRgbdBackend:
             tracking_gauge_reference=_copy_gauge(self._gauge_reference),
             pose_time_basis="depth_sensor_timestamp",
             world_pose_authorized=False,
-            reason=None if pose is not None else "insufficient_registration_support",
+            reason=None if pose is not None else ("unverified_metric_gauge_link" if self._awaits_measured_link else "insufficient_registration_support"),
             retained_pose_snapshot=history,
         )
 
