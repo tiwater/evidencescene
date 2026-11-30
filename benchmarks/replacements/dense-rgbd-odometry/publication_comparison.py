@@ -6,6 +6,17 @@ from statistics import mean
 import numpy as np
 
 
+def stream_receipt(run, frames):
+    """Decode-to-pose wall time includes startup, abstentions and all intervening frames."""
+    elapsed = run.get("stream_elapsed_s")
+    cold = run.get("cold_start_to_first_output_s")
+    if elapsed is None or cold is None or not (0 < cold <= elapsed < float("inf")) or frames < 1:
+        raise ValueError("missing or inconsistent end-to-end timing")
+    if sum(run["update_ms"]) / 1000 > elapsed + 1e-6:
+        raise ValueError("stream wall time below measured tracker calls")
+    return dict(stream_elapsed_s=elapsed, cold_start_to_first_output_s=cold, stream_frames=frames)
+
+
 def publication_comparison(tracks, expected_recordings):
     """Each input is (cluster, recording, native score, candidate score)."""
     by_recording = defaultdict(list)

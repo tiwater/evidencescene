@@ -94,6 +94,9 @@ def score_pair(action, calibration, camera, models, files, comparator):
             update_p95_ms=float(np.percentile(updates, 95)) if len(updates) else None,
             peak_rss_kib=rss,
         )
+        if any("stream_elapsed_s" in r for r in runs.values()):
+            from publication_comparison import stream_receipt
+            runtime[arm].update(stream_receipt(run, n))
         if run.get("gpu_usage") is not None:
             usage = run["gpu_usage"]
             if arm == "sdk-cpu" or usage["gpu_samples"] < 1 or usage["sampled_gpu_peak_mib"] < 0:

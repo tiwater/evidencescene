@@ -148,6 +148,8 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
             with ExitStack() as stack:
                 for i in range(frames):
                     stem = f"{i:06d}"
+                    if measured and first is None:
+                        packet_start = perf_counter()
                     with Image.open(folder / (stem + ".seg.png")) as img:
                         mask = np.asarray(img) == index
                     if first is None and not mask.any():
@@ -156,6 +158,7 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
                     if first is None:
                         first = i
                         if measured:
+                            stream_start = packet_start
                             from replay_dex_observations import implementation, sample_worker_gpu
                             if backend_name not in ("sdk-cuda", "bundletrack") or not target:
                                 raise ValueError("reserved replay requires an isolated GPU target")
@@ -197,6 +200,8 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
                         pose = polar_so3(pose)
                         pose = pose.tolist() if pose is not None else None
                     poses.append(pose)
+                    if measured and i == first:
+                        first_output = perf_counter()
                     if pose is not None and initial_geometry_evidence is None:
                         initial_geometry_evidence = row.get("initial_geometry_evidence")
                     if row.get("registration_method") == "depth_surface":
@@ -204,9 +209,12 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, m
                     if row.get("registration_method") == "verified_backward_flow":
                         recovered.append(i)
                 if measured and first is not None:
+                    stream_end = perf_counter()
                     stop.set()
                     gpu, usage = monitor.result()
                     receipt = dict(gpu=gpu, gpu_usage=usage, update_ms=times,
+                                   stream_elapsed_s=stream_end - stream_start,
+                                   cold_start_to_first_output_s=first_output - stream_start,
                                    peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                                    implementation=implementation(backend_name, tracker))
             dest = output / scene / (name + ".json.gz")
@@ -355,6 +363,11 @@ def score(work, archives, output):
                         update_p95_ms=float(np.percentile(updates, 95)) if updates else None,
                         peak_rss_kib=arm["peak_rss_kib"], **arm["gpu_usage"],
                     )
+            if first is not None and any("stream_elapsed_s" in run for run in (a,b)):
+                from publication_comparison import stream_receipt
+                for key, run in (("control", a), ("candidate", b)):
+                    timings = row.setdefault("runtime", {}).setdefault(key, {})
+                    timings.update(stream_receipt(run, run["frames"] - first))
             rows.append(row)
             if first is None:
                 row["status"] = "never_visible"

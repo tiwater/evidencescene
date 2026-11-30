@@ -28,3 +28,12 @@ def test_more_abstentions_or_severe_errors_block_accuracy_claim(candidate):
     assert not result["passes_accuracy_and_reliability_gates"]
     if not candidate["published"]:
         assert result["frame_counts_and_rates"]["candidate"]["severe_per_published"] is None
+
+
+def test_end_to_end_includes_cold_start_and_all_tracker_calls():
+    from publication_comparison import stream_receipt
+
+    run = dict(stream_elapsed_s=1., cold_start_to_first_output_s=.4, update_ms=[100, 200])
+    assert stream_receipt(run, 2)["stream_frames"] == 2
+    with pytest.raises(ValueError):
+        stream_receipt({**run, "update_ms": [900, 200]}, 2)

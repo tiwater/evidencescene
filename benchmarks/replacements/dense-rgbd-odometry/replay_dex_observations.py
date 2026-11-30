@@ -149,6 +149,7 @@ def run(path, backend, target, output):
             pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             monitor = pool.submit(sample_worker_gpu, stop)
             stack.callback(stop.set)
+        stream_start = perf_counter()
         tracker = open_tracker(stack, backend)
         for i in range(info["frames"]):
             stem = f"{i:06d}"
@@ -185,6 +186,9 @@ def run(path, backend, target, output):
             row = tracker.track_registered(frame)
             times.append((perf_counter() - start) * 1000)
             poses.append(row["camera_from_object"])
+            if i == 0:
+                first_output = perf_counter()
+        stream_end = perf_counter()
         if backend != "sdk-cpu":
             stop.set()
             gpu, gpu_usage = monitor.result()
@@ -201,6 +205,8 @@ def run(path, backend, target, output):
             frames=len(poses),
             poses=poses,
             update_ms=times,
+            stream_elapsed_s=stream_end - stream_start,
+            cold_start_to_first_output_s=first_output - stream_start,
             peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         )
     output.parent.mkdir(parents=True, exist_ok=True)
