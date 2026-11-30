@@ -47,6 +47,7 @@ class MultiviewRgbdBackend:
             self._accelerator = CudaRegistration()
             self._tracker.store_descriptors = self._accelerator.store_descriptors
             self._tracker.match_descriptors = self._accelerator.match_descriptors
+            self._tracker.sample_depth = self._accelerator.sample_depth
             self._tracker.prepare_depth = self._accelerator.prepare_depth
             self._tracker.refine = self._accelerator.direct
             if edge_refinement:

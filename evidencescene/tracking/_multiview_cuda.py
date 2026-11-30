@@ -111,6 +111,52 @@ extern "C" __global__ void condition_depth_u16(const unsigned char *raw,
     condition_pixel(raw, dilated, mm, support, out, h, w);
 }
 
+extern "C" __global__ void sparse_surface_depth(
+    const unsigned char *mask, const double *z,
+    int h_full, int w_full,
+    int d_left, int d_top, int d_w, int d_h,
+    int bx, int by, int bw, int bh,
+    double *out) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= bw * bh) return;
+    int x = bx + i % bw, y = by + i / bw;
+    int cx = x - d_left, cy = y - d_top;
+    double center = z[cy * d_w + cx];
+    double values[5] = {center, center, center, center, center};
+    const int dx[4] = {1, 0, 1, 1}, dy[4] = {0, 1, 1, -1};
+    for (int d = 0; d < 4; ++d) {
+        int x0 = x - dx[d], x1 = x + dx[d];
+        int y0 = y - dy[d], y1 = y + dy[d];
+        if (x0 < 0 || x1 >= w_full || y0 < 0 || y1 < 0 || y0 >= h_full || y1 >= h_full)
+            continue;
+        int cx0 = x0 - d_left, cx1 = x1 - d_left;
+        int cy0 = y0 - d_top, cy1 = y1 - d_top;
+        if (cx0 < 0 || cx1 >= d_w || cy0 < 0 || cy1 < 0 || cy0 >= d_h || cy1 >= d_h)
+            continue;
+        int j = cy0 * d_w + cx0, k = cy1 * d_w + cx1;
+        double a = z[j], b = z[k];
+        double sum_ab = __dadd_rn(a, b);
+        double inv_ab = __dadd_rn(__ddiv_rn(1.0, fmax(a, 1e-12)), __ddiv_rn(1.0, fmax(b, 1e-12)));
+        double inv_c2 = __ddiv_rn(2.0, fmax(center, 1e-12));
+        if (mask[j] && mask[k] && center > 0.0 && a > 0.0 && b > 0.0 &&
+            fabs(__dsub_rn(a, center)) < 0.009 &&
+            fabs(__dsub_rn(b, center)) < 0.009 &&
+            fabs(__dsub_rn(inv_ab, inv_c2)) < 0.0065) {
+            values[d + 1] = __ddiv_rn(__dmul_rn(2.0 * a, b), fmax(sum_ab, 1e-12));
+        }
+    }
+    for (int j = 1; j < 5; ++j) {
+        double v = values[j];
+        int k = j;
+        while (k > 0 && v < values[k - 1]) {
+            values[k] = values[k - 1];
+            --k;
+        }
+        values[k] = v;
+    }
+    out[i] = values[2];
+}
+
 __device__ void project(const double *s, const double *p, const double *k,
                         double *q, double &u, double &v) {
     for (int i=0; i<3; ++i)
@@ -283,6 +329,7 @@ class CudaRegistration:
         self.module = cp.RawModule(code=_SOURCE, options=("--std=c++11",))
         self.pool = cp.cuda.MemoryPool()
         self.full_depth = None
+        self.sparse_region = None
         self._array_cache: OrderedDict[tuple[int, object], tuple[np.ndarray, object]] = OrderedDict()
         with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
             # Preallocate tiny permanent buffers so the CUDA context is active
@@ -294,6 +341,7 @@ class CudaRegistration:
             self._k_buf = self.cp.empty((3, 3), dtype=self.cp.float64)
             self._block_buf = self.cp.empty((self._MAX_BLOCKS, 31), dtype=self.cp.float64)
         self._upper = np.triu_indices(6)
+        self.sparse_kernel = self.module.get_function("sparse_surface_depth")
         self.dilate = self.module.get_function("dilate_mask")
         self.condition = self.module.get_function("condition_depth")
         self.condition_u16 = self.module.get_function("condition_depth_u16")
@@ -346,6 +394,7 @@ class CudaRegistration:
     def prepare_depth(self, mask, depth_mm):
         cp = self.cp
         self.full_depth = None
+        self.sparse_region = None
         host_mask = np.ascontiguousarray(mask, np.uint8)
         height_full, width_full = host_mask.shape
         x, y, width, height = cv2.boundingRect(host_mask)
@@ -427,6 +476,45 @@ class CudaRegistration:
             )
             self.calls["depth_conditioning"] += 1
             return out_mask, out_depth
+
+    def sample_depth(self, depth, mask, x, y):
+        if not len(x):
+            return depth[y, x]
+        if (
+            self.full_depth is None
+            or self.full_depth[0] is not mask
+            or self.full_depth[1] is not depth
+        ):
+            from ._multiview_registration import surface_depth
+
+            return surface_depth(depth, mask, x, y)
+        if self.sparse_region is None:
+            bx, by, bw, bh = cv2.boundingRect(mask)
+            if not bw:
+                return depth[y, x]
+            _, _, d_left, d_top, d_w, d_h, d_mask, d_depth = self.full_depth
+            with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
+                out = self.cp.empty((bh, bw), dtype=self.cp.float64)
+                dims = tuple(
+                    map(
+                        np.int32,
+                        (*mask.shape, d_left, d_top, d_w, d_h, bx, by, bw, bh),
+                    )
+                )
+                self.sparse_kernel(
+                    ((out.size + 127) // 128,),
+                    (128,),
+                    (d_mask, d_depth, *dims, out),
+                )
+                self.sparse_region = bx, by, out.get()
+        bx, by, region = self.sparse_region
+        bh, bw = region.shape
+        inside = (x >= bx) & (x < bx + bw) & (y >= by) & (y < by + bh)
+        if np.all(inside):
+            return region[y - by, x - bx]
+        out = depth[y, x].copy()
+        out[inside] = region[y[inside] - by, x[inside] - bx]
+        return out
 
     def _pack_slots(self, pairs, aux_dtype, empty_aux):
         if len(pairs) > 4:

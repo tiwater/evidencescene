@@ -248,3 +248,51 @@ def test_backend_pose_rows_are_isolated_from_caller_mutation():
         assert out1["retained_pose_snapshot"]["observations"][0]["camera_from_object"] == expected_pose
     finally:
         backend.close()
+
+
+def test_native_rgbd_micro_jitter_gate_rejects_degraded_crop_perturbation():
+    import cv2
+    from evidencescene.tracking._multiview_registration import PatchKeyframes, samples
+
+    rng = np.random.default_rng(314)
+    h, w = 96, 128
+    gray = cv2.GaussianBlur(rng.integers(20, 235, (h, w), dtype=np.uint8), (5, 5), 1.1)
+    mask = np.zeros((h, w), dtype=np.uint8)
+    mask[18:78, 24:104] = 1
+    yy, xx = np.indices((h, w))
+    depth = 0.62 + 0.0003 * (xx - 64) - 0.0002 * (yy - 48)
+    k = np.array([[220.0, 0.0, 64.0], [0.0, 220.0, 48.0], [0.0, 0.0, 1.0]])
+
+    exact_pose = np.eye(4)
+    nat_dense = samples(gray, mask, depth, k, exact_pose)
+    jitter_pose = np.eye(4)
+    jitter_pose[:3, 3] = [0.0025, -0.0020, 0.0025]
+
+    s_exact = PatchKeyframes._native_rgbd_score(exact_pose, nat_dense, gray, mask, depth, k)
+    s_jitter = PatchKeyframes._native_rgbd_score(jitter_pose, nat_dense, gray, mask, depth, k)
+    assert s_exact > 100.0
+    assert s_jitter < 0.985 * s_exact
+
+    # Verify PatchKeyframes preserves native resolution and blocks a degraded 3 mm crop reloc jitter on %8==0
+    tracker = PatchKeyframes()
+    tracker.frame_index = 1
+    assert tracker.track_observation(gray, mask, depth, k) is not None
+    for _ in range(6):
+        tracker.frame_index += 1
+        assert tracker.track_observation(gray, mask, depth, k) is not None
+    # On frame_index == 8 (% 8 == 0), force pair+crop refine to propose jitter_pose (+2.5 mm crop bias)
+    tracker.frame_index = 8
+    orig_pair = tracker.pair
+    orig_refine = tracker.refine
+    tracker.pair = lambda view, obs: (jitter_pose.copy(), 40)
+    tracker.refine = (
+        lambda pose_in, views, g, m, d, intr: jitter_pose.copy()
+        if g.shape == (176, 176)
+        else orig_refine(pose_in, views, g, m, d, intr)
+    )
+    out_pose = tracker.track_observation(gray, mask, depth, k)
+    tracker.pair = orig_pair
+    tracker.refine = orig_refine
+    assert out_pose is not None
+    assert np.linalg.norm(out_pose[:3, 3]) < 5e-4
+    assert len(tracker._native_bank) <= 52

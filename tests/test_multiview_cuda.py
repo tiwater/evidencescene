@@ -141,3 +141,51 @@ def test_cuda_readonly_cache_and_multiview_pack_slots():
         direct(seed, views, gray, mask, depth, k),
         atol=1e-7,
     )
+
+
+def test_step_symmetric_surface_depth_cpu_cuda_bit_exact_and_step_preservation():
+    from evidencescene.tracking._multiview_registration import surface_depth
+
+    # 1. Exact tilted plane in inverse depth: 1/Z(x, y) = w0 + wx*x + wy*y
+    yy, xx = np.indices((64, 80))
+    inv_z_true = (1.0 / 0.65) + 0.0018 * (xx - 40) - 0.0012 * (yy - 32)
+    z_true = 1.0 / inv_z_true
+    mask = np.zeros_like(xx, dtype=np.uint8)
+    mask[6:58, 8:72] = 1
+
+    # Perturb interior pixel (30, 40) by +1.0 mm quantization spike -> denoised back to z_true!
+    z_noisy = z_true.copy()
+    z_noisy[30, 40] += 0.001
+    denoised = surface_depth(z_noisy, mask, np.array([40]), np.array([30]))[0]
+    assert abs(denoised - z_true[30, 40]) < 1e-12
+
+    # 2. Adjacent 6 mm vertical step edge (within <9 mm single-side gate, blocked by inverse-depth 2nd diff!)
+    z_step = np.full((64, 80), 0.650, dtype=np.float64)
+    z_step[:, 41:] = 0.656
+    preserved = surface_depth(z_step, mask, np.array([40]), np.array([30]))[0]
+    assert preserved == 0.650
+
+    # 3. Bit-exact CPU vs CUDA parity across conditioned foreground, borders, and out-of-bbox queries
+    cp = pytest.importorskip("cupy")
+    try:
+        devices = cp.cuda.runtime.getDeviceCount()
+    except cp.cuda.runtime.CUDARuntimeError as exc:
+        pytest.skip(str(exc))
+    if not devices:
+        pytest.skip("no CUDA device")
+    from evidencescene.tracking._multiview_cuda import CudaRegistration
+
+    gpu = CudaRegistration()
+    rng = np.random.default_rng(2026)
+    raw_mm = np.rint(z_true * 1000.0).astype(np.uint16) + rng.integers(-1, 2, xx.shape, dtype=np.int16)
+    raw_mm[:, 48:] += 6
+    raw_u16 = raw_mm.astype(np.uint16)
+    cond_mask, cond_depth = gpu.prepare_depth(mask, raw_u16)
+    fx, fy = xx.ravel(), yy.ravel()
+    expected = surface_depth(cond_depth, cond_mask, fx, fy)
+    actual = gpu.sample_depth(cond_depth, cond_mask, fx, fy)
+    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(
+        gpu.sample_depth(cond_depth, cond_mask, np.empty(0, int), np.empty(0, int)),
+        np.empty(0, np.float64),
+    )

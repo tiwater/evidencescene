@@ -93,8 +93,42 @@ def masked_corners(image, mask):
     return corners
 
 
+def surface_depth(depth, mask, x, y):
+    """Denoise sparse depth on the same ray using step-symmetric opposite surface samples."""
+    center = depth[y, x]
+    # Inverse depth is affine in image coordinates on a plane. Opposite
+    # pairs estimate its center on a tilted surface, while the second-difference
+    # planarity gate blocks step-edge blending when one neighbor crosses a jump.
+    estimates = [center]
+    h, w = depth.shape
+    for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1)):
+        lx, rx = (x - dx).clip(0, w - 1), (x + dx).clip(0, w - 1)
+        ly, ry = (y - dy).clip(0, h - 1), (y + dy).clip(0, h - 1)
+        left, right = depth[ly, lx], depth[ry, rx]
+        sum_lr = left + right
+        inv_lr = (1.0 / np.maximum(left, 1e-12)) + (1.0 / np.maximum(right, 1e-12))
+        inv_c2 = 2.0 / np.maximum(center, 1e-12)
+        valid = (
+            (lx + rx == 2 * x)
+            & (ly + ry == 2 * y)
+            & (center > 0)
+            & (mask[ly, lx] > 0)
+            & (mask[ry, rx] > 0)
+            & (np.abs(left - center) < 0.009)
+            & (np.abs(right - center) < 0.009)
+            & (np.abs(inv_lr - inv_c2) < 0.0065)
+            & (left > 0)
+            & (right > 0)
+        )
+        estimates.append(
+            np.where(valid, (2.0 * left * right) / np.maximum(sum_lr, 1e-12), center)
+        )
+    return np.median(estimates, axis=0)
+
+
 class LandmarkViews:
     def __init__(self):
+        self.sample_depth = surface_depth
         self.refine = direct
         self.frame_index = 0
         self.flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
@@ -109,7 +143,7 @@ class LandmarkViews:
             return None
         uv = corners[:, 0]
         x, y = np.rint(uv).astype(int).T
-        z = depth[y, x]
+        z = self.sample_depth(depth, mask, x, y)
         keep = (z > 0) & np.isfinite(z)
         if keep.sum() < 6:
             return None
@@ -149,7 +183,11 @@ class LandmarkViews:
             & (np.linalg.norm(back - src, axis=1) < 1.2)
         )
         valid &= (mask[y, x] > 0) & (depth[y, x] > 0)
-        return view.landmarks[valid], dst[valid], depth[y[valid], x[valid]]
+        return (
+            view.landmarks[valid],
+            dst[valid],
+            self.sample_depth(depth, mask, x[valid], y[valid]),
+        )
 
     def track_local(self, image, mask, depth, k):
         if self.last is None:
@@ -477,6 +515,7 @@ class PatchKeyframes(LandmarkViews):
         self.bank = []
         self.recent_match = None
         self._last_crop = None
+        self._native_bank = {}
         self.sift = cv2.SIFT_create(nfeatures=400, contrastThreshold=0.006)
         self.bf = cv2.BFMatcher()
 
@@ -559,6 +598,51 @@ class PatchKeyframes(LandmarkViews):
         support, depth = self.prepare_depth(mask, depth_mm)
         return self.track_observation(gray, support, depth, intrinsics)
 
+    @staticmethod
+    def _native_rgbd_score(candidate, nat_dense, gray, mask, depth, k):
+        s_pts, s_col = nat_dense
+        if len(s_pts) < 30:
+            return 0.0
+        h, w = gray.shape
+        bx, by, bw, bh = cv2.boundingRect(mask)
+        if not bw:
+            return 0.0
+        top, left = max(0, by - 2), max(0, bx - 2)
+        bottom, right = min(h, by + bh + 3), min(w, bx + bw + 3)
+        intensity = appearance(gray[top:bottom, left:right])
+        depth_crop = depth[top:bottom, left:right]
+        dy, dx = np.gradient(depth_crop)
+        q = transform(s_pts, candidate)
+        uv = q[:, :2] / np.maximum(0.01, q[:, 2:]) * k.diagonal()[:2] + k[:2, 2]
+        xq, yq = np.floor(uv).astype(int).T
+        ok = (xq >= 1) & (yq >= 1) & (xq < w - 2) & (yq < h - 2)
+        xc, yc = xq.clip(1, w - 3), yq.clip(1, h - 3)
+        ok &= mask[yc, xc] > 0
+        if not np.any(ok):
+            return 0.0
+        ly = (yc - top).clip(0, bottom - top - 1)
+        lx = (xc - left).clip(0, right - left - 1)
+        ok &= (
+            (np.abs(q[:, 2] - depth_crop[ly, lx]) < 0.016)
+            & (np.abs(dx[ly, lx]) < 0.01)
+            & (np.abs(dy[ly, lx]) < 0.01)
+        )
+        if ok.sum() < 30:
+            return 0.0
+        pq, uvq, xv, yv = q[ok], uv[ok], xc[ok], yc[ok]
+        lxv, lyv = xv - left, yv - top
+        ax, ay = (uvq - np.column_stack((xv, yv))).T
+        c_interp = (1.0 - ay) * (
+            (1.0 - ax) * intensity[lyv, lxv] + ax * intensity[lyv, lxv + 1]
+        ) + ay * (
+            (1.0 - ax) * intensity[lyv + 1, lxv] + ax * intensity[lyv + 1, lxv + 1]
+        )
+        rc = (c_interp - s_col[ok]) / 9.0
+        rd = (
+            depth_crop[lyv, lxv] + dx[lyv, lxv] * ax + dy[lyv, lxv] * ay - pq[:, 2]
+        ) / 0.003
+        return float(np.sum(1.0 / (1.0 + rc * rc) + 1.0 / (1.0 + rd * rd)))
+
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
         pose = self.track_local(gray, mask, depth, intrinsics)
@@ -568,9 +652,8 @@ class PatchKeyframes(LandmarkViews):
             return pose
         img, crop_mask, crop_depth, k = calibrated_crop(gray, mask, depth, intrinsics)
         self._last_crop = (self.frame_index, (img, crop_mask, crop_depth, k))
-        mask, depth = crop_mask, crop_depth
-        tensor = self.prepare_image(img, mask)
-        observation = (tensor, mask, depth, k, pose, None, self.frame_index)
+        tensor = self.prepare_image(img, crop_mask)
+        observation = (tensor, crop_mask, crop_depth, k, pose, None, self.frame_index)
         centers = [
             i
             for i in sorted(
@@ -597,27 +680,62 @@ class PatchKeyframes(LandmarkViews):
                 best = proposal, view
         if best is not None:
             new, view = best
-            new = self.refine(new, [view[5]], img, mask, depth, k)
-            if pose is not None and self.last.pose is pose:
-                correction = np.linalg.inv(new) @ pose
-                self.last.landmarks = transform(self.last.landmarks, correction)
-                pts, colors = self.last.dense
-                updated = transform(pts, correction)
-                updated.setflags(write=False)
-                self.last.dense = updated, colors
-                self.last.pose = new
-            pose = self.pose = new
-            self.velocity = new @ np.linalg.inv(previous)
+            new = self.refine(new, [view[5]], img, crop_mask, crop_depth, k)
+            accept = True
+            nat_entry = self._native_bank.get(view[-1])
+            if (
+                nat_entry is not None
+                and pose is not None
+                and distance(new, pose) < 0.05
+                and np.linalg.norm(new[:3, 3] - pose[:3, 3]) < 0.006
+            ):
+                ref_pose, nat_dense = nat_entry
+                if ref_pose is not view[4]:
+                    pts_n, col_n = nat_dense
+                    upd_n = transform(pts_n, np.linalg.inv(view[4]) @ ref_pose)
+                    upd_n.setflags(write=False)
+                    nat_dense = (upd_n, col_n)
+                    self._native_bank[view[-1]] = (view[4], nat_dense)
+                s_new = self._native_rgbd_score(
+                    new, nat_dense, gray, mask, depth, intrinsics
+                )
+                s_loc = self._native_rgbd_score(
+                    pose, nat_dense, gray, mask, depth, intrinsics
+                )
+                if s_loc > 0.0 and s_new < 0.985 * s_loc:
+                    accept = False
+            if accept:
+                if pose is not None and self.last.pose is pose:
+                    correction = np.linalg.inv(new) @ pose
+                    self.last.landmarks = transform(self.last.landmarks, correction)
+                    pts, colors = self.last.dense
+                    updated = transform(pts, correction)
+                    updated.setflags(write=False)
+                    self.last.dense = updated, colors
+                    self.last.pose = new
+                pose = self.pose = new
+                self.velocity = new @ np.linalg.inv(previous)
         if pose is not None:
             stored = (
                 tensor,
-                mask,
-                depth,
+                crop_mask,
+                crop_depth,
                 k,
                 pose,
-                samples(img, mask, depth, k, pose),
+                samples(img, crop_mask, crop_depth, k, pose),
                 self.frame_index,
             )
+            nat_d = (
+                self.last.dense
+                if (self.last is not None and self.last.pose is pose)
+                else samples(gray, mask, depth, intrinsics, pose)
+            )
+            self._native_bank[self.frame_index] = (pose, nat_d)
+            if len(self._native_bank) > 52:
+                keep_ids = {b[-1] for b in self.bank} | {self.frame_index}
+                for k_id in list(self._native_bank):
+                    if k_id not in keep_ids:
+                        del self._native_bank[k_id]
             self.recent_match = stored
             if len(self.bank) < 48 and (
                 not self.bank or min(distance(v[4], pose) for v in self.bank) > 0.17
