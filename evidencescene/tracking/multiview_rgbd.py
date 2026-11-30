@@ -47,6 +47,7 @@ class MultiviewRgbdBackend:
         self._geometry_recovery = None
         self._geometry_anchor = None
         self._geometry_origin = None
+        self._appearance_anchor = None
         self._exterior_range_hash = None
         if metric_depth_model is not None and (device != "cuda" or not edge_refinement):
             raise ValueError("metric_depth_model requires CUDA with edge refinement")
@@ -214,7 +215,16 @@ class MultiviewRgbdBackend:
                 pose, axes_evidence = self._object_axes.update(frame, pose)
             shape_recovery = None
             if self._bootstrap is not None and self._object_axes is None and not self._awaits_measured_link:
+                if pose is not None and self._appearance_anchor is None:
+                    self._appearance_anchor = frame, pose.copy()
                 pose, shape_recovery = self._recover_occluded_shape(frame, pose)
+                if pose is None and self._appearance_anchor is not None:
+                    from ._occluded_patch_link import patch_link
+
+                    old, reference = self._appearance_anchor
+                    link = patch_link(old, frame)
+                    if link is not None:
+                        pose, temporal_evidence = link[0] @ reference, link[1]
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -446,6 +456,7 @@ class MultiviewRgbdBackend:
         self._geometry_recovery = None
         self._geometry_anchor = None
         self._geometry_origin = None
+        self._appearance_anchor = None
         self._accelerator = None
         self._object_axes = None
         self._tracker = None
