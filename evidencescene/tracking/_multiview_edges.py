@@ -99,6 +99,7 @@ class EdgeKeyframes(PatchKeyframes):
         super().__init__()
         self.edges = []
         self.volume = None
+        self.query_tracker = None
         self.refine_edges = refine_edge_pose
 
     def track_observation(self, gray, mask, depth, intrinsics):
@@ -120,6 +121,14 @@ class EdgeKeyframes(PatchKeyframes):
         new = self.refine_edges(pose, selected, obs, k)
         if self.volume is not None:
             new = self.volume.refine(new, gray, mask, depth, k)
+        if self.query_tracker is not None and self.frame_index % 2:
+            s = 256 / gray.shape[1]
+            affine = np.array([[s,0,(s-1)/2],[0,s,(s-1)/2],[0,0,1]])
+            target_k = affine @ k
+            rgb = cv2.warpAffine(self._current_rgb,(target_k@np.linalg.inv(intrinsics))[:2],(256,256))
+            ma = cv2.resize(mask,(256,256),interpolation=cv2.INTER_NEAREST)
+            dz = cv2.resize(depth,(256,256),interpolation=cv2.INTER_NEAREST)
+            new = self.query_tracker.refine(new,rgb,ma,dz,target_k,self._fit)
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)

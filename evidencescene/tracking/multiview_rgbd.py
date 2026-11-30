@@ -54,6 +54,8 @@ class MultiviewRgbdBackend:
 
                 self._tracker.refine_edges = self._accelerator.edges
                 self._tracker.volume = VolumetricAnchor()
+                from ._online_point_anchors import OnlinePointAnchors
+                self._tracker.query_tracker = OnlinePointAnchors()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
