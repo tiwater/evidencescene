@@ -51,6 +51,7 @@ class MultiviewRgbdBackend:
         self._metric_link_evidence = None
         self._scene_anchor = None
         self._sparse_anchor = None
+        self._appearance_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None
         self._rejected_update = None
@@ -199,6 +200,15 @@ class MultiviewRgbdBackend:
                   and self._last_measured_pose is not None and not self._awaits_measured_link
                   and self._rejected_update is None):
                 pose, temporal_evidence = self._recover_gap(frame)
+            if self._bootstrap is not None and not self._awaits_measured_link:
+                if pose is not None and self._appearance_anchor is None:
+                    self._appearance_anchor = frame, pose.copy()
+                elif pose is None and self._appearance_anchor is not None:
+                    from ._occluded_patch_link import patch_link
+                    old, reference = self._appearance_anchor
+                    link = patch_link(old, frame)
+                    if link is not None:
+                        pose, temporal_evidence = link[0] @ reference, link[1]
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -388,6 +398,7 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._scene_anchor = None
         self._sparse_anchor = None
+        self._appearance_anchor = None
         self._last_measured_pose = None
         self._gap_observation = None
         self._rejected_update = None
