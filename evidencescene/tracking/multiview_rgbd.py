@@ -44,6 +44,10 @@ class MultiviewRgbdBackend:
         self.registration_device = device
         self._accelerator = None
         self._object_axes = None
+        self._geometry_recovery = None
+        self._geometry_anchor = None
+        self._geometry_origin = None
+        self._exterior_range_hash = None
         if metric_depth_model is not None and (device != "cuda" or not edge_refinement):
             raise ValueError("metric_depth_model requires CUDA with edge refinement")
         self._bootstrap = None
@@ -69,8 +73,6 @@ class MultiviewRgbdBackend:
 
                 self._tracker.refine_edges = self._accelerator.edges
                 self._tracker.volume = VolumetricAnchor()
-                from ._rectilinear_pose import ObjectAxes
-                self._object_axes = ObjectAxes()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
         self._witness = None
@@ -125,7 +127,7 @@ class MultiviewRgbdBackend:
         try:
             depth = frame.depth_mm
             layer_evidence = None
-            if self._bootstrap is not None and self._last_measured_pose is not None:
+            if self._object_axes is not None and self._last_measured_pose is not None:
                 from ._target_range_layers import target_ranges
                 depth, layer_evidence = target_ranges(frame, self._last_measured_pose[0])
             registration_depth = depth
@@ -210,6 +212,9 @@ class MultiviewRgbdBackend:
             axes_evidence = None
             if self._object_axes is not None and not self._awaits_measured_link:
                 pose, axes_evidence = self._object_axes.update(frame, pose)
+            shape_recovery = None
+            if self._bootstrap is not None and self._object_axes is None and not self._awaits_measured_link:
+                pose, shape_recovery = self._recover_occluded_shape(frame, pose)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -273,6 +278,7 @@ class MultiviewRgbdBackend:
             registration_device=self.registration_device,
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             target_range_evidence=layer_evidence,
+            shape_recovery_evidence=shape_recovery,
             rectilinear_orientation_evidence=axes_evidence,
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
             temporal_motion_evidence=_copy_gauge(temporal_evidence),
@@ -291,6 +297,46 @@ class MultiviewRgbdBackend:
             world_pose_authorized=False,
             reason=None if pose is not None else ("unverified_metric_gauge_link" if self._awaits_measured_link else "insufficient_registration_support"),
             retained_pose_snapshot=history,
+        )
+
+    def _recover_occluded_shape(self, frame, pose):
+        from ._rectilinear_pose import ObjectAxes, rectangles
+
+        if self._geometry_recovery is None:
+            if pose is None or (self._index > 2 and self._index % 12):
+                return pose, None
+            if not any(facet[4] for facet in rectangles(frame)):
+                return pose, None
+            # The alternate begins in the current measured camera frame. Its
+            # state is bounded by the same view-retention policy as the primary.
+            alternate = MultiviewRgbdBackend(
+                device="cuda", edge_refinement=True, metric_depth_model=self._bootstrap.directory
+            )
+            alternate._object_axes = ObjectAxes()
+            self._geometry_recovery = alternate
+        row = self._geometry_recovery.track_registered(frame)
+        candidate = row["camera_from_object"]
+        if candidate is None:
+            return pose, None
+        candidate = np.asarray(candidate)
+        if self._geometry_anchor is None:
+            if pose is None or self._geometry_recovery._awaits_measured_link:
+                return pose, None
+            self._geometry_anchor = np.linalg.solve(candidate, pose)
+            self._geometry_origin = frame.evidence_hash
+        if row.get("target_range_evidence") is not None:
+            self._exterior_range_hash = frame.evidence_hash
+        if pose is not None or self._exterior_range_hash is None:
+            return pose, None
+        orientation = row.get("rectilinear_orientation_evidence")
+        if orientation is None or orientation.get("method") != "observed_rectilinear_surface_axes":
+            return pose, None
+        return candidate @ self._geometry_anchor, dict(
+            method="independent_measured_shape_recovery",
+            gauge_source_hash=self._geometry_origin,
+            exterior_range_hash=self._exterior_range_hash,
+            target_hash=frame.evidence_hash,
+            orientation=orientation,
         )
 
     def _start_measured_map(self, frame, link, frame_index=None):
@@ -395,6 +441,11 @@ class MultiviewRgbdBackend:
         return dict(self._accelerator.calls) if self._accelerator is not None else {}
 
     def close(self):
+        if self._geometry_recovery is not None:
+            self._geometry_recovery.close()
+        self._geometry_recovery = None
+        self._geometry_anchor = None
+        self._geometry_origin = None
         self._accelerator = None
         self._object_axes = None
         self._tracker = None
