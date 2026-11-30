@@ -21,3 +21,17 @@ python "$bench/ycbm_validation.py" --development-group "$GROUP" score "$WORK" "$
 ```
 
 The raw T4 files bind identical decoded observations, the actual GPU UUID and driver, host boot digest, source and native-library hashes, every per-update latency and the sampled process memory. The earlier T4 runs timed the registered tracker call and stored the first call separately. Cold-start wall time through the first decoded output and decode-to-pose throughput are available only on the follow-up harness. Each visible target runs in its own fresh process; native uses the pinned full-audit output mode and 2 m far plane.
+
+For DexYCB development, use `metric-prior` for the first cohort or `verified-support` for the disjoint actions and camera serials. The publisher archive order fixes the actions for both subjects. The shared prefix cache avoids downloading common archive bytes twice. The tracking worker receives the files under `inputs`, which contain only RGB, depth, target segmentation and calibration. The scorer runs separately with the original labels and mesh points.
+
+```sh
+for subject in 20200709-subject-01 20200813-subject-02; do
+  python "$bench/cache_dex_development.py" "$subject" "$DEX_ORIGINAL" "$WORK/data" \
+    --cohort "$COHORT" --prefix-cache "$SHARED_PREFIXES"
+done
+python "$bench/pack_dex_development.py" "$WORK" "$DEX_ORIGINAL" --cohort "$COHORT"
+python "$bench/score_dex_development.py" "$WORK" "$DEX_ORIGINAL/calibration.tar.gz" \
+  "$RETURNED/results" "$SCORE_OUTPUT"
+```
+
+The per-recording option `--session` requires both cameras and all registered targets for that recording. The full-cohort command verifies the trajectories of both GPU workers and reproduces the all-object and grasped-object results.
