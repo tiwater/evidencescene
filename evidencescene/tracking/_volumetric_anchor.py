@@ -3,6 +3,8 @@ import cv2
 import cupy as cp
 import numpy as np
 
+from ._multiview_registration import rigid
+
 from ._multiview_registration import distance, lift, transform
 
 
@@ -11,6 +13,7 @@ class VolumetricAnchor:
 
     def __init__(self):
         self.views = []
+        self.pending = None
         self.bits = cp.indices((2, 2, 2)).reshape(3, -1).T
         self.signs = self.bits * 2 - 1
 
@@ -131,7 +134,62 @@ class VolumetricAnchor:
                 delta[:3,3] = center + shift*scale - rot@center
                 inverse = delta@inverse
             pose = np.linalg.inv(inverse)
-        if len(self.views)<64 and all(distance(v,pose)>.13 for v in self.views):
-            self.integrate(pose, image, interior, depth, k)
+        if not self.views:
+            self.integrate(pose,image,interior,depth,k)
             self.views.append(pose)
+        else:
+            self.confirm_or_defer(pose,gray,image,interior,depth,k)
         return pose
+
+    def confirm_or_defer(self, pose, gray, image, mask, depth, k):
+        if self.pending is not None:
+            old,old_image,old_mask,old_depth,old_k,original,camera,pixels,confirmations,age = self.pending
+            center = np.median(transform(camera,np.linalg.inv(original)),axis=0)
+            expected = transform(camera,pose@np.linalg.inv(original))
+            guess = (expected[:,:2]/np.maximum(.01,expected[:,2:])*k.diagonal()[:2]+k[:2,2]).astype(np.float32)
+            opts=dict(winSize=(13,13),maxLevel=2,flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
+            dst,fw,_=cv2.calcOpticalFlowPyrLK(old,gray,pixels,guess,**opts)
+            back,rv,_=cv2.calcOpticalFlowPyrLK(gray,old,dst,pixels.copy(),**opts)
+            x,y=np.rint(dst).astype(int).T
+            h,w=gray.shape
+            keep=(x>=0)&(y>=0)&(x<w)&(y<h)
+            x,y=x.clip(0,w-1),y.clip(0,h-1)
+            keep &= (fw.ravel()>0)&(rv.ravel()>0)&(np.linalg.norm(back-pixels,axis=1)<1)
+            keep &= (mask[y,x]>0)&(depth[y,x]>0)
+            target=lift(dst,depth[y,x],k)
+            keep &= np.linalg.norm(target-expected,axis=1)<.015
+            if keep.sum()>=12:
+                relative=rigid(camera[keep],target[keep])
+                keep &= np.linalg.norm(transform(camera,relative)-target,axis=1)<.005
+                if len(np.unique(np.floor(dst[keep]/8),axis=0))>=10:
+                    relative=rigid(camera[keep],target[keep])
+                    confirmations.append(np.linalg.inv(relative)@pose)
+            if len(confirmations)>=3:
+                # These follow-up frames were processed before this depth image
+                # entered the map. Their relative measurements must agree.
+                spread=max(distance(a,b) for a in confirmations for b in confirmations)
+                positions=[p[:3,:3]@center+p[:3,3] for p in confirmations]
+                offset=max(np.linalg.norm(a-b) for a in positions for b in positions)
+                if spread<.065 and offset<.006:
+                    anchors=[original,*confirmations]
+                    rot_step=np.mean([cv2.Rodrigues(p[:3,:3]@original[:3,:3].T)[0] for p in anchors],axis=0)
+                    updated=original.copy()
+                    updated[:3,:3]=cv2.Rodrigues(rot_step)[0]@original[:3,:3]
+                    updated[:3,3]=np.mean([p[:3,:3]@center+p[:3,3] for p in anchors],axis=0)-updated[:3,:3]@center
+                    self.integrate(updated,old_image,old_mask,old_depth,old_k)
+                    self.views.append(updated)
+                self.pending=None
+            elif age>=6:
+                self.pending=None
+            else:
+                self.pending=(*self.pending[:-1],age+1)
+        if self.pending is None and len(self.views)<64 and all(distance(v,pose)>.13 for v in self.views):
+            corners=cv2.goodFeaturesToTrack(gray,200,.002,4,mask=mask)
+            if corners is None:
+                return
+            pixels=corners[:,0]
+            x,y=np.rint(pixels).astype(int).T
+            keep=depth[y,x]>0
+            if keep.sum()>=12:
+                camera=lift(pixels[keep],depth[y[keep],x[keep]],k)
+                self.pending=(gray,image,mask,depth,k,pose,camera,pixels[keep],[],0)
