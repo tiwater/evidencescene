@@ -1,0 +1,622 @@
+[
+  {
+    "camera": "836212060125",
+    "session": "20200709_145837",
+    "target": 1
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200709_145837",
+    "target": 11
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200709_145837",
+    "target": 12
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200709_145837",
+    "target": 13,
+    "sensor": {
+      "ring_fraction": 0.4266666666666667,
+      "measured_target_fraction": 0.9907444668008049,
+      "range_agreement": 0.09545085296506906,
+      "quartile_agreement": [
+        0.0743801652892562,
+        0.0,
+        0.0032258064516129032,
+        0.3022508038585209
+      ]
+    },
+    "original_model_check": {
+      "checked": 2012,
+      "raw_p50_mm": 6.6851854073852195,
+      "raw_within10mm": 1075,
+      "raw_signed_p10_p50_p90_mm": [
+        -133.12764331036797,
+        -3.595899225629806,
+        4.298378261919346
+      ],
+      "plane_p50_mm": 106.97308047934972,
+      "plane_p90_mm": 225.34209465201792
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200709_145837",
+    "target": 1,
+    "sensor": {
+      "ring_fraction": 0.5811111111111111,
+      "measured_target_fraction": 0.9863336475023563,
+      "range_agreement": 0.029144768275203056,
+      "quartile_agreement": [
+        0.020100502512562814,
+        0.0,
+        0.0,
+        0.0973565441650548
+      ]
+    },
+    "original_model_check": {
+      "checked": 3789,
+      "raw_p50_mm": 19.181953639298644,
+      "raw_within10mm": 837,
+      "raw_signed_p10_p50_p90_mm": [
+        -94.84254237228633,
+        2.7742647401393095,
+        20.37966458164462
+      ],
+      "plane_p50_mm": 122.67116512074327,
+      "plane_p90_mm": 244.27811763333895
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200709_145837",
+    "target": 11,
+    "sensor": {
+      "ring_fraction": 0.43333333333333335,
+      "measured_target_fraction": 0.995754534928599,
+      "range_agreement": 0.0,
+      "quartile_agreement": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "original_model_check": {
+      "checked": 4464,
+      "raw_p50_mm": 17.115259444504925,
+      "raw_within10mm": 1683,
+      "raw_signed_p10_p50_p90_mm": [
+        -130.39946736773248,
+        -3.3322803761660635,
+        14.924357761543957
+      ],
+      "plane_p50_mm": 323.79776449489583,
+      "plane_p90_mm": 551.1194099530356
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200709_145837",
+    "target": 12,
+    "sensor": {
+      "ring_fraction": 0.68,
+      "measured_target_fraction": 0.9990785726252304,
+      "range_agreement": 0.001089963947346357,
+      "quartile_agreement": [
+        0.004020100502512563,
+        0.0,
+        0.0,
+        0.00033523298692591353
+      ]
+    },
+    "original_model_check": {
+      "checked": 5236,
+      "raw_p50_mm": 11.928003476649573,
+      "raw_within10mm": 1826,
+      "raw_signed_p10_p50_p90_mm": [
+        -44.67704107135534,
+        7.472174971371981,
+        12.91357299113277
+      ],
+      "plane_p50_mm": 131.21375727766903,
+      "plane_p90_mm": 238.8032080097791
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200709_145837",
+    "target": 13,
+    "sensor": {
+      "ring_fraction": 0.89,
+      "measured_target_fraction": 0.998018166804294,
+      "range_agreement": 0.23729935462518617,
+      "quartile_agreement": [
+        0.11317008603573792,
+        0.33113020489094513,
+        0.3587028457974851,
+        0.14588859416445624
+      ]
+    },
+    "original_model_check": {
+      "checked": 3837,
+      "raw_p50_mm": 9.372311625495566,
+      "raw_within10mm": 2040,
+      "raw_signed_p10_p50_p90_mm": [
+        2.526030549002556,
+        8.596205891616693,
+        39.355828476683875
+      ],
+      "plane_p50_mm": 44.035803571089495,
+      "plane_p90_mm": 85.86200411882206
+    }
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200709_152541",
+    "target": 6
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200709_152541",
+    "target": 18
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200709_152541",
+    "target": 20
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200709_152541",
+    "target": 6,
+    "sensor": {
+      "ring_fraction": 0.93,
+      "measured_target_fraction": 1.0,
+      "range_agreement": 0.07364167040862146,
+      "quartile_agreement": [
+        0.06283662477558348,
+        0.06474820143884892,
+        0.06463195691202872,
+        0.10233393177737882
+      ]
+    },
+    "original_model_check": {
+      "checked": 2049,
+      "raw_p50_mm": 9.401953006729524,
+      "raw_within10mm": 1122,
+      "raw_signed_p10_p50_p90_mm": [
+        -4.832219941198822,
+        8.282341389045044,
+        15.237251306891464
+      ],
+      "plane_p50_mm": 49.238101686642,
+      "plane_p90_mm": 52.16357702554597
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200709_152541",
+    "target": 18,
+    "sensor": {
+      "ring_fraction": 0.9244444444444444,
+      "measured_target_fraction": 0.9985141158989599,
+      "range_agreement": 0.09375,
+      "quartile_agreement": [
+        0.16071428571428573,
+        0.0,
+        0.0,
+        0.21301775147928995
+      ]
+    },
+    "original_model_check": {
+      "checked": 672,
+      "raw_p50_mm": 15.91906715497382,
+      "raw_within10mm": 56,
+      "raw_signed_p10_p50_p90_mm": [
+        10.356290519773935,
+        15.91906715497382,
+        44.31476389235261
+      ],
+      "plane_p50_mm": 115.07959977200044,
+      "plane_p90_mm": 205.80372190919437
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200709_152541",
+    "target": 20,
+    "sensor": {
+      "ring_fraction": 0.8866666666666667,
+      "measured_target_fraction": 1.0,
+      "range_agreement": 0.08020763563295379,
+      "quartile_agreement": [
+        0.17347622237106497,
+        0.022103148024112524,
+        0.0361687876758205,
+        0.08908238446081715
+      ]
+    },
+    "original_model_check": {
+      "checked": 4035,
+      "raw_p50_mm": 9.598601645410154,
+      "raw_within10mm": 2122,
+      "raw_signed_p10_p50_p90_mm": [
+        -15.585491828095943,
+        6.259809252530335,
+        15.895372570109402
+      ],
+      "plane_p50_mm": 36.771123129796244,
+      "plane_p90_mm": 47.25995948574282
+    }
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_153152",
+    "target": 4
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_153152",
+    "target": 8
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_153152",
+    "target": 10,
+    "sensor": {
+      "ring_fraction": 0.49777777777777776,
+      "measured_target_fraction": 0.6457858769931663,
+      "range_agreement": 0.23985890652557318,
+      "quartile_agreement": [
+        0.6445497630331753,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "original_model_check": {
+      "checked": 538,
+      "raw_p50_mm": 38.964636353537415,
+      "raw_within10mm": 99,
+      "raw_signed_p10_p50_p90_mm": [
+        -271.36438489910955,
+        -38.21555117268854,
+        24.766130094051398
+      ],
+      "plane_p50_mm": 221.03196995384195,
+      "plane_p90_mm": 278.92164672040275
+    }
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_153152",
+    "target": 11
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_153152",
+    "target": 4,
+    "sensor": {
+      "ring_fraction": 0.8977777777777778,
+      "measured_target_fraction": 0.9929808142255498,
+      "range_agreement": 0.000471253534401508,
+      "quartile_agreement": [
+        0.0019011406844106464,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "original_model_check": {
+      "checked": 1754,
+      "raw_p50_mm": 10.479136077068851,
+      "raw_within10mm": 845,
+      "raw_signed_p10_p50_p90_mm": [
+        -49.24578071965902,
+        7.637735666170764,
+        31.599623273172327
+      ],
+      "plane_p50_mm": 84.24062025003055,
+      "plane_p90_mm": 124.98209540581777
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_153152",
+    "target": 8,
+    "sensor": {
+      "ring_fraction": 0.9166666666666666,
+      "measured_target_fraction": 0.9992657856093979,
+      "range_agreement": 0.0,
+      "quartile_agreement": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "original_model_check": {
+      "checked": 2192,
+      "raw_p50_mm": 9.909055079795447,
+      "raw_within10mm": 1125,
+      "raw_signed_p10_p50_p90_mm": [
+        -14.767281131200496,
+        9.27356464365875,
+        15.18240028223399
+      ],
+      "plane_p50_mm": 37.14322682858867,
+      "plane_p90_mm": 40.38646373610829
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_153152",
+    "target": 10,
+    "sensor": {
+      "ring_fraction": 0.8333333333333334,
+      "measured_target_fraction": 1.0,
+      "range_agreement": 0.14211764705882354,
+      "quartile_agreement": [
+        0.4086629001883239,
+        0.1318267419962335,
+        0.026365348399246705,
+        0.0018796992481203006
+      ]
+    },
+    "original_model_check": {
+      "checked": 2007,
+      "raw_p50_mm": 10.517818368435016,
+      "raw_within10mm": 927,
+      "raw_signed_p10_p50_p90_mm": [
+        -24.318062244671612,
+        8.551000107735351,
+        18.491244424361103
+      ],
+      "plane_p50_mm": 38.59723025689732,
+      "plane_p90_mm": 54.38136861275915
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_153152",
+    "target": 11,
+    "sensor": {
+      "ring_fraction": 0.8877777777777778,
+      "measured_target_fraction": 0.9953048494198136,
+      "range_agreement": 0.010715007749848373,
+      "quartile_agreement": [
+        0.01009825327510917,
+        0.021768341843590434,
+        0.010466988727858293,
+        0.000536480686695279
+      ]
+    },
+    "original_model_check": {
+      "checked": 5055,
+      "raw_p50_mm": 14.838592296183117,
+      "raw_within10mm": 1462,
+      "raw_signed_p10_p50_p90_mm": [
+        -98.57228305742142,
+        2.098329424560008,
+        16.11401301798232
+      ],
+      "plane_p50_mm": 92.18525443470604,
+      "plane_p90_mm": 196.21413559785353
+    }
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_154808",
+    "target": 4
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_154808",
+    "target": 5,
+    "sensor": {
+      "ring_fraction": 0.4266666666666667,
+      "measured_target_fraction": 0.650328227571116,
+      "range_agreement": 0.058546433378196504,
+      "quartile_agreement": [
+        0.0,
+        0.0,
+        0.0,
+        0.1520979020979021
+      ]
+    },
+    "original_model_check": {
+      "checked": 1226,
+      "raw_p50_mm": 11.116231982156666,
+      "raw_within10mm": 578,
+      "raw_signed_p10_p50_p90_mm": [
+        -144.60944908905032,
+        -4.552467172980301,
+        8.760285285159986
+      ],
+      "plane_p50_mm": 100.00874008097277,
+      "plane_p90_mm": 287.2776896759774
+    }
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_154808",
+    "target": 8
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_154808",
+    "target": 14
+  },
+  {
+    "camera": "836212060125",
+    "session": "20200813_154808",
+    "target": 17,
+    "sensor": {
+      "ring_fraction": 0.6122222222222222,
+      "measured_target_fraction": 0.5772005772005772,
+      "range_agreement": 0.125,
+      "quartile_agreement": [
+        0.0,
+        0.14942528735632185,
+        0.09322033898305085,
+        0.1793103448275862
+      ]
+    },
+    "original_model_check": {
+      "checked": 386,
+      "raw_p50_mm": 93.02350301152474,
+      "raw_within10mm": 104,
+      "raw_signed_p10_p50_p90_mm": [
+        -162.99879917824268,
+        13.775372001290364,
+        147.3579709517658
+      ],
+      "plane_p50_mm": 66.15825455598923,
+      "plane_p90_mm": 94.06234427644478
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_154808",
+    "target": 4,
+    "sensor": {
+      "ring_fraction": 0.9555555555555556,
+      "measured_target_fraction": 0.9926658163265306,
+      "range_agreement": 0.04979119820109219,
+      "quartile_agreement": [
+        0.16342412451361868,
+        0.03617571059431524,
+        0.0,
+        0.0012755102040816326
+      ]
+    },
+    "original_model_check": {
+      "checked": 2671,
+      "raw_p50_mm": 19.535125440061197,
+      "raw_within10mm": 480,
+      "raw_signed_p10_p50_p90_mm": [
+        -49.81379736748337,
+        13.82741724160319,
+        25.806739438891448
+      ],
+      "plane_p50_mm": 133.79491703097258,
+      "plane_p90_mm": 182.39729538411632
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_154808",
+    "target": 5,
+    "sensor": {
+      "ring_fraction": 0.8722222222222222,
+      "measured_target_fraction": 1.0,
+      "range_agreement": 0.0,
+      "quartile_agreement": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "original_model_check": {
+      "checked": 3729,
+      "raw_p50_mm": 9.273785927116919,
+      "raw_within10mm": 2007,
+      "raw_signed_p10_p50_p90_mm": [
+        -52.82757095693345,
+        4.698021864593005,
+        11.894270309269483
+      ],
+      "plane_p50_mm": 65.34252076990043,
+      "plane_p90_mm": 82.87221872350344
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_154808",
+    "target": 8,
+    "sensor": {
+      "ring_fraction": 0.8333333333333334,
+      "measured_target_fraction": 1.0,
+      "range_agreement": 0.021645021645021644,
+      "quartile_agreement": [
+        0.0426098535286285,
+        0.0,
+        0.0,
+        0.043941411451398134
+      ]
+    },
+    "original_model_check": {
+      "checked": 2410,
+      "raw_p50_mm": 8.643523791909246,
+      "raw_within10mm": 1635,
+      "raw_signed_p10_p50_p90_mm": [
+        -6.262258019402567,
+        8.031199817061463,
+        11.787810917401375
+      ],
+      "plane_p50_mm": 38.218018981024,
+      "plane_p90_mm": 40.363039285948545
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_154808",
+    "target": 14,
+    "sensor": {
+      "ring_fraction": 0.9077777777777778,
+      "measured_target_fraction": 0.9960720130932897,
+      "range_agreement": 0.02366086099244167,
+      "quartile_agreement": [
+        0.0,
+        0.0,
+        0.0,
+        0.09424083769633508
+      ]
+    },
+    "original_model_check": {
+      "checked": 2590,
+      "raw_p50_mm": 12.487838772371473,
+      "raw_within10mm": 935,
+      "raw_signed_p10_p50_p90_mm": [
+        -22.835987961813764,
+        9.98238227519388,
+        45.29960495335749
+      ],
+      "plane_p50_mm": 89.92226533924097,
+      "plane_p90_mm": 143.92352035128903
+    }
+  },
+  {
+    "camera": "932122061900",
+    "session": "20200813_154808",
+    "target": 17,
+    "sensor": {
+      "ring_fraction": 0.9733333333333334,
+      "measured_target_fraction": 1.0,
+      "range_agreement": 0.4596069868995633,
+      "quartile_agreement": [
+        0.3558951965065502,
+        0.27729257641921395,
+        0.39956331877729256,
+        0.8056768558951966
+      ]
+    },
+    "original_model_check": {
+      "checked": 1786,
+      "raw_p50_mm": 14.679967418551488,
+      "raw_within10mm": 472,
+      "raw_signed_p10_p50_p90_mm": [
+        4.56142189803721,
+        14.679967418551488,
+        20.920531535536025
+      ],
+      "plane_p50_mm": 25.62863199591847,
+      "plane_p90_mm": 30.760557636010933
+    }
+  }
+]
