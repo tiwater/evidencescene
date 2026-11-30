@@ -144,6 +144,17 @@ class EdgeKeyframes(PatchKeyframes):
         else:
             gray, mask, depth, k = calibrated_crop(gray, mask, depth, intrinsics)
         obs = edge_samples(gray, mask, depth, k)
+        if self._bridged_this_frame:
+            if len(obs[0]) >= 24:
+                edge_pts = transform(obs[2], np.linalg.inv(pose))
+                edge_kind = np.ascontiguousarray(obs[3], dtype=np.uint8)
+                edge_pts.setflags(write=False)
+                edge_kind.setflags(write=False)
+                self.edges = [(pose, edge_pts, edge_kind, self.frame_index - 1)]
+            else:
+                self.edges = []
+            self.pose, self.velocity = pose, pose @ np.linalg.inv(previous)
+            return pose
         views = sorted(self.edges, key=lambda v: distance(v[0], pose))
         selected = [
             (src, kind) for rot, src, kind, _ in views[:2] if distance(rot, pose) < 0.20
