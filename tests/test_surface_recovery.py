@@ -105,3 +105,33 @@ def test_projected_rays_distinguish_sensor_edge_from_object_crop():
     residuals = surface.errors(surface, poses, 1, cp.RawKernel(_SAMPLE, "sample"), cp)
     np.testing.assert_array_equal(residuals[:,:,6].mean(axis=1), [1., 1., 0.])
     np.testing.assert_array_equal(residuals[:,:,5].mean(axis=1), [1., 0., 0.])
+
+
+def test_only_coherent_nearer_exterior_depth_can_hide_a_source_ray():
+    import cupy as cp
+    from types import SimpleNamespace
+    from evidencescene.tracking._bidirectional_surface import TargetSurface, _SAMPLE
+
+    mask = np.zeros((76, 112), bool)
+    mask[17:60, 16:95] = True
+    depth = np.full(mask.shape, 1200, np.uint16)
+    depth[mask] = 800
+    frame = SimpleNamespace(color_rgb=np.zeros((*mask.shape, 3), np.uint8), mask=mask,
+                            depth_mm=depth, evidence_hash="source", intrinsics=np.array(
+                                [[200., 0, 56.], [0, 200., 38.], [0, 0, 1.]]))
+    source = TargetSurface(frame)
+    mask = mask.copy()
+    mask[:, 34:70] = False
+    depth = depth.copy()
+    depth[:, 34:46] = 610
+    depth[:, 46:58] = 1100
+    depth[:, 58:70] = 0
+    frame.mask, frame.depth_mm, frame.evidence_hash = mask, depth, "occluded"
+    target = TargetSurface(frame)
+    result = source.errors(target, np.eye(4)[None], 1, cp.RawKernel(_SAMPLE, "sample"), cp)
+    xyz = source.xyz.get()
+    u = np.rint(200 * xyz[:, 0] / xyz[:, 2] + 56).astype(int)
+    for region, hidden in (((36, 44), 1), ((48, 56), 0), ((60, 68), 0), ((72, 90), 0)):
+        keep = (u >= region[0]) & (u < region[1])
+        assert keep.any()
+        np.testing.assert_array_equal(result[0, keep, 7], hidden)

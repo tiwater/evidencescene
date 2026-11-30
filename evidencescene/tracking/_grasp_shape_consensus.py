@@ -105,6 +105,11 @@ class GraspShapeConsensus:
             latest = [self.latest_material_anchor]
             candidates = candidates_for(latest) or candidates_for(latest, clipped=True)
         if not candidates:
+            anchors = list(reversed(self.material_anchors))
+            if self.latest_material_anchor is not self.material_anchors[-1]:
+                anchors.insert(0, self.latest_material_anchor)
+            candidates = candidates_for(anchors, occluded=True)
+        if not candidates:
             return None
         pose, correspondence, ancestor = max(candidates, key=lambda c: min(c[1]["forward"]["checked_cells"], c[1]["reverse"]["checked_cells"]))
         for other, _, _ in candidates:

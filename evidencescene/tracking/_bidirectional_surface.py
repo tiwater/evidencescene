@@ -34,17 +34,31 @@ extern "C" __global__ void sample(
             sample[0] += weight*8.f;
             continue;
         }
-        const float* values = image + (py*width+px)*6;
+        const float* values = image + (py*width+px)*7;
         for (int k=0; k<6; k++) sample[k] += weight * values[k];
     }
-    float* out = errors + j*7;
+    float* out = errors + j*8;
     const float* ref = source + i*4;
     for (int k=0; k<4; k++) out[k] = sample[k]-ref[k];
     out[4] = sample[4]-z;
     out[5] = sample[5]>.7f && sample[4]>0.f && z>0.;
     out[6] = z>0. && u+x0>=0 && v+y0>=0 && u+x0<=sensor_w-1 && v+y0<=sensor_h-1;
+    int rx = (int)nearbyint(u), ry = (int)nearbyint(v);
+    float front = (rx >= 0 && rx < width && ry >= 0 && ry < height)
+                  ? image[(ry*width+rx)*7+6] : 0.f;
+    out[7] = front > 0.f && z > front + .025;
+
 }
 """
+
+
+def measured_exterior(mask, depth):
+    """Return sensor ranges only where adjacent exterior rays measure the same surface."""
+    kernel = np.ones((3, 3), np.uint8)
+    low = cv2.erode(depth, kernel)
+    high = cv2.dilate(depth, kernel)
+    reliable = (low > 0) & (high - low < .012) & (cv2.dilate(mask, kernel) == 0)
+    return np.where(reliable, high, 0).astype(np.float32)
 
 
 class TargetSurface:
@@ -87,10 +101,13 @@ class TargetSurface:
         self.count = len(x)
         self.center = np.median(xyz, axis=0)
         self.xyz = cp.asarray(xyz)
+        self.axes = np.linalg.eigh(np.cov(xyz.T))[1].T
         self.camera = tuple(np.float64(v) for v in (
             frame.intrinsics[0,0], frame.intrinsics[1,1], frame.intrinsics[0,2]-x0, frame.intrinsics[1,2]-y0))
         signed = cv2.distanceTransform(1-mask, cv2.DIST_L2, 3)-cv2.distanceTransform(mask, cv2.DIST_L2, 3)
         strong = (mask > 0) & (depth > 0) & (np.abs(depth-median) < width_m)
+        exterior = measured_exterior(mask, depth)
+        self.has_foreground = bool(np.any((exterior > 0) & (exterior < median - .025)))
         self.images, self.refs, self.intensity = [], [], []
         for sigma in (2.5, 1.):
             def smooth(values, support):
@@ -100,7 +117,7 @@ class TargetSurface:
                 filtered = cv2.GaussianBlur((values*support).astype(np.float32), (0,0), sigma)
                 return filtered / np.maximum(w, 1e-6)
             colors = smooth(rgb, mask > 0)
-            fields = np.dstack((signed, colors, smooth(depth, strong), mask)).astype(np.float32)
+            fields = np.dstack((signed, colors, smooth(depth, strong), mask, exterior)).astype(np.float32)
             self.images.append(cp.asarray(fields))
             self.refs.append(cp.asarray(np.ascontiguousarray(fields[y,x,:4])))
             self.intensity.append(colors[y,x].mean(axis=1))
@@ -109,7 +126,7 @@ class TargetSurface:
         image = other.images[level]
         height, width = image.shape[:2]
         n = self.count * len(poses)
-        output = cp.empty((len(poses), self.count, 7), cp.float32)
+        output = cp.empty((len(poses), self.count, 8), cp.float32)
         kernel(((n+127)//128,), (128,), (
             self.xyz, self.refs[level], image, cp.asarray(np.ascontiguousarray(poses)), output,
             np.int32(self.count), np.int32(len(poses)), np.int32(width), np.int32(height), *other.camera, *other.sensor))
@@ -129,13 +146,15 @@ def dense_link(previous, current):
     return link_surfaces(TargetSurface(previous), TargetSurface(current))
 
 
-def link_surfaces(a, b, *, clipped=False):
+def link_surfaces(a, b, *, clipped=False, occluded=False):
     """Fit and verify two prepared observations without rebuilding their image pyramids."""
     import cupy as cp
 
     if not a.count or not b.count:
         return None
     if clipped and not (a.touches_edge or b.touches_edge):
+        return None
+    if occluded and not (a.has_foreground or b.has_foreground):
         return None
     kernel = cp.RawKernel(_SAMPLE, "sample")
 
@@ -156,10 +175,12 @@ def link_surfaces(a, b, *, clipped=False):
             contour = e[:,:,0].clip(-8,8)/2
             depth = np.where(visible,e[:,:,4].clip(-.035,.035),.025)/.006
             color = np.where(visible[:,:,None],e[:,:,1:4].clip(-70,70),50)/24
-            if clipped:
+            if clipped or occluded:
                 # A projected ray beyond the physical sensor has no observed
                 # color, range or silhouette. An in-image crop miss still does.
                 observed = e[:,:,6] > 0
+                if occluded:
+                    observed &= e[:, :, 7] == 0
                 weight = observed / np.sqrt(np.maximum(observed.mean(axis=1, keepdims=True), .4))
                 contour, depth, color = contour*weight, depth*weight, color*weight[:,:,None]
             blocks.extend((contour, depth, color.reshape(len(batch),-1)))
@@ -181,8 +202,10 @@ def link_surfaces(a, b, *, clipped=False):
     for source, dest, batch in ((a,b,pose),(b,a,np.linalg.inv(pose))):
         errors = source.errors(dest,batch,1,kernel,cp)
         e = exposure_corrected(errors, ~source.held)[0,source.held]
-        if clipped:
+        if clipped or occluded:
             within = e[:,6] > 0
+            if occluded:
+                within &= e[:, 7] == 0
             if within.mean() < .4:
                 return None
         else:
@@ -201,10 +224,45 @@ def link_surfaces(a, b, *, clipped=False):
             return None
         checks.append(dict(coverage=float(good[within].mean()), checked_cells=len(regions),
                            median_mm=float(np.median(abs(e[good,4]))*1000), texture_correlation=correlation))
+        if occluded:
+            checks[-1]["measured_occluder_fraction"] = float(e[:, 7].mean())
         if clipped:
             checks[-1]["in_sensor_fraction"] = float(within.mean())
     if clipped and min(c["in_sensor_fraction"] for c in checks) > .95:
         return None
     method = "bidirectional_sensor_clipped_surface" if clipped else "bidirectional_measured_surface"
+    if occluded:
+        if max(c["measured_occluder_fraction"] for c in checks) < .12:
+            return None
+        margin = orientation_margin(a, b, pose[0], kernel, cp)
+        if margin < .045:
+            return None
+        method = "bidirectional_surface_with_measured_foreground"
+        for check in checks:
+            check["alternative_rotation_margin"] = margin
     return pose[0], dict(method=method, source_hash=a.evidence_hash,
                          target_hash=b.evidence_hash, forward=checks[0], reverse=checks[1])
+
+
+def orientation_margin(source, target, pose, kernel, cp):
+    """Score widely separated rotations on validation rays after foreground censoring."""
+    from ._measured_patch_gauge import challenge_axes
+
+    turns = challenge_axes(source.axes @ pose[:3, :3].T)
+    poses = np.repeat(pose[None], len(turns) + 1, axis=0)
+    poses[1:, :3, :3] = turns @ pose[:3, :3]
+    pivot = pose[:3, :3] @ source.center + pose[:3, 3]
+    poses[1:, :3, 3] = pivot - poses[1:, :3, :3] @ source.center
+    scores = []
+    for start in range(0, len(poses), 8):
+        batch = poses[start:start + 8]
+        directions = []
+        for a, b, matrices in ((source, target, batch), (target, source, np.linalg.inv(batch))):
+            e = exposure_corrected(a.errors(b, matrices, 1, kernel, cp), ~a.held)[:, a.held]
+            observed = (e[:, :, 6] > 0) & (e[:, :, 7] == 0)
+            color = np.maximum(0, 1 - np.abs(e[:, :, 1:4]).max(axis=2) / 32)
+            depth = np.maximum(0, 1 - abs(e[:, :, 4]) / .015)
+            support = observed * (e[:, :, 5] > 0) * color * depth
+            directions.append(support.sum(axis=1) / np.maximum(observed.sum(axis=1), .55 * observed.shape[1]))
+        scores.extend(np.minimum(*directions))
+    return float(scores[0] - max(scores[1:]))
