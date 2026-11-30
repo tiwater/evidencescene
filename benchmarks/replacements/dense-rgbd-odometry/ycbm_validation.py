@@ -99,7 +99,7 @@ def prepare(archives, work):
                     dest.write_bytes(raw)
 
 
-def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
+def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None, measure_resources=False):
     # Import the installed/frozen implementation selected by the caller. This
     # function receives only calibration, masks and registered RGB-D images.
     from evidencescene.primitives.bundletrack_live_input import (
@@ -139,14 +139,19 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
             cv2.setRNGSeed(0)
             poses, recovered = [], []
             geometry_frames = []
+            pose_checks = []
+            stationary_frames = []
             first = None
             observed = hashlib.sha256(k.tobytes())
-            measured = scene in SPLIT["partitions"]["reserved_test"]
+            measured = measure_resources or scene in SPLIT["partitions"]["reserved_test"]
+            initial_geometry_evidence = None
             receipt = {}
             times = []
             with ExitStack() as stack:
                 for i in range(frames):
                     stem = f"{i:06d}"
+                    if measured and first is None:
+                        packet_start = perf_counter()
                     with Image.open(folder / (stem + ".seg.png")) as img:
                         mask = np.asarray(img) == index
                     if first is None and not mask.any():
@@ -155,6 +160,7 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                     if first is None:
                         first = i
                         if measured:
+                            stream_start = packet_start
                             from replay_dex_observations import implementation, sample_worker_gpu
                             if backend_name not in ("sdk-cuda", "bundletrack") or not target:
                                 raise ValueError("reserved replay requires an isolated GPU target")
@@ -189,6 +195,12 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                     row = tracker.track_registered(frame)
                     if measured:
                         times.append((perf_counter() - started) * 1000)
+                    temporal = row.get("temporal_motion_evidence")
+                    metric_link = row.get("metric_link_evidence")
+                    if temporal or (metric_link and metric_link.get("target_hash") == frame.evidence_hash):
+                        pose_checks.append(dict(frame=i, temporal=temporal, metric_link=metric_link))
+                    if row.get("stationary_evidence"):
+                        stationary_frames.append(i)
                     pose = row["camera_from_object"]
                     if backend_name == "bundletrack" and pose is not None:
                         from suite_common import polar_so3
@@ -196,14 +208,21 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                         pose = polar_so3(pose)
                         pose = pose.tolist() if pose is not None else None
                     poses.append(pose)
+                    if measured and i == first:
+                        first_output = perf_counter()
+                    if pose is not None and initial_geometry_evidence is None:
+                        initial_geometry_evidence = row.get("initial_geometry_evidence")
                     if row.get("registration_method") == "depth_surface":
                         geometry_frames.append(i)
                     if row.get("registration_method") == "verified_backward_flow":
                         recovered.append(i)
                 if measured and first is not None:
+                    stream_end = perf_counter()
                     stop.set()
                     gpu, usage = monitor.result()
                     receipt = dict(gpu=gpu, gpu_usage=usage, update_ms=times,
+                                   stream_elapsed_s=stream_end - stream_start,
+                                   cold_start_to_first_output_s=first_output - stream_start,
                                    peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                                    implementation=implementation(backend_name, tracker))
             dest = output / scene / (name + ".json.gz")
@@ -220,9 +239,12 @@ def run(inputs, output, backend_name="sdk-cuda", scene_name=None, target=None):
                     else None
                 ),
                 decoded_inputs_sha256=observed.hexdigest(),
+                **({"initial_geometry_evidence": initial_geometry_evidence} if initial_geometry_evidence else {}),
                 recovered=recovered,
                 geometry_frames=geometry_frames,
                 poses=poses,
+                **({"pose_checks": pose_checks} if pose_checks else {}),
+                **({"verified_stationary_frames": stationary_frames} if stationary_frames else {}),
                 **receipt,
             )
             dest.write_bytes(
@@ -351,6 +373,11 @@ def score(work, archives, output):
                         update_p95_ms=float(np.percentile(updates, 95)) if updates else None,
                         peak_rss_kib=arm["peak_rss_kib"], **arm["gpu_usage"],
                     )
+            if first is not None and any("stream_elapsed_s" in run for run in (a,b)):
+                from publication_comparison import stream_receipt
+                for key, run in (("control", a), ("candidate", b)):
+                    timings = row.setdefault("runtime", {}).setdefault(key, {})
+                    timings.update(stream_receipt(run, run["frames"] - first))
             rows.append(row)
             if first is None:
                 row["status"] = "never_visible"
@@ -462,6 +489,7 @@ if __name__ == "__main__":
             )
             sub.add_argument("--scene", dest="scene_name")
             sub.add_argument("--target")
+            sub.add_argument("--measure-resources", action="store_true", help="Measure an isolated GPU target on a development group")
         for arg in args:
             sub.add_argument(arg, type=Path)
     partition = parser.add_mutually_exclusive_group()
