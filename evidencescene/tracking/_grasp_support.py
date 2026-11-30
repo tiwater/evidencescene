@@ -52,13 +52,30 @@ def measured_hand(frame, landmarks, world):
         return None
     relative = world @ cv2.Rodrigues(rotation)[0].T
     offsets = []
+    observed = []
     for n, (x, y) in enumerate(pixels):
         window = np.s_[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
         z = frame.depth_mm[window] * .001
         predicted = translation[2, 0] + relative[n, 2]
-        usable = (z > 0) & (mask[window] == 0) & (abs(z - predicted) < max(.10, .30 * predicted))
+        usable = (z > 0) & (mask[window] == 0)
+        if usable.sum() >= 6 and np.ptp(np.percentile(z[usable], [25, 75])) <= .018:
+            observed.append((n, np.median(z[usable]) - relative[n, 2]))
+        usable &= abs(z - predicted) < max(.10, .30 * predicted)
         if usable.sum() >= 6:
             offsets.append(np.median(z[usable]) - relative[n, 2])
+    # Projected hand size depends on articulation and the model's unknown scale.
+    # Let independent measured palm/finger ranges resolve that ambiguity.
+    if len(observed) >= 10:
+        ids, shifts = map(np.asarray, zip(*observed))
+        close = abs(shifts[:, None] - shifts) < .035
+        chosen = close[np.argmax(close.sum(axis=1))]
+        supported = set(ids[chosen])
+        if (chosen.sum() >= max(10, .7 * len(observed)) and len(supported & set(PALM)) >= 3
+                and len(supported & set(TIPS)) >= 2):
+            xyz = lift(uv, np.median(shifts[chosen]) + relative[:, 2], k)
+            radius = np.linalg.norm(xyz[5] - xyz[17])
+            if .035 <= radius <= .12:
+                return xyz
     if len(offsets) < 4:
         return None
     offsets = np.sort(offsets)
