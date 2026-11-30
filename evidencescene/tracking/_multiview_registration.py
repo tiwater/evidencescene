@@ -555,6 +555,7 @@ class PatchKeyframes(LandmarkViews):
 
     def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
         self.frame_index += 1
+        self._raw_color = rgb
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         support, depth = self.prepare_depth(mask, depth_mm)
         return self.track_observation(gray, support, depth, intrinsics)
