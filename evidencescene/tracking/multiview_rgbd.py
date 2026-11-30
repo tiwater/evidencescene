@@ -121,6 +121,11 @@ class MultiviewRgbdBackend:
         old_view = self._tracker.last
         try:
             depth = frame.depth_mm
+            layer_evidence = None
+            if self._bootstrap is not None and self._last_measured_pose is not None:
+                from ._target_range_layers import target_ranges
+                depth, layer_evidence = target_ranges(frame, self._last_measured_pose[0])
+            registration_depth = depth
             initial_geometry = None
             sparse_measured_origin = False
             if self._bootstrap is not None and old_view is None:
@@ -154,7 +159,7 @@ class MultiviewRgbdBackend:
                     pose = self._start_measured_map(frame, link)
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:
                 pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,
-                                                 sensor_depth_mm=frame.depth_mm)
+                                                 sensor_depth_mm=registration_depth)
             if (pose is None and self._sparse_anchor is not None and not self._awaits_measured_link
                     and self._rejected_update is None):
                 anchor, anchor_pose = self._sparse_anchor
@@ -261,6 +266,7 @@ class MultiviewRgbdBackend:
             pose_source="multiview_rgbd",
             registration_device=self.registration_device,
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
+            target_range_evidence=layer_evidence,
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
             temporal_motion_evidence=_copy_gauge(temporal_evidence),
             **(
