@@ -43,6 +43,7 @@ class MultiviewRgbdBackend:
             raise ValueError("device must be auto, cpu or cuda")
         self.registration_device = device
         self._accelerator = None
+        self._object_axes = None
         if metric_depth_model is not None and (device != "cuda" or not edge_refinement):
             raise ValueError("metric_depth_model requires CUDA with edge refinement")
         self._bootstrap = None
@@ -68,6 +69,8 @@ class MultiviewRgbdBackend:
 
                 self._tracker.refine_edges = self._accelerator.edges
                 self._tracker.volume = VolumetricAnchor()
+                from ._rectilinear_pose import ObjectAxes
+                self._object_axes = ObjectAxes()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
         self._witness = None
@@ -204,6 +207,9 @@ class MultiviewRgbdBackend:
                   and self._last_measured_pose is not None and not self._awaits_measured_link
                   and self._rejected_update is None):
                 pose, temporal_evidence = self._recover_gap(frame)
+            axes_evidence = None
+            if self._object_axes is not None and not self._awaits_measured_link:
+                pose, axes_evidence = self._object_axes.update(frame, pose)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -267,6 +273,7 @@ class MultiviewRgbdBackend:
             registration_device=self.registration_device,
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             target_range_evidence=layer_evidence,
+            rectilinear_orientation_evidence=axes_evidence,
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
             temporal_motion_evidence=_copy_gauge(temporal_evidence),
             **(
@@ -389,6 +396,7 @@ class MultiviewRgbdBackend:
 
     def close(self):
         self._accelerator = None
+        self._object_axes = None
         self._tracker = None
         self._bootstrap = None
         self._first_bearings = None
