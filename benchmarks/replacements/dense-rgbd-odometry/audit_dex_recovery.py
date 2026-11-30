@@ -66,10 +66,28 @@ def audit(data, receipt):
                     for i in added:
                         if i and reference[i] is not None:
                             errors.append(pose_geometry(polar_so3(after[i]) @ gauge, polar_so3(reference[i]), center, axis))
+                revised_geometry = []
+                if changed and reference[0] is not None and before[0] is not None and after[0] is not None:
+                    gauges = [np.linalg.solve(polar_so3(stream[0]), polar_so3(reference[0]))
+                              for stream in (before, after)]
+                    for i in changed:
+                        if not i or reference[i] is None:
+                            continue
+                        sample = dict(index=i)
+                        truth = polar_so3(reference[i])
+                        for arm, stream, gauge in zip(("before", "after"), (before, after), gauges):
+                            estimate = polar_so3(stream[i]) @ gauge
+                            centroid, rotation, _ = pose_geometry(estimate, truth, center, axis)
+                            difference = estimate - truth
+                            add = np.linalg.norm(mesh @ difference[:3, :3].T + difference[:3, 3], axis=1).mean()
+                            sample[arm] = dict(centroid_mm=float(centroid), rotation_deg=float(rotation),
+                                               add_mm=float(1000 * add))
+                        revised_geometry.append(sample)
                 samples.extend(errors)
                 tracks.append(dict(subject=subject, recording=session, camera=camera, target=target, grasped=row["grasped"],
                                    new_indices=added, removed_indices=removed, changed_indices=changed,
-                                   new_pose_geometry=summarize_geometry(errors)))
+                                   new_pose_geometry=summarize_geometry(errors),
+                                   **({"revised_pose_geometry": revised_geometry} if revised_geometry else {})))
     if index:
         raise ValueError("registered rows missing from observation plan")
     return dict(tracks=tracks, new_pose_geometry=summarize_geometry(samples),
