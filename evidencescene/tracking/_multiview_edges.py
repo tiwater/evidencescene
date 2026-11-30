@@ -108,6 +108,9 @@ class EdgeKeyframes(PatchKeyframes):
             return None
         if mask.sum() < 20:
             return pose
+        # Preserve native sensor rays for distance-field integration. Descriptor
+        # registration uses its calibrated normalized crop independently.
+        sensor_mask, sensor_depth = mask, depth
         if self._last_crop is not None and self._last_crop[0] == self.frame_index:
             gray, mask, depth, k = self._last_crop[1]
         else:
@@ -119,7 +122,11 @@ class EdgeKeyframes(PatchKeyframes):
         ]
         new = self.refine_edges(pose, selected, obs, k)
         if self.volume is not None:
-            new = self.volume.refine(new, mask, depth, k)
+            left, top, width, height = cv2.boundingRect(sensor_mask)
+            roi = np.s_[top:top+height, left:left+width]
+            camera = intrinsics.copy()
+            camera[:2,2] -= [left,top]
+            new = self.volume.refine(new, sensor_mask[roi], sensor_depth[roi], camera)
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)

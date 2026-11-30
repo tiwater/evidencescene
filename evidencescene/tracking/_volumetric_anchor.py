@@ -73,10 +73,11 @@ class VolumetricAnchor:
 
     def refine(self, pose, mask, depth, k):
         interior = cv2.erode(mask, np.ones((3,3), np.uint8))
-        y, x = np.nonzero(interior[::2,::2] & (depth[::2,::2] > 0))
+        stride = max(1, int(np.ceil(np.sqrt(mask.size/6000))))
+        y, x = np.nonzero(interior[::stride,::stride] & (depth[::stride,::stride] > 0))
         if len(x) < 40:
             return pose
-        x, y = 2*x, 2*y
+        x, y = stride*x, stride*y
         camera = lift(np.column_stack((x,y)), depth[y,x], k)
         inverse = np.linalg.inv(pose)
         if not self.views:
