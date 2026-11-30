@@ -46,6 +46,7 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._metric_link_evidence = None
         self._awaits_measured_link = False
+        self._stationary_witness = None
         if device == "cuda":
             from ._multiview_cuda import CudaRegistration
 
@@ -126,6 +127,19 @@ class MultiviewRgbdBackend:
                     if measured_view is None:
                         depth, initial_geometry = self._bootstrap.complete(frame)
             pose = None
+            stationary = None
+            if self._stationary_witness is not None and not self._awaits_measured_link:
+                stationary = self._stationary_witness.check(frame)
+                if stationary is not None:
+                    reference = self._stationary_witness.pose
+                    # Skip map integration only while the map still sits at the
+                    # witnessed pose. Returning to this image after independent
+                    # motion must be handled by the ordinary registration path.
+                    if np.allclose(self._tracker.pose, reference, atol=1e-8, rtol=0):
+                        pose = reference.copy()
+                        self._tracker.frame_index += 1
+                    else:
+                        stationary = None
             if self._first_bearings is not None and (self._first_bearings.attempts < 8 or self._index % 8 == 0):
                 link = self._first_bearings.link(frame)
                 if link is not None:
@@ -152,6 +166,10 @@ class MultiviewRgbdBackend:
                 from ._measured_gauge_link import FirstViewBearings
                 self._first_bearings = FirstViewBearings(frame)
                 self._awaits_measured_link = True
+            if (self._bootstrap is not None and self._gauge_reference is None
+                    and pose is not None and initial_geometry is None):
+                from ._stationary_witness import StationaryWitness
+                self._stationary_witness = StationaryWitness(frame, pose)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -213,6 +231,7 @@ class MultiviewRgbdBackend:
             registration_device=self.registration_device,
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
+            stationary_evidence=_copy_gauge(stationary),
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
@@ -240,6 +259,7 @@ class MultiviewRgbdBackend:
         self._bootstrap = None
         self._first_bearings = None
         self._witness = None
+        self._stationary_witness = None
         self._gauge_reference = None
         self._rows.clear()
         self._ids.clear()
