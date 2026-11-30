@@ -99,3 +99,7 @@ Several opened YCB-M recordings gave native BundleTrack zero first-visible-gauge
 ### Same SDK configuration across opened moving-camera and grasp data
 
 Evaluate 9316da3864626e3bb85f15b0cf528bcb2bf1dc81 across the ten opened YCB-M recordings using the same GPU metric-depth, flow and hand-landmark weights and the same observation restrictions as its four-action DexYCB transfer. Run every registered target slot. Reuse the native output bytes only after matching their original pair receipts, inputs, T4 device and VM boot. Report the first-visible and common-start analyses. Report end-to-end comparisons only where both workers recorded this timing boundary. Keep the ten opened recordings distinct from the nine reserved recordings.
+
+### Prospective transfer of measured small-surface initialization
+
+Freeze b8f3faf8f0e61def405794b289c00a06af8e57f9 for the same four-action, 32-track prospective development comparison before opening any trajectories or scores from those actions. Its 138-track development gain came from one previously inspected object. Use the existing eight observation packets, ae3443c harness, pinned metric-depth, flow and hand models and identical native output bytes on the same T4 and VM boot. Independently score all tracks from the original labels, including abstentions. Report every added, changed and removed pose relative to 9316da3. Report all three frozen SDKs on these actions. They share the same four recordings and contribute one cohort. The nine moving-camera and official DexYCB test partitions remain reserved.
