@@ -50,6 +50,30 @@
         "scored_poses": 828,
         "severe_rotations": 0,
         "frame_mean_auc": 0.731358926536716
+      },
+      "spatial-scale": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 828,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.731358926536716
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 828,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.731358926536716
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 840,
+        "scored_poses": 336,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.36565530484656433
       }
     }
   },
@@ -104,6 +128,30 @@
         "scored_poses": 911,
         "severe_rotations": 0,
         "frame_mean_auc": 0.6092736741487821
+      },
+      "spatial-scale": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 911,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6070683393327885
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 911,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.6070683393327885
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1059,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
       }
     }
   },
@@ -138,6 +186,30 @@
       "metric-bootstrap": {
         "visible_tracks": 8,
         "initialized_on_first_visible": 0,
+        "denominator": 1241,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "spatial-scale": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 776,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.25997131777310606
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
+        "denominator": 1241,
+        "scored_poses": 776,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.25997131777310606
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 8,
+        "initialized_on_first_visible": 8,
         "denominator": 1241,
         "scored_poses": 0,
         "severe_rotations": 0,
@@ -177,6 +249,198 @@
         "visible_tracks": 7,
         "initialized_on_first_visible": 0,
         "denominator": 1294,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "spatial-scale": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 365,
+        "severe_rotations": 103,
+        "frame_mean_auc": 0.03679430387660357
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 365,
+        "severe_rotations": 103,
+        "frame_mean_auc": 0.03679430387660357
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 7,
+        "initialized_on_first_visible": 7,
+        "denominator": 1294,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      }
+    }
+  },
+  "004_007_024_037_040_052": {
+    "group": "spatial-transfer",
+    "scene": "004_007_024_037_040_052",
+    "arms": {
+      "control": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 3,
+        "denominator": 995,
+        "scored_poses": 319,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.2866235311449984
+      },
+      "metric-bootstrap": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 608,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.38697886643660956
+      },
+      "spatial-scale": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 608,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.3884837840171594
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 608,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.3884837840171594
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 995,
+        "scored_poses": 319,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.2839408899993685
+      }
+    }
+  },
+  "005_008_019_025_036_051": {
+    "group": "spatial-transfer",
+    "scene": "005_008_019_025_036_051",
+    "arms": {
+      "control": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "metric-bootstrap": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "spatial-scale": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 1098,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      }
+    }
+  },
+  "003_011_019_021_051": {
+    "group": "link-transfer",
+    "scene": "003_011_019_021_051",
+    "arms": {
+      "control": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 0,
+        "denominator": 810,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "spatial-scale": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 589,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.35854297471008273
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 589,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.35854297471008273
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 5,
+        "initialized_on_first_visible": 5,
+        "denominator": 810,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      }
+    }
+  },
+  "005_011_019_024_035_052": {
+    "group": "link-transfer",
+    "scene": "005_011_019_024_035_052",
+    "arms": {
+      "control": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 0,
+        "denominator": 984,
+        "scored_poses": 0,
+        "severe_rotations": 0,
+        "frame_mean_auc": 0.0
+      },
+      "spatial-scale": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 660,
+        "severe_rotations": 101,
+        "frame_mean_auc": 0.275493782122846
+      },
+      "measured-gauge-link": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
+        "scored_poses": 660,
+        "severe_rotations": 101,
+        "frame_mean_auc": 0.275493782122846
+      },
+      "verified-bootstrap": {
+        "visible_tracks": 6,
+        "initialized_on_first_visible": 6,
+        "denominator": 984,
         "scored_poses": 0,
         "severe_rotations": 0,
         "frame_mean_auc": 0.0

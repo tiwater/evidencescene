@@ -715,6 +715,97 @@
         "poses_sha256": "20cf6846c1be9f6cc3817f780b7464331d97831f057a1119f4419240c3d42e6e",
         "identical_control_poses": false
       }
+    },
+    "ycb": {
+      "reference": {
+        "trial": {
+          "mean_sequence_auc": 0.88898794459431,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "control": {
+          "mean_sequence_auc": 0.8863647958690587,
+          "published": 7402,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 7
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8555434459696104,
+          "published": 7364,
+          "denominator": 7440,
+          "over90": 0
+        },
+        "poses_sha256": {
+          "bleach0": "7e648be00b25fb70313d758f37a565cc48e8edbae45764d82b344ea9e3c36f2d",
+          "bleach_hard_00_03_chaitanya": "084b31e26eac1d8bed59dc34ca49f0f58c81a069c86e534159147dd73cc4e0dc",
+          "cracker_box_reorient": "c3ae00a54d2814d2cd9993e59b44a777fe91f9028dc36568bdf0587876514dc2",
+          "cracker_box_yalehand0": "e05562aa654a798b74e48452c03a3c50a8c62338239b740df851df3e7bb3a1fe",
+          "mustard0": "a598f79d08b06cb6285472ed14f9db8aa30f7240d20fe2d3bc137533237bd933",
+          "mustard_easy_00_02": "3465793f8215362877dc93e375e78342f4a084422288a53186f7203a9083e3ca",
+          "sugar_box1": "fe2a347ba9f5707a5e2b255f20608380721e00569800de38e84a050fc96debc6",
+          "sugar_box_yalehand0": "9940f718973042c4af34f95a2b25b1dd59c15d5052680c706392cea4f8abbc86",
+          "tomato_soup_can_yalehand0": "119c2501a58827054e4d3f30f237cc8c35bbb6bd5327219d7ec2b28d5d499fad"
+        }
+      },
+      "generated": {
+        "trial": {
+          "mean_sequence_auc": 0.889447943826258,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "control": {
+          "mean_sequence_auc": 0.8917967453948871,
+          "published": 7408,
+          "denominator": 7440,
+          "over90": 0,
+          "wins_vs_archived_bundletrack": 8
+        },
+        "archived_bundletrack": {
+          "mean_sequence_auc": 0.8681989135559561,
+          "published": 7366,
+          "denominator": 7440,
+          "over90": 1
+        },
+        "poses_sha256": {
+          "bleach0": "0aea6cf2ed483ef2d4667e1d593387b75daf2bed3c8fbba300796a80ed363b24",
+          "bleach_hard_00_03_chaitanya": "60d585a7abac3f7fa6deab60ded4570dbb6d6904090d0459dda649556ec2c0ec",
+          "cracker_box_reorient": "1a8e31955ff0036625ccff9cd0e6978d257f2ac4c359124c414349f711fcf673",
+          "cracker_box_yalehand0": "50b2b6140cf1ba0c9b37dae075cb8a4ec71055059ce5ab9c68d61d8dacdf7876",
+          "mustard0": "d92bc6a61386e0b32095c6e908e2c2c2840bfdd4e45cf33c9e2a903dd5af6184",
+          "mustard_easy_00_02": "cf65efa72a792fbba3413eff3a4f1714b1e98a230f027c1a2e141fca55626317",
+          "sugar_box1": "3ac0e20eb5af83d0355ed342324a7f22aa374c0b3964df4ef74e1ac06bfe6d34",
+          "sugar_box_yalehand0": "c14be04ba21c783f80619ef8523950aaae36b3a2118a69dc840410e476fc3be3",
+          "tomato_soup_can_yalehand0": "5f817ad91eba1b0faad680e4d9d2ce6c954ecfa317f4a8a8972da18d359b925f"
+        }
+      }
+    },
+    "all_28": {
+      "candidate": {
+        "wins_vs_archived_bundletrack": 24,
+        "mean_condition_auc": 0.9013897544465108,
+        "published": 16310,
+        "denominator": 16380,
+        "over90": 0
+      },
+      "control": {
+        "wins_vs_archived_bundletrack": 23,
+        "mean_condition_auc": 0.8987438835251764,
+        "published": 16310,
+        "denominator": 16380,
+        "over90": 0
+      },
+      "bundletrack": {
+        "wins_vs_archived_bundletrack": 0,
+        "mean_condition_auc": 0.8627412073164401,
+        "published": 16176,
+        "denominator": 16380,
+        "over90": 1
+      }
     }
   }
 }
