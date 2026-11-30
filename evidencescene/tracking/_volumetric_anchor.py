@@ -33,18 +33,34 @@ class VolumetricAnchor:
         uv = camera[:,:2] / cp.maximum(z[:,None], .001)
         uv *= cp.asarray(k.diagonal()[:2], dtype=cp.float32)
         uv += cp.asarray(k[:2,2], dtype=cp.float32)
-        x, y = cp.rint(uv).astype(cp.int32).T
+        # Evaluate the depth and its derivatives at the same continuous pixel.
+        # A discontinuity between the four sensor samples invalidates this update.
+        x, y = cp.floor(uv).astype(cp.int32).T
         h, w = measured.shape
-        observed = measured[y.clip(0,h-1), x.clip(0,w-1)]
-        residual = observed - z
-        valid = (x>=0) & (x<w) & (y>=0) & (y<h) & (z>0) & (observed>0)
-        valid &= cp.abs(residual) < 4 * self.pitch
+        valid = (x >= 0) & (x < w-1) & (y >= 0) & (y < h-1) & (z > .01)
+        ax, ay = (uv - cp.floor(uv)).T
+        u, v = x.clip(0,w-2), y.clip(0,h-2)
+        z00, z10 = measured[v,u], measured[v,u+1]
+        z01, z11 = measured[v+1,u], measured[v+1,u+1]
+        low = cp.minimum(cp.minimum(z00,z10),cp.minimum(z01,z11))
+        high = cp.maximum(cp.maximum(z00,z10),cp.maximum(z01,z11))
+        valid &= (low > 0) & (high-low < 3*self.pitch)
+        observed = (1-ay)*((1-ax)*z00+ax*z10)+ay*((1-ax)*z01+ax*z11)
+        du = (1-ay)*(z10-z00)+ay*(z11-z01)
+        dv = (1-ax)*(z01-z00)+ax*(z11-z10)
+        safe_z = cp.maximum(z,.01)
+        nx, ny = du*k[0,0]/safe_z, dv*k[1,1]/safe_z
+        nz = -1-(nx*camera[:,0]+ny*camera[:,1])/safe_z
+        # The projective residual is a first-order Euclidean distance after
+        # division by its camera-space gradient magnitude.
+        incidence = 1/cp.sqrt(nx*nx+ny*ny+nz*nz)
+        residual = (observed-z)*incidence
+        valid &= (cp.abs(residual) < 4*self.pitch) & (incidence > .25)
+        vote = cp.where(valid, cp.minimum(1.,incidence)**2, 0)
         weight = self.weight.ravel()
         field = self.field.ravel()
-        # One vote per selected raw view. A pixel observed for many consecutive
-        # frames cannot drown out the first observation of the same surface.
-        field += cp.where(valid, (residual - field) / (weight + 1), 0)
-        weight += valid
+        field += (residual-field)*vote/cp.maximum(weight+vote,1e-6)
+        weight += vote
 
     def linearize(self, points, pivot):
         grid = (points - self.origin) / self.pitch
