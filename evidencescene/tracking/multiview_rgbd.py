@@ -51,6 +51,7 @@ class MultiviewRgbdBackend:
         self._metric_link_evidence = None
         self._scene_anchor = None
         self._sparse_anchor = None
+        self._first_measured_pose = None
         self._last_measured_pose = None
         self._gap_observation = None
         self._rejected_update = None
@@ -192,6 +193,8 @@ class MultiviewRgbdBackend:
                 pose, temporal_evidence = self._check_motion(frame, pose)
             if pose is not None and not self._awaits_measured_link:
                 self._last_measured_pose = (frame, pose.copy(), self._index)
+                if self._first_measured_pose is None:
+                    self._first_measured_pose = self._last_measured_pose
                 self._gap_observation = None
             elif temporal_evidence is not None:
                 self._gap_observation = None
@@ -312,6 +315,12 @@ class MultiviewRgbdBackend:
         link = surface_link(previous, frame)
         if link is None:
             link = dense_link(previous, frame)
+        if link is None and self._first_measured_pose is not None:
+            from ._visible_surface_link import visible_surface_link
+            first, first_pose, first_index = self._first_measured_pose
+            link = visible_surface_link(first, frame, reference_pose @ np.linalg.inv(first_pose))
+            if link is not None:
+                previous, reference_pose, reference_index = first, first_pose, first_index
         if link is None:
             return None, None
         pose = link[0] @ reference_pose
@@ -388,6 +397,7 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._scene_anchor = None
         self._sparse_anchor = None
+        self._first_measured_pose = None
         self._last_measured_pose = None
         self._gap_observation = None
         self._rejected_update = None
