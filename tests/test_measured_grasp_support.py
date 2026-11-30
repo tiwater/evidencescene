@@ -65,3 +65,27 @@ def test_submap_requires_a_later_grasp_and_retires_on_contradiction():
     disagree[0, 3] = .1
     assert state.update(frame, 5, (disagree, seed[1], {})) is None
     assert state.closed
+
+
+def test_surface_distance_score_includes_both_observed_views():
+    from evidencescene.tracking._grasp_shape_consensus import surface_scores
+
+    source = np.array([[0., 0., 1.], [.02, 0., 1.]])
+    target = np.vstack((source, [.1, 0., 1.], [.2, 0., 1.]))
+    nearby = np.eye(4)
+    far = np.eye(4)
+    far[1, 3] = .5
+    scores = surface_scores(np, source, target, np.stack([nearby, far]), .01)
+    assert scores[0] == pytest.approx(2 / 3, abs=1e-3)
+    assert scores[1] == 0
+
+
+def test_gaps_in_observed_contact_retire_grasp_shape_anchors():
+    from evidencescene.tracking._grasp_shape_consensus import GraspShapeConsensus
+
+    state = GraspShapeConsensus()
+    state.source = np.zeros((12, 3))
+    state.last_contact = 4
+    state.references.append(("old", None, None))
+    assert state.update(None, 9, None, None, True) is None
+    assert state.references == []

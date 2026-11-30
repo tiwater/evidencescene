@@ -261,6 +261,7 @@ class MultiviewRgbdBackend:
                 if pose is None and motion_evidence is not None:
                     pose, temporal_evidence = recovered, motion_evidence
             if self._grasp_support is not None and self._object_axes is None and not self._awaits_measured_link:
+                primary_pose = pose
                 link = self._grasp_support.update(frame, self._index, pose)
                 if pose is not None and self._grasp_map is not None:
                     self._grasp_map.close()
@@ -276,6 +277,11 @@ class MultiviewRgbdBackend:
                         self._grasp_map = None
                 if link is not None:
                     pose, temporal_evidence = link
+                fallback = self._grasp_support.shape.update(
+                    frame, self._index, self._grasp_support.landmarks, primary_pose, pose is None
+                )
+                if fallback is not None:
+                    pose, temporal_evidence = fallback
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)

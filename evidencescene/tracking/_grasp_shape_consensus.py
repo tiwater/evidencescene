@@ -1,0 +1,121 @@
+"""Verify grasp motion against measured shape from both sides of an occlusion."""
+import numpy as np
+from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation
+
+from ._grasp_support import DISTAL, PALM, TIPS, measured_hand, rigid, target_points
+
+
+def visible_layer(points):
+    if points is None or len(points) < 12:
+        return None
+    distances, _ = cKDTree(points).query(points, k=4)
+    width = np.clip(4 * np.median(distances[:, -1]), .010, .035)
+    delta = np.abs(points[:, None, 2] - points[:, 2])
+    center = np.argmax((delta < width).sum(axis=1))
+    layer = points[delta[center] < max(2 * width, .045)]
+    return layer if len(layer) >= 12 else None
+
+
+def surface_scores(xp, source, target, poses, tolerance):
+    """Symmetric truncated nearest-surface agreement, in bounded GPU batches."""
+    source = xp.asarray(source, dtype=xp.float32)
+    target = xp.asarray(target, dtype=xp.float32)
+    center = target.mean(axis=0)
+    target = target - center
+    target_norm = (target * target).sum(axis=1)
+    result = []
+    for start in range(0, len(poses), 8):
+        matrices = xp.asarray(poses[start:start + 8], dtype=xp.float32)
+        points = source @ matrices[:, :3, :3].transpose(0, 2, 1) + (matrices[:, :3, 3] - center)[:, None]
+        squared = (points * points).sum(axis=2)[:, :, None] + target_norm - 2 * (points @ target.T)
+        forward = xp.maximum(0, 1 - xp.sqrt(xp.maximum(0, squared.min(axis=2))) / (2 * tolerance)).mean(axis=1)
+        reverse = xp.maximum(0, 1 - xp.sqrt(xp.maximum(0, squared.min(axis=1))) / (2 * tolerance)).mean(axis=1)
+        result.append(2 * forward * reverse / xp.maximum(forward + reverse, 1e-5))
+    values = xp.concatenate(result)
+    return values if xp is np else xp.asnumpy(values)
+
+
+class GraspShapeConsensus:
+    def __init__(self):
+        self.source = None
+        self.center = None
+        self.radius = None
+        self.origin = None
+        self.references = []
+        self.last_contact = None
+        self.last_side = None
+
+    def update(self, frame, index, landmarks, primary_pose, missing):
+        if self.source is None:
+            if primary_pose is None:
+                return None
+            first = visible_layer(target_points(frame))
+            if first is None:
+                return None
+            self.source = np.linalg.solve(primary_pose, np.vstack((first.T, np.ones(len(first)))))[:3].T
+            self.center = np.median(self.source, axis=0)
+            self.radius = np.percentile(np.linalg.norm(self.source - self.center, axis=1), 90)
+            self.origin = frame.evidence_hash
+        if self.last_contact is not None and index - self.last_contact > 4:
+            self.references.clear()
+        if landmarks is None:
+            return None
+        uv, world, side = landmarks
+        if side != self.last_side:
+            self.references.clear()
+            self.last_side = side
+        hand = measured_hand(frame, uv, world, use_surface_consensus=True)
+        if hand is None:
+            return None
+        points = target_points(frame)
+        if points is None or np.min(np.linalg.norm(points[:, None] - hand[TIPS], axis=2)) >= .055:
+            return None
+        self.last_contact = index
+        if primary_pose is not None:
+            self.references = (self.references + [(frame.evidence_hash, hand, primary_pose.copy())])[-8:]
+            return None
+        if not missing or len(self.references) < 3:
+            return None
+        target = visible_layer(points)
+        if target is None:
+            return None
+        poses, anchors, parts = [], [], []
+        target_center = np.median(target, axis=0)
+        for source_hash, previous, reference in self.references:
+            for part, ids in enumerate((slice(None), PALM, DISTAL)):
+                pose = rigid(previous[ids], hand[ids]) @ reference
+                cloud = self.source @ pose[:3, :3].T + pose[:3, 3]
+                delta = target_center - np.median(cloud, axis=0)
+                if np.linalg.norm(delta) > 3 * self.radius + .045:
+                    continue
+                for fraction in (0, .5, 1):
+                    proposed = pose.copy()
+                    proposed[:3, 3] += fraction * delta
+                    poses.append(proposed)
+                    anchors.append(source_hash)
+                    parts.append(part)
+        if not poses:
+            return None
+        import cupy as cp
+
+        poses = np.asarray(poses)
+        scores = surface_scores(cp, self.source, target, poses, np.clip(self.radius * .25, .008, .018))
+        chosen = np.argmax(scores)
+        strength = scores[chosen]
+        if strength < .45:
+            return None
+        best = poses[chosen]
+        eligible = scores >= max(.35, strength - .08)
+        contenders = poses[eligible]
+        turns = Rotation.from_matrix(contenders[:, :3, :3] @ best[:3, :3].T).magnitude()
+        separation = np.linalg.norm(((contenders - best) @ np.r_[self.center, 1])[:, :3], axis=1)
+        agreeing = (turns < np.deg2rad(30)) & (separation < .035)
+        accepted = np.flatnonzero(eligible)[agreeing]
+        sources = sorted({anchors[i] for i in accepted})
+        if len(sources) < 3 or len({parts[i] for i in accepted}) < 2 or agreeing.mean() < .7:
+            return None
+        return best, dict(method="hand_motion_with_bidirectional_measured_shape_consensus",
+                          source_geometry_hash=self.origin, attachment_hashes=sources,
+                          target_hash=frame.evidence_hash, surface_agreement=float(strength),
+                          pose_agreement_fraction=float(agreeing.mean()))

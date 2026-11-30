@@ -36,7 +36,7 @@ def target_points(frame):
     return lift(np.column_stack((x, y)), depth[y, x] * .001, frame.intrinsics)
 
 
-def measured_hand(frame, landmarks, world):
+def measured_hand(frame, landmarks, world, *, use_surface_consensus=False):
     height, width = frame.mask.shape
     uv = landmarks * (width, height)
     pixels = np.rint(uv).astype(int)
@@ -52,13 +52,30 @@ def measured_hand(frame, landmarks, world):
         return None
     relative = world @ cv2.Rodrigues(rotation)[0].T
     offsets = []
+    observed = []
     for n, (x, y) in enumerate(pixels):
         window = np.s_[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
         z = frame.depth_mm[window] * .001
         predicted = translation[2, 0] + relative[n, 2]
-        usable = (z > 0) & (mask[window] == 0) & (abs(z - predicted) < max(.10, .30 * predicted))
+        usable = (z > 0) & (mask[window] == 0)
+        if use_surface_consensus and usable.sum() >= 6 and np.ptp(np.percentile(z[usable], [25, 75])) <= .018:
+            observed.append((n, np.median(z[usable]) - relative[n, 2]))
+        usable &= abs(z - predicted) < max(.10, .30 * predicted)
         if usable.sum() >= 6:
             offsets.append(np.median(z[usable]) - relative[n, 2])
+    # Projected hand size depends on articulation and the model's unknown scale.
+    # Let independent measured palm/finger ranges resolve that ambiguity.
+    if len(observed) >= 10:
+        ids, shifts = map(np.asarray, zip(*observed))
+        close = abs(shifts[:, None] - shifts) < .035
+        chosen = close[np.argmax(close.sum(axis=1))]
+        supported = set(ids[chosen])
+        if (chosen.sum() >= max(10, .7 * len(observed)) and len(supported & set(PALM)) >= 3
+                and len(supported & set(TIPS)) >= 2):
+            xyz = lift(uv, np.median(shifts[chosen]) + relative[:, 2], k)
+            radius = np.linalg.norm(xyz[5] - xyz[17])
+            if .035 <= radius <= .12:
+                return xyz
     if len(offsets) < 4:
         return None
     offsets = np.sort(offsets)
@@ -87,6 +104,10 @@ class GraspSupport:
         self.last_contact = None
         self.origin_surface = None
         self.map_seed = None
+        self.landmarks = None
+        from ._grasp_shape_consensus import GraspShapeConsensus
+
+        self.shape = GraspShapeConsensus()
 
     def _infer(self, frame):
         import mediapipe as mp
@@ -104,6 +125,7 @@ class GraspSupport:
             return None
         uv = np.array([(v.x, v.y) for v in result.hand_landmarks[0]])
         world = np.array([(v.x, v.y, v.z) for v in result.hand_world_landmarks[0]])
+        self.landmarks = (uv, world, result.handedness[0][0].category_name)
         xyz = measured_hand(frame, uv, world)
         return None if xyz is None else (xyz, result.handedness[0][0].category_name)
 
@@ -139,6 +161,7 @@ class GraspSupport:
         self.references = (self.references + [(hand, side, pose.copy(), bounds, source)])[-8:]
 
     def update(self, frame, index, pose):
+        self.landmarks = None
         self.map_seed = None
         points = target_points(frame)
         if points is None:
