@@ -13,22 +13,22 @@ import numpy as np
 from transfer_moving_camera import SCENES
 
 
-def audit(source, archive):
+def audit(source, archive, expected_scenes=SCENES):
     rows = json.loads((source / "scores.json").read_bytes())
     pairs = {(r["scene"], r["object"]) for r in rows}
     if (
         len(pairs) != len(rows)
-        or any(sum(s == scene for s, _ in pairs) != 21 for scene in SCENES)
-        or len(rows) != 42
+        or any(sum(s == scene for s, _ in pairs) != 21 for scene in expected_scenes)
+        or len(rows) != 21 * len(expected_scenes)
     ):
-        raise ValueError("expected two complete development scenes")
+        raise ValueError("expected complete registered development scenes")
     scenes = {}
     with (
         archive.open("xb") as output,
         gzip.GzipFile(fileobj=output, filename="", mode="wb", mtime=0) as gz,
         tarfile.open(fileobj=gz, mode="w|") as tar,
     ):
-        for scene in SCENES:
+        for scene in expected_scenes:
             scores = [r for r in rows if r["scene"] == scene]
             visible = [r for r in scores if r["first_visible"] is not None]
             stats = {}
@@ -91,4 +91,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--expected-scenes", nargs="+", default=SCENES)
     print(json.dumps(audit(**vars(parser.parse_args())), indent=2, allow_nan=False))
