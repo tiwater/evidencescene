@@ -1,9 +1,12 @@
 """CPU and CUDA RGB-D pose backend for the registered observation SDK."""
 
+import math
+
+import cv2
 import numpy as np
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from ._multiview_registration import PatchKeyframes
+from ._multiview_registration import PatchKeyframes, distance
 
 
 def _copy_row(row):
@@ -27,12 +30,7 @@ class MultiviewRgbdBackend:
     """
 
     def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto"):
-        if edge_refinement:
-            from ._multiview_edges import EdgeKeyframes
-
-            self._tracker = EdgeKeyframes()
-        else:
-            self._tracker = PatchKeyframes()
+        self._edge_refinement = bool(edge_refinement)
         if device == "auto":
             from ._multiview_cuda import cuda_available
 
@@ -45,17 +43,21 @@ class MultiviewRgbdBackend:
             from ._multiview_cuda import CudaRegistration
 
             self._accelerator = CudaRegistration()
-            self._tracker.store_descriptors = self._accelerator.store_descriptors
-            self._tracker.match_descriptors = self._accelerator.match_descriptors
-            self._tracker.prepare_depth = self._accelerator.prepare_depth
-            self._tracker.refine = self._accelerator.direct
-            if edge_refinement:
-                self._tracker.refine_edges = self._accelerator.edges
+        self._tracker = self._make_fresh_tracker()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
 
             self._witness = InitialViewWitness(multiview=True)
+        self._awaits_scene_link = False
+        self._link_attempts = 0
+        self._consec_miss = 0
+        self._moving_object_on_static_cam = False
+        self._scene_gauge = None
+        self._origin_scene_ref = None
+        self._prev_scene_ref = None
+        self._recent_scene_ref = None
+        self._last_verified_pose = None
         self._rows = {}
         self._ids = {}
         self._index = 0
@@ -63,6 +65,206 @@ class MultiviewRgbdBackend:
         self._stream_key = None
         self._calibration = None
         self._last_times = None
+
+    def _make_fresh_tracker(self):
+        if self._edge_refinement:
+            from ._multiview_edges import EdgeKeyframes
+
+            tracker = EdgeKeyframes()
+        else:
+            tracker = PatchKeyframes()
+        if self._accelerator is not None:
+            tracker.store_descriptors = self._accelerator.store_descriptors
+            tracker.match_descriptors = self._accelerator.match_descriptors
+            tracker.prepare_depth = self._accelerator.prepare_depth
+            tracker.refine = self._accelerator.direct
+            if self._edge_refinement:
+                tracker.refine_edges = self._accelerator.edges
+        return tracker
+
+    def _start_measured_map(self, frame, link_pose, *, frame_index=None):
+        replacement = self._make_fresh_tracker()
+        replacement.pose = link_pose.copy()
+        replacement.frame_index = self._index if frame_index is None else frame_index
+        seeded = replacement.update_rgbd(
+            frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
+        )
+        if (
+            seeded is not None
+            and replacement.last is not None
+            and not replacement._sparse_init_forced
+        ):
+            self._tracker = replacement
+            self._awaits_scene_link = False
+            self._scene_gauge = None
+            return seeded
+        return None
+
+    def _materialize_scene_link(self, ref_entry, *, require_bg_depth=True):
+        if ref_entry is None:
+            return None
+        if ref_entry[3] is False:
+            return None
+        if ref_entry[3] is None:
+            from ._scene_motion_link import SceneMotionLink, has_scene_depth_support
+
+            if require_bg_depth and not has_scene_depth_support(ref_entry[0]):
+                ref_entry[3] = False
+                return None
+            link = SceneMotionLink(ref_entry[0], cuda=self._accelerator is not None)
+            if require_bg_depth and not link.ready_for_gauge:
+                ref_entry[3] = False
+                return None
+            ref_entry[3] = link
+        return ref_entry[3]
+
+    def _unique_scene_refs(self, order):
+        seen = set()
+        out = []
+        for entry in order:
+            if entry is not None and entry[2] not in seen:
+                seen.add(entry[2])
+                out.append(entry)
+        return out
+
+    def _recover_mid_sequence(self, frame, *, allow_object_pnp=False, current_bg=None):
+        from ._scene_motion_link import extract_background_sift
+
+        fg_depth_px = int(
+            np.count_nonzero(
+                (frame.mask > 0)
+                & np.isfinite(frame.depth_mm)
+                & (frame.depth_mm >= 80)
+                & (frame.depth_mm <= 4500)
+            )
+        )
+        if fg_depth_px >= 40:
+            refs = self._unique_scene_refs(
+                (self._origin_scene_ref, self._recent_scene_ref, self._prev_scene_ref)
+            )
+            for idx, entry in enumerate(refs):
+                link = self._materialize_scene_link(entry)
+                if link is None:
+                    continue
+                if current_bg is None:
+                    current_bg = extract_background_sift(frame)
+                use_obj_pnp = allow_object_pnp and idx == 0
+                res = link.link(
+                    frame, allow_object_pnp=use_obj_pnp, current_bg=current_bg
+                )
+                if res is not None:
+                    cand_pose = res[0] @ entry[1]
+                    seeded = self._start_measured_map(frame, cand_pose)
+                    if seeded is not None:
+                        return seeded, False, current_bg
+                    return cand_pose, True, current_bg
+
+        # Forward measured-surface check when foreground depth temporarily drops out
+        for entry in self._unique_scene_refs(
+            (self._recent_scene_ref, self._prev_scene_ref, self._origin_scene_ref)
+        ):
+            link = self._materialize_scene_link(entry)
+            if link is None:
+                continue
+            if current_bg is None:
+                current_bg = extract_background_sift(frame)
+            res = link.verify_forward_gap(frame, current_bg=current_bg)
+            if res is not None:
+                return res[0] @ entry[1], True, current_bg
+        return None, False, current_bg
+
+    def _verify_large_jump_or_drift(self, frame, pose, current_bg):
+        """Challenge >36 deg single-frame flips and periodic >20 deg cylinder-roll drift."""
+        from ._scene_motion_link import SceneMotionLink, extract_background_sift
+
+        last_id_override = None
+        # 1. Challenge unverified >36 deg single-frame rotation jumps
+        if (
+            self._last_verified_pose is not None
+            and self._last_verified_pose[2] == self._index - 1
+        ):
+            prev_frame, prev_pose, prev_idx = self._last_verified_pose
+            if distance(pose, prev_pose) > math.radians(36.0):
+                prev_link = SceneMotionLink(
+                    prev_frame, cuda=self._accelerator is not None
+                )
+                gray = (
+                    current_bg[0]
+                    if current_bg is not None
+                    else cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+                )
+                mask_u8 = (
+                    current_bg[1]
+                    if current_bg is not None
+                    else np.asarray(frame.mask > 0, dtype=np.uint8)
+                )
+                direct_ok = prev_link.verify_target(
+                    gray, mask_u8, frame.depth_mm, prev_pose @ np.linalg.inv(pose)
+                )
+                if direct_ok is not None:
+                    return pose, False, current_bg, None
+                recovered, is_gap, current_bg = self._recover_mid_sequence(
+                    frame, allow_object_pnp=True, current_bg=current_bg
+                )
+                if recovered is not None:
+                    return recovered, is_gap, current_bg, None
+                restored = self._start_measured_map(
+                    prev_frame, prev_pose, frame_index=prev_idx
+                )
+                if restored is not None:
+                    self._tracker.frame_index = self._index + 1
+                    last_id_override = f"{prev_idx:06d}"
+                return None, False, current_bg, last_id_override
+
+        # 2. Periodic scene-origin drift/cylinder-roll check on stationary tabletop objects
+        if (
+            self._index > 0
+            and self._index % 8 == 0
+            and not self._moving_object_on_static_cam
+            and self._origin_scene_ref is not None
+        ):
+            origin_link = self._materialize_scene_link(self._origin_scene_ref)
+            if origin_link is not None:
+                origin_pose = self._origin_scene_ref[1]
+                gray = (
+                    current_bg[0]
+                    if current_bg is not None
+                    else cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+                )
+                mask_u8 = (
+                    current_bg[1]
+                    if current_bg is not None
+                    else np.asarray(frame.mask > 0, dtype=np.uint8)
+                )
+                still_agrees = origin_link.verify_target(
+                    gray, mask_u8, frame.depth_mm, origin_pose @ np.linalg.inv(pose)
+                )
+                if still_agrees is None:
+                    if current_bg is None:
+                        current_bg = extract_background_sift(frame)
+                    bg_est = origin_link.estimate_background(
+                        frame, current_bg=current_bg
+                    )
+                    if bg_est is not None:
+                        first_from_now = bg_est[0]
+                        if (
+                            distance(first_from_now, np.eye(4)) < math.radians(2.0)
+                            and float(np.linalg.norm(first_from_now[:3, 3])) < 0.012
+                            and distance(pose, origin_pose) > math.radians(30.0)
+                        ):
+                            self._moving_object_on_static_cam = True
+                        else:
+                            linked = origin_link.link_target(frame, bg_est)
+                            if linked is not None:
+                                scene_pose = linked[0] @ origin_pose
+                                if distance(scene_pose, pose) > math.radians(20.0):
+                                    seeded = self._start_measured_map(
+                                        frame, scene_pose
+                                    )
+                                    if seeded is not None:
+                                        return seeded, False, current_bg, None
+
+        return pose, False, current_bg, None
 
     def track_registered(self, frame):
         if self._tracker is None:
@@ -100,10 +302,101 @@ class MultiviewRgbdBackend:
         # is byte-identical to eager evaluation.
         frame.prefetch_evidence_hash()
         old_view = self._tracker.last
+        is_gap_pose = False
+        last_id_override = None
+        current_bg = None
         try:
-            pose = self._tracker.update_rgbd(
-                frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
-            )
+            if self._awaits_scene_link:
+                self._link_attempts += 1
+                if self._link_attempts <= 8 or self._index % 4 == 0:
+                    linked = self._scene_gauge.link(frame, allow_object_pnp=True)
+                else:
+                    linked = None
+                if linked is not None:
+                    seeded = self._start_measured_map(frame, linked[0])
+                    if seeded is not None:
+                        pose = seeded
+                    else:
+                        pose = linked[0]
+                        is_gap_pose = True
+                else:
+                    pose = None
+            else:
+                was_uninitialized = self._gauge_reference is None
+                had_sparse_pending = self._tracker._sparse_init_raw is not None
+                pose = self._tracker.update_rgbd(
+                    frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
+                )
+                if was_uninitialized:
+                    if pose is not None:
+                        self._origin_scene_ref = [frame, pose.copy(), self._index, None]
+                    else:
+                        from ._scene_motion_link import (
+                            SceneMotionLink,
+                            has_scene_depth_support,
+                        )
+
+                        if has_scene_depth_support(frame):
+                            gauge = SceneMotionLink(
+                                frame, cuda=self._accelerator is not None
+                            )
+                            if gauge.ready_for_gauge:
+                                pose = np.eye(4, dtype=np.float64)
+                                self._scene_gauge = gauge
+                                self._awaits_scene_link = True
+                                self._link_attempts = 0
+                                self._origin_scene_ref = [
+                                    frame,
+                                    pose.copy(),
+                                    self._index,
+                                    gauge,
+                                ]
+                elif pose is None:
+                    self._consec_miss += 1
+                    if (
+                        had_sparse_pending
+                        or self._consec_miss <= 6
+                        or self._index % 4 == 0
+                    ):
+                        pose, is_gap_pose, current_bg = self._recover_mid_sequence(
+                            frame,
+                            allow_object_pnp=had_sparse_pending,
+                            current_bg=current_bg,
+                        )
+                else:
+                    pose, is_gap_pose, current_bg, last_id_override = (
+                        self._verify_large_jump_or_drift(frame, pose, current_bg)
+                    )
+
+            if pose is not None:
+                self._consec_miss = 0
+                if is_gap_pose and not self._awaits_scene_link and self._tracker.last is not None:
+                    self._tracker.velocity = pose @ np.linalg.inv(self._tracker.pose)
+                    self._tracker.pose = pose.copy()
+                elif not is_gap_pose and not self._awaits_scene_link:
+                    self._last_verified_pose = (frame, pose.copy(), self._index)
+                    if (
+                        self._recent_scene_ref is None
+                        or self._index - self._recent_scene_ref[2] >= 8
+                    ):
+                        fg_ok = int(
+                            np.count_nonzero((frame.mask > 0) & (frame.depth_mm >= 100))
+                        )
+                        if fg_ok >= 120:
+                            bg_ok = int(
+                                np.count_nonzero(
+                                    (frame.mask == 0) & (frame.depth_mm >= 100)
+                                )
+                            )
+                            if bg_ok >= 128:
+                                self._prev_scene_ref = self._recent_scene_ref
+                                self._recent_scene_ref = [
+                                    frame,
+                                    pose.copy(),
+                                    self._index,
+                                    None,
+                                ]
+
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -135,10 +428,21 @@ class MultiviewRgbdBackend:
         if self._tracker.last is not None:
             retained.add(self._tracker.last)
         ids = {view: value for view, value in self._ids.items() if view in retained}
-        if self._tracker.last is not old_view:
-            ids[self._tracker.last] = identity
+        if self._tracker.last is not old_view and self._tracker.last is not None:
+            ids[self._tracker.last] = (
+                last_id_override if last_id_override is not None else identity
+            )
         wanted = set(ids.values())
         wanted.update(f"{i:06d}" for i in self._tracker.retained_anchor_indices())
+        for ref_entry in (
+            self._origin_scene_ref,
+            self._prev_scene_ref,
+            self._recent_scene_ref,
+        ):
+            if ref_entry is not None:
+                wanted.add(f"{ref_entry[2]:06d}")
+        if self._last_verified_pose is not None:
+            wanted.add(f"{self._last_verified_pose[2]:06d}")
         if pose is not None:
             wanted.add(identity)
         rows = {idx: value for idx, value in self._rows.items() if idx in wanted}
@@ -187,6 +491,15 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._tracker = None
         self._witness = None
+        self._awaits_scene_link = False
+        self._link_attempts = 0
+        self._consec_miss = 0
+        self._moving_object_on_static_cam = False
+        self._scene_gauge = None
+        self._origin_scene_ref = None
+        self._prev_scene_ref = None
+        self._recent_scene_ref = None
+        self._last_verified_pose = None
         self._gauge_reference = None
         self._rows.clear()
         self._ids.clear()
