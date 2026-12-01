@@ -26,16 +26,20 @@ def read(p):
     return json.loads(p.read_bytes())
 
 
-def score(cache, models):
+def score(cache, models, sdk_dir=None, panel=None):
     repo = BENCH.parents[2]
     native_dir = ROOT / "matched-t4/integrated-all-open"
-    sdk_dir = ROOT / "moving-camera/first-metric-link/bearing-only-parent"
+    if (sdk_dir is None) != (panel is None):
+        raise ValueError("specify the archived SDK directory and matching panel together")
+    if sdk_dir is None:
+        sdk_dir = ROOT / "moving-camera/first-metric-link/bearing-only-parent"
+        panel = sdk_dir.parent / "bearing-only-panel.json"
     origins = ("spatial", "metric", "rotation", "link", "prior")
     scenes = sorted(p.name for p in sdk_dir.iterdir() if p.is_dir() and (p / "scores.json").exists())
     split = read(BENCH/"receipts/ycbm-scene-split.json")
     if len(scenes) != 10 or not set(scenes) <= set(split["partitions"]["development"]):
         raise ValueError("unexpected opened recordings")
-    sdk_revision = read(sdk_dir.parent/"bearing-only-panel.json")["candidate"]
+    sdk_revision = read(panel)["candidate"]
     worker = expected_sources(repo, sdk_revision, BENCH/"replay_dex_observations.py")
     file = BENCH.relative_to(repo)/"replay_dex_observations.py"
     worker[file.name] = hashlib.sha256(subprocess.check_output(["git","-C",str(repo),"show",f"{sdk_revision}:{file}"])).hexdigest()
@@ -113,4 +117,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("cache", type=Path)
     p.add_argument("models", type=Path)
+    p.add_argument("--sdk-dir", type=Path)
+    p.add_argument("--panel", type=Path)
     print(json.dumps(score(**vars(p.parse_args())), indent=2, allow_nan=False))
