@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 
 from first_output_fallback import PC, raw
+from test_descriptor_motion import enrollment
 from live_initialization import ALTERNATE, BENCH, digest
 from transfer_three_trackers import wait_capacity
 
@@ -20,7 +21,57 @@ OUT = PC / "combined-dex-native"
 MODES = ("bundletrack", "bundletrack-online", "combined")
 
 
-def collect(cache, repo, alternate, native_python):
+def expected_tracks(cache, stack, additional):
+    panel = json.loads((PC / "transfer-three-trackers/scores.json").read_bytes())[
+        "tracks"
+    ]
+    roster = {r["stream"]: r for r in panel if ("native" not in r) == additional}
+    if len(roster) != 30:
+        raise ValueError("unexpected transfer roster")
+    if not additional:
+        source = PC / "live-gap-bearings"
+        rows = json.loads((source / "scores.json").read_bytes())["tracks"]
+        if {r["stream"] for r in rows} != roster.keys():
+            raise ValueError("different matched cohort")
+        ar = stack.enter_context(tarfile.open(source / "trajectories.tar.gz"))
+        for r in rows:
+            n = r["stream"]
+            expected = raw(ar, "on/" + n, r["on"]["sha256"])
+            (packet,) = (cache / "verified-range-transfer/inputs").glob(
+                "*" + expected["archive_sha256"] + ".zip"
+            )
+            yield n, roster[n], packet, expected, r["additions"]
+        return
+    public = PC / "flow-gap-depth/measured/transfer-decisions.json.gz"
+    proposals = {
+        r["stream"]: r
+        for r in json.loads(gzip.decompress(public.read_bytes()))["tracks"]
+    }
+    for name, folder, filename, d, _, _, sha in enrollment(cache, "transfer", stack):
+        if name not in roster:
+            continue
+        row = proposals[name]
+        if row["baseline"] != sha or row["archive_sha256"] != d["archive_sha256"]:
+            raise ValueError("different archived primary or input")
+        poses = list(d["poses"])
+        added = []
+        for e in row["events"]:
+            if poses[e["frame"]] is not None:
+                raise ValueError("requested overwrite of an issued pose")
+            if e["result"] == "supplement":
+                poses[e["frame"]] = e["pose"]
+                added.append(e["frame"])
+        yield (
+            name,
+            roster[name],
+            cache / folder / "inputs" / filename,
+            {**d, "poses": poses},
+            added,
+        )
+
+
+def collect(cache, repo, alternate, native_python, additional=False):
+    out = PC / "combined-dex-native-additional" if additional else OUT
     for root, rev in ((repo, SDK), (alternate, ALTERNATE)):
         if (
             subprocess.check_output(
@@ -49,35 +100,20 @@ def collect(cache, repo, alternate, native_python):
     locks = json.loads((PC / "paired-native-handoff/manifest.json").read_bytes())[
         "native_identities"
     ]
-    source = PC / "live-gap-bearings"
-    rows = json.loads((source / "scores.json").read_bytes())["tracks"]
-    roster = {
-        r["stream"]: r
-        for r in json.loads((PC / "transfer-three-trackers/scores.json").read_bytes())[
-            "tracks"
-        ]
-        if "native" in r
-    }
-    if len(rows) != 30 or {r["stream"] for r in rows} != roster.keys():
-        raise ValueError("incomplete matched panel")
     records = []
     files = {}
     boots = set()
     with ExitStack() as stack:
-        ar = stack.enter_context(tarfile.open(source / "trajectories.tar.gz"))
-        for r in rows:
-            n = r["stream"]
-            expected = raw(ar, "on/" + n, r["on"]["sha256"])
-            (packet,) = (cache / "verified-range-transfer/inputs").glob(
-                "*" + expected["archive_sha256"] + ".zip"
-            )
+        for n, meta, packet, expected, additions in expected_tracks(
+            cache, stack, additional
+        ):
             order = sorted(
                 MODES, key=lambda m: hashlib.sha256((n + "/" + m).encode()).digest()
             )
             tr = dict(
                 stream=n,
-                subject=roster[n]["subject"],
-                session=roster[n]["session"],
+                subject=meta["subject"],
+                session=meta["session"],
                 order=order,
                 returns={},
             )
@@ -139,7 +175,7 @@ def collect(cache, repo, alternate, native_python):
                     if (
                         d["poses"] != expected["poses"]
                         or comp["choice"]["selected"] != "primary"
-                        or sorted(v["frame"] for v in comp["gaps"]) != r["additions"]
+                        or sorted(v["frame"] for v in comp["gaps"]) != additions
                     ):
                         raise ValueError(f"different composed trajectory {n}")
                     if comp["alternate_loaded"] != (d["poses"][0] is None):
@@ -164,11 +200,11 @@ def collect(cache, repo, alternate, native_python):
                 print(len(files), member, flush=True)
     if len(boots) != 1 or len(files) != 90:
         raise ValueError("incomplete or GPU mismatch")
-    OUT.mkdir(exist_ok=True)
-    with tarfile.open(OUT / "trajectories.tar.gz", "w:gz") as archive:
+    out.mkdir(exist_ok=True)
+    with tarfile.open(out / "trajectories.tar.gz", "w:gz") as archive:
         for name, path in files.items():
             archive.add(path, arcname=name)
-    (OUT / "manifest.json").write_text(
+    (out / "manifest.json").write_text(
         json.dumps(
             dict(
                 sdk=SDK,
@@ -185,4 +221,4 @@ def collect(cache, repo, alternate, native_python):
 
 
 if __name__ == "__main__":
-    collect(*map(Path, sys.argv[1:]))
+    collect(*map(Path, sys.argv[1:5]), additional=sys.argv[5:] == ["additional"])
