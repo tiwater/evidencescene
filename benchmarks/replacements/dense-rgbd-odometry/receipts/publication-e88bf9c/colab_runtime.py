@@ -19,7 +19,7 @@ CACHE = (
 
 
 def digest(path):
-    with path.open("rb") as stream:
+    with Path(path).open("rb") as stream:
         return file_digest(stream, "sha256").hexdigest()
 
 
@@ -104,7 +104,7 @@ def replay(bundle, key, targets):
         fcntl.flock(mutex, fcntl.LOCK_EX)
         current = status(bundle, key)
         if current["live"]:
-            if current["key"] != key:
+            if current["key"] != key or current["active_bundle"] != bundle:
                 raise ValueError("different clip still running")
             return
         cmd = [
@@ -134,12 +134,20 @@ def status(bundle, key):
     path = ROOT / "pid.json"
     pid, last = json.loads(path.read_bytes()) if path.is_file() else (0, None)
     proc = Path(f"/proc/{pid}")
+    active_bundle = None
     try:
-        live = (proc / "stat").read_text().split()[
-            2
-        ] != "Z" and b"publication_pair.py" in (proc / "cmdline").read_bytes()
-    except FileNotFoundError:
-        live = False
+        argv = (proc / "cmdline").read_bytes().split(b"\0")
+        script = Path(os.fsdecode(argv[1])) if len(argv) > 1 else None
+        if (
+            script
+            and script.name == "publication_pair.py"
+            and script.parent.parent == ROOT
+            and (proc / "stat").read_text().split()[2] != "Z"
+        ):
+            active_bundle = script.parent.name
+    except (FileNotFoundError, ProcessLookupError):
+        pass
+    live = active_bundle is not None
     directory = ROOT / "results" / bundle
     tail = ""
     logfile = ROOT / "worker.log"
@@ -149,6 +157,7 @@ def status(bundle, key):
             tail = log.read().decode(errors="replace")
     return {
         "key": last,
+        "active_bundle": active_bundle,
         "live": live,
         "available": sorted(f.name for f in directory.glob(key + "-*.tar")),
         "drive": CACHE != ROOT / "cache",

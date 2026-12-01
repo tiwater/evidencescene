@@ -5,17 +5,26 @@ import json
 from pathlib import Path
 
 from collect_colab import HERE, Runtime, package
-from publication_pair import checksum
+from publication_pair import checksum, verify_packet
 
 
-def check(cache, work, session, cli):
+def prior_admission(folder, boot, clip, lock):
+    target = clip["targets"][0]
+    filename = f"{clip['sha256']}-{target}.tar"
+    # The first admitted T4 stored its receipt before per-boot folders were introduced.
+    for path in (folder / boot / filename, folder / filename):
+        if path.exists() and verify_packet(path, clip, target, lock)["boot"] == boot:
+            return path
+    return None
+
+
+def check(cache, work, session, cli, install_models=False):
     lock = json.loads((HERE / "workers.json").read_bytes())
     bundle = package(work, lock)
     sha = checksum(bundle)
     if sha != "f67726a3705983000c86ab7d0f21aed66b59f14a047186408ada6e7dad00b87c":
         raise ValueError("different admission worker")
     vm = Runtime(cli, session)
-    vm.stage(bundle, sha)
     development = cache / "dex-sparse-origin"
     row = json.loads((development / "plan.json").read_bytes())[0]
     filename = row["filename"]
@@ -29,7 +38,20 @@ def check(cache, work, session, cli):
         "targets": [row["objects"][0]],
         "file": filename,
     }
-    key = "admission-" + sha
+    boot = vm.invoke("digest", "/proc/sys/kernel/random/boot_id")
+    folder = work / ("development-admission-" + session)
+    if prior_admission(folder, boot, clip, lock):
+        print("Existing development pair verified on the current VM boot.", flush=True)
+        return
+    key = "admission-" + sha + "-" + boot
+    state = vm.invoke("status", sha, "")
+    if state["live"] and state["active_bundle"] != key:
+        raise RuntimeError("GPU busy during admission; check the existing worker")
+    if install_models and not state["live"]:
+        from provision_models import provision
+
+        provision(cache, work, vm)
+    vm.stage(bundle, sha)
     vm.code += """
 def admission(src, name, clip):
     import gzip
@@ -43,9 +65,13 @@ def admission(src, name, clip):
     (dest/"observations.json.gz").write_bytes(gzip.compress(json.dumps({"clips":[clip]}).encode(),mtime=0))
 """
     vm.invoke("admission", sha, key, clip)
-    dest = work / ("development-admission-" + session)
-    dest.mkdir(exist_ok=True)
+    dest = folder / boot
+    dest.mkdir(parents=True, exist_ok=True)
     vm.run(clip, key, development / "inputs", dest, lock)
+    target = clip["targets"][0]
+    receipt = verify_packet(dest / f"{clip['sha256']}-{target}.tar", clip, target, lock)
+    if receipt["boot"] != boot:
+        raise ValueError("development admission came from a different VM boot")
     print("Matched GPU admission verified on opened development stream.", flush=True)
 
 
@@ -55,5 +81,10 @@ if __name__ == "__main__":
     p.add_argument("work", type=Path)
     p.add_argument("session")
     p.add_argument("--cli", default="colab")
+    p.add_argument(
+        "--provision",
+        action="store_true",
+        help="install models when admitting a fresh VM",
+    )
     args = p.parse_args()
-    check(args.cache, args.work, args.session, args.cli)
+    check(args.cache, args.work, args.session, args.cli, args.provision)

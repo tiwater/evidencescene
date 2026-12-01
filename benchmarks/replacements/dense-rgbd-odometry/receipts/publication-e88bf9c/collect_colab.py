@@ -232,8 +232,15 @@ if __name__ == "__main__":
             sys.exit(0)
         vm = Runtime(args.cli, args.session)
         vm.stage(worker, bundle)
+        state = vm.invoke("status", bundle, "")
+        if state["live"] and state["active_bundle"] != bundle:
+            raise RuntimeError("another worker is using this GPU")
         queue = sorted(
-            clips, key=lambda c: c["dataset"] != "ycb-m", reverse=args.dex_first
+            clips,
+            key=lambda clip: (
+                clip["sha256"] != state["key"],
+                (clip["dataset"] == "dex-s0") != args.dex_first,
+            ),
         )
         locks = args.cache / "clip-locks"
         locks.mkdir(exist_ok=True)
@@ -242,7 +249,10 @@ if __name__ == "__main__":
             for clip in queue:
                 with (locks / clip["sha256"]).open("a") as claim:
                     try:
-                        fcntl.flock(claim, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        flags = fcntl.LOCK_EX
+                        if not (state["live"] and state["key"] == clip["sha256"]):
+                            flags |= fcntl.LOCK_NB
+                        fcntl.flock(claim, flags)
                     except BlockingIOError:
                         busy.append(clip)
                         continue

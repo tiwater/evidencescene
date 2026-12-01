@@ -95,6 +95,16 @@ def build(cache, output):
         dest.replace(output)
 
 
+def provision(cache, work, vm, stage_only=False):
+    out = work / "model-runtime-complete.tgz"
+    if not out.exists():
+        build(cache, out)
+    vm.stage(out, checksum(out))
+    if not stage_only:
+        vm.code += INSTALL
+        print(json.dumps(vm.invoke("install_models", out.name)), flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
@@ -103,11 +113,4 @@ if __name__ == "__main__":
     parser.add_argument("--cli", default="colab")
     parser.add_argument("--stage-only", action="store_true")
     args = parser.parse_args()
-    out = args.work / "model-runtime-complete.tgz"
-    if not out.exists():
-        build(args.cache, out)
-    vm = Runtime(args.cli, args.session)
-    vm.stage(out, checksum(out))
-    if not args.stage_only:
-        vm.code += INSTALL
-        print(json.dumps(vm.invoke("install_models", out.name)), flush=True)
+    provision(args.cache, args.work, Runtime(args.cli, args.session), args.stage_only)
