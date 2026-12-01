@@ -30,6 +30,7 @@ COHORTS = {
     "grasp-silhouette-transfer": (9, ("836212060125", "932122061900")),
     "planar-grasp-transfer": (11, ("839512060362", "932122062010")),
     "verified-range-transfer": (13, ("840412060917", "932122060861")),
+    "reciprocal-foreground-transfer": (15, CAMERAS),
 }
 
 
