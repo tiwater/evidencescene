@@ -1,0 +1,94 @@
+{
+  "004_007_009_036_037_040_061": {
+    "visible": 7,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 1059,
+        "published": 991,
+        "over90": 0,
+        "mean_object_auc": 0.8305737283324038
+      },
+      "candidate": {
+        "denominator": 1059,
+        "published": 1004,
+        "over90": 0,
+        "mean_object_auc": 0.8336757487710926
+      }
+    },
+    "frames": {
+      "identical": 998,
+      "both_missing": 2265,
+      "changed": 0,
+      "added": 13,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "037_scissors",
+        125,
+        "added"
+      ],
+      [
+        "037_scissors",
+        126,
+        "added"
+      ],
+      [
+        "037_scissors",
+        129,
+        "added"
+      ],
+      [
+        "037_scissors",
+        133,
+        "added"
+      ],
+      [
+        "037_scissors",
+        135,
+        "added"
+      ],
+      [
+        "037_scissors",
+        136,
+        "added"
+      ],
+      [
+        "037_scissors",
+        137,
+        "added"
+      ],
+      [
+        "037_scissors",
+        138,
+        "added"
+      ],
+      [
+        "037_scissors",
+        139,
+        "added"
+      ],
+      [
+        "037_scissors",
+        140,
+        "added"
+      ],
+      [
+        "037_scissors",
+        141,
+        "added"
+      ],
+      [
+        "037_scissors",
+        142,
+        "added"
+      ],
+      [
+        "061_foam_brick",
+        128,
+        "added"
+      ]
+    ]
+  }
+}
