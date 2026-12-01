@@ -12,7 +12,8 @@ from zipfile import ZipFile
 import cv2
 import numpy as np
 
-from two_ended_range_pose import fit
+from two_ended_range_pose import agrees, fit
+from pooled_metric_views import lift
 from evidencescene.tracking._reciprocal_foreground_pose import disagreement
 from cache_dex_s0 import digest
 from changed_dex_errors import dex_frames, polar_so3, scoring_data
@@ -53,7 +54,24 @@ def matches(src, gray, mask, depth):
     return np.column_stack((p, q, src.depth[py,px], depth[y,x]))[ok]
 
 
-def observe(packet, raw):
+def preference(pairs, k, source_pose, alternative, ordinary):
+    pairs = pairs[(pairs[:,4]>0) & (pairs[:,5]>0)]
+    p,q = pairs[:,:2],pairs[:,2:4]
+    a,b = lift(p,pairs[:,4],k),lift(q,pairs[:,5],k)
+    x,y = np.rint(p).astype(int).T
+    fold = (x//7 + 2*(y//7)) % 4 < 2
+    masks = [agrees(a,b,p,q,k,pose @ np.linalg.inv(source_pose)) for pose in (alternative, ordinary)]
+    evidence = []
+    for part in (fold, ~fold):
+        n = int(part.sum())
+        proposed, current = [int(ok[part].sum()) for ok in masks]
+        evidence.append(dict(pairs=n, proposed=proposed, current=current))
+    passed = all(v['pairs'] >= 6 and v['proposed'] >= 6 and
+                 v['proposed'] >= .60*v['pairs'] and v['proposed']-v['current'] >= .15*v['pairs'] for v in evidence)
+    return passed, evidence
+
+
+def observe(packet, raw, challenge=False):
     sources = {}
     frames = []
     if digest(packet) != raw['archive_sha256']:
@@ -82,12 +100,16 @@ def observe(packet, raw):
                     sources[i] = Source(i,gray,depth,corners,np.asarray(ordinary),set(),0)
                 continue
             candidates = []
+            match_sets = {}
             direct = None
             for j in sorted({0,i-1,i-2,i-4,i-8,i-16} & sources.keys()):
                 src = sources[j]
                 if src.hops >= 3:
                     continue
-                proposal, evidence = fit(matches(src,gray,mask,depth), k)
+                pairs = matches(src,gray,mask,depth)
+                proposal, evidence = fit(pairs, k)
+                if challenge and proposal is not None:
+                    match_sets[j] = pairs
                 edge = dict(source=j, two_ended=evidence['two_ended'])
                 record['edges'].append(edge)
                 if proposal is None:
@@ -113,6 +135,16 @@ def observe(packet, raw):
                 record.update(witnesses=[a[1],b[1]],angle_deg=degrees,center_m=distance)
                 if ordinary is None:
                     record['choice'] = a[2].pose.tolist()
+                elif challenge:
+                    record['alternative'] = a[2].pose.tolist()
+                    baseline = np.asarray(ordinary)
+                    rotation, translation = disagreement(a[2].pose, baseline, (a[3]+b[3])/2)
+                    if rotation > 5 or translation > .010:
+                        tests = [preference(match_sets[j], k, sources[j].pose, a[2].pose, baseline)
+                                 for j in (a[1],b[1])]
+                        record['preference'] = [e for _,e in tests]
+                        if all(passed for passed,_ in tests):
+                            record['choice'] = a[2].pose.tolist()
                 if direct is None:
                     anchor = Source(i,gray,depth,corners,a[2].pose,a[2].dependencies | b[2].dependencies,
                                     max(a[2].hops,b[2].hops))
@@ -125,7 +157,8 @@ def observe(packet, raw):
     return frames
 
 
-def run(cache, work, mode):
+def run(cache, work, mode, challenge=False):
+    output = HERE/'anchored-range-challenge' if challenge else OUT
     roster = [r for r in json.loads((BASE/'verified.json').read_bytes())['rows'] if r['group']=='opened']
     if len({r['stream'] for r in roster}) != 48:
         raise ValueError('incorrect development roster')
@@ -147,22 +180,22 @@ def run(cache, work, mode):
             if mode=='observe':
                 if not path.exists():
                     packet = next((cache/folder/'inputs').glob('*'+raw['archive_sha256']+'.zip'))
-                    rows = observe(packet,raw)
+                    rows = observe(packet,raw,challenge)
                     path.parent.mkdir(parents=True,exist_ok=True)
                     stage = path.with_suffix('.pending')
-                    stage.write_bytes(gzip.compress(json.dumps(dict(source_sha256=r['sha256'],frames=rows),
+                    stage.write_bytes(gzip.compress(json.dumps(dict(source_sha256=r['sha256'],challenge=challenge,frames=rows),
                                                                allow_nan=False).encode(),mtime=0))
                     stage.replace(path)
                 continue
             rows = json.loads(gzip.decompress(path.read_bytes()))
-            if rows['source_sha256'] != r['sha256'] or [f['frame'] for f in rows['frames']] != list(range(raw['frames'])):
+            if rows.get('challenge',False) != challenge or rows['source_sha256'] != r['sha256'] or [f['frame'] for f in rows['frames']] != list(range(raw['frames'])):
                 raise ValueError('different proposal set')
             poses = list(raw['poses'])
             changed = []
             for f in rows['frames']:
                 if 'choice' in f:
                     i=f['frame']
-                    if poses[i] is not None:
+                    if poses[i] is not None and not challenge:
                         raise ValueError('replaced existing pose')
                     poses[i]=f['choice']
                     changed.append(i)
@@ -172,16 +205,25 @@ def run(cache, work, mode):
                 raise ValueError('different SDK baseline')
             trial=full_score(poses,truth,mesh)
             errors=dex_frames([polar_so3(p) for p in poses],truth,mesh,trial) if changed else {}
+            tail = {}
+            if challenge:
+                baseline_errors = dex_frames([polar_so3(p) for p in raw['poses']],truth,mesh,parent)
+                eligible = {f['frame'] for f in rows['frames'] if 'alternative' in f}
+                for level in (45,60):
+                    severe = {i for i,e in baseline_errors.items() if e.get('angle_deg',0)>level}
+                    tail[str(level)] = dict(total=len(severe),with_route=len(severe & eligible),
+                                            changed=len(severe & set(changed)))
             results.append(dict(stream=name, subject=subject, session=session, parent=parent, trial=trial,
-                                sha256=digest(path), changed=[dict(frame=i, error=errors.get(i)) for i in changed]))
+                                sha256=digest(path), **(dict(tail=tail) if challenge else {}),
+                                changed=[dict(frame=i, error=errors.get(i), **(dict(prior=baseline_errors.get(i)) if challenge else {})) for i in changed]))
     if mode=='score':
-        OUT.mkdir(exist_ok=True)
+        output.mkdir(exist_ok=True)
         summary=publication_comparison(((r['subject'],r['session'],r['parent'],r['trial']) for r in results),
                                       {(r['subject'],r['session']) for r in results})
-        with tarfile.open(OUT/'decisions.tar.gz','w:gz') as output:
+        with tarfile.open(output/'decisions.tar.gz','w:gz') as archive:
             for r in results:
-                output.add(work/r['stream'],arcname=r['stream'])
-        (OUT/'scores.json').write_text(json.dumps(dict(tracks=results,summary=summary),indent=2,allow_nan=False)+'\n')
+                archive.add(work/r['stream'],arcname=r['stream'])
+        (output/'scores.json').write_text(json.dumps(dict(tracks=results,summary=summary),indent=2,allow_nan=False)+'\n')
 
 
 if __name__ == '__main__':
@@ -189,4 +231,5 @@ if __name__ == '__main__':
     parser.add_argument('cache',type=Path)
     parser.add_argument('work',type=Path)
     parser.add_argument('mode',choices=['observe','score'])
+    parser.add_argument('--challenge',action='store_true')
     run(**vars(parser.parse_args()))
