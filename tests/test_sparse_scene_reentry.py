@@ -128,3 +128,39 @@ def test_sparse_camera_composes_only_past_frames_and_preserves_source_gauge(monk
     assert any("component_edges" in edge for edge in record.values())
     assert link[1]["source_frame_index"] == 0
     np.testing.assert_allclose(link[0], translate(5.009))
+
+
+@pytest.mark.parametrize("density", [0.0, 0.09, 0.45, 1.0])
+def test_cuda_range_footprint_matches_native_scipy_lookup(density):
+    cp = pytest.importorskip("cupy")
+    from evidencescene.tracking._multiview_cuda import cuda_available
+
+    if not cuda_available():
+        pytest.skip("CUDA unavailable")
+    import cv2
+    from scipy.ndimage import distance_transform_edt
+    from evidencescene.tracking._sparse_measured_surface import measured_footprint
+
+    rng = np.random.default_rng(17)
+    h, w = 53, 77
+    z = rng.integers(660, 690, (h, w), dtype=np.uint16)
+    z[rng.random(z.shape) >= density] = 0
+    y, x = np.indices(z.shape)
+    mask = ((x + 2*y) % 21 < 15).astype(np.uint8)
+    rgb = rng.integers(0, 256, (h, w, 3), dtype=np.uint8)
+    good, low, contact, membership, color = measured_footprint(z, mask, rgb)
+    disk = ((x[:5,:5]-2)**2 + (y[:5,:5]-2)**2 <= 4).astype(np.uint8)
+    counts = cv2.filter2D((z>0).astype(np.float32), -1, disk, borderType=cv2.BORDER_CONSTANT)
+    distance, (ny, nx) = distance_transform_edt(z == 0, return_indices=True)
+    valid = (distance <= 2) & (counts >= 3)
+    expected_low = cv2.erode(np.where(z > 0, z, np.uint16(65535)), disk,
+                             borderType=cv2.BORDER_CONSTANT, borderValue=65535)
+    np.testing.assert_array_equal(low.get(), np.where(valid, expected_low, 0))
+    np.testing.assert_array_equal(contact.get(), np.where(valid, z[ny,nx], 0))
+    np.testing.assert_array_equal(membership.get(), np.where(valid, mask[ny,nx], 0))
+    np.testing.assert_array_equal(color.get()[valid], rgb[ny,nx][valid])
+    padded = np.pad(z.astype(int)*mask, 2)
+    neighbors = [padded[dy:dy+h,dx:dx+w] for dy,dx in zip(*np.nonzero(disk))]
+    consistent = sum(((near>0) & (abs(near - z)<15)).astype(int) for near in neighbors)
+    expected = (z>0) & (cv2.erode(mask,np.ones((3,3),np.uint8))>0) & (consistent>=3)
+    np.testing.assert_array_equal(good, expected)
