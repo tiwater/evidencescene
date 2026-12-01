@@ -43,10 +43,14 @@ def test_camera_path_needs_a_published_surface_and_has_bounded_history(monkeypat
     from evidencescene.tracking import _camera_surface_reentry as m
 
     s = m.CameraSurfaceReentry()
+    class HostSamples(np.ndarray):
+        def get(self):
+            return np.asarray(self)
+    samples = np.array([[0.,0.,.7]]).view(HostSamples)
     monkeypatch.setattr(
         m.CameraObservation,
         "surface",
-        property(lambda self: SimpleNamespace(ready=True)),
+        property(lambda self: SimpleNamespace(ready=True,samples=[samples])),
     )
     monkeypatch.setattr(
         m.CameraObservation, "alternatives", property(lambda self: np.eye(4)[None])
@@ -124,7 +128,36 @@ def test_correction_requires_two_spaced_supporting_surfaces_and_pose_agreement(m
     add(15,.1)
     assert state.challenge_primary(latest) is None
     add(16,.006)
+    assert state.challenge_primary(latest) is None
+    state.surfaces[-1].gauge_proof = dict(method="measured_surface_link_to_initial_gauge")
     pose, evidence=state.challenge_primary(latest)
-    np.testing.assert_allclose(pose,translated(.004))
-    assert [w["source_frame_index"] for w in evidence["witnesses"]]==[0,16]
+    np.testing.assert_allclose(pose,translated(.006))
+    assert [w["source_frame_index"] for w in evidence["witnesses"]]==[16,0]
     assert evidence["witness_center_distance_m"] < .01
+
+
+def test_gauge_witness_does_not_restart_after_shared_drift(monkeypatch):
+    cp=pytest.importorskip("cupy")
+    from evidencescene.tracking._multiview_cuda import cuda_available
+    from evidencescene.tracking import _camera_surface_reentry as m
+    if not cuda_available():
+        pytest.skip("CUDA unavailable")
+    def anchor(i,offset):
+        pose=np.eye(4)
+        pose[0,3]=offset
+        obs=m.CameraObservation(SimpleNamespace(evidence_hash=str(i)),i,pose)
+        obs.surface=SimpleNamespace(samples=[cp.asarray([[.03,0,.8]])])
+        obs.alternatives=np.eye(4)[None]
+        return obs
+    state=m.CameraSurfaceReentry()
+    seed=anchor(0,0.)
+    assert state.certify_source(seed,None)["seed"]==0
+    state.clear()
+    later=anchor(64,.075)
+    monkeypatch.setattr(m.CameraObservation,"motion_from",lambda *args:(np.eye(4),{"verified":True}))
+    monkeypatch.setattr(m,"compare_surface_motion",lambda *args:dict(fit={},validation={}))
+    assert state.certify_source(later,None) is None
+    linked=anchor(72,.004)
+    assert state.certify_source(linked,None)["seed_hash"]=="0"
+    monkeypatch.setattr(m,"compare_surface_motion",lambda *args:None)
+    assert state.certify_source(linked,None) is None
