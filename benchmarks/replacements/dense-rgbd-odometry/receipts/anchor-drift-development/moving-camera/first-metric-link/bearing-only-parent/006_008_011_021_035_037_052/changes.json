@@ -1,0 +1,214 @@
+{
+  "006_008_011_021_035_037_052": {
+    "visible": 7,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 1294,
+        "published": 627,
+        "over90": 0,
+        "mean_object_auc": 0.4052334330290407
+      },
+      "candidate": {
+        "denominator": 1294,
+        "published": 664,
+        "over90": 0,
+        "mean_object_auc": 0.42850960417807193
+      }
+    },
+    "frames": {
+      "identical": 634,
+      "both_missing": 3277,
+      "changed": 0,
+      "added": 37,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "011_banana",
+        1,
+        "added"
+      ],
+      [
+        "011_banana",
+        2,
+        "added"
+      ],
+      [
+        "011_banana",
+        3,
+        "added"
+      ],
+      [
+        "011_banana",
+        4,
+        "added"
+      ],
+      [
+        "011_banana",
+        5,
+        "added"
+      ],
+      [
+        "011_banana",
+        6,
+        "added"
+      ],
+      [
+        "011_banana",
+        7,
+        "added"
+      ],
+      [
+        "011_banana",
+        8,
+        "added"
+      ],
+      [
+        "011_banana",
+        9,
+        "added"
+      ],
+      [
+        "011_banana",
+        10,
+        "added"
+      ],
+      [
+        "011_banana",
+        11,
+        "added"
+      ],
+      [
+        "011_banana",
+        12,
+        "added"
+      ],
+      [
+        "011_banana",
+        13,
+        "added"
+      ],
+      [
+        "011_banana",
+        14,
+        "added"
+      ],
+      [
+        "011_banana",
+        15,
+        "added"
+      ],
+      [
+        "011_banana",
+        16,
+        "added"
+      ],
+      [
+        "011_banana",
+        17,
+        "added"
+      ],
+      [
+        "011_banana",
+        18,
+        "added"
+      ],
+      [
+        "011_banana",
+        19,
+        "added"
+      ],
+      [
+        "011_banana",
+        20,
+        "added"
+      ],
+      [
+        "011_banana",
+        21,
+        "added"
+      ],
+      [
+        "011_banana",
+        22,
+        "added"
+      ],
+      [
+        "011_banana",
+        23,
+        "added"
+      ],
+      [
+        "011_banana",
+        24,
+        "added"
+      ],
+      [
+        "011_banana",
+        25,
+        "added"
+      ],
+      [
+        "011_banana",
+        26,
+        "added"
+      ],
+      [
+        "011_banana",
+        27,
+        "added"
+      ],
+      [
+        "011_banana",
+        28,
+        "added"
+      ],
+      [
+        "011_banana",
+        29,
+        "added"
+      ],
+      [
+        "011_banana",
+        30,
+        "added"
+      ],
+      [
+        "011_banana",
+        31,
+        "added"
+      ],
+      [
+        "011_banana",
+        32,
+        "added"
+      ],
+      [
+        "011_banana",
+        33,
+        "added"
+      ],
+      [
+        "011_banana",
+        34,
+        "added"
+      ],
+      [
+        "011_banana",
+        35,
+        "added"
+      ],
+      [
+        "011_banana",
+        37,
+        "added"
+      ],
+      [
+        "011_banana",
+        38,
+        "added"
+      ]
+    ]
+  }
+}

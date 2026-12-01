@@ -1,0 +1,1026 @@
+{
+  "003_007_009_010": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 661,
+        "published": 652,
+        "over90": 0,
+        "mean_object_auc": 0.913556404690449
+      },
+      "candidate": {
+        "denominator": 661,
+        "published": 652,
+        "over90": 0,
+        "mean_object_auc": 0.913556404690449
+      }
+    },
+    "frames": {
+      "identical": 656,
+      "both_missing": 2893,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "004_024_025_052_061": {
+    "visible": 5,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 805,
+        "published": 632,
+        "over90": 0,
+        "mean_object_auc": 0.6854990321808161
+      },
+      "candidate": {
+        "denominator": 805,
+        "published": 793,
+        "over90": 0,
+        "mean_object_auc": 0.8098287930746096
+      }
+    },
+    "frames": {
+      "identical": 637,
+      "both_missing": 2604,
+      "changed": 0,
+      "added": 161,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "024_bowl",
+        1,
+        "added"
+      ],
+      [
+        "024_bowl",
+        2,
+        "added"
+      ],
+      [
+        "024_bowl",
+        3,
+        "added"
+      ],
+      [
+        "024_bowl",
+        4,
+        "added"
+      ],
+      [
+        "024_bowl",
+        5,
+        "added"
+      ],
+      [
+        "024_bowl",
+        6,
+        "added"
+      ],
+      [
+        "024_bowl",
+        7,
+        "added"
+      ],
+      [
+        "024_bowl",
+        8,
+        "added"
+      ],
+      [
+        "024_bowl",
+        9,
+        "added"
+      ],
+      [
+        "024_bowl",
+        10,
+        "added"
+      ],
+      [
+        "024_bowl",
+        11,
+        "added"
+      ],
+      [
+        "024_bowl",
+        12,
+        "added"
+      ],
+      [
+        "024_bowl",
+        13,
+        "added"
+      ],
+      [
+        "024_bowl",
+        14,
+        "added"
+      ],
+      [
+        "024_bowl",
+        15,
+        "added"
+      ],
+      [
+        "024_bowl",
+        16,
+        "added"
+      ],
+      [
+        "024_bowl",
+        17,
+        "added"
+      ],
+      [
+        "024_bowl",
+        18,
+        "added"
+      ],
+      [
+        "024_bowl",
+        19,
+        "added"
+      ],
+      [
+        "024_bowl",
+        20,
+        "added"
+      ],
+      [
+        "024_bowl",
+        21,
+        "added"
+      ],
+      [
+        "024_bowl",
+        22,
+        "added"
+      ],
+      [
+        "024_bowl",
+        23,
+        "added"
+      ],
+      [
+        "024_bowl",
+        24,
+        "added"
+      ],
+      [
+        "024_bowl",
+        25,
+        "added"
+      ],
+      [
+        "024_bowl",
+        26,
+        "added"
+      ],
+      [
+        "024_bowl",
+        27,
+        "added"
+      ],
+      [
+        "024_bowl",
+        28,
+        "added"
+      ],
+      [
+        "024_bowl",
+        29,
+        "added"
+      ],
+      [
+        "024_bowl",
+        30,
+        "added"
+      ],
+      [
+        "024_bowl",
+        31,
+        "added"
+      ],
+      [
+        "024_bowl",
+        32,
+        "added"
+      ],
+      [
+        "024_bowl",
+        33,
+        "added"
+      ],
+      [
+        "024_bowl",
+        34,
+        "added"
+      ],
+      [
+        "024_bowl",
+        35,
+        "added"
+      ],
+      [
+        "024_bowl",
+        36,
+        "added"
+      ],
+      [
+        "024_bowl",
+        37,
+        "added"
+      ],
+      [
+        "024_bowl",
+        38,
+        "added"
+      ],
+      [
+        "024_bowl",
+        39,
+        "added"
+      ],
+      [
+        "024_bowl",
+        40,
+        "added"
+      ],
+      [
+        "024_bowl",
+        41,
+        "added"
+      ],
+      [
+        "024_bowl",
+        42,
+        "added"
+      ],
+      [
+        "024_bowl",
+        43,
+        "added"
+      ],
+      [
+        "024_bowl",
+        44,
+        "added"
+      ],
+      [
+        "024_bowl",
+        45,
+        "added"
+      ],
+      [
+        "024_bowl",
+        46,
+        "added"
+      ],
+      [
+        "024_bowl",
+        47,
+        "added"
+      ],
+      [
+        "024_bowl",
+        48,
+        "added"
+      ],
+      [
+        "024_bowl",
+        49,
+        "added"
+      ],
+      [
+        "024_bowl",
+        50,
+        "added"
+      ],
+      [
+        "024_bowl",
+        51,
+        "added"
+      ],
+      [
+        "024_bowl",
+        52,
+        "added"
+      ],
+      [
+        "024_bowl",
+        53,
+        "added"
+      ],
+      [
+        "024_bowl",
+        54,
+        "added"
+      ],
+      [
+        "024_bowl",
+        55,
+        "added"
+      ],
+      [
+        "024_bowl",
+        56,
+        "added"
+      ],
+      [
+        "024_bowl",
+        57,
+        "added"
+      ],
+      [
+        "024_bowl",
+        58,
+        "added"
+      ],
+      [
+        "024_bowl",
+        59,
+        "added"
+      ],
+      [
+        "024_bowl",
+        60,
+        "added"
+      ],
+      [
+        "024_bowl",
+        61,
+        "added"
+      ],
+      [
+        "024_bowl",
+        62,
+        "added"
+      ],
+      [
+        "024_bowl",
+        63,
+        "added"
+      ],
+      [
+        "024_bowl",
+        64,
+        "added"
+      ],
+      [
+        "024_bowl",
+        65,
+        "added"
+      ],
+      [
+        "024_bowl",
+        66,
+        "added"
+      ],
+      [
+        "024_bowl",
+        67,
+        "added"
+      ],
+      [
+        "024_bowl",
+        68,
+        "added"
+      ],
+      [
+        "024_bowl",
+        69,
+        "added"
+      ],
+      [
+        "024_bowl",
+        70,
+        "added"
+      ],
+      [
+        "024_bowl",
+        71,
+        "added"
+      ],
+      [
+        "024_bowl",
+        72,
+        "added"
+      ],
+      [
+        "024_bowl",
+        73,
+        "added"
+      ],
+      [
+        "024_bowl",
+        74,
+        "added"
+      ],
+      [
+        "024_bowl",
+        75,
+        "added"
+      ],
+      [
+        "024_bowl",
+        76,
+        "added"
+      ],
+      [
+        "024_bowl",
+        77,
+        "added"
+      ],
+      [
+        "024_bowl",
+        78,
+        "added"
+      ],
+      [
+        "024_bowl",
+        79,
+        "added"
+      ],
+      [
+        "024_bowl",
+        80,
+        "added"
+      ],
+      [
+        "024_bowl",
+        81,
+        "added"
+      ],
+      [
+        "024_bowl",
+        82,
+        "added"
+      ],
+      [
+        "024_bowl",
+        83,
+        "added"
+      ],
+      [
+        "024_bowl",
+        84,
+        "added"
+      ],
+      [
+        "024_bowl",
+        85,
+        "added"
+      ],
+      [
+        "024_bowl",
+        86,
+        "added"
+      ],
+      [
+        "024_bowl",
+        87,
+        "added"
+      ],
+      [
+        "024_bowl",
+        88,
+        "added"
+      ],
+      [
+        "024_bowl",
+        89,
+        "added"
+      ],
+      [
+        "024_bowl",
+        90,
+        "added"
+      ],
+      [
+        "024_bowl",
+        91,
+        "added"
+      ],
+      [
+        "024_bowl",
+        92,
+        "added"
+      ],
+      [
+        "024_bowl",
+        93,
+        "added"
+      ],
+      [
+        "024_bowl",
+        94,
+        "added"
+      ],
+      [
+        "024_bowl",
+        95,
+        "added"
+      ],
+      [
+        "024_bowl",
+        96,
+        "added"
+      ],
+      [
+        "024_bowl",
+        97,
+        "added"
+      ],
+      [
+        "024_bowl",
+        98,
+        "added"
+      ],
+      [
+        "024_bowl",
+        99,
+        "added"
+      ],
+      [
+        "024_bowl",
+        100,
+        "added"
+      ],
+      [
+        "024_bowl",
+        101,
+        "added"
+      ],
+      [
+        "024_bowl",
+        102,
+        "added"
+      ],
+      [
+        "024_bowl",
+        103,
+        "added"
+      ],
+      [
+        "024_bowl",
+        104,
+        "added"
+      ],
+      [
+        "024_bowl",
+        105,
+        "added"
+      ],
+      [
+        "024_bowl",
+        106,
+        "added"
+      ],
+      [
+        "024_bowl",
+        107,
+        "added"
+      ],
+      [
+        "024_bowl",
+        108,
+        "added"
+      ],
+      [
+        "024_bowl",
+        109,
+        "added"
+      ],
+      [
+        "024_bowl",
+        110,
+        "added"
+      ],
+      [
+        "024_bowl",
+        111,
+        "added"
+      ],
+      [
+        "024_bowl",
+        112,
+        "added"
+      ],
+      [
+        "024_bowl",
+        113,
+        "added"
+      ],
+      [
+        "024_bowl",
+        114,
+        "added"
+      ],
+      [
+        "024_bowl",
+        115,
+        "added"
+      ],
+      [
+        "024_bowl",
+        116,
+        "added"
+      ],
+      [
+        "024_bowl",
+        117,
+        "added"
+      ],
+      [
+        "024_bowl",
+        118,
+        "added"
+      ],
+      [
+        "024_bowl",
+        119,
+        "added"
+      ],
+      [
+        "024_bowl",
+        120,
+        "added"
+      ],
+      [
+        "024_bowl",
+        121,
+        "added"
+      ],
+      [
+        "024_bowl",
+        122,
+        "added"
+      ],
+      [
+        "024_bowl",
+        123,
+        "added"
+      ],
+      [
+        "024_bowl",
+        124,
+        "added"
+      ],
+      [
+        "024_bowl",
+        125,
+        "added"
+      ],
+      [
+        "024_bowl",
+        126,
+        "added"
+      ],
+      [
+        "024_bowl",
+        127,
+        "added"
+      ],
+      [
+        "024_bowl",
+        128,
+        "added"
+      ],
+      [
+        "024_bowl",
+        129,
+        "added"
+      ],
+      [
+        "024_bowl",
+        130,
+        "added"
+      ],
+      [
+        "024_bowl",
+        131,
+        "added"
+      ],
+      [
+        "024_bowl",
+        132,
+        "added"
+      ],
+      [
+        "024_bowl",
+        133,
+        "added"
+      ],
+      [
+        "024_bowl",
+        134,
+        "added"
+      ],
+      [
+        "024_bowl",
+        135,
+        "added"
+      ],
+      [
+        "024_bowl",
+        136,
+        "added"
+      ],
+      [
+        "024_bowl",
+        137,
+        "added"
+      ],
+      [
+        "024_bowl",
+        138,
+        "added"
+      ],
+      [
+        "024_bowl",
+        139,
+        "added"
+      ],
+      [
+        "024_bowl",
+        140,
+        "added"
+      ],
+      [
+        "024_bowl",
+        141,
+        "added"
+      ],
+      [
+        "024_bowl",
+        142,
+        "added"
+      ],
+      [
+        "024_bowl",
+        143,
+        "added"
+      ],
+      [
+        "024_bowl",
+        144,
+        "added"
+      ],
+      [
+        "024_bowl",
+        145,
+        "added"
+      ],
+      [
+        "024_bowl",
+        146,
+        "added"
+      ],
+      [
+        "024_bowl",
+        147,
+        "added"
+      ],
+      [
+        "024_bowl",
+        148,
+        "added"
+      ],
+      [
+        "024_bowl",
+        149,
+        "added"
+      ],
+      [
+        "024_bowl",
+        150,
+        "added"
+      ],
+      [
+        "024_bowl",
+        151,
+        "added"
+      ],
+      [
+        "024_bowl",
+        152,
+        "added"
+      ],
+      [
+        "024_bowl",
+        153,
+        "added"
+      ],
+      [
+        "024_bowl",
+        154,
+        "added"
+      ],
+      [
+        "024_bowl",
+        155,
+        "added"
+      ],
+      [
+        "024_bowl",
+        156,
+        "added"
+      ],
+      [
+        "024_bowl",
+        157,
+        "added"
+      ],
+      [
+        "024_bowl",
+        158,
+        "added"
+      ],
+      [
+        "024_bowl",
+        159,
+        "added"
+      ],
+      [
+        "024_bowl",
+        160,
+        "added"
+      ],
+      [
+        "024_bowl",
+        161,
+        "added"
+      ]
+    ]
+  },
+  "005_006_008_009_011_024": {
+    "visible": 6,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 1035,
+        "published": 1026,
+        "over90": 0,
+        "mean_object_auc": 0.8823982831451122
+      },
+      "candidate": {
+        "denominator": 1035,
+        "published": 1026,
+        "over90": 0,
+        "mean_object_auc": 0.8823982831451122
+      }
+    },
+    "frames": {
+      "identical": 1032,
+      "both_missing": 2685,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "006_011_021_035_clutter": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 634,
+        "published": 610,
+        "over90": 0,
+        "mean_object_auc": 0.8654275956711652
+      },
+      "candidate": {
+        "denominator": 634,
+        "published": 611,
+        "over90": 0,
+        "mean_object_auc": 0.867041528264695
+      }
+    },
+    "frames": {
+      "identical": 608,
+      "both_missing": 2766,
+      "changed": 6,
+      "added": 1,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "011_banana",
+        1,
+        "added"
+      ],
+      [
+        "011_banana",
+        2,
+        "changed"
+      ],
+      [
+        "011_banana",
+        3,
+        "changed"
+      ],
+      [
+        "011_banana",
+        4,
+        "changed"
+      ],
+      [
+        "011_banana",
+        5,
+        "changed"
+      ],
+      [
+        "011_banana",
+        6,
+        "changed"
+      ],
+      [
+        "011_banana",
+        7,
+        "changed"
+      ]
+    ]
+  },
+  "006_011_021_035_mediumclutter": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 680,
+        "published": 490,
+        "over90": 0,
+        "mean_object_auc": 0.6253022391387906
+      },
+      "candidate": {
+        "denominator": 680,
+        "published": 490,
+        "over90": 0,
+        "mean_object_auc": 0.6253022391387906
+      }
+    },
+    "frames": {
+      "identical": 663,
+      "both_missing": 2928,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "006_011_021_035_noclutter": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 657,
+        "published": 630,
+        "over90": 0,
+        "mean_object_auc": 0.8654235465378531
+      },
+      "candidate": {
+        "denominator": 657,
+        "published": 630,
+        "over90": 0,
+        "mean_object_auc": 0.8654235465378531
+      }
+    },
+    "frames": {
+      "identical": 634,
+      "both_missing": 2915,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "009_010_019_035_040": {
+    "visible": 5,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 795,
+        "published": 741,
+        "over90": 0,
+        "mean_object_auc": 0.8353945511274807
+      },
+      "candidate": {
+        "denominator": 795,
+        "published": 741,
+        "over90": 0,
+        "mean_object_auc": 0.8353945511274807
+      }
+    },
+    "frames": {
+      "identical": 746,
+      "both_missing": 2614,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  }
+}

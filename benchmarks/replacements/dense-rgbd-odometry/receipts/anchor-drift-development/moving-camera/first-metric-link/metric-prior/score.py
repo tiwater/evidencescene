@@ -27,12 +27,28 @@ def summary(error):
     )
 
 
-def run(cache, work, archives):
+def run(cache, work, archives, include_map=False):
     check_render()
     receipts = [
         json.loads((work / (name + ".json")).read_bytes())
         for name in ("depthanything", "depthpro")
     ]
+    if include_map:
+        report = json.loads((work / "map.json").read_bytes())
+        for rgbd in (False, True):
+            images = [r for r in report["results"] if r["provided_depth"] == rgbd]
+            if (
+                len(images) != 10
+                or len({(r["scene"], r["frame"]) for r in images}) != 10
+            ):
+                raise ValueError("incomplete MapAnything image cohort")
+            receipts.append(
+                dict(
+                    method="map_rgbd" if rgbd else "map_rgb",
+                    model=report["weights"],
+                    images=images,
+                )
+            )
     sources = [
         {(im["scene"], im["frame"]): im for im in rec["images"]} for rec in receipts
     ]
@@ -77,20 +93,37 @@ def run(cache, work, archives):
         use = inner & np.isfinite(surface) & (surface > 0)
         if not use.any():
             raise ValueError("no comparable reference pixels")
-        predicted = []
-        methods = {}
+        grids_by_method = {}
+        reference_pixels = int(use.sum())
         for source, receipt in zip(sources, receipts, strict=True):
             record = source[scene, idx]
             packet = work / record["file"]
             if record["image_sha256"] != sha(image) or sha(packet) != record["sha256"]:
                 raise ValueError("changed prediction")
+            if "provided_depth" in record and (
+                record["depth_sha256"] != sha(folder / f"{idx:06d}.depth.png")
+                or record["calibration_sha256"] != sha(folder / "_camera_settings.json")
+                or not np.array_equal(record["intrinsics"], k)
+            ):
+                raise ValueError("different MapAnything observation")
             with np.load(packet, allow_pickle=False) as grids:
-                direct, reflected = (
-                    grids[key][use].astype(float) for key in ("direct", "reflected")
+                pair = tuple(
+                    grids[key].astype(float) for key in ("direct", "reflected")
                 )
+            for grid in pair:
+                if grid.shape != surface.shape:
+                    raise ValueError("different image grid")
+                use &= np.isfinite(grid) & (grid > 0)
+            grids_by_method[receipt["method"]] = pair
+        if not use.any() or (not include_map and int(use.sum()) != reference_pixels):
+            raise ValueError("incomplete reference pixel coverage")
+        predicted = []
+        methods = {}
+        for method, (direct, reflected) in grids_by_method.items():
+            direct, reflected = direct[use], reflected[use]
             estimate = np.sqrt(direct * reflected)
             predicted.append(estimate)
-            methods[receipt["method"]] = dict(
+            methods[method] = dict(
                 **summary(estimate - surface[use]),
                 flip_log_p90=float(np.quantile(abs(np.log(direct / reflected)), 0.9)),
             )
@@ -104,6 +137,11 @@ def run(cache, work, archives):
                 initial_sha256=f.evidence_hash,
                 scoring_mesh_sha256=digest,
                 reference_pixels=int(use.sum()),
+                **(
+                    {"available_reference_pixels": reference_pixels}
+                    if include_map
+                    else {}
+                ),
                 mask_pixels=int(f.mask.sum()),
                 initial_measured=int((f.mask & (f.depth_mm > 0)).sum()),
                 reference_median_m=float(np.median(surface[use])),
@@ -122,4 +160,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for k in ("cache", "work", "archives"):
         p.add_argument(k, type=Path)
+    p.add_argument(
+        "--include-map",
+        action="store_true",
+        help="compare all four predictions on their common finite image pixels",
+    )
     print(json.dumps(run(**vars(p.parse_args())), indent=2, allow_nan=False))
