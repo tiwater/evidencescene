@@ -17,3 +17,5 @@ The new experimental SDK at `7c1601e` performs range-constrained inference only 
 [Registration-only scores](registration-range-d5bfc50-scores.json) · [Changed frames](registration-range-d5bfc50-changes.json) · [GPU trajectories](registration-range-d5bfc50-trajectories.tar.gz)
 
 [Full-filter scores](verified-object-range-1c2d339-scores.json) · [Changed frames](verified-object-range-1c2d339-changes.json) · [GPU trajectories](verified-object-range-1c2d339-trajectories.tar.gz)
+
+The integrated branch at `b8581bd` reproduced the bearing-only scene scores on both opened YCB-M recordings. It added 35 clamp poses and one can pose, with zero rotations above 90°. On the foam-brick diagnostic, its entire trajectory matched the disqualified registration-only candidate, including all 23 severe errors. [Paired moving-camera scores](combined-moving-scores.json) · [Changed frames](combined-moving-changes.json) · [Raw moving-camera trajectories](combined-moving-trajectories.tar.gz)
