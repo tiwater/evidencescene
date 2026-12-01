@@ -11,10 +11,8 @@ from zipfile import ZipFile
 import cv2
 import numpy as np
 
-from evidencescene.tracking._reciprocal_foreground_pose import disagreement, metric_motion
 from cache_dex_s0 import digest
 from changed_dex_errors import dex_frames, polar_so3, scoring_data
-from measure_source_reach import choose
 from prepare import render, triangles
 from replay_dex_observations import decode
 from score_dex_pair import MODELS
@@ -51,6 +49,8 @@ def correspond(a,b,k,motion):
 
 
 def evaluate(cache,out):
+    from measure_source_reach import choose
+    from evidencescene.tracking._reciprocal_foreground_pose import disagreement, metric_motion
     parent=HERE/"continuity-grasped"
     sdk=HERE/"reciprocal-guarded-grasped"
     online=HERE/"expanded-source-grasped"
