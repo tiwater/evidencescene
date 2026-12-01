@@ -164,3 +164,25 @@ def test_cuda_range_footprint_matches_native_scipy_lookup(density):
     consistent = sum(((near>0) & (abs(near - z)<15)).astype(int) for near in neighbors)
     expected = (z>0) & (cv2.erode(mask,np.ones((3,3),np.uint8))>0) & (consistent>=3)
     np.testing.assert_array_equal(good, expected)
+
+
+def test_reciprocal_exterior_requires_depth_agreement_in_both_views():
+    from evidencescene.tracking._exterior_range_flow import MeasuredExterior, reciprocal_sparse_motion
+
+    rng = np.random.default_rng(77)
+    h,w = 240,320
+    rgb = rng.integers(0,256,(h,w,3),dtype=np.uint8)
+    y,x = np.indices((h,w))
+    depth = np.asarray(650 + x//4 + y//8, dtype=np.uint16)
+    k = np.array([[350.,0,w/2],[0,350.,h/2],[0,0,1.]])
+    def make(color,z):
+        return MeasuredExterior(SimpleNamespace(intrinsics=k,color_rgb=color,depth_mm=z,
+                                                mask=np.zeros((h,w),bool)))
+    first = make(rgb,depth)
+    shifted = np.roll(rgb,2,axis=1)
+    ranges = np.roll(depth,2,axis=1)
+    good = reciprocal_sparse_motion(first, make(shifted,ranges))
+    assert good is not None and good[1]["closure_angle_deg"] < 2
+    assert good[1]["forward_fit"]["measured_validation_ranges"] >= 6
+    assert good[1]["reverse_fit"]["measured_validation_ranges"] >= 6
+    assert reciprocal_sparse_motion(first,make(shifted,ranges+80)) is None

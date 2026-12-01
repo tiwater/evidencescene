@@ -69,19 +69,22 @@ def _fit(source, destination, forward, backward):
     back, rev, _ = cv2.calcOpticalFlowPyrLK(
         destination.gray, source.gray, q, p.copy(), **opts
     )
+    consistent = ((ok.ravel() > 0) & (rev.ravel() > 0)
+                  & (np.linalg.norm(closure, axis=1) < 1.25)
+                  & (np.linalg.norm(back - p, axis=1) < 1.2)
+                  & (np.linalg.norm(q - guess, axis=1) < 4))
+    return _fit_metric(p, source.xyz, destination, q, consistent)
+
+
+def _fit_metric(p, xyz_source, destination, q, consistent):
     x, y = np.rint(q).astype(int).T
     h, w = destination.gray.shape
-    take = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+    take = consistent & (x >= 0) & (x < w) & (y >= 0) & (y < h)
     x, y = x.clip(0, w - 1), y.clip(0, h - 1)
-    take &= destination.exterior[y, x] & (ok.ravel() > 0) & (rev.ravel() > 0)
-    take &= (
-        (np.linalg.norm(closure, axis=1) < 1.25)
-        & (np.linalg.norm(back - p, axis=1) < 1.2)
-        & (np.linalg.norm(q - guess, axis=1) < 4)
-    )
+    take &= destination.exterior[y, x]
     cells = np.floor(p[take] / 32).astype(int)
     held = (cells[:, 0] + 2 * cells[:, 1]) % 4 == 0
-    obj, uv = source.xyz[take], q[take]
+    obj, uv = xyz_source[take], q[take]
     if (~held).sum() < 15 or len(np.unique(cells[held], axis=0)) < 5:
         return None
     ok, r, t, inliers = cv2.solvePnPRansac(
@@ -144,3 +147,34 @@ def exterior_motion(earlier, current, get_model):
     return motion, dict(
         checks, method="measured_exterior_flow", flow_weights_sha256=WEIGHTS_SHA256
     )
+
+
+def _sparse_fit(source, destination):
+    if len(source.pixels) < 24:
+        return None
+    ids = np.linspace(0, len(source.pixels)-1, min(192, len(source.pixels)), dtype=int)
+    p = source.pixels[ids]
+    options = dict(winSize=(15,15), maxLevel=3)
+    q, forward, _ = cv2.calcOpticalFlowPyrLK(source.gray, destination.gray, p, None, **options)
+    back, reverse, _ = cv2.calcOpticalFlowPyrLK(destination.gray, source.gray, q, None, **options)
+    consistent = ((forward.ravel()>0) & (reverse.ravel()>0) & (np.linalg.norm(back-p,axis=1)<1.2))
+    return _fit_metric(p,source.xyz[ids],destination,q,consistent)
+
+
+def reciprocal_sparse_motion(source, destination):
+    forward = _sparse_fit(source, destination)
+    if forward is None or forward[1]["measured_validation_ranges"] < 6:
+        return None
+    backward = _sparse_fit(destination, source)
+    if backward is None or backward[1]["measured_validation_ranges"] < 6:
+        return None
+    closure = backward[0] @ forward[0]
+    angle = np.degrees(np.arccos(np.clip((np.trace(closure[:3,:3])-1)*.5,-1,1)))
+    shift = np.percentile(np.linalg.norm(transform(source.xyz,closure)-source.xyz,axis=1),90)
+    if angle > 2 or shift > .01:
+        return None
+    estimates = [(forward[0], forward[1]), (np.linalg.inv(backward[0]), backward[1])]
+    pose, evidence = max(estimates, key=lambda v:v[1]["background_validation_inliers"])
+    return pose, dict(evidence, method="reciprocal_sparse_exterior",
+                      forward_fit=forward[1], reverse_fit=backward[1],
+                      closure_angle_deg=float(angle), closure_p90_m=float(shift))

@@ -8,7 +8,7 @@ import json
 
 import numpy as np
 
-from ._exterior_range_flow import MeasuredExterior, exterior_motion
+from ._exterior_range_flow import MeasuredExterior, exterior_motion, reciprocal_sparse_motion
 from ._scene_motion_link import SceneMotionLink
 from ._sparse_measured_surface import SparseSurface
 from ._visible_surface import compare_surface_motion, surface_rivals
@@ -57,6 +57,9 @@ class CameraObservation:
         return MeasuredExterior(self.frame)
 
     def motion_from(self, source, get_model):
+        sparse = reciprocal_sparse_motion(source.exterior, self.exterior)
+        if sparse is not None:
+            return sparse
         scene = self.scene
         fit = source.scene.estimate_from_features(
             self.frame,
