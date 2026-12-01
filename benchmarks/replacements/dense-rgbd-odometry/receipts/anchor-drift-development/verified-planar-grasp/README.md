@@ -30,3 +30,21 @@ python "$STUDY/score_proposals.py" "$DATA" "$PAIR" refined.json scored.json
 ```
 
 To regenerate learned bearings use `learned.py DATA PAIR CHECKPOINT OUTPUT` with TAPNet revision `ceedd60bb9f6c9f7c74796e4445aff6c6ddf7c9b`. The script verifies the causal BootsTAPIR checkpoint hash. To regenerate hands use `observed_hands.py DATA HAND_MODEL OUTPUT` with MediaPipe 0.10.21 and its GPU delegate. The SDK verifies the model hash. The hand detector sees each original RGB frame in order. The pose predictor receives no dataset hand joints or object geometry. Each method’s score is conditional on the preceding SDK trajectory and the same first-frame gauge.
+
+## Integrated GPU replay on 170 opened tracks
+
+SDK revision `00e6fd9` completed all five cohorts on an RTX 5090. Each comparison uses the identical decoded observations from the archived pinned native T4 run. These are development accuracy comparisons. The GPU and instrumentation differ between arms, so timings from these pairs cannot establish a speed difference.
+
+| Development cohort | Tracks | Labeled frames after initialization | SDK / native published | SDK / native rotations over 90° | Paired ADD AUC gain |
+|---|---:|---:|---:|---:|---:|
+| Original | 30 | 2,134 | 1,948 / 1,965 | 0 / 15 | +0.02199 |
+| Verified transfer | 38 | 2,694 | 2,335 / 2,251 | 0 / 0 | +0.02700 |
+| Sparse origin | 36 | 2,600 | 2,536 / 2,572 | 0 / 87 | +0.01162 |
+| Integrated recovery | 34 | 2,430 | 2,349 / 2,301 | 0 / 0 | +0.04095 |
+| Grasp silhouette | 32 | 2,300 | 2,244 / 2,287 | 0 / 28 | +0.00272 |
+
+The SDK change relative to its GPU predecessor added seven poses, all on one previously inspected track in the grasp silhouette cohort. It removed or revised zero existing poses across the 170 tracks. The added poses had median centroid error 58.1 mm and median rotation error 15.7°. The native comparison includes all earlier SDK improvements. The fifth cohort still falls short of the registered +0.01 accuracy margin, and the SDK trails native coverage on three cohorts.
+
+Across all five cohorts, the trackers both lacked a frame-zero gauge on 501 subsequently labeled frames. In every such track, the public frame-zero object mask contained zero pixels. Under the registered initialization and scoring rules these cases provide no initial object measurement. On 174 labeled frames native published while the SDK withheld. Of those, 123 fell in an interior outage followed by a later raw SDK pose and 51 came after the last raw SDK pose. All 174 had an initial SDK gauge. This distinguishes reacquisition failures from cases where the first observation contained no target. The counts describe publication and say nothing about whether a native pose was correct.
+
+Raw trajectories, independent change audits, score intervals and per-track outage counts are in the five `../dex-development/local-dex-planar-grasp*` receipts. Recompute the outage breakdown using `attribute_dex_missing_outputs.py DATA SDK_RECEIPT NATIVE_RECEIPT OUTPUT`. The counter verifies the packet and trajectories against the archived hashes, uses the original frame annotations for the denominator, and reproduces both arms’ published counts on every scored track.
