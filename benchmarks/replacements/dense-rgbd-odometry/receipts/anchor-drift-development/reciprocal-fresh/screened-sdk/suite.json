@@ -1,0 +1,6 @@
+{
+  "revision": "9c24372",
+  "configuration": "isolated source archive, compiled native extension and all optional model environment variables unset",
+  "result": "212 passed, 2 warnings in 12.64s",
+  "log_sha256": "082900798ff3ee04770c270b08078ed4687e9cddcb51794fed4269ca565b0e8f"
+}
