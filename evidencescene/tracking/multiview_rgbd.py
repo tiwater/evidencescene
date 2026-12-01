@@ -78,6 +78,7 @@ class MultiviewRgbdBackend:
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
+        self._exterior_ranges = None
         self._foreground_recovery = None
         self._camera_reentry = None
         self._bearing_recovery = None
@@ -86,6 +87,8 @@ class MultiviewRgbdBackend:
         self._grasp_map = None
         self._visible_surface = None
         if self._bootstrap is not None:
+            from ._stationary_exterior_ranges import StationaryExteriorRanges
+            self._exterior_ranges = StationaryExteriorRanges()
             from ._visible_surface import VisibleSurfaceRecovery
             self._visible_surface = VisibleSurfaceRecovery()
             import os
@@ -158,6 +161,9 @@ class MultiviewRgbdBackend:
             if self._object_axes is not None and self._last_measured_pose is not None:
                 from ._target_range_layers import target_ranges
                 depth, layer_evidence = target_ranges(frame, self._last_measured_pose[0])
+            exterior_evidence = None
+            if self._exterior_ranges is not None:
+                depth, exterior_evidence = self._exterior_ranges.observe(frame, depth)
             registration_depth = depth
             initial_geometry = None
             sparse_measured_origin = False
@@ -419,6 +425,7 @@ class MultiviewRgbdBackend:
             registration_device=self.registration_device,
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             target_range_evidence=layer_evidence,
+            exterior_range_evidence=exterior_evidence,
             shape_recovery_evidence=shape_recovery,
             rectilinear_orientation_evidence=axes_evidence,
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
