@@ -19,6 +19,7 @@ REPO = BENCH.parents[2]
 sys.path.insert(0, str(BENCH))
 from audit_local_sdk_identity import expected_sources
 from cache_dex_s0 import digest
+from publication_comparison import publication_comparison
 from score_dex_pair import MODELS
 
 ARMS = {"cf6dd35": "published-gauge-continuity", "889d891": "reciprocal-foreground-pose-guarded"}
@@ -120,7 +121,11 @@ def score(work, roster):
         rows.append(dict(stream=str(name),subject=meta["subject"],session=meta["session"],grasped=meta["grasped"],
                          parent=scores[0],candidate=scores[1],sha256=[digest(f) for f in packets],
                          added=added,added_scored=[detail[i] for i in added if i in detail]))
-    return dict(arms=roster["arms"],rows=rows)
+    def compare(group):
+        records = ((r["subject"],r["session"],r["parent"],r["candidate"]) for r in group)
+        return publication_comparison(records, {(r["subject"],r["session"]) for r in group})
+    return dict(arms=roster["arms"],rows=rows,all=compare(rows),
+                grasped=compare([r for r in rows if r["grasped"]]))
 
 
 if __name__=="__main__":
