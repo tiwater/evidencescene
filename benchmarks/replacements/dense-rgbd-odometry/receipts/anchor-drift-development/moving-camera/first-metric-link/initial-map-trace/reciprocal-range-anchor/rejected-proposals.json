@@ -1,0 +1,21 @@
+{
+  "attempts": 185,
+  "proposals": [
+    {
+      "frame": 58,
+      "accepted": false,
+      "target_digest": "ed547aa8cbe88211f56f07c4206ff6306a7837de20a564178debebafd5582d48",
+      "flows": [
+        {
+          "seeds": 53,
+          "verified": 5
+        }
+      ],
+      "folds": [],
+      "reference_sha256": "aac8f1cede58edbe9f7186153ab15bb2064c25b1c27a6bf0eb8d029b54fac19d",
+      "center_mm": 16.66178919226836,
+      "angle_deg": 37.07963362222803
+    }
+  ],
+  "first_reference_sha256": "c4662afd29e0c9ad41202b0fb4c943f65da96ac3723c1fecbddb0e80a113081f"
+}
