@@ -1,0 +1,213 @@
+{
+  "clock-hard": {
+    "runs": {
+      "combined": {
+        "auc": 0.8583397158535684,
+        "denominator": 202,
+        "published": 202,
+        "over90": 0,
+        "sha256": "472458461d09775242371e4358493f59002a7c3574da8bf534fbab827681c0d5",
+        "decoded_fps": 17.58061653395641,
+        "p50_p95_update_ms": [
+          15.88759699370712,
+          23.8850917405216
+        ],
+        "peak_gpu_mib": 504,
+        "peak_rss_kib": 833020,
+        "first_response_s": 0.45287200799793936
+      },
+      "bundletrack": {
+        "failure": {
+          "scene": "clock-hard",
+          "arm": "bundletrack",
+          "exit_code": 255,
+          "reason": "CUDA out of memory",
+          "last_error": "(325) : cudaSafeCall() Runtime API error 2: out of memory.",
+          "log_sha256": "4d27ac3e9c3d4d5285fc931af4fd7e4663691c00fa6987500c037114167ec242",
+          "free_mib_at_start": null
+        }
+      },
+      "bundletrack-online": {
+        "auc": 0.8800237942106512,
+        "denominator": 202,
+        "published": 202,
+        "over90": 0,
+        "sha256": "cc1d3310a74c48aedd94691286614f6a295657304d86c4a709570502e557b5c7",
+        "decoded_fps": 7.094688045952328,
+        "p50_p95_update_ms": [
+          88.32185549545102,
+          102.431718743901
+        ],
+        "peak_gpu_mib": 5698,
+        "peak_rss_kib": 9699748,
+        "first_response_s": 2.820211769998423
+      }
+    },
+    "archived_t4_native": {
+      "auc": 0.8935612008624901,
+      "denominator": 202,
+      "published": 202,
+      "over90": 0,
+      "resource": {
+        "decoded_inputs_sha256": "e5a8614bad2449cc2d4e04c06e09c6c08c09b8f27272f85688122ea7cfcc2fb9",
+        "host_boot_sha256": "fc218fadd4660de4471cc80181973e330322cf932e833ff19010baa9d2598b05",
+        "arm": "bundletrack",
+        "mask_mode": "sam2",
+        "cuda_kernel_counts": {},
+        "frames": 203,
+        "update_p50_ms": 416.34,
+        "update_p95_ms": 499.58164999999997,
+        "process_peak_rss_kib": 11297736,
+        "sampled_gpu_peak_mib": 7224,
+        "gpu_samples": 391,
+        "device_before_mib": 0,
+        "sampled_device_peak_mib": 7227,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "input_sequence": "clock-hard",
+        "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+        "poses_sha256": "f04eef718f328290da4b7456758514bd4168fe725a7ef6abd74e486317f9db72"
+      }
+    },
+    "decoded_inputs_sha256": "e5a8614bad2449cc2d4e04c06e09c6c08c09b8f27272f85688122ea7cfcc2fb9",
+    "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852",
+    "vicon_sha256": "97b1abd242a5f185cd393e2cf438cb2c58795fee726269b5a3bf4f5f9256bb07"
+  },
+  "clock-full": {
+    "runs": {
+      "combined": {
+        "auc": 0.9204209553696223,
+        "denominator": 204,
+        "published": 204,
+        "over90": 0,
+        "sha256": "2cebb7c4c38270ad5e0fa389bf7c88723559f8e8cd2410d788643afd21504cc2",
+        "decoded_fps": 17.50780339856931,
+        "p50_p95_update_ms": [
+          18.140627507818863,
+          25.813368404487846
+        ],
+        "peak_gpu_mib": 514,
+        "peak_rss_kib": 805032,
+        "first_response_s": 0.3717309819912771
+      },
+      "bundletrack": {
+        "failure": {
+          "scene": "clock-full",
+          "arm": "bundletrack",
+          "exit_code": 255,
+          "reason": "CUDA out of memory",
+          "last_error": "(325) : cudaSafeCall() Runtime API error 2: out of memory.",
+          "log_sha256": "f6dc40d2fb917e267e2f640671198367461b725f29907959969f1eadb25580b5",
+          "free_mib_at_start": 6068
+        }
+      },
+      "bundletrack-online": {
+        "failure": {
+          "scene": "clock-full",
+          "arm": "bundletrack-online",
+          "exit_code": 255,
+          "reason": "CUDA out of memory",
+          "last_error": "/home/hugh/tc/ticos-edge/artifacts/evaluation/registration-retention-native-rebuild-20261101/native-build/source/BundleTrack/src/cuda/CUDACache.cu(110) : cudaSafeCall() Runtime API error 2: out of memory.",
+          "log_sha256": "ea8325b37157a4431671f45f81b61521ff8ff7e04c46a5fa8bbb1afe4a9d7ab5",
+          "free_mib_at_start": 6068
+        }
+      }
+    },
+    "archived_t4_native": {
+      "auc": 0.9131378525467428,
+      "denominator": 204,
+      "published": 198,
+      "over90": 0,
+      "resource": {
+        "decoded_inputs_sha256": "fb3249b763ddd1a4d4dc8d0187dad433b5a4c6aba24dc4214067f77d7d3ed5dd",
+        "host_boot_sha256": "fc218fadd4660de4471cc80181973e330322cf932e833ff19010baa9d2598b05",
+        "arm": "bundletrack",
+        "mask_mode": "sam2",
+        "cuda_kernel_counts": {},
+        "frames": 205,
+        "update_p50_ms": 428.97950000000003,
+        "update_p95_ms": 503.06105,
+        "process_peak_rss_kib": 12163788,
+        "sampled_gpu_peak_mib": 8388,
+        "gpu_samples": 402,
+        "device_before_mib": 0,
+        "sampled_device_peak_mib": 8383,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "input_sequence": "clock-full",
+        "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+        "poses_sha256": "46c60916eb5a2ab4e0de43f3c0b229c55d362502827f281f71612f3bf26a9cda"
+      }
+    },
+    "decoded_inputs_sha256": "fb3249b763ddd1a4d4dc8d0187dad433b5a4c6aba24dc4214067f77d7d3ed5dd",
+    "model_sha256": "91eccc9c630803729682951bf60338c2fe5db471cc928bf8f80ab021b100b852",
+    "vicon_sha256": "b3e3dfebfd753707810d9fa5b4f0c729a303178368bca87451381d27d00201cf"
+  },
+  "cookiejar": {
+    "runs": {
+      "combined": {
+        "auc": 0.8820233604251995,
+        "denominator": 295,
+        "published": 295,
+        "over90": 0,
+        "sha256": "df829fc35488ec545710d62580b269a35100e7e1d743f0f1444dda6d92a7f5db",
+        "decoded_fps": 17.55105380755893,
+        "p50_p95_update_ms": [
+          18.467209010850638,
+          33.71657919487916
+        ],
+        "peak_gpu_mib": 514,
+        "peak_rss_kib": 847736,
+        "first_response_s": 0.33944684801099356
+      },
+      "bundletrack": {
+        "failure": {
+          "scene": "cookiejar",
+          "arm": "bundletrack",
+          "exit_code": 255,
+          "reason": "CUDA out of memory",
+          "last_error": "(325) : cudaSafeCall() Runtime API error 2: out of memory.",
+          "log_sha256": "77f6617404ea4afaef8234abd010eca225c340e89de43d72f1fe1907b702f1ac",
+          "free_mib_at_start": 6068
+        }
+      },
+      "bundletrack-online": {
+        "failure": {
+          "scene": "cookiejar",
+          "arm": "bundletrack-online",
+          "exit_code": 255,
+          "reason": "CUDA out of memory",
+          "last_error": "/home/hugh/tc/ticos-edge/artifacts/evaluation/registration-retention-native-rebuild-20261101/native-build/source/BundleTrack/src/cuda/CUDACache.cu(110) : cudaSafeCall() Runtime API error 2: out of memory.",
+          "log_sha256": "7c76e6cb75a19c0a9b6c176c261055d85dc4eb620c9b970664ea80caab2c93f5",
+          "free_mib_at_start": 6068
+        }
+      }
+    },
+    "archived_t4_native": {
+      "auc": 0.8111311449589361,
+      "denominator": 295,
+      "published": 295,
+      "over90": 0,
+      "resource": {
+        "decoded_inputs_sha256": "a333504115568c44b9f5fb4e122411432e4359a0708e0fc4d1410e9293c8bcd4",
+        "host_boot_sha256": "fc218fadd4660de4471cc80181973e330322cf932e833ff19010baa9d2598b05",
+        "arm": "bundletrack",
+        "mask_mode": "sam2",
+        "cuda_kernel_counts": {},
+        "frames": 296,
+        "update_p50_ms": 447.498,
+        "update_p95_ms": 537.8721999999999,
+        "process_peak_rss_kib": 16411464,
+        "sampled_gpu_peak_mib": 8828,
+        "gpu_samples": 586,
+        "device_before_mib": 0,
+        "sampled_device_peak_mib": 8857,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "input_sequence": "cookiejar",
+        "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+        "poses_sha256": "879854e4c6a3117408cc834f90ebf0bb440fbab5afcd50ededf99a7af6b86a0a"
+      }
+    },
+    "decoded_inputs_sha256": "a333504115568c44b9f5fb4e122411432e4359a0708e0fc4d1410e9293c8bcd4",
+    "model_sha256": "009165cfcdee9f338dca1fa5e44e4b3eda430630b6cb7d110929aad8cb852bd0",
+    "vicon_sha256": "c5aa1115b780317420df0939db24ec09ece28d362c0e4abde9a4a27f3cb99dac"
+  }
+}

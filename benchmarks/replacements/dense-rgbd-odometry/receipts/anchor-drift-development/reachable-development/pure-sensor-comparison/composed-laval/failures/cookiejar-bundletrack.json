@@ -1,0 +1,9 @@
+{
+  "scene": "cookiejar",
+  "arm": "bundletrack",
+  "exit_code": 255,
+  "reason": "CUDA out of memory",
+  "last_error": "(325) : cudaSafeCall() Runtime API error 2: out of memory.",
+  "log_sha256": "77f6617404ea4afaef8234abd010eca225c340e89de43d72f1fe1907b702f1ac",
+  "free_mib_at_start": 6068
+}

@@ -197,6 +197,17 @@ def score():
         pts = sample_mesh_surface_points(mesh, num_samples=100_000, seed=17)
         for arm in ARMS:
             path = OUT / scene / (arm + ".json.gz")
+            failure = OUT / "failures" / (scene + "-" + arm + ".json")
+            if failure.exists():
+                info = json.loads(failure.read_bytes())
+                if path.exists() or (info["scene"], info["arm"], info["reason"]) != (
+                    scene,
+                    arm,
+                    "CUDA out of memory",
+                ):
+                    raise ValueError("ambiguous or mismatched failed worker receipt")
+                runs[arm] = dict(failure=info)
+                continue
             d = json.loads(gzip.decompress(path.read_bytes()))
             if (d["scene"], d["arm"], d["frames"], d["decoded_inputs_sha256"]) != (
                 scene,
@@ -220,8 +231,37 @@ def score():
                 peak_rss_kib=d["peak_rss_kib"],
                 first_response_s=d["first_response_s"],
             )
+        old = HERE.parents[4] / "receipts/colab-laval-paired" / scene
+        cloud = json.loads((old / "paired-score.json").read_bytes())["arms"][
+            "bundletrack"
+        ]
+        raw = gzip.decompress((old / "bundletrack-poses.json.gz").read_bytes())
+        records = json.loads(raw)
+        if (
+            len(records) != n
+            or hashlib.sha256(raw).hexdigest() != cloud["resource"]["poses_sha256"]
+            or cloud["resource"]["decoded_inputs_sha256"]
+            != hist["decoded_inputs_sha256"]
+            or cloud["model_sha256"] != sha(mesh)
+            or [v["timestamp_ns"] for v in records]
+            != [(i + 1) * 33_333_333 for i in range(n)]
+        ):
+            raise ValueError("archived native trajectory identity differs")
+        old_score = independent_score(
+            [
+                polar_so3(v["pose"]) if v["status"] == "candidate" else None
+                for v in records
+            ],
+            refs,
+            pts,
+        )
+        if any(
+            abs(val - cloud["trajectory"][k]) > 1e-8 for k, val in old_score.items()
+        ):
+            raise ValueError("archived native score differs from Vicon")
         result[scene] = dict(
             runs=runs,
+            archived_t4_native=dict(**old_score, resource=cloud["resource"]),
             decoded_inputs_sha256=hist["decoded_inputs_sha256"],
             model_sha256=sha(mesh),
             vicon_sha256=sha(
