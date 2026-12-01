@@ -2,6 +2,7 @@
 
 import argparse
 import gzip
+import hashlib
 import io
 import json
 import tarfile
@@ -113,10 +114,30 @@ def evaluate(cache, work, revision=REVISION):
     }
 
 
+def archive_trajectories(work, scores, output):
+    with (
+        output.open("wb") as stream,
+        gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode="w") as archive,
+    ):
+        for row in scores["rows"]:
+            name = "{subject}/{recording}/{camera}/{target}.json.gz".format_map(row)
+            blob = (work / "trajectories" / name).read_bytes()
+            if hashlib.sha256(blob).hexdigest() != row["sha256"]:
+                raise ValueError(f"trajectory changed after scoring: {name}")
+            entry = tarfile.TarInfo(name)
+            entry.size = len(blob)
+            archive.addfile(entry, io.BytesIO(blob))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cache", "work"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--revision", default=REVISION)
+    parser.add_argument("--archive", type=Path)
     args = parser.parse_args()
-    print(json.dumps(evaluate(**vars(args)), indent=2, allow_nan=False))
+    results = evaluate(args.cache, args.work, args.revision)
+    if args.archive:
+        archive_trajectories(args.work, results, args.archive)
+    print(json.dumps(results, indent=2, allow_nan=False))

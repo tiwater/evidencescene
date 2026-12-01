@@ -52,3 +52,17 @@ The audit decodes all inputs, verifies which pixels changed under every interven
 The frozen primary tracker checks a large rotation against the last measured camera view. A small change from an old estimate can pass that check even when the object moved during a gap. Revision `f07b531` also requests independent reprojection evidence on the first primary return after a gap. On the drill's fill-only stress replay, it abstained on the 15 frames with rotation errors of 105.7–117.0° and preserved every other output. Failure-inclusive AUC stayed at 0.663 because those 15 incorrect poses already earned zero. The modification reproduced all outputs on the four original sensor streams. On the filled-and-corrected side-view scissors it changed two poses and reduced AUC by 0.002. The six severe scissors rotations across the stress conditions persisted. This experiment runs separately from the nominated publication candidate. [Checked results](reentry-results.json) · [Eight raw trajectories](reentry-trajectories.tar.gz)
 
 The render tests dependence on a fitted CAD surface. Annotation and RGB–depth calibration uncertainty also contribute to the measured discrepancies. The depth interventions use privileged information solely to localize failure causes. The primary re-entry check uses only public observations. Its wider development assessment covers all 202 opened DexYCB target streams; the independent release evaluation continues with `e88bf9c`.
+
+### Full development transfer of the unconditional re-entry check
+
+Across 202 target streams from 24 opened DexYCB recordings, asking for independent confirmation after every primary gap reduced mean recording-weighted ADD AUC by 0.00617 relative to the frozen SDK. It lost 111 published poses in aggregate and introduced a 136.2° rotation error at frame 46 on target 20 in recording `20200813_155633`, camera `932122062010`. On grasped targets alone it lost 65 published poses and 0.01615 AUC. The unconditional check is rejected.
+
+| Tracker | Recording-weighted ADD AUC | Published / labeled post-initial frames | Rotations above 90° |
+|---|---:|---:|---:|
+| Pinned native BundleTrack | 0.88891 | 13,584 / 14,450 | 130 |
+| Frozen SDK | 0.90789 | 13,642 / 14,450 | 0 |
+| SDK with unconditional re-entry check | 0.90172 | 13,531 / 14,450 | 1 |
+
+The two SDKs processed matching decoded images on the local RTX 5090. The native scores use archived T4 trajectories matched by observation, annotation and scoring mesh. The table compares accuracy. These two development subjects contributed to tracker design. [Full paired scores](unconditional-dex.json) · [202 raw trajectories](unconditional-dex-trajectories.tar.gz)
+
+A second experimental SDK, `450cde5`, requests extra verification for a small returning motion when measured surfaces in both views project into observable free space. Each view must contribute at least 12 contradictory spatial cells and more contradictory than supporting cells. Occluded or unmeasured regions supply no positive evidence against the pose. The existing verification of large rotations is preserved.
