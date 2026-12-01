@@ -41,7 +41,7 @@ def measured_pixels(gray, depth_m, mask):
 
 
 class FirstViewBearings:
-    def __init__(self, frame, *, cuda=False):
+    def __init__(self, frame, *, cuda=False, get_flow_model=None):
         self.image = normalized_gray(frame.color_rgb, frame.mask)
         self.mask = np.asarray(frame.mask > 0, np.uint8)
         self.depth = frame.depth_mm
@@ -54,6 +54,11 @@ class FirstViewBearings:
         from ._scene_motion_link import SceneMotionLink
         self.scene_motion = SceneMotionLink(frame, cuda=cuda)
         self.silhouette = None
+        self.get_flow_model = get_flow_model
+        self.flow_view = None
+        if get_flow_model is not None:
+            from ._temporal_bearing_recovery import TargetView
+            self.flow_view = TargetView.read(frame, 0, None)
 
     def link(self, frame, *, verify_silhouette=False):
         self.attempts += 1
@@ -71,7 +76,11 @@ class FirstViewBearings:
         if self.silhouette is None:
             from ._silhouette_gauge import SilhouetteGauge
             self.silhouette = SilhouetteGauge(self.scene_motion)
-        return self.silhouette.check(frame, background)
+        silhouette_link = self.silhouette.check(frame, background)
+        if silhouette_link is not None or self.flow_view is None:
+            return silhouette_link
+        from ._foreground_flow_gauge import verify_flow
+        return verify_flow(self.flow_view, frame, background, self.get_flow_model)
 
     def object_link(self, frame):
         if self.pixels is None or len(self.pixels)<20:
