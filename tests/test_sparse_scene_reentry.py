@@ -49,7 +49,7 @@ def test_camera_path_needs_a_published_surface_and_has_bounded_history(monkeypat
         property(lambda self: SimpleNamespace(ready=True)),
     )
     monkeypatch.setattr(
-        m.CameraObservation, "alternatives", property(lambda self: object())
+        m.CameraObservation, "alternatives", property(lambda self: np.eye(4)[None])
     )
     shift = np.eye(4)
     shift[0, 3] = 0.001
@@ -88,3 +88,43 @@ def test_camera_path_needs_a_published_surface_and_has_bounded_history(monkeypat
         None,
         None,
     )
+
+
+def test_correction_requires_two_spaced_supporting_surfaces_and_pose_agreement(monkeypatch):
+    cp = pytest.importorskip("cupy")
+    from evidencescene.tracking._multiview_cuda import cuda_available
+    from evidencescene.tracking import _camera_surface_reentry as m
+    if not cuda_available():
+        pytest.skip("CUDA unavailable")
+    def translated(dx):
+        p=np.eye(4)
+        p[0,3]=dx
+        return p
+    def observation(i):
+        return m.CameraObservation(SimpleNamespace(evidence_hash=f"h{i}"),i,np.eye(4))
+    latest=observation(20)
+    latest.pose=translated(.050)
+    latest.surface=SimpleNamespace(samples=[cp.asarray([[0.,0.,.7]])])
+    state=m.CameraSurfaceReentry()
+    def add(i,dx):
+        src=observation(i)
+        src.surface=object()
+        src.alternatives=np.repeat(np.eye(4)[None],22,axis=0)
+        state.surfaces.append(src)
+        latest.paths[i]=m.CameraPath(translated(dx),1.,1,f"path{i}")
+    def verify(a,b,motion,rivals):
+        assert rivals.shape==(23,4,4)
+        np.testing.assert_allclose(motion @ rivals[-1],latest.pose)
+        return {k:dict(score=.9,rival_margin=.2) for k in ("fit","validation")}
+    monkeypatch.setattr(m,"compare_surface_motion",verify)
+    add(0,.004)
+    assert state.challenge_primary(latest) is None
+    add(6,.005)
+    assert state.challenge_primary(latest) is None
+    add(15,.1)
+    assert state.challenge_primary(latest) is None
+    add(16,.006)
+    pose, evidence=state.challenge_primary(latest)
+    np.testing.assert_allclose(pose,translated(.004))
+    assert [w["source_frame_index"] for w in evidence["witnesses"]]==[0,16]
+    assert evidence["witness_center_distance_m"] < .01

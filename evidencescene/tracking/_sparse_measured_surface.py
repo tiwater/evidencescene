@@ -1,11 +1,63 @@
 """Evaluate projected samples against existing nearby native rays without depth interpolation."""
 
-import cv2
 import cupy as cp
 import numpy as np
-from scipy.ndimage import distance_transform_edt
 
 from ._multiview_registration import lift
+
+
+# Only pixels with a measured depth within the fixed radius can contribute to
+# the surface score. A local lookup is sufficient even when the image has large holes.
+_FOOTPRINT = cp.RawKernel(
+    r"""
+extern "C" __global__ void range_footprint(
+    const unsigned short *depth, const unsigned char *mask, const unsigned char *rgb,
+    int width, int height, unsigned char *sample, unsigned short *low,
+    unsigned short *contact, unsigned char *membership, unsigned char *color) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= width * height) return;
+    int x = i % width, y = i / width;
+    int count = 0, consistent = 0, nearest = i, best = 5;
+    bool interior = mask[i] != 0;
+    unsigned short minimum = 65535;
+    // Among equidistant native rays, the Euclidean distance transform
+    // selects the lowest column then the lowest row.
+    for (int dx = -2; dx <= 2; ++dx) {
+        for (int dy = -2; dy <= 2; ++dy) {
+            int d2 = dx*dx + dy*dy;
+            int px = x + dx, py = y + dy;
+            if (d2 > 4 || px < 0 || px >= width || py < 0 || py >= height) continue;
+            int j = py * width + px;
+            if (abs(dx) <= 1 && abs(dy) <= 1 && !mask[j]) interior = false;
+            int z = depth[j];
+            if (!z) continue;
+            ++count;
+            if (z < minimum) minimum = z;
+            if (mask[j] && abs(z - (int)depth[i]) < 15) ++consistent;
+            if (d2 < best) { best = d2; nearest = j; }
+        }
+    }
+    sample[i] = depth[i] && interior && consistent >= 3;
+    bool valid = count >= 3;
+    low[i] = valid ? minimum : 0;
+    contact[i] = valid ? depth[nearest] : 0;
+    membership[i] = valid ? mask[nearest] : 0;
+    for (int k = 0; k < 3; ++k) color[3*i+k] = valid ? rgb[3*nearest+k] : 0;
+}
+""", "range_footprint")
+
+
+def measured_footprint(depth, mask, color):
+    h, w = depth.shape
+    z = cp.asarray(depth, dtype=cp.uint16, order="C")
+    foreground = cp.asarray(mask, dtype=cp.uint8, order="C")
+    rgb = cp.asarray(color, dtype=cp.uint8, order="C")
+    good = cp.empty_like(foreground)
+    low, contact = cp.empty_like(z), cp.empty_like(z)
+    membership, colors = cp.empty_like(foreground), cp.empty_like(rgb)
+    _FOOTPRINT(((h*w + 255)//256,), (256,),
+               (z, foreground, rgb, np.int32(w), np.int32(h), good, low, contact, membership, colors))
+    return good.get(), low, contact, membership, colors
 
 
 class SparseSurface:
@@ -14,26 +66,10 @@ class SparseSurface:
         z = np.asarray(frame.depth_mm, dtype=np.uint16)
         mask = np.asarray(frame.mask > 0, np.uint8)
         h, w = z.shape
-        offsets = [
-            (y, x) for y in range(-2, 3) for x in range(-2, 3) if x * x + y * y <= 4
-        ]
-        kernel = np.zeros((5, 5), np.uint8)
-        for dy, dx in offsets:
-            kernel[dy + 2, dx + 2] = 1
-        native = (z > 0) & (mask > 0)
-        if native.sum() < 64:
+        if np.count_nonzero((z > 0) & (mask > 0)) < 64:
             return
-        z32 = z.astype(np.int32)
-        padded = np.pad(z32 * mask, 2)
-        consistent = np.zeros(z.shape, np.uint8)
-        for dy, dx in offsets:
-            neighbor = padded[2 + dy : 2 + dy + h, 2 + dx : 2 + dx + w]
-            consistent += (neighbor > 0) & (abs(neighbor - z32) < 15)
-        y, x = np.nonzero(
-            native
-            & (cv2.erode(mask, np.ones((3, 3), np.uint8)) > 0)
-            & (consistent >= 3)
-        )
+        good, low, contact, membership, colors = measured_footprint(z, mask, frame.color_rgb)
+        y, x = np.nonzero(good)
         if len(x) < 64:
             return
         cells = (y // 3) * ((w + 2) // 3) + x // 3
@@ -49,27 +85,7 @@ class SparseSurface:
         self.samples = [
             cp.asarray(values[take], dtype=cp.float32) for take in (~held, held)
         ]
-        counts = cv2.filter2D(
-            (z > 0).astype(np.float32),
-            -1,
-            kernel.astype(np.float32),
-            borderType=cv2.BORDER_CONSTANT,
-        )
-        low = cv2.erode(
-            np.where(z > 0, z, np.uint16(65535)),
-            kernel,
-            borderType=cv2.BORDER_CONSTANT,
-            borderValue=65535,
-        )
-        # The surface scorer tests free space against the most conservative observed depth in the disk.
-        # Color, object membership and contact depth must all come from the same nearest measured ray.
-        distance, nearest = distance_transform_edt(z == 0, return_indices=True)
-        ny, nx = nearest
-        valid = (distance <= 2.0) & (counts >= 3)
-        low[~valid] = 0
-        self.low = cp.asarray(low)
-        self.depth = cp.asarray(np.where(valid, z[ny, nx], np.uint16(0)))
-        self.mask = cp.asarray(np.where(valid, mask[ny, nx], np.uint8(0)))
-        self.color = cp.asarray(frame.color_rgb[ny, nx])
+        self.low, self.depth = low, contact
+        self.mask, self.color = membership, colors
         self.intrinsics = np.asarray(frame.intrinsics, np.float32)
         self.ready = True

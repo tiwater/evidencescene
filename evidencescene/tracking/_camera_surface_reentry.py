@@ -154,7 +154,14 @@ class CameraSurfaceReentry:
             )
 
         if pose is not None:
-            if index % 8 == 0 and current.surface.ready:
+            if len(candidates) >= 2 and current.surface.ready:
+                link = self.challenge_primary(current)
+            if link is not None:
+                current.published_anchor = False
+                current.pose = None
+            elif index % 8 == 0 and current.surface.ready:
+                if len(self.surfaces) == self.surfaces.maxlen:
+                    del self.surfaces[1]
                 self.surfaces.append(current)
                 current.paths[index] = CameraPath(
                     np.eye(4), 0.0, 0, frame.evidence_hash
@@ -174,6 +181,42 @@ class CameraSurfaceReentry:
             else None
         )
         return link, evidence
+
+    def challenge_primary(self, current):
+        # Each observed source tests the proposed camera motion and the actual
+        # primary pose using the same color, contact and free-space evidence.
+        proposals = []
+        for source in self.surfaces:
+            path = current.paths.get(source.index)
+            if path is None:
+                continue
+            ordinary = current.pose @ np.linalg.inv(source.pose)
+            competitor = np.linalg.solve(path.motion, ordinary)
+            rivals = np.concatenate((source.alternatives, competitor[None]))
+            evidence = compare_surface_motion(source.surface, current.surface, path.motion, rivals)
+            if evidence is None:
+                continue
+            strength = min(evidence["fit"]["rival_margin"], evidence["validation"]["rival_margin"])
+            candidate = path.motion @ source.pose
+            proposals.append((strength, candidate, dict(
+                source_frame_index=source.index, source_hash=source.frame.evidence_hash,
+                path_sha256=path.digest, camera_edges=path.length, **evidence)))
+        if len(proposals) < 2:
+            return None
+        center = np.median(current.surface.samples[0][:,:3].get(), axis=0)
+        proposals.sort(key=lambda p:-p[0])
+        for j, (_, first, witness) in enumerate(proposals):
+            for _, second, other in proposals[j+1:]:
+                if abs(witness["source_frame_index"] - other["source_frame_index"]) < 8:
+                    continue
+                closure = first @ np.linalg.inv(second)
+                angle = np.degrees(np.arccos(np.clip((np.trace(closure[:3,:3])-1)/2,-1,1)))
+                displacement = np.linalg.norm(closure[:3,:3] @ center + closure[:3,3] - center)
+                if angle <= 5 and displacement <= .010:
+                    return first, dict(method="primary_challenged_by_two_measured_surfaces",
+                        target_hash=current.frame.evidence_hash, witnesses=[witness,other],
+                        witness_angle_deg=float(angle), witness_center_distance_m=float(displacement))
+        return None
 
     def confirm_path(self, current):
         sources = [s for s in reversed(self.surfaces) if s.index in current.paths]
