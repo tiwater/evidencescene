@@ -119,7 +119,7 @@ def test_depth_conditioning_crop_preserves_holes_and_sensor_borders(corner):
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda"])
-def test_camera_local_pose_is_invariant_to_recording_and_object_ids(device):
+def test_camera_local_pose_is_invariant_to_recording_and_object_ids(device, monkeypatch):
     import cv2
 
     from evidencescene.tracking._multiview_cuda import cuda_available
@@ -127,6 +127,8 @@ def test_camera_local_pose_is_invariant_to_recording_and_object_ids(device):
     if device == "cuda" and not cuda_available():
         pytest.skip("no CUDA device")
 
+    # This case expects a depth-free first observation to abstain.
+    monkeypatch.delenv("EVIDENCESCENE_BOOTSTRAP_MODEL", raising=False)
     rgb = np.random.default_rng(76).integers(0, 256, (48, 64, 3), dtype=np.uint8)
     depth = np.full(rgb.shape[:2], 650, dtype=np.uint16)
     k = np.array([[100., 0., 32.], [0., 100., 24.], [0., 0., 1.]])
@@ -270,7 +272,7 @@ def test_verified_middle_view_has_its_original_identity_and_keeps_current_pose()
         current = target.last
         old_pose = np.eye(4)
         old_pose[0,3] = .013
-        earlier = SimpleNamespace(pose=old_pose, frame=frame, frame_index=4)
+        earlier = SimpleNamespace(pose=old_pose, frame=frame, frame_index=4, view=None)
         first_size = len(target.views)
         sdk._retain_cycle_anchor(target, earlier)
         assert len(target.views) == first_size
@@ -285,3 +287,41 @@ def test_verified_middle_view_has_its_original_identity_and_keeps_current_pose()
         assert sdk._rows["000004"] == original_row
     finally:
         sdk.close()
+
+
+def test_cycle_depth_requires_independent_flow_and_preserves_the_original_gauge(monkeypatch):
+    from evidencescene.tracking import _foreground_flow_gauge, _multiview_registration
+
+    depth = np.full((12, 16), 800, np.uint16)
+    frame = SimpleNamespace(mask=np.ones_like(depth), depth_mm=depth,
+                            color_rgb=np.zeros((*depth.shape, 3), np.uint8), intrinsics=np.eye(3))
+    earlier_pose = np.eye(4)
+    earlier_pose[:3, 3] = [.02, .01, .03]
+    relative = np.eye(4)
+    relative[:2, :2] = [[0, -1], [1, 0]]
+    relative[2, 3] = .04
+    earlier_crop = object()
+    sdk = SimpleNamespace(
+        _cycle_depth_anchor=(object(), earlier_crop, earlier_pose, 3),
+        _tracker=SimpleNamespace(prepare_depth=lambda mask, mm: (mask, mm * .001), flow=object()),
+        _motion_hypotheses=SimpleNamespace(get_flow_model=lambda: None),
+    )
+    monkeypatch.setattr(_multiview_registration, "register", lambda *args: relative)
+    observations = []
+    verdict = None
+
+    def verify(target, current, earlier_from_current, get_model):
+        assert target is earlier_crop and current is frame
+        np.testing.assert_allclose(earlier_from_current, np.linalg.inv(relative))
+        observations.append(True)
+        return verdict
+
+    monkeypatch.setattr(_foreground_flow_gauge, "flow_support", verify)
+    assert MultiviewRgbdBackend._link_cycle_depth(sdk, frame) is None
+    verdict = dict(source_hash="earlier", target_hash="current", checked_cells=16)
+    pose, evidence = MultiviewRgbdBackend._link_cycle_depth(sdk, frame)
+    np.testing.assert_allclose(pose, relative @ earlier_pose)
+    assert evidence["source_frame_index"] == 3 and evidence["source_hash"] == "earlier"
+    depth.fill(0)
+    assert MultiviewRgbdBackend._link_cycle_depth(sdk, frame) is None
+    assert len(observations) == 2

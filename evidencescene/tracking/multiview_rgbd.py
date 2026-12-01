@@ -56,6 +56,7 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._bounded_bearings = None
         self._patch_gauge = None
+        self._cycle_depth_anchor = None
         self._metric_link_evidence = None
         self._scene_anchor = None
         self._sparse_anchor = None
@@ -192,6 +193,13 @@ class MultiviewRgbdBackend:
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:
                 pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,
                                                  sensor_depth_mm=registration_depth)
+                if self._cycle_depth_anchor is not None:
+                    if pose is not None:
+                        self._cycle_depth_anchor = None
+                    else:
+                        link = self._link_cycle_depth(frame)
+                        if link is not None:
+                            pose = self._start_measured_map(frame, link)
             if (pose is None and self._sparse_anchor is not None and not self._awaits_measured_link
                     and self._rejected_update is None):
                 anchor, anchor_pose = self._sparse_anchor
@@ -493,11 +501,34 @@ class MultiviewRgbdBackend:
         initialized = previous.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
         if initialized is None or previous.last is None or not np.array_equal(initialized, witness.pose):
             return
+        if self._motion_hypotheses is not None and witness.view is not None:
+            self._cycle_depth_anchor = previous.last.raw, witness.view, witness.pose.copy(), witness.frame_index
         previous.last.raw = None
         replacement.views[:0] = previous.views
         replacement.bank[:0] = previous.bank
         replacement.edges[:0] = previous.edges
         self._ids[previous.last] = frame_id
+
+    def _link_cycle_depth(self, frame):
+        """Try the earlier verified camera after ordinary registration abstains."""
+        import cv2
+        from ._foreground_flow_gauge import flow_support
+        from ._multiview_registration import register
+
+        raw, target, anchor_pose, frame_index = self._cycle_depth_anchor
+        if not np.any((frame.mask > 0) & (frame.depth_mm > 0)):
+            return None
+        gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+        support, depths = self._tracker.prepare_depth(frame.mask, frame.depth_mm)
+        relative = register(raw, (gray, support, depths), frame.intrinsics, self._tracker.flow)
+        if relative is None:
+            return None
+        evidence = flow_support(target, frame, np.linalg.inv(relative),
+                                self._motion_hypotheses.get_flow_model)
+        if evidence is None:
+            return None
+        return relative @ anchor_pose, dict(method="metric_registration_verified_by_target_flow",
+                                           source_frame_index=frame_index, **evidence)
 
     def _start_measured_map(self, frame, link, frame_index=None):
         from ._volumetric_anchor import VolumetricAnchor
@@ -508,6 +539,7 @@ class MultiviewRgbdBackend:
         replacement.frame_index = self._index if frame_index is None else frame_index
         pose = replacement.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
         if pose is not None:
+            self._cycle_depth_anchor = None
             if link[1].get("motion_cycle") is not None and self._first_bearings is not None:
                 witness = self._first_bearings.range_witness
                 if witness is not None:
@@ -622,6 +654,7 @@ class MultiviewRgbdBackend:
         self._first_bearings = None
         self._bounded_bearings = None
         self._patch_gauge = None
+        self._cycle_depth_anchor = None
         self._scene_anchor = None
         self._sparse_anchor = None
         self._last_measured_pose = None

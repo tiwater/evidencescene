@@ -52,7 +52,7 @@ def measured_seeds(view, frame):
     return crop[chosen], measured[chosen]
 
 
-def verify_flow(first, frame, background, get_model):
+def flow_support(first, frame, first_from_current, get_model):
     if first is None:
         return None
     current = TargetView.read(frame, 0, None)
@@ -69,7 +69,6 @@ def verify_flow(first, frame, background, get_model):
     samples = np.concatenate((seeds, extra))
     ranges = np.concatenate((measured, extra_ranges))
     source, keep = tracked_points(current, first, samples, get_model())
-    first_from_current, _, _, checks = background
     for idx, sampler in ((slice(0, primary_count), "appearance"), (slice(primary_count, None), "measured")):
         valid = keep[idx]
         if valid.sum() < 12:
@@ -83,11 +82,20 @@ def verify_flow(first, frame, background, get_model):
         return None
     from ._context_rgbd_flow import WEIGHTS_SHA256
 
-    return np.linalg.inv(first_from_current), dict(
-        method="background_motion_verified_by_foreground_flow",
+    return dict(
         source_hash=first.digest, target_hash=frame.evidence_hash,
         flow_weights_sha256=WEIGHTS_SHA256, **({"range_sampling": sampler} if sampler == "measured" else {}),
-        **checks, **support,
+        **support,
+    )
+
+
+def verify_flow(first, frame, background, get_model):
+    first_from_current, _, _, checks = background
+    support = flow_support(first, frame, first_from_current, get_model)
+    if support is None:
+        return None
+    return np.linalg.inv(first_from_current), dict(
+        method="background_motion_verified_by_foreground_flow", **checks, **support,
     )
 
 
