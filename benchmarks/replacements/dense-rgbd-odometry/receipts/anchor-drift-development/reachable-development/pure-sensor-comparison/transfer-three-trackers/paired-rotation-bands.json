@@ -1,0 +1,343 @@
+{
+  "original": {
+    "axes": [
+      "pure",
+      "native"
+    ],
+    "degrees": [
+      15,
+      45,
+      90
+    ],
+    "tracks": 202,
+    "counts": {
+      "through15/through15": 12294,
+      "through15/over15_through45": 358,
+      "omitted/omitted": 643,
+      "over15_through45/over15_through45": 267,
+      "over15_through45/through15": 86,
+      "over45_through90/over15_through45": 77,
+      "omitted/over15_through45": 42,
+      "through15/omitted": 170,
+      "through15/over45_through90": 76,
+      "over15_through45/over45_through90": 89,
+      "over15_through45/omitted": 43,
+      "over45_through90/over45_through90": 125,
+      "over45_through90/over90": 49,
+      "over45_through90/omitted": 9,
+      "omitted/through15": 5,
+      "omitted/over45_through90": 34,
+      "omitted/over90": 4,
+      "over15_through45/over90": 55,
+      "through15/over90": 22,
+      "over45_through90/through15": 1,
+      "over90/omitted": 1
+    },
+    "per_recording": {
+      "20200709-subject-01/20200709_145132": {
+        "through15/through15": 629,
+        "through15/over15_through45": 27,
+        "omitted/omitted": 73,
+        "over15_through45/over15_through45": 1
+      },
+      "20200709-subject-01/20200709_150654": {
+        "through15/through15": 301,
+        "through15/over15_through45": 59,
+        "over15_through45/through15": 6,
+        "omitted/omitted": 7,
+        "over15_through45/over15_through45": 11,
+        "over45_through90/over15_through45": 11,
+        "omitted/over15_through45": 9,
+        "through15/omitted": 2,
+        "through15/over45_through90": 18,
+        "over15_through45/over45_through90": 2
+      },
+      "20200813-subject-02/20200813_150911": {
+        "through15/through15": 459,
+        "through15/over15_through45": 2,
+        "over15_through45/over15_through45": 18,
+        "over15_through45/omitted": 10,
+        "over15_through45/over45_through90": 28,
+        "over15_through45/through15": 33,
+        "through15/omitted": 2
+      },
+      "20200813-subject-02/20200813_155922": {
+        "through15/through15": 286,
+        "through15/over15_through45": 6,
+        "over15_through45/over15_through45": 28,
+        "over15_through45/over45_through90": 8,
+        "over15_through45/omitted": 3,
+        "over45_through90/over45_through90": 8,
+        "over45_through90/over90": 15,
+        "omitted/omitted": 71,
+        "through15/omitted": 1
+      },
+      "20200709-subject-01/20200709_150326": {
+        "through15/through15": 584,
+        "omitted/omitted": 146
+      },
+      "20200709-subject-01/20200709_153322": {
+        "through15/through15": 529,
+        "through15/over15_through45": 45,
+        "over15_through45/over15_through45": 24,
+        "over15_through45/through15": 4,
+        "through15/omitted": 1,
+        "omitted/omitted": 67
+      },
+      "20200813-subject-02/20200813_151204": {
+        "through15/through15": 487,
+        "over15_through45/through15": 5,
+        "over15_through45/over15_through45": 36,
+        "over15_through45/omitted": 7,
+        "through15/omitted": 72,
+        "through15/over15_through45": 32,
+        "omitted/omitted": 71
+      },
+      "20200813-subject-02/20200813_154029": {
+        "through15/through15": 398,
+        "through15/over15_through45": 13,
+        "omitted/omitted": 74,
+        "over15_through45/over15_through45": 28,
+        "over45_through90/over15_through45": 9,
+        "over45_through90/over45_through90": 32,
+        "over45_through90/omitted": 2,
+        "omitted/over15_through45": 3,
+        "over15_through45/through15": 1,
+        "over15_through45/over45_through90": 21,
+        "over15_through45/omitted": 3
+      },
+      "20200709-subject-01/20200709_152056": {
+        "through15/through15": 703,
+        "through15/over15_through45": 19,
+        "over15_through45/through15": 2,
+        "over15_through45/over15_through45": 6
+      },
+      "20200709-subject-01/20200709_152240": {
+        "through15/through15": 723,
+        "through15/over15_through45": 7
+      },
+      "20200813-subject-02/20200813_155058": {
+        "through15/through15": 352,
+        "through15/omitted": 2,
+        "omitted/omitted": 4,
+        "omitted/through15": 3,
+        "omitted/over15_through45": 6,
+        "omitted/over45_through90": 5,
+        "omitted/over90": 1,
+        "over45_through90/omitted": 3,
+        "over45_through90/over90": 34,
+        "over15_through45/over90": 30,
+        "over15_through45/over15_through45": 2,
+        "through15/over15_through45": 2,
+        "over45_through90/over45_through90": 4,
+        "over15_through45/omitted": 1,
+        "over15_through45/over45_through90": 1
+      },
+      "20200813-subject-02/20200813_155356": {
+        "through15/through15": 555,
+        "through15/omitted": 6,
+        "through15/over15_through45": 22,
+        "over15_through45/over15_through45": 6,
+        "omitted/omitted": 8,
+        "omitted/over15_through45": 1,
+        "over45_through90/over45_through90": 55,
+        "over45_through90/omitted": 3,
+        "over15_through45/through15": 1,
+        "over15_through45/omitted": 1,
+        "through15/over45_through90": 10,
+        "through15/over90": 22
+      },
+      "20200709-subject-01/20200709_142446": {
+        "through15/through15": 530,
+        "through15/over15_through45": 1,
+        "omitted/over15_through45": 1,
+        "omitted/omitted": 36
+      },
+      "20200709-subject-01/20200709_144854": {
+        "through15/through15": 519,
+        "through15/omitted": 1,
+        "through15/over15_through45": 42,
+        "over15_through45/over15_through45": 6
+      },
+      "20200813-subject-02/20200813_154304": {
+        "through15/through15": 453,
+        "over15_through45/through15": 16,
+        "over15_through45/over15_through45": 4,
+        "through15/omitted": 72,
+        "over15_through45/omitted": 2,
+        "over45_through90/through15": 1,
+        "over45_through90/over15_through45": 25,
+        "over45_through90/over45_through90": 11
+      },
+      "20200813-subject-02/20200813_155633": {
+        "through15/through15": 602,
+        "over15_through45/over15_through45": 9,
+        "omitted/over15_through45": 1,
+        "omitted/omitted": 9,
+        "omitted/over45_through90": 27,
+        "through15/over15_through45": 3,
+        "through15/omitted": 4,
+        "through15/over45_through90": 26,
+        "over15_through45/omitted": 5,
+        "over15_through45/over45_through90": 24
+      },
+      "20200709-subject-01/20200709_145837": {
+        "through15/through15": 584
+      },
+      "20200709-subject-01/20200709_152541": {
+        "through15/through15": 401,
+        "through15/over15_through45": 13,
+        "over15_through45/over45_through90": 3,
+        "over15_through45/over15_through45": 12,
+        "over45_through90/over15_through45": 2,
+        "over45_through90/over45_through90": 4,
+        "over15_through45/through15": 3
+      },
+      "20200813-subject-02/20200813_153152": {
+        "through15/through15": 535,
+        "through15/over15_through45": 29,
+        "through15/omitted": 4
+      },
+      "20200813-subject-02/20200813_154808": {
+        "through15/through15": 603,
+        "through15/omitted": 1,
+        "through15/over15_through45": 12,
+        "over15_through45/through15": 6,
+        "over15_through45/over15_through45": 5,
+        "omitted/over15_through45": 3,
+        "omitted/through15": 2,
+        "omitted/omitted": 2,
+        "omitted/over45_through90": 2,
+        "omitted/over90": 3,
+        "over45_through90/over45_through90": 11,
+        "over90/omitted": 1,
+        "over15_through45/over45_through90": 2,
+        "over15_through45/omitted": 5,
+        "through15/over45_through90": 22,
+        "over45_through90/over15_through45": 5,
+        "over15_through45/over90": 25
+      },
+      "20200709-subject-01/20200709_142123": {
+        "through15/through15": 657,
+        "omitted/omitted": 73
+      },
+      "20200709-subject-01/20200709_151502": {
+        "through15/through15": 568
+      },
+      "20200813-subject-02/20200813_150346": {
+        "through15/through15": 478,
+        "through15/over15_through45": 9,
+        "through15/omitted": 2,
+        "over15_through45/through15": 9,
+        "over15_through45/over15_through45": 45,
+        "over45_through90/over15_through45": 24,
+        "over15_through45/omitted": 1
+      },
+      "20200813-subject-02/20200813_154335": {
+        "through15/through15": 358,
+        "through15/over15_through45": 15,
+        "over15_through45/over15_through45": 26,
+        "over15_through45/omitted": 5,
+        "omitted/over15_through45": 18,
+        "omitted/omitted": 2,
+        "over45_through90/omitted": 1,
+        "over45_through90/over15_through45": 1
+      }
+    },
+    "primary_large_native_small": [
+      {
+        "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+        "frame": 37,
+        "pure": {
+          "frame": 37,
+          "credit": 0.3525625851839451,
+          "add_mm": 64.74374148160548,
+          "angle_deg": 46.812940649941744,
+          "center_mm": 53.84235772579215,
+          "lateral_center_mm": 21.139498639254782,
+          "signed_depth_center_mm": 49.51889621905071
+        },
+        "native": {
+          "frame": 37,
+          "credit": 0.7277663607583915,
+          "add_mm": 27.223363924160843,
+          "angle_deg": 14.255353150525119,
+          "center_mm": 24.00327590969148,
+          "lateral_center_mm": 23.01283191846785,
+          "signed_depth_center_mm": 6.823988678853654
+        }
+      }
+    ]
+  },
+  "transfer": {
+    "axes": [
+      "pure",
+      "native"
+    ],
+    "degrees": [
+      15,
+      45,
+      90
+    ],
+    "tracks": 30,
+    "counts": {
+      "through15/through15": 1591,
+      "through15/omitted": 26,
+      "through15/over15_through45": 106,
+      "over15_through45/over15_through45": 79,
+      "over15_through45/omitted": 10,
+      "omitted/omitted": 207,
+      "over15_through45/over45_through90": 19,
+      "omitted/over15_through45": 54,
+      "through15/over45_through90": 31,
+      "omitted/over45_through90": 10,
+      "over15_through45/through15": 12,
+      "omitted/through15": 2,
+      "over45_through90/omitted": 1,
+      "over45_through90/over15_through45": 9,
+      "over45_through90/over45_through90": 1
+    },
+    "per_recording": {
+      "20200709-subject-01/20200709_150449": {
+        "through15/through15": 342,
+        "through15/omitted": 6,
+        "through15/over15_through45": 50,
+        "over15_through45/over15_through45": 24,
+        "over15_through45/omitted": 1,
+        "omitted/omitted": 15
+      },
+      "20200709-subject-01/20200709_150524": {
+        "through15/through15": 494,
+        "through15/omitted": 3,
+        "omitted/omitted": 71
+      },
+      "20200813-subject-02/20200813_145532": {
+        "through15/through15": 258,
+        "through15/over15_through45": 55,
+        "over15_through45/over15_through45": 27,
+        "over15_through45/omitted": 2,
+        "over15_through45/over45_through90": 19,
+        "through15/omitted": 17,
+        "omitted/over15_through45": 53,
+        "through15/over45_through90": 31,
+        "omitted/over45_through90": 10,
+        "over15_through45/through15": 4,
+        "omitted/omitted": 106,
+        "omitted/through15": 2
+      },
+      "20200813-subject-02/20200813_151117": {
+        "through15/through15": 497,
+        "over15_through45/through15": 8,
+        "over15_through45/omitted": 7,
+        "over15_through45/over15_through45": 28,
+        "over45_through90/omitted": 1,
+        "over45_through90/over15_through45": 9,
+        "over45_through90/over45_through90": 1,
+        "omitted/omitted": 15,
+        "through15/over15_through45": 1,
+        "omitted/over15_through45": 1
+      }
+    },
+    "primary_large_native_small": []
+  }
+}
