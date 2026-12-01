@@ -43,11 +43,15 @@ def pnp(xyz, uv, k):
     return pose
 
 
-def estimate(first, current, motion, model, k):
+def estimate(first, current, motion, model, k, range_frame=None):
     if first is None or current is None:
         return dict(stage="invisible")
-    seeds = current.seed(np.empty((0, 2)))
-    measured = current.sample(seeds)
+    if range_frame is None:
+        seeds = current.seed(np.empty((0, 2)))
+        measured = current.sample(seeds)
+    else:
+        from evidencescene.tracking._foreground_flow_gauge import measured_seeds
+        seeds, measured = measured_seeds(current, range_frame)
     keep = measured[:, 2] > 0
     seeds, measured = seeds[keep], measured[keep]
     if len(seeds) < 12:
@@ -85,7 +89,7 @@ def estimate(first, current, motion, model, k):
     return result
 
 
-def run(cache, links, weights):
+def run(cache, links, weights, measured_sampling=False):
     cv2.setNumThreads(1)
     model = load_model(weights)
     rows = json.loads(links.read_bytes())
@@ -104,7 +108,7 @@ def run(cache, links, weights):
             if current.evidence_hash != interval["observed_sha256"]:
                 raise ValueError("current observation differs")
             fit = estimate(first, TargetView.read(current, i, None),
-                           interval["background_pose"], model, k)
+                           interval["background_pose"], model, k, current if measured_sampling else None)
             if "pose" in fit:
                 origin = reference(root / "truth" / scene, first_id, name)
                 ref = reference(root / "truth" / scene, i, name)
@@ -119,4 +123,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("cache", "links", "weights"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--measured-sampling", action="store_true")
     print(json.dumps(run(**vars(parser.parse_args())), allow_nan=False, separators=(",", ":")))

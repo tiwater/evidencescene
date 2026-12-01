@@ -27,7 +27,7 @@ def summary(error):
     )
 
 
-def run(cache, work, archives, include_map=False):
+def run(cache, work, archives, include_map=False, calibrated=False):
     check_render()
     receipts = [
         json.loads((work / (name + ".json")).read_bytes())
@@ -117,6 +117,25 @@ def run(cache, work, archives, include_map=False):
             grids_by_method[receipt["method"]] = pair
         if not use.any() or (not include_map and int(use.sum()) != reference_pixels):
             raise ValueError("incomplete reference pixel coverage")
+        if calibrated:
+            from calibrated import surface_errors
+
+            calibration = surface_errors(
+                f, grids_by_method, receipts, use, surface, summary
+            )
+            rows.append(
+                dict(
+                    scene=scene,
+                    target=name,
+                    first=idx,
+                    initial_sha256=f.evidence_hash,
+                    scoring_mesh_sha256=digest,
+                    reference_pixels=int(use.sum()),
+                    initial_measured=int((f.mask & (f.depth_mm > 0)).sum()),
+                    **calibration,
+                )
+            )
+            continue
         predicted = []
         methods = {}
         for method, (direct, reflected) in grids_by_method.items():
@@ -160,7 +179,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for k in ("cache", "work", "archives"):
         p.add_argument(k, type=Path)
-    p.add_argument(
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--calibrated",
+        action="store_true",
+        help="evaluate the SDK calibration on accepted filled pixels for each pretrained prior",
+    )
+    mode.add_argument(
         "--include-map",
         action="store_true",
         help="compare all four predictions on their common finite image pixels",

@@ -25,7 +25,7 @@ from prepare import sha, decode_grid
 from transfer_reentry import COHORTS
 
 
-def read_view(archive, k, i, target):
+def read_view(archive, k, i, target, with_frame=False):
     stem = f"{i:06d}"
     rgb = cv2.cvtColor(cv2.imdecode(np.frombuffer(archive.read(f"rgb/{stem}.jpg"), np.uint8),
                                     cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
@@ -35,10 +35,11 @@ def read_view(archive, k, i, target):
     for array in (rgb, depth, mask):
         h.update(array)
     frame = SimpleNamespace(color_rgb=rgb, depth_mm=depth, mask=mask, evidence_hash=h.hexdigest())
-    return TargetView.read(frame, i, None)
+    view = TargetView.read(frame, i, None)
+    return (view, frame) if with_frame else view
 
 
-def run(cache, weights):
+def run(cache, weights, measured_sampling=False):
     cv2.setNumThreads(1)
     model = load_model(weights)
     output = []
@@ -72,8 +73,8 @@ def run(cache, weights):
                             j = i + lag
                             if j >= raw["frames"]:
                                 continue
-                            dest = read_view(z,k,j,obj)
-                            fit = estimate(view,dest,np.eye(4),model,k)
+                            dest, frame = read_view(z,k,j,obj,with_frame=True)
+                            fit = estimate(view,dest,np.eye(4),model,k,frame if measured_sampling else None)
                             truth = []
                             for ix in (i,j):
                                 with np.load(io.BytesIO(t.extractfile(f"{cam}/labels_{ix:06d}.npz").read())) as lab:
@@ -93,4 +94,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("cache", type=Path)
     p.add_argument("weights", type=Path)
+    p.add_argument("--measured-sampling", action="store_true")
     print(json.dumps(run(**vars(p.parse_args())), allow_nan=False, separators=(",",":")))
