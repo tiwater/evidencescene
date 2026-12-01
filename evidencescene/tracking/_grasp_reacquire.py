@@ -1100,6 +1100,67 @@ def _try_planar_lift_reacquire(
     return best_ref
 
 
+def _mask_to_u8(mask: np.ndarray) -> np.ndarray:
+    if mask.dtype == np.bool_:
+        return np.ascontiguousarray(mask).view(np.uint8)
+    if mask.dtype == np.uint8:
+        return cv2.threshold(np.ascontiguousarray(mask), 0, 1, cv2.THRESH_BINARY)[1]
+    return np.ascontiguousarray(mask > 0, dtype=np.uint8)
+
+
+def _bg_motion_check(
+    g0: np.ndarray,
+    d0_mm: np.ndarray,
+    bg0: np.ndarray | None,
+    m0: np.ndarray,
+    gray: np.ndarray,
+    raw_depth_mm: np.ndarray,
+    mask_u8: np.ndarray,
+) -> tuple[bool, bool]:
+    """Return (is_confirmed_static, is_confirmed_moved) from mutual-LK background RGB-D rays."""
+    if bg0 is None or len(bg0) < 35:
+        return False, False
+    opts = dict(winSize=(15, 15), maxLevel=2)
+    bg1, fw_b, _ = cv2.calcOpticalFlowPyrLK(g0, gray, bg0, None, **opts)
+    bg_bk, rv_b, _ = cv2.calcOpticalFlowPyrLK(gray, g0, bg1, None, **opts)
+    h, w = gray.shape
+    bx, by = np.rint(bg1).astype(int).T
+    excl = cv2.dilate((m0 | mask_u8), np.ones((15, 15), np.uint8))
+    ok_b = (
+        (fw_b.ravel() > 0)
+        & (rv_b.ravel() > 0)
+        & (np.linalg.norm(bg_bk - bg0, axis=1) < 1.0)
+        & (bx >= 0)
+        & (bx < w)
+        & (by >= 0)
+        & (by < h)
+    )
+    bxc, byc = bx.clip(0, w - 1), by.clip(0, h - 1)
+    bx0_r, by0_r = np.rint(bg0).astype(int).T
+    bx0, by0 = bx0_r.clip(0, w - 1), by0_r.clip(0, h - 1)
+    ok_b &= (excl[byc, bxc] == 0) & (raw_depth_mm[byc, bxc] > 150) & (d0_mm[by0, bx0] > 150)
+    n_ok = int(ok_b.sum())
+    if n_ok < 20:
+        return False, False
+    shifts = np.linalg.norm(bg1[ok_b] - bg0[ok_b], axis=1)
+    dzs = np.abs(
+        raw_depth_mm[byc[ok_b], bxc[ok_b]].astype(np.float64)
+        - d0_mm[by0[ok_b], bx0[ok_b]].astype(np.float64)
+    )
+    static_sel = (shifts <= 0.60) & (dzs <= 5.5)
+    if int(static_sel.sum()) >= 28:
+        st_cells = (byc[ok_b][static_sel] * 4 // h) * 4 + (bxc[ok_b][static_sel] * 4 // w)
+        if len(np.unique(st_cells)) >= 5:
+            return True, False
+    if int(static_sel.sum()) < 16:
+        mv_cells = (byc[ok_b] * 4 // h) * 4 + (bxc[ok_b] * 4 // w)
+        if len(np.unique(mv_cells)) >= 5 and (
+            float(np.median(shifts)) > 1.25 or float(np.median(dzs)) > 8.5
+        ):
+            return False, True
+    return False, False
+
+
 class PureSensorGraspController:
     """Coordinates depth-bleed conditioning and pure-sensor RGB-D grasp recovery around PatchKeyframes."""
 
@@ -1129,7 +1190,216 @@ class PureSensorGraspController:
         self._untextured_box_hops = 0
         self._saw_empty_mask = False
         self._prev_tracked = False
+        self._camera_moved = False
+        self._last_camera_static: bool | None = None
+        self.last_used_zero_witness = False
+        self.last_reacquired = False
         self._zero_witness = StaticZeroDepthWitness()
+
+    @property
+    def camera_moved(self) -> bool:
+        return self._camera_moved
+
+    def mark_camera_moved(self) -> None:
+        self._camera_moved = True
+        self._last_camera_static = False
+
+    @property
+    def has_zero_witness(self) -> bool:
+        return self._zero_witness.ref is not None
+
+    def clear_zero_witness(self) -> None:
+        self._zero_witness.ref = None
+
+    def check_camera_static(
+        self, gray: np.ndarray, raw_depth_mm: np.ndarray, mask_u8: np.ndarray
+    ) -> bool:
+        if self._camera_moved or self._origin_rec is None or self._origin_bg_corners is None:
+            self._last_camera_static = False
+            return False
+        if self._last_camera_static is not None:
+            return self._last_camera_static
+        is_st, is_mv = _bg_motion_check(
+            self._origin_rec[2],
+            self._origin_raw_d_mm,
+            self._origin_bg_corners,
+            self._origin_rec[3],
+            gray,
+            raw_depth_mm,
+            mask_u8,
+        )
+        if is_mv:
+            self._camera_moved = True
+            self._last_camera_static = False
+            return False
+        self._last_camera_static = is_st
+        return is_st
+
+    def is_frame_camera_static(self, frame) -> bool:
+        if self._camera_moved or self._origin_rec is None or self._origin_bg_corners is None:
+            return False
+        if self._last_camera_static is not None:
+            return self._last_camera_static
+        gray = getattr(self._tracker, "_last_gray", None)
+        if gray is None:
+            gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
+        mask_u8 = _mask_to_u8(frame.mask)
+        return self.check_camera_static(gray, frame.depth_mm, mask_u8)
+
+    def step_zero_witness(
+        self, rgb: np.ndarray, raw_depth_mm: np.ndarray, mask: np.ndarray, k: np.ndarray
+    ) -> tuple[np.ndarray | None, bool]:
+        self._frame_idx += 1
+        self.last_used_zero_witness = False
+        self.last_reacquired = False
+        if self._zero_witness.ref is None:
+            return None, False
+        gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        mask_u8 = _mask_to_u8(mask)
+        zw_pose = self._zero_witness.try_step(gray, mask_u8, raw_depth_mm, k)
+        if zw_pose is not None:
+            self.last_used_zero_witness = True
+            self._prev_tracked = False
+            return zw_pose, False
+        g0, m0, d0, _, bg0, _ = self._zero_witness.ref
+        _, bg_moved = _bg_motion_check(g0, d0, bg0, m0, gray, raw_depth_mm, mask_u8)
+        if bg_moved:
+            self._camera_moved = True
+        self._prev_tracked = False
+        return None, bg_moved
+
+    def sync_after_reseed(
+        self,
+        rgb: np.ndarray,
+        raw_depth_mm: np.ndarray,
+        mask: np.ndarray,
+        k: np.ndarray,
+        pose: np.ndarray,
+        *,
+        frame_idx: int,
+        camera_moved: bool,
+    ) -> None:
+        self._frame_idx = int(frame_idx)
+        self._camera_moved = bool(camera_moved)
+        self._prev_tracked = True
+        gray = getattr(self._tracker, "_last_gray", None)
+        if gray is None:
+            gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        mask_u8 = _mask_to_u8(mask)
+        bx, by, bw, bh = cv2.boundingRect(mask_u8)
+        if bw == 0 or bh == 0:
+            return
+        cur_dense, cur_rgb_s = sample_surface_rgb(
+            rgb, gray, mask_u8, raw_depth_mm, k, pose, bbox=(bx, by, bw, bh), erode_interior=True
+        )
+        if len(cur_dense[0]) < 18:
+            return
+        clean_depth_m = raw_depth_mm * 0.001
+        depth_pair = (raw_depth_mm, raw_depth_mm)
+        rec = (
+            max(0, self._frame_idx - 1),
+            rgb,
+            gray,
+            mask_u8,
+            clean_depth_m,
+            pose.copy(),
+            cur_dense,
+            cur_rgb_s,
+            depth_pair,
+        )
+        self._origin_rec = rec
+        pts_cam0 = transform(cur_dense[0], pose)
+        self._origin_z_mm = float(np.median(pts_cam0[:, 2]) * 1000.0)
+        self._origin_z_max_m = float(np.percentile(pts_cam0[:, 2], 95))
+        self._origin_2d_elong = mask_2d_elongation(mask_u8)
+        self._origin_raw_d_mm = raw_depth_mm.copy()
+        self._origin_er5_yx = np.nonzero(cv2.erode(mask_u8, np.ones((5, 5), np.uint8)) > 0)
+        self._origin_dil7 = cv2.dilate(mask_u8, np.ones((7, 7), np.uint8))
+        if not self._camera_moved:
+            dil15 = cv2.dilate(mask_u8, np.ones((15, 15), np.uint8))
+            bg_m = ((dil15 == 0) & (raw_depth_mm > 150) & (raw_depth_mm < 3000)).astype(np.uint8)
+            c_bg = cv2.goodFeaturesToTrack(gray, 160, 0.01, 10, mask=bg_m)
+            self._origin_bg_corners = None if c_bg is None else c_bg[:, 0]
+            self._origin_planar_prior = _build_tabletop_planar_prior(
+                gray, mask_u8, clean_depth_m, raw_depth_mm, k, pose
+            )
+        self._anchors = [rec]
+
+    def try_moving_cam_textured_lk_step(
+        self, rgb: np.ndarray, raw_depth_mm: np.ndarray, mask: np.ndarray, k: np.ndarray
+    ) -> np.ndarray | None:
+        """Moving-camera fallback when SceneMotionLink abstained: require genuine textured LK + ICP."""
+        if self._origin_rec is None or self._saw_empty_mask or not self._anchors:
+            return None
+        i = self._frame_idx - 1
+        tr = self._tracker
+        gray = getattr(tr, "_last_gray", None)
+        if gray is None:
+            gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+        mask_u8 = _mask_to_u8(mask)
+        if int((mask_u8 & (raw_depth_mm > 100)).sum()) < 24:
+            return None
+        cand_anchors = [
+            a for a in reversed(self._anchors) if 0 < (i - a[0]) <= 3 and len(a[6][0]) >= 24
+        ]
+        if not cand_anchors:
+            return None
+        clean_depth_m = raw_depth_mm * 0.001
+        er_m = cv2.erode(mask_u8, np.ones((3, 3), np.uint8))
+        use_m = er_m if int((er_m & (raw_depth_mm > 100)).sum()) >= 35 else mask_u8
+        cur_pack = self._prep_fn(rgb, mask_u8, raw_depth_mm, raw_depth_mm, k)
+
+        for anc in cand_anchors[:2]:
+            gap = i - anc[0]
+            p_prev, d_prev, rgb_prev = anc[5], anc[6], anc[7]
+            p_lk = lk_step_proposal(
+                anc, gray, mask_u8, clean_depth_m, k, tr.velocity if gap == 1 else np.eye(4)
+            )
+            if p_lk is None:
+                continue
+            refined = coarse_to_fine_icp(p_lk, [d_prev], gray, use_m, clean_depth_m, k)
+            step_deg = math.degrees(distance(refined, p_prev))
+            c_p = np.median(transform(d_prev[0], p_prev), axis=0)
+            c_n = np.median(transform(d_prev[0], refined), axis=0)
+            if step_deg > min(32.0, 18.0 + 7.0 * gap) or float(np.linalg.norm(c_n - c_p)) > min(
+                0.08, 0.035 + 0.020 * gap
+            ):
+                continue
+            z_pred = float(np.median(transform(d_prev[0], refined)[:, 2]))
+            d_near = np.where(np.abs(clean_depth_m - z_pred) <= 0.18, clean_depth_m, 0.0)
+            cur_d_cand, cur_rgb_s = sample_surface_rgb(rgb, gray, use_m, d_near, k, refined)
+            if len(cur_d_cand[0]) < 24:
+                continue
+            anc_pack = self._prep_fn(anc[1], anc[3], anc[8][0], anc[8][1], k)
+            fw_s = self._eval_fn(d_prev[0], rgb_prev, refined[None].astype(np.float32), cur_pack)[0]
+            rv_s = self._eval_fn(cur_d_cand[0], cur_rgb_s, p_prev[None].astype(np.float32), anc_pack)[0]
+            zncc_fw, std_fw = zncc_from_stats(fw_s)
+            zncc_rv, std_rv = zncc_from_stats(rv_s)
+            if min(std_fw, std_rv) < 9.5 or min(zncc_fw, zncc_rv) < 0.55:
+                continue
+            fw_free = fw_s[1] / max(1.0, fw_s[0])
+            rv_free = rv_s[1] / max(1.0, rv_s[0])
+            min_need = max(16.0, 0.16 * min(float(len(d_prev[0])), float(len(cur_d_cand[0]))))
+            if fw_free <= 0.08 and rv_free <= 0.08 and fw_s[4] >= min_need and rv_s[4] >= min_need:
+                tr.velocity = (refined @ np.linalg.inv(p_prev)) if gap == 1 else np.eye(4)
+                tr.pose = refined
+                self._reseed_tracker_view(rgb, gray, use_m, clean_depth_m, k, refined)
+                rec = (
+                    i,
+                    rgb,
+                    gray,
+                    mask_u8,
+                    clean_depth_m,
+                    refined.copy(),
+                    cur_d_cand,
+                    cur_rgb_s,
+                    (raw_depth_mm, raw_depth_mm),
+                )
+                self._anchors = (self._anchors + [rec])[-5:]
+                self._prev_tracked = True
+                self.last_reacquired = True
+                return refined
+        return None
 
     def _reseed_tracker_view(
         self, rgb: np.ndarray, gray: np.ndarray, use_m: np.ndarray, clean_depth_m: np.ndarray, k: np.ndarray, pose: np.ndarray
@@ -1148,7 +1418,13 @@ class PureSensorGraspController:
     ) -> np.ndarray | None:
         i = self._frame_idx
         self._frame_idx += 1
+        self._last_camera_static = None
+        self.last_used_zero_witness = False
+        self.last_reacquired = False
         tr = self._tracker
+        had_forced_sparse = bool(
+            getattr(tr, "_sparse_init_forced", False) and tr._sparse_init_raw is not None
+        )
 
         if (
             mask.size >= 1_000_000
@@ -1170,20 +1446,15 @@ class PureSensorGraspController:
         else:
             already_updated = False
 
-        if mask.dtype == np.bool_:
-            mask_u8 = np.ascontiguousarray(mask).view(np.uint8)
-        elif mask.dtype == np.uint8:
-            mask_u8 = cv2.threshold(np.ascontiguousarray(mask), 0, 1, cv2.THRESH_BINARY)[1]
-        else:
-            mask_u8 = np.ascontiguousarray(mask > 0, dtype=np.uint8)
+        mask_u8 = _mask_to_u8(mask)
         bx, by, bw, bh = cv2.boundingRect(mask_u8)
         mask_px = int(cv2.countNonZero(mask_u8[by : by + bh, bx : bx + bw])) if bw > 0 else 0
-        ref_z_cur = self._origin_z_mm
+        ref_z_cur = None if self._camera_moved else self._origin_z_mm
         if self._anchors and (i - self._anchors[-1][0]) <= 3:
             pts_last = transform(self._anchors[-1][6][0], self._anchors[-1][5])
             ref_z_cur = float(np.median(pts_last[:, 2]) * 1000.0)
         need_close_bleed = (
-            self._origin_planar_prior is not None
+            (self._origin_planar_prior is not None and not self._camera_moved)
             or mask_px < 850
             or (
                 mask_px < 4500
@@ -1211,6 +1482,7 @@ class PureSensorGraspController:
         forced_planar_snap = False
         if (
             pose is not None
+            and not self._camera_moved
             and self._origin_planar_prior is not None
             and self._origin_rec is not None
         ):
@@ -1242,29 +1514,33 @@ class PureSensorGraspController:
                         p0_ref = self._origin_rec[5]
                         n_pred = (pose[:3, :3] @ np.linalg.inv(p0_ref)[:3, :3]) @ self._origin_planar_prior["n0_cam"]
                         if abs(float(n_pred @ vt_pi[2])) < 0.55:
-                            del tr.views[prev_n_views:]
-                            if prev_last is not None:
-                                prev_last.raw = prev_last_raw
-                            tr.last = prev_last
-                            tr.pose = self._origin_rec[5].copy() if prev_pose is None else prev_pose
-                            tr.velocity = prev_vel
-                            pose = None
-                            forced_planar_snap = True
+                            self.check_camera_static(gray, raw_depth_mm, mask_u8)
+                            if not self._camera_moved:
+                                del tr.views[prev_n_views:]
+                                if prev_last is not None:
+                                    prev_last.raw = prev_last_raw
+                                tr.last = prev_last
+                                tr.pose = self._origin_rec[5].copy() if prev_pose is None else prev_pose
+                                tr.velocity = prev_vel
+                                pose = None
+                                forced_planar_snap = True
 
         if mask_px == 0:
             self._saw_empty_mask = True
 
         if pose is None and tr.last is None and self._origin_rec is None:
             pose = self._zero_witness.try_step(gray, mask_u8, raw_depth_mm, k)
+            if pose is not None:
+                self.last_used_zero_witness = True
 
         if pose is not None and tr.last is not None:
             bbox_cur = (bx, by, bw, bh)
             if (
-                bw * bh > 28000
+                (bw * bh > 28000 or self._camera_moved)
                 and self._origin_rec is not None
                 and self._prev_tracked
                 and self._anchors
-                and (i - self._anchors[-1][0]) < 4
+                and (i - self._anchors[-1][0]) < (3 if self._camera_moved else 4)
                 and not self._was_verified_stationary
             ):
                 self._untextured_box_hops = 0
@@ -1418,7 +1694,14 @@ class PureSensorGraspController:
                         pose = self._origin_rec[5].copy()
                         self._passerby_holds += 1
                         self._prev_tracked = False
+                        self.last_reacquired = True
                         return pose
+
+        if pose is None and self._origin_rec is not None:
+            self.check_camera_static(gray, raw_depth_mm, mask_u8)
+            if self._camera_moved or had_forced_sparse:
+                self._prev_tracked = False
+                return None
 
         if (
             pose is None
@@ -1704,6 +1987,7 @@ class PureSensorGraspController:
                         self._anchors = (self._anchors + [rec])[-5:]
 
         self._prev_tracked = pose is not None
+        self.last_reacquired = pose is not None
         return pose
 
     def close(self) -> None:

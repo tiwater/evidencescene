@@ -462,8 +462,9 @@ def cuda_available():
 
 
 class CudaRegistration:
-    _MAX_CACHED_ARRAYS = 256
+    _MAX_CACHED_ARRAYS = 20
     _MAX_BLOCKS = 64
+    _MODULE_CACHE: dict[int, object] = {}
 
     def __init__(self):
         try:
@@ -476,7 +477,13 @@ class CudaRegistration:
             raise RuntimeError("CUDA registration requires a visible GPU")
         self.cp = cp
         self.device = cp.cuda.Device()
-        self.module = cp.RawModule(code=_SOURCE, options=("--std=c++11",))
+        dev_id = int(self.device.id)
+        with self.device:
+            module = self._MODULE_CACHE.get(dev_id)
+            if module is None:
+                module = cp.RawModule(code=_SOURCE, options=("--std=c++11",))
+                self._MODULE_CACHE[dev_id] = module
+            self.module = module
         self.pool = cp.cuda.MemoryPool()
         self.full_depth = None
         self.sparse_region = None
@@ -917,3 +924,4 @@ class CudaRegistration:
         if self.pool is not None:
             with self.device:
                 self.pool.free_all_blocks()
+                self.cp.get_default_memory_pool().free_all_blocks()

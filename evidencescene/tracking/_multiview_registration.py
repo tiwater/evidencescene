@@ -255,6 +255,19 @@ class LandmarkViews:
                     )
                     if self.last is not None:
                         self._dist_init_mode = True
+                        if is_first_fg:
+                            from ._sparse_init_bridge import is_sparse_initial_support
+
+                            if is_sparse_initial_support(
+                                self.last, raw_mask, raw_depth
+                            ):
+                                self._sparse_init_raw = (
+                                    image,
+                                    raw_mask,
+                                    raw_depth,
+                                    k.copy(),
+                                )
+                                self._sparse_init_forced = False
                 if self.last is None:
                     return None
             elif is_first_fg:
