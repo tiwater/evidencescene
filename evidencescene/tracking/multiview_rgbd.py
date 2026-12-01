@@ -502,9 +502,10 @@ class MultiviewRgbdBackend:
             if pose is None:
                 return None, None
             relative = pose @ np.linalg.inv(reference_pose)
-            # An unusually large one-observation rotation requests independent
-            # verification. It is never sufficient grounds to reject real motion.
-            if np.trace(relative[:3,:3]) >= 1 + 2*np.cos(np.pi/4):
+            # A small change from a stale map can also mean that the object
+            # moved while the map had no support. Verify the first new pose.
+            reentered = self._index > reference_index + 1
+            if not reentered and np.trace(relative[:3,:3]) >= 1 + 2*np.cos(np.pi/4):
                 return pose, None
             check = FirstViewBearings(previous, cuda=self._accelerator is not None)
             import cv2
@@ -512,7 +513,9 @@ class MultiviewRgbdBackend:
             direct = check.scene_motion.verify_target(gray, np.asarray(frame.mask > 0, np.uint8),
                                                      frame.depth_mm, np.linalg.inv(relative))
             if direct is not None:
-                return pose, dict(method="large_motion_confirmed_by_target_reprojection", **direct)
+                method = ("reacquisition_confirmed_by_target_reprojection" if reentered
+                          else "large_motion_confirmed_by_target_reprojection")
+                return pose, dict(method=method, **direct)
         link = check.link(frame)
         if link is not None:
             corrected = self._start_measured_map(frame, (link[0] @ reference_pose, link[1]))
