@@ -1,0 +1,143 @@
+{
+  "registered": 32,
+  "sdk_revision": "ca8bf814c3bfeeb5f1adbfd9abaad186c67dec80",
+  "native_receipt": "matched-t4-grasp-silhouette-transfer",
+  "gpus": {
+    "sdk": {
+      "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+      "name": "NVIDIA GeForce RTX 5090",
+      "driver": "580.126.09"
+    },
+    "native": {
+      "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+      "name": "Tesla T4",
+      "driver": "580.82.07"
+    }
+  },
+  "all": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145837",
+        "paired_auc_gain": 0.0029746608018294957,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152541",
+        "paired_auc_gain": -0.0009014553030990968,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_153152",
+        "paired_auc_gain": 0.019621846527329942,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154808",
+        "paired_auc_gain": -0.006669623425298921,
+        "scored_camera_object_tracks": 10
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 2300,
+        "published": 2287,
+        "over90": 28,
+        "coverage": 0.9943478260869565,
+        "severe_per_labeled": 0.01217391304347826,
+        "severe_per_published": 0.012243113248797552
+      },
+      "candidate": {
+        "labeled": 2300,
+        "published": 2254,
+        "over90": 0,
+        "coverage": 0.98,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.003756357150190355,
+    "worst_recording": {
+      "cluster": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "paired_auc_gain": -0.006669623425298921,
+      "scored_camera_object_tracks": 10
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.0010366027493651994,
+      0.006476111551015511
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.006476111551015511,
+      "20200813-subject-02": 0.0010366027493651994
+    }
+  },
+  "grasped": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145837",
+        "paired_auc_gain": 0.0058240910731061635,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152541",
+        "paired_auc_gain": -0.003945939369841556,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_153152",
+        "paired_auc_gain": 0.0485047426765115,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154808",
+        "paired_auc_gain": -0.035754733986297305,
+        "scored_camera_object_tracks": 2
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 576,
+        "published": 564,
+        "over90": 28,
+        "coverage": 0.9791666666666666,
+        "severe_per_labeled": 0.04861111111111111,
+        "severe_per_published": 0.04964539007092199
+      },
+      "candidate": {
+        "labeled": 576,
+        "published": 540,
+        "over90": 0,
+        "coverage": 0.9375,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.0036570400983697016,
+    "worst_recording": {
+      "cluster": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "paired_auc_gain": -0.035754733986297305,
+      "scored_camera_object_tracks": 2
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.0009390758516323039,
+      0.006375004345107099
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.006375004345107099,
+      "20200813-subject-02": 0.0009390758516323039
+    }
+  }
+}
