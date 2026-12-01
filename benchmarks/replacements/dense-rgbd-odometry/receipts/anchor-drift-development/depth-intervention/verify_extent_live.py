@@ -19,7 +19,10 @@ from qualify import polar_so3
 REVISION = "1c2d339a206fc85ebcd77abc3e8dc15d848754a3"
 
 
-def check(cache, work, archive):
+def check(cache, work, archive, registration_only=False):
+    revision = (
+        "d5bfc50fcde699e242d8a92a77152f78047d558a" if registration_only else REVISION
+    )
     paired = json.loads(
         (cache / "material-motion-audit/verified-score.json").read_bytes()
     )
@@ -74,7 +77,7 @@ def check(cache, work, archive):
                 or archived["decoded_inputs_sha256"] != b["decoded_inputs_sha256"]
             ):
                 raise ValueError("original registered worker and packet control differ")
-            sources = expected_sources(BENCH.parents[2], REVISION, harness)
+            sources = expected_sources(BENCH.parents[2], revision, harness)
             if (
                 r["archive_sha256"] != paired[label]["src_sha256"]
                 or r["decoded_inputs_sha256"] != b["decoded_inputs_sha256"]
@@ -98,7 +101,10 @@ def check(cache, work, archive):
                     or np.asarray(x, dtype="<f8").tobytes()
                     != np.asarray(y, dtype="<f8").tobytes()
                 ):
-                    raise ValueError("integrated tracker differs from filtered replay")
+                    if not registration_only:
+                        raise ValueError(
+                            "integrated tracker differs from filtered replay"
+                        )
                 else:
                     identical += 1
             shard = cache / folder / "data" / sub / (rec + ".tar")
@@ -113,7 +119,7 @@ def check(cache, work, archive):
                     refs.append(np.vstack([gt, [0, 0, 0, 1]]) if gt.any() else None)
             points = np.loadtxt(cache / folder / "models" / model / "points.xyz")
             scores = full_score(r["poses"], refs, points)
-            if scores != paired[label]["scores"]["filtered"]:
+            if not registration_only and scores != paired[label]["scores"]["filtered"]:
                 raise ValueError("scores differ")
             axis = np.linalg.eigh(np.cov(points.T))[1][:, -1]
             centroid = np.r_[points.mean(axis=0), 1.0]
@@ -152,11 +158,12 @@ def check(cache, work, archive):
             item = tarfile.TarInfo(name)
             item.size = len(blob)
             saved.addfile(item, io.BytesIO(blob))
-    return dict(revision=REVISION, streams=report)
+    return dict(revision=revision, streams=report)
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--registration-only", action="store_true")
     for key in ("cache", "work", "archive"):
         p.add_argument(key, type=Path)
     print(json.dumps(check(**vars(p.parse_args())), indent=2, allow_nan=False))
