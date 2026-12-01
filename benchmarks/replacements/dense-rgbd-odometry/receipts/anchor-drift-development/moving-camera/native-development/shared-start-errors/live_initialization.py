@@ -64,6 +64,15 @@ def perf(runs):
         frames=frames,
         elapsed_s=elapsed,
         decode_to_pose_fps=frames / elapsed,
+        first_observation_issued=sum(
+            r["poses"][r["first_visible"]] is not None for r in runs
+        ),
+        ever_issued=sum(any(p is not None for p in r["poses"]) for r in runs),
+        returned_postinitial_per_s=sum(
+            sum(p is not None for p in r["poses"][r["first_visible"] + 1 :])
+            for r in runs
+        )
+        / elapsed,
         update_p50_p95_ms=np.percentile(updates, [50, 95]).tolist(),
         cold_p50_p95_s=np.percentile(
             [r["cold_start_to_first_output_s"] for r in runs], [50, 95]
@@ -320,4 +329,8 @@ if __name__ == "__main__":
     if a.stage == "collect":
         collect(a.cache, a.repo, a.alternate)
     else:
+        from initialization_handoff import run as handoff
+
+        handoff("collect", a.cache, a.repo, a.models)
         score(a.cache, a.repo, a.models)
+        handoff("score", a.cache, a.repo, a.models)
