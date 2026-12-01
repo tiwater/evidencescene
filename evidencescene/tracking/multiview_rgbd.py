@@ -12,10 +12,11 @@ from ._multiview_registration import PatchKeyframes, distance
 
 def _copy_row(row):
     pose = row["camera_from_object"]
-    return {
-        **row,
-        "camera_from_object": None if pose is None else [list(r) for r in pose],
-    }
+    copied = dict(row)
+    copied["camera_from_object"] = None if pose is None else [list(r) for r in pose]
+    if "reentry_evidence" in row:
+        copied["reentry_evidence"] = dict(row["reentry_evidence"])
+    return copied
 
 
 def _copy_gauge(reference):
@@ -27,7 +28,10 @@ class MultiviewRgbdBackend:
 
     The tracking gauge has the camera axes and origin at successful initialization. Historical
     pose rows stay fixed; their geometry can be retired when a raw view leaves
-    the bounded reference set.
+    the bounded reference set. On issued poses, optional reentry_evidence identifies
+    the longest gap in issued poses since the controller last supported a published
+    pose using its origin reference. Frame identifiers and input hashes identify
+    the observations on each side of the gap.
     """
 
     def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto"):
@@ -70,6 +74,8 @@ class MultiviewRgbdBackend:
         self._stream_key = None
         self._calibration = None
         self._last_times = None
+        self._last_published = None
+        self._reentry_evidence = None
 
     def _make_fresh_tracker(self):
         if self._edge_refinement:
@@ -352,6 +358,7 @@ class MultiviewRgbdBackend:
         is_gap_pose = False
         last_id_override = None
         current_bg = None
+        self._grasp_controller.reference_checked_pose = None
         try:
             if self._awaits_scene_link or (
                 self._gauge_reference is not None
@@ -533,6 +540,26 @@ class MultiviewRgbdBackend:
             status=status,
             camera_from_object=None if pose is None else pose.tolist(),
         )
+        if pose is not None:
+            checked = self._grasp_controller.reference_checked_pose
+            if checked is not None and np.array_equal(checked, pose):
+                self._reentry_evidence = None
+            elif self._last_published is not None:
+                previous, previous_hash = self._last_published
+                missing = self._index - previous - 1
+                # Keep the longest gap since a controller origin-reference pose
+                # check. A shorter, later gap cannot erase that evidence.
+                if missing > (self._reentry_evidence or {}).get("unissued_observations", 0):
+                    self._reentry_evidence = dict(
+                        last_frame_before_gap=f"{previous:06d}",
+                        last_input_hash_before_gap=previous_hash,
+                        first_frame_after_gap=identity,
+                        first_input_hash_after_gap=evidence,
+                        unissued_observations=missing,
+                    )
+            self._last_published = (self._index, evidence)
+            if self._reentry_evidence is not None:
+                row["reentry_evidence"] = self._reentry_evidence
         retained = set(self._tracker.views)
         if self._tracker.last is not None:
             retained.add(self._tracker.last)
@@ -616,5 +643,7 @@ class MultiviewRgbdBackend:
         self._consec_miss = 0
         self._moving_object_on_static_cam = False
         self._gauge_reference = None
+        self._last_published = None
+        self._reentry_evidence = None
         self._rows.clear()
         self._ids.clear()

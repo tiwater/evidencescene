@@ -1194,6 +1194,7 @@ class PureSensorGraspController:
         self._last_camera_static: bool | None = None
         self.last_used_zero_witness = False
         self.last_reacquired = False
+        self.reference_checked_pose = None
         self._zero_witness = StaticZeroDepthWitness()
 
     @property
@@ -1602,6 +1603,7 @@ class PureSensorGraspController:
                         st_org[1] / max(1.0, st_org[0])
                     ) <= 0.05:
                         pose = self._origin_rec[5].copy()
+                        self.reference_checked_pose = pose
                         tr.pose = pose
                         cur_dense, cur_rgb_s = sample_surface_rgb(
                             rgb, gray, mask_u8, clean_depth_mm, k, pose, bbox=bbox_cur, erode_interior=True
@@ -1634,6 +1636,7 @@ class PureSensorGraspController:
                             excl,
                         ):
                             pose = self._origin_rec[5].copy()
+                            self.reference_checked_pose = pose
                             tr.pose = pose
                             tr.velocity = np.eye(4)
                             cur_dense, cur_rgb_s = sample_surface_rgb(
@@ -1692,6 +1695,7 @@ class PureSensorGraspController:
                         excl,
                     ):
                         pose = self._origin_rec[5].copy()
+                        self.reference_checked_pose = pose
                         self._passerby_holds += 1
                         self._prev_tracked = False
                         self.last_reacquired = True
@@ -1740,6 +1744,7 @@ class PureSensorGraspController:
                     ):
                         pose = c_ref
                 if pose is not None:
+                    self.reference_checked_pose = pose
                     self._untextured_box_hops = 0
                     self._passerby_holds = 0
                     self._saw_empty_mask = False
@@ -1937,6 +1942,7 @@ class PureSensorGraspController:
                     )
                     if len(cur_d_cand[0]) >= 35:
                         pose = p_pl
+                        self.reference_checked_pose = pose
                         self._saw_empty_mask = False
                         self._passerby_holds = 0
                         if forced_planar_snap:
@@ -1968,6 +1974,7 @@ class PureSensorGraspController:
                     )
                     if len(cur_d_cand[0]) >= 25:
                         pose = p_cyl
+                        self.reference_checked_pose = pose
                         self._saw_empty_mask = False
                         self._passerby_holds = 0
                         tr.velocity = np.eye(4)

@@ -330,3 +330,50 @@ def test_native_rgbd_micro_jitter_gate_rejects_degraded_crop_perturbation():
     assert tracker._native_bank[1][0] is tiny_shift
     assert tracker._native_bank[1][1][1].shape[1] == 4
     assert len(tracker._native_bank) <= 52
+
+
+def test_reentry_provenance_follows_longest_gap_until_origin_pose_matches(monkeypatch):
+    backend = MultiviewRgbdBackend(device="cpu")
+    frame = RegisteredBundleTrackInput(
+        ("lab", "test", "cam", "epoch", "color", "rgbd", "item"), 1, 1,
+        np.zeros((8, 8, 3), np.uint8), np.zeros((8, 8), np.uint16),
+        np.ones((8, 8), bool), np.eye(3), "gap-test",
+    )
+    controller = backend._grasp_controller
+    pose = np.eye(4)
+    other = pose.copy()
+    other[0, 3] = 0.1
+    missing = {0, 2, 3, 6, 8, 9, 10}
+
+    def step(*args):
+        i = backend._index
+        if i == 12:
+            controller.reference_checked_pose = other
+        if i == 13:
+            controller.reference_checked_pose = pose.copy()
+        return None if i in missing else pose.copy()
+
+    monkeypatch.setattr(controller, "step_rgbd", step)
+    monkeypatch.setattr(controller, "is_frame_camera_static", lambda f: True)
+    hashes = []
+    try:
+        for i in range(15):
+            current = replace(frame, color_timestamp_ns=i+1, depth_timestamp_ns=i+1)
+            row = backend.track_registered(current)
+            hashes.append(current.evidence_hash)
+            if i in missing or i < 4 or i >= 13:
+                assert "reentry_evidence" not in row
+                continue
+            left, right = (1, 4) if i < 11 else (7, 11)
+            expected = dict(
+                last_frame_before_gap=f"{left:06d}", last_input_hash_before_gap=hashes[left],
+                first_frame_after_gap=f"{right:06d}", first_input_hash_after_gap=hashes[right],
+                unissued_observations=right-left-1,
+            )
+            assert row["reentry_evidence"] == expected
+            row["reentry_evidence"].clear()
+            retained = row["retained_pose_snapshot"]["observations"][-1]
+            assert retained["reentry_evidence"] == expected
+            retained["reentry_evidence"].clear()
+    finally:
+        backend.close()
