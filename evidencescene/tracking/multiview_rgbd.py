@@ -340,7 +340,7 @@ class MultiviewRgbdBackend:
                 bearing = self._bearing_recovery.update(frame, self._index, pose, self._motion_hypotheses.get_flow_model)
                 if bearing is not None:
                     pose, temporal_evidence = bearing
-            if (self._scene_reentry is not None and self._object_axes is None
+            if (self._scene_reentry is not None and self._motion_hypotheses is not None and self._object_axes is None
                     and not self._awaits_measured_link and self._rejected_update is None):
                 if (pose is not None and self._last_measured_pose is not None
                         and self._last_measured_pose[2] == self._index):
