@@ -13,9 +13,9 @@ from pathlib import Path
 import numpy as np
 import yaml
 from assess import BENCH, CASES, HERE, full_score, sha
+from audit_local_sdk_identity import expected_sources
 
 REVISION = "f07b531"
-MODULE = "evidencescene/tracking/multiview_rgbd.py"
 STRESS = {
     ("20200813_154808", "836212060125"): ("fill_and_correct", "fill_missing_only"),
     ("20200813_154808", "932122061900"): ("remove_discrepant",),
@@ -23,20 +23,22 @@ STRESS = {
 }
 
 
-def evaluate(work, cache, output):
+def evaluate(work, cache, output, revision=REVISION, arm="reentry"):
     repo = BENCH.parents[2]
     revision = subprocess.check_output(
-        ["git", "-C", str(repo), "rev-parse", REVISION], text=True
+        ["git", "-C", str(repo), "rev-parse", revision], text=True
     ).strip()
-    changed_hash = hashlib.sha256(
+    sources = expected_sources(repo, revision, BENCH / "replay_dex_observations.py")
+    runner = (BENCH / "replay_dex_observations.py").relative_to(repo)
+    sources[runner.name] = hashlib.sha256(
         subprocess.check_output(
-            ["git", "-C", str(repo), "show", f"{revision}:{MODULE}"]
+            ["git", "-C", str(repo), "show", f"{revision}:{runner}"]
         )
     ).hexdigest()
     baseline = json.loads((HERE / "results.json").read_bytes())
     result = {}
     with (
-        (output / "reentry-trajectories.tar.gz").open("wb") as out,
+        (output / f"{arm}-trajectories.tar.gz").open("wb") as out,
         gzip.GzipFile(filename="", fileobj=out, mode="wb", mtime=0) as gz,
         tarfile.open(fileobj=gz, mode="w") as saved,
     ):
@@ -66,7 +68,7 @@ def evaluate(work, cache, output):
                         mat = labels["pose_y"][slot]
                     truths.append(np.vstack([mat, [0, 0, 0, 1]]) if mat.any() else None)
             for tag in ("original", *STRESS.get((session, camera), ())):
-                blob = (work / "reentry" / name / f"{tag}.json.gz").read_bytes()
+                blob = (work / arm / name / f"{tag}.json.gz").read_bytes()
                 new = json.loads(gzip.decompress(blob))
                 oldfile = dest / f"{tag}.json.gz"
                 expected = baseline["streams"][name]["scores"][tag]
@@ -86,8 +88,6 @@ def evaluate(work, cache, output):
                 ):
                     if new[k] != old[k]:
                         raise ValueError(f"input or environment mismatch for {k}")
-                sources = dict(old["implementation"]["python_sources"])
-                sources[Path(MODULE).name] = changed_hash
                 if new["implementation"] != dict(
                     old["implementation"], python_sources=sources
                 ):
@@ -120,5 +120,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("work", "cache", "output"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--revision", default=REVISION)
+    parser.add_argument("--arm", default="reentry")
     args = parser.parse_args()
     print(json.dumps(evaluate(**vars(args)), indent=2, allow_nan=False))

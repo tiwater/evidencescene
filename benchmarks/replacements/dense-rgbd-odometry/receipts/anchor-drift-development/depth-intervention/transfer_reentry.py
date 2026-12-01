@@ -8,9 +8,8 @@ import os
 import subprocess
 import sys
 import tarfile
+from functools import lru_cache
 from pathlib import Path
-
-from prepare import sha
 
 HERE = Path(__file__).resolve().parent
 BENCH = Path("benchmarks/replacements/dense-rgbd-odometry")
@@ -25,14 +24,16 @@ COHORTS = {
 }
 
 
-def transfer(cache, work):
-    module = "evidencescene/tracking/multiview_rgbd.py"
-    repo = HERE.parents[5]
-    digest = hashlib.sha256(
-        subprocess.check_output(
-            ["git", "-C", str(repo), "show", f"{REVISION}:{module}"]
+def transfer(cache, work, revision=REVISION):
+    sys.path.insert(0, str(HERE.parents[2]))
+    from audit_local_sdk_identity import expected_sources
+
+    @lru_cache(maxsize=2)
+    def worker_sources(sdk):
+        return expected_sources(
+            HERE.parents[5], revision, sdk / BENCH / "replay_dex_observations.py"
         )
-    ).hexdigest()
+
     jobs = []
     for cohort, folder in COHORTS.items():
         dev = cache / folder
@@ -67,19 +68,15 @@ def transfer(cache, work):
                 if not packet.stem.endswith(raw["archive_sha256"]):
                     raise ValueError("observation identity mismatch")
                 identity = raw["implementation"]
-                expected = {
-                    **identity,
-                    "python_sources": {
-                        **identity["python_sources"],
-                        Path(module).name: digest,
-                    },
-                }
+                sources = worker_sources(sdk)
                 if (
-                    sha(sdk / BENCH / "replay_dex_observations.py")
-                    != expected["python_sources"]["replay_dex_observations.py"]
-                    or sha(sdk / module) != digest
+                    sources["replay_dex_observations.py"]
+                    != identity["python_sources"]["replay_dex_observations.py"]
                 ):
-                    raise ValueError("staged sources differ from the paired experiment")
+                    raise ValueError(
+                        "staged replay harness differs from the archived run"
+                    )
+                expected = {**identity, "python_sources": sources}
                 jobs.append(
                     (
                         sdk,
@@ -131,5 +128,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
     parser.add_argument("work", type=Path)
+    parser.add_argument("--revision", default=REVISION)
     args = parser.parse_args()
-    transfer(args.cache, args.work)
+    transfer(**vars(args))

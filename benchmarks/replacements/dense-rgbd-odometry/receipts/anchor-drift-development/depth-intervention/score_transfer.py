@@ -15,7 +15,7 @@ from score_dex_pair import MODELS
 from transfer_reentry import COHORTS, REVISION
 
 
-def evaluate(cache, work):
+def evaluate(cache, work, revision=REVISION):
     scores = []
     dev = HERE.parent / "dex-development"
     paths = {
@@ -107,7 +107,7 @@ def evaluate(cache, work):
         }
     return {
         "development_subjects": 2,
-        "candidate": REVISION,
+        "candidate": revision,
         "rows": scores,
         "results": tables,
     }
@@ -117,5 +117,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("cache", "work"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--revision", default=REVISION)
     args = parser.parse_args()
     print(json.dumps(evaluate(**vars(args)), indent=2, allow_nan=False))

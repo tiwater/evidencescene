@@ -9,24 +9,26 @@ import subprocess
 import sys
 from pathlib import Path
 
-from prepare import sha
 from transfer_reentry import BENCH, REVISION
 
 FROZEN = "e88bf9c3c53f05f0616bd989955d21f869aa37ea"
 SCENES = ("003_009_036_040_052_061", "005_007_010_019_051")
 
 
-def run(cache, work, baseline, candidate, archives):
+def run(cache, work, baseline, candidate, archives, revision=REVISION):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    from audit_local_sdk_identity import expected_sources
+
     inputs = cache / "prior-transfer/data/inputs"
     split = json.loads(
         (baseline / BENCH / "receipts/ycbm-scene-split.json").read_bytes()
     )
     if not set(SCENES).issubset(split["partitions"]["development"]):
         raise ValueError("recordings must belong to the opened development partition")
-    module = "evidencescene/tracking/multiview_rgbd.py"
+    expected_workers = {}
     checkout = {"control": baseline, "candidate": candidate}
     for arm, repo in checkout.items():
-        expected = FROZEN if arm == "control" else REVISION
+        expected = FROZEN if arm == "control" else revision
         if (
             subprocess.check_output(
                 ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
@@ -47,6 +49,9 @@ def run(cache, work, baseline, candidate, archives):
             ]
         ):
             raise ValueError("expected a clean replay checkout")
+        expected_workers[arm] = expected_sources(
+            repo, expected, repo / BENCH / "replay_dex_observations.py"
+        )
     cases = []
     for scene in SCENES:
         data = json.loads((inputs / scene / "_object_settings.json").read_bytes())[
@@ -108,12 +113,11 @@ def run(cache, work, baseline, candidate, archives):
                     raise ValueError(f"unpaired {k}")
             if old["first_visible"] is not None:
                 sources = old["implementation"]["python_sources"]
-                if sources["multiview_rgbd.py"] != sha(baseline / module):
+                if sources != expected_workers["control"]:
                     raise ValueError("wrong frozen SDK code")
-                sources = {**sources, "multiview_rgbd.py": sha(candidate / module)}
                 if new["implementation"] != {
                     **old["implementation"],
-                    "python_sources": sources,
+                    "python_sources": expected_workers["candidate"],
                 }:
                     raise ValueError("unexpected difference between SDK workers")
             print("paired", scene, target, flush=True)
@@ -144,4 +148,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("cache", "work", "baseline", "candidate", "archives"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--revision", default=REVISION)
     run(**vars(parser.parse_args()))
