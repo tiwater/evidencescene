@@ -8,6 +8,7 @@ import hashlib
 from pathlib import Path
 from ._multiview_registration import rigid, lift, transform
 from ._scene_motion_link import image_points
+from ._flow_consensus import consensus
 
 WEIGHTS_SHA256 = "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27"
 
@@ -117,16 +118,9 @@ def link(previous, current, model):
         for turn in range(3):
             if len(inds) < 10:
                 break
-            best = np.zeros(len(inds), bool)
             aa, bb = src[inds], dst[inds]
-            for _ in range(60):
-                ids = rng.choice(len(aa), 3, replace=False)
-                candidate = rigid(aa[ids], bb[ids])
-                supported = (
-                    np.linalg.norm(transform(aa, candidate) - bb, axis=1) < 0.006
-                )
-                if supported.sum() > best.sum():
-                    best = supported
+            samples = np.stack([rng.choice(len(aa), 3, replace=False) for _ in range(60)])
+            best = consensus(aa, bb, samples)
             if best.sum() < 8:
                 break
             choices.append(rigid(aa[best], bb[best]))
