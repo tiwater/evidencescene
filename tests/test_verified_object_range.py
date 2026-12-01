@@ -1,4 +1,5 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -38,7 +39,11 @@ def test_raw_evidence_remains_bound_when_distant_ranges_are_rejected():
         fourth = replace(
             frame, depth_mm=far, depth_timestamp_ns=4, color_timestamp_ns=4
         )
+        observed = []
+        backend._witness = SimpleNamespace(check=lambda f, *args: observed.append(f))
         row = backend.track_registered(fourth)
+        assert observed == [fourth]
+        backend._witness = None
         evidence = row["range_rejection_evidence"]
         filtered = far.copy()
         filtered[:, 50:] = 0

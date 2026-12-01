@@ -156,6 +156,7 @@ class MultiviewRgbdBackend:
                     frame = replace(frame, depth_mm=grid, source_evidence_hash=original_frame.evidence_hash,
                                     _take_ownership=True)
                     frame.prefetch_evidence_hash()
+                    range_evidence["scope"] = "registration_depth"
                     range_evidence["registered_evidence_hash"] = original_frame.evidence_hash
                     range_evidence["filtered_evidence_hash"] = frame.evidence_hash
             depth = frame.depth_mm
@@ -200,6 +201,8 @@ class MultiviewRgbdBackend:
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:
                 pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,
                                                  sensor_depth_mm=registration_depth)
+            # Verification and recovery evaluate the original registered observation.
+            frame = original_frame
             if (pose is None and self._sparse_anchor is not None and not self._awaits_measured_link
                     and self._rejected_update is None):
                 anchor, anchor_pose = self._sparse_anchor
