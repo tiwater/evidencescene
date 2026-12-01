@@ -81,7 +81,7 @@ def solve(sources,captures,poses,k):
     return (a[1] if a[0]>=b[0] else b[1]).tolist(),record
 
 
-def run(cache,work,mode):
+def run(cache,work,mode,*,solver=solve,receipt="pooled-metric-grasped"):
     base=HERE/"expanded-source-grasped"
     previous=HERE/"reciprocal-guarded-grasped"
     ordinary=HERE/"continuity-grasped"
@@ -129,7 +129,7 @@ def run(cache,work,mode):
                                 continue
                             js=[e["source"] for e in f["edges"] if e["lag"]<=16]
                             data={j:bundle[f"{j}_{i}"] for j in js}
-                            pose,report=solve(js,data,original["poses"],k)
+                            pose,report=solver(js,data,original["poses"],k)
                             checks.append(dict(frame=i,**report))
                             if pose is not None:
                                 changes.append(i)
@@ -153,7 +153,7 @@ def run(cache,work,mode):
             raise ValueError("incomplete cohort")
         summary={arm:publication_comparison(((r["subject"],r["session"],r[arm],r["trial"]) for r in rows),
                                             {(r["subject"],r["session"]) for r in rows}) for arm in ("parent","native")}
-        out=HERE/"pooled-metric-grasped"
+        out=HERE/receipt
         out.mkdir(exist_ok=True)
         with tarfile.open(out/"trajectories.tar.gz","w:gz") as archive:
             for r in rows:
