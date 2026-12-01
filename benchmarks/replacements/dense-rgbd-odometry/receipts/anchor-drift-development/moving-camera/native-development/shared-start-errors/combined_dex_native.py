@@ -1,0 +1,188 @@
+"""Paired end-to-end DexYCB collection on the previously registered 30-track panel."""
+
+from contextlib import ExitStack
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+from first_output_fallback import PC, raw
+from live_initialization import ALTERNATE, BENCH, digest
+from transfer_three_trackers import wait_capacity
+
+SDK = "54a50ea106105f245ea011d3dc9f54a8ce0943a2"
+OUT = PC / "combined-dex-native"
+MODES = ("bundletrack", "bundletrack-online", "combined")
+
+
+def collect(cache, repo, alternate, native_python):
+    for root, rev in ((repo, SDK), (alternate, ALTERNATE)):
+        if (
+            subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
+            != rev
+        ):
+            raise ValueError("wrong checkout")
+        subprocess.run(
+            ["git", "diff", "--exit-code", "HEAD", "--", "benchmarks", "evidencescene"],
+            cwd=root,
+            check=True,
+        )
+    bench = repo / BENCH
+    work = cache / "combined-dex-native" / SDK
+    worker = Path(__file__).with_name("combined_gap_worker.py")
+    env = dict(
+        os.environ,
+        PYTHONPATH=os.pathsep.join(
+            (str(repo), str(bench), str(cache / "contact-landmarks/overlay"))
+        ),
+        OPENBLAS_NUM_THREADS="1",
+    )
+    native_env = {k: v for k, v in env.items() if not k.startswith("EVIDENCESCENE_")}
+    native_env["PYTHONPATH"] = str(repo)
+    locks = json.loads((PC / "paired-native-handoff/manifest.json").read_bytes())[
+        "native_identities"
+    ]
+    source = PC / "live-gap-bearings"
+    rows = json.loads((source / "scores.json").read_bytes())["tracks"]
+    roster = {
+        r["stream"]: r
+        for r in json.loads((PC / "transfer-three-trackers/scores.json").read_bytes())[
+            "tracks"
+        ]
+        if "native" in r
+    }
+    if len(rows) != 30 or {r["stream"] for r in rows} != roster.keys():
+        raise ValueError("incomplete matched panel")
+    records = []
+    files = {}
+    boots = set()
+    with ExitStack() as stack:
+        ar = stack.enter_context(tarfile.open(source / "trajectories.tar.gz"))
+        for r in rows:
+            n = r["stream"]
+            expected = raw(ar, "on/" + n, r["on"]["sha256"])
+            (packet,) = (cache / "verified-range-transfer/inputs").glob(
+                "*" + expected["archive_sha256"] + ".zip"
+            )
+            order = sorted(
+                MODES, key=lambda m: hashlib.sha256((n + "/" + m).encode()).digest()
+            )
+            tr = dict(
+                stream=n,
+                subject=roster[n]["subject"],
+                session=roster[n]["session"],
+                order=order,
+                returns={},
+            )
+            records.append(tr)
+            for mode in order:
+                member = mode + "/" + n
+                path = work / member
+                if not path.exists():
+                    wait_capacity()
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+                        tmp = Path(tmp)
+                        dest = tmp / "result.json.gz"
+                        if mode == "combined":
+                            cmd = [
+                                sys.executable,
+                                worker,
+                                repo,
+                                alternate,
+                                packet,
+                                str(expected["target"]),
+                                dest,
+                            ]
+                        else:
+                            cmd = [
+                                native_python,
+                                bench / "replay_dex_observations.py",
+                                packet,
+                                mode,
+                                str(expected["target"]),
+                                dest,
+                            ]
+                        with (tmp / "worker.log").open("w+") as log:
+                            op = subprocess.run(
+                                cmd,
+                                cwd=repo,
+                                env=env if mode == "combined" else native_env,
+                                stdout=log,
+                                stderr=subprocess.STDOUT,
+                            )
+                            if op.returncode:
+                                log.seek(0)
+                                raise RuntimeError(log.read()[-1600:])
+                        dest.replace(path)
+                d = json.loads(gzip.decompress(path.read_bytes()))
+                for key in (
+                    "frames",
+                    "archive_sha256",
+                    "decoded_inputs_sha256",
+                    "target",
+                    "gpu",
+                    "host_boot_sha256",
+                ):
+                    if d[key] != expected[key]:
+                        raise ValueError(f"incorrect {key} on {member}")
+                boots.add((d["gpu"]["uuid"], d["host_boot_sha256"]))
+                if mode == "combined":
+                    comp = d["composed_sdk"]
+                    if (
+                        d["poses"] != expected["poses"]
+                        or comp["choice"]["selected"] != "primary"
+                        or sorted(v["frame"] for v in comp["gaps"]) != r["additions"]
+                    ):
+                        raise ValueError(f"different composed trajectory {n}")
+                    if comp["alternate_loaded"] != (d["poses"][0] is None):
+                        raise ValueError("incorrect initialization")
+                    if any(
+                        d["implementation"]["python_sources"].get(f.name) != digest(f)
+                        for f in (repo / "evidencescene/tracking").glob("*.py")
+                    ):
+                        raise ValueError("incorrect SDK")
+                elif d["implementation"]["native"] != locks[mode]:
+                    raise ValueError(
+                        "native binary, checkpoint or tracking configuration changed"
+                    )
+                if (
+                    len(d["update_ms"]) != d["frames"]
+                    or d["stream_elapsed_s"] <= 0
+                    or d["gpu_usage"]["sampled_gpu_peak_mib"] <= 0
+                ):
+                    raise ValueError("incomplete timers")
+                tr["returns"][mode] = dict(member=member, sha256=digest(path))
+                files[member] = path
+                print(len(files), member, flush=True)
+    if len(boots) != 1 or len(files) != 90:
+        raise ValueError("incomplete or GPU mismatch")
+    OUT.mkdir(exist_ok=True)
+    with tarfile.open(OUT / "trajectories.tar.gz", "w:gz") as archive:
+        for name, path in files.items():
+            archive.add(path, arcname=name)
+    (OUT / "manifest.json").write_text(
+        json.dumps(
+            dict(
+                sdk=SDK,
+                alternate=ALTERNATE,
+                harness_sha256=digest(bench / "replay_dex_observations.py"),
+                wrapper_sha256=digest(worker),
+                native_identities=locks,
+                tracks=records,
+            ),
+            indent=2,
+        )
+        + "\n"
+    )
+
+
+if __name__ == "__main__":
+    collect(*map(Path, sys.argv[1:]))
