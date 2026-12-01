@@ -14,3 +14,7 @@ The CUDA parity test compared every bit of every output channel to the NumPy ref
 | 900 | 12 | 540.9 | 2311.8 |
 
 Moving the median onto the GPU increased median latency in five of the six shared-device conditions. These data support retaining the existing implementation pending matched full-stream trials. The registered publication worker continues using the existing path. [Individual timings](offsets.json) · [Reproduction](bench_offsets.py)
+
+A second implementation, `f18959f`, keeps GPU surface sampling and batches the CPU correction across the 12 perturbations after transfer. It preserves the original single-pose calculation. On the same six synthetic sizes its results were bit-identical to the original. In this run, p50 for 12 poses fell from 189.7 to 56.8 µs at 50 samples, from 339.6 to 153.7 µs at 300 samples, and from 560.4 to 341.3 µs at 900 samples. The single-pose measurements differed by less than 2 µs. These times cover one operation, including the transfer. [Individual batched timings](batched-offsets.json)
+
+The full-stream comparison uses four opened DexYCB streams and two opened YCB-M streams from the previous exact-motion voting study. Each stream runs in the order frozen control, CUDA correction, batched CPU correction, batched CPU correction, CUDA correction, frozen control. Both comparisons reuse the same control pair. The verifier checks all pose bits, abstentions, decoded observations, runtime weights and source fingerprints against the registered SDK revisions before producing timing summaries.
