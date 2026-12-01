@@ -187,9 +187,12 @@ def full_audit(clips, lock, dest):
         raise ValueError(
             "complete independent evaluation requires exactly 5,317 verified pairs"
         )
+    audited = {}
     for clip in clips:
         for obj in clip["targets"]:
-            verify_packet(dest / f"{clip['sha256']}-{obj}.tar", clip, obj, lock)
+            name = f"{clip['sha256']}-{obj}.tar"
+            audited[name] = verify_packet(dest / name, clip, obj, lock)
+    return audited
 
 
 if __name__ == "__main__":

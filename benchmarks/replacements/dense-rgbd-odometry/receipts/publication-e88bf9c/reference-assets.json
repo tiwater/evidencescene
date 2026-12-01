@@ -1,0 +1,98 @@
+{
+  "dex_original": {
+    "calibration.tar.gz": "1f6cb30cfe290833ac66edec919c3b9b3f3937af2ba7bb78f0700a5349edd645",
+    "models-complete.tar.gz": "7b066c369be56d8cd84314d01c0c9169d543f00792f0e26bb787c657bad75d7d"
+  },
+  "dex_subjects": {
+    "20200820-subject-03": {
+      "manifest_sha256": "2172f4051ff707f6257f487151f77ad5ad7f5515c3abe92f29d3d23ae41ef061",
+      "recordings": 20,
+      "source_archive_sha256": "743fff9ce921759146b780064147c448fa474faaf8b71ae3ad4a7ce5c9c446a9",
+      "source_drive_id": "1FkUxas8sv8UcVGgAzmSZlJw1eI5W5CXq"
+    },
+    "20200903-subject-04": {
+      "manifest_sha256": "0aa04084c8583ce65c329c0c4c0735e9f13b438f0a29ccb5987381efeb927a48",
+      "recordings": 20,
+      "source_archive_sha256": "fcfee84a44cb9df365b84a2aa3c4d057ebc64d038b3db15de4475d2d06b6fd10",
+      "source_drive_id": "14up6qsTpvgEyqOQ5hir-QbjMB_dHfdpA"
+    },
+    "20200908-subject-05": {
+      "manifest_sha256": "ea069fe6b4b49db660446e6d6f607e711b744d796b1022721faccf286fc97b97",
+      "recordings": 20,
+      "source_archive_sha256": "36113d7ceb410608322345aab1d4279c8bd12d2746c4b5d60d56b313fe1b3fbb",
+      "source_drive_id": "1NBA_FPyGWOQF5-X9ueAat5g8lDMz-EmS"
+    },
+    "20200918-subject-06": {
+      "manifest_sha256": "60ddc9472660006d039e8eadddadc97eb6881daac46628b13ee7ca5c412ac84a",
+      "recordings": 20,
+      "source_archive_sha256": "7b51ef72886a901d0d66a3f37002f6ba8de9b7facc338af64a5700551ece7834",
+      "source_drive_id": "1UWIN2-wOBZX2T0dkAi4ctAAW8KffkXMQ"
+    },
+    "20200928-subject-07": {
+      "manifest_sha256": "6f94afe6c0fa84def0bf665d69feba41a33550e8a6b8e676107fc63c6f2847d8",
+      "recordings": 20,
+      "source_archive_sha256": "af34bbf19bf02f695c9680fefa76362ad8ffe3507bf3237425fb5851db492522",
+      "source_drive_id": "1oWEYD_o3PVh39pLzMlJcArkDtMj4nzI0"
+    },
+    "20201002-subject-08": {
+      "manifest_sha256": "8836c42cf8d71387d0c51af847552843a50232fbcfba74c3185ca10c8e2758c5",
+      "recordings": 20,
+      "source_archive_sha256": "f65201fc619b6aa0d6053d16a372c6776573cf6db476c59e3f69c2c56ed4f480",
+      "source_drive_id": "1GTNZwhWbs7Mfez0krTgXwLPndvrw1Ztv"
+    },
+    "20201015-subject-09": {
+      "manifest_sha256": "cbecde3945769df9f99bca6da42209b835767a0b93a56eddb021b371cb0d1566",
+      "recordings": 20,
+      "source_archive_sha256": "ceecf8c9db6768db2dd1c24320915415b6c9a4bb6db6ae7937012e832a7e8bdc",
+      "source_drive_id": "1j0BLkaCjIuwjakmywKdOO9vynHTWR0UH"
+    },
+    "20201022-subject-10": {
+      "manifest_sha256": "62a39e155e65ef45857daf8ff5e74d79c7b2ee7ffe868300d3d9d0ca66e1a768",
+      "recordings": 20,
+      "source_archive_sha256": "2236c553f2ae71246d73af22b92e35fb6f4e0e4677b0f6c44aee510f1290c524",
+      "source_drive_id": "1FvFlRfX-p5a5sAWoKEGc17zKJWwKaSB-"
+    }
+  },
+  "ycb_original": {
+    "realsense_r200_annotations.tar.gz": "341717eb01d6331532e0fc22dd74b82d6b5ec24f2c9b94accc56b6bf0ef10bc3",
+    "ycb_models_aligned_cm.tar.gz": "004e6459ade9ee61e24abe8e0d088272237fb1443751582157da5f01d9bb6050"
+  },
+  "ycb_staged_truth": {
+    "003_006_008_019_035_061": {
+      "filename_and_sha256_digest": "6671cd9ab49f879fb3c1d7efe39bcfcdc0e6fa1a206156595cf8d3b04ad44413",
+      "frames": 176
+    },
+    "003_037_040_052": {
+      "filename_and_sha256_digest": "a286952537fc7e731f8a417623c1739cdbe462d8a36f6ec96f5e7dcb36a07aee",
+      "frames": 174
+    },
+    "004_006_007_035_036_037": {
+      "filename_and_sha256_digest": "c239ba3cda8005b11760178409a1fd1be833bb3abc6d3358e82212d3a739c8ad",
+      "frames": 165
+    },
+    "005_006_009_010_036": {
+      "filename_and_sha256_digest": "0e2b192ed8d5e472a80b0fb397f571a5810ce5097a38a4713108e2a28af120af",
+      "frames": 182
+    },
+    "006_008_010_025_036_051": {
+      "filename_and_sha256_digest": "8a5dc55b450e79fa0a9951b7e51ee4ad04a9eed3ed20b02fb83ce08365eb0b05",
+      "frames": 173
+    },
+    "006_011_035_040": {
+      "filename_and_sha256_digest": "03a742e8dce5c4408b20e4354d8eab3a59f8a559cc1202d6a839ead356361505",
+      "frames": 168
+    },
+    "007_024_035_040_061": {
+      "filename_and_sha256_digest": "1b39a073272bd9f733709b9aea8f85bf37262a09b53a3a6e68426a9a384ad29f",
+      "frames": 178
+    },
+    "008_019_021": {
+      "filename_and_sha256_digest": "158f1d1821cb746fe1e4b82cd1b7849b609f621b5b59d3e57eae6facaf75b523",
+      "frames": 177
+    },
+    "037_051_052_061": {
+      "filename_and_sha256_digest": "597307975195c634680e5124df92c2fa3d1a5a01d76c284f9ef4a85fa5b3782a",
+      "frames": 189
+    }
+  }
+}

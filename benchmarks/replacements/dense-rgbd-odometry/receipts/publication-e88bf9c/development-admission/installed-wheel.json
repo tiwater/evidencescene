@@ -1,0 +1,15 @@
+{
+  "sdk_revision": "e88bf9c3c53f05f0616bd989955d21f869aa37ea",
+  "wheel": "evidencescene-3.0.0.dev0-cp312-cp312-linux_x86_64.whl",
+  "wheel_sha256": "f58141106c3b91fc4055ac58d30b1b8bc89f935cce544338b9a02dbfdf01e27b",
+  "verified_python_modules": 106,
+  "entry_point": "ObjectCentricObservationSession.advance",
+  "mask_provider": "registered segmentation supplied by the benchmark",
+  "target_member": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+  "reference_trajectory_sha256": "ffc050a532cca42907daecf7f9edb78c2f66148612d72fa49bad20ea33d5a9d0",
+  "frames": 72,
+  "published": 55,
+  "abstained": 17,
+  "decoded_inputs_sha256": "d1b9d7536c773a9ae9118e4ed92e6caef1b53211e447284c584288f97f531f78",
+  "packet_sha256": "44a3b57e300bd3a855c7f485b95663ecd9dd4644affa07061142cc4a720058ef"
+}
