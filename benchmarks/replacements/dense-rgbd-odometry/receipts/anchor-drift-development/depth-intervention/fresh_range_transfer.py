@@ -25,6 +25,7 @@ REVISIONS = dict(
     control="e88bf9c3c53f05f0616bd989955d21f869aa37ea",
     bearings="f477aa12f6874a9a2593c0737b02676ba48cc9c9",
     extent="1c2d339a206fc85ebcd77abc3e8dc15d848754a3",
+    recovery="7c1601e159c0ca4b95d5cf8473f011f3e05fedd9",
     registration="d5bfc50fcde699e242d8a92a77152f78047d558a",
 )
 
@@ -301,7 +302,7 @@ if __name__ == "__main__":
     p.add_argument("mode", choices=("run", "score"))
     p.add_argument("work", type=Path)
     for arm in REVISIONS:
-        p.add_argument("--" + arm, type=Path, required=(arm != "registration"))
+        p.add_argument("--" + arm, type=Path, required=(arm in ("control", "bearings", "extent")))
     p.add_argument("--calibration", type=Path)
     p.add_argument("--archive", type=Path)
     args = p.parse_args()
