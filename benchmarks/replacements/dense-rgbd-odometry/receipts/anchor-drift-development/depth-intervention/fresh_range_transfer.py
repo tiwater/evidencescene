@@ -25,6 +25,7 @@ REVISIONS = dict(
     control="e88bf9c3c53f05f0616bd989955d21f869aa37ea",
     bearings="f477aa12f6874a9a2593c0737b02676ba48cc9c9",
     extent="1c2d339a206fc85ebcd77abc3e8dc15d848754a3",
+    registration="d5bfc50fcde699e242d8a92a77152f78047d558a",
 )
 
 
@@ -100,7 +101,7 @@ def run(work, repos):
                 / clip["camera"]
                 / f"{target}.json.gz"
             )
-            arms = list(REVISIONS)
+            arms = list(repos)
             rotation = hashlib.sha256(str(name).encode()).digest()[0] % len(arms)
             for arm in arms[rotation:] + arms[:rotation]:
                 dest = work / "trajectories" / arm / name
@@ -190,7 +191,7 @@ def evaluate(work, repos, calibration, archive):
                     model = work / "models" / MODELS[target - 1] / "points.xyz"
                     points = np.loadtxt(model)
                     scores = {}
-                    for arm in REVISIONS:
+                    for arm in repos:
                         name = Path(arm) / sub / rec / cam / f"{target}.json.gz"
                         file = work / "trajectories" / name
                         blob = file.read_bytes()
@@ -259,7 +260,7 @@ def evaluate(work, repos, calibration, archive):
     ):
         episodes = sorted({(r["subject"], r["recording"]) for r in group})
         reports[subset] = {}
-        for arm in REVISIONS:
+        for arm in repos:
             cases = []
             for sub, rec in episodes:
                 scores = [
@@ -287,7 +288,12 @@ def evaluate(work, repos, calibration, archive):
                 mean_recording_auc=float(np.mean(eligible)) if eligible else None,
                 recordings=cases,
             )
-    return dict(revisions=REVISIONS, worker=device, reports=reports, rows=rows)
+    return dict(
+        revisions={a: REVISIONS[a] for a in repos},
+        worker=device,
+        reports=reports,
+        rows=rows,
+    )
 
 
 if __name__ == "__main__":
@@ -295,11 +301,11 @@ if __name__ == "__main__":
     p.add_argument("mode", choices=("run", "score"))
     p.add_argument("work", type=Path)
     for arm in REVISIONS:
-        p.add_argument("--" + arm, type=Path, required=True)
+        p.add_argument("--" + arm, type=Path, required=(arm != "registration"))
     p.add_argument("--calibration", type=Path)
     p.add_argument("--archive", type=Path)
     args = p.parse_args()
-    repos = {k: getattr(args, k) for k in REVISIONS}
+    repos = {k: getattr(args, k) for k in REVISIONS if getattr(args, k) is not None}
     if args.mode == "run":
         run(args.work, repos)
     else:

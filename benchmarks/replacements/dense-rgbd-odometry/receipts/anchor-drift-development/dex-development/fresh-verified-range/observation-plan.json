@@ -1,0 +1,104 @@
+[
+  {
+    "subject": "20200709-subject-01",
+    "session": "20200709_150449",
+    "camera": "840412060917",
+    "filename": "20200709_150449-840412060917-72c296df9c2593f889eebb44b8057000abcb6e1fc24a996ecd88e7ef96d1673f.zip",
+    "objects": [
+      7,
+      11,
+      12
+    ],
+    "frames": 74
+  },
+  {
+    "subject": "20200709-subject-01",
+    "session": "20200709_150449",
+    "camera": "932122060861",
+    "filename": "20200709_150449-932122060861-1d57a42aafa757a42a27a89489a3306db362aa8a454ecc8da129956bc30fc37d.zip",
+    "objects": [
+      7,
+      11,
+      12
+    ],
+    "frames": 74
+  },
+  {
+    "subject": "20200709-subject-01",
+    "session": "20200709_150524",
+    "camera": "840412060917",
+    "filename": "20200709_150524-840412060917-a7650f7d2b846cc784477ccf392f584903d8f8c0cc1295ac9e13404d5b48a153.zip",
+    "objects": [
+      1,
+      8,
+      12,
+      13
+    ],
+    "frames": 72
+  },
+  {
+    "subject": "20200709-subject-01",
+    "session": "20200709_150524",
+    "camera": "932122060861",
+    "filename": "20200709_150524-932122060861-47e8e8634fe914eb6be008e773adedededd07bded6ce187097fcc64a9db2bbd2.zip",
+    "objects": [
+      1,
+      8,
+      12,
+      13
+    ],
+    "frames": 72
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_145532",
+    "camera": "840412060917",
+    "filename": "20200813_145532-840412060917-7f559472099ddb7698608fea962665866c5824b42d3107476902a89777a47280.zip",
+    "objects": [
+      1,
+      7,
+      9,
+      17
+    ],
+    "frames": 74
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_145532",
+    "camera": "932122060861",
+    "filename": "20200813_145532-932122060861-e7d61291c208fb73d6bad1f7866603cd8cc486024c48e0984cc00aa7a55010fd.zip",
+    "objects": [
+      1,
+      7,
+      9,
+      17
+    ],
+    "frames": 74
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_151117",
+    "camera": "840412060917",
+    "filename": "20200813_151117-840412060917-ac0886f822737120896be5c0b14196f004733b2eb32f7dd0ecb44bca27168c6e.zip",
+    "objects": [
+      3,
+      6,
+      14,
+      18
+    ],
+    "frames": 72
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_151117",
+    "camera": "932122060861",
+    "filename": "20200813_151117-932122060861-575cab795fe73b8bdaa37ca628dcd2dd57a155f0deb9970ab4f3fca3fe05878f.zip",
+    "objects": [
+      3,
+      6,
+      14,
+      18
+    ],
+    "frames": 72
+  }
+]
