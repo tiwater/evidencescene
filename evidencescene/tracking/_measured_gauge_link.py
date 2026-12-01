@@ -55,6 +55,7 @@ class FirstViewBearings:
         self.scene_motion = SceneMotionLink(frame, cuda=cuda)
         self.silhouette = None
         self.get_flow_model = get_flow_model
+        self.range_witness = None
         self.flow_view = None
         if get_flow_model is not None:
             from ._temporal_bearing_recovery import TargetView
@@ -79,8 +80,16 @@ class FirstViewBearings:
         silhouette_link = self.silhouette.check(frame, background)
         if silhouette_link is not None or self.flow_view is None:
             return silhouette_link
-        from ._foreground_flow_gauge import verify_flow
-        return verify_flow(self.flow_view, frame, background, self.get_flow_model)
+        from ._foreground_flow_gauge import RangeMotionWitness, verify_flow
+        flow = verify_flow(self.flow_view, frame, background, self.get_flow_model)
+        if flow is None or flow[1].get("range_sampling") != "measured":
+            return flow
+        if self.range_witness is not None:
+            confirmed = self.range_witness.confirm(frame, flow, self.get_flow_model)
+            if confirmed is not None:
+                return confirmed
+        self.range_witness = RangeMotionWitness(frame, flow, self.scene_motion.cuda)
+        return None
 
     def object_link(self, frame):
         if self.pixels is None or len(self.pixels)<20:

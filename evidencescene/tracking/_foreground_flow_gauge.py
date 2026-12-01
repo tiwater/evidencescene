@@ -89,3 +89,51 @@ def verify_flow(first, frame, background, get_model):
         flow_weights_sha256=WEIGHTS_SHA256, **({"range_sampling": sampler} if sampler == "measured" else {}),
         **checks, **support,
     )
+
+
+def compare_motion_paths(frame, direct, composed):
+    """Compare both estimates on measured target points expressed in the original camera."""
+    from ._multiview_registration import lift, transform
+
+    mask = cv2.erode(np.asarray(frame.mask, dtype=np.uint8), np.ones((3, 3), np.uint8))
+    y, x = np.nonzero((mask > 0) & (frame.depth_mm > 0))
+    if len(x) < 12:
+        return None
+    take = np.linspace(0, len(x)-1, min(1024, len(x)), dtype=int)
+    x, y = x[take], y[take]
+    measured = lift(np.column_stack((x,y)), frame.depth_mm[y,x] * .001, frame.intrinsics)
+    first = transform(measured, np.linalg.inv(direct))
+    other = transform(measured, np.linalg.inv(composed))
+    displacement = float(np.median(np.linalg.norm(first - other,axis=1)))
+    angle = float(np.arccos(np.clip((np.trace(direct[:3,:3].T @ composed[:3,:3])-1)/2,-1,1)))
+    if displacement >= .015 or angle >= np.deg2rad(5):
+        return None
+    return dict(measured_points=len(measured), median_displacement_m=displacement,
+                rotation_disagreement_deg=float(np.rad2deg(angle)))
+
+
+class RangeMotionWitness:
+    """Retain one verified first-to-middle edge for an independent three-view check."""
+    def __init__(self, frame, proposal, cuda):
+        from ._scene_motion_link import SceneMotionLink
+
+        self.scene = SceneMotionLink(frame, cuda=cuda)
+        self.view = TargetView.read(frame, 0, None)
+        self.pose, self.evidence = proposal
+
+    def confirm(self, frame, direct, get_model):
+        if frame.evidence_hash in (self.scene.evidence, self.evidence["source_hash"]):
+            return None
+        background = self.scene.estimate_background(frame)
+        if background is None:
+            return None
+        middle_to_current = self.scene.link_target(frame, background)
+        if middle_to_current is None:
+            middle_to_current = verify_flow(self.view, frame, background, get_model)
+        if middle_to_current is None:
+            return None
+        check = compare_motion_paths(frame, direct[0], middle_to_current[0] @ self.pose)
+        if check is None:
+            return None
+        return direct[0], dict(direct[1], motion_cycle=dict(first_to_middle=self.evidence,
+                               middle_to_current=middle_to_current[1], **check))

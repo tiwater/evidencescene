@@ -43,3 +43,26 @@ def test_measured_seeds_retain_native_ranges_and_exclude_background():
     assert len(np.unique(np.rint(seeds).astype(int) // 8, axis=0)) == len(seeds)
     depth[:] = 0
     assert len(measured_seeds(view, frame)[0]) == 0
+
+
+def test_three_view_motion_compares_target_points_in_the_original_camera():
+    from types import SimpleNamespace
+    from scipy.spatial.transform import Rotation
+    from evidencescene.tracking._foreground_flow_gauge import compare_motion_paths
+
+    frame = SimpleNamespace(depth_mm=np.full((40, 50), 800, np.uint16),
+                            mask=np.ones((40, 50), bool),
+                            intrinsics=np.array([[300., 0, 25], [0, 300, 20], [0, 0, 1]]))
+    a = np.eye(4)
+    a[:3, :3] = Rotation.from_rotvec([.21, 0, .07]).as_matrix()
+    a[:3, 3] = [.03, -.015, .02]
+    b = np.eye(4)
+    b[:3, :3] = Rotation.from_rotvec([0, .26, -.03]).as_matrix()
+    b[:3, 3] = [.04, .02, -.01]
+    assert compare_motion_paths(frame, b @ a, b @ a)["measured_points"] == 1024
+    moved = b @ a
+    moved[0, 3] += .03
+    assert compare_motion_paths(frame, b @ a, moved) is None
+    assert compare_motion_paths(frame, a, b) is None
+    frame.depth_mm.fill(0)
+    assert compare_motion_paths(frame, a, a) is None
