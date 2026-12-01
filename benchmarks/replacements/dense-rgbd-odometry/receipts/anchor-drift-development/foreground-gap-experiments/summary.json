@@ -1,0 +1,336 @@
+[
+  {
+    "study": "rgb",
+    "cohort": "dex-development-transfer",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.021985504447991674
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.021985504447991674
+    }
+  },
+  {
+    "study": "rgb",
+    "cohort": "dex-grasp-silhouette-transfer",
+    "single": {
+      "added": 13,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 13,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 71.57732024679014,
+        "median_centroid_mm": 66.25100997442992,
+        "median_rotation_deg": 21.82262849260071,
+        "median_longest_axis_deg": 21.492869261846604
+      },
+      "paired_auc_gain_vs_archived_native": 0.0040698688677482196
+    },
+    "agreed": {
+      "added": 2,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 2,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 70.30811465863464,
+        "median_centroid_mm": 70.16665611474598,
+        "median_rotation_deg": 22.15582936041146,
+        "median_longest_axis_deg": 21.85412533713217
+      },
+      "paired_auc_gain_vs_archived_native": 0.002913455112368937
+    }
+  },
+  {
+    "study": "rgb",
+    "cohort": "dex-integrated-recovery",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.04095285752323792
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.04095285752323792
+    }
+  },
+  {
+    "study": "rgb",
+    "cohort": "dex-sparse-origin",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.011623869554246071
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.011623869554246071
+    }
+  },
+  {
+    "study": "rgb",
+    "cohort": "dex-verified-transfer",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.026997699605758596
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.026997699605758596
+    }
+  },
+  {
+    "study": "silhouette-relief",
+    "cohort": "dex-development-transfer",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.021985504447991674
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.021985504447991674
+    }
+  },
+  {
+    "study": "silhouette-relief",
+    "cohort": "dex-grasp-silhouette-transfer",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.0027208176997498765
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.0027208176997498765
+    }
+  },
+  {
+    "study": "silhouette-relief",
+    "cohort": "dex-integrated-recovery",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.04095285752323792
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.04095285752323792
+    }
+  },
+  {
+    "study": "silhouette-relief",
+    "cohort": "dex-sparse-origin",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.011623869554246071
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.011623869554246071
+    }
+  },
+  {
+    "study": "silhouette-relief",
+    "cohort": "dex-verified-transfer",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.026997699605758596
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.026997699605758596
+    }
+  },
+  {
+    "study": "visible-surface",
+    "cohort": "dex-development-transfer",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.021985504447991674
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.021985504447991674
+    }
+  },
+  {
+    "study": "visible-surface",
+    "cohort": "dex-grasp-silhouette-transfer",
+    "single": {
+      "added": 2,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 2,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 71.86642051203685,
+        "median_centroid_mm": 71.2216672807105,
+        "median_rotation_deg": 22.52200402485368,
+        "median_longest_axis_deg": 22.004011752879087
+      },
+      "paired_auc_gain_vs_archived_native": 0.002905978546294939
+    },
+    "agreed": {
+      "added": 2,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 2,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 71.86642051203685,
+        "median_centroid_mm": 71.2216672807105,
+        "median_rotation_deg": 22.52200402485368,
+        "median_longest_axis_deg": 22.004011752879087
+      },
+      "paired_auc_gain_vs_archived_native": 0.002905978546294939
+    }
+  },
+  {
+    "study": "visible-surface",
+    "cohort": "dex-integrated-recovery",
+    "single": {
+      "added": 1,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 1,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 1.642272691760927e-07,
+        "median_centroid_mm": 1.642272691760927e-07,
+        "median_rotation_deg": 0.010681609975265087,
+        "median_longest_axis_deg": 0.0
+      },
+      "paired_auc_gain_vs_archived_native": 0.04139299836830834
+    },
+    "agreed": {
+      "added": 1,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 1,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 1.642272691760927e-07,
+        "median_centroid_mm": 1.642272691760927e-07,
+        "median_rotation_deg": 0.010681609975265087,
+        "median_longest_axis_deg": 0.0
+      },
+      "paired_auc_gain_vs_archived_native": 0.04139299836830834
+    }
+  },
+  {
+    "study": "visible-surface",
+    "cohort": "dex-sparse-origin",
+    "single": {
+      "added": 15,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 15,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 74.07787097734861,
+        "median_centroid_mm": 66.11954944195053,
+        "median_rotation_deg": 49.40330349486968,
+        "median_longest_axis_deg": 21.848098577721352
+      },
+      "paired_auc_gain_vs_archived_native": 0.013765102866535385
+    },
+    "agreed": {
+      "added": 14,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": {
+        "count": 14,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 68.78773033059956,
+        "median_centroid_mm": 65.80570497448383,
+        "median_rotation_deg": 51.223245430726216,
+        "median_longest_axis_deg": 29.21180065297385
+      },
+      "paired_auc_gain_vs_archived_native": 0.013741801516989926
+    }
+  },
+  {
+    "study": "visible-surface",
+    "cohort": "dex-verified-transfer",
+    "single": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.026997699605758596
+    },
+    "agreed": {
+      "added": 0,
+      "over90": 0,
+      "centroid_over100mm": 0,
+      "geometry": null,
+      "paired_auc_gain_vs_archived_native": 0.026997699605758596
+    }
+  }
+]
