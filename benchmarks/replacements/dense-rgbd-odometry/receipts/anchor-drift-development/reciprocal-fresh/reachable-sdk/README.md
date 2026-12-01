@@ -1,0 +1,7 @@
+# Combined stationary verification and expanded source search
+
+The frozen GPU SDK at `74e877a` reproduced all 5,656 expected outputs and abstentions across 78 opened development tracks. Against its direct parent `b4977dd`, it added two poses on the 48 grasped targets. The scissors pose had 12.0 mm ADD vs native's 18.2 mm. The marker pose had 36.1 mm ADD and 45.0° rotation vs native's 49.8 mm ADD. Coverage reached 3,335 vs native's 3,348 of 3,436 labeled grasped frames. All 30 prospective development streams retained the parent's exact outputs. [Independent scores and source identities](verified.json) · [Complete GPU trajectories](trajectories.tar.gz)
+
+On the eleven preselected RTX 5090 tracks, the two SDKs ran one fresh process each, alternating arm order. Over 804 observations, total process-wall throughput was 6.21 frames/s for the parent and 5.94 for the trial. Pooled update p50/p95 changed from 84.0/402.6 to 89.0/414.0 ms. The maximum sampled process GPU allocation was 977 vs 981 MiB. Peak host RSS was 1,915 vs 1,911 MiB. These are single repeats on a shared GPU with other workloads. They quantify the observed cost of the fallback on this panel. The same-device native comparison is a separate reserved experiment. [Per-track resource samples, execution order and GPU load](verified.json)
+
+Both moving-camera controls preserved every output at all 341 positions. The standard isolated test suite passed 211 tests. [Mug](025_mug/scores.json) · [Scissors](037_scissors/scores.json) · [Test configuration](suite.json)

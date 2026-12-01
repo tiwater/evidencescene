@@ -70,11 +70,11 @@ def check_frame(frame,view,exteriors,refs,ordinary,alternative,k):
     return not votes[0] and len(votes[1])>=2 and max(votes[1])-min(votes[1])>=4,metrics
 
 
-def select(packet,base,alt):
+def select(packet,base,alt,spaced):
     if digest(packet)!=base["archive_sha256"] or base["decoded_inputs_sha256"]!=alt["decoded_inputs_sha256"]:
         raise ValueError("different observation")
     first=[]
-    latest=deque(maxlen=2)
+    latest=deque(maxlen=5 if spaced else 2)
     initial_exterior=prev_exterior=None
     poses=list(base["poses"])
     checks=[]
@@ -91,12 +91,17 @@ def select(packet,base,alt):
                     pts,_=cloud(frame,k)
                     if len(pts):
                         source=i,np.asarray(ordinary),cKDTree(pts)
-                        if len(first)<2:
+                        if len(first)<2 and (not spaced or not first or i-first[0][0]>=4):
                             first.append(source)
                         latest.append(source)
                 else:
                     exteriors={j:v for j,v in (v for v in (initial_exterior,prev_exterior) if v is not None)}
-                    refs={v[0]:v for v in (*first,*latest)}
+                    recent=list(latest)
+                    if spaced and recent:
+                        last=recent[-1]
+                        earlier=next((v for v in reversed(recent[:-1]) if last[0]-v[0]>=4),None)
+                        recent=[last] if earlier is None else [earlier,last]
+                    refs={v[0]:v for v in (*first,*recent)}
                     ok,stats=check_frame(frame,view,exteriors.items(),refs.values(),ordinary,alternative,k)
                     if ok:
                         poses[i]=alternative
@@ -107,7 +112,7 @@ def select(packet,base,alt):
     return poses,checks
 
 
-def run(cache,work,mode):
+def run(cache,work,mode,spaced=False):
     dirs=[HERE/s for s in ("reciprocal-guarded-grasped","certified-exterior-grasped")]
     indexes=[{"{subject}/{recording}/{camera}/{target}.json.gz".format_map(r):r
               for r in json.loads((p/"grasped.json").read_bytes())["rows"]} for p in dirs]
@@ -127,7 +132,7 @@ def run(cache,work,mode):
             if mode=="replay":
                 if any(x is not None and y is not None and bits(x)!=bits(y) for x,y in zip(parent["poses"],alt["poses"],strict=True)):
                     packet=next((cache/folder/"inputs").glob("*"+parent["archive_sha256"]+".zip"))
-                    poses,checks=select(packet,parent,alt)
+                    poses,checks=select(packet,parent,alt,spaced)
                 else:
                     poses,checks=parent["poses"],[]
                 output.parent.mkdir(parents=True,exist_ok=True)
@@ -145,7 +150,7 @@ def run(cache,work,mode):
     if mode=="score":
         if len(rows)!=48:
             raise ValueError("incomplete roster")
-        out=HERE/"positive-foreground-grasped"
+        out=HERE/("spaced-foreground-grasped" if spaced else "positive-foreground-grasped")
         out.mkdir(exist_ok=True)
         summary={a:publication_comparison(((r["subject"],r["session"],r[a],r["trial"]) for r in rows),
                                          {(r["subject"],r["session"]) for r in rows}) for a in ("parent","native")}
@@ -160,4 +165,5 @@ if __name__=="__main__":
     p.add_argument("cache",type=Path)
     p.add_argument("work",type=Path)
     p.add_argument("mode",choices=("replay","score"))
+    p.add_argument("--spaced",action="store_true")
     run(**vars(p.parse_args()))
