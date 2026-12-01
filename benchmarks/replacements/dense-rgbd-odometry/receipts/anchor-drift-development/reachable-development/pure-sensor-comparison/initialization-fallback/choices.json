@@ -1,0 +1,3127 @@
+{
+  "dex": {
+    "20200709-subject-01/20200709_145132/836212060125/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "17329c1e2d90c9d834247ccb5e22ab5badd4605cd18ee9f4b138c7684f07380a"
+    },
+    "20200709-subject-01/20200709_145132/836212060125/9.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "de81652b07d42771e85bbafaf677d26731775c4e38e14a550f7a4ce458e44c1b"
+    },
+    "20200709-subject-01/20200709_145132/836212060125/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f888e055107fbd2e2e6fec16e2334e62744af8fc4a612df834ece3e88bc4d60f"
+    },
+    "20200709-subject-01/20200709_145132/836212060125/12.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "65b21745906b868efa58d05cce68d1659c5560e2d42a081a42483e7c2b1c728a"
+    },
+    "20200709-subject-01/20200709_145132/836212060125/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "5c193fd082c140c0e7dbe312f7c3bfa00946b02da265d3d1e9dc3fdd4a53d691"
+    },
+    "20200709-subject-01/20200709_145132/932122060857/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b6e8d878a02f87401178540a84da747df7376318a0141e6c8b5903f625a5d37b"
+    },
+    "20200709-subject-01/20200709_145132/932122060857/9.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "bbe5e87a3e9066b27c2f965ad26d78640946317e0759e87373c919cfd7d6bd8a"
+    },
+    "20200709-subject-01/20200709_145132/932122060857/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cb86a148eff541e9a586c4f73f21b85ae1cd60c3300e62b29696f8a8fb681a8a"
+    },
+    "20200709-subject-01/20200709_145132/932122060857/12.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "70c767b3c3965f9f40db6e02b816927cc73ea1dd3a3eb3ec25f95a7b1d19a760"
+    },
+    "20200709-subject-01/20200709_145132/932122060857/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d8477843739da2d8ae93f74511610df04cc76bdf11356e1f8471140bc15b904b"
+    },
+    "20200709-subject-01/20200709_150654/836212060125/13.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ef5357be9bd6da44b5dc2bf81def8f45ce61069c0f28cb4eaf0b41d32f5e5505"
+    },
+    "20200709-subject-01/20200709_150654/836212060125/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c9b4b99dd53092e87c549a5b687c4bb9f748eca9671b459921e39371d38618d8"
+    },
+    "20200709-subject-01/20200709_150654/836212060125/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "e3ccd2bb923eafd6ced96eb5f9ad7106995fc3331125ad2dc3c1e35256812ce6"
+    },
+    "20200709-subject-01/20200709_150654/932122060857/13.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f34745cced2b501d46d9a50fdfcfc4d4759d476f7a5c183b844181a11e0d97e6"
+    },
+    "20200709-subject-01/20200709_150654/932122060857/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c3d08ea774e0c59b37746f961041c95a2a88719adbce58d848ff044a041b2277"
+    },
+    "20200709-subject-01/20200709_150654/932122060857/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b5aabaa6feac0e1f9746e48d7fc52ea74a0a4f575dd76a25eacbb9d79a32e080"
+    },
+    "20200813-subject-02/20200813_150911/836212060125/6.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "33441f01fdf29e1ceb1de54ea232888bceebf66729c075fd7f88fa9e877e0050"
+    },
+    "20200813-subject-02/20200813_150911/836212060125/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "97a8c2568b6c49d2e0411be25247930fb05df7c2dfd4ba1504f9ea44693a1be4"
+    },
+    "20200813-subject-02/20200813_150911/836212060125/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "87b3212b44df2ed74a6c48f941dc6c5a22b0b6912f16a7f98fdf583aa0796fac"
+    },
+    "20200813-subject-02/20200813_150911/836212060125/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ff806ec9ad279d64b0acf6cdf6427069711c41521bc5c8c159ebc0209e8b7091"
+    },
+    "20200813-subject-02/20200813_150911/932122060857/6.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a18a401883b1214181f3de26fa18fae7b492c11cbcf476ee26f267c8ff515a5c"
+    },
+    "20200813-subject-02/20200813_150911/932122060857/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "42ee6abd0ca63edca9bd6ace8c65e8017a8c05446e402f8e393638e13bdf418b"
+    },
+    "20200813-subject-02/20200813_150911/932122060857/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b0147216288cc2476f1d579b737718c26afdffd6902c65851eb65e33c75f3851"
+    },
+    "20200813-subject-02/20200813_150911/932122060857/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "3c70aebb768b6f060503c41ba53f3e34f34b1e92cda1b40286f54789effa5423"
+    },
+    "20200813-subject-02/20200813_155922/836212060125/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a11acbd846fe196eb5881779e104bde9af86feac1c32c78eed546cbbc0d48992"
+    },
+    "20200813-subject-02/20200813_155922/836212060125/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ffa0587388cc010d3a6fa045943233e802f1e90c128cd2ab317e7c183ee310a4"
+    },
+    "20200813-subject-02/20200813_155922/836212060125/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cbc422c23385dd7267e146bc8dbdd4452ecd75fedef6e1c0da826bb532cd63d5"
+    },
+    "20200813-subject-02/20200813_155922/932122060857/1.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "910487a95764989208c186a7150b09e90be0d20f0a9cefa92c56855e93f31e11"
+    },
+    "20200813-subject-02/20200813_155922/932122060857/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "adcb994795db289450e2bfd3b072d013078a8f0e005435384901e765fdcbd7ce"
+    },
+    "20200813-subject-02/20200813_155922/932122060857/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "bd28d02dff7ad34c73493afc951a38de6c9c90fd77133599833703a45099848e"
+    },
+    "20200709-subject-01/20200709_150326/839512060362/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "429e9a68de021949181a05864a971ac1f7e57b95fdf03dabd7cce9552bfd291c"
+    },
+    "20200709-subject-01/20200709_150326/839512060362/12.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c049748fb4d24b283eb853dfa7a550fa7f1f31d806cf2bef9145596caa532cef"
+    },
+    "20200709-subject-01/20200709_150326/839512060362/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b102c61e7a1dc98f27fb75a925172505d1716eb961eb8bbe613653c32b17a82d"
+    },
+    "20200709-subject-01/20200709_150326/839512060362/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "69a4bdd0e244e5c2d828fb24cefe0b7d0e881d7ea88f639eff7c117c8cbefcb0"
+    },
+    "20200709-subject-01/20200709_150326/839512060362/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b2399759be94e855fba0c998b0669c22d12e39c169dfdb9a7891ebfb344c83ed"
+    },
+    "20200709-subject-01/20200709_150326/932122060861/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "2e03c490ba890be3a59d625e628c99635e820d5afd9dde99cde9708063d5ec45"
+    },
+    "20200709-subject-01/20200709_150326/932122060861/12.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c599ec6cf2c1f6e1bbefa7863ef832b3decb80ef814f1e0533e57692bd3b40b5"
+    },
+    "20200709-subject-01/20200709_150326/932122060861/18.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "662c066ce682d1145b84b2107e333b3722a0ea97d5c364dc5bf18ff2a9f7c600"
+    },
+    "20200709-subject-01/20200709_150326/932122060861/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "24de632528a523a450b6c6f1edba3cab9e7666a45107057e9342300527640ce8"
+    },
+    "20200709-subject-01/20200709_150326/932122060861/21.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "662c066ce682d1145b84b2107e333b3722a0ea97d5c364dc5bf18ff2a9f7c600"
+    },
+    "20200709-subject-01/20200709_153322/839512060362/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1c3a7fd51a2df464bf97df4123a1847a59d6c7fe91149edd1a2a098e7e5c25ec"
+    },
+    "20200709-subject-01/20200709_153322/839512060362/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "0b032e3663abe00f7afdf97176ee308abf21e5a411842f13e8ff0e03fa23311a"
+    },
+    "20200709-subject-01/20200709_153322/839512060362/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "8167659211ae7efe42c0965a5d266337d5ea58e9eaeaf21e1ab0cd0c8fb22b87"
+    },
+    "20200709-subject-01/20200709_153322/839512060362/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ca31797a8b6912c3ae49445c313641432e934ebdfa42da9bea919e812c37eaf0"
+    },
+    "20200709-subject-01/20200709_153322/839512060362/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "dae29f76fa9317a804af2543cc76e79145fffcd14b6575b015414cb68d4e0426"
+    },
+    "20200709-subject-01/20200709_153322/932122060861/4.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cbdd86c7081d0a848dd7abd7155efb571bdd77b5bec76c62cab5f3fe782f596b"
+    },
+    "20200709-subject-01/20200709_153322/932122060861/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "dba828a93cfe8320338a9775bc58831bb42b4bdb1e121d53c72ce41934733812"
+    },
+    "20200709-subject-01/20200709_153322/932122060861/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "23129c86c3fc2e4f85e4c364c41abeaf96f9fae3350fc06ff45c89285b196aa5"
+    },
+    "20200709-subject-01/20200709_153322/932122060861/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "58411eb34372dcdf69ad7fb50d2a249131295f76a2e1306c5deb788e6bd302a6"
+    },
+    "20200709-subject-01/20200709_153322/932122060861/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "5d966fa17e320b7a57f377bb9815156427aaf0f0ce5088674255abfde87ebfaa"
+    },
+    "20200813-subject-02/20200813_151204/839512060362/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "4e8e747fa7c168f8262ed927a1e2a8e232b775e5ac420c107a22c9f0bcd818e5"
+    },
+    "20200813-subject-02/20200813_151204/839512060362/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a5a142e3cc2440116bbb4be9cfb9682a561effaf5da8b17db511892dddb4184c"
+    },
+    "20200813-subject-02/20200813_151204/839512060362/9.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "bcd0c97dac562aa313792dcc38f5425b5c230890117daca44f164e82e4611c90"
+    },
+    "20200813-subject-02/20200813_151204/839512060362/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9534dcd43868f4ebf8c591d3a1d846e22271e977214e2e183e360aeabdcec66f"
+    },
+    "20200813-subject-02/20200813_151204/839512060362/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1f00ec23e3ff5be8026ac2687d7b2f8a333f0965ab349a0b174daff5f1f2eb85"
+    },
+    "20200813-subject-02/20200813_151204/932122060861/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cb5598977d6621fae1250a715522741ef047be15f08cb4973fe52add73d9c02d"
+    },
+    "20200813-subject-02/20200813_151204/932122060861/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a2469b99dc249bc11cab5fe1c1ffb6e61e1efe18a29018f427b3043bdf0ad752"
+    },
+    "20200813-subject-02/20200813_151204/932122060861/9.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ba4e6044133bf6c72e2f37a29d2542b9ebe8c2eb8a5c3bdfd288a22542a4a463"
+    },
+    "20200813-subject-02/20200813_151204/932122060861/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "2b9cf4b81cd31e0369028a1619db0db367d7552ff008845f8307d086b3589915"
+    },
+    "20200813-subject-02/20200813_151204/932122060861/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "78ba446c9b517681e6db0650cb18ab2434abeb69e2b5eb3afae50a339ff8f41a"
+    },
+    "20200813-subject-02/20200813_154029/839512060362/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "89b7c1494256a733d1d4abe555687521b6022d36a49d42a8ff11b2e6b82138dc"
+    },
+    "20200813-subject-02/20200813_154029/839512060362/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c717ea63e4b8d4be6d2d514c2edd1167cf0ee160e0a20614c005ef627253a766"
+    },
+    "20200813-subject-02/20200813_154029/839512060362/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "5c142e01e5f0ea332ae22818fd71d10f21e4515bbe51816aba7a9fb3f7918728"
+    },
+    "20200813-subject-02/20200813_154029/839512060362/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "76c4a297a76cd22435a4ac69d3e9b8c76105baeb6d8621d076e6ee430a164087"
+    },
+    "20200813-subject-02/20200813_154029/932122060861/1.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "dbaa0cb0e40d1a662e251be1f189606bbf2ead4c99f612428539579d74236a18"
+    },
+    "20200813-subject-02/20200813_154029/932122060861/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "2c85ed191c2438292a1441f191312f8f00992c52f020b9f9219ff5b24e8308dc"
+    },
+    "20200813-subject-02/20200813_154029/932122060861/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "11452a6429bd0a16e8c2a6ea542cd3788100d93f269bd9b28951d5a6f8931aa2"
+    },
+    "20200813-subject-02/20200813_154029/932122060861/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ce3ec9a92be8b4ce80f0d4835fa25ea7b7694ad588510ff4aa2834c2b305f914"
+    },
+    "20200709-subject-01/20200709_152056/840412060917/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "56ca443f6afe81e4494beeff0b15eb3db3a999f772a18124b88ec024fb0f7356"
+    },
+    "20200709-subject-01/20200709_152056/840412060917/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9b503ef4da5c7db035ddf3d7d044a53e0cd1bd2b3f25388e899c29d552a3e25e"
+    },
+    "20200709-subject-01/20200709_152056/840412060917/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "04fe348f5638c66e3a889cc1b8f1c99e066d22de5172c3f3203054ab85046842"
+    },
+    "20200709-subject-01/20200709_152056/840412060917/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1a928bc5aa4adca50c42798df9e6b425d3913b9b574b9cd6fcd50a08e279aed5"
+    },
+    "20200709-subject-01/20200709_152056/840412060917/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c09f67895aaf3ce01e5c8eac20d516b600e89729c2d6b2f856f7cd732dd84d6c"
+    },
+    "20200709-subject-01/20200709_152056/932122061900/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "59671caf5560f75045d195cfdcc58936e05eb2ff0337ba35f20163e323654974"
+    },
+    "20200709-subject-01/20200709_152056/932122061900/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "fbe68509f7c8f1019de946fb5671a1dfea187be122ec7fbf8d36eb139f9b89c4"
+    },
+    "20200709-subject-01/20200709_152056/932122061900/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "04ce5091e5acf38bd35a01cc85a8ce1fdeb46bda71ef89c6c05d48f416806004"
+    },
+    "20200709-subject-01/20200709_152056/932122061900/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "91bcced3275ffdf8c86937e3fc11398f0db5f8acd65388755b8a564c09c9618f"
+    },
+    "20200709-subject-01/20200709_152056/932122061900/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6315c897afcd1d6655a13cf5efae694318c52ec99280fe5a236637dbab5e8608"
+    },
+    "20200709-subject-01/20200709_152240/840412060917/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b0ae7e35b1680c479fcfb1d4016d4a15ddce86e74b485c192aa82a6255c41a8c"
+    },
+    "20200709-subject-01/20200709_152240/840412060917/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f3e82aa4703e4e347962c77074a12cea63c9e8a5f56277e4a7fb1be20663216c"
+    },
+    "20200709-subject-01/20200709_152240/840412060917/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "8cf5272fa291278f8fde29ecf321021042090d5f6df0b44d36add137bda8ba57"
+    },
+    "20200709-subject-01/20200709_152240/840412060917/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f37bd226b822c9b03ece13fd1a9e894f8e1d9dd3c3163849faa671aa27eb0ac7"
+    },
+    "20200709-subject-01/20200709_152240/840412060917/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "659bc5c9d6e380591f8e633e30cc710355b37569ad12523c6e3e4a5423d96c49"
+    },
+    "20200709-subject-01/20200709_152240/932122061900/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "342bfde56a69124c9c6c6b6f7ad4e40e6cf4d6867c922a46776435edf9924e53"
+    },
+    "20200709-subject-01/20200709_152240/932122061900/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a1af41d331199ec242db5a16b5ba86a1d661f98e4029ab33213bd572a6aaf7ad"
+    },
+    "20200709-subject-01/20200709_152240/932122061900/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f49f8e6bda3eda3d47e50dc77add2cc5c2863b1c76fafda200bd0319eb61aed7"
+    },
+    "20200709-subject-01/20200709_152240/932122061900/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b5cbd2a2d51cb6c5e5f7be1d2c5b494c847ed8f05fa5e29c0baa27333e3e2088"
+    },
+    "20200709-subject-01/20200709_152240/932122061900/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b691848c402d08b300e0ee3c20f7aec7981f4e763e79d054d6d4e7de40468229"
+    },
+    "20200813-subject-02/20200813_155058/840412060917/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "88420eb28364d2f64e8217c824a5745d557e2eb195e65c80708cba19b143e3c5"
+    },
+    "20200813-subject-02/20200813_155058/840412060917/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "65055d792493fa6f348ce97d7c66f674d086d9032d36951591e5abe51e597381"
+    },
+    "20200813-subject-02/20200813_155058/840412060917/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "24e231c9b23f03e6dd2c32a1d46be3ca8bb301d95c319908525b8c2f4bda8c68"
+    },
+    "20200813-subject-02/20200813_155058/932122061900/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9da74aff295adf24144daca0eeecd05faac2cc043f2faf05c7c2d95304bdfb28"
+    },
+    "20200813-subject-02/20200813_155058/932122061900/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "88802f0011576b7e34b2a70aa448b8833179d7f0f58a1004cb71ceeba2aa2ae9"
+    },
+    "20200813-subject-02/20200813_155058/932122061900/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ffe9d0c9c3bc44cb0b6ae21fee95f0a68e88f219de11ac2d79ae2d372e7e08c6"
+    },
+    "20200813-subject-02/20200813_155356/840412060917/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "fcff15b04228d598ca0afcaa83fe90e83b59ee8269713e25df69c31317b13bff"
+    },
+    "20200813-subject-02/20200813_155356/840412060917/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "75fe2b21bf96e2062468576721f8e0312c042a01e1f6dec0fb8046dfa7f58d8b"
+    },
+    "20200813-subject-02/20200813_155356/840412060917/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d70ca917042eaca4f0f2a9f868fa5816c0a906993cbbe1de53315ce5e8052ced"
+    },
+    "20200813-subject-02/20200813_155356/840412060917/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "709fa7a5ccd4aa473cf49f0a6771a9a5b4bfe8932a9298cacd841a9dd3b93090"
+    },
+    "20200813-subject-02/20200813_155356/840412060917/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6537e2d59875ae901ba0e4b08d90656d6312dd923af4c1a02dfe917d1e23a11f"
+    },
+    "20200813-subject-02/20200813_155356/932122061900/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a911ee50ee53e0178a3fb1fb69e974eeb92b1b5a7317bb22596f0e0f912a4e58"
+    },
+    "20200813-subject-02/20200813_155356/932122061900/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9a9e6da87929172f7e25abcb9da70ea66805b7cfc707981944479f1ae15d8d08"
+    },
+    "20200813-subject-02/20200813_155356/932122061900/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "e75f351783de84c5a2548f04b5dcf7d7c5c172926a67838ea4ef30c8a3576f9e"
+    },
+    "20200813-subject-02/20200813_155356/932122061900/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "494b880afdbd56ece1b1b1d127ad95e10c87a18d2f5a647f91f29270e72cb82a"
+    },
+    "20200813-subject-02/20200813_155356/932122061900/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f6504de604e63302a9afdbe2a74d2aaeda54ec30ddb69b66065a9e663831ff05"
+    },
+    "20200709-subject-01/20200709_142446/841412060263/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "dd44581da031d9e62aa0b6a367980567028a2de61ffed8cb7f8c8bdc54df66fb"
+    },
+    "20200709-subject-01/20200709_142446/841412060263/3.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "df770e0ab88229d58efb5d8439dc1cfab2c57d6daf91289817c4997beed67f28"
+    },
+    "20200709-subject-01/20200709_142446/841412060263/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b9b80cebf7b20a27517e281ef9198156bdb1c4d5a446b5afd26d1b709330589d"
+    },
+    "20200709-subject-01/20200709_142446/841412060263/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "8e5984e9f0e5f98dd0de589b4e78d9e2fd7de56c33d2e03f6632bdc906370757"
+    },
+    "20200709-subject-01/20200709_142446/932122062010/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "64b8130ed3410c724e620ae36dbbeded8adab1196e4b1a5de27df7edbb80187f"
+    },
+    "20200709-subject-01/20200709_142446/932122062010/3.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "fdead1f1c7df93238f4ce8388227aa8042e7cbe53cbebaca0e370c7b98fe776e"
+    },
+    "20200709-subject-01/20200709_142446/932122062010/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "07f61a8b49122126ecb0012e04f8bb8edf76bbb8a1ecc330626db4f566181539"
+    },
+    "20200709-subject-01/20200709_142446/932122062010/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ee654bd6f8786746c8209a764922e0af616f75ccc5c91ea7ccd8e507a6554e57"
+    },
+    "20200709-subject-01/20200709_144854/841412060263/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ebc226cc1bb86e71c2acf2a64b932baddddd2d13a038ca77c85a325768bc5091"
+    },
+    "20200709-subject-01/20200709_144854/841412060263/9.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "698e5530783d469ff318c8bf6f371ccbf540cc7f7c01a32fd6dbf9b11d4361e4"
+    },
+    "20200709-subject-01/20200709_144854/841412060263/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6c4554be236d7ebc1ded1b85f05e356345da3eb2a85ae76bb9c8cb7f9880187d"
+    },
+    "20200709-subject-01/20200709_144854/841412060263/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "0b1456c647de0e9fe549fe96807b2d62ad9c39b36f049f203a91c6110bf86ae8"
+    },
+    "20200709-subject-01/20200709_144854/932122062010/7.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a4b6321b3aef6329a4476cf8c1aa4b57f9ec39e37764921dfe32b33a8aa2b97a"
+    },
+    "20200709-subject-01/20200709_144854/932122062010/9.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "469b5ce1ec3aeb99aefc2049838ecb15af75f43c9b1ec090de792b6bb7230aee"
+    },
+    "20200709-subject-01/20200709_144854/932122062010/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "3ca23f639038107cc37c73c557a51a5cd0a8ab2c8f8e66808f7c959bfe956a97"
+    },
+    "20200709-subject-01/20200709_144854/932122062010/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "945dc57d1950ca2b477b4eba3f929cd01ff066e48d4f5c0d33c381cfcff930fe"
+    },
+    "20200813-subject-02/20200813_154304/841412060263/3.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "67f048fe0ed417890d1d4db56a0b09af4aa675bc9dde83d3028690dc095be7ac"
+    },
+    "20200813-subject-02/20200813_154304/841412060263/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "259717c3bf9b464ac82cb1e9adf4d2f1961da03ed6e13648d3ef0e46413c87fa"
+    },
+    "20200813-subject-02/20200813_154304/841412060263/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "bc836fd777dcad23b6f8dae0d7d5a2bb83198a71c10a6a2e7ba353671f4ba133"
+    },
+    "20200813-subject-02/20200813_154304/841412060263/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c3801d2e6d4b475caf1e4d9a51c957fefffa0a5f2f391675bd78142ef33e759d"
+    },
+    "20200813-subject-02/20200813_154304/932122062010/3.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d3ef95ad1ae7eee63713b468358c157df7a7231aa23d09963db6b3d0b64c71a4"
+    },
+    "20200813-subject-02/20200813_154304/932122062010/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "7ff2f3e7100c13e9b9adc1c384ed8a6a98a92438fbdec9815deb9bbb5e295e31"
+    },
+    "20200813-subject-02/20200813_154304/932122062010/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1354b9fba8d47696daa009e1246de50d2b418cf8a18c4f983cc14689384d7b9e"
+    },
+    "20200813-subject-02/20200813_154304/932122062010/21.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1f61bede60a16f2f2fc3f9165acf2d69834ddc5abd5d6e6d9701084f637a3e0b"
+    },
+    "20200813-subject-02/20200813_155633/841412060263/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1d184ba52aa145d7e76bcc44aa0da7a9678bbba57a7f2a1633c3a53da339ac14"
+    },
+    "20200813-subject-02/20200813_155633/841412060263/9.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "4de3225433f5c0010078f7f3d50bb235bada5fb7db15bfe8d8fd3b045946441d"
+    },
+    "20200813-subject-02/20200813_155633/841412060263/13.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c3f2d39eacf2c9c3165a98f471fe5e2e7b7d61b1800d1a8fec87cef7035ba508"
+    },
+    "20200813-subject-02/20200813_155633/841412060263/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9bda10b8411d32072db715425a20434ac80100329b3456909318e15defc3a11a"
+    },
+    "20200813-subject-02/20200813_155633/841412060263/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "4a367e19e6c42506998e7647a4e28ecd5497264c42241c06cd3e640382faf14e"
+    },
+    "20200813-subject-02/20200813_155633/932122062010/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "8968fb81e410c58126e78c7c7588f00e6905166f209b8c0a08b655bbc2dd2861"
+    },
+    "20200813-subject-02/20200813_155633/932122062010/9.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ab4fa9e7067483b6e5a760e73ee1b8ddbaa097451a60498dee4ca41c55460f5c"
+    },
+    "20200813-subject-02/20200813_155633/932122062010/13.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "149e7b917f81e4868573e448b98230b97199171e7d02f03f6dd2f20f1ce9d63e"
+    },
+    "20200813-subject-02/20200813_155633/932122062010/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cbe5ad3f9bb143e2ac6c4a28d85e77c235b9c657847dedb783d47b116bbae6d3"
+    },
+    "20200813-subject-02/20200813_155633/932122062010/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "fabb0953f817d5bc6681a1884c8d3d4999c242bb3b7db5905143b45bbf3832a3"
+    },
+    "20200709-subject-01/20200709_145837/836212060125/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "e7a1055fa321a6db7e32e3ce6d6425d068fe32fbaf1a3bc7c4a703595eb3769c"
+    },
+    "20200709-subject-01/20200709_145837/836212060125/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b1b44ceeecb9f6abbbc01654e588459253802bebeb2dac7471d21718822ce952"
+    },
+    "20200709-subject-01/20200709_145837/836212060125/12.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b318eedbd47a22dcc89baaa4958ae352ef97aa8cb56bb9490073b17ca42eef33"
+    },
+    "20200709-subject-01/20200709_145837/836212060125/13.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a047d3685492d4bb76fcd3d53a76c8be2b0c772e60acd2ba8e1df085937b988e"
+    },
+    "20200709-subject-01/20200709_145837/932122061900/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "0ed510080a6f972f197d903a869b0fa4a916106986109eca274db4859eaf3662"
+    },
+    "20200709-subject-01/20200709_145837/932122061900/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "711b7d10ab7f2e7ce380510ef79f4d747c5678cad61a7af38f930aa94842974e"
+    },
+    "20200709-subject-01/20200709_145837/932122061900/12.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d014fb48e2b1f762a96c4d4989e82d54dc564f75c055458fe0a7386f63c1ec4c"
+    },
+    "20200709-subject-01/20200709_145837/932122061900/13.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "bb38b3149a6203a1d3798129a5897dc03dd83de61e5f583009525da161234e59"
+    },
+    "20200709-subject-01/20200709_152541/836212060125/6.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a54d9d9775a9fa507a2fd052356fcae153663199be5461c951881d2ddea25082"
+    },
+    "20200709-subject-01/20200709_152541/836212060125/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "870b180b4ff89f27b4da3b93c30ff2c247099eee6b2fd9681fd6d06c20cd8b36"
+    },
+    "20200709-subject-01/20200709_152541/836212060125/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "8a74a2827f3385b3681d44df6668f05d765d2eb539f24bf029c8e28596e762fe"
+    },
+    "20200709-subject-01/20200709_152541/932122061900/6.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "bccd4a0875b9fa74b50d81a56011a3c0e9c64ef871f0eee0159f638d2bbd9e05"
+    },
+    "20200709-subject-01/20200709_152541/932122061900/18.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6a9333c6fefe551c0b368c2c8490da1061ba3209b4aea347fe0ed56a7b171e81"
+    },
+    "20200709-subject-01/20200709_152541/932122061900/20.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "7e75e9d829f595af143b1429e5ef1c5cbf0c8f42ee0218896464fed8a3f510be"
+    },
+    "20200813-subject-02/20200813_153152/836212060125/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "0045a760a938a50bdf32f0083769c52d51cae67c23ba8d95168ca6289674da44"
+    },
+    "20200813-subject-02/20200813_153152/836212060125/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "70970bbe29c48f001637b2321469d83a18a98261cbd1d08b4e5531b2af725e42"
+    },
+    "20200813-subject-02/20200813_153152/836212060125/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c8a370c4d6ae7b605c9aac7dfb7e42863e4be2f659560b638a8de22a835ab8cd"
+    },
+    "20200813-subject-02/20200813_153152/836212060125/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ba38ef87d9bdbb26404c15fe421091750d65ba5301a26f05ab84dc2f2cf19484"
+    },
+    "20200813-subject-02/20200813_153152/932122061900/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "44a3ebc13e7891ae47f2ba88b814731108396741101bb19edf0a91e9d8d428b8"
+    },
+    "20200813-subject-02/20200813_153152/932122061900/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f36f7bc795fc4eb1a1e5bfedaa5b96675793245db1de01e976fe22ae6b22a479"
+    },
+    "20200813-subject-02/20200813_153152/932122061900/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "449f706c560fc46dd19a8ea107e86f4ef36c638893f11bf65f44b5e8a9393ff3"
+    },
+    "20200813-subject-02/20200813_153152/932122061900/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "4fa44e5f8a6a8969af6112c416c2160d07dd2e39b7c873c3f70044a1e1a2ffad"
+    },
+    "20200813-subject-02/20200813_154808/836212060125/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "e1dfbaf94c08157e2301c583450caf8e4b1583e52afca573bd05c0f0c77e16e2"
+    },
+    "20200813-subject-02/20200813_154808/836212060125/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "04a4c66487bab0f683a59313757d383ac4afc3712ba21cb0526a82437cfca3a6"
+    },
+    "20200813-subject-02/20200813_154808/836212060125/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "410b560b02faee2a8242b047848c405f9e20e2a954639617d7fbb611871f1e9c"
+    },
+    "20200813-subject-02/20200813_154808/836212060125/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6fc68b32b9755067d3d683765c3ffb636ece5a9ee5c5edcf8afde1d97212cf70"
+    },
+    "20200813-subject-02/20200813_154808/836212060125/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b47310bca1a1a80ceebf7436295f8183963a26f97786a27fb494885165bf7862"
+    },
+    "20200813-subject-02/20200813_154808/932122061900/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ae111369a2b2ed3945675392c4db212e3818e7c68d4f53c7aa97376dd24a2015"
+    },
+    "20200813-subject-02/20200813_154808/932122061900/5.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a7f414cdcfbb7c09bb2cdcda29cfcea83e4743fbd2ffe3d6f4daf8cbc9a63e2e"
+    },
+    "20200813-subject-02/20200813_154808/932122061900/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c9b338c476922fd349285e5dd86aa252028972df25a382e0cc40c4def2eed8e9"
+    },
+    "20200813-subject-02/20200813_154808/932122061900/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1dbfd62d6195e7924cccc8f1210486da578d603bb108028c582d984399b2ca23"
+    },
+    "20200813-subject-02/20200813_154808/932122061900/17.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c890804caa7408bee6b30cd6ad81a7d5e636c8b2490ac921463309617bb74ab5"
+    },
+    "20200709-subject-01/20200709_142123/839512060362/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a8ad333c8c79fd62e7251d1704160b2b8296765a4af6d5b8239e9e66b4a2408b"
+    },
+    "20200709-subject-01/20200709_142123/839512060362/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "15eae835a2e452a7a87ee69f5ab8c9cdfd274d62f9d2829719a799c93db72d6a"
+    },
+    "20200709-subject-01/20200709_142123/839512060362/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "5062f4682091b9834ce5aa6ef19b13f212865eacf6750bd76cc70e041c6ea3d8"
+    },
+    "20200709-subject-01/20200709_142123/839512060362/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ab42b7afba5fc5ba9441cb9364d7654cb51cb551aea85389f7cebc586b8f0125"
+    },
+    "20200709-subject-01/20200709_142123/839512060362/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "2c775cf90b35b89c31910cac094c6269abb4566af1aaf82baafd630ff45e6ced"
+    },
+    "20200709-subject-01/20200709_142123/932122062010/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a0516548e2447603761e39e23f62f53f0f1b1d57f548f55406600640a69a64b4"
+    },
+    "20200709-subject-01/20200709_142123/932122062010/14.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "5171826accfb267b5fcb816dc40e60e26e45cb5750ba5a158389ab281f9a8a88"
+    },
+    "20200709-subject-01/20200709_142123/932122062010/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d90955bd94298128e079091c701f682ef71e8ed5b5e20c31ac36ebc87e53b5b5"
+    },
+    "20200709-subject-01/20200709_142123/932122062010/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6cf892e21e190d592ae68c0f15ae667abfd77c6b529032f4f8cec59529a8d3b4"
+    },
+    "20200709-subject-01/20200709_142123/932122062010/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "780d9e5c711340268f0204a4d34692ee298e0da6021861aea9db005d212eec42"
+    },
+    "20200709-subject-01/20200709_151502/839512060362/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "e5038a3bc07e235454de69c2f15b2807380f33e28ed8c935b975d688fdc7c693"
+    },
+    "20200709-subject-01/20200709_151502/839512060362/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f9eea08f7f7049dff9e5d7c0caa005b547dc7688868625bb1a541e0b539f275b"
+    },
+    "20200709-subject-01/20200709_151502/839512060362/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "3ac583d5d98417c724d2f2c35aef11e12d39e2c3643b84d995229437feb4745d"
+    },
+    "20200709-subject-01/20200709_151502/839512060362/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "80322791c736d17e90e0df7321eab65e2eab1931eab33854e8e03a048588a17d"
+    },
+    "20200709-subject-01/20200709_151502/932122062010/1.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c130a78ca929f88ea5586ea04e51b5ef0c085ac7b7d219c6f71f749f97125b66"
+    },
+    "20200709-subject-01/20200709_151502/932122062010/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "82aebd83716dba187b946515bc9fdbcf3737fd46a21ee7e89267e76aef3fc547"
+    },
+    "20200709-subject-01/20200709_151502/932122062010/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cd94a06812ee6eaac4d52c3234458af72c2d078a42b71b001d68aee687a000bc"
+    },
+    "20200709-subject-01/20200709_151502/932122062010/8.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b2a954d9ec18bf45c9e0b032342e2a9a5726670fc5f30d61209bae6875364075"
+    },
+    "20200813-subject-02/20200813_150346/839512060362/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "038a0d0e39342218f25666c66c485cf67f4c8043b13363175890b7ebe9664a76"
+    },
+    "20200813-subject-02/20200813_150346/839512060362/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ad74eb33e733da88b3c34c77c91b659af10995acf8c3c4dcff33b02aabcf17bb"
+    },
+    "20200813-subject-02/20200813_150346/839512060362/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "11b73c47feb2d639632f9e525e5076bc0faaffdcd8c68648bd1d8ba19351e41f"
+    },
+    "20200813-subject-02/20200813_150346/839512060362/6.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6ca8e3f8ef8f9aa4883284a4c249c824b5257f1182fd4cdc77c2322b7f308f11"
+    },
+    "20200813-subject-02/20200813_150346/932122062010/10.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d1afc9251d79f2eb225f70397612b63fe73d632c8f08a620364e194f34fcf78d"
+    },
+    "20200813-subject-02/20200813_150346/932122062010/11.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "4a687f5141c8ff8ebd8d734d046054d9ec3fbc138a5c033071cddc5b27df68d9"
+    },
+    "20200813-subject-02/20200813_150346/932122062010/4.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "37af41348e71b4c582426dfa606d2b251b8f0d6e227ef27191fea113d7fd0e12"
+    },
+    "20200813-subject-02/20200813_150346/932122062010/6.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a2efba6e86ee86e1f3b6500cbb632746499e9b026c1e02998c35237ae78e4d06"
+    },
+    "20200813-subject-02/20200813_154335/839512060362/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cf7b41a7d5b18dd668aa887ca7d7d505956e6f425bbd5a9764aaca18fc709631"
+    },
+    "20200813-subject-02/20200813_154335/839512060362/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f8d254a9e719bd6b6f675cd8a548208ce1a61486775b07aa06e11e3f72cf8d3b"
+    },
+    "20200813-subject-02/20200813_154335/839512060362/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "f24af3e7029a59c56d2ce0c7e6d200d3f161dbab53549671de122f1605124aed"
+    },
+    "20200813-subject-02/20200813_154335/932122062010/15.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d1b9d7536c773a9ae9118e4ed92e6caef1b53211e447284c584288f97f531f78"
+    },
+    "20200813-subject-02/20200813_154335/932122062010/16.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ada67844a7b9139c12c2b28d31bf0ab3b8ef3a7e9d8dc1b57324d2612a72ed20"
+    },
+    "20200813-subject-02/20200813_154335/932122062010/2.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "dd0cc44e3c87853c37c5fe08d04984d241c2d340c4ef7693cbf97343dcad53cc"
+    }
+  },
+  "moving": {
+    "003_009_036_040_052_061/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/003_cracker_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "7f267a23d8c99401f7171bdf969ddb7bcc7554373ec2754327178e7675647d96"
+    },
+    "003_009_036_040_052_061/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/009_gelatin_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ba1d25835842071c4059e727d9b3f75773d7e5345ea046ef36257e9a8322248b"
+    },
+    "003_009_036_040_052_061/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/036_wood_block.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "bdcb1228bc2741601099e020a84500c5dfc51f6ad10a762835bfc960bf0e8954"
+    },
+    "003_009_036_040_052_061/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/040_large_marker.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "12c36ad6d7e806b3c65f34198369a478579f3635064bea013494625b44d8a490"
+    },
+    "003_009_036_040_052_061/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_009_036_040_052_061/052_extra_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "422b7a4b3c6156315709223244f473c835ed0ce6fd97a3335139b58199c2bd12"
+    },
+    "003_009_036_040_052_061/061_foam_brick.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "55231fce04bca4d96aac1d249844812e0e32dc1798fb3dc216fdfaee41956f64"
+    },
+    "003_011_019_021_051/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/003_cracker_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "921b0630e8b9103396e7e878e616574e27b945dac171296e6d76b343c147a742"
+    },
+    "003_011_019_021_051/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "7dd6f1dac7478840afa072f6e9bf8026375b6411c7ce45514926dd75b01be536"
+    },
+    "003_011_019_021_051/019_pitcher_base.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b3442e6752bfe15c2b66dcf2663834e4b5beb6de5e15dcd9d773578c3e44bc3d"
+    },
+    "003_011_019_021_051/021_bleach_cleanser.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b5ef3dbae27c14b0e31b0180d86a3fcbca1ca44dfe6c138d13ff466e4d0bbd96"
+    },
+    "003_011_019_021_051/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/051_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b27201b9fc946827c81adb0df272ae63a1035ce8ea453b03b2db9c8744c33a9d"
+    },
+    "003_011_019_021_051/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_011_019_021_051/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/004_sugar_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "85b4ffeb10998badc938a4a2290a2c2ad1cd7c61e20ef61b33ca34d9e7bcc7cf"
+    },
+    "004_005_008_025_037/005_tomato_soup_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a680ac14608f5336ecd2d96329eb8983212ebf68abf6d6486a85c3e3cc4e03a1"
+    },
+    "004_005_008_025_037/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/008_pudding_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "86e278a77d9ac29be3d690995183cd76fa679f9926692f514b0263ef28c74369"
+    },
+    "004_005_008_025_037/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/025_mug.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "3ba0d188969bdfb22786ced4a1bcba7f4000df5b54f1e57fa2c0265bb4acd80f"
+    },
+    "004_005_008_025_037/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/037_scissors.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "12b647ea97a5a16fc484c9040c1df79c4c3c22b0336f6c8bead8046e4dfb14ee"
+    },
+    "004_005_008_025_037/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_005_008_025_037/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/004_sugar_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b8fcf1a26eb25170c0f36ca8c4c8f4ea6e439e1cedf171bdaf78c8d3136866bd"
+    },
+    "004_007_009_036_037_040_061/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/007_tuna_fish_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1ff8e8037a14519c712150f768116aee0ce43d3ff726e3699e767a2037a48e50"
+    },
+    "004_007_009_036_037_040_061/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/009_gelatin_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "19a97f8819f9453f0878637935584a21048ca1db868b83f4f448e3a9f3ffef10"
+    },
+    "004_007_009_036_037_040_061/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/036_wood_block.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "78b7afec713aee5eab3b01cdfa1a917e58eee138547c969f3aba1098049cd3f3"
+    },
+    "004_007_009_036_037_040_061/037_scissors.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "08e0711c8db58f7761505adee94e1df85c6317b46d80638d1e2015ab664bdbe8"
+    },
+    "004_007_009_036_037_040_061/040_large_marker.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a27f2fa301e7edaec35e5ef24f2abd861ff898c995a5353722f181aea59794e7"
+    },
+    "004_007_009_036_037_040_061/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_009_036_037_040_061/061_foam_brick.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cc52653387321a36476873f0a6444405bc66218f1dada9537ee9aac4d7d78267"
+    },
+    "004_007_024_037_040_052/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/004_sugar_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9b77a383a2bb463bcd24eadcc9b1ce7afa4a3edd0aed3e75b8190ee51cd635ec"
+    },
+    "004_007_024_037_040_052/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/007_tuna_fish_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "e377b3038bd811926d954aeb5eb36735de53bd68876412f75290e37fe1f69590"
+    },
+    "004_007_024_037_040_052/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/025_mug.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "0f6bcba9751d336d31d699447a40680ffb3b057ddc339c797c5280f57fc9d729"
+    },
+    "004_007_024_037_040_052/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/037_scissors.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "41aa75cd157ead7fac431ae23f869bbbb78c38f93ef03772b8e349800f6f6620"
+    },
+    "004_007_024_037_040_052/040_large_marker.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "928f777586a2b63535b61796ecc89fdf6ff35493fa6c9fd190e243c0397f2e35"
+    },
+    "004_007_024_037_040_052/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_007_024_037_040_052/052_extra_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "aa1fe1141bc8877cd962d2c026c764ae9061c8a5999d403126dc3b28fb1485a6"
+    },
+    "004_007_024_037_040_052/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/005_tomato_soup_can.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": true,
+      "selected": "expanded",
+      "decoded_inputs_sha256": "d1d365275bd372023d43f687869495e0a8feee0acb2bdd797460bf45833fdba5"
+    },
+    "005_007_010_019_051/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/007_tuna_fish_can.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": true,
+      "selected": "expanded",
+      "decoded_inputs_sha256": "2d75d709d12edc0d9ad29cd6d1cb1e4baec7f7648f1d8108168566790916d3b7"
+    },
+    "005_007_010_019_051/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/010_potted_meat_can.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": true,
+      "selected": "expanded",
+      "decoded_inputs_sha256": "fe0f561d3bbb996d5d79a71b388307e31da575a1f42fe5d5810e0124819c2e16"
+    },
+    "005_007_010_019_051/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/019_pitcher_base.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "4d71fe5f90513f424f5f02f747b16e109596dd3acc7a8f3c3329d648a7bb4a55"
+    },
+    "005_007_010_019_051/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/051_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": false,
+      "expanded_issued": true,
+      "selected": "expanded",
+      "decoded_inputs_sha256": "0316ef749bb63d1554281741e30951805ddabd149c3501ab89c1bbb65dbef859"
+    },
+    "005_007_010_019_051/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_007_010_019_051/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/005_tomato_soup_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "3bf22669f427d5de58f81777a70d65ec0d007d90850be300d5d374555a96629b"
+    },
+    "005_008_019_025_036_051/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/008_pudding_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1e8b9754c8d7bb3536e845385bc1b14de539aea81153a6103a01edcebe4432ea"
+    },
+    "005_008_019_025_036_051/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/019_pitcher_base.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ed076faf4f07389df8ba67bcc23e7c625a699c73ed2103c0c222c82712ba8b8c"
+    },
+    "005_008_019_025_036_051/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/025_mug.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "592a3f2f71e849c923b5b89bb6d10f769ff8418d2f8a79a4d4877a5a77055f90"
+    },
+    "005_008_019_025_036_051/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/036_wood_block.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c12cfbe145e85e5f5adde9f45794b111c8567ab5742e6eaf4a52a5b5c04ebe82"
+    },
+    "005_008_019_025_036_051/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/051_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "5a1780e2da6a77c7cb952c9f4934928b2e5ee15e6b65b8275c9efc639c8d848e"
+    },
+    "005_008_019_025_036_051/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_008_019_025_036_051/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/005_tomato_soup_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "40f2d709e4cc8dec51a3e3e337a08fabbd20d9dbbaaad23cd2cecdb8d11302e7"
+    },
+    "005_011_019_024_035_052/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "33f32b690df04675213ebd983c9a61e88789eb359d6ca8b71ef881bd9ee7d080"
+    },
+    "005_011_019_024_035_052/019_pitcher_base.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "fe7e291f20467c966935a89e16454e71f49857d907a9f942639f4169382fc0d9"
+    },
+    "005_011_019_024_035_052/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/024_bowl.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d2c52ccca12546d888208fbc523f00022fd501d3e66c53c51f941ec95981b32c"
+    },
+    "005_011_019_024_035_052/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/035_power_drill.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "73d434e89365b5e9171c5eb4e71c528e8f5bdf6e932dd09ca3cf381907fd82f4"
+    },
+    "005_011_019_024_035_052/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_019_024_035_052/052_extra_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ee9d4cc5125a9a60fb3695457558908e49709109c243260fd37d1a2f324b389d"
+    },
+    "005_011_019_024_035_052/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/005_tomato_soup_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "008ac20500fe65ac99c561c92270fc91957174112355928de2c005f9b52df770"
+    },
+    "005_011_021_025_035_036_040_061/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "2419d6f3f7bdedffa629512c630f0da6e9823dec309b8f708ad3a7df8a8a2a70"
+    },
+    "005_011_021_025_035_036_040_061/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/021_bleach_cleanser.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "e2e18522af84a883cd2d6ff6d249a9aa0b91a56f34fc0dfe8aedf54aa578a262"
+    },
+    "005_011_021_025_035_036_040_061/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/025_mug.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "36521285c77c2f466331a2a574231b180854e15936f40b37f9143d6b949c9e32"
+    },
+    "005_011_021_025_035_036_040_061/035_power_drill.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1bccff9c5d7677085bbb609b6eca6a7de92cafc806241021d346eb122d5736ae"
+    },
+    "005_011_021_025_035_036_040_061/036_wood_block.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "729ca4411923cd27c201835fa7a74b183039962ee8063819dc1eaecfbccf65d0"
+    },
+    "005_011_021_025_035_036_040_061/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/040_large_marker.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "df72b2a9396236e4c120d5513c121f4e76a39464c2459d0d8d1560feb091e9d0"
+    },
+    "005_011_021_025_035_036_040_061/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_011_021_025_035_036_040_061/061_foam_brick.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "af9256d68962cdac78982b19e82eb268522b5080e64d8f6e13aea6108d8f485b"
+    },
+    "006_008_011_021_035_037_052/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/006_mustard_bottle.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ebca041a80e17a517b15c8b5f6dd7282f6b55f49b50c4c473c9034e1591aed4a"
+    },
+    "006_008_011_021_035_037_052/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/008_pudding_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "03342c928015619b591e4d6ebc19b5f54c4208a3d4127c33d86ceec67ed22854"
+    },
+    "006_008_011_021_035_037_052/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "8236ad8b50ec539ad2c3a167bf2b92176d5c604a29d4cb999022e18e8f29739b"
+    },
+    "006_008_011_021_035_037_052/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/021_bleach_cleanser.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "7499af5f189d9a6876810fb4fae344cac68c8018a84522a51f1aa19bab72b7c3"
+    },
+    "006_008_011_021_035_037_052/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/035_power_drill.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9452c84a183e69c1363565989efa33ad88d03844d122b6e7ce473800184830ce"
+    },
+    "006_008_011_021_035_037_052/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/037_scissors.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "7809cce6671019ccada92c7a14f0f804781fe8aad74d052678cb159b74ec098f"
+    },
+    "006_008_011_021_035_037_052/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_008_011_021_035_037_052/052_extra_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "42e9c6073bdd92d979067bb7340f930315917b9fdd37313a4e859addb03054ab"
+    },
+    "006_008_011_021_035_037_052/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/003_cracker_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c49c4e9705dce11b96f05f65bc6be89fcc4b935b5db9ca6a1fca673370d5c731"
+    },
+    "003_007_009_010/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/007_tuna_fish_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "fb78b05c8ffceb71c1da5175c16c63033a99e50bb64001ae83fd169fb5f5bfa5"
+    },
+    "003_007_009_010/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/009_gelatin_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6c954636e099006c93a1589f92c5b4276beb1c048c7eac2fc70ebaa7bd7b4454"
+    },
+    "003_007_009_010/010_potted_meat_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "18bb1123881f6504d7b26a01a7586e5779eb6e692a4b447d7b5b5da90ae883b3"
+    },
+    "003_007_009_010/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "003_007_009_010/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/004_sugar_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "8b6479ea69ba7cb911e522296693834a8f67968ba3f2659ae6e9ec0a1c517d8c"
+    },
+    "004_024_025_052_061/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/024_bowl.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "187dd886ca345483afa374de1362e76a40ee5612be0cf835c37e37678ee4fd84"
+    },
+    "004_024_025_052_061/025_mug.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a8fa4f010f1de480dc10d6c1cc52b4eeb7c62bec0e76b757c7b5b98088673222"
+    },
+    "004_024_025_052_061/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "004_024_025_052_061/052_extra_large_clamp.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "dd2bacfc29f07ca9cdf3fac48275c79666022077ed3c53384fec19f034b29c98"
+    },
+    "004_024_025_052_061/061_foam_brick.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1bdfbc29b1f30fa2e010289302b8037f5566a866b4a91ac626f05181540d92ff"
+    },
+    "005_006_008_009_011_024/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/005_tomato_soup_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b90c37f27a387bc5cdca4516527cd1066444b15a3b9854a0e0886086761bd12b"
+    },
+    "005_006_008_009_011_024/006_mustard_bottle.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "7973b1e3d29d66f1f0b440742948a279181eedf7697ab2f553020e519d8eedf8"
+    },
+    "005_006_008_009_011_024/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/008_pudding_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "cf63e9b43c9a910a0fc88a967def4327824c4f1676f8ee05e8b0013474a81281"
+    },
+    "005_006_008_009_011_024/009_gelatin_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "20a80223aeb85b10c5d0982ce45f5d83400c5c296a3e4efc1fda4db7777e0c6a"
+    },
+    "005_006_008_009_011_024/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "92e3880ca3752b7771058730fc803298359f7574d81133be824e21b0342fcea4"
+    },
+    "005_006_008_009_011_024/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/024_bowl.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "efc9da723983df76e86440a152908e4bb58dcf99ce25b33ca6fef6fa96cf8b02"
+    },
+    "005_006_008_009_011_024/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/035_power_drill.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "005_006_008_009_011_024/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/006_mustard_bottle.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "b8dcaaa8cc54599124b4a6b1fa7d6392295a9c99d2a1fe98090360f542eb12eb"
+    },
+    "006_011_021_035_clutter/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "0f13dcdca3832ce74eafc55edad8cf3001cf17f7f823e7428f1365b745fa9e9c"
+    },
+    "006_011_021_035_clutter/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/021_bleach_cleanser.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6e5f32edad5f97d291468009913629591dd58a0f03096a054da68d9bb9307102"
+    },
+    "006_011_021_035_clutter/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/035_power_drill.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "6b7857ff6a99deaa451f05a124892423725ba242856842a395ea66829268a3f2"
+    },
+    "006_011_021_035_clutter/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_clutter/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/006_mustard_bottle.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a1b3959bade90b23bf39a5e599862118cbb7404695214abafac01ab61e136d0a"
+    },
+    "006_011_021_035_mediumclutter/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "9cef955fcbb72a7168adc5cbcead7f0079850f2d31046e5c97f23cbb985a6121"
+    },
+    "006_011_021_035_mediumclutter/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/021_bleach_cleanser.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": false,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "d1cc8aae6952e71c5cfa7876fa4770275a31a52455f3be5a9e2e65213497d404"
+    },
+    "006_011_021_035_mediumclutter/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/035_power_drill.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "3282742161490299b56dbe184591a3e50864a2389487b42f6c91713bf4084adb"
+    },
+    "006_011_021_035_mediumclutter/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_mediumclutter/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/006_mustard_bottle.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "347e16f7657cd39b9ecda92cdf7400a63a8129751f51df0539c450dbae8995b1"
+    },
+    "006_011_021_035_noclutter/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/009_gelatin_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/010_potted_meat_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/011_banana.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ea812aac54bc655b6262ea9a7d3581448e8924cabbc523367b66c0644e875e4b"
+    },
+    "006_011_021_035_noclutter/019_pitcher_base.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/021_bleach_cleanser.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "51d599fb6384e71ddd38dae36ce56f8162718beff4a4e7b363d0794dcfb88757"
+    },
+    "006_011_021_035_noclutter/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/035_power_drill.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "c90f72aa4acc8cce89e58afba56177ff669efaa0cdcdeb094eb61cb3d49bcd21"
+    },
+    "006_011_021_035_noclutter/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/040_large_marker.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "006_011_021_035_noclutter/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/002_master_chef_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/003_cracker_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/004_sugar_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/005_tomato_soup_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/006_mustard_bottle.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/007_tuna_fish_can.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/008_pudding_box.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/009_gelatin_box.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "83b582e57a8a422c53f99fc78a542908dc769acecbfc896bb69bb6f3cab7b7cd"
+    },
+    "009_010_019_035_040/010_potted_meat_can.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "ec1c3236fc49855ccd92e79b7cda2e41151f1227fe26fad54e30da8011376c01"
+    },
+    "009_010_019_035_040/011_banana.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/019_pitcher_base.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "28b7357336467490f398927d1a6d3a947b84039cce697900eb3488d878bcd8fb"
+    },
+    "009_010_019_035_040/021_bleach_cleanser.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/024_bowl.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/025_mug.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/035_power_drill.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "1aa826ca54c559398ef0c4061c62148479860e743a0a9fd14f1c10209e7e02b7"
+    },
+    "009_010_019_035_040/036_wood_block.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/037_scissors.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/040_large_marker.json.gz": {
+      "first": 0,
+      "pure_issued": true,
+      "expanded_issued": true,
+      "selected": "pure_sensor",
+      "decoded_inputs_sha256": "a4eed289fbffac02bb5daa3f19e119d162204fab32a9dc5ca8d94b41389140ea"
+    },
+    "009_010_019_035_040/051_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/052_extra_large_clamp.json.gz": {
+      "first": null,
+      "selected": null
+    },
+    "009_010_019_035_040/061_foam_brick.json.gz": {
+      "first": null,
+      "selected": null
+    }
+  }
+}
