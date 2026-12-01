@@ -1,0 +1,372 @@
+{
+  "20200709_145837-836212060125-11": {
+    "decoded_inputs_sha256": "b1b44ceeecb9f6abbbc01654e588459253802bebeb2dac7471d21718822ce952",
+    "scores": {
+      "sdk_5090": {
+        "auc": 0.9468879239824958,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "sdk_t4": {
+        "auc": 0.9468879239824955,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9478660735369766,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    "t4_native_only": [],
+    "sdk_5090_only_frames": [],
+    "sdk_t4_only_frames": [],
+    "libraries": {
+      "sdk_5090": {
+        "opencv": "5.1.0",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "cupy": "14.2.0",
+        "cuda_runtime": 12090,
+        "torch": "2.8.0",
+        "transformers": "5.15.0"
+      },
+      "sdk_t4": {
+        "opencv": "5.1.0",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "cupy": "14.2.0",
+        "cuda_runtime": 12090,
+        "torch": "2.8.0+cu128",
+        "transformers": "5.15.0",
+        "torchvision": "0.23.0+cu128",
+        "mediapipe": "0.10.21"
+      }
+    }
+  },
+  "20200813_154808-836212060125-17": {
+    "decoded_inputs_sha256": "b47310bca1a1a80ceebf7436295f8183963a26f97786a27fb494885165bf7862",
+    "scores": {
+      "sdk_5090": {
+        "auc": 0.3405116565165032,
+        "denominator": 71,
+        "published": 38,
+        "over90": 0
+      },
+      "sdk_t4": {
+        "auc": 0.3603090525373767,
+        "denominator": 71,
+        "published": 36,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.6938515989706839,
+        "denominator": 71,
+        "published": 67,
+        "over90": 3
+      }
+    },
+    "t4_native_only": [
+      {
+        "frame": 19,
+        "mask_pixels": 641,
+        "mask_pixels_with_depth": 402,
+        "native_add_mm": 6.307371511693824,
+        "native_rotation_deg": 17.89124688303926
+      },
+      {
+        "frame": 20,
+        "mask_pixels": 579,
+        "mask_pixels_with_depth": 402,
+        "native_add_mm": 24.24047593286704,
+        "native_rotation_deg": 19.155212139597865
+      },
+      {
+        "frame": 21,
+        "mask_pixels": 460,
+        "mask_pixels_with_depth": 350,
+        "native_add_mm": 22.47102714624082,
+        "native_rotation_deg": 9.42500097880041
+      },
+      {
+        "frame": 22,
+        "mask_pixels": 437,
+        "mask_pixels_with_depth": 343,
+        "native_add_mm": 22.68653633500474,
+        "native_rotation_deg": 14.147833896204059
+      },
+      {
+        "frame": 23,
+        "mask_pixels": 412,
+        "mask_pixels_with_depth": 323,
+        "native_add_mm": 23.17756472271774,
+        "native_rotation_deg": 20.42837215493195
+      },
+      {
+        "frame": 24,
+        "mask_pixels": 418,
+        "mask_pixels_with_depth": 339,
+        "native_add_mm": 20.17787202605004,
+        "native_rotation_deg": 18.89975549857112
+      },
+      {
+        "frame": 25,
+        "mask_pixels": 403,
+        "mask_pixels_with_depth": 326,
+        "native_add_mm": 17.533781118152056,
+        "native_rotation_deg": 15.099011177899458
+      },
+      {
+        "frame": 26,
+        "mask_pixels": 390,
+        "mask_pixels_with_depth": 317,
+        "native_add_mm": 18.170781024896932,
+        "native_rotation_deg": 13.681255358073283
+      },
+      {
+        "frame": 27,
+        "mask_pixels": 364,
+        "mask_pixels_with_depth": 298,
+        "native_add_mm": 19.469446772752114,
+        "native_rotation_deg": 12.203215387635044
+      },
+      {
+        "frame": 28,
+        "mask_pixels": 329,
+        "mask_pixels_with_depth": 273,
+        "native_add_mm": 22.882802415960228,
+        "native_rotation_deg": 22.107691672054923
+      },
+      {
+        "frame": 29,
+        "mask_pixels": 392,
+        "mask_pixels_with_depth": 263,
+        "native_add_mm": 25.069902136352006,
+        "native_rotation_deg": 31.829021256293665
+      },
+      {
+        "frame": 31,
+        "mask_pixels": 477,
+        "mask_pixels_with_depth": 247,
+        "native_add_mm": 37.30775293367435,
+        "native_rotation_deg": 79.05176877359072
+      },
+      {
+        "frame": 32,
+        "mask_pixels": 525,
+        "mask_pixels_with_depth": 206,
+        "native_add_mm": 40.32695708767228,
+        "native_rotation_deg": 91.50628610329318
+      },
+      {
+        "frame": 33,
+        "mask_pixels": 543,
+        "mask_pixels_with_depth": 160,
+        "native_add_mm": 49.84622822000137,
+        "native_rotation_deg": 95.88122197401323
+      },
+      {
+        "frame": 34,
+        "mask_pixels": 505,
+        "mask_pixels_with_depth": 128,
+        "native_add_mm": 47.81603073273802,
+        "native_rotation_deg": 92.24586489270607
+      },
+      {
+        "frame": 36,
+        "mask_pixels": 822,
+        "mask_pixels_with_depth": 501,
+        "native_add_mm": 36.29500505189591,
+        "native_rotation_deg": 83.98752149941748
+      },
+      {
+        "frame": 37,
+        "mask_pixels": 1079,
+        "mask_pixels_with_depth": 483,
+        "native_add_mm": 35.0806983144538,
+        "native_rotation_deg": 74.63923782263342
+      },
+      {
+        "frame": 38,
+        "mask_pixels": 1471,
+        "mask_pixels_with_depth": 1056,
+        "native_add_mm": 36.0494073509058,
+        "native_rotation_deg": 73.21438374139971
+      },
+      {
+        "frame": 39,
+        "mask_pixels": 1731,
+        "mask_pixels_with_depth": 993,
+        "native_add_mm": 34.87301712868987,
+        "native_rotation_deg": 73.20029100627018
+      },
+      {
+        "frame": 40,
+        "mask_pixels": 1945,
+        "mask_pixels_with_depth": 1269,
+        "native_add_mm": 36.37110990007211,
+        "native_rotation_deg": 72.97474311065325
+      },
+      {
+        "frame": 41,
+        "mask_pixels": 1970,
+        "mask_pixels_with_depth": 1353,
+        "native_add_mm": 35.932253059591076,
+        "native_rotation_deg": 74.03093695586358
+      },
+      {
+        "frame": 42,
+        "mask_pixels": 2011,
+        "mask_pixels_with_depth": 1369,
+        "native_add_mm": 36.502135446326314,
+        "native_rotation_deg": 70.15187120906097
+      },
+      {
+        "frame": 43,
+        "mask_pixels": 2054,
+        "mask_pixels_with_depth": 1389,
+        "native_add_mm": 37.85283799898156,
+        "native_rotation_deg": 67.37722318089898
+      },
+      {
+        "frame": 44,
+        "mask_pixels": 2055,
+        "mask_pixels_with_depth": 1590,
+        "native_add_mm": 37.32170462239631,
+        "native_rotation_deg": 78.82458255551542
+      },
+      {
+        "frame": 45,
+        "mask_pixels": 2045,
+        "mask_pixels_with_depth": 1547,
+        "native_add_mm": 38.196579209961094,
+        "native_rotation_deg": 80.65506747797367
+      },
+      {
+        "frame": 46,
+        "mask_pixels": 2028,
+        "mask_pixels_with_depth": 1519,
+        "native_add_mm": 40.8493862367559,
+        "native_rotation_deg": 85.2760150572671
+      },
+      {
+        "frame": 48,
+        "mask_pixels": 2053,
+        "mask_pixels_with_depth": 1741,
+        "native_add_mm": 40.42923363031336,
+        "native_rotation_deg": 79.40470387064421
+      },
+      {
+        "frame": 53,
+        "mask_pixels": 1993,
+        "mask_pixels_with_depth": 1800,
+        "native_add_mm": 40.68203083830324,
+        "native_rotation_deg": 79.61095507592398
+      },
+      {
+        "frame": 56,
+        "mask_pixels": 2076,
+        "mask_pixels_with_depth": 1898,
+        "native_add_mm": 39.84628813596958,
+        "native_rotation_deg": 82.06441834014561
+      },
+      {
+        "frame": 60,
+        "mask_pixels": 2051,
+        "mask_pixels_with_depth": 1934,
+        "native_add_mm": 39.78650957356824,
+        "native_rotation_deg": 83.21692041877031
+      },
+      {
+        "frame": 71,
+        "mask_pixels": 1984,
+        "mask_pixels_with_depth": 1808,
+        "native_add_mm": 39.271604914026874,
+        "native_rotation_deg": 82.25569259585755
+      }
+    ],
+    "sdk_5090_only_frames": [
+      53,
+      56,
+      60,
+      71
+    ],
+    "sdk_t4_only_frames": [
+      52,
+      57
+    ],
+    "libraries": {
+      "sdk_5090": {
+        "opencv": "5.1.0",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "cupy": "14.2.0",
+        "cuda_runtime": 12090,
+        "torch": "2.8.0",
+        "transformers": "5.15.0"
+      },
+      "sdk_t4": {
+        "opencv": "5.1.0",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "cupy": "14.2.0",
+        "cuda_runtime": 12090,
+        "torch": "2.8.0+cu128",
+        "transformers": "5.15.0",
+        "torchvision": "0.23.0+cu128",
+        "mediapipe": "0.10.21"
+      }
+    }
+  },
+  "20200813_154808-932122061900-17": {
+    "decoded_inputs_sha256": "c890804caa7408bee6b30cd6ad81a7d5e636c8b2490ac921463309617bb74ab5",
+    "scores": {
+      "sdk_5090": {
+        "auc": 0.8749976337212718,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "sdk_t4": {
+        "auc": 0.8897637305481729,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.5788495168436655,
+        "denominator": 71,
+        "published": 67,
+        "over90": 25
+      }
+    },
+    "t4_native_only": [],
+    "sdk_5090_only_frames": [],
+    "sdk_t4_only_frames": [],
+    "libraries": {
+      "sdk_5090": {
+        "opencv": "5.1.0",
+        "numpy": "2.5.5",
+        "scipy": "1.18.1",
+        "cupy": "14.2.0",
+        "cuda_runtime": 12090,
+        "torch": "2.8.0",
+        "transformers": "5.15.0"
+      },
+      "sdk_t4": {
+        "opencv": "5.1.0",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "cupy": "14.2.0",
+        "cuda_runtime": 12090,
+        "torch": "2.8.0+cu128",
+        "transformers": "5.15.0",
+        "torchvision": "0.23.0+cu128",
+        "mediapipe": "0.10.21"
+      }
+    }
+  }
+}
