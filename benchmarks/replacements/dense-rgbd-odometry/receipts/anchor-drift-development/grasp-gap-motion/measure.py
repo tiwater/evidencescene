@@ -62,6 +62,14 @@ def motion_rows(
 
                 observed, k = bearings
                 a, b = correspondences(observed.get(last, []), observed.get(i, []))
+                from bearing_translation import refit
+
+                refit_motion = refit(a, b, motion, k)
+                if refit_motion is not None:
+                    comparisons["refit_perfect_previous"] = refit_motion @ polar_so3(
+                        refs[last]
+                    )
+                    comparisons["refit"] = refit_motion @ poses[last]
                 hypotheses = {
                     "sdk": motion,
                     "reference": gt @ np.linalg.inv(polar_so3(refs[last])),
