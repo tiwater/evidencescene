@@ -31,6 +31,7 @@ def pack(repo, alternate, path):
             repo,
             SDK,
             [
+                "LICENSE",
                 "evidencescene",
                 *(
                     str(Path(BENCH) / f)
@@ -38,12 +39,13 @@ def pack(repo, alternate, path):
                         "registered_replay_backend.py",
                         "ycbm_validation.py",
                         "replay_dex_observations.py",
+                        "cache_dex_s0.py",
                         "receipts/ycbm-scene-split.json",
                     )
                 ),
             ],
         ),
-        ("alternate", alternate, ALTERNATE, ["evidencescene/tracking"]),
+        ("alternate", alternate, ALTERNATE, ["LICENSE", "evidencescene/tracking"]),
     ):
         for key, value in sources(root, sha, paths):
             files[name + "/" + key] = value

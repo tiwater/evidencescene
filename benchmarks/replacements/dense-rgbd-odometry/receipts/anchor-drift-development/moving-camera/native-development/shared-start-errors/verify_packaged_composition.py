@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 from combined_dex_native import OUT
 from combined_moving import OUT as MOVING
@@ -30,12 +31,13 @@ def check(cache, archive):
     bootstrap = """
 import json, pathlib, runpy, sys
 overlay, report, tool=sys.argv[1:4]
-sys.path.append(overlay)
+sys.path.insert(0,overlay)
 sys.argv=sys.argv[3:]
 runpy.run_path(tool,run_name='__main__')
 root=pathlib.Path(tool).parent.resolve()
-consider={name:str(pathlib.Path(mod.__file__).resolve()) for name,mod in tuple(sys.modules.items()) if getattr(mod,'__file__',None) and (name.startswith(('evidencescene','expanded_gap_worker')) or name in ('replay_dex_observations','ycbm_validation','registered_replay_backend','combined_gap_worker'))}
-if not consider or any(not pathlib.Path(f).is_relative_to(root) for f in consider.values()):raise ValueError('project modules from outside source bundle')
+consider={name:str(pathlib.Path(mod.__file__).resolve()) for name,mod in tuple(sys.modules.items()) if getattr(mod,'__file__',None) and (name.startswith(('evidencescene','expanded_gap_worker')) or name in ('replay_dex_observations','ycbm_validation','registered_replay_backend','combined_gap_worker','cache_dex_s0'))}
+outside={n:f for n,f in consider.items() if not pathlib.Path(f).is_relative_to(root)}
+if not consider or outside:raise ValueError(f'project modules from outside source bundle: {outside}')
 pathlib.Path(report).write_text(json.dumps({k:str(pathlib.Path(v).relative_to(root)) for k,v in consider.items()}))
 """
     env = {
@@ -92,7 +94,11 @@ pathlib.Path(report).write_text(json.dumps({k:str(pathlib.Path(v).relative_to(ro
             *args,
         ]
         log = archive.parent / (kind + "-portable.log")
-        with log.open("w+") as f:
+        with (
+            tempfile.TemporaryDirectory(prefix="build-", dir=root) as build,
+            log.open("w+") as f,
+        ):
+            env["XDG_CACHE_HOME"] = build
             p = subprocess.run(
                 cmd, cwd=archive.parent, env=env, stdout=f, stderr=subprocess.STDOUT
             )

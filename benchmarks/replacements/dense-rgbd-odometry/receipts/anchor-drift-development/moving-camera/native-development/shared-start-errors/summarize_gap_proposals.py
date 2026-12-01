@@ -2,7 +2,6 @@
 
 import gzip
 import json
-from pathlib import Path
 
 from first_output_fallback import PC
 
