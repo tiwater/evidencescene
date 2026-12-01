@@ -21,14 +21,14 @@ OUT = PC / "combined-dex-native"
 MODES = ("bundletrack", "bundletrack-online", "combined")
 
 
-def expected_tracks(cache, stack, additional):
+def expected_tracks(cache, stack, additional, grasped=False):
     panel = json.loads((PC / "transfer-three-trackers/scores.json").read_bytes())[
         "tracks"
     ]
     roster = {r["stream"]: r for r in panel if ("native" not in r) == additional}
     if len(roster) != 30:
         raise ValueError("unexpected transfer roster")
-    if not additional:
+    if not additional and not grasped:
         source = PC / "live-gap-bearings"
         rows = json.loads((source / "scores.json").read_bytes())["tracks"]
         if {r["stream"] for r in rows} != roster.keys():
@@ -42,13 +42,14 @@ def expected_tracks(cache, stack, additional):
             )
             yield n, roster[n], packet, expected, r["additions"]
         return
-    public = PC / "flow-gap-depth/measured/transfer-decisions.json.gz"
+    group = "grasped" if grasped else "transfer"
+    public = PC / "flow-gap-depth/measured" / (group + "-decisions.json.gz")
     proposals = {
         r["stream"]: r
         for r in json.loads(gzip.decompress(public.read_bytes()))["tracks"]
     }
-    for name, folder, filename, d, _, _, sha in enrollment(cache, "transfer", stack):
-        if name not in roster:
+    for name, folder, filename, d, ref, _, sha in enrollment(cache, group, stack):
+        if not grasped and name not in roster:
             continue
         row = proposals[name]
         if row["baseline"] != sha or row["archive_sha256"] != d["archive_sha256"]:
@@ -63,15 +64,17 @@ def expected_tracks(cache, stack, additional):
                 added.append(e["frame"])
         yield (
             name,
-            roster[name],
+            ref if grasped else roster[name],
             cache / folder / "inputs" / filename,
             {**d, "poses": poses},
             added,
         )
 
 
-def collect(cache, repo, alternate, native_python, additional=False):
+def collect(cache, repo, alternate, native_python, additional=False, grasped=False):
     out = PC / "combined-dex-native-additional" if additional else OUT
+    if grasped:
+        out = PC / "composed-dex-grasped"
     for root, rev in ((repo, SDK), (alternate, ALTERNATE)):
         if (
             subprocess.check_output(
@@ -105,7 +108,7 @@ def collect(cache, repo, alternate, native_python, additional=False):
     boots = set()
     with ExitStack() as stack:
         for n, meta, packet, expected, additions in expected_tracks(
-            cache, stack, additional
+            cache, stack, additional, grasped
         ):
             order = sorted(
                 MODES, key=lambda m: hashlib.sha256((n + "/" + m).encode()).digest()
@@ -198,7 +201,7 @@ def collect(cache, repo, alternate, native_python, additional=False):
                 tr["returns"][mode] = dict(member=member, sha256=digest(path))
                 files[member] = path
                 print(len(files), member, flush=True)
-    if len(boots) != 1 or len(files) != 90:
+    if len(boots) != 1 or len(files) != (144 if grasped else 90):
         raise ValueError("incomplete or GPU mismatch")
     out.mkdir(exist_ok=True)
     with tarfile.open(out / "trajectories.tar.gz", "w:gz") as archive:
@@ -221,4 +224,6 @@ def collect(cache, repo, alternate, native_python, additional=False):
 
 
 if __name__ == "__main__":
-    collect(*map(Path, sys.argv[1:5]), additional=sys.argv[5:] == ["additional"])
+    panels = {(): (False, False), ("additional",): (True, False), ("grasped",): (False, True)}
+    additional, grasped = panels[tuple(sys.argv[5:])]
+    collect(*map(Path, sys.argv[1:5]), additional=additional, grasped=grasped)
