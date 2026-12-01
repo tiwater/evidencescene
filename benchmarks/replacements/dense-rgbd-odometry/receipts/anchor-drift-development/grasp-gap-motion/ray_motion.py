@@ -54,9 +54,25 @@ def check(a, b, motion, k):
     if usable.sum() < 6:
         return None
     values = err[usable]
-    return {
+    report = {
         "cells": len(values),
         "median_px": float(np.median(values)),
         "over3px": int((values > 3).sum()),
         "over6px": int((values > 6).sum()),
     }
+
+    paired = (a[:, 2] > 0) & (b[:, 2] > 0)
+    if paired.sum() >= 6:
+        rays = np.column_stack(
+            ((a[paired, :2] - k[:2, 2]) / k.diagonal()[:2], np.ones(paired.sum()))
+        )
+        expected_z = (rays @ motion[2, :3]) * a[paired, 2] + 1000 * motion[2, 3]
+        delta = b[paired, 2] - expected_z
+        report["depth"] = {
+            "cells": len(delta),
+            "median_signed_mm": float(np.median(delta)),
+            "median_abs_mm": float(np.median(np.abs(delta))),
+            "nearer_over25mm": int((delta < -25).sum()),
+            "farther_over25mm": int((delta > 25).sum()),
+        }
+    return report

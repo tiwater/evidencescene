@@ -24,7 +24,7 @@ COHORTS = {
 }
 
 
-def transfer(cache, work, revision=REVISION):
+def transfer(cache, work, revision=REVISION, tracks=()):
     sys.path.insert(0, str(HERE.parents[2]))
     from audit_local_sdk_identity import expected_sources
 
@@ -91,6 +91,11 @@ def transfer(cache, work, revision=REVISION):
     if len(jobs) != 202 or len({j[1] for j in jobs}) != len(jobs):
         raise ValueError("incomplete or duplicate development roster")
     print("202 opened object tracks admitted", flush=True)
+    if tracks:
+        selected = set(tracks)
+        jobs = [j for j in jobs if j[1] in selected]
+        if {j[1] for j in jobs} != selected:
+            raise ValueError("requested track is outside the opened roster")
     for idx, (sdk, name, obj, packet, identity, decoded, gpu) in enumerate(jobs, 1):
         output = work / "trajectories" / name
         if not output.exists():
@@ -129,5 +134,6 @@ if __name__ == "__main__":
     parser.add_argument("cache", type=Path)
     parser.add_argument("work", type=Path)
     parser.add_argument("--revision", default=REVISION)
+    parser.add_argument("--track", dest="tracks", action="append", default=[])
     args = parser.parse_args()
     transfer(**vars(args))
