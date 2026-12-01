@@ -1,5 +1,6 @@
 """Verify and summarize four repeated SDK processes for each opened development stream."""
 
+import argparse
 import gzip
 import hashlib
 import json
@@ -46,14 +47,15 @@ def pose_digest(poses):
     return digest.hexdigest()
 
 
-def summarize(archive):
+def summarize(archive, candidate=REVISIONS["candidate"]):
+    revisions = {**REVISIONS, "candidate": candidate}
     workers = {}
     identities = {}
     device = {}
     results = {}
     with TemporaryDirectory() as tmp:
         harness = Path(tmp) / "replay_dex_observations.py"
-        for arm, revision in REVISIONS.items():
+        for arm, revision in revisions.items():
             source = str(BENCH.relative_to(REPO) / harness.name)
             harness.write_bytes(
                 subprocess.check_output(
@@ -137,8 +139,12 @@ def summarize(archive):
         raise ValueError(
             "libraries or model weights differ between the implementations"
         )
-    return {"revisions": REVISIONS, **device, "streams": results}
+    return {"revisions": revisions, **device, "streams": results}
 
 
 if __name__ == "__main__":
-    print(json.dumps(summarize(HERE / "raw-trials.tar.gz"), indent=2, allow_nan=False))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, default=HERE / "raw-trials.tar.gz")
+    parser.add_argument("--candidate", default=REVISIONS["candidate"])
+    args = parser.parse_args()
+    print(json.dumps(summarize(**vars(args)), indent=2, allow_nan=False))
