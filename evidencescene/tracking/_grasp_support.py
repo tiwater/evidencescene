@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from ._multiview_registration import lift, rigid
+from ._multiview_registration import first_surface_pixels, lift, rigid
 
 
 MODEL_SHA256 = "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
@@ -30,7 +30,7 @@ def target_points(frame):
     x, y = x[neighbors >= 5], y[neighbors >= 5]
     if len(x) < 20:
         return None
-    _, chosen = np.unique(np.column_stack((x // 3, y // 3)), axis=0, return_index=True)
+    chosen = first_surface_pixels(x, y, depth.shape[0])
     chosen = chosen[np.linspace(0, len(chosen) - 1, min(len(chosen), 300), dtype=int)]
     x, y = x[chosen], y[chosen]
     return lift(np.column_stack((x, y)), depth[y, x] * .001, frame.intrinsics)

@@ -3,7 +3,7 @@
 import cv2
 import cupy as cp
 import numpy as np
-from ._multiview_registration import lift
+from ._multiview_registration import first_surface_pixels, lift
 
 
 class Surface:
@@ -20,8 +20,7 @@ class Surface:
             return
         # Use a regular sampling of measured object regions. Fit samples and
         # validation samples come from different original image cells.
-        cell = np.column_stack((x // 3, y // 3))
-        _, take = np.unique(cell, axis=0, return_index=True)
+        take = first_surface_pixels(x, y, z.shape[0])
         if len(take) > 1024:
             take = take[np.linspace(0, len(take) - 1, 1024, dtype=int)]
         x, y = x[take], y[take]

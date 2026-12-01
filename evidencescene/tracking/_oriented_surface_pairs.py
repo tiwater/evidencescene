@@ -1,9 +1,11 @@
 """Propose rigid poses using measured point-pair distances, surface normals and appearance."""
 
+from math import prod
+
 import numpy as np, cv2
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
-from ._multiview_registration import lift
+from ._multiview_registration import first_surface_pixels, lift
 from ._observed_surface_comparison import Surface, direction
 
 
@@ -24,8 +26,7 @@ class PairModel:
         good = (depth[y, x] > lo - width) & (depth[y, x] < hi + width)
         x, y = x[good], y[good]
         allp = lift(np.column_stack((x, y)), depth[y, x] * 0.001, frame.intrinsics)
-        cells = np.column_stack((x // 3, y // 3))
-        _, ids = np.unique(cells, axis=0, return_index=True)
+        ids = first_surface_pixels(x, y, depth.shape[0])
         if len(ids) > 160:
             ids = ids[np.linspace(0, len(ids) - 1, 160, dtype=int)]
         if len(ids) < 16:
@@ -75,6 +76,26 @@ class PairModel:
         self.ok = self.surface.ready
 
 
+def motion_vote_counts(cells):
+    """Return first representatives and counts in lexicographic motion-cell order."""
+    columns = np.ascontiguousarray(cells.T, dtype=np.int64)
+    minima = columns.min(axis=1)
+    widths = [
+        int(high) - int(low) + 1 for high, low in zip(columns.max(axis=1), minima)
+    ]
+    # Mixed-radix integer order is exactly the tuple order. Large translation
+    # ranges can exceed an integer, in which case retain the tuple comparison.
+    if prod(widths) > np.iinfo(np.int64).max:
+        _, first, counts = np.unique(cells, axis=0, return_index=True, return_counts=True)
+        return first, counts
+    code = columns[0] - minima[0]
+    for axis, width in enumerate(widths[1:], 1):
+        code *= width
+        code += columns[axis] - minima[axis]
+    _, first, counts = np.unique(code, return_index=True, return_counts=True)
+    return first, counts
+
+
 def propose(a, b):
     if not (a.ok and b.ok):
         return None
@@ -95,7 +116,7 @@ def propose(a, b):
     pivot = R @ a.center + t
     # Merge repeated votes, choosing one representative of each motion cell.
     key = np.rint(np.column_stack((q / 0.085, (pivot - b.center) / 0.008))).astype(int)
-    _, ix, cnt = np.unique(key, axis=0, return_index=True, return_counts=True)
+    ix, cnt = motion_vote_counts(key)
     choose = np.argsort(-cnt, kind="stable")[:750]
     idx = ix[choose]
     P = np.broadcast_to(np.eye(4), (len(idx), 4, 4)).copy()

@@ -23,6 +23,12 @@ def transform(points, pose):
     return points @ pose[:3, :3].T + pose[:3, 3]
 
 
+def first_surface_pixels(x, y, height):
+    """First pixel in each 3-by-3 cell, ordered by column then row."""
+    cell = (x // 3) * ((height + 2) // 3) + y // 3
+    return np.unique(cell, return_index=True)[1]
+
+
 def lift(uv, depth, k):
     return (
         np.column_stack(((uv - k[:2, 2]) / k.diagonal()[:2], np.ones(len(uv))))
