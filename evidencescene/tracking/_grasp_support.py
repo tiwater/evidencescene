@@ -157,6 +157,8 @@ class GraspSupport:
         self.shape = GraspShapeConsensus()
         from ._partial_grasp_material import PartialGraspMaterial
         self.partial_material = PartialGraspMaterial()
+        from ._planar_grasp import PlanarGraspRecovery
+        self.planar = PlanarGraspRecovery()
 
     def _infer(self, frame):
         import mediapipe as mp

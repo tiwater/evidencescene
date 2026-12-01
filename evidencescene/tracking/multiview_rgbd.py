@@ -315,6 +315,9 @@ class MultiviewRgbdBackend:
                 )
                 if partial is not None:
                     pose, temporal_evidence = partial
+                planar = self._grasp_support.planar.update(frame, self._index, self._grasp_support.landmarks, pose)
+                if planar is not None:
+                    pose, temporal_evidence = planar
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
