@@ -1,6 +1,7 @@
 """Carry camera hypotheses across a gap and publish only upon independent surface validation."""
 
 from collections import deque
+from dataclasses import dataclass
 from functools import cached_property
 import hashlib
 import json
@@ -13,6 +14,20 @@ from ._sparse_measured_surface import SparseSurface
 from ._visible_surface import compare_surface_motion, surface_rivals
 
 
+@dataclass
+class CameraPath:
+    motion: np.ndarray
+    cost: float
+    length: int
+    digest: str
+
+
+def fingerprint(record):
+    return hashlib.sha256(
+        json.dumps(record, sort_keys=True, allow_nan=False).encode()
+    ).hexdigest()
+
+
 class CameraObservation:
     def __init__(self, frame, index, pose):
         self.frame = frame
@@ -23,6 +38,7 @@ class CameraObservation:
         self.length = 0
         self.origin = index
         self.digest = frame.evidence_hash
+        self.paths = {}
 
     @cached_property
     def surface(self):
@@ -86,29 +102,98 @@ class CameraSurfaceReentry:
 
     def update(self, frame, index, pose, get_model):
         current = CameraObservation(frame, index, pose)
-        link, edge = None, None
+        link, local = None, None
+        candidates = {}
+        best_local = None
+        active = {source.index for source in self.surfaces}
+        for previous in self.recent:
+            if index - previous.index not in (1, 2, 4, 8):
+                continue
+            roots = previous.paths.keys() & active
+            local_needed = pose is None and previous.pose is not None
+            if not roots and not local_needed:
+                continue
+            estimate = current.motion_from(previous, get_model)
+            if estimate is None:
+                continue
+            motion, checks = estimate
+            cost = 1 / checks["background_validation_inliers"]
+            if local_needed:
+                local_cost = previous.cost + cost
+                if best_local is None or local_cost < best_local[0]:
+                    best_local = local_cost, previous, motion, checks
+            for root in roots:
+                path = previous.paths[root]
+                total = path.cost + cost
+                if root not in candidates or total < candidates[root][0]:
+                    candidates[root] = total, previous, path, motion, checks
+
+        edges, records = {}, []
+        for root, (total, previous, path, motion, checks) in sorted(candidates.items()):
+            if previous.index not in edges:
+                edge = dict(
+                    source_frame_index=previous.index,
+                    target_frame_index=index,
+                    source_hash=previous.frame.evidence_hash,
+                    target_hash=frame.evidence_hash,
+                    current_from_source=motion.tolist(),
+                    **checks,
+                )
+                edges[previous.index] = dict(edge, edge_sha256=fingerprint(edge))
+            record = dict(
+                root_frame_index=root,
+                source_frame_index=previous.index,
+                edge_sha256=edges[previous.index]["edge_sha256"],
+                parent_path_sha256=path.digest,
+                length=path.length + 1,
+            )
+            digest = fingerprint(record)
+            records.append(dict(record, path_sha256=digest))
+            current.paths[root] = CameraPath(
+                motion @ path.motion, total, path.length + 1, digest
+            )
+
         if pose is not None:
             if index % 8 == 0 and current.surface.ready:
                 self.surfaces.append(current)
+                current.paths[index] = CameraPath(
+                    np.eye(4), 0.0, 0, frame.evidence_hash
+                )
         else:
-            best = None
-            for previous in self.recent:
-                if index - previous.index not in (1, 2, 4, 8) or previous.pose is None:
-                    continue
-                estimate = current.motion_from(previous, get_model)
-                if estimate is None:
-                    continue
-                motion, checks = estimate
-                cost = previous.cost + 1 / checks["background_validation_inliers"]
-                if best is None or cost < best[0]:
-                    best = cost, previous, motion, checks
-            if best is not None:
-                _, previous, motion, checks = best
-                edge = current.extend(previous, motion, checks)
-                if current.surface.ready:
+            if best_local is not None:
+                _, previous, motion, checks = best_local
+                local = current.extend(previous, motion, checks)
+            if (candidates or best_local is not None) and current.surface.ready:
+                link = self.confirm_path(current)
+                if link is None and current.pose is not None:
                     link = self.confirm(current)
         self.recent.append(current)
-        return link, edge
+        evidence = (
+            dict(edges=list(edges.values()), paths=records, local=local)
+            if records or local
+            else None
+        )
+        return link, evidence
+
+    def confirm_path(self, current):
+        sources = [s for s in reversed(self.surfaces) if s.index in current.paths]
+        for source in sorted(sources, key=lambda s: current.paths[s.index].cost):
+            path = current.paths[source.index]
+            evidence = compare_surface_motion(
+                source.surface, current.surface, path.motion, source.alternatives
+            )
+            if evidence is not None:
+                return path.motion @ source.pose, dict(
+                    method="continuous_camera_path_verified_by_measured_target_surface",
+                    source_frame_index=source.index,
+                    source_hash=source.frame.evidence_hash,
+                    target_hash=current.frame.evidence_hash,
+                    root_frame_index=source.index,
+                    camera_edges=path.length,
+                    path_sha256=path.digest,
+                    **evidence,
+                )
+        return None
 
     def confirm(self, current):
         seen = set()

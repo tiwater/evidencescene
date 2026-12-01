@@ -70,14 +70,18 @@ def test_camera_path_needs_a_published_surface_and_has_bounded_history(monkeypat
     pose = np.eye(4)
     for i in range(72):
         frame = SimpleNamespace(evidence_hash=f"ordinary{i}")
-        assert s.update(frame, i, pose, None) == (None, None)
+        assert s.update(frame, i, pose, None)[0] is None
     assert len(s.surfaces) == 8 and len(s.recent) == 8
     link, edge = s.update(SimpleNamespace(evidence_hash="missing72"), 72, None, None)
-    assert link is None and edge["length"] == 1 and edge["source_frame_index"] < 72
+    assert (
+        link is None
+        and edge["local"]["length"] == 1
+        and edge["local"]["source_frame_index"] < 72
+    )
     assert not s.recent[-1].published_anchor
     witnessed = True
     link, edge = s.update(SimpleNamespace(evidence_hash="missing73"), 73, None, None)
-    assert link[1]["path_sha256"] == edge["path_sha256"]
+    assert link[1]["path_sha256"] in [r["path_sha256"] for r in edge["paths"]]
     assert link[1]["source_frame_index"] < 72 and not s.recent[-1].published_anchor
     s.clear()
     assert s.update(SimpleNamespace(evidence_hash="missing74"), 74, None, None) == (
