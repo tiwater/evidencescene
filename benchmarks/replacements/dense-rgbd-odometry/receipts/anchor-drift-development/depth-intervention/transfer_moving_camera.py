@@ -15,20 +15,21 @@ FROZEN = "e88bf9c3c53f05f0616bd989955d21f869aa37ea"
 SCENES = ("003_009_036_040_052_061", "005_007_010_019_051")
 
 
-def run(cache, work, baseline, candidate, archives, revision=REVISION):
+def run(cache, work, baseline, candidate, archives, revision=REVISION,
+        control_revision=FROZEN, dataset="prior-transfer", scenes=SCENES):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     from audit_local_sdk_identity import expected_sources
 
-    inputs = cache / "prior-transfer/data/inputs"
+    inputs = cache / dataset / "data/inputs"
     split = json.loads(
         (baseline / BENCH / "receipts/ycbm-scene-split.json").read_bytes()
     )
-    if not set(SCENES).issubset(split["partitions"]["development"]):
+    if not set(scenes).issubset(split["partitions"]["development"]):
         raise ValueError("recordings must belong to the opened development partition")
     expected_workers = {}
     checkout = {"control": baseline, "candidate": candidate}
     for arm, repo in checkout.items():
-        expected = FROZEN if arm == "control" else revision
+        expected = control_revision if arm == "control" else revision
         if (
             subprocess.check_output(
                 ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
@@ -53,7 +54,7 @@ def run(cache, work, baseline, candidate, archives, revision=REVISION):
             repo, expected, repo / BENCH / "replay_dex_observations.py"
         )
     cases = []
-    for scene in SCENES:
+    for scene in scenes:
         data = json.loads((inputs / scene / "_object_settings.json").read_bytes())[
             "exported_objects"
         ]
@@ -137,7 +138,7 @@ def run(cache, work, baseline, candidate, archives, revision=REVISION):
             check=True,
         )
         cases.extend(json.loads((root / "paired-score.json").read_bytes()))
-    if len(cases) != 42:
+    if len(cases) != 21 * len(scenes):
         raise ValueError("incomplete comparison")
     (work / "moving-camera/scores.json").write_text(
         json.dumps(cases, indent=2, allow_nan=False) + "\n"
@@ -149,4 +150,7 @@ if __name__ == "__main__":
     for arg in ("cache", "work", "baseline", "candidate", "archives"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--revision", default=REVISION)
+    parser.add_argument("--control-revision", default=FROZEN)
+    parser.add_argument("--dataset", default="prior-transfer")
+    parser.add_argument("--scenes", nargs="+", default=SCENES)
     run(**vars(parser.parse_args()))
