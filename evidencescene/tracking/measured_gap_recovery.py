@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+import numpy as np
+
 from ._gap_bearings import GapBearings
 
 
@@ -52,17 +54,43 @@ class MeasuredGapRecoveryBackend:
         pose, evidence = self._flow.observe(
             frame, row["output_index"], row["camera_from_object"]
         )
-        # The parent may retire a source while flow still holds its original image.
-        # Use the parent's latest row whenever both still retain it.
+        # An earlier measured relative transform survives only as long as its
+        # target remains in scope and its source is still a valid pose.
         kept = self._flow.retained_ids
+        surviving = {}
+        for key, addition in self._supplements.items():
+            target = observations.get(key)
+            if target is None:
+                continue
+            if target["input_evidence_hash"] != addition["input_evidence_hash"]:
+                raise ValueError("a retained target identity was reused")
+            if target["camera_from_object"] is not None:
+                continue
+            proof = addition["gap_bearing_evidence"]
+            source_id = f"{proof['source_frame']:06d}"
+            source = (
+                observations[source_id]
+                if source_id in observations
+                else self._anchors[source_id]
+            )
+            if source["input_evidence_hash"] != proof["source_hash"]:
+                raise ValueError("a measured flow source identity was reused")
+            revised = source["camera_from_object"]
+            if revised is None:
+                continue
+            if revised != proof["source_camera_from_object"]:
+                proof["source_camera_from_object"] = deepcopy(revised)
+                addition["camera_from_object"] = (
+                    np.asarray(proof["target_camera_from_source_camera"]) @ revised
+                ).tolist()
+            surviving[key] = addition
+            kept.add(source_id)
+        self._supplements = surviving
         self._anchors = {
             key: deepcopy(observations[key])
             if key in observations
             else self._anchors[key]
             for key in kept
-        }
-        self._supplements = {
-            k: v for k, v in self._supplements.items() if k in observations
         }
         if evidence is not None:
             if (
@@ -94,12 +122,7 @@ class MeasuredGapRecoveryBackend:
             if key not in observations:
                 observations[key] = deepcopy(anchor)
         for key, addition in self._supplements.items():
-            # A later authoritative revision by the parent takes precedence.
-            if (
-                key not in observations
-                or observations[key]["camera_from_object"] is None
-            ):
-                observations[key] = deepcopy(addition)
+            observations[key] = deepcopy(addition)
         ids = set(observations)
         snapshot = {
             **snapshot,

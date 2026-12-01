@@ -316,6 +316,8 @@ class GapBearings:
                     source_frame=index,
                     source_hash=earlier.evidence_hash,
                     target_hash=frame.evidence_hash,
+                    target_camera_from_source_camera=relative.tolist(),
+                    source_camera_from_object=pose.tolist(),
                     matches=len(p),
                     flow_weights_sha256=WEIGHTS_SHA256,
                 )
