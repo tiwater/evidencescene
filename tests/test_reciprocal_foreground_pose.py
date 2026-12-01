@@ -78,3 +78,17 @@ def test_unresolved_first_pass_reuses_fits_and_admits_other_retained_views(monke
     assert [w["source_frame"] for w in event["witnesses"]] == [7, 3]
     assert calls == [0, 4, 6, 7, 3]
     assert [s.index for s in state.sources] == [0, 3, 4, 6, 7]
+
+
+def test_group_screen_keeps_order_bounds_and_falls_back_on_limited_gpu(monkeypatch):
+    calls = []
+
+    def screen(group, *args):
+        calls.append(group)
+        if group[0] == 4:
+            raise recovery.torch.cuda.OutOfMemoryError()
+        return [group[-1]]
+
+    monkeypatch.setattr(recovery, "_screen_group", screen)
+    assert list(recovery._screen_sources(range(9), None, None, None)) == [3, 4, 5, 6, 7, 8]
+    assert calls == [[0, 1, 2, 3], [4, 5, 6, 7]]

@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
+import torch
 
 from ._context_rgbd_flow import crop
 from ._exterior_range_flow import _dense_pair, _sample
@@ -42,7 +43,10 @@ class ForegroundSource:
 
 
 def matched_points(source, current, frame, model):
-    forward, reverse = _dense_pair(source.crop, current, model)
+    return _points_from_flow(source, current, frame, *_dense_pair(source.crop, current, model))
+
+
+def _points_from_flow(source, current, frame, forward, reverse):
     p = source.pixels
     start = p * source.crop.scale + source.crop.origin
     end = start + _sample(forward, start)
@@ -62,6 +66,35 @@ def matched_points(source, current, frame, model):
     order = selected[np.lexsort((photo[selected], closure[selected], cells[selected]))]
     keep = order[np.unique(cells[order], return_index=True)[1]]
     return p[keep], destination[keep], source.depths[keep], frame.depth_mm[y[keep], x[keep]]
+
+
+def _screen_group(sources, current, frame, model):
+    """Check up to four candidate views together before serial metric confirmation."""
+    images = np.stack([image for source in sources for image in (source.crop.image, current.image)])
+    rgb = torch.from_numpy(images).to("cuda").permute(0, 3, 1, 2).contiguous().float() / 127.5 - 1
+    reverse = rgb.reshape(len(sources), 2, *rgb.shape[1:]).flip(1).reshape_as(rgb)
+    with torch.inference_mode():
+        flow = model(rgb, reverse, num_flow_updates=12)[-1].permute(0, 2, 3, 1).cpu().numpy()
+    paired = flow.reshape(len(sources), 2, *flow.shape[1:])
+    admitted = []
+    for source, directions in zip(sources, paired, strict=True):
+        matches = _points_from_flow(source, current, frame, *directions)
+        if metric_motion(frame.intrinsics, *matches) is not None:
+            admitted.append(source)
+    return admitted
+
+
+def _screen_sources(sources, current, frame, model):
+    ordered = list(sources)
+    for start in range(0, len(ordered), 4):
+        group = ordered[start:start + 4]
+        if len(group) > 1:
+            try:
+                group = _screen_group(group, current, frame, model)
+            except torch.cuda.OutOfMemoryError:
+                # A device that can track one pair may lack room for four.
+                pass
+        yield from group
 
 
 def fit_partition(points, depths, pixels, k, fold):
@@ -144,7 +177,8 @@ class ReciprocalForegroundRecovery:
                 return result
         else:
             remaining = self.sources
-        proposals.extend(self._proposals(remaining, current, frame, model))
+        survivors = _screen_sources(remaining, current, frame, model)
+        proposals.extend(self._proposals(survivors, current, frame, model))
         return self._corroborate(proposals, frame.evidence_hash)
 
     @staticmethod
