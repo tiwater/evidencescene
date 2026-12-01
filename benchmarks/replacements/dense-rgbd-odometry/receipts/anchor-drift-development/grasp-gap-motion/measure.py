@@ -1,0 +1,181 @@
+"""Reconstruct motion and paired accuracy during every opened grasp-target outage."""
+
+import argparse
+import io
+import json
+import sys
+import tarfile
+from pathlib import Path
+from zipfile import ZipFile
+
+import cv2
+import numpy as np
+import yaml
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "depth-intervention"))
+from assess import full_score, sha
+from compare_dex_development_accuracy import track
+from diagnose_dex_native_only import measure
+from qualify import polar_so3
+from score_dex_pair import MODELS
+from transfer_reentry import COHORTS
+
+
+def matched_scores(raw, expected, refs, mesh):
+    actual = full_score(raw["poses"], refs, mesh)
+    for key in ("published", "over90", "denominator", "auc"):
+        if abs(actual[key] - expected[key]) > (1e-10 if key == "auc" else 0):
+            raise ValueError(
+                f"archived result disagrees with original annotation: {key}"
+            )
+    gauge = (
+        None
+        if raw["poses"][0] is None
+        else np.linalg.solve(polar_so3(raw["poses"][0]), refs[0])
+    )
+    return [
+        None if pose is None or gauge is None else polar_so3(pose) @ gauge
+        for pose in raw["poses"]
+    ]
+
+
+def score(cache):
+    groups = []
+    for suffix, folder in COHORTS.items():
+        data = cache / folder
+        packets = {
+            (c["session"], c["camera"]): c
+            for c in json.loads((data / "plan.json").read_bytes())
+        }
+        sdk = HERE.parent / "dex-development" / ("local-dex-pairs-e88bf9c" + suffix)
+        native = (
+            sdk.parent
+            / json.loads((sdk / "archived-native-accuracy.json").read_bytes())[
+                "native_receipt"
+            ]
+        )
+        reference = {
+            (r["subject"], r["session"], r["camera"], r["target"]): r
+            for r in json.loads((native / "rows.json").read_bytes())
+        }
+        with (
+            tarfile.open(sdk / "candidate-tracks.tar.gz") as local,
+            tarfile.open(native / "paired-tracks.tar.gz") as remote,
+        ):
+            for row in json.loads((sdk / "summary.json").read_bytes())["rows"]:
+                if not row["grasped"]:
+                    continue
+                sub, rec, cam, obj = (
+                    row[k] for k in ("subject", "session", "camera", "target")
+                )
+                ref = reference[sub, rec, cam, obj]
+                if (
+                    sub not in ("20200709-subject-01", "20200813-subject-02")
+                    or not ref["grasp_target"]
+                    or ref["status"] != "scored"
+                ):
+                    raise ValueError("unexpected development roster")
+                a = track(
+                    local,
+                    f"{sub}/{rec}/{cam}/{obj}.json.gz",
+                    row["candidate"]["trajectory_sha256"],
+                )
+                b = track(
+                    remote,
+                    f"results/control/{sub}--{rec}--{cam}/{obj}.json.gz",
+                    ref["trajectory_sha256"]["bundletrack"],
+                )
+                packet = data / "inputs" / packets[rec, cam]["filename"]
+                shard = data / "data" / sub / (rec + ".tar")
+                points = data / "models" / MODELS[obj - 1] / "points.xyz"
+                if (
+                    sha(shard) != ref["action_sha256"]
+                    or sha(points) != ref["model_sha256"]
+                    or sha(packet) != a["archive_sha256"]
+                    or a["archive_sha256"] != b["archive_sha256"]
+                    or a["decoded_inputs_sha256"] != b["decoded_inputs_sha256"]
+                ):
+                    raise ValueError("input, reference or model changed")
+                mesh = np.loadtxt(points)
+                center = np.r_[mesh.mean(axis=0), 1.0]
+                axis = np.linalg.eigh(np.cov(mesh.T))[1][:, -1]
+                refs = []
+                with tarfile.open(shard) as arc:
+                    slot = yaml.safe_load(arc.extractfile("meta.yml"))["ycb_ids"].index(
+                        obj
+                    )
+                    for i in range(a["frames"]):
+                        with np.load(
+                            io.BytesIO(
+                                arc.extractfile(f"{cam}/labels_{i:06d}.npz").read()
+                            )
+                        ) as labels:
+                            v = labels["pose_y"][slot]
+                        refs.append(np.vstack([v, [0, 0, 0, 1]]) if v.any() else None)
+                sa = matched_scores(a, row["candidate"], refs, mesh)
+                sb = matched_scores(b, ref["bundletrack"], refs, mesh)
+                previous = None
+                gaps = []
+                with ZipFile(packet) as z:
+                    for i, (ours, theirs, gt) in enumerate(
+                        zip(sa, sb, refs, strict=True)
+                    ):
+                        if ours is not None:
+                            previous = i
+                            continue
+                        if i == 0 or gt is None:
+                            continue
+                        mask = (
+                            cv2.imdecode(
+                                np.frombuffer(z.read(f"seg/{i:06d}.png"), np.uint8), -1
+                            )
+                            == obj
+                        )
+                        dep = cv2.imdecode(
+                            np.frombuffer(z.read(f"depth/{i:06d}.png"), np.uint8), -1
+                        )
+                        case = {
+                            "frame": i,
+                            "previous_sdk": previous,
+                            "target_pixels": int(mask.sum()),
+                            "measured_pixels": int((mask & (dep > 0)).sum()),
+                        }
+                        for key, pose in (
+                            ("native", theirs),
+                            ("last_sdk", None if previous is None else sa[previous]),
+                            (
+                                "last_reference",
+                                None if previous is None else refs[previous],
+                            ),
+                        ):
+                            case[key] = (
+                                None
+                                if pose is None
+                                else measure(
+                                    polar_so3(pose), polar_so3(gt), mesh, center, axis
+                                )
+                            )
+                        gaps.append(case)
+                groups.append(
+                    {
+                        "cohort": folder,
+                        "subject": sub,
+                        "recording": rec,
+                        "camera": cam,
+                        "target": obj,
+                        "sdk_sha256": row["candidate"]["trajectory_sha256"],
+                        "native_sha256": ref["trajectory_sha256"]["bundletrack"],
+                        "denominator": row["candidate"]["denominator"],
+                        "sdk_published": row["candidate"]["published"],
+                        "native_published": ref["bundletrack"]["published"],
+                        "gaps": gaps,
+                    }
+                )
+    return groups
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("cache", type=Path)
+    print(json.dumps(score(p.parse_args().cache), indent=2, allow_nan=False))
