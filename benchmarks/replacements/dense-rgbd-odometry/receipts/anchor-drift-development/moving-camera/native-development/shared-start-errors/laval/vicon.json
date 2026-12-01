@@ -1,0 +1,77 @@
+{
+  "clock-hard": {
+    "scored": {
+      "candidate": {
+        "auc": 0.8721523448756894,
+        "denominator": 202,
+        "published": 202,
+        "over90": 0
+      },
+      "bundletrack": {
+        "auc": 0.8958102926759265,
+        "denominator": 202,
+        "published": 202,
+        "over90": 0
+      }
+    },
+    "frames": 203,
+    "changes_from_clean": [],
+    "prior_update_p50_ms": 71.53692150313873,
+    "trial_update_p50_ms": 235.4064540049876,
+    "prior_update_p95_ms": 244.46548324413016,
+    "trial_update_p95_ms": 410.31081504697795,
+    "candidate_sha256": "e98ae0fcf7a0ec657156e549b4867d7c3d5bc61e95bffe28c2138f96214149f4",
+    "reference": "Laval Vicon",
+    "native_sha256": "17cae98485636a07f603f048c3268dce0d206d73efb5975763276366b202024b"
+  },
+  "clock-full": {
+    "scored": {
+      "candidate": {
+        "auc": 0.9337273575395436,
+        "denominator": 204,
+        "published": 204,
+        "over90": 0
+      },
+      "bundletrack": {
+        "auc": 0.9133487233804335,
+        "denominator": 204,
+        "published": 198,
+        "over90": 0
+      }
+    },
+    "frames": 205,
+    "changes_from_clean": [],
+    "prior_update_p50_ms": 64.79444199067075,
+    "trial_update_p50_ms": 220.53751999919768,
+    "prior_update_p95_ms": 240.2179793563846,
+    "trial_update_p95_ms": 394.6257122501265,
+    "candidate_sha256": "3e3e32fe224163ab960acf36c7aaed8ab622c623ec297710791a2f1eb9eb6190",
+    "reference": "Laval Vicon",
+    "native_sha256": "24a2a0caf6eeee4d4b6b29f67ef421e5e1288d47cec97167b84171d30c252472"
+  },
+  "cookiejar": {
+    "scored": {
+      "candidate": {
+        "auc": 0.8841829767779099,
+        "denominator": 295,
+        "published": 295,
+        "over90": 0
+      },
+      "bundletrack": {
+        "auc": 0.8132717620969273,
+        "denominator": 295,
+        "published": 295,
+        "over90": 0
+      }
+    },
+    "frames": 296,
+    "changes_from_clean": [],
+    "prior_update_p50_ms": 37.70187000918668,
+    "trial_update_p50_ms": 197.09103800414596,
+    "prior_update_p95_ms": 213.38758250494723,
+    "trial_update_p95_ms": 369.59759920719085,
+    "candidate_sha256": "7d736fd1c1225e46e916ae47ad35f9daa82bca2f2586bf2c8d83f084f1cfcc4e",
+    "reference": "Laval Vicon",
+    "native_sha256": "66933410eb0fb9759d54df5f1ebee1c7639d0f6c66ab4b66021c365efd49d973"
+  }
+}
