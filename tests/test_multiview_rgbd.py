@@ -29,6 +29,9 @@ def test_registered_candidate_history_failure_and_stream_identity(edges):
         MultiviewRgbdBackend(edge_refinement=edges, verify_pose=True),
         CausalObjectSurface(),
     )
+    # The geometry-only worker has an initialized recovery module but explicitly
+    # disables its optical-flow owner before processing its first frame.
+    backend._foreground_recovery = SimpleNamespace(update=lambda *args: pytest.fail("flow is disabled"))
     masks = SimpleNamespace(
         advance=lambda frame, initialize=False: frame,
         close=lambda: None,

@@ -353,7 +353,7 @@ class MultiviewRgbdBackend:
                     recovered, camera_edge = self._camera_reentry.update(frame, self._index, pose, self._motion_hypotheses.get_flow_model)
                     if recovered is not None:
                         pose, temporal_evidence = recovered
-            if self._foreground_recovery is not None:
+            if self._foreground_recovery is not None and self._motion_hypotheses is not None:
                 link = self._foreground_recovery.update(frame, self._index, pose,
                     self._motion_hypotheses.get_flow_model, self._awaits_measured_link)
                 if link is not None:
