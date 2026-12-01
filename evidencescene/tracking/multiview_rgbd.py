@@ -498,15 +498,19 @@ class MultiviewRgbdBackend:
 
         previous, reference_pose, reference_index = self._last_measured_pose
         check = self._rejected_update
+        free_space = None
         if check is None:
             if pose is None:
                 return None, None
             relative = pose @ np.linalg.inv(reference_pose)
-            # A small change from a stale map can also mean that the object
-            # moved while the map had no support. Verify the first new pose.
             reentered = self._index > reference_index + 1
-            if not reentered and np.trace(relative[:3,:3]) >= 1 + 2*np.cos(np.pi/4):
-                return pose, None
+            if np.trace(relative[:3,:3]) >= 1 + 2*np.cos(np.pi/4):
+                if not reentered:
+                    return pose, None
+                from ._reentry_free_space import contradicts_reentry
+                free_space = contradicts_reentry(previous, frame, relative)
+                if free_space is None:
+                    return pose, None
             check = FirstViewBearings(previous, cuda=self._accelerator is not None)
             import cv2
             gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
@@ -515,14 +519,14 @@ class MultiviewRgbdBackend:
             if direct is not None:
                 method = ("reacquisition_confirmed_by_target_reprojection" if reentered
                           else "large_motion_confirmed_by_target_reprojection")
-                return pose, dict(method=method, **direct)
+                return pose, dict(method=method, **direct, **(free_space or {}))
         link = check.link(frame)
         if link is not None:
             corrected = self._start_measured_map(frame, (link[0] @ reference_pose, link[1]))
             if corrected is not None:
                 return corrected, dict(method="reacquired_from_previous_verified_observation", **{"link":link[1]})
         reason = dict(method="unverified_pose_jump", source_hash=previous.evidence_hash,
-                      target_hash=frame.evidence_hash)
+                      target_hash=frame.evidence_hash, **(free_space or {}))
         if self._rejected_update is None:
             # Discard updates already fused into the map by the rejected branch.
             # Seed only from an observation published before this frame.
