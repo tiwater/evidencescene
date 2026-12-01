@@ -4,6 +4,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 36,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5459393640403154,
     "alternative_scores": [
       0.40103487810091104,
@@ -23,6 +35,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 38,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5978472617486115,
     "alternative_scores": [
       0.31916279721931395,
@@ -42,6 +66,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 40,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.47304016304599356,
     "alternative_scores": [
       0.26136574308493077,
@@ -61,6 +97,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 28,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5204061696641107,
     "alternative_scores": [
       0.32765183872619186,
@@ -80,6 +128,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 29,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5110411205273706,
     "alternative_scores": [
       0.2694940073501505,
@@ -99,6 +159,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 30,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5891166463995423,
     "alternative_scores": [
       0.29264071082409066,
@@ -118,6 +190,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 31,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5100638871890576,
     "alternative_scores": [
       0.32905102894233634,
@@ -137,6 +221,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 32,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.6892060475432091,
     "alternative_scores": [
       0.3320153650452632,
@@ -156,6 +252,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 33,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7541310559675786,
     "alternative_scores": [
       0.289205462370905,
@@ -175,6 +283,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 41,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5983747688548818,
     "alternative_scores": [
       0.33671089326529346,
@@ -194,6 +314,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 48,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.547809442922381,
     "alternative_scores": [
       0.340780994427292,
@@ -213,6 +345,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 37,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.535209737897955,
     "alternative_scores": [
       0.4590393008441035,
@@ -232,6 +376,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 38,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5585593299065911,
     "alternative_scores": [
       0.52546441494697,
@@ -251,6 +407,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 39,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5660571714842559,
     "alternative_scores": [
       0.5155785539338283,
@@ -270,6 +438,18 @@
     "depth": "sensor",
     "severe": false,
     "frame": 40,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5630804599582081,
     "alternative_scores": [
       0.47964120769543767,
@@ -289,6 +469,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 30,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7789125531001679,
     "alternative_scores": [
       0.5467652631078517,
@@ -308,6 +500,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 31,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.774169743343036,
     "alternative_scores": [
       0.5586256702774648,
@@ -327,6 +531,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 32,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7810471016548739,
     "alternative_scores": [
       0.577813067734714,
@@ -346,6 +562,18 @@
     "depth": "fill_and_correct",
     "severe": true,
     "frame": 33,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7816287410729326,
     "alternative_scores": [
       0.6106154726372963,
@@ -365,6 +593,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 34,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7617073943530752,
     "alternative_scores": [
       0.5803417468200854,
@@ -384,6 +624,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 35,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.8016299118629557,
     "alternative_scores": [
       0.5729676160135968,
@@ -403,6 +655,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 36,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7054918318587456,
     "alternative_scores": [
       0.48944052234371493,
@@ -422,6 +686,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 37,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.6341348146566342,
     "alternative_scores": [
       0.2866134881540175,
@@ -441,6 +717,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 38,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5668564571653286,
     "alternative_scores": [
       0.3083825318000367,
@@ -460,6 +748,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 39,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.564638593147239,
     "alternative_scores": [
       0.3349316856356859,
@@ -479,6 +779,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 40,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.543285041534796,
     "alternative_scores": [
       0.3280781678517238,
@@ -498,6 +810,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 41,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5665124926771223,
     "alternative_scores": [
       0.3679188649959297,
@@ -517,6 +841,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 42,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5588061175660789,
     "alternative_scores": [
       0.3547935711056004,
@@ -536,6 +872,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 43,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5840841907245955,
     "alternative_scores": [
       0.3847033625487825,
@@ -555,6 +903,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 44,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5486095107616867,
     "alternative_scores": [
       0.33301707276495185,
@@ -574,6 +934,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 45,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5458070720740849,
     "alternative_scores": [
       0.3595114572932141,
@@ -593,6 +965,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 46,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5275894675687879,
     "alternative_scores": [
       0.4227252700625759,
@@ -612,6 +996,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 47,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5466679893164222,
     "alternative_scores": [
       0.4349276594546927,
@@ -631,6 +1027,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 48,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5269935055292346,
     "alternative_scores": [
       0.42667376475872937,
@@ -650,6 +1058,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 49,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5527885187457453,
     "alternative_scores": [
       0.3842780719405084,
@@ -669,6 +1089,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 50,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5445073093892135,
     "alternative_scores": [
       0.3806102361837813,
@@ -688,6 +1120,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 51,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5444017852814906,
     "alternative_scores": [
       0.39239620416999554,
@@ -707,6 +1151,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 52,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5468523828195916,
     "alternative_scores": [
       0.3905406917324175,
@@ -726,6 +1182,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 53,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5309098076817528,
     "alternative_scores": [
       0.3619200873549544,
@@ -745,6 +1213,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 54,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5445432701827895,
     "alternative_scores": [
       0.3694146587206975,
@@ -764,6 +1244,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 55,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.566411556610211,
     "alternative_scores": [
       0.38091468906772386,
@@ -783,6 +1275,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 56,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5346262525696548,
     "alternative_scores": [
       0.3689154692499701,
@@ -802,6 +1306,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 57,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5542057069128785,
     "alternative_scores": [
       0.3587127441211921,
@@ -821,6 +1337,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 58,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5701982043878908,
     "alternative_scores": [
       0.37267789852648675,
@@ -840,6 +1368,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 59,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5678282788610904,
     "alternative_scores": [
       0.3680012621031168,
@@ -859,6 +1399,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 60,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5544715218008284,
     "alternative_scores": [
       0.34720155485740584,
@@ -878,6 +1430,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 61,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.559318061576036,
     "alternative_scores": [
       0.3668554722846111,
@@ -897,6 +1461,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 62,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.546249425087625,
     "alternative_scores": [
       0.3450078370296305,
@@ -916,6 +1492,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 63,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5514342560115222,
     "alternative_scores": [
       0.3473458303834425,
@@ -935,6 +1523,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 64,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.546063433383585,
     "alternative_scores": [
       0.3440717315129638,
@@ -954,6 +1554,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 65,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5338925751373176,
     "alternative_scores": [
       0.34826727401172725,
@@ -973,6 +1585,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 66,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5381079497297401,
     "alternative_scores": [
       0.3565878074036595,
@@ -992,6 +1616,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 67,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5358475369644324,
     "alternative_scores": [
       0.3578002191248946,
@@ -1011,6 +1647,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 68,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.530761685062095,
     "alternative_scores": [
       0.35429551521429276,
@@ -1030,6 +1678,18 @@
     "depth": "fill_and_correct",
     "severe": false,
     "frame": 69,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5379442292812426,
     "alternative_scores": [
       0.35429315607080203,
@@ -1049,6 +1709,18 @@
     "depth": "fill_missing_only",
     "severe": false,
     "frame": 28,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5340289555332532,
     "alternative_scores": [
       0.3708527069946779,
@@ -1068,6 +1740,18 @@
     "depth": "fill_missing_only",
     "severe": false,
     "frame": 29,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5385490808939315,
     "alternative_scores": [
       0.3798275568066299,
@@ -1087,6 +1771,18 @@
     "depth": "fill_missing_only",
     "severe": false,
     "frame": 30,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.6694004783389166,
     "alternative_scores": [
       0.41951537580425036,
@@ -1106,6 +1802,18 @@
     "depth": "fill_missing_only",
     "severe": false,
     "frame": 31,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.6289237717491675,
     "alternative_scores": [
       0.4236112508034772,
@@ -1125,6 +1833,18 @@
     "depth": "fill_missing_only",
     "severe": true,
     "frame": 32,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7135649047458568,
     "alternative_scores": [
       0.5163283360245483,
@@ -1144,6 +1864,18 @@
     "depth": "fill_missing_only",
     "severe": true,
     "frame": 33,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.731827294027211,
     "alternative_scores": [
       0.5103531234202655,
@@ -1163,6 +1895,18 @@
     "depth": "fill_missing_only",
     "severe": true,
     "frame": 34,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.709341788598751,
     "alternative_scores": [
       0.4939618026189032,
@@ -1182,6 +1926,18 @@
     "depth": "fill_missing_only",
     "severe": false,
     "frame": 35,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.7311760728968865,
     "alternative_scores": [
       0.4608714676056936,
@@ -1201,6 +1957,18 @@
     "depth": "fill_missing_only",
     "severe": false,
     "frame": 36,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.6653472169127714,
     "alternative_scores": [
       0.4389811270489848,
@@ -1220,6 +1988,18 @@
     "depth": "remove_discrepant",
     "severe": false,
     "frame": 28,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5968352547028801,
     "alternative_scores": [
       0.29655864582064045,
@@ -1239,6 +2019,18 @@
     "depth": "remove_discrepant",
     "severe": false,
     "frame": 29,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5731615780787782,
     "alternative_scores": [
       0.2950381328513461,
@@ -1258,6 +2050,18 @@
     "depth": "remove_discrepant",
     "severe": false,
     "frame": 30,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5740252413575098,
     "alternative_scores": [
       0.3687581516074258,
@@ -1277,6 +2081,18 @@
     "depth": "remove_discrepant",
     "severe": true,
     "frame": 33,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5489339913661031,
     "alternative_scores": [
       0.30190983793030307,
@@ -1296,6 +2112,18 @@
     "depth": "remove_discrepant",
     "severe": false,
     "frame": 35,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5676768856941644,
     "alternative_scores": [
       0.27053352625744875,
@@ -1315,6 +2143,18 @@
     "depth": "remove_discrepant",
     "severe": false,
     "frame": 38,
+    "photometric_supporting_anchors": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
     "score": 0.5065659822251797,
     "alternative_scores": [
       0.409045777142428,

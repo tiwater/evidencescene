@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 from evidencescene.tracking._grasp_shape_consensus import surface_scores, visible_layer
 from evidencescene.tracking._grasp_support import target_points
+from evidencescene.tracking._scene_motion_link import SceneMotionLink
 from prepare import sha
 from scipy.spatial.transform import Rotation
 from transfer_reentry import COHORTS
@@ -35,6 +36,8 @@ def check(raw, packet):
     if digest != raw["archive_sha256"]:
         raise ValueError("archive does not match the returned poses")
     origins = {r["source_geometry_hash"] for r in cases.values()}
+    attachments = {h for r in cases.values() for h in r["attachment_hashes"]}
+    references = {}
     clouds = {}
     results = []
     with ZipFile(packet) as z:
@@ -64,6 +67,11 @@ def check(raw, packet):
                 k,
                 h.hexdigest(),
             )
+            if frame.evidence_hash in attachments:
+                references[frame.evidence_hash] = (
+                    SceneMotionLink(frame),
+                    np.asarray(raw["poses"][i]),
+                )
             if frame.evidence_hash in origins:
                 points = visible_layer(target_points(frame))
                 p = np.asarray(raw["poses"][i])
@@ -100,9 +108,25 @@ def check(raw, packet):
                 raise ValueError(
                     f"could not reproduce published surface score at {i}: {scores[0]} vs {r['surface_agreement']}"
                 )
+            gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+            texture_support = []
+            for pose in hypotheses:
+                from_current = np.linalg.inv(pose)
+                votes = 0
+                for source in r["attachment_hashes"]:
+                    previous, reference = references[source]
+                    if (
+                        previous.verify_target(
+                            gray, mask.astype(np.uint8), dep, reference @ from_current
+                        )
+                        is not None
+                    ):
+                        votes += 1
+                texture_support.append(votes)
             results.append(
                 {
                     "frame": i,
+                    "photometric_supporting_anchors": texture_support,
                     "score": float(scores[0]),
                     "alternative_scores": scores[1:].tolist(),
                     "alternative_eligible": bool(
