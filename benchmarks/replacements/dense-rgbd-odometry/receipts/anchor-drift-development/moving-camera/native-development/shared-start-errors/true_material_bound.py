@@ -20,7 +20,7 @@ from score_metric_challenges import HERE, catalog_inputs
 from score_transfer import full_score, publication_comparison
 
 
-def correspond(a,b,k,motion):
+def correspond(a,b,k,motion, *, require_color=True):
     rgb,mask,depth,ref=a
     target_rgb,target_mask,target_depth,target_ref=b
     y,x=np.nonzero(mask)
@@ -40,7 +40,7 @@ def correspond(a,b,k,motion):
     u,v=u.clip(0,width-1),v.clip(0,height-1)
     visible=inside&target_mask[v,u]&(abs(predicted[:,2]-target_ref[v,u])<=.002)
     photo=np.max(abs(rgb[y,x].astype(int)-target_rgb[v,u].astype(int)),axis=1)
-    selected=np.flatnonzero(visible&(photo<45))
+    selected=np.flatnonzero(visible & (photo < 45) if require_color else visible)
     cells=y//3*((width+2)//3)+x//3
     order=selected[np.lexsort((photo[selected],cells[selected]))]
     kept=order[np.unique(cells[order],return_index=True)[1]]
