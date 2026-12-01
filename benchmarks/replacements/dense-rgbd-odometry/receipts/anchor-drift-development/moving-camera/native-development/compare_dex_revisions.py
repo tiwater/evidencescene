@@ -14,19 +14,24 @@ sys.path.insert(0, str(HERE.parents[3]))
 from publication_comparison import publication_comparison
 
 
-def compare(scores, trajectories):
+def compare(scores, trajectories, parent_scores=None, parent_trajectories=None, grasped_only=False):
     parent = HERE.parent / "first-metric-link/dex-transfer"
-    reports = [json.loads(f.read_bytes()) for f in (parent/"scores.json", scores)]
+    if (parent_scores is None) != (parent_trajectories is None):
+        raise ValueError("specify both original scores and trajectories")
+    parent_scores = parent_scores or parent/"scores.json"
+    parent_trajectories = parent_trajectories or parent/"trajectories.tar.gz"
+    reports = [json.loads(f.read_bytes()) for f in (parent_scores, scores)]
     def index(report):
         return {"{subject}/{recording}/{camera}/{target}.json.gz".format_map(r): r for r in report["rows"]}
     before, after = map(index, reports)
-    if len(before) != 202 or before.keys() != after.keys():
+    roster = {name for name,r in before.items() if not grasped_only or r["grasped"]}
+    if len(before) != 202 or len(roster) != (48 if grasped_only else 202) or roster != after.keys():
         raise ValueError("incomplete opened roster")
     rows = []
-    with tarfile.open(parent/"trajectories.tar.gz") as old, tarfile.open(trajectories) as new:
-        if any(set(a.getnames()) != before.keys() for a in (old, new)):
+    with tarfile.open(parent_trajectories) as old, tarfile.open(trajectories) as new:
+        if set(old.getnames()) != before.keys() or set(new.getnames()) != roster:
             raise ValueError("missing or unexpected archived tracks")
-        for name in sorted(before):
+        for name in sorted(roster):
             packets = []
             for arm, archive in ((before, old), (after, new)):
                 blob = archive.extractfile(name).read()
@@ -60,7 +65,7 @@ def compare(scores, trajectories):
         report.pop("passes_accuracy_and_reliability_gates",None)
         return report
     return dict(parent=reports[0]["candidate"], candidate=reports[1]["candidate"],
-                all=comparison(after), grasped=comparison([n for n in after if after[n]["grasped"]]),
+                **({} if grasped_only else dict(all=comparison(after))), grasped=comparison([n for n in after if after[n]["grasped"]]),
                 frame_totals={k:sum(len(r[k]) if isinstance(r[k],list) else r[k] for r in rows)
                               for k in ("added","lost","altered","same_pose","same_missing")}, rows=rows)
 
@@ -69,4 +74,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scores", type=Path)
     parser.add_argument("trajectories", type=Path)
+    parser.add_argument("--parent-scores", type=Path)
+    parser.add_argument("--parent-trajectories", type=Path)
+    parser.add_argument("--grasped-only", action="store_true")
     print(json.dumps(compare(**vars(parser.parse_args())),indent=2,allow_nan=False))

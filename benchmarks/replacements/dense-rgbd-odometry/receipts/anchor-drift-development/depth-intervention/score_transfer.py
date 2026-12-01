@@ -16,6 +16,31 @@ from score_dex_pair import MODELS
 from transfer_reentry import COHORTS, REVISION
 
 
+def scoring_data(cache, folder, subject, session, cam, obj, frames, comp, meshes):
+    shard = cache / folder / "data" / subject / (session + ".tar")
+    if sha(shard) != comp["action_sha256"]:
+        raise ValueError("different scoring annotations")
+    model = cache / folder / "models" / MODELS[obj - 1] / "points.xyz"
+    if model not in meshes:
+        meshes[model] = (sha(model), np.loadtxt(model))
+    digest, mesh = meshes[model]
+    if digest != comp["model_sha256"]:
+        raise ValueError("different scoring geometry")
+    truth = []
+    with tarfile.open(shard) as tf:
+        index = yaml.safe_load(tf.extractfile("meta.yml"))["ycb_ids"].index(obj)
+        for i in range(frames):
+            with np.load(
+                io.BytesIO(tf.extractfile(f"{cam}/labels_{i:06d}.npz").read()),
+                allow_pickle=False,
+            ) as labs:
+                pose = labs["pose_y"][index]
+            truth.append(
+                np.vstack([pose, [0, 0, 0, 1]]) if pose.any() else None
+            )
+    return truth, mesh
+
+
 def evaluate(cache, work, revision=REVISION, grasped_only=False):
     scores = []
     dev = HERE.parent / "dex-development"
@@ -55,27 +80,9 @@ def evaluate(cache, work, revision=REVISION, grasped_only=False):
                 or raw["target"] != obj
             ):
                 raise ValueError("different development observation")
-            shard = cache / folder / "data" / subject / (session + ".tar")
-            if sha(shard) != comp["action_sha256"]:
-                raise ValueError("different scoring annotations")
-            model = cache / folder / "models" / MODELS[obj - 1] / "points.xyz"
-            if model not in meshes:
-                meshes[model] = (sha(model), np.loadtxt(model))
-            digest, mesh = meshes[model]
-            if digest != comp["model_sha256"]:
-                raise ValueError("different scoring geometry")
-            truth = []
-            with tarfile.open(shard) as tf:
-                index = yaml.safe_load(tf.extractfile("meta.yml"))["ycb_ids"].index(obj)
-                for i in range(raw["frames"]):
-                    with np.load(
-                        io.BytesIO(tf.extractfile(f"{cam}/labels_{i:06d}.npz").read()),
-                        allow_pickle=False,
-                    ) as labs:
-                        pose = labs["pose_y"][index]
-                    truth.append(
-                        np.vstack([pose, [0, 0, 0, 1]]) if pose.any() else None
-                    )
+            truth, mesh = scoring_data(
+                cache, folder, subject, session, cam, obj, raw["frames"], comp, meshes
+            )
             new = full_score(raw["poses"], truth, mesh)
             baseline = {
                 k: slot["candidate"][k]
