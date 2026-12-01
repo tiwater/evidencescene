@@ -117,6 +117,8 @@ class RangeMotionWitness:
     def __init__(self, frame, proposal, cuda):
         from ._scene_motion_link import SceneMotionLink
 
+        self.frame = frame
+        self.frame_index = None
         self.scene = SceneMotionLink(frame, cuda=cuda)
         self.view = TargetView.read(frame, 0, None)
         self.pose, self.evidence = proposal

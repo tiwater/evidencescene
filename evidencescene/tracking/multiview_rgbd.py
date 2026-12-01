@@ -184,6 +184,9 @@ class MultiviewRgbdBackend:
             if (self._first_bearings is not None and not image_only
                     and (self._first_bearings.attempts < 8 or self._index % 8 == 0)):
                 link = self._first_bearings.link(frame, verify_silhouette=self._awaits_measured_link)
+                witness = self._first_bearings.range_witness
+                if witness is not None and witness.frame.evidence_hash == frame.evidence_hash:
+                    witness.frame_index = self._index
                 if link is not None:
                     pose = self._start_measured_map(frame, link)
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:
@@ -372,6 +375,10 @@ class MultiviewRgbdBackend:
         if self._tracker.last is not old_view:
             ids[self._tracker.last] = (f"{self._last_measured_pose[2]:06d}" if restored_reference else identity)
         wanted = set(ids.values())
+        if self._first_bearings is not None:
+            pending = self._first_bearings.range_witness
+            if pending is not None and pending.frame_index is not None:
+                wanted.add(f"{pending.frame_index:06d}")
         wanted.update(f"{i:06d}" for i in self._tracker.retained_anchor_indices())
         if pose is not None:
             wanted.add(identity)
@@ -460,9 +467,8 @@ class MultiviewRgbdBackend:
             orientation=orientation,
         )
 
-    def _start_measured_map(self, frame, link, frame_index=None):
+    def _new_measured_tracker(self):
         from ._multiview_edges import EdgeKeyframes
-        from ._volumetric_anchor import VolumetricAnchor
 
         replacement = EdgeKeyframes()
         replacement.store_descriptors = self._accelerator.store_descriptors
@@ -470,11 +476,42 @@ class MultiviewRgbdBackend:
         replacement.prepare_depth = self._accelerator.prepare_depth
         replacement.refine = self._accelerator.direct
         replacement.refine_edges = self._accelerator.edges
+        return replacement
+
+    def _retain_cycle_anchor(self, replacement, witness):
+        """Keep the earlier raw view in the verified gauge without revising its original output."""
+        if witness.frame_index is None:
+            return
+        frame_id = f"{witness.frame_index:06d}"
+        row = self._rows.get(frame_id)
+        if row is None or row["input_evidence_hash"] != witness.frame.evidence_hash:
+            return
+        previous = self._new_measured_tracker()
+        previous.pose = witness.pose.copy()
+        previous.frame_index = witness.frame_index
+        frame = witness.frame
+        initialized = previous.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
+        if initialized is None or previous.last is None or not np.array_equal(initialized, witness.pose):
+            return
+        previous.last.raw = None
+        replacement.views[:0] = previous.views
+        replacement.bank[:0] = previous.bank
+        replacement.edges[:0] = previous.edges
+        self._ids[previous.last] = frame_id
+
+    def _start_measured_map(self, frame, link, frame_index=None):
+        from ._volumetric_anchor import VolumetricAnchor
+
+        replacement = self._new_measured_tracker()
         replacement.volume = VolumetricAnchor()
         replacement.pose = link[0]
         replacement.frame_index = self._index if frame_index is None else frame_index
         pose = replacement.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
         if pose is not None:
+            if link[1].get("motion_cycle") is not None and self._first_bearings is not None:
+                witness = self._first_bearings.range_witness
+                if witness is not None:
+                    self._retain_cycle_anchor(replacement, witness)
             self._tracker = replacement
             self._patch_gauge = None
             self._metric_link_evidence = link[1]

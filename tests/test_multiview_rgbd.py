@@ -248,3 +248,40 @@ def test_backend_pose_rows_are_isolated_from_caller_mutation():
         assert out1["retained_pose_snapshot"]["observations"][0]["camera_from_object"] == expected_pose
     finally:
         backend.close()
+
+
+def test_verified_middle_view_has_its_original_identity_and_keeps_current_pose():
+    from evidencescene.tracking._multiview_cuda import cuda_available
+
+    if not cuda_available():
+        pytest.skip("CUDA unavailable")
+    rng = np.random.default_rng(16)
+    rgb = rng.integers(0, 256, size=(96, 128, 3), dtype=np.uint8)
+    mask = np.zeros(rgb.shape[:2], dtype=bool)
+    mask[12:-12, 20:-20] = True
+    frame = RegisteredBundleTrackInput(("d", "s", "c", "e", "color", "rgbd", "o"),
+                                       10, 10, rgb, np.full(mask.shape, 810, np.uint16), mask,
+                                       np.array([[170.,0,64],[0,170.,48],[0,0,1]]), "middle")
+    sdk = MultiviewRgbdBackend(device="cuda")
+    try:
+        target = sdk._new_measured_tracker()
+        target.frame_index = 6
+        target.update_rgbd(frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics)
+        current = target.last
+        old_pose = np.eye(4)
+        old_pose[0,3] = .013
+        earlier = SimpleNamespace(pose=old_pose, frame=frame, frame_index=4)
+        first_size = len(target.views)
+        sdk._retain_cycle_anchor(target, earlier)
+        assert len(target.views) == first_size
+        original_row = dict(input_evidence_hash=frame.evidence_hash, status="not_observable", camera_from_object=None)
+        sdk._rows["000004"] = original_row.copy()
+        sdk._retain_cycle_anchor(target, earlier)
+        assert target.last is current and len(target.views) == first_size + 1
+        assert sdk._ids[target.views[0]] == "000004"
+        assert 4 in target.retained_anchor_indices()
+        np.testing.assert_array_equal(target.views[0].pose, old_pose)
+        np.testing.assert_array_equal(target.pose, np.eye(4))
+        assert sdk._rows["000004"] == original_row
+    finally:
+        sdk.close()
