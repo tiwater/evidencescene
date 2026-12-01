@@ -55,6 +55,7 @@ class MultiviewRgbdBackend:
         self._initial_geometry = None
         self._first_bearings = None
         self._bounded_bearings = None
+        self._independent_prior = None
         self._patch_gauge = None
         self._metric_link_evidence = None
         self._scene_anchor = None
@@ -87,6 +88,10 @@ class MultiviewRgbdBackend:
             from ._visible_surface import VisibleSurfaceRecovery
             self._visible_surface = VisibleSurfaceRecovery()
             import os
+            auxiliary = os.environ.get("EVIDENCESCENE_AUXILIARY_DEPTH_MODEL")
+            if auxiliary:
+                from ._independent_metric_prior import IndependentMetricPrior
+                self._independent_prior = IndependentMetricPrior(auxiliary)
             hand_model = os.environ.get("EVIDENCESCENE_GRASP_HAND_MODEL")
             if hand_model:
                 from ._grasp_support import GraspSupport
@@ -184,6 +189,8 @@ class MultiviewRgbdBackend:
             if (self._first_bearings is not None and not image_only
                     and (self._first_bearings.attempts < 8 or self._index % 8 == 0)):
                 link = self._first_bearings.link(frame, verify_silhouette=self._awaits_measured_link)
+                if link is not None and self._independent_prior is not None:
+                    link = self._independent_prior.verify(frame, link)
                 if link is not None:
                     pose = self._start_measured_map(frame, link)
             if pose is None and not self._awaits_measured_link and self._rejected_update is None:
@@ -216,6 +223,20 @@ class MultiviewRgbdBackend:
                     initial_geometry = dict(source="measured_target_surface", source_hash=frame.evidence_hash,
                                             requires_measured_pose_link=True, **patch.measurements)
                     pose = np.eye(4)
+            if (pose is None and self._independent_prior is not None and self._gauge_reference is None
+                    and initial_geometry is None and old_view is None):
+                prior = self._independent_prior.bootstrap(frame)
+                if prior is not None:
+                    import cv2
+                    provisional, info = prior
+                    support, surface = self._tracker.prepare_depth(frame.mask, provisional)
+                    view = self._tracker.make_view(cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY),
+                                                   support, surface, frame.intrinsics, np.eye(4),
+                                                   sensor_grid=(frame.mask, frame.depth_mm))
+                    if view is not None:
+                        pose, initial_geometry = np.eye(4), info
+                    else:
+                        self._independent_prior.surface = None
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
                 self._first_bearings = FirstViewBearings(
@@ -584,6 +605,7 @@ class MultiviewRgbdBackend:
         self._bootstrap = None
         self._first_bearings = None
         self._bounded_bearings = None
+        self._independent_prior = None
         self._patch_gauge = None
         self._scene_anchor = None
         self._sparse_anchor = None
