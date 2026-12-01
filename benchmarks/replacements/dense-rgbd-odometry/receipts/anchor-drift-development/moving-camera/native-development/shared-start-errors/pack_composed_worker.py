@@ -23,13 +23,13 @@ def sources(repo, sha, paths):
                 yield item.name, ar.extractfile(item).read()
 
 
-def pack(repo, alternate, path):
+def pack(repo, alternate, path, sdk=SDK):
     files = {}
     for name, root, sha, paths in (
         (
             "primary",
             repo,
-            SDK,
+            sdk,
             [
                 "LICENSE",
                 "evidencescene",
@@ -83,7 +83,7 @@ def pack(repo, alternate, path):
     }:
         raise ValueError("incomplete asset identities")
     lock = dict(
-        sdk=SDK,
+        sdk=sdk,
         alternate=ALTERNATE,
         assets=assets,
         files={k: hashlib.sha256(v).hexdigest() for k, v in sorted(files.items())},

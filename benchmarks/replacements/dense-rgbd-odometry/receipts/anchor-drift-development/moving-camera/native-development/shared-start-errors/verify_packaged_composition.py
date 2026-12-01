@@ -17,7 +17,7 @@ from live_initialization import digest
 PROOF = PC / "composed-worker"
 
 
-def check(cache, archive):
+def check(cache, archive, proof=PROOF, revised_dex=None):
     root = archive.parent / "unpacked"
     runner = root / "composed_entry.py"
     lock = json.loads((root / "lock.json").read_bytes())
@@ -66,6 +66,16 @@ pathlib.Path(report).write_text(json.dumps({k:str(pathlib.Path(v).relative_to(ro
                     break
             else:
                 raise ValueError("no eligible original replay for smoke")
+        if kind == "dex" and revised_dex is not None:
+            checked = json.loads((revised_dex / "verification.json").read_bytes())
+            if checked["sdk"] != lock["sdk"]:
+                raise ValueError("replay and package revisions differ")
+            name = meta["member"].removeprefix("combined/")
+            (record,) = (r for r in checked["tracks"] if r["stream"] == name)
+            meta = dict(member=name, sha256=record["sha256"])
+            with tarfile.open(revised_dex / "trajectories.tar.gz") as ar:
+                expected = raw(ar, name, meta["sha256"])
+            aux = expected["composed_sdk"]
         filename = archive.parent / (kind + "-portable.json.gz")
         report = archive.parent / (kind + "-modules.json")
         if kind == "dex":
@@ -135,8 +145,8 @@ pathlib.Path(report).write_text(json.dumps({k:str(pathlib.Path(v).relative_to(ro
         print(
             kind, got["frames"], aux["choice"]["selected"], len(aux["gaps"]), flush=True
         )
-    PROOF.mkdir(exist_ok=True)
-    (PROOF / "verification.json").write_text(
+    proof.mkdir(exist_ok=True)
+    (proof / "verification.json").write_text(
         json.dumps(
             dict(
                 archive_sha256=digest(archive),
@@ -150,7 +160,7 @@ pathlib.Path(report).write_text(json.dumps({k:str(pathlib.Path(v).relative_to(ro
         )
         + "\n"
     )
-    with tarfile.open(PROOF / "portable-returns.tar.gz", "w:gz") as ar:
+    with tarfile.open(proof / "portable-returns.tar.gz", "w:gz") as ar:
         for v in launched:
             ar.add(
                 archive.parent / (v["dataset"] + "-portable.json.gz"),
