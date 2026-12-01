@@ -118,12 +118,14 @@ class TargetSurface:
 
 def exposure_corrected(errors, fit):
     """Estimate exposure only on fitting cells with compatible projected range."""
+    if len(errors) == 1:
+        e = errors[0]
+        usable = fit & (e[:,5] > 0) & (abs(e[:,4]) < .02) & (abs(e[:,0]) < 5)
+        if usable.sum() >= 12:
+            e[:,1:4] -= np.median(e[usable,1:4], axis=0)
+        return errors
     usable = fit & (errors[:, :, 5] > 0) & (np.abs(errors[:, :, 4]) < .02) & (np.abs(errors[:, :, 0]) < 5)
     count = usable.sum(axis=1)
-    if len(errors) == 1:
-        if count[0] >= 12:
-            errors[0, :, 1:4] -= np.median(errors[0, usable[0], 1:4], axis=0)
-        return errors
     # Sort contiguous channel rows once for the full perturbation batch.
     # Invalid fitting pixels follow all finite residuals in every row.
     rgb = np.ascontiguousarray(errors[:, :, 1:4].transpose(0, 2, 1))
