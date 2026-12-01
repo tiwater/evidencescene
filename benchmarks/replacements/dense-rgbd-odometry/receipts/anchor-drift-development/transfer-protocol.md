@@ -117,3 +117,7 @@ Freeze the SDK at `ca8bf814c3bfeeb5f1adbfd9abaad186c67dec80` before extracting t
 ### Visible-surface recovery on opened moving-camera groups
 
 Freeze GPU SDK `3d89994371616782eb0225a93212c9ce3a306927` and compare against preserved raw RTX 5090 trajectories of `14c83fd4f11b5de9239bc27bd8a82e753b466536` on all 210 slots of the ten previously opened YCB-M groups. Verify each control trajectory hash against the existing `cuda-sift-all-open` receipt. Reprocess the complete sensor streams and retain both arms, including abstentions. Report changes to publication, rotation errors over 90°, and paired failure-inclusive ADD AUC. This is a development accuracy and regression check. The fresh 32-track DexYCB matched-T4 comparison remains locked at `ca8bf81`.
+
+### Same-T4 surface-pair search latency on DexYCB
+
+Freeze SDK control `3d89994` and optimized SDK `e88bf9c` on the three grasped camera-object streams with the slowest SDK p95 in the previously opened fifth cohort. These are the two scissors views from `20200813_154808` and the banana from camera `836212060125` in `20200709_145837` (object ID 11). Use the same T4 and VM boot as the archived pinned native output. Run SDK control, optimized, optimized, control in separate processes for each stream. Verify worker, model and raw input hashes. Report all outputs including any change from the control, plus end-to-end FPS, p50/p95 and peak resources for all three backends. This selected latency study has no bearing on the identity of the preregistered sixth-cohort workers.
