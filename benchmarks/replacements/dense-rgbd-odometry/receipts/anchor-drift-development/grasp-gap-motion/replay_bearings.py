@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent / "depth-intervention"))
 from transfer_reentry import COHORTS
 
 
-def infer(cache, work):
+def infer(cache, work, triangulate=False):
     cv2.setNumThreads(1)
     output = []
     for suffix, folder in COHORTS.items():
@@ -56,7 +56,12 @@ def infer(cache, work):
                     if raw["archive_sha256"] != digest:
                         raise ValueError("different registered input")
                     cv2.setRNGSeed(0)
-                    gaps = recover(observations["tracks"][str(obj)], raw["poses"], k)
+                    gaps = recover(
+                        observations["tracks"][str(obj)],
+                        raw["poses"],
+                        k,
+                        triangulate=triangulate,
+                    )
                     output.append(
                         {
                             "name": name,
@@ -73,6 +78,7 @@ def infer(cache, work):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--triangulate", action="store_true")
     p.add_argument("cache", type=Path)
     p.add_argument("work", type=Path)
     print(

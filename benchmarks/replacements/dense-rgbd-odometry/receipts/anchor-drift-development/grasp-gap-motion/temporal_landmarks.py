@@ -45,7 +45,48 @@ def pose_fit(points, pixels, k):
     return pose
 
 
-def propose(history, keys, current, k):
+def triangulated(history, pixels, k):
+    """Intersect historical camera rays and cross-check corners against disjoint earlier views."""
+    seen = np.isfinite(pixels[:, :, 0])
+    count = seen.sum(axis=0)
+    xy = (np.nan_to_num(pixels) - k[:2, 2]) / k.diagonal()[:2]
+    rays = np.concatenate([xy, np.ones((*xy.shape[:2], 1))], axis=2)
+    rotations = np.stack([pose[:3, :3] for _, _, pose in history])
+    centers = np.stack([-pose[:3, 3] @ pose[:3, :3] for _, _, pose in history])
+    rays = rays @ rotations
+    rays /= np.linalg.norm(rays, axis=2, keepdims=True)
+    normal = (np.eye(3) - rays[:, :, :, None] * rays[:, :, None, :]) * seen[
+        :, :, None, None
+    ]
+    vectors = (normal @ centers[:, None, :, None])[:, :, :, 0]
+    # Split observations by arrival order for each landmark, including gaps.
+    times = np.cumsum(seen, axis=0)
+    estimates = []
+    valid = count >= 6
+    for odd in (True, False):
+        use = (times % 2 == odd) & seen
+        lhs = (normal * use[:, :, None, None]).sum(axis=0)
+        rhs = (vectors * use[:, :, None]).sum(axis=0)
+        eig = np.linalg.eigvalsh(lhs)
+        conditioned = eig[:, 0] > 0.0006 * np.maximum(use.sum(axis=0), 1)
+        valid &= conditioned
+        pos = np.zeros((len(valid), 3))
+        pos[conditioned] = np.linalg.solve(lhs[conditioned], rhs[conditioned, :, None])[
+            :, :, 0
+        ]
+        projections = [project(pos, entry[2], k) for entry in history]
+        error = np.linalg.norm(np.stack([a for a, _ in projections]) - pixels, axis=2)
+        z = np.stack([b for _, b in projections])
+        cross = seen & ~use
+        valid &= ((error < 1.5) & (z > 0.1) & cross).sum(axis=0) >= 0.8 * cross.sum(
+            axis=0
+        )
+        estimates.append(pos)
+    valid &= np.linalg.norm(estimates[0] - estimates[1], axis=1) < 0.012
+    return valid, (estimates[0] + estimates[1]) * 0.5
+
+
+def propose(history, keys, current, k, triangulate=False):
     if len(history) < 3 or len(keys) < 12:
         return {"stage": "insufficient_history"}
     samples = np.full((len(history), len(keys), 3), np.nan)
@@ -63,21 +104,31 @@ def propose(history, keys, current, k):
         samples[j, ix] = (measured - pose[:3, 3]) @ pose[:3, :3]
     observed = np.isfinite(samples[:, :, 0])
     has_range = observed.sum(axis=0) >= 3
-    if has_range.sum() < 12:
+    if not triangulate and has_range.sum() < 12:
         return {"stage": "few_repeated_ranges", "points": int(has_range.sum())}
-    estimates = np.nanmedian(samples[:, has_range], axis=0)
-    agree = np.linalg.norm(samples[:, has_range] - estimates, axis=2) < 0.010
-    bearings = np.stack([project(estimates, s[2], k)[0] for s in history])
-    measurements = previous_pixels[:, has_range]
-    sight = np.isfinite(measurements[:, :, 0])
-    good = np.linalg.norm(bearings - measurements, axis=2) < 2
-    trusted = (
-        (agree.sum(axis=0) >= 3)
-        & (agree.sum(axis=0) >= 0.7 * observed[:, has_range].sum(axis=0))
-        & (good.sum(axis=0) >= 0.8 * sight.sum(axis=0))
-    )
-    xyz = estimates[trusted]
-    uv = current[has_range][trusted, :2]
+    world = np.zeros((len(keys), 3))
+    usable = np.zeros(len(keys), bool)
+    if has_range.any():
+        estimates = np.nanmedian(samples[:, has_range], axis=0)
+        agree = np.linalg.norm(samples[:, has_range] - estimates, axis=2) < 0.010
+        bearings = np.stack([project(estimates, s[2], k)[0] for s in history])
+        measurements = previous_pixels[:, has_range]
+        sight = np.isfinite(measurements[:, :, 0])
+        good = np.linalg.norm(bearings - measurements, axis=2) < 2
+        trusted = (
+            (agree.sum(axis=0) >= 3)
+            & (agree.sum(axis=0) >= 0.7 * observed[:, has_range].sum(axis=0))
+            & (good.sum(axis=0) >= 0.8 * sight.sum(axis=0))
+        )
+        world[has_range] = estimates
+        usable[has_range] = trusted
+    if triangulate and (~usable).any():
+        good, points = triangulated(history, previous_pixels[:, ~usable], k)
+        idx = np.flatnonzero(~usable)[good]
+        world[idx] = points[good]
+        usable[idx] = True
+    xyz = world[usable]
+    uv = current[usable, :2]
     if len(uv) < 12:
         return {"stage": "inconsistent_history", "points": len(uv)}
     cells = np.floor(uv / 5).astype(int)
@@ -113,14 +164,14 @@ def propose(history, keys, current, k):
     return {**report, "stage": "accepted", "pose": row.tolist()}
 
 
-def recover(observations, poses, k):
+def recover(observations, poses, k, *, triangulate=False):
     history = deque(maxlen=12)
     results = {}
     frames = dict(observations)
     for i, pose in enumerate(poses):
         keys, values = indexed(frames.get(i, []))
         if pose is None:
-            results[i] = propose(history, keys, values, k)
+            results[i] = propose(history, keys, values, k, triangulate)
         else:
             history.append((keys, values, np.asarray(pose)))
     return results
