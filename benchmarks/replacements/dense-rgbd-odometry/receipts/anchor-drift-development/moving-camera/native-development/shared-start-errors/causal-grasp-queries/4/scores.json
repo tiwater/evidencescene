@@ -1,0 +1,151 @@
+{
+  "rows": [
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_154029",
+      "parent": {
+        "auc": 0.6886759385618727,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "trial": {
+        "auc": 0.6886759385618727,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": "af272328adcc987da7d714f3e26b9f71831b4742896341d79ce30c1098ffe4d9",
+      "metric_fits": [
+        22,
+        12
+      ],
+      "certified_second": true,
+      "changes": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_154029",
+      "parent": {
+        "auc": 0.8006890420682183,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "trial": {
+        "auc": 0.8006890420682183,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": "fdd60a2da26502e7df4194ecc002918240746c20813054a219c927554a6bc6b3",
+      "metric_fits": [
+        22,
+        15
+      ],
+      "certified_second": true,
+      "changes": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/841412060263/15.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_154304",
+      "parent": {
+        "auc": 0.8590212997146498,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "trial": {
+        "auc": 0.8590212997146498,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": "4108aae116f742ead84a80c908fd2c92a0a378275e76558570af241235f6843e",
+      "metric_fits": [
+        26,
+        13
+      ],
+      "certified_second": true,
+      "changes": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_154304",
+      "parent": {
+        "auc": 0.5755366892248124,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "trial": {
+        "auc": 0.5755366892248124,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": "4c284519d8abef1b41aaa746be8c5e7d563d55d9faf7b8bc15ef4f64bf276f9a",
+      "metric_fits": [
+        17,
+        13
+      ],
+      "certified_second": false,
+      "changes": []
+    }
+  ],
+  "summary": {
+    "per_recording": [
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154029",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154304",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 2
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 292,
+        "published": 290,
+        "over90": 0,
+        "coverage": 0.9931506849315068,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      },
+      "candidate": {
+        "labeled": 292,
+        "published": 290,
+        "over90": 0,
+        "coverage": 0.9931506849315068,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.0,
+    "worst_recording": {
+      "cluster": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "paired_auc_gain": 0.0,
+      "scored_camera_object_tracks": 2
+    }
+  }
+}

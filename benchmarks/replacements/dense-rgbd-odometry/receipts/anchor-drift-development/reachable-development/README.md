@@ -1,0 +1,5 @@
+# Complete development comparison for the expanded-source CUDA tracker
+
+On the 202 opened DexYCB object tracks from 24 recordings and two development subjects, SDK 74e877a improved recording-balanced failure-inclusive ADD AUC over pinned native BundleTrack by 0.02086. The two-subject clustered bootstrap interval was 0.00430 to 0.03742. The SDK issued poses on 13,671 of 14,450 labeled observations, compared with 13,584 for native. None of its returned poses exceeded 90° rotation error; native returned 130. The worst recording lost 0.00880 AUC. Native ran on T4 and the SDK on RTX 5090, so the comparison supports development accuracy and coverage conclusions. [All per-track results](dex.json) · [Raw SDK trajectories](dex-trajectories.tar.gz) · [Replay](run.sh)
+
+The 48 grasped-target tracks had a larger AUC gain of 0.02591 but 13 fewer poses, at 3,335 versus 3,348 of 3,436. On the other 154 tracks the SDK returned 10,336 versus 10,236 of 11,014. This difference accounts for the aggregate coverage improvement. [Grasped-target error decomposition](../moving-camera/native-development/shared-start-errors/expanded-source-grasped/paired-error-budget.json.gz)
