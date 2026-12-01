@@ -1,0 +1,34 @@
+{
+  "003_011_019_021_051": {
+    "visible": 5,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 810,
+        "published": 785,
+        "over90": 0,
+        "mean_object_auc": 0.8237838459098151
+      },
+      "candidate": {
+        "denominator": 810,
+        "published": 786,
+        "over90": 0,
+        "mean_object_auc": 0.8237838459098151
+      }
+    },
+    "frames": {
+      "identical": 790,
+      "both_missing": 2653,
+      "changed": 0,
+      "added": 1,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "003_cracker_box",
+        149,
+        "added"
+      ]
+    ]
+  }
+}

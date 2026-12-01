@@ -1,0 +1,34 @@
+{
+  "005_011_021_025_035_036_040_061": {
+    "visible": 8,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 1241,
+        "published": 1073,
+        "over90": 0,
+        "mean_object_auc": 0.7725946314104926
+      },
+      "candidate": {
+        "denominator": 1241,
+        "published": 1074,
+        "over90": 0,
+        "mean_object_auc": 0.7733089694796902
+      }
+    },
+    "frames": {
+      "identical": 1081,
+      "both_missing": 2257,
+      "changed": 0,
+      "added": 1,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "061_foam_brick",
+        131,
+        "added"
+      ]
+    ]
+  }
+}
