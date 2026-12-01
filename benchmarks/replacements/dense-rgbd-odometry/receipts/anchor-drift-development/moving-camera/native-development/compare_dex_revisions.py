@@ -25,7 +25,10 @@ def compare(scores, trajectories, parent_scores=None, parent_trajectories=None, 
         return {"{subject}/{recording}/{camera}/{target}.json.gz".format_map(r): r for r in report["rows"]}
     before, after = map(index, reports)
     roster = {name for name,r in before.items() if not grasped_only or r["grasped"]}
-    if len(before) != 202 or len(roster) != (48 if grasped_only else 202) or roster != after.keys():
+    canonical = index(json.loads((parent/"scores.json").read_bytes()))
+    admitted = {n for n,r in canonical.items() if not grasped_only or r["grasped"]}
+    if (set(before) not in (set(canonical), admitted) or roster != admitted
+        or len(roster) != (48 if grasped_only else 202) or roster != after.keys()):
         raise ValueError("incomplete opened roster")
     rows = []
     with tarfile.open(parent_trajectories) as old, tarfile.open(trajectories) as new:
