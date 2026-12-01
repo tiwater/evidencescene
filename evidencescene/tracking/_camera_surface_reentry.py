@@ -115,6 +115,19 @@ class CameraSurfaceReentry:
 
     def update(self, frame, index, pose, get_model):
         current = CameraObservation(frame, index, pose)
+        # Keep the regular checkpoints for long-range camera links. Between them,
+        # a measured match to the original target can validate the issued pose
+        # directly, without constructing this frame's background camera edges.
+        seed = self.gauge_seed
+        if (pose is not None and index % 8 and self.surfaces
+                and seed is not None and current.surface.ready):
+            motion = pose @ np.linalg.inv(seed.pose)
+            confirmed = compare_surface_motion(seed.surface, current.surface, motion, seed.alternatives)
+            if confirmed is not None:
+                self.recent.append(current)
+                return None, dict(edges=[], paths=[], local=None, ordinary_pose_surface_check=dict(
+                    source_frame_index=seed.index, source_hash=seed.frame.evidence_hash,
+                    target_frame_index=index, target_hash=frame.evidence_hash, **confirmed))
         link, local = None, None
         candidates = {}
         best_local = None

@@ -184,3 +184,31 @@ def test_first_surface_after_an_abstention_cannot_redefine_the_published_gauge()
     uninterrupted.observe_primary(resumed.frame, 16, np.eye(4))
     proof = uninterrupted.certify_source(resumed, None)
     assert (proof["published_gauge_frame"], proof["published_gauge_hash"]) == (12, "initial")
+
+
+def test_measured_ordinary_pose_skips_only_between_camera_checkpoints(monkeypatch):
+    pytest.importorskip("cupy")
+    from evidencescene.tracking import _camera_surface_reentry as m
+
+    state = m.CameraSurfaceReentry()
+    frame = SimpleNamespace(evidence_hash="target")
+    seed = m.CameraObservation(SimpleNamespace(evidence_hash="origin"), 0, np.eye(4))
+    seed.paths[0] = m.CameraPath(np.eye(4), 0., 0, "origin")
+    monkeypatch.setattr(m.CameraObservation, "surface", property(lambda self: SimpleNamespace(ready=True)))
+    monkeypatch.setattr(m.CameraObservation, "alternatives", property(lambda self: np.eye(4)[None]))
+    monkeypatch.setattr(m, "compare_surface_motion", lambda *args: dict(fit={}, validation={}))
+    calls = []
+    def camera(current, previous, get_model):
+        calls.append((current.index, previous.index))
+        return None
+    monkeypatch.setattr(m.CameraObservation, "motion_from", camera)
+    state.gauge_seed = seed
+    state.surfaces.append(seed)
+    state.recent.append(seed)
+    link, edge = state.update(frame, 1, np.eye(4), None)
+    assert link is None and edge["ordinary_pose_surface_check"]["source_hash"] == "origin"
+    assert not calls
+    state.update(frame, 2, None, None)
+    assert (2, 1) in calls
+    state.update(frame, 8, np.eye(4), None)
+    assert (8, 0) in calls
