@@ -1,6 +1,7 @@
 """CPU and CUDA RGB-D pose backend for the registered observation SDK."""
 
 from copy import deepcopy
+from dataclasses import replace
 
 import numpy as np
 
@@ -52,6 +53,7 @@ class MultiviewRgbdBackend:
         if metric_depth_model is not None and (device != "cuda" or not edge_refinement):
             raise ValueError("metric_depth_model requires CUDA with edge refinement")
         self._bootstrap = None
+        self._range_filter = None
         self._initial_geometry = None
         self._first_bearings = None
         self._bounded_bearings = None
@@ -78,6 +80,8 @@ class MultiviewRgbdBackend:
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
+                from ._verified_object_range import VerifiedObjectRange
+                self._range_filter = VerifiedObjectRange()
         self._motion_hypotheses = None
         self._grasp_support = None
         self._grasp_map = None
@@ -143,7 +147,17 @@ class MultiviewRgbdBackend:
         # is byte-identical to eager evaluation.
         frame.prefetch_evidence_hash()
         old_view = self._tracker.last
+        original_frame = frame
+        range_evidence = None
         try:
+            if self._range_filter is not None and self._object_axes is None:
+                grid, range_evidence = self._range_filter.exclude(frame, self._index)
+                if range_evidence is not None:
+                    frame = replace(frame, depth_mm=grid, source_evidence_hash=original_frame.evidence_hash,
+                                    _take_ownership=True)
+                    frame.prefetch_evidence_hash()
+                    range_evidence["registered_evidence_hash"] = original_frame.evidence_hash
+                    range_evidence["filtered_evidence_hash"] = frame.evidence_hash
             depth = frame.depth_mm
             layer_evidence = None
             if self._object_axes is not None and self._last_measured_pose is not None:
@@ -325,7 +339,7 @@ class MultiviewRgbdBackend:
                 stationary = self._visible_surface.update(frame, self._index, pose, self._awaits_measured_link)
                 if stationary is not None:
                     pose, temporal_evidence = stationary
-            evidence = frame.evidence_hash
+            evidence = original_frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
                 if self._witness is not None
@@ -388,6 +402,7 @@ class MultiviewRgbdBackend:
             registration_device=self.registration_device,
             initial_geometry_evidence=_copy_gauge(self._initial_geometry),
             target_range_evidence=layer_evidence,
+            **({"range_rejection_evidence": range_evidence} if range_evidence is not None else {}),
             shape_recovery_evidence=shape_recovery,
             rectilinear_orientation_evidence=axes_evidence,
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
@@ -569,6 +584,7 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._object_axes = None
         self._tracker = None
+        self._range_filter = None
         self._motion_hypotheses = None
         self._bootstrap = None
         self._first_bearings = None
