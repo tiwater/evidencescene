@@ -55,8 +55,12 @@ def flow_correspondences(source, dest, p, model):
     return q, back, valid
 
 
-def match(source, dest, model):
-    p = source.pixels
+def match(source, dest, model, dense=False):
+    if dense:
+        y, x = np.nonzero(source.mask)
+        p = np.column_stack((x, y)).astype(np.float32)
+    else:
+        p = source.pixels
     if not len(p):
         return []
     if model is None:
@@ -72,23 +76,31 @@ def match(source, dest, model):
     valid = (x >= 0) & (y >= 0) & (x < w) & (y < h) & tracking_valid
     x, y = x.clip(0, w-1), y.clip(0, h-1)
     px, py = p.astype(int).T
-    valid &= dest.mask[y, x] & (np.linalg.norm(back-p, axis=1) < 1.2)
-    valid &= np.max(abs(source.rgb[py, px].astype(float) - dest.rgb[y, x]), axis=1) < 45
-    return np.column_stack((p[valid], q[valid])).tolist()
+    closure = np.linalg.norm(back-p, axis=1)
+    color = np.max(abs(source.rgb[py, px].astype(float) - dest.rgb[y, x]), axis=1)
+    valid &= dest.mask[y, x] & (closure < 1.2) & (color < 45)
+    selected = np.flatnonzero(valid)
+    if dense:
+        cells = (py//3)*((w+2)//3) + px//3
+        order = selected[np.lexsort((color[selected], closure[selected], cells[selected]))]
+        selected = order[np.unique(cells[order], return_index=True)[1]]
+    return np.column_stack((p[selected], q[selected])).tolist()
 
 
-def run(packet, target, gpu_flow=False):
+def run(packet, target, gpu_flow=False, dense=False):
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
     digest = hashlib.sha256(packet.read_bytes()).hexdigest()
     if not packet.stem.endswith(digest):
         raise ValueError("input checksum mismatch")
+    if dense and not gpu_flow:
+        raise ValueError("dense sampling requires a dense flow field")
     model = None
     identity = dict(method="pyramidal_lucas_kanade")
     if gpu_flow:
         from evidencescene.tracking._context_rgbd_flow import load_model, WEIGHTS_SHA256
         model = load_model(os.environ["EVIDENCESCENE_OCCLUSION_FLOW_WEIGHTS"])
-        identity = dict(method="cuda_raft_small_target_crop", weights_sha256=WEIGHTS_SHA256)
+        identity = dict(method="cuda_raft_small_target_crop", weights_sha256=WEIGHTS_SHA256, sampling="all_mask_pixels" if dense else "corners")
     recent, edges = deque(maxlen=16), []
     with ZipFile(packet) as inputs:
         info = json.loads(inputs.read("camera.json"))
@@ -100,7 +112,7 @@ def run(packet, target, gpu_flow=False):
             current = Image(rgb, mask)
             for j, old in recent:
                 if i-j in (1, 2, 4, 8, 16):
-                    edges.append(dict(source=j, target=i, pixels=match(old, current, model)))
+                    edges.append(dict(source=j, target=i, pixels=match(old, current, model, dense)))
             recent.append((i, current))
     return dict(matcher=identity, archive_sha256=digest, target=target, frames=info["frames"], edges=edges)
 
@@ -111,5 +123,6 @@ if __name__ == "__main__":
     p.add_argument("target", type=int)
     p.add_argument("output", type=Path)
     p.add_argument("--gpu-flow", action="store_true")
+    p.add_argument("--dense", action="store_true")
     args = p.parse_args()
-    args.output.write_bytes(gzip.compress(json.dumps(run(args.packet, args.target, args.gpu_flow)).encode(), mtime=0))
+    args.output.write_bytes(gzip.compress(json.dumps(run(args.packet, args.target, args.gpu_flow, args.dense)).encode(), mtime=0))
