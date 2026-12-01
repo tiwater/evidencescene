@@ -4,7 +4,7 @@ set -euo pipefail
 candidate=${1:?supply the checkout containing the frozen candidate}
 dest=${2:?supply the output directory}
 research=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-expected=fe78c52958210f8166fc398206be17f5f2c7f3d7
+expected=${3:-fe78c52958210f8166fc398206be17f5f2c7f3d7}
 test "$(git -C "$candidate" rev-parse HEAD)" = "$expected"
 git -C "$candidate" diff --quiet HEAD -- evidencescene benchmarks
 cache=${EVIDENCESCENE_DEV_CACHE:-$HOME/.cache/evidencescene-colab}
