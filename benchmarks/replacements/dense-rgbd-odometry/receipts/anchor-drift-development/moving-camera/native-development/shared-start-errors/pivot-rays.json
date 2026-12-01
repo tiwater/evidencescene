@@ -1,0 +1,552 @@
+{
+  "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+  "sdk_sha256": "0542bb22490a78337b7642e5ff973a76ced9d845eb29df762686ab39d8ae73e5",
+  "annotated_radial_fit_m": [
+    -0.009738432866385217,
+    -0.02092246899024565,
+    -0.07087897096247509
+  ],
+  "corrected_depth_sha256": "880e8a3df24ff332426ffd54a712e18463ac8a3c86467c13d4ae14a48bcb97af",
+  "rows": [
+    {
+      "frame": 11,
+      "changes": [
+        {
+          "rays": 43,
+          "replaced": 33,
+          "median_native_minus_corrected_mm": 101.0
+        },
+        {
+          "rays": 14,
+          "replaced": 10,
+          "median_native_minus_corrected_mm": 113.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.9767441860465116,
+            2.0
+          ],
+          "radial": [
+            1.9302325581395348,
+            2.0
+          ],
+          "true": [
+            1.7674418604651163,
+            1.7857142857142856
+          ]
+        },
+        "corrected": {
+          "issued": [
+            1.9069767441860463,
+            1.9285714285714286
+          ],
+          "radial": [
+            1.744186046511628,
+            1.9285714285714286
+          ],
+          "true": [
+            2.0,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "frame": 51,
+      "changes": [
+        {
+          "rays": 145,
+          "replaced": 71,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 57,
+          "replaced": 26,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.103448275862069,
+            1.1052631578947367
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.21379310344827585,
+            0.15789473684210525
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.9999999999999999,
+            0.9824561403508771
+          ],
+          "radial": [
+            -0.013793103448275862,
+            0.0
+          ],
+          "true": [
+            0.2275862068965517,
+            0.14035087719298245
+          ]
+        }
+      }
+    },
+    {
+      "frame": 53,
+      "changes": [
+        {
+          "rays": 152,
+          "replaced": 68,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 49,
+          "replaced": 19,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.111842105263158,
+            1.0612244897959182
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.20394736842105263,
+            0.16326530612244897
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.7236842105263158,
+            0.7959183673469389
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.23026315789473684,
+            0.22448979591836735
+          ]
+        }
+      }
+    },
+    {
+      "frame": 55,
+      "changes": [
+        {
+          "rays": 167,
+          "replaced": 97,
+          "median_native_minus_corrected_mm": 11.0
+        },
+        {
+          "rays": 50,
+          "replaced": 25,
+          "median_native_minus_corrected_mm": 5.5
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            0.9700598802395209,
+            0.8200000000000001
+          ],
+          "radial": [
+            -0.029940119760479042,
+            0.0
+          ],
+          "true": [
+            0.32335329341317365,
+            0.28
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.6526946107784432,
+            0.5
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.25149700598802394,
+            0.2
+          ]
+        }
+      }
+    },
+    {
+      "frame": 57,
+      "changes": [
+        {
+          "rays": 156,
+          "replaced": 76,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 61,
+          "replaced": 27,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.282051282051282,
+            1.0491803278688525
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.34615384615384615,
+            0.3770491803278688
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.8269230769230769,
+            0.8360655737704918
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.25,
+            0.22950819672131148
+          ]
+        }
+      }
+    },
+    {
+      "frame": 59,
+      "changes": [
+        {
+          "rays": 163,
+          "replaced": 82,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 59,
+          "replaced": 30,
+          "median_native_minus_corrected_mm": 11.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.3680981595092023,
+            1.5932203389830508
+          ],
+          "radial": [
+            -0.006134969325153374,
+            0.0
+          ],
+          "true": [
+            0.2760736196319018,
+            0.3559322033898305
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.7607361963190185,
+            0.8305084745762711
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.22699386503067487,
+            0.22033898305084745
+          ]
+        }
+      }
+    },
+    {
+      "frame": 61,
+      "changes": [
+        {
+          "rays": 158,
+          "replaced": 68,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 57,
+          "replaced": 25,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.2911392405063291,
+            1.5789473684210527
+          ],
+          "radial": [
+            0.056962025316455694,
+            0.0
+          ],
+          "true": [
+            0.2848101265822785,
+            0.3684210526315789
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.8734177215189873,
+            0.9649122807017543
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.22784810126582278,
+            0.21052631578947367
+          ]
+        }
+      }
+    },
+    {
+      "frame": 63,
+      "changes": [
+        {
+          "rays": 158,
+          "replaced": 62,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 53,
+          "replaced": 15,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.2911392405063291,
+            1.5660377358490567
+          ],
+          "radial": [
+            0.08227848101265822,
+            0.0
+          ],
+          "true": [
+            0.2848101265822785,
+            0.4339622641509434
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.9683544303797468,
+            1.1320754716981134
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.2088607594936709,
+            0.24528301886792453
+          ]
+        }
+      }
+    },
+    {
+      "frame": 65,
+      "changes": [
+        {
+          "rays": 151,
+          "replaced": 59,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 50,
+          "replaced": 10,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.304635761589404,
+            1.46
+          ],
+          "radial": [
+            0.10596026490066224,
+            0.06
+          ],
+          "true": [
+            0.33112582781456956,
+            0.4
+          ]
+        },
+        "corrected": {
+          "issued": [
+            1.033112582781457,
+            1.3599999999999999
+          ],
+          "radial": [
+            0.019867549668874173,
+            0.0
+          ],
+          "true": [
+            0.19867549668874174,
+            0.24000000000000002
+          ]
+        }
+      }
+    },
+    {
+      "frame": 67,
+      "changes": [
+        {
+          "rays": 153,
+          "replaced": 73,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 53,
+          "replaced": 15,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.0392156862745099,
+            1.169811320754717
+          ],
+          "radial": [
+            0.05228758169934641,
+            0.0
+          ],
+          "true": [
+            0.30718954248366015,
+            0.41509433962264153
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.6535947712418301,
+            0.8113207547169812
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.1895424836601307,
+            0.2641509433962264
+          ]
+        }
+      }
+    },
+    {
+      "frame": 69,
+      "changes": [
+        {
+          "rays": 152,
+          "replaced": 78,
+          "median_native_minus_corrected_mm": 11.0
+        },
+        {
+          "rays": 55,
+          "replaced": 23,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            1.0263157894736843,
+            1.3272727272727274
+          ],
+          "radial": [
+            0.06578947368421052,
+            0.0
+          ],
+          "true": [
+            0.27631578947368424,
+            0.3636363636363636
+          ]
+        },
+        "corrected": {
+          "issued": [
+            1.0,
+            1.2545454545454544
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.17105263157894737,
+            0.23636363636363636
+          ]
+        }
+      }
+    },
+    {
+      "frame": 71,
+      "changes": [
+        {
+          "rays": 156,
+          "replaced": 71,
+          "median_native_minus_corrected_mm": 0.0
+        },
+        {
+          "rays": 47,
+          "replaced": 21,
+          "median_native_minus_corrected_mm": 0.0
+        }
+      ],
+      "scores": {
+        "native": {
+          "issued": [
+            0.9807692307692307,
+            1.4893617021276597
+          ],
+          "radial": [
+            0.04487179487179487,
+            0.0
+          ],
+          "true": [
+            0.3205128205128205,
+            0.36170212765957444
+          ]
+        },
+        "corrected": {
+          "issued": [
+            0.8076923076923077,
+            0.7872340425531916
+          ],
+          "radial": [
+            0.0,
+            0.0
+          ],
+          "true": [
+            0.19871794871794873,
+            0.21276595744680848
+          ]
+        }
+      }
+    }
+  ]
+}
