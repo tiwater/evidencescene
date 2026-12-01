@@ -13,6 +13,9 @@ def summarize(data):
     table = {}
     fields = (
         "center_mm",
+        "lateral_center_mm",
+        "absolute_depth_center_mm",
+        "signed_depth_center_mm",
         "angle_deg",
         "rotation_displacement_mm",
         "center_error_step_mm",

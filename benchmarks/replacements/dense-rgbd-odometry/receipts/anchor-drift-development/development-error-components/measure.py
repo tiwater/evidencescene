@@ -54,12 +54,16 @@ def measure(folder, refs, points, source, suite=False):
             offsets = centered @ (error[:3, :3] - np.eye(3)).T
             add = np.linalg.norm(offsets + center_error, axis=1).mean()
             rotation = Rotation.from_matrix(error[:3, :3])
+            camera_center_error = truth[:3, :3] @ center_error
             frames.append(
                 dict(
                     frame=i,
                     credit=max(0.0, 1 - 10 * add),
                     add_mm=1000 * add,
                     center_mm=1000 * np.linalg.norm(center_error),
+                    lateral_center_mm=1000 * np.linalg.norm(camera_center_error[:2]),
+                    absolute_depth_center_mm=1000 * abs(camera_center_error[2]),
+                    signed_depth_center_mm=1000 * camera_center_error[2],
                     angle_deg=rotation.magnitude() * 180 / np.pi,
                     rotation_displacement_mm=1000
                     * np.linalg.norm(offsets, axis=1).mean(),
