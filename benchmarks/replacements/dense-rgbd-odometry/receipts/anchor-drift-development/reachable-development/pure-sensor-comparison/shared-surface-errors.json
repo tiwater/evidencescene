@@ -1,0 +1,2712 @@
+{
+  "source_sha256": "97c742ae819d37dd094fe98e8b1f01797bb0306e2d3aa22d84d52efe2a0bd0cf",
+  "summary": {
+    "pure_sensor": {
+      "frames": 141,
+      "surface_mean_le5": 11,
+      "centroid_le10": 49,
+      "both_within": 11,
+      "median": {
+        "angle_deg": 67.20731247039926,
+        "corresponding_mm": 55.99941625591187,
+        "surface_mean_mm": 22.764981456366645,
+        "surface_p95_mm": 54.598882827949595,
+        "center_mm": 45.870787347964736
+      }
+    },
+    "expanded": {
+      "frames": 141,
+      "surface_mean_le5": 13,
+      "centroid_le10": 50,
+      "both_within": 13,
+      "median": {
+        "angle_deg": 62.49037823204044,
+        "corresponding_mm": 46.73793523336016,
+        "surface_mean_mm": 19.742724043972544,
+        "surface_p95_mm": 53.41357207752709,
+        "center_mm": 43.588471311793406
+      }
+    }
+  },
+  "frames": [
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 31,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 75.99342629237964,
+        "corresponding_mm": 46.41413541647859,
+        "surface_mean_mm": 4.4127913484314005,
+        "surface_p95_mm": 9.540958766741843,
+        "center_mm": 6.049401844930665
+      },
+      "expanded": {
+        "angle_deg": 76.09671416934881,
+        "corresponding_mm": 46.408849293158454,
+        "surface_mean_mm": 4.814139285119442,
+        "surface_p95_mm": 11.178679120177145,
+        "center_mm": 5.731680652847639
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 32,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 79.09825814495619,
+        "corresponding_mm": 47.94938298152621,
+        "surface_mean_mm": 4.883401709361959,
+        "surface_p95_mm": 11.508696283164193,
+        "center_mm": 4.007900701315992
+      },
+      "expanded": {
+        "angle_deg": 77.81560229485424,
+        "corresponding_mm": 47.23595788048461,
+        "surface_mean_mm": 5.219641345717084,
+        "surface_p95_mm": 12.949618536569346,
+        "center_mm": 4.483798400840106
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 33,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 81.29280710279455,
+        "corresponding_mm": 49.01610183454339,
+        "surface_mean_mm": 5.1607983518200005,
+        "surface_p95_mm": 12.53295685000096,
+        "center_mm": 3.8263972224872496
+      },
+      "expanded": {
+        "angle_deg": 81.3112474074351,
+        "corresponding_mm": 48.937681420481,
+        "surface_mean_mm": 5.698495575320485,
+        "surface_p95_mm": 14.984460116764685,
+        "center_mm": 4.3113038673431054
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 34,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 83.67336901370432,
+        "corresponding_mm": 50.24258723700086,
+        "surface_mean_mm": 4.898732372597841,
+        "surface_p95_mm": 11.396377251931606,
+        "center_mm": 4.71331923800735
+      },
+      "expanded": {
+        "angle_deg": 85.06903605541847,
+        "corresponding_mm": 50.844026763391206,
+        "surface_mean_mm": 5.388998327826308,
+        "surface_p95_mm": 13.491096322989307,
+        "center_mm": 4.259568404724091
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 35,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 84.66210526763292,
+        "corresponding_mm": 50.71182679364028,
+        "surface_mean_mm": 4.91550334918263,
+        "surface_p95_mm": 11.494485383375094,
+        "center_mm": 5.354219288784385
+      },
+      "expanded": {
+        "angle_deg": 86.89830169220792,
+        "corresponding_mm": 51.7023863016493,
+        "surface_mean_mm": 5.472583132440885,
+        "surface_p95_mm": 13.932986559910445,
+        "center_mm": 4.6895275032336325
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 36,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 84.87153722363347,
+        "corresponding_mm": 50.8191796265684,
+        "surface_mean_mm": 4.894473834174875,
+        "surface_p95_mm": 11.394912243320046,
+        "center_mm": 6.643958700083988
+      },
+      "expanded": {
+        "angle_deg": 88.49005021985604,
+        "corresponding_mm": 52.462468278452995,
+        "surface_mean_mm": 5.441898921342347,
+        "surface_p95_mm": 13.777022519519043,
+        "center_mm": 5.544075511326668
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 37,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 84.77426207481072,
+        "corresponding_mm": 50.71336570186091,
+        "surface_mean_mm": 5.138847008471915,
+        "surface_p95_mm": 12.508192269966896,
+        "center_mm": 5.855478031309611
+      },
+      "expanded": {
+        "angle_deg": 88.64551925022704,
+        "corresponding_mm": 52.46737366430173,
+        "surface_mean_mm": 5.8060925245694355,
+        "surface_p95_mm": 15.160496911299898,
+        "center_mm": 4.718052315348093
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 38,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 83.34516680552511,
+        "corresponding_mm": 49.929241778552004,
+        "surface_mean_mm": 5.458898081085425,
+        "surface_p95_mm": 13.866482562169555,
+        "center_mm": 6.887073414004328
+      },
+      "expanded": {
+        "angle_deg": 87.66703321091818,
+        "corresponding_mm": 51.97685514600749,
+        "surface_mean_mm": 5.862685628413978,
+        "surface_p95_mm": 15.373296090217423,
+        "center_mm": 5.730134305530294
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 39,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 84.12042970477326,
+        "corresponding_mm": 50.28850557882054,
+        "surface_mean_mm": 5.586051157651409,
+        "surface_p95_mm": 14.296805222874072,
+        "center_mm": 6.699255661417092
+      },
+      "expanded": {
+        "angle_deg": 86.72696811234691,
+        "corresponding_mm": 51.579495271855954,
+        "surface_mean_mm": 5.611227770334895,
+        "surface_p95_mm": 14.441550445288014,
+        "center_mm": 6.002690565236882
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 40,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 85.00152124832366,
+        "corresponding_mm": 50.70682730710768,
+        "surface_mean_mm": 5.6465303398777555,
+        "surface_p95_mm": 14.588616822849797,
+        "center_mm": 6.274368657950902
+      },
+      "expanded": {
+        "angle_deg": 89.16906072923133,
+        "corresponding_mm": 52.72714126225096,
+        "surface_mean_mm": 5.665631971540799,
+        "surface_p95_mm": 14.50675818190134,
+        "center_mm": 5.7262285232971255
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 41,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 86.42560516569966,
+        "corresponding_mm": 51.44089522444291,
+        "surface_mean_mm": 5.354058574007951,
+        "surface_p95_mm": 13.367028144628005,
+        "center_mm": 6.315533912417765
+      },
+      "expanded": {
+        "angle_deg": 87.10237197304102,
+        "corresponding_mm": 51.726129575966965,
+        "surface_mean_mm": 5.574101856496361,
+        "surface_p95_mm": 14.263850020651562,
+        "center_mm": 6.253796426801765
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 42,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 86.12592422806335,
+        "corresponding_mm": 51.239104519180756,
+        "surface_mean_mm": 5.611082501182908,
+        "surface_p95_mm": 14.375774546419157,
+        "center_mm": 7.274181441854531
+      },
+      "expanded": {
+        "angle_deg": 87.29842028023086,
+        "corresponding_mm": 51.82993176001919,
+        "surface_mean_mm": 5.551825479347064,
+        "surface_p95_mm": 14.189627426940437,
+        "center_mm": 7.265211277071064
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 43,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 83.38225517724756,
+        "corresponding_mm": 49.91492331239309,
+        "surface_mean_mm": 5.531116428123632,
+        "surface_p95_mm": 14.123514051309387,
+        "center_mm": 5.39986159984201
+      },
+      "expanded": {
+        "angle_deg": 86.1499988981333,
+        "corresponding_mm": 51.29420441609073,
+        "surface_mean_mm": 5.445392100440505,
+        "surface_p95_mm": 13.76962516142775,
+        "center_mm": 6.516853136851711
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 44,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 81.9370398644231,
+        "corresponding_mm": 49.29348125164151,
+        "surface_mean_mm": 5.065305039831099,
+        "surface_p95_mm": 12.233981638160614,
+        "center_mm": 7.668694432541331
+      },
+      "expanded": {
+        "angle_deg": 87.46825416460895,
+        "corresponding_mm": 51.92358864435868,
+        "surface_mean_mm": 5.4661967983165205,
+        "surface_p95_mm": 13.82803744013067,
+        "center_mm": 7.974480751878962
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 45,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 81.23484791206114,
+        "corresponding_mm": 48.933038595316845,
+        "surface_mean_mm": 5.105140073823005,
+        "surface_p95_mm": 12.394904143699698,
+        "center_mm": 8.205868193857349
+      },
+      "expanded": {
+        "angle_deg": 80.2203390036676,
+        "corresponding_mm": 48.502928856283155,
+        "surface_mean_mm": 4.669981862754814,
+        "surface_p95_mm": 10.851488612599491,
+        "center_mm": 8.342636972509869
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 46,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 79.13937398439226,
+        "corresponding_mm": 47.862117860673195,
+        "surface_mean_mm": 5.146500932534272,
+        "surface_p95_mm": 12.549418787853982,
+        "center_mm": 8.062112989557193
+      },
+      "expanded": {
+        "angle_deg": 79.47139890762524,
+        "corresponding_mm": 48.01615875080811,
+        "surface_mean_mm": 5.250933155161122,
+        "surface_p95_mm": 12.978417562559692,
+        "center_mm": 6.4960982562691685
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 47,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 71.75844927559737,
+        "corresponding_mm": 43.96835377623777,
+        "surface_mean_mm": 5.255214451147692,
+        "surface_p95_mm": 13.16079386614483,
+        "center_mm": 6.925583853661537
+      },
+      "expanded": {
+        "angle_deg": 78.16736907696588,
+        "corresponding_mm": 47.39828139689774,
+        "surface_mean_mm": 5.014976112849315,
+        "surface_p95_mm": 12.147301984479899,
+        "center_mm": 6.8127542986083345
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 48,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 71.79964471325394,
+        "corresponding_mm": 43.95126230153136,
+        "surface_mean_mm": 5.44292037277228,
+        "surface_p95_mm": 13.93093699828171,
+        "center_mm": 5.990563847483841
+      },
+      "expanded": {
+        "angle_deg": 77.91115525324928,
+        "corresponding_mm": 47.18945925847763,
+        "surface_mean_mm": 5.3611503155351095,
+        "surface_p95_mm": 13.454182155861535,
+        "center_mm": 5.409786362625719
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 49,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 69.99916455379844,
+        "corresponding_mm": 42.91152004859895,
+        "surface_mean_mm": 5.859378531466249,
+        "surface_p95_mm": 15.743989729299022,
+        "center_mm": 6.1306753263410885
+      },
+      "expanded": {
+        "angle_deg": 78.45403657137523,
+        "corresponding_mm": 47.35405388503196,
+        "surface_mean_mm": 5.859524612179977,
+        "surface_p95_mm": 15.388718612638876,
+        "center_mm": 4.540936177892914
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 50,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 69.16841044492512,
+        "corresponding_mm": 42.480601525156814,
+        "surface_mean_mm": 5.714147808281308,
+        "surface_p95_mm": 14.984994209718328,
+        "center_mm": 4.888878524860097
+      },
+      "expanded": {
+        "angle_deg": 77.86452447198431,
+        "corresponding_mm": 47.09988453454678,
+        "surface_mean_mm": 5.655119332205176,
+        "surface_p95_mm": 14.650396131932531,
+        "center_mm": 4.4949122121568506
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 51,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 64.47021507940146,
+        "corresponding_mm": 39.80546889187963,
+        "surface_mean_mm": 6.090633507954787,
+        "surface_p95_mm": 16.72823953354522,
+        "center_mm": 5.141798178044918
+      },
+      "expanded": {
+        "angle_deg": 77.7755972088164,
+        "corresponding_mm": 46.92403452182363,
+        "surface_mean_mm": 6.180389143018725,
+        "surface_p95_mm": 16.70442131283316,
+        "center_mm": 3.3498240372932147
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 52,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 64.63469279101946,
+        "corresponding_mm": 39.88088661992346,
+        "surface_mean_mm": 6.121870377592003,
+        "surface_p95_mm": 16.804284265024116,
+        "center_mm": 5.774740110692721
+      },
+      "expanded": {
+        "angle_deg": 78.36655368723954,
+        "corresponding_mm": 47.26731839532953,
+        "surface_mean_mm": 6.040535185670252,
+        "surface_p95_mm": 16.078075311196507,
+        "center_mm": 5.572337861485053
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 53,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 64.69703591628124,
+        "corresponding_mm": 39.83229978159266,
+        "surface_mean_mm": 6.418812361829509,
+        "surface_p95_mm": 17.801206549732168,
+        "center_mm": 6.234771203774567
+      },
+      "expanded": {
+        "angle_deg": 79.87289789277528,
+        "corresponding_mm": 48.09629271359458,
+        "surface_mean_mm": 5.807991323595056,
+        "surface_p95_mm": 15.143160903820805,
+        "center_mm": 8.318711264219482
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 54,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 67.12999608121333,
+        "corresponding_mm": 41.295490526822256,
+        "surface_mean_mm": 6.150965531353561,
+        "surface_p95_mm": 16.84075566506181,
+        "center_mm": 5.851034629000614
+      },
+      "expanded": {
+        "angle_deg": 81.237409433401,
+        "corresponding_mm": 48.89858949638981,
+        "surface_mean_mm": 5.286142135273687,
+        "surface_p95_mm": 13.168182254929492,
+        "center_mm": 8.127926774171106
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 55,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 66.45872529531933,
+        "corresponding_mm": 40.92756407522152,
+        "surface_mean_mm": 6.1148191330289725,
+        "surface_p95_mm": 16.700599475174293,
+        "center_mm": 5.545138458434873
+      },
+      "expanded": {
+        "angle_deg": 81.63229192503249,
+        "corresponding_mm": 49.13664397851838,
+        "surface_mean_mm": 5.105246385068284,
+        "surface_p95_mm": 12.37862171260683,
+        "center_mm": 8.598370229479523
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 56,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 65.38123551056009,
+        "corresponding_mm": 40.3899022011588,
+        "surface_mean_mm": 5.973456943926063,
+        "surface_p95_mm": 16.097077519703625,
+        "center_mm": 6.367080216467364
+      },
+      "expanded": {
+        "angle_deg": 81.44784006297651,
+        "corresponding_mm": 48.99383836031496,
+        "surface_mean_mm": 5.334543274575945,
+        "surface_p95_mm": 13.384537827354817,
+        "center_mm": 8.07908773583404
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 57,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 64.06373075204472,
+        "corresponding_mm": 39.65176298356185,
+        "surface_mean_mm": 5.882459971915626,
+        "surface_p95_mm": 15.664128165543115,
+        "center_mm": 5.9263434466077145
+      },
+      "expanded": {
+        "angle_deg": 78.6554191813972,
+        "corresponding_mm": 47.64129905534766,
+        "surface_mean_mm": 5.009363584971892,
+        "surface_p95_mm": 12.050071373172885,
+        "center_mm": 8.45643881297112
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 58,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 62.7567584353189,
+        "corresponding_mm": 38.98012600523916,
+        "surface_mean_mm": 5.699133066856605,
+        "surface_p95_mm": 15.08402224849611,
+        "center_mm": 5.0220887891417645
+      },
+      "expanded": {
+        "angle_deg": 76.56666964561049,
+        "corresponding_mm": 46.56663388719173,
+        "surface_mean_mm": 4.987046830349808,
+        "surface_p95_mm": 12.152532995648128,
+        "center_mm": 7.052384431299099
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 59,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 62.19808190959497,
+        "corresponding_mm": 38.70152579317939,
+        "surface_mean_mm": 5.6755873951004325,
+        "surface_p95_mm": 14.915127076101674,
+        "center_mm": 5.185251855816618
+      },
+      "expanded": {
+        "angle_deg": 75.67558657689699,
+        "corresponding_mm": 46.130905861834115,
+        "surface_mean_mm": 4.839766467290514,
+        "surface_p95_mm": 11.601683599746924,
+        "center_mm": 7.489516490828909
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 60,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.263517681704016,
+        "corresponding_mm": 39.29596014614858,
+        "surface_mean_mm": 5.637246350447861,
+        "surface_p95_mm": 14.835235463364247,
+        "center_mm": 4.202897142388422
+      },
+      "expanded": {
+        "angle_deg": 76.89263318512266,
+        "corresponding_mm": 46.73793523336016,
+        "surface_mean_mm": 4.976139381340812,
+        "surface_p95_mm": 12.067453312384163,
+        "center_mm": 6.192420018105175
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 61,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.947898819122344,
+        "corresponding_mm": 39.69677665385318,
+        "surface_mean_mm": 5.513369835958158,
+        "surface_p95_mm": 14.302651483745182,
+        "center_mm": 4.015195008484972
+      },
+      "expanded": {
+        "angle_deg": 77.63572739497087,
+        "corresponding_mm": 47.13120213200258,
+        "surface_mean_mm": 4.932120811128131,
+        "surface_p95_mm": 11.823262754505516,
+        "center_mm": 5.9440873494959785
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 62,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.26403511586697,
+        "corresponding_mm": 39.33872474343365,
+        "surface_mean_mm": 5.428571091868055,
+        "surface_p95_mm": 13.93956066495401,
+        "center_mm": 4.970991764284184
+      },
+      "expanded": {
+        "angle_deg": 78.51839408683554,
+        "corresponding_mm": 47.503060617347025,
+        "surface_mean_mm": 5.343664484989768,
+        "surface_p95_mm": 13.304185745126732,
+        "center_mm": 4.2782218350417685
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 63,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 62.93633537186405,
+        "corresponding_mm": 39.1625142992293,
+        "surface_mean_mm": 5.361319141006382,
+        "surface_p95_mm": 13.68604281573629,
+        "center_mm": 5.1760095000470105
+      },
+      "expanded": {
+        "angle_deg": 78.81786279823645,
+        "corresponding_mm": 47.69306477806942,
+        "surface_mean_mm": 5.165710657385281,
+        "surface_p95_mm": 12.689342740463385,
+        "center_mm": 4.780661450016678
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 64,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.35430842999561,
+        "corresponding_mm": 39.435474157623204,
+        "surface_mean_mm": 5.217318635839908,
+        "surface_p95_mm": 13.122678129851263,
+        "center_mm": 5.337224880117262
+      },
+      "expanded": {
+        "angle_deg": 79.6968702452489,
+        "corresponding_mm": 48.18618680973008,
+        "surface_mean_mm": 4.940866650058787,
+        "surface_p95_mm": 11.797942465287253,
+        "center_mm": 5.369664586425903
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 65,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 64.58491251479619,
+        "corresponding_mm": 40.12630707640961,
+        "surface_mean_mm": 5.244033297032407,
+        "surface_p95_mm": 13.13390654688476,
+        "center_mm": 6.229610625110927
+      },
+      "expanded": {
+        "angle_deg": 80.00296558230026,
+        "corresponding_mm": 48.300857555116224,
+        "surface_mean_mm": 5.149816450272456,
+        "surface_p95_mm": 12.607537013614483,
+        "center_mm": 6.783990507384294
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 66,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 64.24650620191707,
+        "corresponding_mm": 39.925639209986,
+        "surface_mean_mm": 5.288428832147443,
+        "surface_p95_mm": 13.381908369975875,
+        "center_mm": 5.550959851593802
+      },
+      "expanded": {
+        "angle_deg": 80.00396190795956,
+        "corresponding_mm": 48.309520293380686,
+        "surface_mean_mm": 5.107712583315854,
+        "surface_p95_mm": 12.42162385843905,
+        "center_mm": 5.739740034156868
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 67,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 65.41918860035459,
+        "corresponding_mm": 40.5860005101377,
+        "surface_mean_mm": 5.261298042786484,
+        "surface_p95_mm": 13.170613637068397,
+        "center_mm": 6.1084987147632965
+      },
+      "expanded": {
+        "angle_deg": 81.0249548846131,
+        "corresponding_mm": 48.82137972460769,
+        "surface_mean_mm": 5.131657859884344,
+        "surface_p95_mm": 12.523529655050535,
+        "center_mm": 5.929436850742714
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 68,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 64.34497052652023,
+        "corresponding_mm": 39.95669702171901,
+        "surface_mean_mm": 5.367268883092775,
+        "surface_p95_mm": 13.679164705628846,
+        "center_mm": 5.626826910808256
+      },
+      "expanded": {
+        "angle_deg": 79.58621013330152,
+        "corresponding_mm": 48.06812161557057,
+        "surface_mean_mm": 5.249975136091128,
+        "surface_p95_mm": 13.003149312110413,
+        "center_mm": 5.565200659568252
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 69,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.59094347168761,
+        "corresponding_mm": 39.51561565403215,
+        "surface_mean_mm": 5.419448842633814,
+        "surface_p95_mm": 13.921411965113629,
+        "center_mm": 5.071852698444754
+      },
+      "expanded": {
+        "angle_deg": 79.08755138874218,
+        "corresponding_mm": 47.78407604459091,
+        "surface_mean_mm": 5.391950938153267,
+        "surface_p95_mm": 13.513096921215332,
+        "center_mm": 5.086515061493913
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 70,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.775419773601996,
+        "corresponding_mm": 39.6037941239239,
+        "surface_mean_mm": 5.48665697077707,
+        "surface_p95_mm": 14.191162754496744,
+        "center_mm": 4.742565769158785
+      },
+      "expanded": {
+        "angle_deg": 80.20987931122679,
+        "corresponding_mm": 48.31626201671257,
+        "surface_mean_mm": 5.568715029655439,
+        "surface_p95_mm": 14.316854848142226,
+        "center_mm": 4.587579446992982
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 71,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.856683487658785,
+        "corresponding_mm": 39.64038748956618,
+        "surface_mean_mm": 5.495251453322284,
+        "surface_p95_mm": 14.231545573269003,
+        "center_mm": 4.934577204358964
+      },
+      "expanded": {
+        "angle_deg": 79.45065221520395,
+        "corresponding_mm": 47.941706718830595,
+        "surface_mean_mm": 5.522274846134505,
+        "surface_p95_mm": 14.144185537656059,
+        "center_mm": 4.929412733999338
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 72,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.183491479497015,
+        "corresponding_mm": 39.24444693929176,
+        "surface_mean_mm": 5.578920047299329,
+        "surface_p95_mm": 14.601642467216523,
+        "center_mm": 3.986868028316539
+      },
+      "expanded": {
+        "angle_deg": 79.95761419028528,
+        "corresponding_mm": 48.183038532429755,
+        "surface_mean_mm": 5.593554504710053,
+        "surface_p95_mm": 14.434017014645626,
+        "center_mm": 4.319592761024268
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "frame": 73,
+      "model_sha256": "4ef9c00524bc9ba2faf0307de2619644279f837821f34a3bc7aea2bbc736f1c2",
+      "pure_sensor": {
+        "angle_deg": 63.10807258226532,
+        "corresponding_mm": 39.20316040291735,
+        "surface_mean_mm": 5.568662840397077,
+        "surface_p95_mm": 14.571391580409747,
+        "center_mm": 3.717917882238207
+      },
+      "expanded": {
+        "angle_deg": 79.8968028101231,
+        "corresponding_mm": 48.14041690023665,
+        "surface_mean_mm": 5.646564340761822,
+        "surface_p95_mm": 14.635329071899264,
+        "center_mm": 4.500258255835926
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 44,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 49.2389489935237,
+        "corresponding_mm": 26.006895797503876,
+        "surface_mean_mm": 16.71429137461258,
+        "surface_p95_mm": 33.06951169596478,
+        "center_mm": 27.25920431327507
+      },
+      "expanded": {
+        "angle_deg": 52.59956498836993,
+        "corresponding_mm": 30.443751194544834,
+        "surface_mean_mm": 19.82080439114519,
+        "surface_p95_mm": 38.16323941025692,
+        "center_mm": 16.89949034949698
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 45,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 46.739777212932616,
+        "corresponding_mm": 24.108749487220443,
+        "surface_mean_mm": 15.318718110281832,
+        "surface_p95_mm": 30.894589771734527,
+        "center_mm": 25.927409482739858
+      },
+      "expanded": {
+        "angle_deg": 50.393134468429274,
+        "corresponding_mm": 29.751266860879902,
+        "surface_mean_mm": 19.413110438923155,
+        "surface_p95_mm": 37.42349421542078,
+        "center_mm": 13.358471801187248
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 47,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 58.331188562803135,
+        "corresponding_mm": 24.688261610645604,
+        "surface_mean_mm": 15.384222538926716,
+        "surface_p95_mm": 30.9861346492505,
+        "center_mm": 30.203155752946504
+      },
+      "expanded": {
+        "angle_deg": 53.05829269081967,
+        "corresponding_mm": 30.97389419908874,
+        "surface_mean_mm": 20.109913373647657,
+        "surface_p95_mm": 38.64373536446409,
+        "center_mm": 14.455399732244635
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 48,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 63.53826455473569,
+        "corresponding_mm": 24.174171212711503,
+        "surface_mean_mm": 14.774158699308611,
+        "surface_p95_mm": 30.1019115486927,
+        "center_mm": 30.118974680905403
+      },
+      "expanded": {
+        "angle_deg": 52.536273380672704,
+        "corresponding_mm": 31.191318224765407,
+        "surface_mean_mm": 20.260163782317548,
+        "surface_p95_mm": 38.764462702277385,
+        "center_mm": 18.54697604485332
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 49,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 57.830712853984586,
+        "corresponding_mm": 24.099312582412296,
+        "surface_mean_mm": 14.92462778256101,
+        "surface_p95_mm": 30.314864788803913,
+        "center_mm": 31.052599713868325
+      },
+      "expanded": {
+        "angle_deg": 51.602282308997964,
+        "corresponding_mm": 30.65845186270652,
+        "surface_mean_mm": 19.926440027059925,
+        "surface_p95_mm": 38.275524047121735,
+        "center_mm": 19.209556137182037
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 50,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 53.88911700843138,
+        "corresponding_mm": 23.41646758517161,
+        "surface_mean_mm": 14.512783451792986,
+        "surface_p95_mm": 29.634049717504507,
+        "center_mm": 29.607018651199834
+      },
+      "expanded": {
+        "angle_deg": 49.21191249022094,
+        "corresponding_mm": 28.831969401867912,
+        "surface_mean_mm": 18.710329691421855,
+        "surface_p95_mm": 36.47484828286525,
+        "center_mm": 15.407034789521875
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 51,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 54.46974820286031,
+        "corresponding_mm": 23.416209761857562,
+        "surface_mean_mm": 14.494008635507273,
+        "surface_p95_mm": 29.63089199298878,
+        "center_mm": 28.922496464366645
+      },
+      "expanded": {
+        "angle_deg": 48.886763810492454,
+        "corresponding_mm": 29.043410110001638,
+        "surface_mean_mm": 18.859571033048958,
+        "surface_p95_mm": 36.73704703891422,
+        "center_mm": 12.534767474360816
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 52,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 48.39817410425531,
+        "corresponding_mm": 24.135974424925983,
+        "surface_mean_mm": 15.301473371621174,
+        "surface_p95_mm": 30.798570624214133,
+        "center_mm": 30.631422365340516
+      },
+      "expanded": {
+        "angle_deg": 48.94089118980809,
+        "corresponding_mm": 28.724126933721156,
+        "surface_mean_mm": 18.63140405736378,
+        "surface_p95_mm": 36.405071229370215,
+        "center_mm": 18.10784112964216
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 53,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 48.491788485850584,
+        "corresponding_mm": 24.404908357768427,
+        "surface_mean_mm": 15.514677360643828,
+        "surface_p95_mm": 31.173565747865034,
+        "center_mm": 31.4982314586833
+      },
+      "expanded": {
+        "angle_deg": 49.63720043426499,
+        "corresponding_mm": 28.894835835750992,
+        "surface_mean_mm": 18.740067526602306,
+        "surface_p95_mm": 36.50960250238429,
+        "center_mm": 19.26299869388179
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 54,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 52.72968027562811,
+        "corresponding_mm": 24.716287520971438,
+        "surface_mean_mm": 15.622472711996933,
+        "surface_p95_mm": 31.32504816741932,
+        "center_mm": 31.251072078012193
+      },
+      "expanded": {
+        "angle_deg": 48.87857185969999,
+        "corresponding_mm": 28.997240805665303,
+        "surface_mean_mm": 18.81553868927994,
+        "surface_p95_mm": 36.73378631175162,
+        "center_mm": 19.179080819587963
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 56,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 49.08270631171326,
+        "corresponding_mm": 23.480256211188994,
+        "surface_mean_mm": 14.752246015489227,
+        "surface_p95_mm": 29.980482585745584,
+        "center_mm": 31.775381882754765
+      },
+      "expanded": {
+        "angle_deg": 48.72382347466044,
+        "corresponding_mm": 28.931297693530006,
+        "surface_mean_mm": 18.78621912242311,
+        "surface_p95_mm": 36.62518024674246,
+        "center_mm": 18.726643507533403
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 57,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 47.80304074538272,
+        "corresponding_mm": 24.21218518456647,
+        "surface_mean_mm": 15.383208030636741,
+        "surface_p95_mm": 30.941184359827556,
+        "center_mm": 30.486399698278042
+      },
+      "expanded": {
+        "angle_deg": 47.88408730319598,
+        "corresponding_mm": 28.332278310880127,
+        "surface_mean_mm": 18.375982105169985,
+        "surface_p95_mm": 36.01437715500702,
+        "center_mm": 22.585084916118614
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 72,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 48.43180408956595,
+        "corresponding_mm": 22.95218939179268,
+        "surface_mean_mm": 14.347083914198985,
+        "surface_p95_mm": 29.314073095958758,
+        "center_mm": 31.32660284031902
+      },
+      "expanded": {
+        "angle_deg": 45.01046900911801,
+        "corresponding_mm": 26.90716804617993,
+        "surface_mean_mm": 17.40638036856062,
+        "surface_p95_mm": 34.5858986481082,
+        "center_mm": 28.46507526488701
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 74,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 47.87740454550559,
+        "corresponding_mm": 23.0496132027743,
+        "surface_mean_mm": 14.445776082718817,
+        "surface_p95_mm": 29.443935838679323,
+        "center_mm": 31.928078035486912
+      },
+      "expanded": {
+        "angle_deg": 45.209625647617216,
+        "corresponding_mm": 27.081069146561045,
+        "surface_mean_mm": 17.53112259668489,
+        "surface_p95_mm": 34.87478211518719,
+        "center_mm": 27.41811863424522
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 51,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.84750317955678,
+        "corresponding_mm": 59.969123935384616,
+        "surface_mean_mm": 22.872319600539292,
+        "surface_p95_mm": 54.598882827949595,
+        "center_mm": 98.21676494414248
+      },
+      "expanded": {
+        "angle_deg": 45.8504021710871,
+        "corresponding_mm": 33.77678421105918,
+        "surface_mean_mm": 19.153844632516552,
+        "surface_p95_mm": 54.21976591239682,
+        "center_mm": 52.87004813713457
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 52,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.82202212162274,
+        "corresponding_mm": 59.91831693309631,
+        "surface_mean_mm": 22.953534505186852,
+        "surface_p95_mm": 54.94938696292417,
+        "center_mm": 98.04672451615849
+      },
+      "expanded": {
+        "angle_deg": 47.397996821005485,
+        "corresponding_mm": 34.49366570162142,
+        "surface_mean_mm": 19.428657618459017,
+        "surface_p95_mm": 52.39408180857796,
+        "center_mm": 61.49077457509241
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 53,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.19623363777766,
+        "corresponding_mm": 59.485316199589704,
+        "surface_mean_mm": 22.833306924768063,
+        "surface_p95_mm": 54.76541226394161,
+        "center_mm": 97.44046135296351
+      },
+      "expanded": {
+        "angle_deg": 47.47006364216597,
+        "corresponding_mm": 34.63833100031909,
+        "surface_mean_mm": 19.484396487449306,
+        "surface_p95_mm": 52.63740825953754,
+        "center_mm": 62.34307308279938
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 54,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.95490049765394,
+        "corresponding_mm": 60.1422138393079,
+        "surface_mean_mm": 22.77729729147842,
+        "surface_p95_mm": 54.262113601227476,
+        "center_mm": 98.84183778560433
+      },
+      "expanded": {
+        "angle_deg": 48.18980502197684,
+        "corresponding_mm": 35.066069333754136,
+        "surface_mean_mm": 19.742724043972544,
+        "surface_p95_mm": 53.41357207752709,
+        "center_mm": 64.14024869413991
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 55,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.142161767680875,
+        "corresponding_mm": 59.401090038917,
+        "surface_mean_mm": 22.738069573370712,
+        "surface_p95_mm": 54.6169777550104,
+        "center_mm": 98.06824415542542
+      },
+      "expanded": {
+        "angle_deg": 48.06475194048806,
+        "corresponding_mm": 35.03995597992053,
+        "surface_mean_mm": 19.72610596284435,
+        "surface_p95_mm": 53.23887664204366,
+        "center_mm": 66.11954943722765
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 56,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.04493743121637,
+        "corresponding_mm": 59.302419381490665,
+        "surface_mean_mm": 22.7768538987345,
+        "surface_p95_mm": 54.78213481817864,
+        "center_mm": 97.88275002833856
+      },
+      "expanded": {
+        "angle_deg": 48.76312954307263,
+        "corresponding_mm": 35.49377579350274,
+        "surface_mean_mm": 20.008012261116264,
+        "surface_p95_mm": 53.96781344090644,
+        "center_mm": 64.62256938672971
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 57,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.793097327821364,
+        "corresponding_mm": 59.195482665295515,
+        "surface_mean_mm": 22.677447882863387,
+        "surface_p95_mm": 54.569016108962046,
+        "center_mm": 97.53070214168217
+      },
+      "expanded": {
+        "angle_deg": 51.785513392268896,
+        "corresponding_mm": 38.901618042492665,
+        "surface_mean_mm": 22.217174870853963,
+        "surface_p95_mm": 61.10858945354434,
+        "center_mm": 61.45592093610045
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 58,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.819963825969786,
+        "corresponding_mm": 59.19353381573981,
+        "surface_mean_mm": 22.764981456366645,
+        "surface_p95_mm": 54.72584672544352,
+        "center_mm": 98.74094113067953
+      },
+      "expanded": {
+        "angle_deg": 48.95894936038331,
+        "corresponding_mm": 35.63226482815093,
+        "surface_mean_mm": 20.08735690709675,
+        "surface_p95_mm": 54.28452175140492,
+        "center_mm": 69.3095283103251
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 59,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.84886277155146,
+        "corresponding_mm": 59.06081141619015,
+        "surface_mean_mm": 22.943977949253345,
+        "surface_p95_mm": 55.2594875650682,
+        "center_mm": 98.12000655388493
+      },
+      "expanded": {
+        "angle_deg": 51.08782001600501,
+        "corresponding_mm": 38.57427142355525,
+        "surface_mean_mm": 22.02228019632425,
+        "surface_p95_mm": 60.63553359815815,
+        "center_mm": 63.76190271164077
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 60,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.495553161276845,
+        "corresponding_mm": 58.82991862408881,
+        "surface_mean_mm": 22.881980239263964,
+        "surface_p95_mm": 55.20881440286665,
+        "center_mm": 96.7455716898221
+      },
+      "expanded": {
+        "angle_deg": 51.363144325487454,
+        "corresponding_mm": 38.735258281599634,
+        "surface_mean_mm": 22.110842576775358,
+        "surface_p95_mm": 60.810307192603304,
+        "center_mm": 64.69203334362606
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 61,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.46637861274725,
+        "corresponding_mm": 58.81840962536247,
+        "surface_mean_mm": 22.82326762806034,
+        "surface_p95_mm": 55.179025598000436,
+        "center_mm": 96.63863198753324
+      },
+      "expanded": {
+        "angle_deg": 51.35867230997827,
+        "corresponding_mm": 38.791457055332344,
+        "surface_mean_mm": 22.136389917493414,
+        "surface_p95_mm": 60.82310660546512,
+        "center_mm": 65.49186049735768
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 62,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.74205021929253,
+        "corresponding_mm": 58.94995449338216,
+        "surface_mean_mm": 22.985254171857854,
+        "surface_p95_mm": 55.47578789205597,
+        "center_mm": 97.84333601062193
+      },
+      "expanded": {
+        "angle_deg": 51.37162911100566,
+        "corresponding_mm": 38.8783342490941,
+        "surface_mean_mm": 22.179731105434367,
+        "surface_p95_mm": 60.890549868291544,
+        "center_mm": 66.7589593545866
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 63,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.69684015829736,
+        "corresponding_mm": 58.977728990162404,
+        "surface_mean_mm": 22.89319896071407,
+        "surface_p95_mm": 55.17072261223559,
+        "center_mm": 97.53915341404749
+      },
+      "expanded": {
+        "angle_deg": 51.839686025034176,
+        "corresponding_mm": 39.17318109229763,
+        "surface_mean_mm": 22.35976988066968,
+        "surface_p95_mm": 61.33242436270353,
+        "center_mm": 66.94078534857982
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 64,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.656636298071355,
+        "corresponding_mm": 58.94270068452466,
+        "surface_mean_mm": 22.893987579955645,
+        "surface_p95_mm": 55.20647975561584,
+        "center_mm": 98.07174887064185
+      },
+      "expanded": {
+        "angle_deg": 51.99782313357892,
+        "corresponding_mm": 39.3350591099033,
+        "surface_mean_mm": 22.452041492703177,
+        "surface_p95_mm": 61.55711424458751,
+        "center_mm": 67.75626820834293
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 65,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.715106276635616,
+        "corresponding_mm": 59.069555720589086,
+        "surface_mean_mm": 22.78629364369365,
+        "surface_p95_mm": 54.933385222690774,
+        "center_mm": 97.31777761592627
+      },
+      "expanded": {
+        "angle_deg": 52.35720032307815,
+        "corresponding_mm": 39.550069614581936,
+        "surface_mean_mm": 22.57029075223886,
+        "surface_p95_mm": 61.81701397768762,
+        "center_mm": 68.18823558655139
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 66,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 60.98733325988507,
+        "corresponding_mm": 59.19814895935877,
+        "surface_mean_mm": 22.934473775160505,
+        "surface_p95_mm": 55.19585584337606,
+        "center_mm": 97.448713128409
+      },
+      "expanded": {
+        "angle_deg": 52.00164064273299,
+        "corresponding_mm": 39.36657722681434,
+        "surface_mean_mm": 22.473032551219838,
+        "surface_p95_mm": 61.6602893887436,
+        "center_mm": 68.5067621737533
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 67,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.80397692923169,
+        "corresponding_mm": 59.89815420707851,
+        "surface_mean_mm": 22.917396074704662,
+        "surface_p95_mm": 54.76147771030559,
+        "center_mm": 99.54237256461684
+      },
+      "expanded": {
+        "angle_deg": 51.23760943799544,
+        "corresponding_mm": 39.03945060609962,
+        "surface_mean_mm": 22.253849529338943,
+        "surface_p95_mm": 61.04328028528926,
+        "center_mm": 68.23356077630082
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 68,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 61.66991151243925,
+        "corresponding_mm": 59.88349588877965,
+        "surface_mean_mm": 22.704434033690976,
+        "surface_p95_mm": 54.37011697611659,
+        "center_mm": 98.52902414911826
+      },
+      "expanded": {
+        "angle_deg": 51.72714527771207,
+        "corresponding_mm": 39.41882414135362,
+        "surface_mean_mm": 22.482223481698338,
+        "surface_p95_mm": 61.57133333750409,
+        "center_mm": 68.63219624262511
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "frame": 69,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 62.39858026221891,
+        "corresponding_mm": 60.36867628321469,
+        "surface_mean_mm": 22.892761703348704,
+        "surface_p95_mm": 54.47038219310892,
+        "center_mm": 98.63720616018662
+      },
+      "expanded": {
+        "angle_deg": 51.753021368445815,
+        "corresponding_mm": 39.43066168631957,
+        "surface_mean_mm": 22.507979376406432,
+        "surface_p95_mm": 61.79430819050172,
+        "center_mm": 69.63644227530506
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 48,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 81.18045819928679,
+        "corresponding_mm": 71.61540668869313,
+        "surface_mean_mm": 27.446598307020366,
+        "surface_p95_mm": 64.11257009447597,
+        "center_mm": 58.74486572110772
+      },
+      "expanded": {
+        "angle_deg": 52.03822187488616,
+        "corresponding_mm": 34.77026914399322,
+        "surface_mean_mm": 20.327895251632164,
+        "surface_p95_mm": 64.06661222005475,
+        "center_mm": 53.15083514874068
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 49,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 81.4524113807861,
+        "corresponding_mm": 71.92442643575382,
+        "surface_mean_mm": 27.349683227145547,
+        "surface_p95_mm": 63.92448893890714,
+        "center_mm": 59.16233357957677
+      },
+      "expanded": {
+        "angle_deg": 51.07914415009799,
+        "corresponding_mm": 34.260750692069294,
+        "surface_mean_mm": 20.048892062129603,
+        "surface_p95_mm": 63.16373997674199,
+        "center_mm": 51.73827187292299
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 50,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.25381918537374,
+        "corresponding_mm": 70.94674988821289,
+        "surface_mean_mm": 27.42985964983972,
+        "surface_p95_mm": 64.09380467882394,
+        "center_mm": 59.13532693959296
+      },
+      "expanded": {
+        "angle_deg": 50.94922921294825,
+        "corresponding_mm": 33.87907324734286,
+        "surface_mean_mm": 19.814269490481838,
+        "surface_p95_mm": 63.030838965055786,
+        "center_mm": 51.33997620817476
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 51,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.29903325333517,
+        "corresponding_mm": 70.90121300909236,
+        "surface_mean_mm": 27.537832276067345,
+        "surface_p95_mm": 64.3024560215311,
+        "center_mm": 59.13590492183647
+      },
+      "expanded": {
+        "angle_deg": 50.94928949939174,
+        "corresponding_mm": 33.86895236816085,
+        "surface_mean_mm": 19.81989953683822,
+        "surface_p95_mm": 63.092513364383784,
+        "center_mm": 52.41799140483336
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 52,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.79144177341001,
+        "corresponding_mm": 71.33900261909709,
+        "surface_mean_mm": 27.4613439743689,
+        "surface_p95_mm": 64.05564959433633,
+        "center_mm": 59.84782458739309
+      },
+      "expanded": {
+        "angle_deg": 51.1413401551707,
+        "corresponding_mm": 34.107032611760495,
+        "surface_mean_mm": 19.967145299402,
+        "surface_p95_mm": 63.315833277652686,
+        "center_mm": 51.76399124605124
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 53,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.92247476689212,
+        "corresponding_mm": 71.34288217662554,
+        "surface_mean_mm": 27.59270748845366,
+        "surface_p95_mm": 64.43046334555758,
+        "center_mm": 60.085162842822825
+      },
+      "expanded": {
+        "angle_deg": 51.27094224661717,
+        "corresponding_mm": 34.17186758462409,
+        "surface_mean_mm": 20.025070551104278,
+        "surface_p95_mm": 63.59755127578904,
+        "center_mm": 51.261440333022115
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 56,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 81.10222898346628,
+        "corresponding_mm": 71.44623378641894,
+        "surface_mean_mm": 27.631096058026944,
+        "surface_p95_mm": 64.50472868448603,
+        "center_mm": 59.86539669023368
+      },
+      "expanded": {
+        "angle_deg": 45.289240246913124,
+        "corresponding_mm": 32.658059089129274,
+        "surface_mean_mm": 19.0705520667099,
+        "surface_p95_mm": 57.95387174622656,
+        "center_mm": 58.72904680270687
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 57,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.72491225355515,
+        "corresponding_mm": 71.12444235693604,
+        "surface_mean_mm": 27.65950271433613,
+        "surface_p95_mm": 64.56214969350874,
+        "center_mm": 59.67929150360189
+      },
+      "expanded": {
+        "angle_deg": 45.78071277500842,
+        "corresponding_mm": 32.67482954233768,
+        "surface_mean_mm": 19.09712455767467,
+        "surface_p95_mm": 58.42328772423294,
+        "center_mm": 57.376419424621346
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 58,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.26507492373341,
+        "corresponding_mm": 70.92411060559188,
+        "surface_mean_mm": 27.46965396974134,
+        "surface_p95_mm": 64.16106954325015,
+        "center_mm": 59.39925861856311
+      },
+      "expanded": {
+        "angle_deg": 49.3270631884746,
+        "corresponding_mm": 33.71477721411907,
+        "surface_mean_mm": 19.803293105532887,
+        "surface_p95_mm": 62.022667242913805,
+        "center_mm": 57.68919318172045
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 59,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.31605707598459,
+        "corresponding_mm": 70.96809812933121,
+        "surface_mean_mm": 27.433974293146935,
+        "surface_p95_mm": 64.11852882577242,
+        "center_mm": 59.788544314234365
+      },
+      "expanded": {
+        "angle_deg": 48.91129171145748,
+        "corresponding_mm": 33.61848784587211,
+        "surface_mean_mm": 19.748068678822715,
+        "surface_p95_mm": 61.69065506099078,
+        "center_mm": 58.86362131214896
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 60,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.56127843699002,
+        "corresponding_mm": 71.11975753729106,
+        "surface_mean_mm": 27.485154627595772,
+        "surface_p95_mm": 64.16426716917138,
+        "center_mm": 59.549902287881814
+      },
+      "expanded": {
+        "angle_deg": 48.942224614416055,
+        "corresponding_mm": 33.64359670434177,
+        "surface_mean_mm": 19.759533782703112,
+        "surface_p95_mm": 61.702605233861966,
+        "center_mm": 58.296108542756656
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 61,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.51919366579062,
+        "corresponding_mm": 71.02101462895737,
+        "surface_mean_mm": 27.579714867461984,
+        "surface_p95_mm": 64.35946368251074,
+        "center_mm": 59.55213233885464
+      },
+      "expanded": {
+        "angle_deg": 49.317214810504574,
+        "corresponding_mm": 33.926878436028424,
+        "surface_mean_mm": 19.9362830780664,
+        "surface_p95_mm": 62.0817092648778,
+        "center_mm": 58.28603631950438
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 62,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.64807391761428,
+        "corresponding_mm": 71.14245674021848,
+        "surface_mean_mm": 27.56848247037476,
+        "surface_p95_mm": 64.34041758571736,
+        "center_mm": 59.457476816406256
+      },
+      "expanded": {
+        "angle_deg": 49.646289171309846,
+        "corresponding_mm": 34.158855025944746,
+        "surface_mean_mm": 20.082781116311747,
+        "surface_p95_mm": 62.55026626974285,
+        "center_mm": 58.000551455435804
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 63,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.86145096201155,
+        "corresponding_mm": 71.25604247524491,
+        "surface_mean_mm": 27.60762623147247,
+        "surface_p95_mm": 64.38180836243346,
+        "center_mm": 59.43386203910528
+      },
+      "expanded": {
+        "angle_deg": 49.522888252090176,
+        "corresponding_mm": 34.08434226996124,
+        "surface_mean_mm": 20.018926291358007,
+        "surface_p95_mm": 62.252091050966364,
+        "center_mm": 56.782493788560494
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 64,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.79648124129787,
+        "corresponding_mm": 71.30901559195667,
+        "surface_mean_mm": 27.484415317500137,
+        "surface_p95_mm": 64.15295467089494,
+        "center_mm": 59.363719430394724
+      },
+      "expanded": {
+        "angle_deg": 49.41930394090493,
+        "corresponding_mm": 34.194391657858425,
+        "surface_mean_mm": 20.07089027570581,
+        "surface_p95_mm": 62.15899325719097,
+        "center_mm": 56.35196170220394
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 65,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.65913763983718,
+        "corresponding_mm": 71.09705989592781,
+        "surface_mean_mm": 27.637038185761973,
+        "surface_p95_mm": 64.50538970351863,
+        "center_mm": 59.19297460030543
+      },
+      "expanded": {
+        "angle_deg": 49.770176080014984,
+        "corresponding_mm": 34.408869045814846,
+        "surface_mean_mm": 20.200028885183855,
+        "surface_p95_mm": 62.51544632120845,
+        "center_mm": 55.835549372807044
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 66,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.43316681528584,
+        "corresponding_mm": 71.02678346267035,
+        "surface_mean_mm": 27.511935909321597,
+        "surface_p95_mm": 64.22971417503425,
+        "center_mm": 59.37922318728884
+      },
+      "expanded": {
+        "angle_deg": 49.274439103571716,
+        "corresponding_mm": 34.23618944223859,
+        "surface_mean_mm": 20.085232304394108,
+        "surface_p95_mm": 62.025323772066656,
+        "center_mm": 55.636701877651326
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 67,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 79.68378802106285,
+        "corresponding_mm": 70.55996693176995,
+        "surface_mean_mm": 27.365209194040993,
+        "surface_p95_mm": 64.01351417860964,
+        "center_mm": 59.4833243857728
+      },
+      "expanded": {
+        "angle_deg": 48.36406220196169,
+        "corresponding_mm": 33.696002558419394,
+        "surface_mean_mm": 19.737935211779767,
+        "surface_p95_mm": 60.87041991183394,
+        "center_mm": 55.502540510598315
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 68,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 79.9561073148788,
+        "corresponding_mm": 70.74443092503863,
+        "surface_mean_mm": 27.397673423175643,
+        "surface_p95_mm": 64.06991436718087,
+        "center_mm": 59.55129099428222
+      },
+      "expanded": {
+        "angle_deg": 48.08476875161874,
+        "corresponding_mm": 33.82060223823656,
+        "surface_mean_mm": 19.787449710244953,
+        "surface_p95_mm": 60.72424054366803,
+        "center_mm": 55.40742668857837
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "frame": 69,
+      "model_sha256": "67a293f793b628cdab4e4e1914f815ad18425fb17cb23cc255d60796d707a18c",
+      "pure_sensor": {
+        "angle_deg": 80.0233474519424,
+        "corresponding_mm": 70.7658252238417,
+        "surface_mean_mm": 27.417088591211623,
+        "surface_p95_mm": 64.11372165818479,
+        "center_mm": 60.02817774485604
+      },
+      "expanded": {
+        "angle_deg": 52.95679539247004,
+        "corresponding_mm": 34.38545525777942,
+        "surface_mean_mm": 19.99506350105814,
+        "surface_p95_mm": 64.45701625837125,
+        "center_mm": 68.4888042263218
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 39,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 59.08658098396927,
+        "corresponding_mm": 52.41224612264585,
+        "surface_mean_mm": 22.90282356954528,
+        "surface_p95_mm": 60.073886803199464,
+        "center_mm": 58.94303278323773
+      },
+      "expanded": {
+        "angle_deg": 46.822137028825736,
+        "corresponding_mm": 42.46120913780716,
+        "surface_mean_mm": 22.14321894471664,
+        "surface_p95_mm": 55.78380266334303,
+        "center_mm": 41.919423389333645
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 40,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 61.75411090459673,
+        "corresponding_mm": 54.36165785862164,
+        "surface_mean_mm": 23.800054022194807,
+        "surface_p95_mm": 62.40954905325856,
+        "center_mm": 60.125673951107046
+      },
+      "expanded": {
+        "angle_deg": 49.52844471381728,
+        "corresponding_mm": 44.556758855541034,
+        "surface_mean_mm": 23.137731343771893,
+        "surface_p95_mm": 58.15124922597995,
+        "center_mm": 43.04702513168984
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 41,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 63.40402373618807,
+        "corresponding_mm": 55.53884766319804,
+        "surface_mean_mm": 24.480028251426642,
+        "surface_p95_mm": 63.86771738686421,
+        "center_mm": 60.01083387471709
+      },
+      "expanded": {
+        "angle_deg": 51.430816452276474,
+        "corresponding_mm": 46.091989708779934,
+        "surface_mean_mm": 23.932423970783436,
+        "surface_p95_mm": 59.99044868823827,
+        "center_mm": 43.96073686172838
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 42,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 64.23098562034113,
+        "corresponding_mm": 55.99941625591187,
+        "surface_mean_mm": 24.599721902500782,
+        "surface_p95_mm": 64.14362137323003,
+        "center_mm": 61.406193781000496
+      },
+      "expanded": {
+        "angle_deg": 51.72479737118122,
+        "corresponding_mm": 46.29131737611073,
+        "surface_mean_mm": 24.007512620381753,
+        "surface_p95_mm": 60.19737063128616,
+        "center_mm": 43.588471311793406
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 43,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 67.20731247039926,
+        "corresponding_mm": 61.373811509089464,
+        "surface_mean_mm": 27.795351171493095,
+        "surface_p95_mm": 70.69031851199261,
+        "center_mm": 57.26845862843044
+      },
+      "expanded": {
+        "angle_deg": 53.1937325857438,
+        "corresponding_mm": 48.17244627534159,
+        "surface_mean_mm": 25.134666512217198,
+        "surface_p95_mm": 62.69962344863967,
+        "center_mm": 42.29409955619608
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 44,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 70.40431316787144,
+        "corresponding_mm": 64.48551563425927,
+        "surface_mean_mm": 28.9278513564553,
+        "surface_p95_mm": 72.54194023354721,
+        "center_mm": 56.93623459332982
+      },
+      "expanded": {
+        "angle_deg": 57.41179236465108,
+        "corresponding_mm": 52.260303254106205,
+        "surface_mean_mm": 26.983124624688998,
+        "surface_p95_mm": 66.70127228230193,
+        "center_mm": 42.710531781729706
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 45,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 70.8853043867708,
+        "corresponding_mm": 67.13676980028652,
+        "surface_mean_mm": 30.43939468471364,
+        "surface_p95_mm": 74.67032706379968,
+        "center_mm": 53.07599260521873
+      },
+      "expanded": {
+        "angle_deg": 59.00138273353985,
+        "corresponding_mm": 55.47021454331467,
+        "surface_mean_mm": 29.666704309925652,
+        "surface_p95_mm": 70.84125452677713,
+        "center_mm": 42.99304752908852
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 46,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 73.33607881273066,
+        "corresponding_mm": 70.6172748072028,
+        "surface_mean_mm": 32.02645593167589,
+        "surface_p95_mm": 76.39578603181414,
+        "center_mm": 55.070404934012096
+      },
+      "expanded": {
+        "angle_deg": 62.49037823204044,
+        "corresponding_mm": 59.35295892585802,
+        "surface_mean_mm": 31.757337133363066,
+        "surface_p95_mm": 74.36167689728987,
+        "center_mm": 46.40259736463268
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 47,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 76.93859917525381,
+        "corresponding_mm": 75.71025576463101,
+        "surface_mean_mm": 34.64769840193238,
+        "surface_p95_mm": 78.21941870577925,
+        "center_mm": 52.455679689385065
+      },
+      "expanded": {
+        "angle_deg": 63.206618464238176,
+        "corresponding_mm": 61.15481916613453,
+        "surface_mean_mm": 33.24770698466447,
+        "surface_p95_mm": 76.84254691170905,
+        "center_mm": 49.60934937345267
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 48,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 79.88233886209956,
+        "corresponding_mm": 78.65360546230461,
+        "surface_mean_mm": 36.685876711971495,
+        "surface_p95_mm": 80.18103449258474,
+        "center_mm": 53.77131513527233
+      },
+      "expanded": {
+        "angle_deg": 68.69119675026786,
+        "corresponding_mm": 66.063440385133,
+        "surface_mean_mm": 36.88935017043519,
+        "surface_p95_mm": 83.9193753605874,
+        "center_mm": 50.62244703975618
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 49,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 79.9013741631687,
+        "corresponding_mm": 79.12578298720786,
+        "surface_mean_mm": 37.597518888176175,
+        "surface_p95_mm": 81.7414746999673,
+        "center_mm": 54.350426685672794
+      },
+      "expanded": {
+        "angle_deg": 70.55364581708513,
+        "corresponding_mm": 67.73248126053258,
+        "surface_mean_mm": 38.70684396295775,
+        "surface_p95_mm": 88.16773026163747,
+        "center_mm": 48.594679978893346
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 50,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 79.90108736503154,
+        "corresponding_mm": 78.84859260940608,
+        "surface_mean_mm": 37.68816727894501,
+        "surface_p95_mm": 82.05974749679784,
+        "center_mm": 54.46704819163658
+      },
+      "expanded": {
+        "angle_deg": 70.61029885177003,
+        "corresponding_mm": 67.61677416925629,
+        "surface_mean_mm": 38.60488597521809,
+        "surface_p95_mm": 87.7787984935522,
+        "center_mm": 50.378721677394694
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 51,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 78.8191841205509,
+        "corresponding_mm": 77.805511191434,
+        "surface_mean_mm": 37.41176900157543,
+        "surface_p95_mm": 81.747457286635,
+        "center_mm": 54.35185573079974
+      },
+      "expanded": {
+        "angle_deg": 69.29293204440413,
+        "corresponding_mm": 66.4714587526256,
+        "surface_mean_mm": 38.13068636982751,
+        "surface_p95_mm": 86.98532292540176,
+        "center_mm": 52.31235430604211
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 52,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 78.62708497153794,
+        "corresponding_mm": 77.41684578268536,
+        "surface_mean_mm": 37.31795939021525,
+        "surface_p95_mm": 81.55440872007598,
+        "center_mm": 54.457801132681745
+      },
+      "expanded": {
+        "angle_deg": 69.5853655549299,
+        "corresponding_mm": 66.27925546287612,
+        "surface_mean_mm": 37.917816045366386,
+        "surface_p95_mm": 86.76729492479151,
+        "center_mm": 53.625773423319814
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 53,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 78.20330169225863,
+        "corresponding_mm": 77.07316293483012,
+        "surface_mean_mm": 37.22061171226494,
+        "surface_p95_mm": 81.43691398696609,
+        "center_mm": 52.837896022071064
+      },
+      "expanded": {
+        "angle_deg": 68.37527196440227,
+        "corresponding_mm": 65.47860278926619,
+        "surface_mean_mm": 37.49039237579759,
+        "surface_p95_mm": 85.82170521305444,
+        "center_mm": 54.221830697717365
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 54,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 78.72004644773835,
+        "corresponding_mm": 77.36234599123813,
+        "surface_mean_mm": 37.31525249481046,
+        "surface_p95_mm": 81.60360823152669,
+        "center_mm": 54.154688716440326
+      },
+      "expanded": {
+        "angle_deg": 68.87067880088703,
+        "corresponding_mm": 65.70593458579806,
+        "surface_mean_mm": 37.558474499735674,
+        "surface_p95_mm": 86.04162678162685,
+        "center_mm": 54.82000012869928
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 55,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 79.16161561737529,
+        "corresponding_mm": 78.0890760634367,
+        "surface_mean_mm": 37.36101728268264,
+        "surface_p95_mm": 81.51760633598462,
+        "center_mm": 52.61487638122254
+      },
+      "expanded": {
+        "angle_deg": 69.68219440696728,
+        "corresponding_mm": 66.57107023523052,
+        "surface_mean_mm": 38.06719550743426,
+        "surface_p95_mm": 86.94000627895417,
+        "center_mm": 56.37355987598967
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 56,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 78.66006194861768,
+        "corresponding_mm": 77.50208879727658,
+        "surface_mean_mm": 37.283306590284,
+        "surface_p95_mm": 81.36449668113617,
+        "center_mm": 50.91604412650329
+      },
+      "expanded": {
+        "angle_deg": 69.12685333578493,
+        "corresponding_mm": 65.79707069329602,
+        "surface_mean_mm": 37.67431567930398,
+        "surface_p95_mm": 86.43699863071284,
+        "center_mm": 55.60494997770549
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 57,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 77.79720272546466,
+        "corresponding_mm": 76.62589027661068,
+        "surface_mean_mm": 37.105186433670525,
+        "surface_p95_mm": 81.44492411837771,
+        "center_mm": 48.78312072712354
+      },
+      "expanded": {
+        "angle_deg": 68.44800196156943,
+        "corresponding_mm": 65.12383206233253,
+        "surface_mean_mm": 37.305919125479484,
+        "surface_p95_mm": 85.77374320169501,
+        "center_mm": 54.078316530730525
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 58,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 78.16407855215147,
+        "corresponding_mm": 76.9451449860441,
+        "surface_mean_mm": 37.15099101660333,
+        "surface_p95_mm": 81.33349411679504,
+        "center_mm": 47.94143394348079
+      },
+      "expanded": {
+        "angle_deg": 68.74165395649369,
+        "corresponding_mm": 65.20227443234845,
+        "surface_mean_mm": 37.29186870737232,
+        "surface_p95_mm": 85.84181410711342,
+        "center_mm": 53.64147325680514
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 59,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 77.05071730073439,
+        "corresponding_mm": 74.63881317222192,
+        "surface_mean_mm": 36.48760551093294,
+        "surface_p95_mm": 80.59021974584913,
+        "center_mm": 48.67388805844971
+      },
+      "expanded": {
+        "angle_deg": 66.60538508094037,
+        "corresponding_mm": 62.56030122350979,
+        "surface_mean_mm": 35.53044105808551,
+        "surface_p95_mm": 82.0913001975736,
+        "center_mm": 52.59350873850072
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 60,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 76.32795108660822,
+        "corresponding_mm": 74.27321199885672,
+        "surface_mean_mm": 36.31073386763817,
+        "surface_p95_mm": 80.3022470565698,
+        "center_mm": 46.844579066169274
+      },
+      "expanded": {
+        "angle_deg": 65.6706709845841,
+        "corresponding_mm": 61.92197553029482,
+        "surface_mean_mm": 35.20968854746123,
+        "surface_p95_mm": 81.34639301965485,
+        "center_mm": 51.252974108931376
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 61,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.9888876993211,
+        "corresponding_mm": 74.3674744119586,
+        "surface_mean_mm": 36.23861102000074,
+        "surface_p95_mm": 80.30789509689755,
+        "center_mm": 46.55615090513232
+      },
+      "expanded": {
+        "angle_deg": 65.48986709699605,
+        "corresponding_mm": 61.849260450243904,
+        "surface_mean_mm": 35.15179574860979,
+        "surface_p95_mm": 81.29587239121894,
+        "center_mm": 50.29963883125551
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 62,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 76.252437342226,
+        "corresponding_mm": 74.126475529869,
+        "surface_mean_mm": 36.322161592185765,
+        "surface_p95_mm": 80.36945544360044,
+        "center_mm": 44.999211764857904
+      },
+      "expanded": {
+        "angle_deg": 65.90425666693213,
+        "corresponding_mm": 61.98361055630044,
+        "surface_mean_mm": 35.16887385440684,
+        "surface_p95_mm": 81.31078660310357,
+        "center_mm": 47.24838524355728
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 63,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 76.27318746300918,
+        "corresponding_mm": 73.54510573180009,
+        "surface_mean_mm": 36.15332660250674,
+        "surface_p95_mm": 79.96534901798267,
+        "center_mm": 45.1432913725093
+      },
+      "expanded": {
+        "angle_deg": 65.94406665464294,
+        "corresponding_mm": 61.715450555298354,
+        "surface_mean_mm": 35.00031551066805,
+        "surface_p95_mm": 81.08462484609973,
+        "center_mm": 46.674510947763416
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 64,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.45408380206536,
+        "corresponding_mm": 72.8147910072553,
+        "surface_mean_mm": 35.99869374163097,
+        "surface_p95_mm": 79.80978226869445,
+        "center_mm": 45.870787347964736
+      },
+      "expanded": {
+        "angle_deg": 65.33283746685672,
+        "corresponding_mm": 61.152263265382,
+        "surface_mean_mm": 34.759451608631885,
+        "surface_p95_mm": 80.59000782652663,
+        "center_mm": 46.99698865471716
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 65,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.90117717751723,
+        "corresponding_mm": 72.87283340403515,
+        "surface_mean_mm": 36.028340903745814,
+        "surface_p95_mm": 79.97884359796497,
+        "center_mm": 47.03120104963965
+      },
+      "expanded": {
+        "angle_deg": 65.38998591956606,
+        "corresponding_mm": 61.14961065078733,
+        "surface_mean_mm": 34.71144637149723,
+        "surface_p95_mm": 80.4745785313748,
+        "center_mm": 47.12892116883742
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 66,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.82003573506776,
+        "corresponding_mm": 72.75591450841193,
+        "surface_mean_mm": 35.84633677107264,
+        "surface_p95_mm": 79.76080508108326,
+        "center_mm": 46.58702687951855
+      },
+      "expanded": {
+        "angle_deg": 65.73686228771057,
+        "corresponding_mm": 61.30787848157095,
+        "surface_mean_mm": 34.70528260731309,
+        "surface_p95_mm": 80.65958238455062,
+        "center_mm": 46.824940587235304
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 67,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 76.3012771562795,
+        "corresponding_mm": 73.07690390530091,
+        "surface_mean_mm": 35.93739936388317,
+        "surface_p95_mm": 80.0117038729672,
+        "center_mm": 46.411026655836274
+      },
+      "expanded": {
+        "angle_deg": 65.87352083088149,
+        "corresponding_mm": 61.2363146778052,
+        "surface_mean_mm": 34.57984273947622,
+        "surface_p95_mm": 80.67412424990478,
+        "center_mm": 47.36190612365517
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 68,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.68779978113457,
+        "corresponding_mm": 72.42000194009266,
+        "surface_mean_mm": 35.805981460796374,
+        "surface_p95_mm": 79.93208054442962,
+        "center_mm": 45.762527468493026
+      },
+      "expanded": {
+        "angle_deg": 65.63385984125252,
+        "corresponding_mm": 61.02474595854739,
+        "surface_mean_mm": 34.44478175944057,
+        "surface_p95_mm": 80.37516370912238,
+        "center_mm": 46.38061788350169
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 69,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.67618189938135,
+        "corresponding_mm": 72.38052996337689,
+        "surface_mean_mm": 35.78292439184524,
+        "surface_p95_mm": 79.91575014369454,
+        "center_mm": 45.379404866685064
+      },
+      "expanded": {
+        "angle_deg": 65.44983087827785,
+        "corresponding_mm": 60.925195948706225,
+        "surface_mean_mm": 34.45338999503657,
+        "surface_p95_mm": 80.33364452311831,
+        "center_mm": 46.115350290923146
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 70,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.64624674417291,
+        "corresponding_mm": 72.28070598840654,
+        "surface_mean_mm": 35.78029336223955,
+        "surface_p95_mm": 79.9664639655363,
+        "center_mm": 45.33920922705926
+      },
+      "expanded": {
+        "angle_deg": 65.28285145957605,
+        "corresponding_mm": 60.72115969476894,
+        "surface_mean_mm": 34.321334402847874,
+        "surface_p95_mm": 80.15563799270707,
+        "center_mm": 46.16905762675131
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 71,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.75357690003116,
+        "corresponding_mm": 72.31882404849077,
+        "surface_mean_mm": 35.80764095273449,
+        "surface_p95_mm": 80.09614021757136,
+        "center_mm": 45.447282799297895
+      },
+      "expanded": {
+        "angle_deg": 65.40167894423212,
+        "corresponding_mm": 60.84134750283538,
+        "surface_mean_mm": 34.408373204318174,
+        "surface_p95_mm": 80.35020727046744,
+        "center_mm": 45.76399522902354
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 72,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.69340478539871,
+        "corresponding_mm": 72.28380746435532,
+        "surface_mean_mm": 35.72271925071748,
+        "surface_p95_mm": 79.94121721200177,
+        "center_mm": 45.87424189311496
+      },
+      "expanded": {
+        "angle_deg": 65.19882859874812,
+        "corresponding_mm": 60.62494188832486,
+        "surface_mean_mm": 34.20937647069308,
+        "surface_p95_mm": 79.89765815472259,
+        "center_mm": 46.28062731859804
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "frame": 73,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 75.90036642481249,
+        "corresponding_mm": 72.42947092323915,
+        "surface_mean_mm": 35.74774196787386,
+        "surface_p95_mm": 79.92403390336045,
+        "center_mm": 45.97846113673661
+      },
+      "expanded": {
+        "angle_deg": 65.4056586701111,
+        "corresponding_mm": 60.7311255217307,
+        "surface_mean_mm": 34.24650519455763,
+        "surface_p95_mm": 80.06618666344214,
+        "center_mm": 46.83772215934351
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 57,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 52.77952632807441,
+        "corresponding_mm": 7.731236485776323,
+        "surface_mean_mm": 1.5519623952708816,
+        "surface_p95_mm": 2.669641021244597,
+        "center_mm": 8.735562506019296
+      },
+      "expanded": {
+        "angle_deg": 55.89537440258015,
+        "corresponding_mm": 8.15557251888448,
+        "surface_mean_mm": 1.453347020788896,
+        "surface_p95_mm": 2.5481793276531515,
+        "center_mm": 6.934012492043521
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 58,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 48.18604606469257,
+        "corresponding_mm": 7.114676068556314,
+        "surface_mean_mm": 1.5447387377460127,
+        "surface_p95_mm": 2.6388986560207264,
+        "center_mm": 6.870295917142012
+      },
+      "expanded": {
+        "angle_deg": 50.8862345565744,
+        "corresponding_mm": 7.454984744681879,
+        "surface_mean_mm": 1.3150485800821512,
+        "surface_p95_mm": 2.2906488379941683,
+        "center_mm": 5.229580490392477
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 59,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 52.70251959867242,
+        "corresponding_mm": 7.67936663737099,
+        "surface_mean_mm": 1.462631875398682,
+        "surface_p95_mm": 2.414698081478153,
+        "center_mm": 7.823504369187909
+      },
+      "expanded": {
+        "angle_deg": 56.83973031061672,
+        "corresponding_mm": 8.20911338086299,
+        "surface_mean_mm": 1.1335673871555116,
+        "surface_p95_mm": 2.128665663511867,
+        "center_mm": 5.822068754799668
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 60,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 52.66879895666075,
+        "corresponding_mm": 7.713622443335927,
+        "surface_mean_mm": 1.554752789431324,
+        "surface_p95_mm": 2.65491423406512,
+        "center_mm": 5.16756211831639
+      },
+      "expanded": {
+        "angle_deg": 55.76614025315624,
+        "corresponding_mm": 8.133065447878039,
+        "surface_mean_mm": 1.425883539399508,
+        "surface_p95_mm": 2.5031769181750545,
+        "center_mm": 3.7839618986861416
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 62,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 49.86609137275094,
+        "corresponding_mm": 7.240137310979681,
+        "surface_mean_mm": 1.1347242060762333,
+        "surface_p95_mm": 2.0621708258608598,
+        "center_mm": 5.694580430197408
+      },
+      "expanded": {
+        "angle_deg": 59.17787788690079,
+        "corresponding_mm": 8.547331944018358,
+        "surface_mean_mm": 1.2555303454924995,
+        "surface_p95_mm": 2.2778313874968887,
+        "center_mm": 3.9674856193417183
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 63,
+      "model_sha256": "0fe32228ec8dd0fc518a264f742db2faa4d87a833566991e56c7d8e8bc82824d",
+      "pure_sensor": {
+        "angle_deg": 46.15260827736824,
+        "corresponding_mm": 6.746683643633658,
+        "surface_mean_mm": 1.205265112901517,
+        "surface_p95_mm": 2.0752342433085627,
+        "center_mm": 3.84981241681334
+      },
+      "expanded": {
+        "angle_deg": 56.4931118403626,
+        "corresponding_mm": 8.227291388580337,
+        "surface_mean_mm": 1.3721947420627634,
+        "surface_p95_mm": 2.462700424528962,
+        "center_mm": 4.270246245008139
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+      "frame": 33,
+      "model_sha256": "b3264b4d2b3299832549f96976e499450cba3a83478c6b0607c27e7b42627d45",
+      "pure_sensor": {
+        "angle_deg": 49.83926920507897,
+        "corresponding_mm": 28.145018869535043,
+        "surface_mean_mm": 16.84906735952828,
+        "surface_p95_mm": 52.28448409638642,
+        "center_mm": 46.61767590399495
+      },
+      "expanded": {
+        "angle_deg": 49.522736917677115,
+        "corresponding_mm": 15.814282271235124,
+        "surface_mean_mm": 10.32492343061636,
+        "surface_p95_mm": 28.80864486125623,
+        "center_mm": 16.42569302611841
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+      "frame": 34,
+      "model_sha256": "b3264b4d2b3299832549f96976e499450cba3a83478c6b0607c27e7b42627d45",
+      "pure_sensor": {
+        "angle_deg": 56.42930487049091,
+        "corresponding_mm": 34.497839713776685,
+        "surface_mean_mm": 17.542554212271266,
+        "surface_p95_mm": 61.62550994152442,
+        "center_mm": 36.63942101346174
+      },
+      "expanded": {
+        "angle_deg": 46.185399020763796,
+        "corresponding_mm": 15.122133380030881,
+        "surface_mean_mm": 9.789400369452059,
+        "surface_p95_mm": 26.27817747205983,
+        "center_mm": 7.87920320503868
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+      "frame": 53,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 51.42401399916318,
+        "corresponding_mm": 34.58279843045763,
+        "surface_mean_mm": 15.271285594921787,
+        "surface_p95_mm": 45.323647656258814,
+        "center_mm": 165.9041060973007
+      },
+      "expanded": {
+        "angle_deg": 53.4160096725866,
+        "corresponding_mm": 35.64625862409122,
+        "surface_mean_mm": 15.572107100141372,
+        "surface_p95_mm": 45.7958976088565,
+        "center_mm": 160.15874585008683
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+      "frame": 54,
+      "model_sha256": "b922048375401d8b6db21011c482077a85fe8ac4835a8f4052b39a9fc4ada6e5",
+      "pure_sensor": {
+        "angle_deg": 53.947127316876035,
+        "corresponding_mm": 36.110899317900596,
+        "surface_mean_mm": 16.021593440723727,
+        "surface_p95_mm": 48.65355354547526,
+        "center_mm": 166.01250919781864
+      },
+      "expanded": {
+        "angle_deg": 56.934900130682806,
+        "corresponding_mm": 37.865562596960615,
+        "surface_mean_mm": 16.540223124597787,
+        "surface_p95_mm": 49.23903721441415,
+        "center_mm": 159.95625587525313
+      }
+    }
+  ]
+}
