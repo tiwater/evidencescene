@@ -41,7 +41,9 @@ def matched_scores(raw, expected, refs, mesh):
     ]
 
 
-def motion_rows(poses, native, refs, methods, mesh, center, axis, bearings=None):
+def motion_rows(
+    poses, native, refs, methods, mesh, center, axis, bearings=None, forecasts=None
+):
     rows = []
     last = None
     for i, (sdk, gt) in enumerate(zip(poses, refs, strict=True)):
@@ -71,6 +73,16 @@ def motion_rows(poses, native, refs, methods, mesh, center, axis, bearings=None)
                     key: check(a, b, m, k) for key, m in hypotheses.items()
                 }
 
+        if forecasts is not None:
+            prediction = forecasts[str(i)]
+            record["bearing_stage"] = prediction["stage"]
+            if prediction["stage"] == "accepted":
+                predicted = polar_so3(prediction["pose"]) @ forecasts["gauge"]
+                comparisons["bearing"] = predicted
+                if last is not None:
+                    comparisons["bearing_perfect_previous"] = (
+                        predicted @ np.linalg.inv(poses[last]) @ polar_so3(refs[last])
+                    )
         for key, pose in comparisons.items():
             if pose is not None:
                 metrics = measure(pose, gt, mesh, center, axis)
@@ -82,8 +94,14 @@ def motion_rows(poses, native, refs, methods, mesh, center, axis, bearings=None)
     return rows
 
 
-def score(cache, published=False, observations=None):
+def score(cache, published=False, observations=None, predictions=None):
     groups = []
+    pending = {}
+    if predictions is not None:
+        entries = json.loads(predictions.read_bytes())
+        pending = {r["name"]: r for r in entries}
+        if not published or len(entries) != len(pending) or len(entries) != 48:
+            raise ValueError("expected forecasts for every opened grasp stream")
     for suffix, folder in COHORTS.items():
         data = cache / folder
         packets = {
@@ -162,6 +180,24 @@ def score(cache, published=False, observations=None):
                         r["frame"]: (r.get("temporal") or {}).get("method")
                         for r in a.get("pose_checks", [])
                     }
+                    forecasts = None
+                    if predictions is not None:
+                        forecast = pending.pop(f"{sub}/{rec}/{cam}/{obj}.json.gz")
+                        if (
+                            forecast["input_sha256"] != a["archive_sha256"]
+                            or forecast["raw_sha256"]
+                            != row["candidate"]["trajectory_sha256"]
+                        ):
+                            raise ValueError("forecast data or SDK history changed")
+                        forecasts = forecast["forecasts"]
+                        if set(map(int, forecasts)) != {
+                            i for i, v in enumerate(a["poses"]) if v is not None
+                        }:
+                            raise ValueError("missing published-frame forecast")
+                        if a["poses"][0] is not None:
+                            forecasts["gauge"] = np.linalg.solve(
+                                polar_so3(a["poses"][0]), refs[0]
+                            )
                     bearings = None
                     if observations is not None:
                         obs = json.loads(
@@ -185,7 +221,15 @@ def score(cache, published=False, observations=None):
                             "sdk_sha256": row["candidate"]["trajectory_sha256"],
                             "native_sha256": ref["trajectory_sha256"]["bundletrack"],
                             "frames": motion_rows(
-                                sa, sb, refs, methods, mesh, center, axis, bearings
+                                sa,
+                                sb,
+                                refs,
+                                methods,
+                                mesh,
+                                center,
+                                axis,
+                                bearings,
+                                forecasts,
                             ),
                         }
                     )
@@ -247,12 +291,15 @@ def score(cache, published=False, observations=None):
                         "gaps": gaps,
                     }
                 )
+    if pending:
+        raise ValueError("unexpected forecast streams")
     return groups
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("cache", type=Path)
+    p.add_argument("--predictions", type=Path)
     p.add_argument("--observations", type=Path)
     p.add_argument("--published", action="store_true")
     print(json.dumps(score(**vars(p.parse_args())), indent=2, allow_nan=False))

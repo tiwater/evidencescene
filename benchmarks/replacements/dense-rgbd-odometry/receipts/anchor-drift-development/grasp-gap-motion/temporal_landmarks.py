@@ -164,14 +164,14 @@ def propose(history, keys, current, k, triangulate=False):
     return {**report, "stage": "accepted", "pose": row.tolist()}
 
 
-def recover(observations, poses, k, *, triangulate=False):
+def recover(observations, poses, k, *, triangulate=False, published=False):
     history = deque(maxlen=12)
     results = {}
     frames = dict(observations)
     for i, pose in enumerate(poses):
         keys, values = indexed(frames.get(i, []))
-        if pose is None:
+        if (pose is not None) == published:
             results[i] = propose(history, keys, values, k, triangulate)
-        else:
+        if pose is not None:
             history.append((keys, values, np.asarray(pose)))
     return results

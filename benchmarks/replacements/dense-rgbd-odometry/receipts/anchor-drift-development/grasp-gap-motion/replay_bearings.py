@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent / "depth-intervention"))
 from transfer_reentry import COHORTS
 
 
-def infer(cache, work, triangulate=False):
+def infer(cache, work, triangulate=False, published_grasps=False):
     cv2.setNumThreads(1)
     output = []
     for suffix, folder in COHORTS.items():
@@ -29,6 +29,7 @@ def infer(cache, work, triangulate=False):
                 "trajectory_sha256"
             ]
             for r in json.loads((refs / "summary.json").read_bytes())["rows"]
+            if not published_grasps or r["grasped"]
         }
         with tarfile.open(refs / "candidate-tracks.tar.gz") as tf:
             for clip in json.loads((data / "plan.json").read_bytes()):
@@ -46,6 +47,11 @@ def infer(cache, work, triangulate=False):
                 with ZipFile(packet) as z:
                     k = np.array(json.loads(z.read("camera.json"))["intrinsics"])
                 for obj in clip["objects"]:
+                    if (
+                        published_grasps
+                        and (subject, session, cam, obj) not in expected
+                    ):
+                        continue
                     name = f"{subject}/{session}/{cam}/{obj}.json.gz"
                     blob = tf.extractfile(name).read()
                     if hashlib.sha256(blob).hexdigest() != expected.pop(
@@ -61,6 +67,7 @@ def infer(cache, work, triangulate=False):
                         raw["poses"],
                         k,
                         triangulate=triangulate,
+                        published=published_grasps,
                     )
                     output.append(
                         {
@@ -68,7 +75,7 @@ def infer(cache, work, triangulate=False):
                             "cohort": folder,
                             "input_sha256": digest,
                             "raw_sha256": hashlib.sha256(blob).hexdigest(),
-                            "gaps": gaps,
+                            ("forecasts" if published_grasps else "gaps"): gaps,
                         }
                     )
             if expected:
@@ -78,6 +85,7 @@ def infer(cache, work, triangulate=False):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--published-grasps", action="store_true")
     p.add_argument("--triangulate", action="store_true")
     p.add_argument("cache", type=Path)
     p.add_argument("work", type=Path)
