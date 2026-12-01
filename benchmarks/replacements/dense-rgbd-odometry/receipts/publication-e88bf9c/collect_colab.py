@@ -10,6 +10,8 @@ import sys
 import tarfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -18,6 +20,38 @@ BENCH = HERE.parents[1]
 REPO = BENCH.parents[2]
 sys.path.insert(0, str(BENCH))
 from publication_pair import checksum, verify_packet
+
+
+@dataclass(frozen=True)
+class RegisteredComparison:
+    assets: Path
+    worker_lock_sha256: str
+    package_sha256: str
+
+    def inputs(self):
+        roster = gzip.decompress((self.assets / "observations.json.gz").read_bytes())
+        if sha256(roster).hexdigest() != "6e9fca2b2e3f9a03b5b0097900fb823ae95ff2b019d596bec3aea7a57c32f60c":
+            raise ValueError("changed preregistered roster")
+        lock = (self.assets / "workers.json").read_bytes()
+        if sha256(lock).hexdigest() != self.worker_lock_sha256:
+            raise ValueError("changed preregistered implementation lock")
+        return roster, json.loads(lock)
+
+    def build(self, cache, lock):
+        worker = package(cache, lock, assets=self.assets)
+        if checksum(worker) != self.package_sha256:
+            raise ValueError("changed cloud worker archive")
+        return worker
+
+
+COMPARISONS = {
+    "e88bf9c": RegisteredComparison(HERE,
+        "fadf055617b629661cf1a796a519ee0127bc54a21df0732210c98e09a1d3f234",
+        "f67726a3705983000c86ab7d0f21aed66b59f14a047186408ada6e7dad00b87c"),
+    "74e877a": RegisteredComparison(HERE.parent / "publication-74e877a",
+        "201d5c59e4a9eb4cf7a821ce8581339e21d593ea85f7c636fa30a68b4881ba99",
+        "aab43d872603d520a2d6f7c8d6beca4c75c18d6d0824e7b42ba910aad561b4e5"),
+}
 
 
 def package(cache, lock, *, assets=HERE):
@@ -206,30 +240,17 @@ if __name__ == "__main__":
     )
     parser.add_argument("--pack-only", action="store_true")
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--candidate", choices=COMPARISONS, default="e88bf9c")
     args = parser.parse_args()
     args.cache.mkdir(exist_ok=True, parents=True)
-    from hashlib import sha256
-
-    roster = gzip.decompress((HERE / "observations.json.gz").read_bytes())
-    if (
-        sha256(roster).hexdigest()
-        != "6e9fca2b2e3f9a03b5b0097900fb823ae95ff2b019d596bec3aea7a57c32f60c"
-    ):
-        raise ValueError("changed preregistered roster")
-    if (
-        checksum(HERE / "workers.json")
-        != "fadf055617b629661cf1a796a519ee0127bc54a21df0732210c98e09a1d3f234"
-    ):
-        raise ValueError("changed preregistered implementation lock")
+    comparison = COMPARISONS[args.candidate]
+    roster, lock = comparison.inputs()
     clips = json.loads(roster)["clips"]
-    lock = json.loads((HERE / "workers.json").read_bytes())
     dest = args.cache / "pairs"
     dest.mkdir(exist_ok=True)
     if not args.verify_only:
-        worker = package(args.cache, lock)
-        bundle = checksum(worker)
-        if bundle != "f67726a3705983000c86ab7d0f21aed66b59f14a047186408ada6e7dad00b87c":
-            raise ValueError("changed cloud worker archive")
+        worker = comparison.build(args.cache, lock)
+        bundle = comparison.package_sha256
         print("worker sha256", bundle, flush=True)
         if args.pack_only:
             sys.exit(0)

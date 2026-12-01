@@ -11,7 +11,7 @@ import tarfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from collect_colab import BENCH, HERE, REPO, full_audit
+from collect_colab import BENCH, COMPARISONS, REPO, full_audit
 from publication_pair import checksum
 from verify_publication_references import reference_assets
 
@@ -63,19 +63,11 @@ def read_audited_pair(path, receipt):
 
 
 def evaluate(args):
-    roster = gzip.decompress((HERE / "observations.json.gz").read_bytes())
-    lockfile = HERE / "workers.json"
-    if (
-        hashlib.sha256(roster).hexdigest()
-        != "6e9fca2b2e3f9a03b5b0097900fb823ae95ff2b019d596bec3aea7a57c32f60c"
-        or checksum(lockfile)
-        != "fadf055617b629661cf1a796a519ee0127bc54a21df0732210c98e09a1d3f234"
-    ):
-        raise ValueError("frozen roster or worker lock changed")
+    comparison = COMPARISONS[args.candidate]
+    roster, lock = comparison.inputs()
     clips = json.loads(roster)["clips"]
-    lock = json.loads(lockfile.read_bytes())
     audited = full_audit(clips, lock, args.pairs)
-    reference_file = HERE / "reference-assets.json"
+    reference_file = comparison.assets / "reference-assets.json"
     if checksum(reference_file) != REFERENCE_SHA256:
         raise ValueError("reference fingerprint record changed")
     if reference_assets(
@@ -179,7 +171,7 @@ def evaluate(args):
                 "scorer_revision": SCORER_REVISION,
                 "sdk_revision": lock["sdk_revision"],
                 "observation_roster_sha256": hashlib.sha256(roster).hexdigest(),
-                "worker_lock_sha256": checksum(lockfile),
+                "worker_lock_sha256": comparison.worker_lock_sha256,
                 "reference_assets_sha256": REFERENCE_SHA256,
                 "paired_trajectories": len(audited),
                 "outputs_sha256": {
@@ -201,4 +193,5 @@ if __name__ == "__main__":
         "output",
     ):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--candidate", choices=COMPARISONS, default="e88bf9c")
     evaluate(parser.parse_args())

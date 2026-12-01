@@ -59,3 +59,20 @@ def test_old_session_name_cannot_admit_a_replacement_vm(tmp_path, monkeypatch):
     current.parent.mkdir()
     current.write_text("new-boot")
     assert check_new_runtime.prior_admission(tmp_path, "new-boot", clip, {}) == current
+
+
+def test_registered_followup_rejects_original_measured_pair():
+    from collect_colab import COMPARISONS, HERE
+    from publication_pair import verify_packet
+
+    folder = HERE / "development-admission"
+    metadata = json.loads((folder / "second-t4.json").read_bytes())
+    clip = dict(dataset="dex-s0", frames=metadata["frames"], targets=[metadata["target"]], sha256=metadata["packet"])
+    path = folder / "second-t4.tar"
+    original_roster, original = COMPARISONS["e88bf9c"].inputs()
+    new_roster, followup = COMPARISONS["74e877a"].inputs()
+    assert original_roster == new_roster
+    assert original["workers"]["bundletrack"]["native"] == followup["workers"]["bundletrack"]["native"]
+    assert verify_packet(path, clip, metadata["target"], original)["boot"] == metadata["boot"]
+    with pytest.raises(ValueError, match="worker identity differs"):
+        verify_packet(path, clip, metadata["target"], followup)

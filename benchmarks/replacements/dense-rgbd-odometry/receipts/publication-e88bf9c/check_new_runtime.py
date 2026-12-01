@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from collect_colab import HERE, Runtime, package
+from collect_colab import COMPARISONS, Runtime
 from publication_pair import checksum, verify_packet
 
 
@@ -18,12 +18,11 @@ def prior_admission(folder, boot, clip, lock):
     return None
 
 
-def check(cache, work, session, cli, install_models=False):
-    lock = json.loads((HERE / "workers.json").read_bytes())
-    bundle = package(work, lock)
-    sha = checksum(bundle)
-    if sha != "f67726a3705983000c86ab7d0f21aed66b59f14a047186408ada6e7dad00b87c":
-        raise ValueError("different admission worker")
+def check(cache, work, session, cli, install_models=False, candidate="e88bf9c"):
+    comparison = COMPARISONS[candidate]
+    _, lock = comparison.inputs()
+    bundle = comparison.build(work, lock)
+    sha = comparison.package_sha256
     vm = Runtime(cli, session)
     development = cache / "dex-sparse-origin"
     row = json.loads((development / "plan.json").read_bytes())[0]
@@ -86,5 +85,6 @@ if __name__ == "__main__":
         action="store_true",
         help="install models when admitting a fresh VM",
     )
+    p.add_argument("--candidate", choices=COMPARISONS, default="e88bf9c")
     args = p.parse_args()
-    check(args.cache, args.work, args.session, args.cli, args.provision)
+    check(args.cache, args.work, args.session, args.cli, args.provision, args.candidate)
