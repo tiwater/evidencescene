@@ -1,0 +1,212 @@
+{
+  "all": {
+    "registered": 32,
+    "scored": 32,
+    "paired": {
+      "per_recording": [
+        {
+          "cluster": "20200709-subject-01",
+          "recording": "20200709_142123",
+          "paired_auc_gain": 0.0011286580540025737,
+          "scored_camera_object_tracks": 10
+        },
+        {
+          "cluster": "20200709-subject-01",
+          "recording": "20200709_151502",
+          "paired_auc_gain": 0.0022237854538635637,
+          "scored_camera_object_tracks": 8
+        },
+        {
+          "cluster": "20200813-subject-02",
+          "recording": "20200813_150346",
+          "paired_auc_gain": -0.0015259465180351844,
+          "scored_camera_object_tracks": 8
+        },
+        {
+          "cluster": "20200813-subject-02",
+          "recording": "20200813_154335",
+          "paired_auc_gain": 0.019459920173240386,
+          "scored_camera_object_tracks": 6
+        }
+      ],
+      "recordings_without_scorable_reference": [],
+      "frame_counts_and_rates": {
+        "native": {
+          "labeled": 2292,
+          "published": 2208,
+          "over90": 0,
+          "coverage": 0.9633507853403142,
+          "severe_per_labeled": 0.0,
+          "severe_per_published": 0.0
+        },
+        "candidate": {
+          "labeled": 2292,
+          "published": 2202,
+          "over90": 0,
+          "coverage": 0.9607329842931938,
+          "severe_per_labeled": 0.0,
+          "severe_per_published": 0.0
+        }
+      },
+      "passes_accuracy_and_reliability_gates": false,
+      "recording_mean_paired_auc_gain": 0.005321604290767835,
+      "worst_recording": {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_150346",
+        "paired_auc_gain": -0.0015259465180351844,
+        "scored_camera_object_tracks": 8
+      },
+      "paired_cluster_bootstrap_95pct": [
+        0.0016762217539330686,
+        0.0089669868276026
+      ],
+      "leave_one_cluster_out": {
+        "20200709-subject-01": 0.0089669868276026,
+        "20200813-subject-02": 0.001676221753933069
+      }
+    },
+    "sdk-cuda": {
+      "track_mean_auc": 0.9336047524918996,
+      "stream": {
+        "decoded_frames": 2324,
+        "elapsed_seconds": 371.33365146100186,
+        "decode_to_pose_fps": 6.25852246586402,
+        "scorable_postinitial_poses_per_second": 5.9299769663651345,
+        "cold_start_to_first_output_p50_p95_s": [
+          1.8778526520000014,
+          2.765020036700116
+        ],
+        "steady_tracker_update_p50_p95_ms": [
+          85.46357349769096,
+          213.92246299965294
+        ]
+      },
+      "max_rss_kib": 1585772,
+      "max_sampled_gpu_mib": 496
+    },
+    "bundletrack": {
+      "track_mean_auc": 0.9294288520835841,
+      "stream": {
+        "decoded_frames": 2324,
+        "elapsed_seconds": 794.8870807379863,
+        "decode_to_pose_fps": 2.923685711236318,
+        "scorable_postinitial_poses_per_second": 2.7777530337391525,
+        "cold_start_to_first_output_p50_p95_s": [
+          8.241934554000181,
+          8.598552177298917
+        ],
+        "steady_tracker_update_p50_p95_ms": [
+          207.0329819998733,
+          294.27399619835313
+        ]
+      },
+      "max_rss_kib": 2314180,
+      "max_sampled_gpu_mib": 3262
+    }
+  },
+  "grasped": {
+    "registered": 8,
+    "scored": 8,
+    "paired": {
+      "per_recording": [
+        {
+          "cluster": "20200709-subject-01",
+          "recording": "20200709_142123",
+          "paired_auc_gain": 0.001226338585540554,
+          "scored_camera_object_tracks": 2
+        },
+        {
+          "cluster": "20200709-subject-01",
+          "recording": "20200709_151502",
+          "paired_auc_gain": 0.00650851252061907,
+          "scored_camera_object_tracks": 2
+        },
+        {
+          "cluster": "20200813-subject-02",
+          "recording": "20200813_150346",
+          "paired_auc_gain": -0.013716094147400382,
+          "scored_camera_object_tracks": 2
+        },
+        {
+          "cluster": "20200813-subject-02",
+          "recording": "20200813_154335",
+          "paired_auc_gain": 0.04380800315991329,
+          "scored_camera_object_tracks": 2
+        }
+      ],
+      "recordings_without_scorable_reference": [],
+      "frame_counts_and_rates": {
+        "native": {
+          "labeled": 572,
+          "published": 561,
+          "over90": 0,
+          "coverage": 0.9807692307692307,
+          "severe_per_labeled": 0.0,
+          "severe_per_published": 0.0
+        },
+        "candidate": {
+          "labeled": 572,
+          "published": 555,
+          "over90": 0,
+          "coverage": 0.9702797202797203,
+          "severe_per_labeled": 0.0,
+          "severe_per_published": 0.0
+        }
+      },
+      "passes_accuracy_and_reliability_gates": false,
+      "recording_mean_paired_auc_gain": 0.009456690029668133,
+      "worst_recording": {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_150346",
+        "paired_auc_gain": -0.013716094147400382,
+        "scored_camera_object_tracks": 2
+      },
+      "paired_cluster_bootstrap_95pct": [
+        0.003867425553079812,
+        0.015045954506256454
+      ],
+      "leave_one_cluster_out": {
+        "20200709-subject-01": 0.015045954506256454,
+        "20200813-subject-02": 0.003867425553079812
+      }
+    },
+    "sdk-cuda": {
+      "track_mean_auc": 0.877787405635097,
+      "stream": {
+        "decoded_frames": 580,
+        "elapsed_seconds": 124.41010288099278,
+        "decode_to_pose_fps": 4.662000806757725,
+        "scorable_postinitial_poses_per_second": 4.461052496121617,
+        "cold_start_to_first_output_p50_p95_s": [
+          1.8418875009992917,
+          2.459992069650434
+        ],
+        "steady_tracker_update_p50_p95_ms": [
+          93.23773699907179,
+          421.1360648978358
+        ]
+      },
+      "max_rss_kib": 1585772,
+      "max_sampled_gpu_mib": 324
+    },
+    "bundletrack": {
+      "track_mean_auc": 0.8683307156054288,
+      "stream": {
+        "decoded_frames": 580,
+        "elapsed_seconds": 214.7816207839969,
+        "decode_to_pose_fps": 2.700417279108339,
+        "scorable_postinitial_poses_per_second": 2.611955333758238,
+        "cold_start_to_first_output_p50_p95_s": [
+          8.353814800999317,
+          8.592766755300545
+        ],
+        "steady_tracker_update_p50_p95_ms": [
+          240.40203000004112,
+          323.123964801016
+        ]
+      },
+      "max_rss_kib": 2314180,
+      "max_sampled_gpu_mib": 3262
+    }
+  }
+}
