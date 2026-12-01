@@ -5,6 +5,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from ._multiview_registration import lift
+from ._surface_exposure import correct_exposure, exposure_kernel
 
 
 # Evaluate all six pose perturbations for the numerical Jacobian in one launch.
@@ -84,6 +85,8 @@ class TargetSurface:
         self.held = (self.cells[:, 0]+2*self.cells[:, 1])%3 == 0
         if min(len(np.unique(self.cells[side], axis=0)) for side in (self.held, ~self.held)) < 4:
             return
+        self.fit = cp.asarray(~self.held)
+        self.exposure_kernel = exposure_kernel()
         self.count = len(x)
         self.center = np.median(xyz, axis=0)
         self.xyz = cp.asarray(xyz)
@@ -113,16 +116,7 @@ class TargetSurface:
         kernel(((n+127)//128,), (128,), (
             self.xyz, self.refs[level], image, cp.asarray(np.ascontiguousarray(poses)), output,
             np.int32(self.count), np.int32(len(poses)), np.int32(width), np.int32(height), *other.camera, *other.sensor))
-        return output.get()
-
-
-def exposure_corrected(errors, fit):
-    """Estimate exposure only on fitting cells with compatible projected range."""
-    for e in errors:
-        usable = fit & (e[:,5] > 0) & (abs(e[:,4]) < .02) & (abs(e[:,0]) < 5)
-        if usable.sum() >= 12:
-            e[:,1:4] -= np.median(e[usable,1:4], axis=0)
-    return errors
+        return correct_exposure(output, self.fit, self.exposure_kernel).get()
 
 
 def dense_link(previous, current):
@@ -151,7 +145,7 @@ def link_surfaces(a, b, *, clipped=False):
         blocks = []
         for source, dest, batch in ((a,b,poses),(b,a,np.linalg.inv(poses))):
             full = source.errors(dest, batch, level, kernel, cp)
-            e = exposure_corrected(full, ~source.held)[:,~source.held]
+            e = full[:,~source.held]
             visible = e[:,:,5] > 0
             contour = e[:,:,0].clip(-8,8)/2
             depth = np.where(visible,e[:,:,4].clip(-.035,.035),.025)/.006
@@ -180,7 +174,7 @@ def link_surfaces(a, b, *, clipped=False):
     checks = []
     for source, dest, batch in ((a,b,pose),(b,a,np.linalg.inv(pose))):
         errors = source.errors(dest,batch,1,kernel,cp)
-        e = exposure_corrected(errors, ~source.held)[0,source.held]
+        e = errors[0,source.held]
         if clipped:
             within = e[:,6] > 0
             if within.mean() < .4:
