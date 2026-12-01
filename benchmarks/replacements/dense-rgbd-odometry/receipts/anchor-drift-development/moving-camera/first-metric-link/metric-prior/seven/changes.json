@@ -1,0 +1,1040 @@
+{
+  "003_007_009_010": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 661,
+        "published": 652,
+        "over90": 0,
+        "mean_object_auc": 0.913556404690449
+      },
+      "candidate": {
+        "denominator": 661,
+        "published": 652,
+        "over90": 0,
+        "mean_object_auc": 0.913556404690449
+      }
+    },
+    "frames": {
+      "identical": 656,
+      "both_missing": 2893,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "004_024_025_052_061": {
+    "visible": 5,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 805,
+        "published": 793,
+        "over90": 0,
+        "mean_object_auc": 0.8098287930746096
+      },
+      "candidate": {
+        "denominator": 805,
+        "published": 793,
+        "over90": 0,
+        "mean_object_auc": 0.8098287930746096
+      }
+    },
+    "frames": {
+      "identical": 798,
+      "both_missing": 2604,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "005_006_008_009_011_024": {
+    "visible": 6,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 1035,
+        "published": 1026,
+        "over90": 0,
+        "mean_object_auc": 0.8823982831451122
+      },
+      "candidate": {
+        "denominator": 1035,
+        "published": 1026,
+        "over90": 0,
+        "mean_object_auc": 0.8823982831451122
+      }
+    },
+    "frames": {
+      "identical": 1032,
+      "both_missing": 2685,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "006_011_021_035_clutter": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 634,
+        "published": 611,
+        "over90": 0,
+        "mean_object_auc": 0.867041528264695
+      },
+      "candidate": {
+        "denominator": 634,
+        "published": 611,
+        "over90": 0,
+        "mean_object_auc": 0.867041528264695
+      }
+    },
+    "frames": {
+      "identical": 615,
+      "both_missing": 2766,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "006_011_021_035_mediumclutter": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 680,
+        "published": 490,
+        "over90": 0,
+        "mean_object_auc": 0.6253022391387906
+      },
+      "candidate": {
+        "denominator": 680,
+        "published": 490,
+        "over90": 0,
+        "mean_object_auc": 0.6253022391387906
+      }
+    },
+    "frames": {
+      "identical": 493,
+      "both_missing": 2927,
+      "changed": 0,
+      "added": 1,
+      "removed": 170
+    },
+    "differences": [
+      [
+        "021_bleach_cleanser",
+        0,
+        "added"
+      ],
+      [
+        "021_bleach_cleanser",
+        1,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        2,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        3,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        4,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        5,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        6,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        7,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        8,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        9,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        10,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        11,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        12,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        13,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        14,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        15,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        16,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        17,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        18,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        19,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        20,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        21,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        22,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        23,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        24,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        25,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        26,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        27,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        28,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        29,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        30,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        31,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        32,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        33,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        34,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        35,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        36,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        37,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        38,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        39,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        40,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        41,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        42,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        43,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        44,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        45,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        46,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        47,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        48,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        49,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        50,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        51,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        52,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        53,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        54,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        55,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        56,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        57,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        58,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        59,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        60,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        61,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        62,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        63,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        64,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        65,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        66,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        67,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        68,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        69,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        70,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        71,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        72,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        73,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        74,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        75,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        76,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        77,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        78,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        79,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        80,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        81,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        82,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        83,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        84,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        85,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        86,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        87,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        88,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        89,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        90,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        91,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        92,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        93,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        94,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        95,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        96,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        97,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        98,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        99,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        100,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        101,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        102,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        103,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        104,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        105,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        106,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        107,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        108,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        109,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        110,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        111,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        112,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        113,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        114,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        115,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        116,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        117,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        118,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        119,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        120,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        121,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        122,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        123,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        124,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        125,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        126,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        127,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        128,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        129,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        130,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        131,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        132,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        133,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        134,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        135,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        136,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        137,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        138,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        139,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        140,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        141,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        142,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        143,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        144,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        145,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        146,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        147,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        148,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        149,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        150,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        151,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        152,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        153,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        154,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        155,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        156,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        157,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        158,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        159,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        160,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        161,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        162,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        163,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        164,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        165,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        166,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        167,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        168,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        169,
+        "removed"
+      ],
+      [
+        "021_bleach_cleanser",
+        170,
+        "removed"
+      ]
+    ]
+  },
+  "006_011_021_035_noclutter": {
+    "visible": 4,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 657,
+        "published": 630,
+        "over90": 0,
+        "mean_object_auc": 0.8654235465378531
+      },
+      "candidate": {
+        "denominator": 657,
+        "published": 630,
+        "over90": 0,
+        "mean_object_auc": 0.8654235465378531
+      }
+    },
+    "frames": {
+      "identical": 634,
+      "both_missing": 2915,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  },
+  "009_010_019_035_040": {
+    "visible": 5,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 795,
+        "published": 741,
+        "over90": 0,
+        "mean_object_auc": 0.8353945511274807
+      },
+      "candidate": {
+        "denominator": 795,
+        "published": 741,
+        "over90": 0,
+        "mean_object_auc": 0.8353945511274807
+      }
+    },
+    "frames": {
+      "identical": 746,
+      "both_missing": 2614,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  }
+}
