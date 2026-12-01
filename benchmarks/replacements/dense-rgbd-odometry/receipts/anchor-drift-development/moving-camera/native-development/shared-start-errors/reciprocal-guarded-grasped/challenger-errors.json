@@ -1,0 +1,158 @@
+{
+  "parent": "cf6dd35044abe0e3219d2fb40b6ced3087c0e678",
+  "trial": "889d891fca502eeb46653b5f86539473137933fc",
+  "changes": [
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 20,
+      "kind": "added",
+      "parent": {
+        "frame": 20,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 20,
+        "credit": 0.9875493620772405,
+        "add_mm": 1.2450637922759493,
+        "angle_deg": 1.6762150041933743,
+        "center_mm": 1.112681157837534,
+        "lateral_center_mm": 0.4548417321517352,
+        "signed_depth_center_mm": 1.0154695257366833
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 21,
+      "kind": "added",
+      "parent": {
+        "frame": 21,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 21,
+        "credit": 0.9909825787510457,
+        "add_mm": 0.901742124895433,
+        "angle_deg": 1.275828351272884,
+        "center_mm": 0.8106885426619844,
+        "lateral_center_mm": 0.42169773313208825,
+        "signed_depth_center_mm": -0.6923777401640453
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 22,
+      "kind": "added",
+      "parent": {
+        "frame": 22,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 22,
+        "credit": 0.9801530007466847,
+        "add_mm": 1.9846999253315314,
+        "angle_deg": 1.196423692632618,
+        "center_mm": 1.9408803197341322,
+        "lateral_center_mm": 1.4241730674644815,
+        "signed_depth_center_mm": 1.318615747456429
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 23,
+      "kind": "added",
+      "parent": {
+        "frame": 23,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 23,
+        "credit": 0.9453689936089756,
+        "add_mm": 5.463100639102432,
+        "angle_deg": 0.8830181338799058,
+        "center_mm": 5.4476363018172265,
+        "lateral_center_mm": 1.8032132531032596,
+        "signed_depth_center_mm": 5.14054114278931
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 24,
+      "kind": "added",
+      "parent": {
+        "frame": 24,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 24,
+        "credit": 0.9337642430310558,
+        "add_mm": 6.623575696894422,
+        "angle_deg": 1.5673016412873064,
+        "center_mm": 6.588221283587455,
+        "lateral_center_mm": 3.0588395386424168,
+        "signed_depth_center_mm": 5.83508015012241
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 25,
+      "kind": "added",
+      "parent": {
+        "frame": 25,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 25,
+        "credit": 0.9730733602489083,
+        "add_mm": 2.692663975109166,
+        "angle_deg": 2.9975340993618187,
+        "center_mm": 1.7764833124312853,
+        "lateral_center_mm": 1.776279015281736,
+        "signed_depth_center_mm": -0.026941032210701446
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "frame": 72,
+      "kind": "added",
+      "parent": {
+        "frame": 72,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 72,
+        "credit": 0.6496848029883153,
+        "add_mm": 35.03151970116846,
+        "angle_deg": 45.01046900911801,
+        "center_mm": 28.46507526488695,
+        "lateral_center_mm": 5.502468359355222,
+        "signed_depth_center_mm": -27.92818203517682
+      }
+    }
+  ],
+  "summary": {
+    "added": {
+      "positions": 7,
+      "scored": 7,
+      "lower_add": 0,
+      "higher_add": 0,
+      "median_add_improvement_mm": null,
+      "worst_add_improvement_mm": null
+    },
+    "altered": {
+      "positions": 0,
+      "scored": 0,
+      "lower_add": 0,
+      "higher_add": 0,
+      "median_add_improvement_mm": null,
+      "worst_add_improvement_mm": null
+    },
+    "lost": {
+      "positions": 0,
+      "scored": 0,
+      "lower_add": 0,
+      "higher_add": 0,
+      "median_add_improvement_mm": null,
+      "worst_add_improvement_mm": null
+    }
+  }
+}
