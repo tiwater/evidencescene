@@ -26,13 +26,20 @@ def prepare(cache, work, tag):
         path = work / f"{session}-{camera}-{target}"
         path.mkdir(exist_ok=True, parents=True)
         tmp = path / (tag + ".tmp")
-        state = BackgroundReturns()
+        if tag in ("rigid-extent", "verified-extent"):
+            from rigid_extent import RigidExtent
+
+            state = RigidExtent(verify_layer=tag == "verified-extent")
+        else:
+            state = BackgroundReturns()
         counts = []
         with ZipFile(packet) as src, ZipFile(tmp, "w") as output:
             for f in src.namelist():
                 if not f.startswith("depth/"):
                     output.writestr(ZipInfo(f), src.read(f))
-            for i in range(json.loads(src.read("camera.json"))["frames"]):
+            camera_info = json.loads(src.read("camera.json"))
+            k = np.array(camera_info["intrinsics"])
+            for i in range(camera_info["frames"]):
 
                 def decode(name):
                     return cv2.imdecode(np.frombuffer(src.read(name), np.uint8), -1)
@@ -44,6 +51,8 @@ def prepare(cache, work, tag):
                     reject = state.observe(rgb, depth, mask)
                     output_grid = depth.copy()
                     output_grid[reject] = 0
+                elif tag in ("rigid-extent", "verified-extent"):
+                    output_grid, _ = state.apply(depth, mask, k)
                 else:
                     from bracketed_depth import complete
 
@@ -68,7 +77,14 @@ if __name__ == "__main__":
     parser.add_argument("work", type=Path)
     parser.add_argument("--replay", type=Path, help="frozen SDK checkout")
     parser.add_argument(
-        "--filter", choices=("background-filter", "bracketed-depth"), required=True
+        "--filter",
+        choices=(
+            "background-filter",
+            "bracketed-depth",
+            "rigid-extent",
+            "verified-extent",
+        ),
+        required=True,
     )
     args = parser.parse_args()
     if args.replay is None:
