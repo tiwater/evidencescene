@@ -34,14 +34,27 @@ def components(poses, truth, mesh, expected):
     return verified
 
 
-def evaluate(cache):
-    validated = DEV / "reciprocal-fresh/reachable-sdk"
-    index = {r["stream"]: r for r in json.loads((validated / "verified.json").read_bytes())["rows"] if r["group"] == "opened"}
+def inputs(full_panel):
+    if full_panel:
+        source = DEV / "reachable-development"
+        prior = json.loads((source / "dex.json").read_bytes())
+        rows = {"{subject}/{recording}/{camera}/{target}.json.gz".format_map(r): r for r in prior["rows"]}
+        expected = prior["results"]["all"]["native_t4"]["recording_mean_paired_auc_gain"]
+        return rows, source / "dex-trajectories.tar.gz", "", expected
+    source = DEV / "reciprocal-fresh/reachable-sdk"
     prior = json.loads((HERE / "expanded-source-grasped/scores.json").read_bytes())
-    native_scores = {r["stream"]: r["native"] for r in prior["rows"]}
+    native = {r["stream"]: r["native"] for r in prior["rows"]}
+    rows = {r["stream"]: dict(sha256=r["sha256"], candidate=r["trial"], native_t4=native[r["stream"]])
+            for r in json.loads((source / "verified.json").read_bytes())["rows"] if r["group"] == "opened"}
+    expected = prior["summary"]["all16"]["native"]["recording_mean_paired_auc_gain"]
+    return rows, source / "trajectories.tar.gz", "trial/opened/", expected
+
+
+def evaluate(cache, full_panel=False):
+    index, archive, prefix, expected = inputs(full_panel)
     counts = Counter(tuple(name.split("/")[:2]) for name in index)
     tracks, meshes = [], {}
-    with tarfile.open(validated / "trajectories.tar.gz") as sdk_archive:
+    with tarfile.open(archive) as sdk_archive:
         for suffix, data in COHORTS.items():
             dev = DEV / "dex-development"
             lock = json.loads((dev / ("local-dex-pairs-e88bf9c" + suffix) / "archived-native-accuracy.json").read_bytes())
@@ -51,14 +64,14 @@ def evaluate(cache):
                     member = "{subject}/{session}/{camera}/{target}.json.gz".format_map(r)
                     if member not in index:
                         continue
-                    sdk = read(sdk_archive, "trial/opened/" + member, index[member]["sha256"])
+                    sdk = read(sdk_archive, prefix + member, index[member]["sha256"])
                     native = read(native_archive, "results/control/{subject}--{session}--{camera}/{target}.json.gz".format_map(r),
                                   r["trajectory_sha256"]["bundletrack"])
-                    if sdk["decoded_inputs_sha256"] != native["decoded_inputs_sha256"]:
+                    if not sdk["decoded_inputs_sha256"] == native["decoded_inputs_sha256"] == r["observation_sha256"]:
                         raise ValueError("input digest differs")
                     truth, mesh = scoring_data(cache, data, r["subject"], r["session"], r["camera"], r["target"], sdk["frames"], r, meshes)
                     scored = []
-                    for worker, claimed in ((sdk, index[member]["trial"]), (native, native_scores[member])):
+                    for worker, claimed in ((sdk, index[member]["candidate"]), (native, index[member]["native_t4"])):
                         report = full_score(worker["poses"], truth, mesh)
                         if any(abs(report[k] - claimed[k]) > 1e-8 for k in ("denominator", "published", "auc", "over90")):
                             raise ValueError("worker score differs from published development result")
@@ -70,7 +83,11 @@ def evaluate(cache):
                         b = second[i]
                         key = ("both" if "add_mm" in b else "sdk_only") if "add_mm" in a else ("native_only" if "add_mm" in b else "neither")
                         frames.append(dict(frame=i, status=key, delta=a["credit"]-b["credit"], sdk=a, native=b))
-                    tracks.append(dict(stream=member, weight_per_frame=weight, frames=frames))
+                    track = dict(stream=member, weight_per_frame=weight, frames=frames)
+                    if full_panel:
+                        track.update(grasped=index[member]["grasped"], sdk_initialized=sdk["poses"][0] is not None,
+                                     native_initialized=native["poses"][0] is not None)
+                    tracks.append(track)
     totals = defaultdict(lambda: dict(frames=0, native_advantage=0., sdk_advantage=0., center_delta=0., angular_delta=0.))
     for t in tracks:
         for f in t["frames"]:
@@ -84,7 +101,8 @@ def evaluate(cache):
                     row[column] += w * (f["native"][loss] - f["sdk"][loss])
     combined = sum(r["sdk_advantage"] - r["native_advantage"] for r in totals.values())
     shared = totals["both"]
-    if (len(tracks) != 48 or abs(combined - prior["summary"]["all16"]["native"]["recording_mean_paired_auc_gain"]) > 1e-8 or
+    if (len(index) != (202 if full_panel else 48) or len(tracks) != len(index) or
+        {t["stream"] for t in tracks} != set(index) or abs(combined - expected) > 1e-8 or
         abs(shared["sdk_advantage"] - shared["native_advantage"] - shared["angular_delta"] - shared["center_delta"]) > 1e-8):
         raise ValueError("attribution fails to reproduce the recording-balanced score")
     return dict(summary=totals, tracks=tracks)
@@ -93,5 +111,7 @@ def evaluate(cache):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
-    result = evaluate(parser.parse_args().cache)
+    parser.add_argument("--full-panel", action="store_true")
+    args = parser.parse_args()
+    result = evaluate(args.cache, args.full_panel)
     print(json.dumps(result, allow_nan=False))
