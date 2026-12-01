@@ -127,6 +127,32 @@ class PlanarGraspRecovery:
         self.recent = deque(maxlen=8)
         self.anchor = None
         self.previous_normal = None
+        self.verified_view = None
+
+    def verify_orientation(self, frame, index, candidate, validation):
+        if not validation["absolute"]:
+            return None
+        if validation["rival_margin"] >= 0.06:
+            initial_pose = self.origin[1]
+            turn = Rotation.from_matrix(candidate[:3, :3] @ initial_pose[:3, :3].T)
+            if turn.magnitude() >= np.deg2rad(15):
+                self.verified_view = frame, index, candidate.copy()
+            return {"orientation_reference": self.origin[0].evidence_hash}
+        if self.verified_view is None:
+            return None
+        witness, source_index, reference = self.verified_view
+        if not 0 < index - source_index <= 16:
+            self.verified_view = None
+            return None
+        check = check_origin(
+            witness, frame, frame.intrinsics, reference @ np.linalg.inv(candidate)
+        )
+        if check is None or not check["absolute"] or check["rival_margin"] < 0.06:
+            return None
+        return {
+            "orientation_reference": witness.evidence_hash,
+            "recent_view_check": check,
+        }
 
     def update(self, frame, index, landmarks, pose):
         if index == 0 and pose is not None:
@@ -138,6 +164,7 @@ class PlanarGraspRecovery:
                 self.recent.append((frame, index, pose.copy(), landmarks))
             self.anchor = None
             self.previous_normal = None
+            self.verified_view = None
             return None
         if landmarks is None:
             return None
@@ -209,9 +236,11 @@ class PlanarGraspRecovery:
             if updated is not None and updated["absolute"]:
                 candidate = refined[0] @ origin_pose
                 validation = updated
-        if validation["rival_margin"] < 0.06:
+        orientation = self.verify_orientation(frame, index, candidate, validation)
+        if orientation is None:
             return None
         return candidate, dict(
+            **orientation,
             method="verified_planar_grasp",
             initial_hash=first.evidence_hash,
             attachment_hash=anchor.evidence,

@@ -54,3 +54,31 @@ def test_recovery_retains_only_bounded_prior_observations_and_requires_an_initia
     assert len(tracker.recent) == 8 and tracker.recent[0][1] == 7
     assert tracker.update(v, 85, marker, None) is None
     assert not tracker.recent and tracker.anchor is None
+
+
+def test_recent_view_requires_a_distinct_verified_orientation_and_never_extends_its_lifetime(
+    monkeypatch,
+):
+    from scipy.spatial.transform import Rotation
+    from evidencescene.tracking import _planar_grasp as grasp
+
+    state = PlanarGraspRecovery()
+    first = frame()
+    current = frame()
+    current.evidence_hash = "later"
+    state.origin = first, np.eye(4)
+    strong = {"absolute": True, "rival_margin": 0.4}
+    ambiguous = {"absolute": True, "rival_margin": 0.01}
+    assert state.verify_orientation(current, 1, np.eye(4), strong)
+    assert state.verified_view is None
+    pose = np.eye(4)
+    pose[:3, :3] = Rotation.from_rotvec([0.8, 0, 0]).as_matrix()
+    assert state.verify_orientation(current, 5, pose, strong)
+    monkeypatch.setattr(grasp, "check_origin", lambda *args: strong)
+    assert (
+        state.verify_orientation(current, 14, pose, ambiguous)["orientation_reference"]
+        == "later"
+    )
+    assert state.verified_view[1] == 5
+    assert state.verify_orientation(current, 15, pose, {"absolute": False}) is None
+    assert state.verify_orientation(current, 22, pose, ambiguous) is None
