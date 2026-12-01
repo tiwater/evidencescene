@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from transfer_moving_camera import SCENES
+from transfer_moving_camera import SCENES, scene_group
 
 
 def audit(source, archive, expected_scenes=SCENES):
@@ -46,7 +46,7 @@ def audit(source, archive, expected_scenes=SCENES):
                 trajectories = []
                 for arm in ("control", "candidate"):
                     name = f"{arm}/{scene}/{r['object']}.json.gz"
-                    data = (source / scene / name).read_bytes()
+                    data = (source / scene_group(scene) / name).read_bytes()
                     if hashlib.sha256(data).hexdigest() != r[arm + "_sha256"]:
                         raise ValueError(
                             f"raw trajectory fingerprint mismatch for {name}"

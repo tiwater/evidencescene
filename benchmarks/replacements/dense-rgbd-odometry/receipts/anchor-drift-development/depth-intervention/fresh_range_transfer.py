@@ -25,6 +25,7 @@ REVISIONS = dict(
     control="e88bf9c3c53f05f0616bd989955d21f869aa37ea",
     bearings="f477aa12f6874a9a2593c0737b02676ba48cc9c9",
     extent="1c2d339a206fc85ebcd77abc3e8dc15d848754a3",
+    alternate="adb9c82c207364db3b1feccbf76cbd4a987b4a37",
     recovery="7c1601e159c0ca4b95d5cf8473f011f3e05fedd9",
     registration="d5bfc50fcde699e242d8a92a77152f78047d558a",
 )

@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,10 @@ from transfer_reentry import BENCH, REVISION
 
 FROZEN = "e88bf9c3c53f05f0616bd989955d21f869aa37ea"
 SCENES = ("003_009_036_040_052_061", "005_007_010_019_051")
+
+
+def scene_group(scene):
+    return re.sub(r"_[a-z]+$", "", scene)
 
 
 def run(cache, work, baseline, candidate, archives, revision=REVISION,
@@ -26,6 +31,10 @@ def run(cache, work, baseline, candidate, archives, revision=REVISION,
     )
     if not set(scenes).issubset(split["partitions"]["development"]):
         raise ValueError("recordings must belong to the opened development partition")
+    groups = sorted({scene_group(scene) for scene in scenes})
+    expected = {s for s in split["partitions"]["development"] if scene_group(s) in groups}
+    if len(scenes) != len(expected) or set(scenes) != expected:
+        raise ValueError("include every registered recording in each selected scene group")
     expected_workers = {}
     checkout = {"control": baseline, "candidate": candidate}
     for arm, repo in checkout.items():
@@ -58,9 +67,10 @@ def run(cache, work, baseline, candidate, archives, revision=REVISION,
         data = json.loads((inputs / scene / "_object_settings.json").read_bytes())[
             "exported_objects"
         ]
+        group = scene_group(scene)
+        root = work / "moving-camera" / group
         for obj in data:
             target = obj["class"]
-            root = work / "moving-camera" / scene
             arms = ("control", "candidate")
             if hashlib.sha256(f"{scene}/{target}".encode()).digest()[0] % 2:
                 arms = arms[::-1]
@@ -82,7 +92,7 @@ def run(cache, work, baseline, candidate, archives, revision=REVISION,
                             sys.executable,
                             str(runner),
                             "--development-group",
-                            scene,
+                            group,
                             "run",
                             str(inputs),
                             str(out),
@@ -122,12 +132,14 @@ def run(cache, work, baseline, candidate, archives, revision=REVISION,
                 }:
                     raise ValueError("unexpected difference between SDK workers")
             print("paired", scene, target, flush=True)
+    for group in groups:
+        root = work / "moving-camera" / group
         subprocess.run(
             [
                 sys.executable,
                 str(baseline / BENCH / "ycbm_validation.py"),
                 "--development-group",
-                scene,
+                group,
                 "score",
                 str(inputs.parent),
                 str(archives),
