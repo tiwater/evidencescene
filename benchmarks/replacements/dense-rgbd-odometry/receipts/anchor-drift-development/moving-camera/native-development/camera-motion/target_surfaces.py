@@ -12,7 +12,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from local_links import observation_source, load_frame
-from target_paths import read
+from target_paths import read, paths
 from evidencescene.tracking._observed_surface_comparison import Surface, direction
 
 
@@ -47,13 +47,18 @@ def corroborate(source,target,motion,alternatives):
     return True,result
 
 
-def run(cache, folder, raw, output):
+def run(cache, folder, raw, output, sparse=False, long_anchors=False):
     original,extra=read(folder/"local-links.json.gz"),read(folder/"local-flow.json.gz")
+    surface_type=Surface
+    if sparse:
+        from sparse_surface import SparseSurface
+        surface_type=SparseSurface
     parent=read(raw)
     scene,name=original["scene"],original["target"]
     _,images,k,label=observation_source(cache,scene,name)
     alternate={(r["source"],r["frame"]):r for r in extra["links"]}
     sources=deque(maxlen=8)
+    historical=deque(maxlen=8)
     candidates={}
     for r in original["links"]:
         j,i=r["source"],r["frame"]
@@ -69,7 +74,7 @@ def run(cache, folder, raw, output):
     log=[]
     for i,parent_pose in enumerate(parent["poses"]):
         raw_frame=load_frame(images,i,label,k)
-        surface=Surface(raw_frame)
+        surface=surface_type(raw_frame)
         row=dict(frame=i, surface_ready=bool(surface.ready), comparisons=[])
         if parent_pose is not None:
             selected=np.asarray(parent_pose)
@@ -89,6 +94,21 @@ def run(cache, folder, raw, output):
                     route=path+[i]
             if selected is not None:
                 row["route"]=route
+        if selected is None and long_anchors and surface.ready:
+            for j,earlier,alternatives,anchor_pose,table in reversed(historical):
+                if i not in table:
+                    continue
+                route_cost,motion,edges=table[i]
+                accepted,evidence=corroborate(earlier,surface,motion,alternatives)
+                row["comparisons"].append(dict(source=j,accepted=accepted,through_camera_path=True,**evidence))
+                if accepted and route_cost<cost:
+                    cost=route_cost
+                    selected=motion@anchor_pose
+                    route=[j,i]
+                    row["route"]=route
+                    row["camera_edges"]=edges
+        if parent_pose is not None and long_anchors and surface.ready and i%8==0:
+            historical.append((i,surface,rivals(surface),selected,paths(original,extra,i)))
         output_poses.append(None if selected is None else selected.tolist())
         log.append(row)
         sources.append((i,surface,rivals(surface) if surface.ready else None,selected,route,cost))
@@ -103,5 +123,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     for key in ("cache","folder","raw","output"):
         p.add_argument(key,type=Path)
+    p.add_argument("--sparse",action="store_true")
+    p.add_argument("--long-anchors",action="store_true")
     cv2.setNumThreads(1)
     run(**vars(p.parse_args()))
