@@ -7,13 +7,16 @@ class InitializationFallbackBackend:
     Both backends receive the same first observation. An alternate that issues a
     pose owns the subsequent stream in its own gauge. If both abstain, the primary
     continues with its first observation already consumed. Closing this wrapper
-    closes the backend it owns.
+    closes the backend it owns. The optional measured handoff requires registered
+    multiview backends with retained snapshots. It keeps the primary running until
+    five measured observations verify a transform into the published gauge.
     """
 
-    def __init__(self, primary, alternate_factory):
+    def __init__(self, primary, alternate_factory, *, measured_handoff=False):
         self._active = primary
         self._alternate_factory = alternate_factory
         self._choice = None
+        self._measured_handoff = measured_handoff
 
     def track_registered(self, frame):
         if self._active is None:
@@ -32,8 +35,19 @@ class InitializationFallbackBackend:
                         alternate.close()
                         raise
                     if alternate_issued:
-                        old, self._active = self._active, alternate
-                        old.close()
+                        if self._measured_handoff:
+                            from ._initialization_handoff import MeasuredHandoff
+
+                            try:
+                                self._active = MeasuredHandoff(
+                                    self._active, alternate, row, alternative
+                                )
+                            except BaseException:
+                                alternate.close()
+                                raise
+                        else:
+                            old, self._active = self._active, alternate
+                            old.close()
                         row = alternative
                     else:
                         alternate.close()
