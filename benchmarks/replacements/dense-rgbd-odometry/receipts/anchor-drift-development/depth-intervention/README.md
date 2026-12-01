@@ -1,0 +1,54 @@
+# What happens when the tracker receives better target depth?
+
+On the opened DexYCB power-drill recording, correcting discrepant measured ranges after the initial frame raised failure-inclusive ADD AUC from 0.651 to 0.906. Filling missing ranges alone raised coverage but introduced 15 rotations above 90°. On two cameras observing the same scissors, filling and correcting the target surface improved the weaker view and degraded the stronger one. More complete target geometry can help, but the pose estimator can still lose the target or publish a wrong rotation.
+
+## Paired interventions
+
+All runs use the frozen SDK `e88bf9c` on one RTX 5090 and boot. Only registered target-depth pixels change. RGB, segmentation, calibration, background depth, and object identity are identical across arms. These four recordings come from opened development subjects 01 and 02. For the oracle conditions, the fitted pose and original textured mesh provide a diagnostic camera-space depth reference. We rasterize triangles with a z-buffer and perspective-correct depth at integer pixel centers. Between 99.8% and 100% of the supplied mask pixels have a corresponding rendered surface on these clips.
+
+Each cell gives **ADD AUC / published post-initial frames / rotations above 90°**. There are 71 labeled post-initial frames for each scissors view and the drill, and 73 for the pitcher. The two scissors columns refer to cameras 836212060125 and 932122061900, respectively.
+
+| Depth supplied | Scissors, side view | Scissors, second view | Power drill | Pitcher |
+|---|---:|---:|---:|---:|
+| Original sensor | .341 / 38 / 0 | .875 / 71 / 0 | .651 / 54 / 0 | .947 / 73 / 0 |
+| Drop measured samples with error above 10 mm | .000 / 0 / 0 | .457 / 35 / 2 | .650 / 50 / 0 | .947 / 73 / 0 |
+| Correct only those measured samples | .289 / 24 / 0 | .835 / 66 / 0 | .913 / 71 / 0 | .940 / 73 / 0 |
+| Fill only missing samples | .397 / 36 / 3 | .470 / 36 / 0 | .663 / 69 / 15 | .941 / 73 / 0 |
+| Fill missing and correct discrepant samples | .586 / 71 / 1 | .721 / 57 / 0 | .919 / 71 / 0 | .935 / 73 / 0 |
+| Correct measured samples on frame zero only | .341 / 39 / 0 | .823 / 71 / 0 | .653 / 53 / 0 | .947 / 73 / 0 |
+| Correct measured samples after frame zero only | .275 / 29 / 0 | .405 / 34 / 0 | .906 / 71 / 0 | .940 / 73 / 0 |
+
+A trace verified against the archived pose matrices identifies the origin of every severe error in the oracle runs. On the drill, all 15 came from the primary RGB-D tracker on frames 57–71. On the side-view scissors, the four severe outputs across the two fill conditions came from grasp-shape consensus. Removing discrepant measurements on the second scissors view produced one severe grasp-shape estimate and one severe material-link estimate. [Per-frame pose origins](severe-origins.json) · [Audit, input fingerprints and scores](results.json) · [36 raw GPU trajectories](trajectories.tar.gz)
+
+## Sensor-only alternatives
+
+Two experimental filters use public observations and run in a separate process from annotation-based preparation. The first detects an earlier exposed background range reappearing inside a target mask despite a color change and several nearer target measurements. The second uses CUDA to interpolate a missing range only when at least three opposing pairs of image rays bracket it with consistent inverse-depth estimates. The interpolation preserves measured pixels. Neither filter feeds outputs back into the camera data or the nominated publication worker.
+
+| Public-input filter | Scissors, side view | Scissors, second view | Power drill | Pitcher |
+|---|---:|---:|---:|---:|
+| Reject corroborated background returns | .341 / 38 / 0 | .879 / 71 / 0 | .669 / 53 / 0 | .947 / 73 / 0 |
+| Interpolate between measured target rays | .340 / 38 / 0 | .863 / 71 / 0 | .668 / 53 / 0 | .947 / 73 / 0 |
+
+Of 2,150 drill measurements flagged as background, 2,148 differed from the rendered surface by more than 10 mm. This captures about 1% of the 206,273 discrepant readings on this clip. Neither method recovered the missing drill coverage. Interpolation added just 35 samples across the side-view scissors clip, of which eight agreed with the rendered surface to within 10 mm. The original sensor remains the release input.
+
+## Reproduction
+
+Use the opened `dex-grasp-silhouette-transfer` and `dex-planar-grasp-transfer` development input directories with their original calibration, scoring points, and subject shards. Extract `textured_simple.obj` for the scissors, drill, and pitcher from the original DexYCB model archive to `WORK/models/CLASS/`. Select the same CUDA environment, three model paths, and Python import path as the frozen SDK. Run the following from this receipt directory, with absolute paths for the listed environment variables.
+
+```sh
+python prepare.py "$CACHE" "$WORK"
+python replay.py "$CACHE" "$WORK" "$SDK_CHECKOUT"
+for filter in background-filter bracketed-depth; do
+    python run_sensor_filters.py "$CACHE" "$WORK" --filter "$filter"
+    python run_sensor_filters.py "$CACHE" "$WORK" --filter "$filter" --replay "$SDK_CHECKOUT"
+done
+python assess.py "$CACHE" "$WORK" "$OUTPUT" > "$WORK/results.json"
+```
+
+The audit decodes all inputs, verifies which pixels changed under every intervention, matches each original trajectory to its previously archived SDK control, and requires the two frame-zero-aligned scoring implementations to agree. The GPU trajectories measured the tracker after filter preparation. They cannot establish the end-to-end speed of either experimental filter. Run `trace_recovery.py --help` for the pose-origin instrumentation.
+
+## Re-entry after a primary tracking gap
+
+The frozen primary tracker checks a large rotation against the last measured camera view. A small change from an old estimate can pass that check even when the object moved during a gap. Revision `f07b531` also requests independent reprojection evidence on the first primary return after a gap. On the drill's fill-only stress replay, it abstained on the 15 frames with rotation errors of 105.7–117.0° and preserved every other output. Failure-inclusive AUC stayed at 0.663 because those 15 incorrect poses already earned zero. The modification reproduced all outputs on the four original sensor streams. On the filled-and-corrected side-view scissors it changed two poses and reduced AUC by 0.002. The six severe scissors rotations across the stress conditions persisted. This experiment runs separately from the nominated publication candidate. [Checked results](reentry-results.json) · [Eight raw trajectories](reentry-trajectories.tar.gz)
+
+The render tests dependence on a fitted CAD surface. Annotation and RGB–depth calibration uncertainty also contribute to the measured discrepancies. The depth interventions use privileged information solely to localize failure causes. The primary re-entry check uses only public observations. Its wider development assessment covers all 202 opened DexYCB target streams; the independent release evaluation continues with `e88bf9c`.
