@@ -341,6 +341,8 @@ class MultiviewRgbdBackend:
                 if bearing is not None:
                     pose, temporal_evidence = bearing
             camera_edge = None
+            if self._camera_reentry is not None:
+                self._camera_reentry.observe_primary(frame, self._index, pose)
             if self._camera_reentry is not None and self._motion_hypotheses is not None and self._object_axes is None:
                 if self._awaits_measured_link or self._rejected_update is not None or (pose is None and temporal_evidence is not None):
                     self._camera_reentry.clear()

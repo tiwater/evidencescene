@@ -97,6 +97,17 @@ class CameraSurfaceReentry:
         self.recent = deque(maxlen=8)
         self.surfaces = deque(maxlen=8)
         self.gauge_seed = None
+        self.gauge_origin = None
+        self.primary_interrupted = False
+
+    def observe_primary(self, frame, index, pose):
+        # This runs even while camera paths are suspended. A later continuous
+        # segment cannot establish the absolute coordinate frame anew.
+        if self.gauge_origin is None:
+            if pose is not None:
+                self.gauge_origin = (index, frame.evidence_hash)
+        elif pose is None:
+            self.primary_interrupted = True
 
     def clear(self):
         self.recent.clear()
@@ -190,9 +201,13 @@ class CameraSurfaceReentry:
         # Only ordinary, actually issued poses enter this method.
         seed = self.gauge_seed
         if seed is None:
+            if self.gauge_origin is None or self.primary_interrupted:
+                return None
             self.gauge_seed = current
             return dict(method="first_measured_gauge_source", seed=current.index,
-                        seed_hash=current.frame.evidence_hash)
+                        seed_hash=current.frame.evidence_hash,
+                        published_gauge_frame=self.gauge_origin[0],
+                        published_gauge_hash=self.gauge_origin[1])
         path = current.paths.get(seed.index)
         if path is None:
             direct = current.motion_from(seed, get_model)
@@ -212,6 +227,7 @@ class CameraSurfaceReentry:
             return None
         return dict(method="measured_surface_link_to_initial_gauge", seed=seed.index,
                     seed_hash=seed.frame.evidence_hash, source_hash=current.frame.evidence_hash,
+                    published_gauge_frame=self.gauge_origin[0], published_gauge_hash=self.gauge_origin[1],
                     center_distance_m=float(distance), angle_deg=float(angle), **route, **evidence)
 
     @staticmethod

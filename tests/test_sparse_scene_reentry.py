@@ -151,7 +151,9 @@ def test_gauge_witness_does_not_restart_after_shared_drift(monkeypatch):
         return obs
     state=m.CameraSurfaceReentry()
     seed=anchor(0,0.)
+    state.observe_primary(seed.frame, 0, seed.pose)
     assert state.certify_source(seed,None)["seed"]==0
+    state.observe_primary(seed.frame, 1, None)
     state.clear()
     later=anchor(64,.075)
     monkeypatch.setattr(m.CameraObservation,"motion_from",lambda *args:(np.eye(4),{"verified":True}))
@@ -161,3 +163,24 @@ def test_gauge_witness_does_not_restart_after_shared_drift(monkeypatch):
     assert state.certify_source(linked,None)["seed_hash"]=="0"
     monkeypatch.setattr(m,"compare_surface_motion",lambda *args:None)
     assert state.certify_source(linked,None) is None
+
+
+def test_first_surface_after_an_abstention_cannot_redefine_the_published_gauge():
+    from evidencescene.tracking._camera_surface_reentry import CameraSurfaceReentry
+
+    state = CameraSurfaceReentry()
+    initial = SimpleNamespace(evidence_hash="initial")
+    resumed = SimpleNamespace(index=16, frame=SimpleNamespace(evidence_hash="resumed"))
+    state.observe_primary(initial, 0, None)
+    state.observe_primary(initial, 3, np.eye(4))
+    state.observe_primary(initial, 4, None)
+    state.clear()
+    state.observe_primary(resumed.frame, 16, np.eye(4))
+    assert state.certify_source(resumed, None) is None
+
+    uninterrupted = CameraSurfaceReentry()
+    uninterrupted.observe_primary(initial, 0, None)
+    uninterrupted.observe_primary(initial, 12, np.eye(4))
+    uninterrupted.observe_primary(resumed.frame, 16, np.eye(4))
+    proof = uninterrupted.certify_source(resumed, None)
+    assert (proof["published_gauge_frame"], proof["published_gauge_hash"]) == (12, "initial")
