@@ -84,9 +84,11 @@ class MultiviewRgbdBackend:
         self._motion_hypotheses = None
         self._grasp_support = None
         self._grasp_map = None
+        self._stationary_origin = None
         self._visible_surface = None
         if self._bootstrap is not None:
-            from ._visible_surface import VisibleSurfaceRecovery
+            from ._visible_surface import StationaryOrigin, VisibleSurfaceRecovery
+            self._stationary_origin = StationaryOrigin()
             self._visible_surface = VisibleSurfaceRecovery()
             import os
             hand_model = os.environ.get("EVIDENCESCENE_GRASP_HAND_MODEL")
@@ -358,6 +360,10 @@ class MultiviewRgbdBackend:
                     self._motion_hypotheses.get_flow_model, self._awaits_measured_link)
                 if link is not None:
                     pose, temporal_evidence = link
+            if self._stationary_origin is not None and self._object_axes is None:
+                checked = self._stationary_origin.update(frame, self._index, pose)
+                if checked is not None:
+                    pose, temporal_evidence = checked
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -585,6 +591,7 @@ class MultiviewRgbdBackend:
         return dict(self._accelerator.calls) if self._accelerator is not None else {}
 
     def close(self):
+        self._stationary_origin = None
         self._visible_surface = None
         if self._grasp_map is not None:
             self._grasp_map.close()

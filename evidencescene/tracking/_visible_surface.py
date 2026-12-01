@@ -144,3 +144,54 @@ class VisibleSurfaceRecovery:
                     **result,
                 )
         return None
+
+
+class StationaryOrigin:
+    """Retain the initial raw view and a second measured view in the same camera gauge."""
+
+    def __init__(self):
+        self.initial = None
+        self.secondary = None
+        self.pose = None
+        self.center = None
+        self.link = None
+
+    def update(self, frame, index, ordinary):
+        if index == 0:
+            y, x = np.nonzero((frame.mask > 0) & (frame.depth_mm > 0))
+            if ordinary is not None and len(x):
+                rays = np.c_[x, y, np.ones(len(x))] @ np.linalg.inv(frame.intrinsics).T
+                self.center = np.median(rays * (.001 * frame.depth_mm[y, x])[:, None], axis=0)
+                self.pose = ordinary.copy()
+                self.initial = frame
+            return None
+        if self.initial is None or index < 4:
+            return None
+        if self.secondary is None:
+            link = verify(self.initial, frame)
+            if link is not None:
+                self.secondary = frame
+                self.link = link
+            return None
+        if ordinary is not None:
+            motion = ordinary @ np.linalg.inv(self.pose)
+            angle = np.degrees(np.arccos(np.clip((np.trace(motion[:3, :3])-1)/2, -1, 1)))
+            displacement = (motion[:3, :3]-np.eye(3)) @ self.center + motion[:3, 3]
+            if angle < 5 and np.linalg.norm(displacement) < .012:
+                return None
+        first = verify(self.initial, frame)
+        if first is None:
+            return None
+        second = verify(self.secondary, frame)
+        if second is None:
+            return None
+        return self.pose.copy(), dict(
+            method="stationary_pose_verified_against_initial_and_later_surface",
+            initial_hash=self.initial.evidence_hash,
+            secondary_hash=self.secondary.evidence_hash,
+            target_hash=frame.evidence_hash,
+            secondary_timestamp_ns=str(self.secondary.color_timestamp_ns),
+            secondary_link=self.link,
+            initial_check=first,
+            secondary_check=second,
+        )
