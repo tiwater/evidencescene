@@ -14,8 +14,36 @@ from probe_sensor_pivot import MeasuredView, image_curves
 from changed_dex_errors import COHORTS, DEV, polar_so3, scoring_data
 from pivot_attribution import fit_offset
 from replay_dex_observations import decode
+from prepare import render, triangles
 
 HERE = Path(__file__).resolve().parent
+
+
+def visibility(first, surface, k, current_render, initial_render, relative):
+    image, _, mask, _ = first
+    h, w = mask.shape
+    result = []
+    for samples in surface.samples:
+        uv = samples[:, :3] @ k.T
+        x, y = np.rint(uv[:, :2] / uv[:, 2:]).astype(int).T
+        z = current_render[y, x]
+        valid = np.isfinite(z)
+        points = np.stack((x[valid], y[valid], np.ones(valid.sum())), axis=1) @ np.linalg.inv(k).T
+        origin = ((points * z[valid, None]) - relative[:3, 3]) @ np.linalg.inv(relative[:3, :3]).T
+        uvw = origin @ k.T
+        px, py = np.rint(uvw[:, :2] / uvw[:, 2:]).astype(int).T
+        inside = (origin[:, 2] > 0) & (px >= 0) & (px < w) & (py >= 0) & (py < h)
+        px, py = px.clip(0, w-1), py.clip(0, h-1)
+        ref = initial_render[py, px]
+        silhouette = inside & np.isfinite(ref)
+        front = silhouette & (np.abs(origin[:, 2] - ref) <= .012)
+        labeled = inside & mask[py, px]
+        color = np.max(np.abs(image[py, px].astype(float) - samples[valid, 3:]), axis=1) < 45
+        result.append(dict(rays=len(samples), current_rendered=int(valid.sum()), silhouette=int(silhouette.sum()),
+                           original_mask=int(labeled.sum()), original_surface=int(front.sum()),
+                           self_occluded=int((silhouette & (origin[:, 2] > ref + .012)).sum()),
+                           visible_labeled=int((front & labeled).sum()), visible_color_matches=int((front & labeled & color).sum())))
+    return result
 
 
 def audit(cache):
@@ -59,7 +87,15 @@ def audit(cache):
             z = decode(a, f"depth/{stem}.png", -1)
             mask = decode(a, f"seg/{stem}.png", -1) == target
             return rgb, z, mask, k
+        model_file = cache / "partial-depth-oracle/models" / lock["mesh"] / "textured_simple.obj"
+        if hashlib.sha256(model_file.read_bytes()).hexdigest() != lock["mesh_sha256"]:
+            raise ValueError("different target mesh")
+        vertices, faces = triangles(model_file)
         initial = load(0)
+        def model_depth(index):
+            ref = truth[index]
+            return render(vertices @ ref[:3, :3].T + ref[:3, 3], faces, k, *initial[1].shape)
+        initial_depth = model_depth(0)
         for i in sorted(motion):
             if i % 2 == 0:
                 continue
@@ -89,7 +125,8 @@ def audit(cache):
                 for name, m, delta in (("issued", motion[i], np.zeros(3)), ("radial", motion[i], fit),
                                        ("true", truth[i] @ np.linalg.inv(truth[0]), np.zeros(3))):
                     scores[arm][name] = np.asarray(image_curves(initial, surface, m, delta[None])).ravel().tolist()
-            rows.append(dict(frame=i, changes=changes, scores=scores))
+            visible = visibility(initial, view, k, model_depth(i), initial_depth, truth[i] @ np.linalg.inv(truth[0]))
+            rows.append(dict(frame=i, changes=changes, scores=scores, true_visibility=visible))
     return dict(stream=receipt["stream"], sdk_sha256=receipt["sha256"], annotated_radial_fit_m=fit.tolist(),
                 corrected_depth_sha256=hashlib.sha256(corrected.read_bytes()).hexdigest(), rows=rows)
 

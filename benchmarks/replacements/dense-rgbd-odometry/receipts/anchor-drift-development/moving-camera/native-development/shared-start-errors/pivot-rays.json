@@ -51,7 +51,29 @@
             2.0
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 43,
+          "current_rendered": 43,
+          "silhouette": 43,
+          "original_mask": 43,
+          "original_surface": 43,
+          "self_occluded": 0,
+          "visible_labeled": 43,
+          "visible_color_matches": 43
+        },
+        {
+          "rays": 14,
+          "current_rendered": 14,
+          "silhouette": 14,
+          "original_mask": 14,
+          "original_surface": 14,
+          "self_occluded": 0,
+          "visible_labeled": 14,
+          "visible_color_matches": 14
+        }
+      ]
     },
     {
       "frame": 51,
@@ -96,7 +118,29 @@
             0.14035087719298245
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 145,
+          "current_rendered": 145,
+          "silhouette": 136,
+          "original_mask": 16,
+          "original_surface": 48,
+          "self_occluded": 88,
+          "visible_labeled": 8,
+          "visible_color_matches": 3
+        },
+        {
+          "rays": 57,
+          "current_rendered": 57,
+          "silhouette": 56,
+          "original_mask": 7,
+          "original_surface": 10,
+          "self_occluded": 46,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 53,
@@ -141,7 +185,29 @@
             0.22448979591836735
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 152,
+          "current_rendered": 152,
+          "silhouette": 146,
+          "original_mask": 19,
+          "original_surface": 47,
+          "self_occluded": 99,
+          "visible_labeled": 4,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 49,
+          "current_rendered": 49,
+          "silhouette": 47,
+          "original_mask": 5,
+          "original_surface": 12,
+          "self_occluded": 35,
+          "visible_labeled": 3,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 55,
@@ -186,7 +252,29 @@
             0.2
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 167,
+          "current_rendered": 167,
+          "silhouette": 161,
+          "original_mask": 22,
+          "original_surface": 56,
+          "self_occluded": 105,
+          "visible_labeled": 6,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 50,
+          "current_rendered": 50,
+          "silhouette": 47,
+          "original_mask": 5,
+          "original_surface": 11,
+          "self_occluded": 36,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 57,
@@ -231,7 +319,29 @@
             0.22950819672131148
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 156,
+          "current_rendered": 156,
+          "silhouette": 152,
+          "original_mask": 16,
+          "original_surface": 57,
+          "self_occluded": 95,
+          "visible_labeled": 5,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 61,
+          "current_rendered": 61,
+          "silhouette": 57,
+          "original_mask": 9,
+          "original_surface": 14,
+          "self_occluded": 43,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 59,
@@ -276,7 +386,29 @@
             0.22033898305084745
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 163,
+          "current_rendered": 163,
+          "silhouette": 159,
+          "original_mask": 15,
+          "original_surface": 62,
+          "self_occluded": 97,
+          "visible_labeled": 5,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 59,
+          "current_rendered": 59,
+          "silhouette": 55,
+          "original_mask": 9,
+          "original_surface": 13,
+          "self_occluded": 42,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 61,
@@ -321,7 +453,29 @@
             0.21052631578947367
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 158,
+          "current_rendered": 158,
+          "silhouette": 151,
+          "original_mask": 12,
+          "original_surface": 56,
+          "self_occluded": 95,
+          "visible_labeled": 2,
+          "visible_color_matches": 1
+        },
+        {
+          "rays": 57,
+          "current_rendered": 57,
+          "silhouette": 53,
+          "original_mask": 9,
+          "original_surface": 10,
+          "self_occluded": 43,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 63,
@@ -366,7 +520,29 @@
             0.24528301886792453
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 158,
+          "current_rendered": 158,
+          "silhouette": 154,
+          "original_mask": 15,
+          "original_surface": 59,
+          "self_occluded": 95,
+          "visible_labeled": 2,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 53,
+          "current_rendered": 53,
+          "silhouette": 48,
+          "original_mask": 8,
+          "original_surface": 9,
+          "self_occluded": 39,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 65,
@@ -411,7 +587,29 @@
             0.24000000000000002
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 151,
+          "current_rendered": 151,
+          "silhouette": 147,
+          "original_mask": 14,
+          "original_surface": 55,
+          "self_occluded": 92,
+          "visible_labeled": 2,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 50,
+          "current_rendered": 50,
+          "silhouette": 48,
+          "original_mask": 8,
+          "original_surface": 7,
+          "self_occluded": 41,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 67,
@@ -456,7 +654,29 @@
             0.2641509433962264
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 153,
+          "current_rendered": 153,
+          "silhouette": 151,
+          "original_mask": 15,
+          "original_surface": 51,
+          "self_occluded": 100,
+          "visible_labeled": 2,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 53,
+          "current_rendered": 53,
+          "silhouette": 52,
+          "original_mask": 7,
+          "original_surface": 11,
+          "self_occluded": 41,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 69,
@@ -501,7 +721,29 @@
             0.23636363636363636
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 152,
+          "current_rendered": 152,
+          "silhouette": 149,
+          "original_mask": 15,
+          "original_surface": 53,
+          "self_occluded": 96,
+          "visible_labeled": 2,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 55,
+          "current_rendered": 55,
+          "silhouette": 52,
+          "original_mask": 6,
+          "original_surface": 12,
+          "self_occluded": 40,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     },
     {
       "frame": 71,
@@ -546,7 +788,29 @@
             0.21276595744680848
           ]
         }
-      }
+      },
+      "true_visibility": [
+        {
+          "rays": 156,
+          "current_rendered": 156,
+          "silhouette": 153,
+          "original_mask": 15,
+          "original_surface": 57,
+          "self_occluded": 96,
+          "visible_labeled": 1,
+          "visible_color_matches": 0
+        },
+        {
+          "rays": 47,
+          "current_rendered": 47,
+          "silhouette": 45,
+          "original_mask": 5,
+          "original_surface": 12,
+          "self_occluded": 33,
+          "visible_labeled": 0,
+          "visible_color_matches": 0
+        }
+      ]
     }
   ]
 }
