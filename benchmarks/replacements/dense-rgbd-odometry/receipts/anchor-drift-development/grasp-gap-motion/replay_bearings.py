@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE.parent / "depth-intervention"))
 from transfer_reentry import COHORTS
 
 
-def infer(cache, work, triangulate=False, published_grasps=False):
+def infer(cache, work, triangulate=False, published_grasps=False, recover_stream=recover):
     cv2.setNumThreads(1)
     output = []
     for suffix, folder in COHORTS.items():
@@ -62,7 +62,7 @@ def infer(cache, work, triangulate=False, published_grasps=False):
                     if raw["archive_sha256"] != digest:
                         raise ValueError("different registered input")
                     cv2.setRNGSeed(0)
-                    gaps = recover(
+                    gaps = recover_stream(
                         observations["tracks"][str(obj)],
                         raw["poses"],
                         k,

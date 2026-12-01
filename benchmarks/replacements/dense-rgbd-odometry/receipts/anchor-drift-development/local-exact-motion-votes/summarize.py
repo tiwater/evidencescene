@@ -47,8 +47,8 @@ def pose_digest(poses):
     return digest.hexdigest()
 
 
-def summarize(archive, candidate=REVISIONS["candidate"]):
-    revisions = {**REVISIONS, "candidate": candidate}
+def summarize(archive, candidate=REVISIONS["candidate"], control=REVISIONS["control"]):
+    revisions = {"control": control, "candidate": candidate}
     workers = {}
     identities = {}
     device = {}
@@ -145,6 +145,7 @@ def summarize(archive, candidate=REVISIONS["candidate"]):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, default=HERE / "raw-trials.tar.gz")
+    parser.add_argument("--control", default=REVISIONS["control"])
     parser.add_argument("--candidate", default=REVISIONS["candidate"])
     args = parser.parse_args()
     print(json.dumps(summarize(**vars(args)), indent=2, allow_nan=False))

@@ -69,7 +69,7 @@ def verify(folder, refs, points, source, suite=False):
     return report
 
 
-def run(options):
+def run(options, evaluate_case=verify):
     root = options.receipt
     resources = options.datasets/"artifacts"
     papers = options.datasets/"docs/papers"
@@ -81,7 +81,7 @@ def run(options):
         frames = read(folder/"score.json")["candidate"]["denominator"] + 1
         refs, mesh = load_laval_reference(paths["laval_root"]/scene, frames)
         pts = sample_mesh_surface_points(mesh, num_samples=100_000, seed=17)
-        reports[scene] = verify(folder, refs, pts, native_cache/"laval-sam2"/scene/"results.json", True)
+        reports[scene] = evaluate_case(folder, refs, pts, native_cache/"laval-sam2"/scene/"results.json", True)
     for folder in sorted((root/"ycb").glob("*/*")):
         scene, masks = folder.parent.name, folder.name
         spec = YCB_SPEC_BY_ID[scene]
@@ -89,7 +89,7 @@ def run(options):
         stems = load_ycb_sequence_stems(data)
         refs = load_ycb_gt_poses(data,stems)
         mesh = load_obj_vertices(paths["ycb_root"]/"models"/spec.mesh_relpath)
-        reports[str(folder.relative_to(root))] = verify(folder,refs,mesh,native_cache/("ycb-"+masks)/scene/"results.json",True)
+        reports[str(folder.relative_to(root))] = evaluate_case(folder,refs,mesh,native_cache/("ycb-"+masks)/scene/"results.json",True)
     dex = resources/"public-benchmark-dexycb-20261029"
     for folder in [*sorted((root/"dex").iterdir()),root/"mug"]:
         mug = folder.name == "mug"
@@ -107,7 +107,7 @@ def run(options):
             with np.load(name, allow_pickle=False) as label:
                 r = label["pose_y"][slot]
             refs.append(np.vstack((r, [0,0,0,1])) if r.any() else None)
-        reports[str(folder.relative_to(root))] = verify(folder, refs, pts, source)
+        reports[str(folder.relative_to(root))] = evaluate_case(folder, refs, pts, source)
     data = resources/"public-benchmark-ycbm-20261029"
     for suffix in ("start1","wood-start1","scene2-cracker"):
         native_dir = papers/"ycbm-moving-camera-development-20261029/runs"/("bundletrack-"+suffix)
@@ -134,7 +134,7 @@ def run(options):
                         t[:3,3] *= .01
                         refs[i] = polar_so3(t)
         assert len(seen) == len(refs)
-        reports["ycbm/"+model] = verify(folder,refs,pts,native_dir/"results.json")
+        reports["ycbm/"+model] = evaluate_case(folder,refs,pts,native_dir/"results.json")
     if len(reports)!=28: raise ValueError("expected all 28 named development conditions")
     options.output.write_text(json.dumps(reports,indent=2,allow_nan=False)+"\n")
     print("Verified",len(reports),"conditions in both arms")
