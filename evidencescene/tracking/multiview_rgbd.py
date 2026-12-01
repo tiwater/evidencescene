@@ -78,6 +78,7 @@ class MultiviewRgbdBackend:
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
+        self._foreground_recovery = None
         self._camera_reentry = None
         self._bearing_recovery = None
         self._motion_hypotheses = None
@@ -100,6 +101,8 @@ class MultiviewRgbdBackend:
                 self._bearing_recovery = TemporalBearingRecovery()
                 from ._camera_surface_reentry import CameraSurfaceReentry
                 self._camera_reentry = CameraSurfaceReentry()
+                from ._reciprocal_foreground_pose import ReciprocalForegroundRecovery
+                self._foreground_recovery = ReciprocalForegroundRecovery()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -350,6 +353,11 @@ class MultiviewRgbdBackend:
                     recovered, camera_edge = self._camera_reentry.update(frame, self._index, pose, self._motion_hypotheses.get_flow_model)
                     if recovered is not None:
                         pose, temporal_evidence = recovered
+            if self._foreground_recovery is not None:
+                link = self._foreground_recovery.update(frame, self._index, pose,
+                    self._motion_hypotheses.get_flow_model, self._awaits_measured_link)
+                if link is not None:
+                    pose, temporal_evidence = link
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -593,6 +601,7 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._object_axes = None
         self._tracker = None
+        self._foreground_recovery = None
         self._camera_reentry = None
         self._bearing_recovery = None
         self._motion_hypotheses = None
