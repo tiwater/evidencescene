@@ -20,7 +20,7 @@ sys.path.insert(0, str(BENCH))
 from publication_pair import checksum, verify_packet
 
 
-def package(cache, lock):
+def package(cache, lock, *, assets=HERE):
     harness = [
         "registered_replay_backend.py",
         "cache_dex_s0.py",
@@ -59,8 +59,8 @@ def package(cache, lock):
             for file in (
                 BENCH / "publication_pair.py",
                 BENCH / "frozen_pose_workers.py",
-                HERE / "observations.json.gz",
-                HERE / "workers.json",
+                assets / "observations.json.gz",
+                assets / "workers.json",
             ):
                 content = file.read_bytes()
                 member = tarfile.TarInfo(file.name)
