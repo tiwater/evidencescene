@@ -31,6 +31,8 @@ def profile(replay, inputs, original):
         (exterior,"_dense_pair","exterior_flow"), (exterior,"_fit","exterior_pnp"),
         (surface.SparseSurface,"__init__","sparse_surface"), (camera,"compare_surface_motion","target_verification"),
     ]
+    if hasattr(camera, "reciprocal_sparse_motion"):
+        stages.append((camera, "reciprocal_sparse_motion", "reciprocal_exterior_fit"))
     def timed(fn,label):
         def wrapper(*args,**kwargs):
             if active is None:
