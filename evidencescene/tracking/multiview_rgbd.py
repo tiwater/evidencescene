@@ -78,6 +78,7 @@ class MultiviewRgbdBackend:
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
+        self._alternate_range = None
         self._bearing_recovery = None
         self._motion_hypotheses = None
         self._grasp_support = None
@@ -97,6 +98,8 @@ class MultiviewRgbdBackend:
                 from ._temporal_bearing_recovery import TemporalBearingRecovery
                 self._motion_hypotheses = GapMotionHypotheses(weights)
                 self._bearing_recovery = TemporalBearingRecovery()
+                from ._alternate_range_map import AlternateRangeMap
+                self._alternate_range = AlternateRangeMap()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -333,6 +336,11 @@ class MultiviewRgbdBackend:
                 bearing = self._bearing_recovery.update(frame, self._index, pose, self._motion_hypotheses.get_flow_model)
                 if bearing is not None:
                     pose, temporal_evidence = bearing
+                alternate = self._alternate_range.update(
+                    frame, self._index, pose, self._motion_hypotheses.get_flow_model
+                )
+                if alternate is not None:
+                    pose, temporal_evidence = alternate
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -575,6 +583,7 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._object_axes = None
         self._tracker = None
+        self._alternate_range = None
         self._bearing_recovery = None
         self._motion_hypotheses = None
         self._bootstrap = None
