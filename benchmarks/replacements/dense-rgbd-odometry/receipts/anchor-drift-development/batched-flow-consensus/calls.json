@@ -1,0 +1,12 @@
+{
+  "20200813_154808-836212060125-17": {
+    "calls": 0,
+    "same_poses_and_abstentions": true,
+    "input_sha256": "d677c9041c5b21cd8321516060f1407009551504b6abb63286928e7c25299ea7"
+  },
+  "20200813_154808-932122061900-17": {
+    "calls": 308,
+    "same_poses_and_abstentions": true,
+    "input_sha256": "58f6ba41b3b2b6c79944c9c5ee9df917d82ea2a4bbed828ccc05d6f10f736fca"
+  }
+}
