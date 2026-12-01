@@ -179,13 +179,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for k in ("cache", "work", "archives"):
         p.add_argument(k, type=Path)
-    mode = p.add_mutually_exclusive_group()
-    mode.add_argument(
+    p.add_argument(
         "--calibrated",
         action="store_true",
         help="evaluate the SDK calibration on accepted filled pixels for each pretrained prior",
     )
-    mode.add_argument(
+    p.add_argument(
         "--include-map",
         action="store_true",
         help="compare all four predictions on their common finite image pixels",

@@ -28,3 +28,16 @@ Across the ten original development recordings, `57396fb` raised mean recording 
 All 17 development recordings are complete. On the 16 recordings outside the pitcher diagnostic, the auxiliary model gained zero AUC and zero scored poses. Across all 17 it gained 0.00883 recording-balanced AUC, with a clustered development interval of [0, 0.03002]. The two SDKs published 13,656 and 13,827 scorable poses out of 15,350. Neither had an error above 90° on a published pose.
 
 Two streams accepted an auxiliary first-view surface. The pitcher established a measured link on frame one. The bleach cleanser in the medium-clutter recording never established a measured link. The control returned 170 later poses with no first-view gauge, and the auxiliary stream returned only the initial pose. Both had zero scorable subsequent poses. On the latter stream the cold-start time rose from 2.69 to 7.90 s and peak process RSS rose from 1.92 to 4.12 GiB. The calibrated depth comparison measures an improvement on missing surface pixels, but the trajectory gain was confined to the original diagnostic. These results support keeping the auxiliary model experimental. [Complete 17-scene and 16-scene transfer](development.json) · [Initializations, measured links and resource observations](accepted-initializations.json) · [Remaining seven recordings](seven-panel.json) · [Trajectories](seven/) · [Initialization audit](prior_links.py)
+
+### A geometric model with and without measured depth
+
+We evaluated MapAnything on the same ten first-view images and 61 targets, using direct and reflected images at a longest side of 350 pixels. Both input conditions received camera intrinsics. In the second, the model also received the original sparse metric depth. All four priors had finite predictions at all 333,867 comparable rendered pixels. The same offline scorer verified the RGB, depth, calibration, scoring meshes, and all 20 MapAnything prediction archives against the stored digests.
+
+| Model input | Median raw target error | Targets above 100 mm | Median raw error on the 33 sparsely measured targets | Median after SDK calibration on jointly filled targets |
+|---|---:|---:|---:|---:|
+| MapAnything, RGB | 437.7 mm | 61 / 61 | 453.2 mm | 21.1 mm |
+| MapAnything, RGB-D | 114.2 mm | 35 / 61 | 186.0 mm | 28.1 mm |
+| Depth Pro, RGB with focal length | 55.8 mm | 16 / 61 | 45.2 mm | 23.4 mm |
+| Depth Anything, RGB | 577.2 mm | 60 / 61 | 466.6 mm | 30.2 mm |
+
+The last column uses only missing sensor pixels filled by all four priors on 59 targets. Calibrated MapAnything RGB had a lower median target error than Depth Pro. Its mean target error on two recordings was 287 mm and 426 mm higher. Giving each recording equal weight, MapAnything RGB increased the mean per-target median error by 68.5 mm, with a paired 95% recording-bootstrap interval of [−4.6, 169.6] mm. These results describe first-view geometry. They give no basis for switching the tracker’s default model or claiming a trajectory improvement. [Model, input and prediction digests](map.json) · [Raw errors](map-scores.json) · [Sensor-calibrated errors](map-calibrated.json) · [Paired comparison](map-comparison.json) · [Recompute the comparison](summarize_map.py)
