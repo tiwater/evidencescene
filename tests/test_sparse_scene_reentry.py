@@ -88,3 +88,43 @@ def test_camera_path_needs_a_published_surface_and_has_bounded_history(monkeypat
         None,
         None,
     )
+
+
+def test_sparse_camera_composes_only_past_frames_and_preserves_source_gauge(monkeypatch):
+    pytest.importorskip("cupy")
+    from evidencescene.tracking import _camera_surface_reentry as m
+
+    def translate(value):
+        pose = np.eye(4)
+        pose[0, 3] = value
+        return pose
+
+    calls = []
+    def short_links(current, previous, unused):
+        calls.append((previous.index, current.index))
+        if current.index - previous.index > 3:
+            return None
+        return translate(.001 * (current.index - previous.index)), dict(
+            method="measured", background_validation_inliers=40)
+
+    monkeypatch.setattr(m.CameraObservation, "motion_from", short_links)
+    monkeypatch.setattr(m.CameraObservation, "surface", property(
+        lambda obs: SimpleNamespace(ready=True, index=obs.index)))
+    monkeypatch.setattr(m.CameraObservation, "alternatives", property(lambda obs: None))
+    monkeypatch.setattr(m, "compare_surface_motion", lambda source, *args:
+                        {"fit": {}, "validation": {}} if source.index == 0 else None)
+    state = m.CameraSurfaceReentry()
+    record = {}
+    for i in range(10):
+        primary = translate(5 if i == 0 else -3) if i < 9 else None
+        link, ev = state.update(SimpleNamespace(evidence_hash=f"frame-{i}"), i, primary, None)
+        assert all(a < b <= i for a, b in calls)
+        if ev:
+            for edge in ev["edges"]:
+                assert all(k in record for k in edge.get("component_edges", []))
+                record[edge["edge_sha256"]] = edge
+        if i < 8:
+            assert not calls
+    assert any("component_edges" in edge for edge in record.values())
+    assert link[1]["source_frame_index"] == 0
+    np.testing.assert_allclose(link[0], translate(5.009))

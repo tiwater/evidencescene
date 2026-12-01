@@ -102,56 +102,78 @@ class CameraSurfaceReentry:
 
     def update(self, frame, index, pose, get_model):
         current = CameraObservation(frame, index, pose)
-        link, local = None, None
-        candidates = {}
-        best_local = None
+        if pose is not None and index % 8:
+            self.recent.append(current)
+            return None, None
+
+        recent = {obs.index: obs for obs in self.recent}
         active = {source.index for source in self.surfaces}
+        computed, edges, records = {}, {}, []
+        link, local = None, None
+
+        def camera_link(previous, dest):
+            pair = previous.index, dest.index
+            if pair in computed:
+                return computed[pair]
+            estimate = dest.motion_from(previous, get_model)
+            if estimate is not None:
+                motion, checks = estimate
+                detail = dict(**checks, current_from_source=motion.tolist())
+            else:
+                # A failed direct estimate can still cross short visible baselines.
+                middle = recent.get((previous.index + dest.index) // 2)
+                if middle is None or middle.index == previous.index:
+                    computed[pair] = None
+                    return None
+                left = camera_link(previous, middle)
+                right = camera_link(middle, dest) if left is not None else None
+                if right is None:
+                    computed[pair] = None
+                    return None
+                motion = right[0] @ left[0]
+                support = min(left[1]["background_validation_inliers"],
+                              right[1]["background_validation_inliers"])
+                detail = dict(method="composed_measured_camera_links",
+                              component_edges=[left[1]["edge_sha256"], right[1]["edge_sha256"]],
+                              background_validation_inliers=support,
+                              current_from_source=motion.tolist())
+            edge = dict(source_frame_index=previous.index, target_frame_index=dest.index,
+                        source_hash=previous.frame.evidence_hash, target_hash=dest.frame.evidence_hash,
+                        **detail)
+            digest = fingerprint(edge)
+            edges[pair] = dict(edge, edge_sha256=digest)
+            # Nested path measurements remain independently auditable in the same receipt.
+            checks = dict(method=detail["method"], background_validation_inliers=detail["background_validation_inliers"],
+                          edge_sha256=digest)
+            computed[pair] = motion, checks
+            return computed[pair]
+
+        remaining = active.copy()
         for previous in self.recent:
-            if index - previous.index not in (1, 2, 4, 8):
+            roots = previous.paths.keys() & remaining
+            need_local = pose is None and previous.pose is not None and local is None
+            if not roots and not need_local:
                 continue
-            roots = previous.paths.keys() & active
-            local_needed = pose is None and previous.pose is not None
-            if not roots and not local_needed:
+            if index - previous.index not in (1, 2, 4, 8) and not (roots and previous.index % 8 == 0):
                 continue
-            estimate = current.motion_from(previous, get_model)
+            estimate = camera_link(previous, current)
             if estimate is None:
                 continue
             motion, checks = estimate
-            cost = 1 / checks["background_validation_inliers"]
-            if local_needed:
-                local_cost = previous.cost + cost
-                if best_local is None or local_cost < best_local[0]:
-                    best_local = local_cost, previous, motion, checks
-            for root in roots:
+            if need_local:
+                local = current.extend(previous, motion, checks)
+            for root in sorted(roots):
                 path = previous.paths[root]
-                total = path.cost + cost
-                if root not in candidates or total < candidates[root][0]:
-                    candidates[root] = total, previous, path, motion, checks
-
-        edges, records = {}, []
-        for root, (total, previous, path, motion, checks) in sorted(candidates.items()):
-            if previous.index not in edges:
-                edge = dict(
-                    source_frame_index=previous.index,
-                    target_frame_index=index,
-                    source_hash=previous.frame.evidence_hash,
-                    target_hash=frame.evidence_hash,
-                    current_from_source=motion.tolist(),
-                    **checks,
-                )
-                edges[previous.index] = dict(edge, edge_sha256=fingerprint(edge))
-            record = dict(
-                root_frame_index=root,
-                source_frame_index=previous.index,
-                edge_sha256=edges[previous.index]["edge_sha256"],
-                parent_path_sha256=path.digest,
-                length=path.length + 1,
-            )
-            digest = fingerprint(record)
-            records.append(dict(record, path_sha256=digest))
-            current.paths[root] = CameraPath(
-                motion @ path.motion, total, path.length + 1, digest
-            )
+                record = dict(root_frame_index=root, source_frame_index=previous.index,
+                              target_frame_index=index, edge_sha256=checks["edge_sha256"],
+                              parent_path_sha256=path.digest, length=path.length + 1)
+                digest = fingerprint(record)
+                records.append(dict(record, path_sha256=digest))
+                current.paths[root] = CameraPath(motion @ path.motion,
+                    path.cost + 1 / checks["background_validation_inliers"], path.length + 1, digest)
+            remaining.difference_update(roots)
+            if not remaining and (pose is not None or local is not None):
+                break
 
         if pose is not None:
             if index % 8 == 0 and current.surface.ready:
@@ -160,10 +182,7 @@ class CameraSurfaceReentry:
                     np.eye(4), 0.0, 0, frame.evidence_hash
                 )
         else:
-            if best_local is not None:
-                _, previous, motion, checks = best_local
-                local = current.extend(previous, motion, checks)
-            if (candidates or best_local is not None) and current.surface.ready:
+            if (current.paths or local is not None) and current.surface.ready:
                 link = self.confirm_path(current)
                 if link is None and current.pose is not None:
                     link = self.confirm(current)
