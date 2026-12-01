@@ -1,0 +1,15 @@
+{
+  "sdk_trajectory_sha256": "a7f2a78b3f7e9f149962242ee63c0d142ed680b61560df074f78ee9856cb5f5e",
+  "prototype_sha256": "dae49d1e37bcbd06c2bf33a5c8881db0dc760ac79079770f4ad37e7674179714",
+  "stream": "d677c9041c5b21cd8321516060f1407009551504b6abb63286928e7c25299ea7",
+  "identical_positions": 72,
+  "added": [
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
+  ],
+  "reconstructed_witnesses": 12
+}
