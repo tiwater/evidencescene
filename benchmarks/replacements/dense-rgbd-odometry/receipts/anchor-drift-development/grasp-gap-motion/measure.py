@@ -1,6 +1,7 @@
 """Reconstruct motion and paired accuracy during every opened grasp-target outage."""
 
 import argparse
+import gzip
 import io
 import json
 import sys
@@ -40,7 +41,48 @@ def matched_scores(raw, expected, refs, mesh):
     ]
 
 
-def score(cache):
+def motion_rows(poses, native, refs, methods, mesh, center, axis, bearings=None):
+    rows = []
+    last = None
+    for i, (sdk, gt) in enumerate(zip(poses, refs, strict=True)):
+        if sdk is None or gt is None:
+            continue
+        gt = polar_so3(gt)
+        record = {"frame": i, "method": methods.get(i)}
+        comparisons = {"sdk": sdk, "native": native[i]}
+        if last is not None:
+            motion = sdk @ np.linalg.inv(poses[last])
+            record["interval"] = i - last
+            comparisons["perfect_previous"] = motion @ polar_so3(refs[last])
+            comparisons["unmoved"] = polar_so3(refs[last])
+            if bearings is not None:
+                from ray_motion import check, correspondences
+
+                observed, k = bearings
+                a, b = correspondences(observed.get(last, []), observed.get(i, []))
+                hypotheses = {
+                    "sdk": motion,
+                    "reference": gt @ np.linalg.inv(polar_so3(refs[last])),
+                    "identity": np.eye(4),
+                }
+                if native[last] is not None and native[i] is not None:
+                    hypotheses["native"] = native[i] @ np.linalg.inv(native[last])
+                record["ray_checks"] = {
+                    key: check(a, b, m, k) for key, m in hypotheses.items()
+                }
+
+        for key, pose in comparisons.items():
+            if pose is not None:
+                metrics = measure(pose, gt, mesh, center, axis)
+                record[key] = {
+                    k: metrics[k] for k in ("add_mm", "rotation_deg", "centroid_mm")
+                }
+        rows.append(record)
+        last = i
+    return rows
+
+
+def score(cache, published=False, observations=None):
     groups = []
     for suffix, folder in COHORTS.items():
         data = cache / folder
@@ -115,6 +157,39 @@ def score(cache):
                         refs.append(np.vstack([v, [0, 0, 0, 1]]) if v.any() else None)
                 sa = matched_scores(a, row["candidate"], refs, mesh)
                 sb = matched_scores(b, ref["bundletrack"], refs, mesh)
+                if published:
+                    methods = {
+                        r["frame"]: (r.get("temporal") or {}).get("method")
+                        for r in a.get("pose_checks", [])
+                    }
+                    bearings = None
+                    if observations is not None:
+                        obs = json.loads(
+                            gzip.decompress(
+                                (observations / (packet.stem + ".json.gz")).read_bytes()
+                            )
+                        )
+                        if obs["source_sha256"] != a["archive_sha256"]:
+                            raise ValueError("different foreground observations")
+                        with ZipFile(packet) as z:
+                            k = np.asarray(
+                                json.loads(z.read("camera.json"))["intrinsics"]
+                            )
+                        bearings = dict(obs["tracks"][str(obj)]), k
+                    groups.append(
+                        {
+                            "subject": sub,
+                            "recording": rec,
+                            "camera": cam,
+                            "target": obj,
+                            "sdk_sha256": row["candidate"]["trajectory_sha256"],
+                            "native_sha256": ref["trajectory_sha256"]["bundletrack"],
+                            "frames": motion_rows(
+                                sa, sb, refs, methods, mesh, center, axis, bearings
+                            ),
+                        }
+                    )
+                    continue
                 previous = None
                 gaps = []
                 with ZipFile(packet) as z:
@@ -178,4 +253,6 @@ def score(cache):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("cache", type=Path)
-    print(json.dumps(score(p.parse_args().cache), indent=2, allow_nan=False))
+    p.add_argument("--observations", type=Path)
+    p.add_argument("--published", action="store_true")
+    print(json.dumps(score(**vars(p.parse_args())), indent=2, allow_nan=False))
