@@ -11,16 +11,21 @@ from score_transfer import full_score
 HERE=Path(__file__).resolve().parent
 
 
-def evaluate(cache, ray_segments=False):
-    panel=HERE/"reciprocal-guarded-grasped"
-    baseline=json.loads((panel/"grasped.json").read_bytes())
-    known={r["sha256"]:r for r in baseline["rows"]}
+def catalog_inputs():
     catalog={}
     for suffix,folder in COHORTS.items():
         dev=DEV/"dex-development"
         lock=json.loads((dev/("local-dex-pairs-e88bf9c"+suffix)/"archived-native-accuracy.json").read_bytes())
         for r in json.loads((dev/lock["native_receipt"]/"rows.json").read_bytes()):
             catalog[r["subject"],r["session"],r["camera"],r["target"]]=folder,r
+    return catalog
+
+
+def evaluate(cache, ray_segments=False):
+    panel=HERE/"reciprocal-guarded-grasped"
+    baseline=json.loads((panel/"grasped.json").read_bytes())
+    known={r["sha256"]:r for r in baseline["rows"]}
+    catalog=catalog_inputs()
     result={}
     zero=json.loads(gzip.decompress((panel/"gap-profile.json.gz").read_bytes()))["zero_credit_issued"]["candidate"]
     for root in sorted((HERE/"zero-credit-diagnostics").iterdir()):
