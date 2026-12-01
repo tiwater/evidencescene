@@ -5,7 +5,36 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks/replacements/dense-rgbd-odometry"))
-from frozen_pose_workers import identity_digest, verify_raw, verify_row
+from frozen_pose_workers import freeze, identity_digest, verify_raw, verify_row
+
+
+def test_freeze_pure_sensor_worker_rejects_neural_weights():
+    repo = Path(__file__).resolve().parents[1]
+    measured = {
+        "gpu": {"name": "NVIDIA L4", "driver": "550.54.15"},
+        "workers": {
+            "bundletrack": {
+                "backend": "bundletrack",
+                "libraries": {"opencv": "5.1.0", "torch": "2.8.0"},
+                "native": {"build_binaries": {"libMY_CUDA_LIB.so": "b8d6"}},
+            },
+            "sdk-cuda": {
+                "backend": "sdk-cuda",
+                "libraries": {"opencv": "5.1.0", "cupy": "14.2.0"},
+            },
+        },
+    }
+    with pytest.raises(ValueError, match="missing GPU tracker model hashes"):
+        freeze(repo, "HEAD", "HEAD", measured, pure_sensor=False)
+    locked = freeze(repo, "HEAD", "HEAD", measured, pure_sensor=True)
+    assert "metric_depth_prior" not in locked["workers"]["sdk-cuda"]
+    assert "_grasp_reacquire.py" in locked["workers"]["sdk-cuda"]["python_sources"]
+    assert "_scene_motion_link.py" in locked["workers"]["sdk-cuda"]["python_sources"]
+    assert "_sparse_init_bridge.py" in locked["workers"]["sdk-cuda"]["python_sources"]
+    contaminated = copy.deepcopy(measured)
+    contaminated["workers"]["sdk-cuda"]["flow_weights_sha256"] = "deadbeef"
+    with pytest.raises(ValueError, match="unexpected external neural weights"):
+        freeze(repo, "HEAD", "HEAD", contaminated, pure_sensor=True)
 
 
 def test_raw_and_score_bind_measurements_to_registered_workers():

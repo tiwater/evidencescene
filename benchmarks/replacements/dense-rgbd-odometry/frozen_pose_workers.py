@@ -15,7 +15,7 @@ def identity_digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def freeze(repo, sdk_revision, harness_revision, measured):
+def freeze(repo, sdk_revision, harness_revision, measured, *, pure_sensor=False):
     def git(*args):
         return subprocess.check_output(["git", "-C", str(repo), *map(str, args)])
 
@@ -30,6 +30,7 @@ def freeze(repo, sdk_revision, harness_revision, measured):
     sources["bundletrack_live_input.py"] = file_hash(sdk, "evidencescene/primitives/bundletrack_live_input.py")
     for n in ("registered_replay_backend.py", "replay_dex_observations.py"):
         sources[n] = file_hash(harness, BENCH / n)
+    weight_keys = ("metric_depth_prior", "flow_weights_sha256", "hand_landmarker_weights_sha256")
     workers = {}
     for arm in ARMS:
         worker = measured["workers"][arm]
@@ -37,9 +38,12 @@ def freeze(repo, sdk_revision, harness_revision, measured):
             raise ValueError(f"missing measured {arm} environment")
         if arm == "bundletrack" and not worker["native"]["build_binaries"]:
             raise ValueError("missing native binary hashes")
-        if arm == "sdk-cuda" and not all(worker.get(k) for k in
-                                         ("metric_depth_prior", "flow_weights_sha256", "hand_landmarker_weights_sha256")):
-            raise ValueError("missing GPU tracker model hashes")
+        if arm == "sdk-cuda":
+            if pure_sensor:
+                if any(worker.get(k) for k in weight_keys):
+                    raise ValueError("unexpected external neural weights in pure-sensor worker")
+            elif not all(worker.get(k) for k in weight_keys):
+                raise ValueError("missing GPU tracker model hashes")
         workers[arm] = dict(worker, python_sources=sources)
     device = measured["gpu"]
     return dict(
@@ -74,7 +78,14 @@ if __name__ == "__main__":
     cli.add_argument("harness_revision")
     cli.add_argument("measured_environment", type=Path, help="verified implementations.json from the intended GPU environment")
     cli.add_argument("output", type=Path)
+    cli.add_argument("--pure-sensor", action="store_true", help="bind a zero-checkpoint pure-sensor GPU worker")
     args = cli.parse_args()
     root = Path(__file__).resolve().parents[3]
-    lock = freeze(root, args.sdk_revision, args.harness_revision, json.loads(args.measured_environment.read_text()))
+    lock = freeze(
+        root,
+        args.sdk_revision,
+        args.harness_revision,
+        json.loads(args.measured_environment.read_text()),
+        pure_sensor=args.pure_sensor,
+    )
     args.output.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n")
