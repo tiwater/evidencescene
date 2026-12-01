@@ -1,0 +1,393 @@
+{
+  "sdk": "bb7fa69fdc479ff1b7d9d1a653aae9e45c0541c5",
+  "alternate": "74e877a89acd4a8c0f0786b291bf281ee347a36c",
+  "tracks": [
+    {
+      "member": "development/original/003_007_009_010/009_gelatin_box.json.gz",
+      "sha256": "e7cc4de67d32dcb78ea1c54a8718d50d55c42289ac8509c743800d18b7964c12",
+      "selector_sha256": "04b969439fcace57768bd3fa7d7a9610307360da51b2432cc8384dbcc01aeba2",
+      "primary_sha256": "87d2416960a94b3bc22f7248064d9600738363b7d7355b24a060d219a5a621b2",
+      "switched": null,
+      "frames": 169
+    },
+    {
+      "member": "development/original/005_007_010_019_051/005_tomato_soup_can.json.gz",
+      "sha256": "a2023ddbff1d1aa59601170a42273b261bb2b7b1fc05db4284fb7797475656a3",
+      "selector_sha256": "5c45ed7ae3d53e11c9b1027978e35422a5cecb1773cfd129436deeae364281fa",
+      "primary_sha256": "7fd35942ae4ee62c1058e8fbbfd4c260da5ea18fddaba404ab49bdf71bd716cd",
+      "switched": 5,
+      "frames": 172
+    },
+    {
+      "member": "development/original/005_007_010_019_051/007_tuna_fish_can.json.gz",
+      "sha256": "7898836a83580d5e723477b1dfdb3c3ad986113425d6a42837388e1b0f23acac",
+      "selector_sha256": "51cf49b3b0a0eb1c8d79be0ec23df61ef035b0b2bde5e7e7e209e41d95e5591a",
+      "primary_sha256": "564bf55c2313e864fcc134585ad751fda33a36f16e2ac6271be63ae12162d6d6",
+      "switched": 12,
+      "frames": 172
+    },
+    {
+      "member": "development/original/005_007_010_019_051/010_potted_meat_can.json.gz",
+      "sha256": "7b0d7046498637a153808e86481213858294f43030ec639ef244d163d45b2eb4",
+      "selector_sha256": "6f3d833df9a08c97a0a2c1c88a952edb8731b5466d550ceca44fef4b163a46a1",
+      "primary_sha256": "f4a93b540ecc1a1806f03ce0330eb795101d486a03b76bede3c04690d8bd380b",
+      "switched": 5,
+      "frames": 172
+    },
+    {
+      "member": "development/original/005_007_010_019_051/051_large_clamp.json.gz",
+      "sha256": "619e2b1d5caad8ac335d7cbd8ad3c7502a005233405fa856a69fc95e8b784fc5",
+      "selector_sha256": "091876c8fe5ef44a42ae7c9014a1938652cd6c59e53a36f269f8be26d8ba7815",
+      "primary_sha256": "08960f926099be7a856cf7bfcb0c1c1863aa869080179cea2f421d8810dd06af",
+      "switched": 5,
+      "frames": 172
+    },
+    {
+      "member": "development/drop-first/003_007_009_010/009_gelatin_box.json.gz",
+      "sha256": "1246fb7ad782eb5dbab30572cc645a8ccb18a7d2dd57ee62e2b51e9dd729016d",
+      "selector_sha256": "d026421e13168a6c745e8fb25576e7fe17fba2b4e593add6d6280c337974e639",
+      "primary_sha256": "ff49a42610b37c2b06d39b98a927addaaa1e2a5709aef59e564ee0ef6e85c6f1",
+      "switched": null,
+      "frames": 169
+    },
+    {
+      "member": "development/drop-first/003_009_036_040_052_061/061_foam_brick.json.gz",
+      "sha256": "112e156c5e06289a03669fece41f85bda744af1d1a0c415dd2df82a33d8e3179",
+      "selector_sha256": "a72cdd56f5fa0c3bcf14185f706b123278e52da5dba180951d741987903de996",
+      "primary_sha256": "f172829b6e7bb6220de7dffa3b4f79495b10689e875299ba1158442546d824d1",
+      "switched": 5,
+      "frames": 160
+    },
+    {
+      "member": "development/drop-first/004_005_008_025_037/037_scissors.json.gz",
+      "sha256": "62c3ab88ab5778034adfc771cb6358c5c9804f101f86d847ad58cc35618cf105",
+      "selector_sha256": "6400bb65ff3fb6d50fae7540a61f735f862d0d20df78ce308164e6536ce82d5d",
+      "primary_sha256": "666bbb95761144fb1cb5511779ddb73da6af4d210dc191aed029673b11934066",
+      "switched": 5,
+      "frames": 169
+    },
+    {
+      "member": "development/drop-first/004_024_025_052_061/061_foam_brick.json.gz",
+      "sha256": "e9c5f5d60fe4ac5fe48b694f3269a9ab29c6fc1ef327fe9b84a9b0d87209f4a9",
+      "selector_sha256": "d696a3d9cceeded6e540f808669f01cc6eb9965a53e1647c0f92eb086154bbbc",
+      "primary_sha256": "0c1f2888ef8ede3b6e2b49209e6aced949f66d456372ce82d396127fe2deab8b",
+      "switched": 5,
+      "frames": 162
+    },
+    {
+      "member": "development/drop-first/005_006_008_009_011_024/024_bowl.json.gz",
+      "sha256": "694cb28c7badda0da79e1bde98203575c832c67f3cb50b0477542571a3c0a532",
+      "selector_sha256": "03aa5487033c895b0a514dac512ce1175e53abaf7ab6e2880a63a598b1c6b5e2",
+      "primary_sha256": "e8709a712c5cc6f1b09c10ec383536b3ec81a419821401dae96cdec95c1ec5cf",
+      "switched": 5,
+      "frames": 177
+    },
+    {
+      "member": "development/drop-first/005_007_010_019_051/010_potted_meat_can.json.gz",
+      "sha256": "b446a9aa19f607b482d99dbf4692e5dc1312244a3ff3c797a0b3d0ccd50f3d93",
+      "selector_sha256": "29e960760274b600f0f93001e138f53bab5443c6fbdf1ae787cfdaccccadda95",
+      "primary_sha256": "c5f344c16238c35e17a00858a98918a3fe21891194645f2da6a82e063f4baf7d",
+      "switched": 5,
+      "frames": 172
+    },
+    {
+      "member": "development/drop-first/005_011_019_024_035_052/052_extra_large_clamp.json.gz",
+      "sha256": "a34ee3944bb2d1f1c4adb8e5460ee7da95ad76651d188a5f399c74fea29265c5",
+      "selector_sha256": "d4d3a8faad2e502bbf812cb1ede0f3aefe8a7986998f19a4aefeae2ff7568993",
+      "primary_sha256": "7433dbfa61a517227b4d7baf0281ffbde418458507e1c5866ff585b8e9b455e7",
+      "switched": 5,
+      "frames": 165
+    },
+    {
+      "member": "development/drop-first/005_011_021_025_035_036_040_061/061_foam_brick.json.gz",
+      "sha256": "f724da283448678c64ca41642401eb9d19fb444221d3ee415d326f460a8e4846",
+      "selector_sha256": "89a639b7a45523cdef537f031eb3cb50730f7b7b2dbe9e33cb851c47d315776f",
+      "primary_sha256": "ffdabcf262b2724bbda6b1b36aba5ae069782b8642b720840991399208a124d2",
+      "switched": 5,
+      "frames": 159
+    },
+    {
+      "member": "development/drop-first/006_008_011_021_035_037_052/006_mustard_bottle.json.gz",
+      "sha256": "8377f6006802b660519ac58d43281efd5223141e9aefc129a831e3b7295af5b9",
+      "selector_sha256": "25d9b9002b2b7f3581340d347116b3f01defc60b64409f01ae2a709b3f84e2e1",
+      "primary_sha256": "f1a2b8a889e13ceb27b324c90ab76e6bceee4de4d3283d3faf4c1120e29079c9",
+      "switched": 5,
+      "frames": 188
+    },
+    {
+      "member": "development/drop-first/006_011_021_035_mediumclutter/006_mustard_bottle.json.gz",
+      "sha256": "92fee1233a92e0bd9522fdad25dbd4e20f1d9e4a1ad6f57728f4a30470d68a05",
+      "selector_sha256": "ead04ae6deded6308f034060a084c13545f7ff6ec0e6ad429b7524fd7fdf6479",
+      "primary_sha256": "a124c68d91a4830edd5cf9ae74c1d8cf54a8d7eb1465db9b3840847ef20c6a9c",
+      "switched": 5,
+      "frames": 171
+    },
+    {
+      "member": "development/drop-first/006_011_021_035_noclutter/021_bleach_cleanser.json.gz",
+      "sha256": "a29ddd4627c330a83dc749dce63ddb4540097e2e6b37b08f7dc48652832e8c7a",
+      "selector_sha256": "70a32c86ca6517bc8fe1e4d4d26f5deaa9cadd4a2f45f341450c87fa0c51bcfb",
+      "primary_sha256": "86ade14b8814994ef5ac0e2e387ce9136018e3e35e8d1bbfbe5f995bde40da1f",
+      "switched": 5,
+      "frames": 169
+    },
+    {
+      "member": "transfer/original/003_004_024_025_061/003_cracker_box.json.gz",
+      "sha256": "22039d2d29c81f13868b57163ef972ad1d0d89233fc11611fa3b277b023542a8",
+      "selector_sha256": "eb2c0327ca5d69dfec323627a4a3a8791f0d86ae0d54f8ac4ea7237c62bc6be2",
+      "primary_sha256": "232395a94ae0c66a03efe492343ae2911ecd3418fa9d707c49469180e0feebd9",
+      "switched": null,
+      "frames": 171
+    },
+    {
+      "member": "transfer/original/004_007_010_021_024_036/007_tuna_fish_can.json.gz",
+      "sha256": "4d0e796007431d309c128e31b6a8877d0478a9f74321ba1486f9f6009b6944a4",
+      "selector_sha256": "0f4d85ea3eac07dba20215029e159b4378df51c0d76eeaa2f8964f81efb1c08a",
+      "primary_sha256": "07efa9a01c2211b9c03309be0f0ff03fbade5e3a96895cf3fc1108ab8f015ad0",
+      "switched": 6,
+      "frames": 168
+    },
+    {
+      "member": "transfer/original/004_007_010_021_024_036/010_potted_meat_can.json.gz",
+      "sha256": "b797a05f582751e3dab20ed867b2ed5d8ebe5edb015449b71cb12cd71d855f57",
+      "selector_sha256": "210e056373d306c6c360f02c34fa778473270627dbe04bf48dacfa4ee24927a7",
+      "primary_sha256": "31c9310a03c333bcd3173471371312c7d44b45cb06ded42324c8b45bbeee7efe",
+      "switched": 5,
+      "frames": 168
+    },
+    {
+      "member": "transfer/original/004_007_010_021_024_036/021_bleach_cleanser.json.gz",
+      "sha256": "1dd7d185067580c71c1519da1fc2475e86869599456cebb207868f86c0bc3c5f",
+      "selector_sha256": "7de49d86a6e8a70c2e4d42d9bd83b02bbcddbaeb3f25a237ab2b6de2fc460b5b",
+      "primary_sha256": "28c08adfb71f712a0196d2ef8b24617cb125741e1a2c73708e1b3cb02de9cf50",
+      "switched": 5,
+      "frames": 168
+    },
+    {
+      "member": "transfer/original/004_007_010_021_024_036/036_wood_block.json.gz",
+      "sha256": "40c58c3db34cbe74e125268822765643934ee7608b54cc8b3bc47d27c4563c17",
+      "selector_sha256": "5b3cd0fa6761fd8c697146c73bcb1c19aca7f259262bf4b942a23b5eb70d448b",
+      "primary_sha256": "32db58778c25c969638d42dcb05f019d9d997063eae583292ac8e692e199510b",
+      "switched": 5,
+      "frames": 168
+    },
+    {
+      "member": "transfer/original/004_007_010_025_051/004_sugar_box.json.gz",
+      "sha256": "894802d1a7772d29dba1e1d64314d2dbdf0397f5d29a488e621c0984ca0ce972",
+      "selector_sha256": "ce1eacb8b53c9f635feb9eb5bb49950012b4d3bab9b3fc4dd673e34c643ac4b9",
+      "primary_sha256": "92c66149aeb386bfcbd98cacc3865baf285f9b24c68b397b1fba42ca691ce59f",
+      "switched": 5,
+      "frames": 167
+    },
+    {
+      "member": "transfer/original/004_007_010_025_051/007_tuna_fish_can.json.gz",
+      "sha256": "94aefdaf4b4df2d6bad04f8f545f6d4a1a53244793b019342e693995ebf7f29c",
+      "selector_sha256": "1c03d2c4f8e9b2a0bfaa04712b894fa2714664d055f594b26e9c16f6020fd0fc",
+      "primary_sha256": "7b881df28dce427c843301c69637512d6abc777420d7bf7056892224ac6dd51e",
+      "switched": 5,
+      "frames": 167
+    },
+    {
+      "member": "transfer/original/004_007_010_025_051/010_potted_meat_can.json.gz",
+      "sha256": "680080ad910bd95a948dbd867b2d55b6a70daa8109d83a471405315e170bc505",
+      "selector_sha256": "5510106a07fba7a3a436be98012355121544ab23e26142d7a1f5075d4722ae86",
+      "primary_sha256": "0480fc1ea8943477c01d9984ce4eb3bfd08c3fa677f231ab1c15cf9c9bf5cdff",
+      "switched": 5,
+      "frames": 167
+    },
+    {
+      "member": "transfer/original/004_007_010_025_051/025_mug.json.gz",
+      "sha256": "9c9a0f7abc4ce083fb29e4576f74e307351507cb664c30c09622a6debdd7ed93",
+      "selector_sha256": "2057a58a58145784501336aa180bf68301393b2d2691968bc8b541c07fbb246c",
+      "primary_sha256": "58f1ab1ae0a99eefab09360aaef5fce96108b7e8dfc5ddd3241f30ae405207d5",
+      "switched": 5,
+      "frames": 167
+    },
+    {
+      "member": "transfer/original/004_007_010_025_051/051_large_clamp.json.gz",
+      "sha256": "3a111d480fa2c731a03f5bbdc504e8d3f2116480c07d469bac8fdcaadfc4bfcd",
+      "selector_sha256": "67a2c2538fa930cc9af7ec1b943ae7a92f9406cf9491c87137824ae3b4be3cb6",
+      "primary_sha256": "5fe0208473e49418b2ac681f93911af571afedf78a307c8941a540d044441f9d",
+      "switched": 5,
+      "frames": 167
+    }
+  ],
+  "performance": {
+    "development/original": {
+      "primary": {
+        "streams": 5,
+        "frames": 857,
+        "elapsed_s": 21.637970467025298,
+        "decode_to_pose_fps": 39.6063023242409,
+        "first_observation_issued": 1,
+        "ever_issued": 5,
+        "returned_postinitial_per_s": 34.61507636039257,
+        "update_p50_p95_ms": [
+          8.750314002099913,
+          56.219780596438774
+        ],
+        "cold_p50_p95_s": [
+          0.20227427400823217,
+          0.33877378860488533
+        ],
+        "peak_rss_kib": 558252,
+        "sampled_peak_gpu_mib": 510
+      },
+      "selector": {
+        "streams": 5,
+        "frames": 857,
+        "elapsed_s": 84.41169800198986,
+        "decode_to_pose_fps": 10.152621263225836,
+        "first_observation_issued": 5,
+        "ever_issued": 5,
+        "returned_postinitial_per_s": 9.512899503349294,
+        "update_p50_p95_ms": [
+          67.24067049799487,
+          163.69604955179966
+        ],
+        "cold_p50_p95_s": [
+          2.609572950997972,
+          3.0763914155977545
+        ],
+        "peak_rss_kib": 2187532,
+        "sampled_peak_gpu_mib": 1195
+      },
+      "handoff": {
+        "streams": 5,
+        "frames": 857,
+        "elapsed_s": 29.630419326989795,
+        "decode_to_pose_fps": 28.922979136490813,
+        "first_observation_issued": 5,
+        "ever_issued": 5,
+        "returned_postinitial_per_s": 25.278076281483802,
+        "update_p50_p95_ms": [
+          7.795756006089505,
+          55.232879598770516
+        ],
+        "cold_p50_p95_s": [
+          2.5990124600066338,
+          2.6201826993987196
+        ],
+        "peak_rss_kib": 1997640,
+        "sampled_peak_gpu_mib": 1089
+      }
+    },
+    "development/drop-first": {
+      "primary": {
+        "streams": 11,
+        "frames": 1861,
+        "elapsed_s": 38.16676309904142,
+        "decode_to_pose_fps": 48.759702130640996,
+        "first_observation_issued": 0,
+        "ever_issued": 11,
+        "returned_postinitial_per_s": 46.270625450140784,
+        "update_p50_p95_ms": [
+          8.34254949586466,
+          54.7976118439692
+        ],
+        "cold_p50_p95_s": [
+          0.19928084799903445,
+          0.2022623030061368
+        ],
+        "peak_rss_kib": 560572,
+        "sampled_peak_gpu_mib": 522
+      },
+      "selector": {
+        "streams": 11,
+        "frames": 1861,
+        "elapsed_s": 209.6734660120128,
+        "decode_to_pose_fps": 8.875705807683735,
+        "first_observation_issued": 10,
+        "ever_issued": 11,
+        "returned_postinitial_per_s": 8.475082869561524,
+        "update_p50_p95_ms": [
+          78.9478860097006,
+          182.18033289740552
+        ],
+        "cold_p50_p95_s": [
+          2.595856942003593,
+          2.60474989200884
+        ],
+        "peak_rss_kib": 2217196,
+        "sampled_peak_gpu_mib": 1225
+      },
+      "handoff": {
+        "streams": 11,
+        "frames": 1861,
+        "elapsed_s": 69.8617234009871,
+        "decode_to_pose_fps": 26.638335119767532,
+        "first_observation_issued": 10,
+        "ever_issued": 11,
+        "returned_postinitial_per_s": 25.278506083562313,
+        "update_p50_p95_ms": [
+          8.74305750039639,
+          54.4345693044306
+        ],
+        "cold_p50_p95_s": [
+          2.5890378470066935,
+          2.614928108501772
+        ],
+        "peak_rss_kib": 2079740,
+        "sampled_peak_gpu_mib": 1101
+      }
+    },
+    "transfer/original": {
+      "primary": {
+        "streams": 10,
+        "frames": 1678,
+        "elapsed_s": 37.619053297967184,
+        "decode_to_pose_fps": 44.605056557621396,
+        "first_observation_issued": 1,
+        "ever_issued": 10,
+        "returned_postinitial_per_s": 41.97341138527067,
+        "update_p50_p95_ms": [
+          9.592611495463643,
+          55.96971019331249
+        ],
+        "cold_p50_p95_s": [
+          0.2023621960033779,
+          0.24057056825186002
+        ],
+        "peak_rss_kib": 561872,
+        "sampled_peak_gpu_mib": 522
+      },
+      "selector": {
+        "streams": 10,
+        "frames": 1678,
+        "elapsed_s": 203.30080658997758,
+        "decode_to_pose_fps": 8.25377935358729,
+        "first_observation_issued": 10,
+        "ever_issued": 10,
+        "returned_postinitial_per_s": 7.835679684305456,
+        "update_p50_p95_ms": [
+          86.70045900362311,
+          207.53307580016542
+        ],
+        "cold_p50_p95_s": [
+          2.5850948025035905,
+          4.0450687100485085
+        ],
+        "peak_rss_kib": 2248752,
+        "sampled_peak_gpu_mib": 1228
+      },
+      "handoff": {
+        "streams": 10,
+        "frames": 1678,
+        "elapsed_s": 61.93670278794889,
+        "decode_to_pose_fps": 27.092175147665284,
+        "first_observation_issued": 10,
+        "ever_issued": 10,
+        "returned_postinitial_per_s": 25.493769104984196,
+        "update_p50_p95_ms": [
+          9.636027498345356,
+          55.763905153435175
+        ],
+        "cold_p50_p95_s": [
+          2.5775262379975175,
+          2.619607954895764
+        ],
+        "peak_rss_kib": 2076052,
+        "sampled_peak_gpu_mib": 1103
+      }
+    }
+  }
+}

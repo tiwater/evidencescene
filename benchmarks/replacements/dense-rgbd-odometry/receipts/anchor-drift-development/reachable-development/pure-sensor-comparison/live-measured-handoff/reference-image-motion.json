@@ -1,0 +1,4590 @@
+{
+  "summary": {
+    "[0, 5]": {
+      "all": {
+        "scenes": 22,
+        "median_scene_held_px": {
+          "rgbd": 0.876240503545088,
+          "reference": 5.83619802145722
+        },
+        "reference_over_3px": 18,
+        "rgbd_over_3px": 0
+      },
+      "three_or_more_agreeing_objects": {
+        "scenes": 22,
+        "median_scene_held_px": {
+          "rgbd": 0.876240503545088,
+          "reference": 5.83619802145722
+        },
+        "reference_over_3px": 18,
+        "rgbd_over_3px": 0
+      }
+    },
+    "[5, 10]": {
+      "all": {
+        "scenes": 22,
+        "median_scene_held_px": {
+          "rgbd": 0.501399745948716,
+          "reference": 2.086122596472749
+        },
+        "reference_over_3px": 5,
+        "rgbd_over_3px": 0
+      },
+      "three_or_more_agreeing_objects": {
+        "scenes": 22,
+        "median_scene_held_px": {
+          "rgbd": 0.501399745948716,
+          "reference": 2.086122596472749
+        },
+        "reference_over_3px": 5,
+        "rgbd_over_3px": 0
+      }
+    },
+    "[50, 55]": {
+      "all": {
+        "scenes": 22,
+        "median_scene_held_px": {
+          "rgbd": 0.5083745465872407,
+          "reference": 1.670277528997425
+        },
+        "reference_over_3px": 5,
+        "rgbd_over_3px": 0
+      },
+      "three_or_more_agreeing_objects": {
+        "scenes": 22,
+        "median_scene_held_px": {
+          "rgbd": 0.5083745465872407,
+          "reference": 1.670277528997425
+        },
+        "reference_over_3px": 5,
+        "rgbd_over_3px": 0
+      }
+    }
+  },
+  "rows": [
+    {
+      "scene": "006_011_021_035_clutter",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 52,
+      "background": {
+        "median_px": 0.7691094679503028,
+        "median_sampson_px": 0.2943474404129953,
+        "within_2p2": 0.9038461538461539
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 4.009776993164719,
+          "median_sampson_px": 2.118068908236013,
+          "within_2p2": 0.15384615384615385,
+          "max_cuboid_projection_px": 1.530555893832145e-13,
+          "quaternion_motion_max_abs": 1.6122638640814202e-09,
+          "rotation_difference_deg": 1.1389435451413303,
+          "difference_at_background_mm": 3.449986225762288
+        },
+        "011_banana": {
+          "median_px": 4.009805409805397,
+          "median_sampson_px": 2.1180684272560373,
+          "within_2p2": 0.15384615384615385,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.5860433313918954e-08,
+          "rotation_difference_deg": 1.1389580189451722,
+          "difference_at_background_mm": 3.44997928188225
+        },
+        "021_bleach_cleanser": {
+          "median_px": 4.009771438607146,
+          "median_sampson_px": 2.1181002662219433,
+          "within_2p2": 0.15384615384615385,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.220446049250313e-16,
+          "rotation_difference_deg": 1.1389393629491522,
+          "difference_at_background_mm": 3.449981403057733
+        },
+        "035_power_drill": {
+          "median_px": 4.00969637832499,
+          "median_sampson_px": 2.117914815433825,
+          "within_2p2": 0.15384615384615385,
+          "max_cuboid_projection_px": 2.2737367544323206e-13,
+          "quaternion_motion_max_abs": 2.4239998300257248e-08,
+          "rotation_difference_deg": 1.1389106681634908,
+          "difference_at_background_mm": 3.4499853416159914
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        4.901582837263244e-05,
+        0.0003389424585248021
+      ]
+    },
+    {
+      "scene": "006_011_021_035_clutter",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 77,
+      "background": {
+        "median_px": 0.4726056256629124,
+        "median_sampson_px": 0.12856799076133385,
+        "within_2p2": 0.9090909090909091
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 3.7803734387649635,
+          "median_sampson_px": 0.885814082504336,
+          "within_2p2": 0.22077922077922077,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 2.3938726903538488e-09,
+          "rotation_difference_deg": 0.8904840659064224,
+          "difference_at_background_mm": 4.703351802970176
+        },
+        "011_banana": {
+          "median_px": 3.780382197039819,
+          "median_sampson_px": 0.8858053023555864,
+          "within_2p2": 0.22077922077922077,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.0770688715910914e-08,
+          "rotation_difference_deg": 0.8904787999448907,
+          "difference_at_background_mm": 4.703368750468775
+        },
+        "021_bleach_cleanser": {
+          "median_px": 3.780375766968219,
+          "median_sampson_px": 0.88581129279843,
+          "within_2p2": 0.22077922077922077,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.890486826214348,
+          "difference_at_background_mm": 4.70336302484175
+        },
+        "035_power_drill": {
+          "median_px": 3.78035037756201,
+          "median_sampson_px": 0.8858333218045289,
+          "within_2p2": 0.22077922077922077,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.1636478065846223e-08,
+          "rotation_difference_deg": 0.8904863768603649,
+          "difference_at_background_mm": 4.70330871031912
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        1.5603282751949065e-05,
+        7.882731521631172e-05
+      ]
+    },
+    {
+      "scene": "006_011_021_035_clutter",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 78,
+      "background": {
+        "median_px": 0.5853450957406541,
+        "median_sampson_px": 0.23562066755748406,
+        "within_2p2": 0.9102564102564102
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 2.1793189667666626,
+          "median_sampson_px": 1.3349752778119766,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 1.8025615305949927e-09,
+          "rotation_difference_deg": 0.506232251018926,
+          "difference_at_background_mm": 2.221008103740601
+        },
+        "011_banana": {
+          "median_px": 2.1791787289951836,
+          "median_sampson_px": 1.3349608634963404,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 9.736099355547867e-09,
+          "rotation_difference_deg": 0.5062274889556045,
+          "difference_at_background_mm": 2.2209571706703266
+        },
+        "021_bleach_cleanser": {
+          "median_px": 2.1792560999212816,
+          "median_sampson_px": 1.334966164890146,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.5062436972013921,
+          "difference_at_background_mm": 2.22107384104941
+        },
+        "035_power_drill": {
+          "median_px": 2.1793848874536015,
+          "median_sampson_px": 1.334981974945061,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 1.214175959108492e-13,
+          "quaternion_motion_max_abs": 1.41346745419213e-08,
+          "rotation_difference_deg": 0.5062376896623063,
+          "difference_at_background_mm": 2.221060683913901
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001529422953228003,
+        0.0001700846866435133
+      ]
+    },
+    {
+      "scene": "006_011_021_035_mediumclutter",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 44,
+      "background": {
+        "median_px": 0.9265410696669394,
+        "median_sampson_px": 0.3054673135567387,
+        "within_2p2": 0.8409090909090909
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 6.267319264375824,
+          "median_sampson_px": 2.7339385014077453,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.6633378991627446e-13,
+          "quaternion_motion_max_abs": 2.149320374456032e-09,
+          "rotation_difference_deg": 1.0833150241323581,
+          "difference_at_background_mm": 12.715662989286866
+        },
+        "011_banana": {
+          "median_px": 6.267339068517589,
+          "median_sampson_px": 2.7338813588019715,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.8300850772312582e-08,
+          "rotation_difference_deg": 1.0833074408582184,
+          "difference_at_background_mm": 12.715693349958956
+        },
+        "021_bleach_cleanser": {
+          "median_px": 6.267201018669723,
+          "median_sampson_px": 2.7338380410662184,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 6.314393452555578e-16,
+          "rotation_difference_deg": 1.0833170453545182,
+          "difference_at_background_mm": 12.71553758942657
+        },
+        "035_power_drill": {
+          "median_px": 6.267203431054467,
+          "median_sampson_px": 2.733960952217971,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 2.6642231504281355e-08,
+          "rotation_difference_deg": 1.0833245729903749,
+          "difference_at_background_mm": 12.715814036707352
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        8.381779007709793e-05,
+        0.00029934995738821967
+      ]
+    },
+    {
+      "scene": "006_011_021_035_mediumclutter",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 73,
+      "background": {
+        "median_px": 0.6979376190753844,
+        "median_sampson_px": 0.13787568023186172,
+        "within_2p2": 0.8904109589041096
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 2.9740104763041337,
+          "median_sampson_px": 0.6499757375448137,
+          "within_2p2": 0.2602739726027397,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.620967394506568e-09,
+          "rotation_difference_deg": 0.2115358418592602,
+          "difference_at_background_mm": 4.4534667139548345
+        },
+        "011_banana": {
+          "median_px": 2.9741578900405696,
+          "median_sampson_px": 0.6501913008996928,
+          "within_2p2": 0.2602739726027397,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.2968091794851588e-08,
+          "rotation_difference_deg": 0.2114991295347304,
+          "difference_at_background_mm": 4.454102189913578
+        },
+        "021_bleach_cleanser": {
+          "median_px": 2.973351061482878,
+          "median_sampson_px": 0.6499670534012487,
+          "within_2p2": 0.2602739726027397,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 8.743006318923108e-16,
+          "rotation_difference_deg": 0.21154593863922264,
+          "difference_at_background_mm": 4.452327652245325
+        },
+        "035_power_drill": {
+          "median_px": 2.9742591058321506,
+          "median_sampson_px": 0.6499275616370526,
+          "within_2p2": 0.2602739726027397,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.3991225789045103e-08,
+          "rotation_difference_deg": 0.21162411315051766,
+          "difference_at_background_mm": 4.4544629574356955
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00020282111320686793,
+        0.0023726962697242305
+      ]
+    },
+    {
+      "scene": "006_011_021_035_mediumclutter",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 58,
+      "background": {
+        "median_px": 0.5419335278611076,
+        "median_sampson_px": 0.2060118318308491,
+        "within_2p2": 0.896551724137931
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 0.9436710148307041,
+          "median_sampson_px": 0.399815826409635,
+          "within_2p2": 0.8793103448275862,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.1537061098132462e-09,
+          "rotation_difference_deg": 0.21012451726012168,
+          "difference_at_background_mm": 1.1025721217263607
+        },
+        "011_banana": {
+          "median_px": 0.9437381981303935,
+          "median_sampson_px": 0.39983919599726225,
+          "within_2p2": 0.8793103448275862,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 7.457566772450797e-09,
+          "rotation_difference_deg": 0.21018242324048428,
+          "difference_at_background_mm": 1.1031129341880066
+        },
+        "021_bleach_cleanser": {
+          "median_px": 0.9438136311107479,
+          "median_sampson_px": 0.39971292464393143,
+          "within_2p2": 0.8793103448275862,
+          "max_cuboid_projection_px": 1.399606873320082e-13,
+          "quaternion_motion_max_abs": 5.273559366969494e-16,
+          "rotation_difference_deg": 0.21011001475321367,
+          "difference_at_background_mm": 1.1026026462893423
+        },
+        "035_power_drill": {
+          "median_px": 0.9431905828417004,
+          "median_sampson_px": 0.39945458953882185,
+          "within_2p2": 0.8793103448275862,
+          "max_cuboid_projection_px": 1.214175959108492e-13,
+          "quaternion_motion_max_abs": 1.0848631930293617e-08,
+          "rotation_difference_deg": 0.20989758951127252,
+          "difference_at_background_mm": 1.1028778360604408
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00040351261028190674,
+        0.0011531603558336545
+      ]
+    },
+    {
+      "scene": "006_011_021_035_noclutter",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 40,
+      "background": {
+        "median_px": 0.9894858407502214,
+        "median_sampson_px": 0.32138346179052346,
+        "within_2p2": 0.825
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 3.765482799427086,
+          "median_sampson_px": 1.9352003836734553,
+          "within_2p2": 0.275,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 3.0696316460909756e-09,
+          "rotation_difference_deg": 1.075722921466485,
+          "difference_at_background_mm": 1.807202404323221
+        },
+        "011_banana": {
+          "median_px": 3.7654470984878357,
+          "median_sampson_px": 1.9352853850618628,
+          "within_2p2": 0.275,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.8276585578291815e-08,
+          "rotation_difference_deg": 1.0759121537053407,
+          "difference_at_background_mm": 1.8075572812797271
+        },
+        "021_bleach_cleanser": {
+          "median_px": 3.765219330060887,
+          "median_sampson_px": 1.9349774197614944,
+          "within_2p2": 0.275,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 1.8735013540549517e-16,
+          "rotation_difference_deg": 1.0755835349245582,
+          "difference_at_background_mm": 1.8072677454995394
+        },
+        "035_power_drill": {
+          "median_px": 3.7650031502245778,
+          "median_sampson_px": 1.9349754665813137,
+          "within_2p2": 0.275,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 1.927558793135553e-08,
+          "rotation_difference_deg": 1.0757415585120806,
+          "difference_at_background_mm": 1.8079474993715159
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0004858654718040478,
+        0.0025387480674149204
+      ]
+    },
+    {
+      "scene": "006_011_021_035_noclutter",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 78,
+      "background": {
+        "median_px": 0.6138613631061264,
+        "median_sampson_px": 0.14472142690449893,
+        "within_2p2": 0.8846153846153846
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 1.3997581355498174,
+          "median_sampson_px": 0.24467169440339692,
+          "within_2p2": 0.8461538461538461,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 1.7981249128551369e-09,
+          "rotation_difference_deg": 0.12459499015705233,
+          "difference_at_background_mm": 1.8158476772912922
+        },
+        "011_banana": {
+          "median_px": 1.3997433534305437,
+          "median_sampson_px": 0.24469722015463102,
+          "within_2p2": 0.8461538461538461,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 9.980793538866273e-09,
+          "rotation_difference_deg": 0.1245764962565621,
+          "difference_at_background_mm": 1.8159985741352958
+        },
+        "021_bleach_cleanser": {
+          "median_px": 1.3997304892009967,
+          "median_sampson_px": 0.24467023489894035,
+          "within_2p2": 0.8461538461538461,
+          "max_cuboid_projection_px": 1.9065862296939058e-13,
+          "quaternion_motion_max_abs": 7.771561172376096e-16,
+          "rotation_difference_deg": 0.1246058280705349,
+          "difference_at_background_mm": 1.8158359249982092
+        },
+        "035_power_drill": {
+          "median_px": 1.3998761854045105,
+          "median_sampson_px": 0.24460028626901242,
+          "within_2p2": 0.8461538461538461,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.0266466163311172e-08,
+          "rotation_difference_deg": 0.12462249827930065,
+          "difference_at_background_mm": 1.8159106697113816
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        5.006055744194389e-05,
+        0.00026378326704787705
+      ]
+    },
+    {
+      "scene": "006_011_021_035_noclutter",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 60,
+      "background": {
+        "median_px": 0.4942004836884821,
+        "median_sampson_px": 0.27297345589029587,
+        "within_2p2": 0.9166666666666666
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 1.3024557819822244,
+          "median_sampson_px": 0.23180048868685077,
+          "within_2p2": 0.9,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 1.0424821214605196e-09,
+          "rotation_difference_deg": 0.15692442143115204,
+          "difference_at_background_mm": 1.7389722517435242
+        },
+        "011_banana": {
+          "median_px": 1.3024989727770042,
+          "median_sampson_px": 0.23179484529605415,
+          "within_2p2": 0.9,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 3.803916945321895e-09,
+          "rotation_difference_deg": 0.1569166564589794,
+          "difference_at_background_mm": 1.7392030271053733
+        },
+        "021_bleach_cleanser": {
+          "median_px": 1.30259387583762,
+          "median_sampson_px": 0.2317995646736628,
+          "within_2p2": 0.9,
+          "max_cuboid_projection_px": 1.214175959108492e-13,
+          "quaternion_motion_max_abs": 6.661338147750939e-16,
+          "rotation_difference_deg": 0.1569252263421014,
+          "difference_at_background_mm": 1.7392854093485273
+        },
+        "035_power_drill": {
+          "median_px": 1.3025217048424844,
+          "median_sampson_px": 0.23174721109738683,
+          "within_2p2": 0.9,
+          "max_cuboid_projection_px": 9.947598300641403e-14,
+          "quaternion_motion_max_abs": 3.85938226168947e-09,
+          "rotation_difference_deg": 0.1569685266094662,
+          "difference_at_background_mm": 1.7387822495063932
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        8.604920244665921e-05,
+        0.0007551678881505798
+      ]
+    },
+    {
+      "scene": "003_007_009_010",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 53,
+      "background": {
+        "median_px": 0.5952379646475433,
+        "median_sampson_px": 0.20090372520073427,
+        "within_2p2": 0.9056603773584906
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 5.05847554387805,
+          "median_sampson_px": 3.402935304119179,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.588552516006095,
+          "difference_at_background_mm": 8.109994734852723
+        },
+        "007_tuna_fish_can": {
+          "median_px": 5.058013666911993,
+          "median_sampson_px": 3.4026243103966927,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 9.610368056911511e-16,
+          "rotation_difference_deg": 0.5884975759832985,
+          "difference_at_background_mm": 8.109387949065201
+        },
+        "009_gelatin_box": {
+          "median_px": 5.0581859934336695,
+          "median_sampson_px": 3.402762426721927,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 6.924730858171024e-09,
+          "rotation_difference_deg": 0.588548444680815,
+          "difference_at_background_mm": 8.10933177442612
+        },
+        "010_potted_meat_can": {
+          "median_px": 5.0584733041022165,
+          "median_sampson_px": 3.402964289385516,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 7.546455543794295e-09,
+          "rotation_difference_deg": 0.5886235441626232,
+          "difference_at_background_mm": 8.109593295233177
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0002262226294068465,
+        0.0007328289079681613
+      ]
+    },
+    {
+      "scene": "003_007_009_010",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 78,
+      "background": {
+        "median_px": 0.5710941153629998,
+        "median_sampson_px": 0.14005264091834024,
+        "within_2p2": 0.9230769230769231
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 2.204054148188603,
+          "median_sampson_px": 0.925067045318084,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.5658785290237223,
+          "difference_at_background_mm": 1.8811904087213263
+        },
+        "007_tuna_fish_can": {
+          "median_px": 2.2043516170666018,
+          "median_sampson_px": 0.9249061430419184,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 7.667477763817487e-16,
+          "rotation_difference_deg": 0.5658853299578436,
+          "difference_at_background_mm": 1.8812745432934233
+        },
+        "009_gelatin_box": {
+          "median_px": 2.2044279195334235,
+          "median_sampson_px": 0.9249690359330988,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 1.0353477519764454e-08,
+          "rotation_difference_deg": 0.5659089679375245,
+          "difference_at_background_mm": 1.8814575643396747
+        },
+        "010_potted_meat_can": {
+          "median_px": 2.204474339484607,
+          "median_sampson_px": 0.9250287542091193,
+          "within_2p2": 0.5,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.5139080780657288e-08,
+          "rotation_difference_deg": 0.5659489051619708,
+          "difference_at_background_mm": 1.881378848384133
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001333855679897327,
+        0.0010539830796282759
+      ]
+    },
+    {
+      "scene": "003_007_009_010",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 53,
+      "background": {
+        "median_px": 0.6678862043529408,
+        "median_sampson_px": 0.3144596435112583,
+        "within_2p2": 0.8867924528301887
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 2.149151721545522,
+          "median_sampson_px": 1.3940159558280707,
+          "within_2p2": 0.5094339622641509,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 3.7470027081099033e-16,
+          "rotation_difference_deg": 0.30954867624389154,
+          "difference_at_background_mm": 2.871605596132522
+        },
+        "007_tuna_fish_can": {
+          "median_px": 2.1492220891301104,
+          "median_sampson_px": 1.3940546719539926,
+          "within_2p2": 0.5094339622641509,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 7.771561172376096e-16,
+          "rotation_difference_deg": 0.3096541643565724,
+          "difference_at_background_mm": 2.8720673225190883
+        },
+        "009_gelatin_box": {
+          "median_px": 2.1493016188582836,
+          "median_sampson_px": 1.39410350390344,
+          "within_2p2": 0.5094339622641509,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 5.504595587263461e-07,
+          "rotation_difference_deg": 0.30967738705141523,
+          "difference_at_background_mm": 2.872088096452243
+        },
+        "010_potted_meat_can": {
+          "median_px": 2.1492980396725403,
+          "median_sampson_px": 1.3941060938183412,
+          "within_2p2": 0.5094339622641509,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 6.073999879452341e-09,
+          "rotation_difference_deg": 0.3096974620079121,
+          "difference_at_background_mm": 2.872010639213756
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00015394938057932333,
+        0.0006314811695633382
+      ]
+    },
+    {
+      "scene": "004_024_025_052_061",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 60,
+      "background": {
+        "median_px": 1.0036734242697487,
+        "median_sampson_px": 0.27694983629624215,
+        "within_2p2": 0.8333333333333334
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 2.5981194139435053,
+          "median_sampson_px": 1.1820751008894563,
+          "within_2p2": 0.35,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 4.293402344757169e-08,
+          "rotation_difference_deg": 0.8175577926541417,
+          "difference_at_background_mm": 7.1334325522359485
+        },
+        "024_bowl": {
+          "median_px": 2.5977718186191057,
+          "median_sampson_px": 1.1817563719303834,
+          "within_2p2": 0.35,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.163336342344337e-16,
+          "rotation_difference_deg": 0.8175605696410051,
+          "difference_at_background_mm": 7.133804789474009
+        },
+        "025_mug": {
+          "median_px": 2.5975366916395686,
+          "median_sampson_px": 1.1816910716527957,
+          "within_2p2": 0.35,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 1.6476244493746073e-08,
+          "rotation_difference_deg": 0.8175601938556557,
+          "difference_at_background_mm": 7.134033331033437
+        },
+        "052_extra_large_clamp": {
+          "median_px": 2.5977742502698735,
+          "median_sampson_px": 1.1819116307763644,
+          "within_2p2": 0.35,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 5.4331994328929434e-08,
+          "rotation_difference_deg": 0.8175565924194272,
+          "difference_at_background_mm": 7.133888422830445
+        },
+        "061_foam_brick": {
+          "median_px": 2.5977385022221213,
+          "median_sampson_px": 1.18176310128404,
+          "within_2p2": 0.35,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 6.38378239159465e-16,
+          "rotation_difference_deg": 0.8175583166025702,
+          "difference_at_background_mm": 7.133871869060026
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        5.52517555438155e-05,
+        0.0013728619476016642
+      ]
+    },
+    {
+      "scene": "004_024_025_052_061",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 86,
+      "background": {
+        "median_px": 0.43627922001067104,
+        "median_sampson_px": 0.1273060992416431,
+        "within_2p2": 0.8953488372093024
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.261227237858459,
+          "median_sampson_px": 0.152564150913955,
+          "within_2p2": 0.7325581395348837,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 2.2050327841416362e-08,
+          "rotation_difference_deg": 0.3253009727409896,
+          "difference_at_background_mm": 2.4920963866646373
+        },
+        "024_bowl": {
+          "median_px": 1.2609583475755355,
+          "median_sampson_px": 0.15272360482795244,
+          "within_2p2": 0.7325581395348837,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 2.7755575615628914e-16,
+          "rotation_difference_deg": 0.3253068495470553,
+          "difference_at_background_mm": 2.4919011583408635
+        },
+        "025_mug": {
+          "median_px": 1.260392817124433,
+          "median_sampson_px": 0.1526490040447932,
+          "within_2p2": 0.7325581395348837,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 1.5325765843898775e-08,
+          "rotation_difference_deg": 0.32530278946634517,
+          "difference_at_background_mm": 2.4907097893204497
+        },
+        "052_extra_large_clamp": {
+          "median_px": 1.26030140687335,
+          "median_sampson_px": 0.15254816813065142,
+          "within_2p2": 0.7325581395348837,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.7411367136201403e-08,
+          "rotation_difference_deg": 0.3253057048636756,
+          "difference_at_background_mm": 2.490515406040203
+        },
+        "061_foam_brick": {
+          "median_px": 1.260712999103467,
+          "median_sampson_px": 0.15273401471069786,
+          "within_2p2": 0.7325581395348837,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.3253091161649369,
+          "difference_at_background_mm": 2.4914580250904312
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        8.43293282744175e-05,
+        0.0015927316632248002
+      ]
+    },
+    {
+      "scene": "004_024_025_052_061",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 58,
+      "background": {
+        "median_px": 0.45011817026958867,
+        "median_sampson_px": 0.0950148473955219,
+        "within_2p2": 0.9482758620689655
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.0880364258728767,
+          "median_sampson_px": 0.18055951556591626,
+          "within_2p2": 0.9482758620689655,
+          "max_cuboid_projection_px": 1.530555893832145e-13,
+          "quaternion_motion_max_abs": 6.125520729538536e-09,
+          "rotation_difference_deg": 0.17925534576936727,
+          "difference_at_background_mm": 1.8390012806018057
+        },
+        "024_bowl": {
+          "median_px": 1.0880172972953317,
+          "median_sampson_px": 0.18105437619989567,
+          "within_2p2": 0.9482758620689655,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.128641872824801e-16,
+          "rotation_difference_deg": 0.1792930061601626,
+          "difference_at_background_mm": 1.8385919563300395
+        },
+        "025_mug": {
+          "median_px": 1.0882234974066538,
+          "median_sampson_px": 0.18104428581759985,
+          "within_2p2": 0.9482758620689655,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 6.31415974367e-09,
+          "rotation_difference_deg": 0.17927272850692683,
+          "difference_at_background_mm": 1.839406580063469
+        },
+        "052_extra_large_clamp": {
+          "median_px": 1.0882513676603534,
+          "median_sampson_px": 0.181035436548697,
+          "within_2p2": 0.9482758620689655,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.2667748188963102e-08,
+          "rotation_difference_deg": 0.17925267068427897,
+          "difference_at_background_mm": 1.8398210584406698
+        },
+        "061_foam_brick": {
+          "median_px": 1.0881571108114985,
+          "median_sampson_px": 0.18108229345045584,
+          "within_2p2": 0.9482758620689655,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.1792942873387445,
+          "difference_at_background_mm": 1.8389811556655253
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00017411540819076482,
+        0.0014255064963501233
+      ]
+    },
+    {
+      "scene": "005_006_008_009_011_024",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 52,
+      "background": {
+        "median_px": 0.8884032708902976,
+        "median_sampson_px": 0.2130176382429565,
+        "within_2p2": 0.8846153846153846
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 2.8992551445258403,
+          "median_sampson_px": 1.9003566991541465,
+          "within_2p2": 0.19230769230769232,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 3.866267181407146e-09,
+          "rotation_difference_deg": 0.24310605078466835,
+          "difference_at_background_mm": 5.514464895778141
+        },
+        "006_mustard_bottle": {
+          "median_px": 2.8992846107179666,
+          "median_sampson_px": 1.9003591180673192,
+          "within_2p2": 0.19230769230769232,
+          "max_cuboid_projection_px": 1.1457157353758233e-13,
+          "quaternion_motion_max_abs": 2.6112779855091972e-09,
+          "rotation_difference_deg": 0.2430827862492551,
+          "difference_at_background_mm": 5.514515138742282
+        },
+        "008_pudding_box": {
+          "median_px": 2.8993939261538024,
+          "median_sampson_px": 1.9003897728578019,
+          "within_2p2": 0.19230769230769232,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 2.2747980735204898e-08,
+          "rotation_difference_deg": 0.24309981184085686,
+          "difference_at_background_mm": 5.514822826978559
+        },
+        "009_gelatin_box": {
+          "median_px": 2.8993562602899123,
+          "median_sampson_px": 1.900228276732506,
+          "within_2p2": 0.19230769230769232,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.544517536950952e-08,
+          "rotation_difference_deg": 0.24304663810133348,
+          "difference_at_background_mm": 5.514919900940546
+        },
+        "011_banana": {
+          "median_px": 2.8992219249703712,
+          "median_sampson_px": 1.900350840694188,
+          "within_2p2": 0.19230769230769232,
+          "max_cuboid_projection_px": 1.8198773652309366e-13,
+          "quaternion_motion_max_abs": 3.487021324466433e-08,
+          "rotation_difference_deg": 0.24311092941273024,
+          "difference_at_background_mm": 5.514391905403777
+        },
+        "024_bowl": {
+          "median_px": 2.899271615552158,
+          "median_sampson_px": 1.90041189262714,
+          "within_2p2": 0.19230769230769232,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.24308653838791744,
+          "difference_at_background_mm": 5.5144975669758605
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        8.577769965211217e-05,
+        0.0008439411575502234
+      ]
+    },
+    {
+      "scene": "005_006_008_009_011_024",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 72,
+      "background": {
+        "median_px": 0.37217639330840846,
+        "median_sampson_px": 0.11059722713586805,
+        "within_2p2": 0.9027777777777778
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 1.454796341331889,
+          "median_sampson_px": 0.8453018034943889,
+          "within_2p2": 0.7083333333333334,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 2.3959162501197007e-09,
+          "rotation_difference_deg": 0.42137762238520177,
+          "difference_at_background_mm": 1.156372192973252
+        },
+        "006_mustard_bottle": {
+          "median_px": 1.4549330915448713,
+          "median_sampson_px": 0.8453714564419557,
+          "within_2p2": 0.7083333333333334,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.6069212210867434e-09,
+          "rotation_difference_deg": 0.4213699895217325,
+          "difference_at_background_mm": 1.1563162269012948
+        },
+        "008_pudding_box": {
+          "median_px": 1.454766521994559,
+          "median_sampson_px": 0.8452254954257183,
+          "within_2p2": 0.7083333333333334,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.2384547165567028e-08,
+          "rotation_difference_deg": 0.42137403969102344,
+          "difference_at_background_mm": 1.1564414095586284
+        },
+        "009_gelatin_box": {
+          "median_px": 1.4545893024332444,
+          "median_sampson_px": 0.8451194236146894,
+          "within_2p2": 0.7083333333333334,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.1917170299191593e-08,
+          "rotation_difference_deg": 0.421355989231735,
+          "difference_at_background_mm": 1.1565794648459191
+        },
+        "011_banana": {
+          "median_px": 1.4548027575611429,
+          "median_sampson_px": 0.8453192917729057,
+          "within_2p2": 0.7083333333333334,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 1.7349132686028668e-08,
+          "rotation_difference_deg": 0.421379249692707,
+          "difference_at_background_mm": 1.156368087159867
+        },
+        "024_bowl": {
+          "median_px": 1.4551503199931177,
+          "median_sampson_px": 0.8454955668001722,
+          "within_2p2": 0.7083333333333334,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 2.7755575615628914e-16,
+          "rotation_difference_deg": 0.42137081879571436,
+          "difference_at_background_mm": 1.1563184283965775
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        3.593971293663644e-05,
+        0.0008218115660250167
+      ]
+    },
+    {
+      "scene": "005_006_008_009_011_024",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 69,
+      "background": {
+        "median_px": 0.4241071723962409,
+        "median_sampson_px": 0.12047195756022644,
+        "within_2p2": 0.9130434782608695
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 3.003580634828574,
+          "median_sampson_px": 1.9202338586801309,
+          "within_2p2": 0.2898550724637681,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.7895569401349398e-09,
+          "rotation_difference_deg": 0.45757553607395784,
+          "difference_at_background_mm": 5.601355742423597
+        },
+        "006_mustard_bottle": {
+          "median_px": 3.004074839380086,
+          "median_sampson_px": 1.9201018836077821,
+          "within_2p2": 0.2898550724637681,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 1.1985479414500233e-09,
+          "rotation_difference_deg": 0.45759465582707054,
+          "difference_at_background_mm": 5.6014213260970624
+        },
+        "008_pudding_box": {
+          "median_px": 3.0027813117013866,
+          "median_sampson_px": 1.9201369355368931,
+          "within_2p2": 0.2898550724637681,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.0647378440725719e-08,
+          "rotation_difference_deg": 0.4575773719862188,
+          "difference_at_background_mm": 5.601314403564068
+        },
+        "009_gelatin_box": {
+          "median_px": 3.0037818097519695,
+          "median_sampson_px": 1.919433140467874,
+          "within_2p2": 0.2898550724637681,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 5.642506102545436e-09,
+          "rotation_difference_deg": 0.45762518571169786,
+          "difference_at_background_mm": 5.601412709090466
+        },
+        "011_banana": {
+          "median_px": 3.003606185658789,
+          "median_sampson_px": 1.92025392255939,
+          "within_2p2": 0.2898550724637681,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 6.469271823100753e-09,
+          "rotation_difference_deg": 0.45757232027895656,
+          "difference_at_background_mm": 5.601334062145809
+        },
+        "024_bowl": {
+          "median_px": 3.003638115497215,
+          "median_sampson_px": 1.9200280325877503,
+          "within_2p2": 0.2898550724637681,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 4.731458280726741e-16,
+          "rotation_difference_deg": 0.4575932899088629,
+          "difference_at_background_mm": 5.601266648062725
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0002673552333353107,
+        0.0023495818231543727
+      ]
+    },
+    {
+      "scene": "009_010_019_035_040",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 51,
+      "background": {
+        "median_px": 0.8712436062204244,
+        "median_sampson_px": 0.24011514005753543,
+        "within_2p2": 0.9411764705882353
+      },
+      "objects": {
+        "009_gelatin_box": {
+          "median_px": 3.871839486179316,
+          "median_sampson_px": 2.2245590420336065,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.0282060938782145e-08,
+          "rotation_difference_deg": 0.510144837823317,
+          "difference_at_background_mm": 6.332817756340406
+        },
+        "010_potted_meat_can": {
+          "median_px": 3.87168595366714,
+          "median_sampson_px": 2.224128408510406,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.390189821592891e-08,
+          "rotation_difference_deg": 0.510184997562451,
+          "difference_at_background_mm": 6.33277469628376
+        },
+        "019_pitcher_base": {
+          "median_px": 3.8717235614740084,
+          "median_sampson_px": 2.2242561198234214,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 2.8421709430404007e-13,
+          "quaternion_motion_max_abs": 4.6273437026567166e-09,
+          "rotation_difference_deg": 0.5101755075485535,
+          "difference_at_background_mm": 6.332405887567047
+        },
+        "035_power_drill": {
+          "median_px": 3.871569737221121,
+          "median_sampson_px": 2.224196229830603,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.7053025658242404e-13,
+          "quaternion_motion_max_abs": 2.3403338836325283e-08,
+          "rotation_difference_deg": 0.5101218165335433,
+          "difference_at_background_mm": 6.332608437886594
+        },
+        "040_large_marker": {
+          "median_px": 3.8715737468483193,
+          "median_sampson_px": 2.224301241598545,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 3.4465076292899965e-08,
+          "rotation_difference_deg": 0.5101787419728003,
+          "difference_at_background_mm": 6.333115576175775
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00011845013230269715,
+        0.0009081256717911433
+      ]
+    },
+    {
+      "scene": "009_010_019_035_040",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 85,
+      "background": {
+        "median_px": 0.3480327694133542,
+        "median_sampson_px": 0.10427686883481467,
+        "within_2p2": 0.9647058823529412
+      },
+      "objects": {
+        "009_gelatin_box": {
+          "median_px": 4.497094805649701,
+          "median_sampson_px": 2.427643728366816,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 7.329547371814904e-09,
+          "rotation_difference_deg": 1.5778661343417046,
+          "difference_at_background_mm": 3.063694622886826
+        },
+        "010_potted_meat_can": {
+          "median_px": 4.497446436543353,
+          "median_sampson_px": 2.4281021804710363,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.749440492471166e-08,
+          "rotation_difference_deg": 1.5779553654670637,
+          "difference_at_background_mm": 3.0628822864831995
+        },
+        "019_pitcher_base": {
+          "median_px": 4.497241654104127,
+          "median_sampson_px": 2.427659009843557,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 5.950571299595531e-09,
+          "rotation_difference_deg": 1.5779304663025264,
+          "difference_at_background_mm": 3.0643628237600895
+        },
+        "035_power_drill": {
+          "median_px": 4.497144174319121,
+          "median_sampson_px": 2.4278510464302996,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.1811397332417428e-08,
+          "rotation_difference_deg": 1.5779117871048876,
+          "difference_at_background_mm": 3.063332896435467
+        },
+        "040_large_marker": {
+          "median_px": 4.497769985033506,
+          "median_sampson_px": 2.428273524784328,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 3.085397944080359e-08,
+          "rotation_difference_deg": 1.5781323110464618,
+          "difference_at_background_mm": 3.063472497731209
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0002916808673986793,
+        0.0015087858268555852
+      ]
+    },
+    {
+      "scene": "009_010_019_035_040",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 70,
+      "background": {
+        "median_px": 0.41969410411847774,
+        "median_sampson_px": 0.1367975915184851,
+        "within_2p2": 0.9285714285714286
+      },
+      "objects": {
+        "009_gelatin_box": {
+          "median_px": 1.6683714191873835,
+          "median_sampson_px": 0.6804939118091983,
+          "within_2p2": 0.7857142857142857,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 2.8418065522312075e-09,
+          "rotation_difference_deg": 0.35801968723659344,
+          "difference_at_background_mm": 2.4475214874468962
+        },
+        "010_potted_meat_can": {
+          "median_px": 1.6681903883651352,
+          "median_sampson_px": 0.6803098324218991,
+          "within_2p2": 0.7857142857142857,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 4.429062235022929e-09,
+          "rotation_difference_deg": 0.3579898492161835,
+          "difference_at_background_mm": 2.447105001197596
+        },
+        "019_pitcher_base": {
+          "median_px": 1.6684754118637377,
+          "median_sampson_px": 0.6804854336527608,
+          "within_2p2": 0.7857142857142857,
+          "max_cuboid_projection_px": 1.156679772130055e-13,
+          "quaternion_motion_max_abs": 1.3419686022142496e-09,
+          "rotation_difference_deg": 0.35799290826010854,
+          "difference_at_background_mm": 2.4473577229376384
+        },
+        "035_power_drill": {
+          "median_px": 1.6680488990952993,
+          "median_sampson_px": 0.6803633303635672,
+          "within_2p2": 0.7857142857142857,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 5.710724927665556e-09,
+          "rotation_difference_deg": 0.35795564299642435,
+          "difference_at_background_mm": 2.4471167350813414
+        },
+        "040_large_marker": {
+          "median_px": 1.6683553852041233,
+          "median_sampson_px": 0.6803676465866607,
+          "within_2p2": 0.7857142857142857,
+          "max_cuboid_projection_px": 8.987733679556355e-14,
+          "quaternion_motion_max_abs": 4.799237559444114e-09,
+          "rotation_difference_deg": 0.35801676537530597,
+          "difference_at_background_mm": 2.4475753293759723
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001016385163704631,
+        0.0005480315091709384
+      ]
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 54,
+      "background": {
+        "median_px": 0.806841499713941,
+        "median_sampson_px": 0.2505079126284994,
+        "within_2p2": 0.9074074074074074
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 8.286621895982586,
+          "median_sampson_px": 4.658042943999853,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 2.161136272715858e-08,
+          "rotation_difference_deg": 0.805526161534208,
+          "difference_at_background_mm": 11.430907517982417
+        },
+        "007_tuna_fish_can": {
+          "median_px": 8.287615152943744,
+          "median_sampson_px": 4.6582523138416185,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 5.551115123125783e-16,
+          "rotation_difference_deg": 0.8056363596666689,
+          "difference_at_background_mm": 11.430996251549637
+        },
+        "009_gelatin_box": {
+          "median_px": 8.287234441721829,
+          "median_sampson_px": 4.657845633941602,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.5761164895721222e-08,
+          "rotation_difference_deg": 0.805501241771679,
+          "difference_at_background_mm": 11.430338209920624
+        },
+        "036_wood_block": {
+          "median_px": 8.287867695286515,
+          "median_sampson_px": 4.657660449900067,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.1857352183453074e-08,
+          "rotation_difference_deg": 0.8056191323200028,
+          "difference_at_background_mm": 11.430856127006729
+        },
+        "037_scissors": {
+          "median_px": 8.287293599805668,
+          "median_sampson_px": 4.657869764764518,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.645967291630246e-08,
+          "rotation_difference_deg": 0.8054688095401699,
+          "difference_at_background_mm": 11.430960367183383
+        },
+        "040_large_marker": {
+          "median_px": 8.288304641620986,
+          "median_sampson_px": 4.65790093556061,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.6561606242546674e-08,
+          "rotation_difference_deg": 0.8056491395650012,
+          "difference_at_background_mm": 11.430688141884406
+        },
+        "061_foam_brick": {
+          "median_px": 8.288007957621076,
+          "median_sampson_px": 4.6580994263682545,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 7.771561172376096e-16,
+          "rotation_difference_deg": 0.8056940471822489,
+          "difference_at_background_mm": 11.430822221171963
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00025542533255608005,
+        0.003010487472579293
+      ]
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 85,
+      "background": {
+        "median_px": 0.3949325937962377,
+        "median_sampson_px": 0.10244582323769366,
+        "within_2p2": 0.9647058823529412
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.6714140544123317,
+          "median_sampson_px": 0.8848572539641905,
+          "within_2p2": 0.7764705882352941,
+          "max_cuboid_projection_px": 1.7288250917028504e-13,
+          "quaternion_motion_max_abs": 9.569097472739152e-09,
+          "rotation_difference_deg": 0.45074441150973327,
+          "difference_at_background_mm": 1.0749669606012988
+        },
+        "007_tuna_fish_can": {
+          "median_px": 1.6739070343565874,
+          "median_sampson_px": 0.8875160567333643,
+          "within_2p2": 0.7764705882352941,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.220446049250313e-16,
+          "rotation_difference_deg": 0.45082900373279444,
+          "difference_at_background_mm": 1.0763934717562398
+        },
+        "009_gelatin_box": {
+          "median_px": 1.6716638637302914,
+          "median_sampson_px": 0.8848255123430656,
+          "within_2p2": 0.7764705882352941,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.0734187441685528e-08,
+          "rotation_difference_deg": 0.4508838840681889,
+          "difference_at_background_mm": 1.075541432888707
+        },
+        "036_wood_block": {
+          "median_px": 1.6733859737280756,
+          "median_sampson_px": 0.8869959048078355,
+          "within_2p2": 0.7764705882352941,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 5.64040127104537e-09,
+          "rotation_difference_deg": 0.450672250839244,
+          "difference_at_background_mm": 1.076780506441829
+        },
+        "037_scissors": {
+          "median_px": 1.674084563692373,
+          "median_sampson_px": 0.8875378822165577,
+          "within_2p2": 0.7764705882352941,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 6.94131888079319e-09,
+          "rotation_difference_deg": 0.45089429877784915,
+          "difference_at_background_mm": 1.07669725895191
+        },
+        "040_large_marker": {
+          "median_px": 1.6718466192824666,
+          "median_sampson_px": 0.884880799615251,
+          "within_2p2": 0.7764705882352941,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.5622436538853535e-08,
+          "rotation_difference_deg": 0.4508922850712517,
+          "difference_at_background_mm": 1.0760535903736381
+        },
+        "061_foam_brick": {
+          "median_px": 1.6722339382204663,
+          "median_sampson_px": 0.8852908264199136,
+          "within_2p2": 0.7764705882352941,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.4508054803443211,
+          "difference_at_background_mm": 1.0752189217197612
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00044756798270417114,
+        0.005059198435342864
+      ]
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 50,
+      "background": {
+        "median_px": 0.6126702631623833,
+        "median_sampson_px": 0.2282813831921086,
+        "within_2p2": 0.84
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.139664007857416,
+          "median_sampson_px": 0.5846721883222452,
+          "within_2p2": 0.78,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.8391340922407906e-08,
+          "rotation_difference_deg": 0.20039396299569898,
+          "difference_at_background_mm": 1.7245182749102832
+        },
+        "007_tuna_fish_can": {
+          "median_px": 1.1394995054769064,
+          "median_sampson_px": 0.5846652128055609,
+          "within_2p2": 0.78,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.2004136919055137,
+          "difference_at_background_mm": 1.7239713368094036
+        },
+        "009_gelatin_box": {
+          "median_px": 1.139760165836218,
+          "median_sampson_px": 0.5847454908637979,
+          "within_2p2": 0.78,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.7454458302312847e-08,
+          "rotation_difference_deg": 0.20044544832964709,
+          "difference_at_background_mm": 1.7246453850176955
+        },
+        "036_wood_block": {
+          "median_px": 1.139382992479185,
+          "median_sampson_px": 0.5847471196717363,
+          "within_2p2": 0.78,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 2.1548723548592275e-08,
+          "rotation_difference_deg": 0.20040597971107266,
+          "difference_at_background_mm": 1.7242909249933918
+        },
+        "037_scissors": {
+          "median_px": 1.139470918333421,
+          "median_sampson_px": 0.5848089263830666,
+          "within_2p2": 0.78,
+          "max_cuboid_projection_px": 1.530555893832145e-13,
+          "quaternion_motion_max_abs": 1.4936361036888002e-08,
+          "rotation_difference_deg": 0.20045444222333225,
+          "difference_at_background_mm": 1.7241675498078524
+        },
+        "040_large_marker": {
+          "median_px": 1.1396344230841624,
+          "median_sampson_px": 0.5845666454162378,
+          "within_2p2": 0.78,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.431526751305423e-08,
+          "rotation_difference_deg": 0.2004065593421571,
+          "difference_at_background_mm": 1.724875714029684
+        },
+        "061_foam_brick": {
+          "median_px": 1.13959357259824,
+          "median_sampson_px": 0.5846283906023675,
+          "within_2p2": 0.78,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 7.667477763817487e-16,
+          "rotation_difference_deg": 0.2004001202540886,
+          "difference_at_background_mm": 1.7246451493931272
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00011135774610167862,
+        0.0012224976628680926
+      ]
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 48,
+      "background": {
+        "median_px": 0.5525200432385557,
+        "median_sampson_px": 0.1836620903384082,
+        "within_2p2": 0.8958333333333334
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 5.803364745104233,
+          "median_sampson_px": 2.486875400109376,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 1.1375336630981003e-08,
+          "rotation_difference_deg": 0.7622462634465664,
+          "difference_at_background_mm": 9.031775060987298
+        },
+        "005_tomato_soup_can": {
+          "median_px": 5.8036077261283925,
+          "median_sampson_px": 2.487421465293436,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 1.7304884816771171e-09,
+          "rotation_difference_deg": 0.7625309104536634,
+          "difference_at_background_mm": 9.030143803172056
+        },
+        "008_pudding_box": {
+          "median_px": 5.803791608853252,
+          "median_sampson_px": 2.487263951036553,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 1.5885386187020067e-08,
+          "rotation_difference_deg": 0.7624880472544359,
+          "difference_at_background_mm": 9.031399807947766
+        },
+        "025_mug": {
+          "median_px": 5.804260355491549,
+          "median_sampson_px": 2.48747186103862,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 8.657054156868682e-09,
+          "rotation_difference_deg": 0.7625632280553291,
+          "difference_at_background_mm": 9.031220792345245
+        },
+        "037_scissors": {
+          "median_px": 5.8039579162133395,
+          "median_sampson_px": 2.487737046867408,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 5.551569426387459e-09,
+          "rotation_difference_deg": 0.7624288489300676,
+          "difference_at_background_mm": 9.030886231185825
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0004211276914638929,
+        0.0024890017315972106
+      ]
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 64,
+      "background": {
+        "median_px": 0.47728898602822173,
+        "median_sampson_px": 0.2008893381906188,
+        "within_2p2": 0.890625
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 4.382606608021061,
+          "median_sampson_px": 2.652573415559252,
+          "within_2p2": 0.078125,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 1.3419648725587763e-08,
+          "rotation_difference_deg": 0.5415013043190872,
+          "difference_at_background_mm": 7.587268658330864
+        },
+        "005_tomato_soup_can": {
+          "median_px": 4.38265635569719,
+          "median_sampson_px": 2.652593427256111,
+          "within_2p2": 0.078125,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 2.8629496551246802e-09,
+          "rotation_difference_deg": 0.5414706565065914,
+          "difference_at_background_mm": 7.587191357314559
+        },
+        "008_pudding_box": {
+          "median_px": 4.381970658588159,
+          "median_sampson_px": 2.652240283535349,
+          "within_2p2": 0.078125,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.9074535992369412e-08,
+          "rotation_difference_deg": 0.5415624333535605,
+          "difference_at_background_mm": 7.58627886671203
+        },
+        "025_mug": {
+          "median_px": 4.382483148791302,
+          "median_sampson_px": 2.6524886323464747,
+          "within_2p2": 0.078125,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.4508704467008915e-08,
+          "rotation_difference_deg": 0.5414547296618677,
+          "difference_at_background_mm": 7.5870508612355305
+        },
+        "037_scissors": {
+          "median_px": 4.383123921999285,
+          "median_sampson_px": 2.6528060658281927,
+          "within_2p2": 0.078125,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 5.877298571432821e-09,
+          "rotation_difference_deg": 0.5415097659034125,
+          "difference_at_background_mm": 7.587962750927535
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00021096330446239797,
+        0.002045894673770093
+      ]
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 54,
+      "background": {
+        "median_px": 0.5172198785752845,
+        "median_sampson_px": 0.24322931118049912,
+        "within_2p2": 0.9259259259259259
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 2.53665764934707,
+          "median_sampson_px": 1.171934267027567,
+          "within_2p2": 0.25925925925925924,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 7.156761780424681e-09,
+          "rotation_difference_deg": 0.46224729592959407,
+          "difference_at_background_mm": 3.744245166723816
+        },
+        "005_tomato_soup_can": {
+          "median_px": 2.5360704257513684,
+          "median_sampson_px": 1.1718051761966692,
+          "within_2p2": 0.25925925925925924,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 1.9198277759202576e-09,
+          "rotation_difference_deg": 0.4621822067376303,
+          "difference_at_background_mm": 3.7438386337586653
+        },
+        "008_pudding_box": {
+          "median_px": 2.53623260405569,
+          "median_sampson_px": 1.1718274372987625,
+          "within_2p2": 0.25925925925925924,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 2.4333029993717226e-08,
+          "rotation_difference_deg": 0.4621614770957459,
+          "difference_at_background_mm": 3.743913978265437
+        },
+        "025_mug": {
+          "median_px": 2.5363772314604467,
+          "median_sampson_px": 1.1718343850189648,
+          "within_2p2": 0.25925925925925924,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 9.877215635667458e-09,
+          "rotation_difference_deg": 0.46219086634128814,
+          "difference_at_background_mm": 3.7440512528965626
+        },
+        "037_scissors": {
+          "median_px": 2.5355696763844247,
+          "median_sampson_px": 1.171571882563438,
+          "within_2p2": 0.25925925925925924,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 1.9058316529096953e-08,
+          "rotation_difference_deg": 0.4621723053209268,
+          "difference_at_background_mm": 3.744074553860087
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0002975667566738324,
+        0.0013927788437157968
+      ]
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 47,
+      "background": {
+        "median_px": 1.1294788913356453,
+        "median_sampson_px": 0.34660740328296846,
+        "within_2p2": 0.8085106382978723
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 5.987864989829347,
+          "median_sampson_px": 2.61513900988705,
+          "within_2p2": 0.02127659574468085,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 2.638017124190206e-09,
+          "rotation_difference_deg": 0.9917470022083964,
+          "difference_at_background_mm": 13.133760821659019
+        },
+        "008_pudding_box": {
+          "median_px": 5.988268247418017,
+          "median_sampson_px": 2.6150405803753136,
+          "within_2p2": 0.02127659574468085,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 4.889712518912903e-08,
+          "rotation_difference_deg": 0.9917047734795876,
+          "difference_at_background_mm": 13.134152930889632
+        },
+        "011_banana": {
+          "median_px": 5.9880097727050146,
+          "median_sampson_px": 2.6151912001153823,
+          "within_2p2": 0.02127659574468085,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 3.362159672892773e-08,
+          "rotation_difference_deg": 0.9917542417707046,
+          "difference_at_background_mm": 13.133887936576887
+        },
+        "021_bleach_cleanser": {
+          "median_px": 5.987794048533615,
+          "median_sampson_px": 2.6151243552407224,
+          "within_2p2": 0.02127659574468085,
+          "max_cuboid_projection_px": 2.2914314707516465e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.9917508339363407,
+          "difference_at_background_mm": 13.133675986235744
+        },
+        "035_power_drill": {
+          "median_px": 5.988136749943742,
+          "median_sampson_px": 2.6150015214424385,
+          "within_2p2": 0.02127659574468085,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 2.796886747202798e-08,
+          "rotation_difference_deg": 0.9917149266960036,
+          "difference_at_background_mm": 13.134028951728759
+        },
+        "037_scissors": {
+          "median_px": 5.9884081610427575,
+          "median_sampson_px": 2.6150883401644083,
+          "within_2p2": 0.02127659574468085,
+          "max_cuboid_projection_px": 1.2058310082691391e-13,
+          "quaternion_motion_max_abs": 1.7735434384991144e-08,
+          "rotation_difference_deg": 0.9917387333668515,
+          "difference_at_background_mm": 13.133923016053316
+        },
+        "052_extra_large_clamp": {
+          "median_px": 5.987853390658697,
+          "median_sampson_px": 2.6151413513129693,
+          "within_2p2": 0.02127659574468085,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.726970051494028e-08,
+          "rotation_difference_deg": 0.9917459609011647,
+          "difference_at_background_mm": 13.133822251976627
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        9.651796843517492e-05,
+        0.0006414022685932263
+      ]
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 75,
+      "background": {
+        "median_px": 0.5189386561697015,
+        "median_sampson_px": 0.10543632736243883,
+        "within_2p2": 0.9333333333333333
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 1.9680146126024993,
+          "median_sampson_px": 0.9488331816710593,
+          "within_2p2": 0.5466666666666666,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 1.7315851322252662e-09,
+          "rotation_difference_deg": 0.4916855721876688,
+          "difference_at_background_mm": 2.1654020227530006
+        },
+        "008_pudding_box": {
+          "median_px": 1.9671921757702806,
+          "median_sampson_px": 0.9486357752624959,
+          "within_2p2": 0.5466666666666666,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 2.5941130014917047e-08,
+          "rotation_difference_deg": 0.49156469370375216,
+          "difference_at_background_mm": 2.16507326052083
+        },
+        "011_banana": {
+          "median_px": 1.9674802347729616,
+          "median_sampson_px": 0.9488681841599159,
+          "within_2p2": 0.5466666666666666,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.6613711781299223e-08,
+          "rotation_difference_deg": 0.49163480405930376,
+          "difference_at_background_mm": 2.165006104656197
+        },
+        "021_bleach_cleanser": {
+          "median_px": 1.9687998231518076,
+          "median_sampson_px": 0.9488230822323247,
+          "within_2p2": 0.5466666666666666,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 7.771561172376096e-16,
+          "rotation_difference_deg": 0.4917095704359196,
+          "difference_at_background_mm": 2.1655181152405083
+        },
+        "035_power_drill": {
+          "median_px": 1.9677756518746221,
+          "median_sampson_px": 0.9486825580976767,
+          "within_2p2": 0.5466666666666666,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 1.4224104866178422e-08,
+          "rotation_difference_deg": 0.4916133664030473,
+          "difference_at_background_mm": 2.165281393860437
+        },
+        "037_scissors": {
+          "median_px": 1.9678554246454851,
+          "median_sampson_px": 0.9495047365532131,
+          "within_2p2": 0.5466666666666666,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 6.662678089797147e-09,
+          "rotation_difference_deg": 0.49182560951451604,
+          "difference_at_background_mm": 2.165241271496104
+        },
+        "052_extra_large_clamp": {
+          "median_px": 1.9684242982877054,
+          "median_sampson_px": 0.9485485432997536,
+          "within_2p2": 0.5466666666666666,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.377676706910581e-08,
+          "rotation_difference_deg": 0.4916694102063101,
+          "difference_at_background_mm": 2.1658111086706953
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0003004652540368252,
+        0.0016902480188098917
+      ]
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 57,
+      "background": {
+        "median_px": 0.5508726261129732,
+        "median_sampson_px": 0.16521416448716633,
+        "within_2p2": 0.9122807017543859
+      },
+      "objects": {
+        "006_mustard_bottle": {
+          "median_px": 3.107868158999153,
+          "median_sampson_px": 1.8998790475788927,
+          "within_2p2": 0.21052631578947367,
+          "max_cuboid_projection_px": 1.7053025658242404e-13,
+          "quaternion_motion_max_abs": 5.818211468167078e-10,
+          "rotation_difference_deg": 0.1536104552411569,
+          "difference_at_background_mm": 4.417048879263704
+        },
+        "008_pudding_box": {
+          "median_px": 3.107436638361995,
+          "median_sampson_px": 1.8995995274857902,
+          "within_2p2": 0.21052631578947367,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.9025527972504896e-08,
+          "rotation_difference_deg": 0.15357776952188545,
+          "difference_at_background_mm": 4.416424886846108
+        },
+        "021_bleach_cleanser": {
+          "median_px": 3.108365388236478,
+          "median_sampson_px": 1.9003561015832287,
+          "within_2p2": 0.21052631578947367,
+          "max_cuboid_projection_px": 1.5106345774618504e-13,
+          "quaternion_motion_max_abs": 5.689893001203927e-16,
+          "rotation_difference_deg": 0.153615660016024,
+          "difference_at_background_mm": 4.417540656074648
+        },
+        "035_power_drill": {
+          "median_px": 3.107773757421599,
+          "median_sampson_px": 1.89989959842629,
+          "within_2p2": 0.21052631578947367,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.3777244928236954e-08,
+          "rotation_difference_deg": 0.15358379210828965,
+          "difference_at_background_mm": 4.416808562658424
+        },
+        "037_scissors": {
+          "median_px": 3.107578771778987,
+          "median_sampson_px": 1.899699581327772,
+          "within_2p2": 0.21052631578947367,
+          "max_cuboid_projection_px": 1.2079226507921703e-13,
+          "quaternion_motion_max_abs": 9.699867641738136e-09,
+          "rotation_difference_deg": 0.1536613746783911,
+          "difference_at_background_mm": 4.416685986991227
+        },
+        "052_extra_large_clamp": {
+          "median_px": 3.1081817262639744,
+          "median_sampson_px": 1.9001548731766178,
+          "within_2p2": 0.21052631578947367,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.4813645940990605e-08,
+          "rotation_difference_deg": 0.1536047026608116,
+          "difference_at_background_mm": 4.4173629449402965
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00017016460570928855,
+        0.001551866153026874
+      ]
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 57,
+      "background": {
+        "median_px": 0.9649324955223082,
+        "median_sampson_px": 0.40620927166493553,
+        "within_2p2": 0.8421052631578947
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 2.953913239026883,
+          "median_sampson_px": 1.115492093009339,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.8316514411041993e-09,
+          "rotation_difference_deg": 1.100392730243053,
+          "difference_at_background_mm": 2.872545501774807
+        },
+        "011_banana": {
+          "median_px": 2.9539187238446716,
+          "median_sampson_px": 1.1146544920255783,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.5658631974391213e-08,
+          "rotation_difference_deg": 1.1003198471583127,
+          "difference_at_background_mm": 2.8738190990883394
+        },
+        "021_bleach_cleanser": {
+          "median_px": 2.954195295996031,
+          "median_sampson_px": 1.1157084313706267,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 3.7470027081099033e-16,
+          "rotation_difference_deg": 1.1003997860249972,
+          "difference_at_background_mm": 2.8732445295534075
+        },
+        "025_mug": {
+          "median_px": 2.9535992786225256,
+          "median_sampson_px": 1.115391782498348,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.555084097604187e-08,
+          "rotation_difference_deg": 1.1003838431136481,
+          "difference_at_background_mm": 2.872252469531282
+        },
+        "035_power_drill": {
+          "median_px": 2.953113458192439,
+          "median_sampson_px": 1.11512154087268,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 1.7288250917028504e-13,
+          "quaternion_motion_max_abs": 1.6551214079840726e-08,
+          "rotation_difference_deg": 1.1003521576404691,
+          "difference_at_background_mm": 2.872399013706806
+        },
+        "036_wood_block": {
+          "median_px": 2.9540004897438097,
+          "median_sampson_px": 1.1154125162223842,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 3.197622408523948e-08,
+          "rotation_difference_deg": 1.1001966702341384,
+          "difference_at_background_mm": 2.8728635897944925
+        },
+        "040_large_marker": {
+          "median_px": 2.9537788106251335,
+          "median_sampson_px": 1.1152835339779188,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 2.21980646867526e-13,
+          "quaternion_motion_max_abs": 2.572082238860851e-08,
+          "rotation_difference_deg": 1.1002371359563032,
+          "difference_at_background_mm": 2.8714396510721105
+        },
+        "061_foam_brick": {
+          "median_px": 2.954350229652394,
+          "median_sampson_px": 1.1153798157053618,
+          "within_2p2": 0.2807017543859649,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 6.661338147750939e-16,
+          "rotation_difference_deg": 1.1002495225576183,
+          "difference_at_background_mm": 2.8739471024120147
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.000304937063703312,
+        0.0028992849086390223
+      ]
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 77,
+      "background": {
+        "median_px": 0.38621848192610847,
+        "median_sampson_px": 0.10800506977044916,
+        "within_2p2": 0.948051948051948
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 2.978932204973993,
+          "median_sampson_px": 1.128027477074471,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 3.196274508954211e-09,
+          "rotation_difference_deg": 0.6287026154771291,
+          "difference_at_background_mm": 5.1092773377277645
+        },
+        "011_banana": {
+          "median_px": 2.9774222608342384,
+          "median_sampson_px": 1.12749264182764,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.0417940385365476e-08,
+          "rotation_difference_deg": 0.6286164239743854,
+          "difference_at_background_mm": 5.109179845588508
+        },
+        "021_bleach_cleanser": {
+          "median_px": 2.9788388118694895,
+          "median_sampson_px": 1.1284221837099784,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.8163916471489756e-16,
+          "rotation_difference_deg": 0.6286983926577947,
+          "difference_at_background_mm": 5.10958128381974
+        },
+        "025_mug": {
+          "median_px": 2.9788723569250064,
+          "median_sampson_px": 1.1279670178254335,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.922864013154113e-08,
+          "rotation_difference_deg": 0.6286919877226793,
+          "difference_at_background_mm": 5.1092163565302675
+        },
+        "035_power_drill": {
+          "median_px": 2.978411952292662,
+          "median_sampson_px": 1.1276978001973739,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 8.987733679556355e-14,
+          "quaternion_motion_max_abs": 3.979671252263284e-09,
+          "rotation_difference_deg": 0.6286495505450309,
+          "difference_at_background_mm": 5.109081338570772
+        },
+        "036_wood_block": {
+          "median_px": 2.9787024577477212,
+          "median_sampson_px": 1.1277520138546788,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.2181800707056212e-08,
+          "rotation_difference_deg": 0.6287063906939644,
+          "difference_at_background_mm": 5.109242717066006
+        },
+        "040_large_marker": {
+          "median_px": 2.9790643387840574,
+          "median_sampson_px": 1.127825457445232,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 1.6114905515909883e-08,
+          "rotation_difference_deg": 0.6287154480719187,
+          "difference_at_background_mm": 5.109086596116101
+        },
+        "061_foam_brick": {
+          "median_px": 2.9776312321076612,
+          "median_sampson_px": 1.1277942147221702,
+          "within_2p2": 0.37662337662337664,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 8.465450562766819e-16,
+          "rotation_difference_deg": 0.6286662243680705,
+          "difference_at_background_mm": 5.109583160289945
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00039905310813328224,
+        0.0024094382246384652
+      ]
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 70,
+      "background": {
+        "median_px": 0.5577495194366762,
+        "median_sampson_px": 0.22533703710091624,
+        "within_2p2": 0.9428571428571428
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 1.9599627563763715,
+          "median_sampson_px": 1.1421675786732555,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.900824302987104e-09,
+          "rotation_difference_deg": 0.4688875513162465,
+          "difference_at_background_mm": 1.4283803033740092
+        },
+        "011_banana": {
+          "median_px": 1.9600104246159433,
+          "median_sampson_px": 1.1420353924605435,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 9.760526126917357e-09,
+          "rotation_difference_deg": 0.46890626334185115,
+          "difference_at_background_mm": 1.4279665837874853
+        },
+        "021_bleach_cleanser": {
+          "median_px": 1.9599482714139869,
+          "median_sampson_px": 1.1420570277106374,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 1.3406493525361332e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.46888714041848334,
+          "difference_at_background_mm": 1.428201052972496
+        },
+        "025_mug": {
+          "median_px": 1.9599885744643333,
+          "median_sampson_px": 1.1422370361589007,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 1.4764398280353586e-08,
+          "rotation_difference_deg": 0.46888971734247276,
+          "difference_at_background_mm": 1.4284635199110305
+        },
+        "035_power_drill": {
+          "median_px": 1.960074709538393,
+          "median_sampson_px": 1.142322611223988,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 1.10990323433763e-13,
+          "quaternion_motion_max_abs": 1.9755387256625845e-08,
+          "rotation_difference_deg": 0.4688983926615175,
+          "difference_at_background_mm": 1.4284302735996226
+        },
+        "036_wood_block": {
+          "median_px": 1.960042874898728,
+          "median_sampson_px": 1.1421043153556416,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.9208409134108262e-08,
+          "rotation_difference_deg": 0.4689058897510278,
+          "difference_at_background_mm": 1.4283224286038116
+        },
+        "040_large_marker": {
+          "median_px": 1.9599407864561902,
+          "median_sampson_px": 1.1421141430004282,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 1.2739539187456295e-08,
+          "rotation_difference_deg": 0.46890050275095924,
+          "difference_at_background_mm": 1.4284239976108155
+        },
+        "061_foam_brick": {
+          "median_px": 1.959995660581177,
+          "median_sampson_px": 1.1419532308649214,
+          "within_2p2": 0.6571428571428571,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 3.469446951953614e-16,
+          "rotation_difference_deg": 0.4689060930814392,
+          "difference_at_background_mm": 1.4281261530800842
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00011422712882108304,
+        0.0006309799349749302
+      ]
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 46,
+      "background": {
+        "median_px": 0.913669508145492,
+        "median_sampson_px": 0.2719602624710403,
+        "within_2p2": 0.8695652173913043
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 4.6389121755832825,
+          "median_sampson_px": 1.590189156105243,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 3.305687343302388e-08,
+          "rotation_difference_deg": 0.3092900740272463,
+          "difference_at_background_mm": 7.615550798371833
+        },
+        "007_tuna_fish_can": {
+          "median_px": 4.638841418269125,
+          "median_sampson_px": 1.5907835182311156,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 4.85722573273506e-16,
+          "rotation_difference_deg": 0.30938728671057225,
+          "difference_at_background_mm": 7.615757665101864
+        },
+        "025_mug": {
+          "median_px": 4.638604338155712,
+          "median_sampson_px": 1.5911346479867001,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.7288250917028504e-13,
+          "quaternion_motion_max_abs": 2.0612181877988078e-08,
+          "rotation_difference_deg": 0.3093671455536123,
+          "difference_at_background_mm": 7.615173234749303
+        },
+        "037_scissors": {
+          "median_px": 4.6390880105362235,
+          "median_sampson_px": 1.5910460427593387,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 2.0311216569757207e-08,
+          "rotation_difference_deg": 0.309361248882481,
+          "difference_at_background_mm": 7.615646067232028
+        },
+        "040_large_marker": {
+          "median_px": 4.638792895615377,
+          "median_sampson_px": 1.5909086059819484,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.612644200971405e-08,
+          "rotation_difference_deg": 0.3092999192217845,
+          "difference_at_background_mm": 7.615300596982451
+        },
+        "052_extra_large_clamp": {
+          "median_px": 4.6388767040906504,
+          "median_sampson_px": 1.5908777482079859,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 4.262398596924233e-08,
+          "rotation_difference_deg": 0.30930495097141214,
+          "difference_at_background_mm": 7.615370587339289
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00031450175087031375,
+        0.0017960676506726273
+      ]
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 82,
+      "background": {
+        "median_px": 0.5084431712572025,
+        "median_sampson_px": 0.1285067912027853,
+        "within_2p2": 0.9512195121951219
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.7251892657743502,
+          "median_sampson_px": 0.360212927412777,
+          "within_2p2": 0.7560975609756098,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.238212026828279e-08,
+          "rotation_difference_deg": 0.16425354708375825,
+          "difference_at_background_mm": 2.8704422174460125
+        },
+        "007_tuna_fish_can": {
+          "median_px": 1.7257797014535055,
+          "median_sampson_px": 0.3607327373937496,
+          "within_2p2": 0.7560975609756098,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.16442079023119097,
+          "difference_at_background_mm": 2.870863446953401
+        },
+        "025_mug": {
+          "median_px": 1.72589148130755,
+          "median_sampson_px": 0.35969238236403217,
+          "within_2p2": 0.7560975609756098,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.1484874324073644e-08,
+          "rotation_difference_deg": 0.16412530658228006,
+          "difference_at_background_mm": 2.8716570320845327
+        },
+        "037_scissors": {
+          "median_px": 1.7253000049612985,
+          "median_sampson_px": 0.35985833183000476,
+          "within_2p2": 0.7560975609756098,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 7.131445760311106e-09,
+          "rotation_difference_deg": 0.16412572821252439,
+          "difference_at_background_mm": 2.871196173700102
+        },
+        "040_large_marker": {
+          "median_px": 1.7258953880569061,
+          "median_sampson_px": 0.35986881391735015,
+          "within_2p2": 0.7560975609756098,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.768994187233754e-08,
+          "rotation_difference_deg": 0.16420159472449586,
+          "difference_at_background_mm": 2.871585895958843
+        },
+        "052_extra_large_clamp": {
+          "median_px": 1.7255355493004907,
+          "median_sampson_px": 0.36000666185726377,
+          "within_2p2": 0.7560975609756098,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 3.036412201534722e-08,
+          "rotation_difference_deg": 0.1641967510328121,
+          "difference_at_background_mm": 2.8710862277004603
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0004538736508187327,
+        0.0019181918207061461
+      ]
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 89,
+      "background": {
+        "median_px": 0.344703332389305,
+        "median_sampson_px": 0.14894010125920149,
+        "within_2p2": 0.9550561797752809
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 2.090895544435384,
+          "median_sampson_px": 0.7559954611466221,
+          "within_2p2": 0.5393258426966292,
+          "max_cuboid_projection_px": 2.5421149729252077e-13,
+          "quaternion_motion_max_abs": 5.511733281587938e-09,
+          "rotation_difference_deg": 0.15679721736463206,
+          "difference_at_background_mm": 4.253580020445154
+        },
+        "007_tuna_fish_can": {
+          "median_px": 2.0908091655698176,
+          "median_sampson_px": 0.7561307439469455,
+          "within_2p2": 0.5393258426966292,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.1567895184420449,
+          "difference_at_background_mm": 4.253562222970134
+        },
+        "025_mug": {
+          "median_px": 2.0906896285455745,
+          "median_sampson_px": 0.7561898525193848,
+          "within_2p2": 0.5393258426966292,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 5.967290335473496e-09,
+          "rotation_difference_deg": 0.15677372099035902,
+          "difference_at_background_mm": 4.253391464320974
+        },
+        "037_scissors": {
+          "median_px": 2.0908220182028043,
+          "median_sampson_px": 0.7560631705341685,
+          "within_2p2": 0.5393258426966292,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 5.229255261446353e-09,
+          "rotation_difference_deg": 0.15677367448070606,
+          "difference_at_background_mm": 4.253576421116635
+        },
+        "040_large_marker": {
+          "median_px": 2.0907703261956536,
+          "median_sampson_px": 0.7561404805808919,
+          "within_2p2": 0.5393258426966292,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.3259036681090297e-08,
+          "rotation_difference_deg": 0.1567690352838862,
+          "difference_at_background_mm": 4.253526558209136
+        },
+        "052_extra_large_clamp": {
+          "median_px": 2.0907583188470893,
+          "median_sampson_px": 0.7561562255410916,
+          "within_2p2": 0.5393258426966292,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 8.29117961440029e-09,
+          "rotation_difference_deg": 0.15676952084756493,
+          "difference_at_background_mm": 4.253337413495261
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        5.0654038589227394e-05,
+        0.0005473440857512118
+      ]
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 52,
+      "background": {
+        "median_px": 0.8897354092701641,
+        "median_sampson_px": 0.30908644763218707,
+        "within_2p2": 0.9230769230769231
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 9.011535152812936,
+          "median_sampson_px": 3.8195761239053634,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 3.0207645759783297e-09,
+          "rotation_difference_deg": 4.070900230884163,
+          "difference_at_background_mm": 9.116073850112366
+        },
+        "008_pudding_box": {
+          "median_px": 9.011301827484647,
+          "median_sampson_px": 3.819733851472248,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.3411346547198555e-08,
+          "rotation_difference_deg": 4.070943091170731,
+          "difference_at_background_mm": 9.115506125538293
+        },
+        "019_pitcher_base": {
+          "median_px": 9.012205844895785,
+          "median_sampson_px": 3.8198562854278224,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.7288250917028504e-13,
+          "quaternion_motion_max_abs": 3.5734835923673103e-09,
+          "rotation_difference_deg": 4.070925991398338,
+          "difference_at_background_mm": 9.116760578911139
+        },
+        "025_mug": {
+          "median_px": 9.011376017404658,
+          "median_sampson_px": 3.81955218945321,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.3106752023983592e-08,
+          "rotation_difference_deg": 4.070922944835225,
+          "difference_at_background_mm": 9.115782304847379
+        },
+        "036_wood_block": {
+          "median_px": 9.012317758254476,
+          "median_sampson_px": 3.8198359853871575,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.2441338202717755e-08,
+          "rotation_difference_deg": 4.070954154929299,
+          "difference_at_background_mm": 9.116817805950019
+        },
+        "051_large_clamp": {
+          "median_px": 9.011595766536807,
+          "median_sampson_px": 3.8199615917301957,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.22745424049986e-08,
+          "rotation_difference_deg": 4.070927282276532,
+          "difference_at_background_mm": 9.115860261930893
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001413350004326274,
+        0.0015966371745908497
+      ]
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 86,
+      "background": {
+        "median_px": 0.4943563206402294,
+        "median_sampson_px": 0.11382887560420324,
+        "within_2p2": 0.9651162790697675
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 1.1425655009280624,
+          "median_sampson_px": 0.42272067740111696,
+          "within_2p2": 0.9418604651162791,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 3.382969057663665e-09,
+          "rotation_difference_deg": 0.34922430893324746,
+          "difference_at_background_mm": 1.4151727802925866
+        },
+        "008_pudding_box": {
+          "median_px": 1.142552740240115,
+          "median_sampson_px": 0.42273310010396925,
+          "within_2p2": 0.9418604651162791,
+          "max_cuboid_projection_px": 1.530555893832145e-13,
+          "quaternion_motion_max_abs": 1.5372707759531146e-08,
+          "rotation_difference_deg": 0.34920329349581974,
+          "difference_at_background_mm": 1.4152509990137985
+        },
+        "019_pitcher_base": {
+          "median_px": 1.1424207881644262,
+          "median_sampson_px": 0.42251793867746235,
+          "within_2p2": 0.9418604651162791,
+          "max_cuboid_projection_px": 2.0495186137532011e-13,
+          "quaternion_motion_max_abs": 4.009770855628592e-09,
+          "rotation_difference_deg": 0.34920985851415787,
+          "difference_at_background_mm": 1.41515404375742
+        },
+        "025_mug": {
+          "median_px": 1.1426764638681313,
+          "median_sampson_px": 0.4229117443124345,
+          "within_2p2": 0.9418604651162791,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 1.4935336231647334e-08,
+          "rotation_difference_deg": 0.34921253639218786,
+          "difference_at_background_mm": 1.4151352294587975
+        },
+        "036_wood_block": {
+          "median_px": 1.1425009255248888,
+          "median_sampson_px": 0.4226574881793148,
+          "within_2p2": 0.9418604651162791,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.3334380974394655e-08,
+          "rotation_difference_deg": 0.3491980869492395,
+          "difference_at_background_mm": 1.4150498335706567
+        },
+        "051_large_clamp": {
+          "median_px": 1.1423835537675129,
+          "median_sampson_px": 0.4224615135994104,
+          "within_2p2": 0.9418604651162791,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 2.0396493577434782e-08,
+          "rotation_difference_deg": 0.349211191387747,
+          "difference_at_background_mm": 1.415347470608201
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        4.799392698401287e-05,
+        0.000930810130081848
+      ]
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 44,
+      "background": {
+        "median_px": 0.5601122500026904,
+        "median_sampson_px": 0.17301564180336243,
+        "within_2p2": 0.9318181818181818
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 1.484484913741606,
+          "median_sampson_px": 0.8995405863856214,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 7.468312530900523e-10,
+          "rotation_difference_deg": 0.2318683884298809,
+          "difference_at_background_mm": 1.7479439254447706
+        },
+        "008_pudding_box": {
+          "median_px": 1.4842803022630946,
+          "median_sampson_px": 0.8993108443516559,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 2.5263464584202033e-08,
+          "rotation_difference_deg": 0.23191567505380686,
+          "difference_at_background_mm": 1.7476365420125088
+        },
+        "019_pitcher_base": {
+          "median_px": 1.4844904082153518,
+          "median_sampson_px": 0.899457645643432,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.4033219031261979e-13,
+          "quaternion_motion_max_abs": 1.1211276525202596e-09,
+          "rotation_difference_deg": 0.2318947384600773,
+          "difference_at_background_mm": 1.7479400111614858
+        },
+        "025_mug": {
+          "median_px": 1.4844859734995737,
+          "median_sampson_px": 0.8994856080298914,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.788182708491794e-09,
+          "rotation_difference_deg": 0.23189178904051505,
+          "difference_at_background_mm": 1.7479256086506574
+        },
+        "036_wood_block": {
+          "median_px": 1.484516889683218,
+          "median_sampson_px": 0.8993620273823799,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 2.0495186137532011e-13,
+          "quaternion_motion_max_abs": 1.0373476230784995e-08,
+          "rotation_difference_deg": 0.23192676788469074,
+          "difference_at_background_mm": 1.7479537858189587
+        },
+        "051_large_clamp": {
+          "median_px": 1.4842860480633306,
+          "median_sampson_px": 0.8993589459092591,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.7288250917028504e-13,
+          "quaternion_motion_max_abs": 1.708297402494563e-08,
+          "rotation_difference_deg": 0.23189716924519954,
+          "difference_at_background_mm": 1.7476696510002525
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        8.010016805460548e-05,
+        0.00045931408087640117
+      ]
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 62,
+      "background": {
+        "median_px": 0.5084347812672152,
+        "median_sampson_px": 0.1866594637535065,
+        "within_2p2": 0.9354838709677419
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 12.360741378936995,
+          "median_sampson_px": 8.067379169002589,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 9.782497034649396e-10,
+          "rotation_difference_deg": 1.859408038463325,
+          "difference_at_background_mm": 15.375948604646988
+        },
+        "011_banana": {
+          "median_px": 12.361442509025187,
+          "median_sampson_px": 8.067683833851705,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.9895196601282805e-13,
+          "quaternion_motion_max_abs": 1.2076256404591756e-08,
+          "rotation_difference_deg": 1.8595375168986377,
+          "difference_at_background_mm": 15.376445925315505
+        },
+        "019_pitcher_base": {
+          "median_px": 12.360630981596024,
+          "median_sampson_px": 8.067341540070432,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 9.54438736378016e-10,
+          "rotation_difference_deg": 1.8593796547061383,
+          "difference_at_background_mm": 15.375863998526548
+        },
+        "024_bowl": {
+          "median_px": 12.360474063325096,
+          "median_sampson_px": 8.06722438890235,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 4.579669976578771e-16,
+          "rotation_difference_deg": 1.859387889794634,
+          "difference_at_background_mm": 15.375699683305072
+        },
+        "035_power_drill": {
+          "median_px": 12.360441508913668,
+          "median_sampson_px": 8.067206912202321,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.9065862296939058e-13,
+          "quaternion_motion_max_abs": 1.570782945381488e-08,
+          "rotation_difference_deg": 1.8593590557959627,
+          "difference_at_background_mm": 15.375845440031808
+        },
+        "052_extra_large_clamp": {
+          "median_px": 12.360384720601228,
+          "median_sampson_px": 8.067167008029184,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.7053025658242404e-13,
+          "quaternion_motion_max_abs": 2.6120673311813558e-08,
+          "rotation_difference_deg": 1.8593913285557682,
+          "difference_at_background_mm": 15.375477867402251
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00021534737265957354,
+        0.001294388397721682
+      ]
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 50,
+      "background": {
+        "median_px": 0.6696262273051681,
+        "median_sampson_px": 0.2518799283996594,
+        "within_2p2": 0.86
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 2.214276781767537,
+          "median_sampson_px": 1.0381314309082588,
+          "within_2p2": 0.48,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 3.813165935784291e-09,
+          "rotation_difference_deg": 0.5331819256878539,
+          "difference_at_background_mm": 2.840760107833483
+        },
+        "011_banana": {
+          "median_px": 2.214489507647177,
+          "median_sampson_px": 1.0380738323889525,
+          "within_2p2": 0.48,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 1.46226004360539e-08,
+          "rotation_difference_deg": 0.5332062331798302,
+          "difference_at_background_mm": 2.8402807021718655
+        },
+        "019_pitcher_base": {
+          "median_px": 2.2143398795690787,
+          "median_sampson_px": 1.038144135478921,
+          "within_2p2": 0.48,
+          "max_cuboid_projection_px": 1.9065862296939058e-13,
+          "quaternion_motion_max_abs": 4.916609078198242e-09,
+          "rotation_difference_deg": 0.5331770230156134,
+          "difference_at_background_mm": 2.8406245402729926
+        },
+        "024_bowl": {
+          "median_px": 2.21413305294721,
+          "median_sampson_px": 1.038138572862285,
+          "within_2p2": 0.48,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 9.43689570931383e-16,
+          "rotation_difference_deg": 0.5331772071697188,
+          "difference_at_background_mm": 2.8409970365238424
+        },
+        "035_power_drill": {
+          "median_px": 2.2141543496867166,
+          "median_sampson_px": 1.0381338957805932,
+          "within_2p2": 0.48,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 1.5537236594531656e-08,
+          "rotation_difference_deg": 0.5331515169714149,
+          "difference_at_background_mm": 2.8409535276295403
+        },
+        "052_extra_large_clamp": {
+          "median_px": 2.2142257531798286,
+          "median_sampson_px": 1.0381363911076162,
+          "within_2p2": 0.48,
+          "max_cuboid_projection_px": 1.7053025658242404e-13,
+          "quaternion_motion_max_abs": 3.0267125680771834e-08,
+          "rotation_difference_deg": 0.5331773860547177,
+          "difference_at_background_mm": 2.8407358635607016
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001517989375020396,
+        0.0007878183288145716
+      ]
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 50,
+      "background": {
+        "median_px": 0.49952921459919675,
+        "median_sampson_px": 0.21463987178115987,
+        "within_2p2": 0.92
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 1.1962331702253346,
+          "median_sampson_px": 0.42970549821165216,
+          "within_2p2": 0.92,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 3.3543553767945156e-09,
+          "rotation_difference_deg": 0.16226762633535466,
+          "difference_at_background_mm": 1.7536581275908762
+        },
+        "011_banana": {
+          "median_px": 1.1960443993185348,
+          "median_sampson_px": 0.4297318401452917,
+          "within_2p2": 0.92,
+          "max_cuboid_projection_px": 1.6633378991627446e-13,
+          "quaternion_motion_max_abs": 9.866809359132533e-09,
+          "rotation_difference_deg": 0.16225514736088312,
+          "difference_at_background_mm": 1.7535833568567332
+        },
+        "019_pitcher_base": {
+          "median_px": 1.1960492821157067,
+          "median_sampson_px": 0.4296936707546139,
+          "within_2p2": 0.92,
+          "max_cuboid_projection_px": 1.4369837526939964e-13,
+          "quaternion_motion_max_abs": 3.960561122118289e-09,
+          "rotation_difference_deg": 0.16225959953290855,
+          "difference_at_background_mm": 1.7535654505433256
+        },
+        "024_bowl": {
+          "median_px": 1.1967001808947826,
+          "median_sampson_px": 0.42992983129968965,
+          "within_2p2": 0.92,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 7.771561172376096e-16,
+          "rotation_difference_deg": 0.16226087362288705,
+          "difference_at_background_mm": 1.7539042908332592
+        },
+        "035_power_drill": {
+          "median_px": 1.196372115214177,
+          "median_sampson_px": 0.4299419668364086,
+          "within_2p2": 0.92,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 5.708789562602901e-09,
+          "rotation_difference_deg": 0.16224950568211594,
+          "difference_at_background_mm": 1.7535680258702153
+        },
+        "052_extra_large_clamp": {
+          "median_px": 1.1966203227432768,
+          "median_sampson_px": 0.43002119472735223,
+          "within_2p2": 0.92,
+          "max_cuboid_projection_px": 2.5421149729252077e-13,
+          "quaternion_motion_max_abs": 1.5198360688029044e-08,
+          "rotation_difference_deg": 0.16226126784738057,
+          "difference_at_background_mm": 1.7539059043430407
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        6.540151334831986e-05,
+        0.00080650817301606
+      ]
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 49,
+      "background": {
+        "median_px": 1.095744268199844,
+        "median_sampson_px": 0.3623140358865151,
+        "within_2p2": 0.8367346938775511
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 6.180464725549941,
+          "median_sampson_px": 2.52228418311471,
+          "within_2p2": 0.12244897959183673,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 8.465450562766819e-16,
+          "rotation_difference_deg": 1.356244370258748,
+          "difference_at_background_mm": 6.752717659249619
+        },
+        "011_banana": {
+          "median_px": 6.180390856820794,
+          "median_sampson_px": 2.521816644996957,
+          "within_2p2": 0.12244897959183673,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.3316647099203003e-08,
+          "rotation_difference_deg": 1.3564544651644321,
+          "difference_at_background_mm": 6.752573810742426
+        },
+        "019_pitcher_base": {
+          "median_px": 6.180573596953479,
+          "median_sampson_px": 2.522396270042441,
+          "within_2p2": 0.12244897959183673,
+          "max_cuboid_projection_px": 1.9895196601282805e-13,
+          "quaternion_motion_max_abs": 3.0019179642071236e-09,
+          "rotation_difference_deg": 1.356470051912601,
+          "difference_at_background_mm": 6.753514290153547
+        },
+        "021_bleach_cleanser": {
+          "median_px": 6.180679905822321,
+          "median_sampson_px": 2.5219655038577553,
+          "within_2p2": 0.12244897959183673,
+          "max_cuboid_projection_px": 9.947598300641403e-14,
+          "quaternion_motion_max_abs": 5.967448757360216e-16,
+          "rotation_difference_deg": 1.3565246450006312,
+          "difference_at_background_mm": 6.753078829072765
+        },
+        "051_large_clamp": {
+          "median_px": 6.179695111836053,
+          "median_sampson_px": 2.5220411232326434,
+          "within_2p2": 0.12244897959183673,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 5.456046864305009e-09,
+          "rotation_difference_deg": 1.356312862610843,
+          "difference_at_background_mm": 6.7526906659342165
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0003128495063735625,
+        0.002363354199650529
+      ]
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 64,
+      "background": {
+        "median_px": 0.7558428335555737,
+        "median_sampson_px": 0.23003068756516887,
+        "within_2p2": 0.84375
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 1.0143932401435365,
+          "median_sampson_px": 0.37138634711303176,
+          "within_2p2": 0.84375,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 8.743006318923108e-16,
+          "rotation_difference_deg": 0.27789820856824277,
+          "difference_at_background_mm": 2.0617860415307874
+        },
+        "011_banana": {
+          "median_px": 1.0144744280530642,
+          "median_sampson_px": 0.37135605880872824,
+          "within_2p2": 0.84375,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.662945372544634e-08,
+          "rotation_difference_deg": 0.2779332433132866,
+          "difference_at_background_mm": 2.0620103018869473
+        },
+        "019_pitcher_base": {
+          "median_px": 1.0145099016576176,
+          "median_sampson_px": 0.3713585329698488,
+          "within_2p2": 0.84375,
+          "max_cuboid_projection_px": 1.3101760682293512e-13,
+          "quaternion_motion_max_abs": 5.8206963554630065e-09,
+          "rotation_difference_deg": 0.27793742555977147,
+          "difference_at_background_mm": 2.0619098875901405
+        },
+        "021_bleach_cleanser": {
+          "median_px": 1.0144870597074802,
+          "median_sampson_px": 0.37135633278199454,
+          "within_2p2": 0.84375,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.27794440572049617,
+          "difference_at_background_mm": 2.0618953115960497
+        },
+        "051_large_clamp": {
+          "median_px": 1.014494817708787,
+          "median_sampson_px": 0.3713708569140265,
+          "within_2p2": 0.84375,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 7.26430832154179e-09,
+          "rotation_difference_deg": 0.27791626487106735,
+          "difference_at_background_mm": 2.0620815581616014
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        6.969638284532028e-05,
+        0.00041199231418394836
+      ]
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 46,
+      "background": {
+        "median_px": 0.6205773125790655,
+        "median_sampson_px": 0.20403802003856086,
+        "within_2p2": 0.9347826086956522
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 4.2405847109648604,
+          "median_sampson_px": 2.147090408985816,
+          "within_2p2": 0.043478260869565216,
+          "max_cuboid_projection_px": 1.1457157353758233e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.856068807127152,
+          "difference_at_background_mm": 4.45703498007765
+        },
+        "011_banana": {
+          "median_px": 4.240310328229754,
+          "median_sampson_px": 2.1469603718292656,
+          "within_2p2": 0.043478260869565216,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.5225789641056835e-09,
+          "rotation_difference_deg": 0.8560480450077725,
+          "difference_at_background_mm": 4.456919189384414
+        },
+        "019_pitcher_base": {
+          "median_px": 4.24024594172767,
+          "median_sampson_px": 2.146307025958612,
+          "within_2p2": 0.043478260869565216,
+          "max_cuboid_projection_px": 2.1248079284398613e-13,
+          "quaternion_motion_max_abs": 7.720476098704854e-10,
+          "rotation_difference_deg": 0.8560555089905683,
+          "difference_at_background_mm": 4.4561835322205665
+        },
+        "021_bleach_cleanser": {
+          "median_px": 4.240557694280687,
+          "median_sampson_px": 2.146882157680252,
+          "within_2p2": 0.043478260869565216,
+          "max_cuboid_projection_px": 7.105427357601002e-14,
+          "quaternion_motion_max_abs": 5.898059818321144e-16,
+          "rotation_difference_deg": 0.8560748601929669,
+          "difference_at_background_mm": 4.456844690427394
+        },
+        "051_large_clamp": {
+          "median_px": 4.2399555301406355,
+          "median_sampson_px": 2.146260853536865,
+          "within_2p2": 0.043478260869565216,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 2.188813091191788e-08,
+          "rotation_difference_deg": 0.8560178439193472,
+          "difference_at_background_mm": 4.456009056193044
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00017761775283289003,
+        0.0014999716800534859
+      ]
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 42,
+      "background": {
+        "median_px": 0.8507747799047384,
+        "median_sampson_px": 0.3129272091720038,
+        "within_2p2": 0.9285714285714286
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 2.5830121145699634,
+          "median_sampson_px": 1.5221942457511455,
+          "within_2p2": 0.42857142857142855,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 5.551115123125783e-16,
+          "rotation_difference_deg": 0.49130457900209706,
+          "difference_at_background_mm": 4.889116593426536
+        },
+        "009_gelatin_box": {
+          "median_px": 2.5819526198030327,
+          "median_sampson_px": 1.5215540730670134,
+          "within_2p2": 0.42857142857142855,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 2.5895327528113743e-08,
+          "rotation_difference_deg": 0.49109793392496703,
+          "difference_at_background_mm": 4.887522296141944
+        },
+        "036_wood_block": {
+          "median_px": 2.582911056084939,
+          "median_sampson_px": 1.5222092467986077,
+          "within_2p2": 0.42857142857142855,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.975378285945517e-08,
+          "rotation_difference_deg": 0.4911893640543968,
+          "difference_at_background_mm": 4.888592312111834
+        },
+        "040_large_marker": {
+          "median_px": 2.5831229715610555,
+          "median_sampson_px": 1.522269177491838,
+          "within_2p2": 0.42857142857142855,
+          "max_cuboid_projection_px": 2.4116620165382783e-13,
+          "quaternion_motion_max_abs": 3.855528618590398e-08,
+          "rotation_difference_deg": 0.49127829769412734,
+          "difference_at_background_mm": 4.889031943078513
+        },
+        "052_extra_large_clamp": {
+          "median_px": 2.582575580338626,
+          "median_sampson_px": 1.5219466355105717,
+          "within_2p2": 0.42857142857142855,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 3.6466481417862795e-08,
+          "rotation_difference_deg": 0.491170689996927,
+          "difference_at_background_mm": 4.888141828310401
+        },
+        "061_foam_brick": {
+          "median_px": 2.583039483573118,
+          "median_sampson_px": 1.5222139761358373,
+          "within_2p2": 0.42857142857142855,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 3.8163916471489756e-16,
+          "rotation_difference_deg": 0.4912694951494617,
+          "difference_at_background_mm": 4.889037781222855
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0002817763478673668,
+        0.0018945160948845416
+      ]
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 79,
+      "background": {
+        "median_px": 0.386109104513103,
+        "median_sampson_px": 0.09092794664272374,
+        "within_2p2": 0.9493670886075949
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 1.8057507446837076,
+          "median_sampson_px": 0.5877990687209164,
+          "within_2p2": 0.5949367088607594,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.163336342344337e-16,
+          "rotation_difference_deg": 0.283220619318307,
+          "difference_at_background_mm": 2.7167900798844933
+        },
+        "009_gelatin_box": {
+          "median_px": 1.8055644453694053,
+          "median_sampson_px": 0.5878326507492935,
+          "within_2p2": 0.5949367088607594,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 8.979137045006524e-09,
+          "rotation_difference_deg": 0.28336714921954076,
+          "difference_at_background_mm": 2.7168500124396755
+        },
+        "036_wood_block": {
+          "median_px": 1.8055226861329765,
+          "median_sampson_px": 0.587747468857887,
+          "within_2p2": 0.5949367088607594,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 6.7992462077226534e-09,
+          "rotation_difference_deg": 0.2832762025186733,
+          "difference_at_background_mm": 2.7168628901771408
+        },
+        "040_large_marker": {
+          "median_px": 1.805747157316863,
+          "median_sampson_px": 0.5877188366177897,
+          "within_2p2": 0.5949367088607594,
+          "max_cuboid_projection_px": 1.7053025658242404e-13,
+          "quaternion_motion_max_abs": 1.785177328184062e-08,
+          "rotation_difference_deg": 0.28323692599529326,
+          "difference_at_background_mm": 2.717006685282223
+        },
+        "052_extra_large_clamp": {
+          "median_px": 1.8057639884428953,
+          "median_sampson_px": 0.5878826668630854,
+          "within_2p2": 0.5949367088607594,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.4623450356882062e-08,
+          "rotation_difference_deg": 0.2833126669402069,
+          "difference_at_background_mm": 2.7169386626658363
+        },
+        "061_foam_brick": {
+          "median_px": 1.805741980662711,
+          "median_sampson_px": 0.5877495845692307,
+          "within_2p2": 0.5949367088607594,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.28324291587112227,
+          "difference_at_background_mm": 2.716937081396463
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001744458260343427,
+        0.0005434313387250693
+      ]
+    },
+    {
+      "scene": "003_009_036_040_052_061",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 45,
+      "background": {
+        "median_px": 0.46116025392718374,
+        "median_sampson_px": 0.10146647057790079,
+        "within_2p2": 0.9111111111111111
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 4.1015610822654684,
+          "median_sampson_px": 2.0220627883423505,
+          "within_2p2": 0.35555555555555557,
+          "max_cuboid_projection_px": 6.394884621840902e-14,
+          "quaternion_motion_max_abs": 5.551115123125783e-16,
+          "rotation_difference_deg": 0.7664846919926186,
+          "difference_at_background_mm": 2.603689697194177
+        },
+        "009_gelatin_box": {
+          "median_px": 4.10370835401381,
+          "median_sampson_px": 2.0243261723560466,
+          "within_2p2": 0.35555555555555557,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.2697613159702581e-08,
+          "rotation_difference_deg": 0.7667828805966763,
+          "difference_at_background_mm": 2.6050228099609556
+        },
+        "036_wood_block": {
+          "median_px": 4.101866259757939,
+          "median_sampson_px": 2.0242270754202423,
+          "within_2p2": 0.35555555555555557,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 9.547944171406364e-09,
+          "rotation_difference_deg": 0.7666473956717699,
+          "difference_at_background_mm": 2.6062799016627483
+        },
+        "040_large_marker": {
+          "median_px": 4.101195325567433,
+          "median_sampson_px": 2.022711946337736,
+          "within_2p2": 0.35555555555555557,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 9.241317898422974e-09,
+          "rotation_difference_deg": 0.7665187828328233,
+          "difference_at_background_mm": 2.6049625911486074
+        },
+        "052_extra_large_clamp": {
+          "median_px": 4.101972730302825,
+          "median_sampson_px": 2.0244313271100975,
+          "within_2p2": 0.35555555555555557,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 6.396735988123403e-09,
+          "rotation_difference_deg": 0.7666720778576659,
+          "difference_at_background_mm": 2.606857105574652
+        },
+        "061_foam_brick": {
+          "median_px": 4.101560636341951,
+          "median_sampson_px": 2.022423704724721,
+          "within_2p2": 0.35555555555555557,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.7665308739819301,
+          "difference_at_background_mm": 2.60427711683987
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0007161181369780843,
+        0.0031976774401625413
+      ]
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 48,
+      "background": {
+        "median_px": 0.8812374008697517,
+        "median_sampson_px": 0.32985193914183786,
+        "within_2p2": 0.8333333333333334
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 7.03030138533782,
+          "median_sampson_px": 2.6316333614313576,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 4.3993847592682656e-09,
+          "rotation_difference_deg": 1.8143421004726359,
+          "difference_at_background_mm": 25.67963225573776
+        },
+        "007_tuna_fish_can": {
+          "median_px": 7.030405588805893,
+          "median_sampson_px": 2.631543864060517,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 1.8143379226203675,
+          "difference_at_background_mm": 25.679450543991635
+        },
+        "010_potted_meat_can": {
+          "median_px": 7.030351392242354,
+          "median_sampson_px": 2.6316156135978614,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 5.7327513180993606e-08,
+          "rotation_difference_deg": 1.8143270844070971,
+          "difference_at_background_mm": 25.679866172304703
+        },
+        "019_pitcher_base": {
+          "median_px": 7.0304416619014525,
+          "median_sampson_px": 2.6316464544922717,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 1.032976638948302e-08,
+          "rotation_difference_deg": 1.814330086293016,
+          "difference_at_background_mm": 25.67993624020049
+        },
+        "051_large_clamp": {
+          "median_px": 7.03017009058156,
+          "median_sampson_px": 2.6317736353253016,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 1.065613730588666e-08,
+          "rotation_difference_deg": 1.8143497672739666,
+          "difference_at_background_mm": 25.67970677032426
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00011587441592951439,
+        0.0005629299473251296
+      ]
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 90,
+      "background": {
+        "median_px": 0.5366075056117273,
+        "median_sampson_px": 0.12460903877276688,
+        "within_2p2": 0.9111111111111111
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 13.664077705199857,
+          "median_sampson_px": 7.045403037312826,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 3.3534042279126375e-09,
+          "rotation_difference_deg": 0.23214840568683276,
+          "difference_at_background_mm": 21.592257326467738
+        },
+        "007_tuna_fish_can": {
+          "median_px": 13.664094462447855,
+          "median_sampson_px": 7.04478015413087,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 4.718447854656915e-16,
+          "rotation_difference_deg": 0.23218729974564975,
+          "difference_at_background_mm": 21.59143311568031
+        },
+        "010_potted_meat_can": {
+          "median_px": 13.663717490953506,
+          "median_sampson_px": 7.04493732055842,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.530555893832145e-13,
+          "quaternion_motion_max_abs": 3.8208517487078875e-08,
+          "rotation_difference_deg": 0.2321059648454221,
+          "difference_at_background_mm": 21.591486680040703
+        },
+        "019_pitcher_base": {
+          "median_px": 13.664492349648864,
+          "median_sampson_px": 7.045137525028576,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 5.565620783687386e-09,
+          "rotation_difference_deg": 0.23211780257886272,
+          "difference_at_background_mm": 21.592194326996694
+        },
+        "051_large_clamp": {
+          "median_px": 13.663763631384295,
+          "median_sampson_px": 7.045038682612171,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 6.207856340090245e-09,
+          "rotation_difference_deg": 0.23208407817043794,
+          "difference_at_background_mm": 21.59224384813377
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0002548882559913392,
+        0.0014896749466633873
+      ]
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 73,
+      "background": {
+        "median_px": 0.527603443633929,
+        "median_sampson_px": 0.20088711570135287,
+        "within_2p2": 0.8904109589041096
+      },
+      "objects": {
+        "005_tomato_soup_can": {
+          "median_px": 3.2342117860114232,
+          "median_sampson_px": 1.918666047336542,
+          "within_2p2": 0.3287671232876712,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.2414553170192466e-09,
+          "rotation_difference_deg": 0.5937428722691048,
+          "difference_at_background_mm": 3.8367548555970807
+        },
+        "007_tuna_fish_can": {
+          "median_px": 3.233606742380552,
+          "median_sampson_px": 1.918792661039309,
+          "within_2p2": 0.3287671232876712,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 3.5735303605122226e-16,
+          "rotation_difference_deg": 0.5937076904379864,
+          "difference_at_background_mm": 3.836735621654245
+        },
+        "010_potted_meat_can": {
+          "median_px": 3.235310617051863,
+          "median_sampson_px": 1.91883745267297,
+          "within_2p2": 0.3287671232876712,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 6.149925235940379e-07,
+          "rotation_difference_deg": 0.593829272758798,
+          "difference_at_background_mm": 3.836564280948566
+        },
+        "019_pitcher_base": {
+          "median_px": 3.2356412648303103,
+          "median_sampson_px": 1.9177080450756663,
+          "within_2p2": 0.3287671232876712,
+          "max_cuboid_projection_px": 1.7053025658242404e-13,
+          "quaternion_motion_max_abs": 3.404995820022183e-09,
+          "rotation_difference_deg": 0.5937154467873879,
+          "difference_at_background_mm": 3.838031762546487
+        },
+        "051_large_clamp": {
+          "median_px": 3.2351446387243468,
+          "median_sampson_px": 1.918541620904153,
+          "within_2p2": 0.3287671232876712,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 1.573336998877961e-08,
+          "rotation_difference_deg": 0.5937946174136706,
+          "difference_at_background_mm": 3.83761651517442
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00044315375858464026,
+        0.0026790470242817658
+      ]
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 35,
+      "background": {
+        "median_px": 0.6743485454919929,
+        "median_sampson_px": 0.20900339802461942,
+        "within_2p2": 0.8857142857142857
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 5.868604434061189,
+          "median_sampson_px": 2.868319406198409,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 1.23159515929139,
+          "difference_at_background_mm": 6.63985647609475
+        },
+        "004_sugar_box": {
+          "median_px": 5.868515811258734,
+          "median_sampson_px": 2.86827706380554,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 2.0495186137532011e-13,
+          "quaternion_motion_max_abs": 1.753452333330685e-08,
+          "rotation_difference_deg": 1.2315981227661197,
+          "difference_at_background_mm": 6.639750699666161
+        },
+        "024_bowl": {
+          "median_px": 5.8684393045100665,
+          "median_sampson_px": 2.868236588972698,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 2.498001805406602e-16,
+          "rotation_difference_deg": 1.2315860886381913,
+          "difference_at_background_mm": 6.639687586543693
+        },
+        "025_mug": {
+          "median_px": 5.8686648148317015,
+          "median_sampson_px": 2.868353247764863,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.2323848955220207e-08,
+          "rotation_difference_deg": 1.2315835306598293,
+          "difference_at_background_mm": 6.639937495233626
+        },
+        "061_foam_brick": {
+          "median_px": 5.868628896170153,
+          "median_sampson_px": 2.8683549772705597,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 2.0495186137532011e-13,
+          "quaternion_motion_max_abs": 7.771561172376096e-16,
+          "rotation_difference_deg": 1.231614851533256,
+          "difference_at_background_mm": 6.6398690815505645
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        4.482108358771678e-05,
+        0.000271678844161814
+      ]
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 78,
+      "background": {
+        "median_px": 0.6017749804058017,
+        "median_sampson_px": 0.17230624546314227,
+        "within_2p2": 0.8974358974358975
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 5.745971264913001,
+          "median_sampson_px": 2.004985613294478,
+          "within_2p2": 0.01282051282051282,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 3.8163916471489756e-16,
+          "rotation_difference_deg": 1.2447666946998375,
+          "difference_at_background_mm": 10.301837481225556
+        },
+        "004_sugar_box": {
+          "median_px": 5.745951768790461,
+          "median_sampson_px": 2.0049515578666157,
+          "within_2p2": 0.01282051282051282,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 2.3259507583861527e-08,
+          "rotation_difference_deg": 1.2447644467511654,
+          "difference_at_background_mm": 10.301826119314603
+        },
+        "024_bowl": {
+          "median_px": 5.745980860562007,
+          "median_sampson_px": 2.004965154429485,
+          "within_2p2": 0.01282051282051282,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 1.2447720488465452,
+          "difference_at_background_mm": 10.30185551036717
+        },
+        "025_mug": {
+          "median_px": 5.745974866965716,
+          "median_sampson_px": 2.005005586231825,
+          "within_2p2": 0.01282051282051282,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.764111395852197e-08,
+          "rotation_difference_deg": 1.244771492137611,
+          "difference_at_background_mm": 10.30182810162723
+        },
+        "061_foam_brick": {
+          "median_px": 5.746038588354928,
+          "median_sampson_px": 2.0049906959260904,
+          "within_2p2": 0.01282051282051282,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 4.718447854656915e-16,
+          "rotation_difference_deg": 1.244770219373488,
+          "difference_at_background_mm": 10.301847510910225
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        2.634275661277943e-05,
+        0.00016168408943375315
+      ]
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 67,
+      "background": {
+        "median_px": 0.4892253455462619,
+        "median_sampson_px": 0.20600723682853211,
+        "within_2p2": 0.8955223880597015
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 1.6287191197690698,
+          "median_sampson_px": 0.6556358495879464,
+          "within_2p2": 0.7611940298507462,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 5.551115123125783e-16,
+          "rotation_difference_deg": 0.2824424567553139,
+          "difference_at_background_mm": 2.5461552668019456
+        },
+        "004_sugar_box": {
+          "median_px": 1.6285840631949173,
+          "median_sampson_px": 0.6557418319956625,
+          "within_2p2": 0.7611940298507462,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 3.0567589917596116e-09,
+          "rotation_difference_deg": 0.28243953085979284,
+          "difference_at_background_mm": 2.545833790203744
+        },
+        "024_bowl": {
+          "median_px": 1.6285492305482554,
+          "median_sampson_px": 0.655615353492357,
+          "within_2p2": 0.7611940298507462,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.0245584642661925e-16,
+          "rotation_difference_deg": 0.2824573408890838,
+          "difference_at_background_mm": 2.5459401167942715
+        },
+        "025_mug": {
+          "median_px": 1.6288122907321787,
+          "median_sampson_px": 0.6556284573428968,
+          "within_2p2": 0.7611940298507462,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 3.749656668494694e-09,
+          "rotation_difference_deg": 0.2824576327872197,
+          "difference_at_background_mm": 2.546416052491494
+        },
+        "061_foam_brick": {
+          "median_px": 1.6286648096226608,
+          "median_sampson_px": 0.6551013986731035,
+          "within_2p2": 0.7611940298507462,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.28245331981310856,
+          "difference_at_background_mm": 2.546128216365687
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00014027893332986505,
+        0.0006108984213149536
+      ]
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 56,
+      "background": {
+        "median_px": 0.808258635540592,
+        "median_sampson_px": 0.27883543900948093,
+        "within_2p2": 0.8035714285714286
+      },
+      "objects": {
+        "008_pudding_box": {
+          "median_px": 17.025683800620655,
+          "median_sampson_px": 1.7481734082203721,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.0561981423083964e-08,
+          "rotation_difference_deg": 0.7268971804439053,
+          "difference_at_background_mm": 29.881645523172164
+        },
+        "009_gelatin_box": {
+          "median_px": 17.025125729738583,
+          "median_sampson_px": 1.7470457548742226,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 2.6408078931949852e-08,
+          "rotation_difference_deg": 0.7271469977945528,
+          "difference_at_background_mm": 29.881477724129535
+        },
+        "024_bowl": {
+          "median_px": 17.024952568267885,
+          "median_sampson_px": 1.7478764990131104,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.7269782894156107,
+          "difference_at_background_mm": 29.880800265975672
+        },
+        "036_wood_block": {
+          "median_px": 17.025928291270972,
+          "median_sampson_px": 1.7480650373245725,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.430537802105114e-08,
+          "rotation_difference_deg": 0.7267726818878548,
+          "difference_at_background_mm": 29.882133103603135
+        },
+        "051_large_clamp": {
+          "median_px": 17.025921893375745,
+          "median_sampson_px": 1.7486538661094224,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 8.987733679556355e-14,
+          "quaternion_motion_max_abs": 4.4832616438728046e-09,
+          "rotation_difference_deg": 0.7267161858576185,
+          "difference_at_background_mm": 29.881962049268395
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0006776499908868526,
+        0.001807623006964041
+      ]
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 73,
+      "background": {
+        "median_px": 0.396743491160421,
+        "median_sampson_px": 0.10292070760297647,
+        "within_2p2": 0.9863013698630136
+      },
+      "objects": {
+        "008_pudding_box": {
+          "median_px": 0.9730880114515283,
+          "median_sampson_px": 0.4741408020534854,
+          "within_2p2": 0.9863013698630136,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.003047182812633e-08,
+          "rotation_difference_deg": 0.2281263440987041,
+          "difference_at_background_mm": 1.418462349428975
+        },
+        "009_gelatin_box": {
+          "median_px": 0.9720455080366668,
+          "median_sampson_px": 0.47375696914224985,
+          "within_2p2": 0.9863013698630136,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 1.0853075984793015e-08,
+          "rotation_difference_deg": 0.2280238640053793,
+          "difference_at_background_mm": 1.417928760355052
+        },
+        "024_bowl": {
+          "median_px": 0.9721141120247122,
+          "median_sampson_px": 0.473973460877742,
+          "within_2p2": 0.9863013698630136,
+          "max_cuboid_projection_px": 7.105427357601002e-14,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.22809117243364876,
+          "difference_at_background_mm": 1.418320656092257
+        },
+        "036_wood_block": {
+          "median_px": 0.9742638621799405,
+          "median_sampson_px": 0.47414329563073765,
+          "within_2p2": 0.9863013698630136,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 7.606190705056193e-09,
+          "rotation_difference_deg": 0.2280488185034528,
+          "difference_at_background_mm": 1.4185071413519494
+        },
+        "051_large_clamp": {
+          "median_px": 0.9734361266864188,
+          "median_sampson_px": 0.4742292550039487,
+          "within_2p2": 0.9863013698630136,
+          "max_cuboid_projection_px": 8.987733679556355e-14,
+          "quaternion_motion_max_abs": 3.490148968443574e-09,
+          "rotation_difference_deg": 0.22819028376546727,
+          "difference_at_background_mm": 1.4190677246295151
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00045521910604261374,
+        0.0027070565487418504
+      ]
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 91,
+      "background": {
+        "median_px": 0.3111496448469692,
+        "median_sampson_px": 0.09378963052010807,
+        "within_2p2": 0.9230769230769231
+      },
+      "objects": {
+        "008_pudding_box": {
+          "median_px": 0.8368023972781292,
+          "median_sampson_px": 0.38472120887160216,
+          "within_2p2": 0.9120879120879121,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.653769657153193e-09,
+          "rotation_difference_deg": 0.18680704374112014,
+          "difference_at_background_mm": 0.624800380694029
+        },
+        "009_gelatin_box": {
+          "median_px": 0.8367806900891137,
+          "median_sampson_px": 0.3847719225124024,
+          "within_2p2": 0.9120879120879121,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.362939946463631e-09,
+          "rotation_difference_deg": 0.18680422453826748,
+          "difference_at_background_mm": 0.6248281602568523
+        },
+        "024_bowl": {
+          "median_px": 0.8368316846332531,
+          "median_sampson_px": 0.38469732977030036,
+          "within_2p2": 0.9120879120879121,
+          "max_cuboid_projection_px": 7.652779469160725e-14,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 0.18680592197204593,
+          "difference_at_background_mm": 0.6247272699083731
+        },
+        "036_wood_block": {
+          "median_px": 0.8367519402427737,
+          "median_sampson_px": 0.38455783480841577,
+          "within_2p2": 0.9120879120879121,
+          "max_cuboid_projection_px": 2.8421709430404007e-13,
+          "quaternion_motion_max_abs": 2.6622939443277094e-09,
+          "rotation_difference_deg": 0.18679913069276077,
+          "difference_at_background_mm": 0.6246507715328097
+        },
+        "051_large_clamp": {
+          "median_px": 0.8368572228776217,
+          "median_sampson_px": 0.3846271993252313,
+          "within_2p2": 0.9120879120879121,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 2.964156348337862e-09,
+          "rotation_difference_deg": 0.18680820048123575,
+          "difference_at_background_mm": 0.6248160091856378
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        5.724741704126026e-05,
+        0.0003485790512196528
+      ]
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 56,
+      "background": {
+        "median_px": 0.8525970039498023,
+        "median_sampson_px": 0.2656507635667664,
+        "within_2p2": 0.875
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 4.185176820641432,
+          "median_sampson_px": 2.4568529026034405,
+          "within_2p2": 0.03571428571428571,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 9.992007221626409e-16,
+          "rotation_difference_deg": 0.39661510503901176,
+          "difference_at_background_mm": 9.570409517398108
+        },
+        "005_tomato_soup_can": {
+          "median_px": 4.185148003689131,
+          "median_sampson_px": 2.4567590552171064,
+          "within_2p2": 0.03571428571428571,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 8.507022065951109e-09,
+          "rotation_difference_deg": 0.3966010968380914,
+          "difference_at_background_mm": 9.570330282392828
+        },
+        "010_potted_meat_can": {
+          "median_px": 4.185178585930991,
+          "median_sampson_px": 2.4568131218437372,
+          "within_2p2": 0.03571428571428571,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 1.3566290035793571e-08,
+          "rotation_difference_deg": 0.39661639015635486,
+          "difference_at_background_mm": 9.570425266492022
+        },
+        "037_scissors": {
+          "median_px": 4.1851724666062635,
+          "median_sampson_px": 2.4568877532308395,
+          "within_2p2": 0.03571428571428571,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 9.01507585249206e-09,
+          "rotation_difference_deg": 0.396641138310589,
+          "difference_at_background_mm": 9.570339426511428
+        },
+        "061_foam_brick": {
+          "median_px": 4.18520315843588,
+          "median_sampson_px": 2.4568734431795027,
+          "within_2p2": 0.03571428571428571,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 2.220446049250313e-16,
+          "rotation_difference_deg": 0.396632316935786,
+          "difference_at_background_mm": 9.57046703192148
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        5.469484818330428e-05,
+        0.00022278995114191527
+      ]
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 80,
+      "background": {
+        "median_px": 0.3544207053078743,
+        "median_sampson_px": 0.09730115550336858,
+        "within_2p2": 0.9375
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 2.7080533641920956,
+          "median_sampson_px": 1.6811347336069904,
+          "within_2p2": 0.375,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.128641872824801e-16,
+          "rotation_difference_deg": 0.4863782015695108,
+          "difference_at_background_mm": 3.781093344543546
+        },
+        "005_tomato_soup_can": {
+          "median_px": 2.7079539081473385,
+          "median_sampson_px": 1.681068388718871,
+          "within_2p2": 0.375,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 3.808057908935569e-09,
+          "rotation_difference_deg": 0.48637865866729846,
+          "difference_at_background_mm": 3.780791300905534
+        },
+        "010_potted_meat_can": {
+          "median_px": 2.7080610681455157,
+          "median_sampson_px": 1.6810654432783585,
+          "within_2p2": 0.375,
+          "max_cuboid_projection_px": 1.0247593068766006e-13,
+          "quaternion_motion_max_abs": 7.709965485491743e-09,
+          "rotation_difference_deg": 0.48637766299253016,
+          "difference_at_background_mm": 3.7809548766608616
+        },
+        "037_scissors": {
+          "median_px": 2.7081099950546115,
+          "median_sampson_px": 1.6811781165767448,
+          "within_2p2": 0.375,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 2.8789508242643702e-09,
+          "rotation_difference_deg": 0.4863970252352247,
+          "difference_at_background_mm": 3.78108304742804
+        },
+        "061_foam_brick": {
+          "median_px": 2.7080110724787074,
+          "median_sampson_px": 1.6810397814375544,
+          "within_2p2": 0.375,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 3.885780586188048e-16,
+          "rotation_difference_deg": 0.48639034298221956,
+          "difference_at_background_mm": 3.78082779098284
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001333855679897327,
+        0.0009170067545067179
+      ]
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 83,
+      "background": {
+        "median_px": 0.22501361832397265,
+        "median_sampson_px": 0.10742550526546656,
+        "within_2p2": 0.9397590361445783
+      },
+      "objects": {
+        "003_cracker_box": {
+          "median_px": 1.6723875522869287,
+          "median_sampson_px": 0.932137541939142,
+          "within_2p2": 0.8313253012048193,
+          "max_cuboid_projection_px": 2.5421149729252077e-13,
+          "quaternion_motion_max_abs": 5.273559366969494e-16,
+          "rotation_difference_deg": 0.1297388443228484,
+          "difference_at_background_mm": 2.051150476603173
+        },
+        "005_tomato_soup_can": {
+          "median_px": 1.6721852574165719,
+          "median_sampson_px": 0.9321451134702088,
+          "within_2p2": 0.8313253012048193,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 1.57345997689462e-09,
+          "rotation_difference_deg": 0.12990621674379876,
+          "difference_at_background_mm": 2.050550596813316
+        },
+        "010_potted_meat_can": {
+          "median_px": 1.672297083907197,
+          "median_sampson_px": 0.9319038449949746,
+          "within_2p2": 0.8313253012048193,
+          "max_cuboid_projection_px": 8.987733679556355e-14,
+          "quaternion_motion_max_abs": 3.5486074669022205e-09,
+          "rotation_difference_deg": 0.1298477427279577,
+          "difference_at_background_mm": 2.050552893767144
+        },
+        "037_scissors": {
+          "median_px": 1.6719234651980301,
+          "median_sampson_px": 0.9326582009757255,
+          "within_2p2": 0.8313253012048193,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 4.1982737078449794e-09,
+          "rotation_difference_deg": 0.12984780863312162,
+          "difference_at_background_mm": 2.051174319802627
+        },
+        "061_foam_brick": {
+          "median_px": 1.672199672790727,
+          "median_sampson_px": 0.9322413062715936,
+          "within_2p2": 0.8313253012048193,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.12984876619096064,
+          "difference_at_background_mm": 2.050808559151011
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0002080056147880011,
+        0.001347070776057245
+      ]
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 48,
+      "background": {
+        "median_px": 0.7436259190451483,
+        "median_sampson_px": 0.18813605715577353,
+        "within_2p2": 0.8958333333333334
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 12.648593702841033,
+          "median_sampson_px": 2.5823459612773405,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 5.333590597234039e-07,
+          "rotation_difference_deg": 2.0583306147939977,
+          "difference_at_background_mm": 34.31333051179365
+        },
+        "007_tuna_fish_can": {
+          "median_px": 12.648864096355721,
+          "median_sampson_px": 2.582724779910153,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 7.771561172376096e-16,
+          "rotation_difference_deg": 2.0582270483365974,
+          "difference_at_background_mm": 34.31318117128388
+        },
+        "010_potted_meat_can": {
+          "median_px": 12.648807722061724,
+          "median_sampson_px": 2.5826801149706013,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 7.402569932035696e-09,
+          "rotation_difference_deg": 2.058228096650582,
+          "difference_at_background_mm": 34.31346712048226
+        },
+        "025_mug": {
+          "median_px": 12.649231367417773,
+          "median_sampson_px": 2.5826945418396465,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.849649059609826e-08,
+          "rotation_difference_deg": 2.0582706783499463,
+          "difference_at_background_mm": 34.31366169744934
+        },
+        "051_large_clamp": {
+          "median_px": 12.649223834054855,
+          "median_sampson_px": 2.5828420121625584,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 2.066597115657487e-08,
+          "rotation_difference_deg": 2.0582556879475207,
+          "difference_at_background_mm": 34.31324980042501
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0003015114656505485,
+        0.000941208166000049
+      ]
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 65,
+      "background": {
+        "median_px": 0.6948304131372146,
+        "median_sampson_px": 0.1165117039551148,
+        "within_2p2": 0.8461538461538461
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 2.515622221955611,
+          "median_sampson_px": 1.0786015257655124,
+          "within_2p2": 0.4153846153846154,
+          "max_cuboid_projection_px": 1.9065862296939058e-13,
+          "quaternion_motion_max_abs": 4.409962028883996e-08,
+          "rotation_difference_deg": 0.22502881574551473,
+          "difference_at_background_mm": 4.076762431010755
+        },
+        "007_tuna_fish_can": {
+          "median_px": 2.515330895060344,
+          "median_sampson_px": 1.0784474789790073,
+          "within_2p2": 0.4153846153846154,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 4.3368086899420177e-16,
+          "rotation_difference_deg": 0.22504451645052992,
+          "difference_at_background_mm": 4.07677842713059
+        },
+        "010_potted_meat_can": {
+          "median_px": 2.5155547408938013,
+          "median_sampson_px": 1.078391918909823,
+          "within_2p2": 0.4153846153846154,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.3692990144531514e-08,
+          "rotation_difference_deg": 0.22506653038411029,
+          "difference_at_background_mm": 4.076851527796891
+        },
+        "025_mug": {
+          "median_px": 2.516196151725477,
+          "median_sampson_px": 1.0785405643449275,
+          "within_2p2": 0.4153846153846154,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 3.7140693256998425e-08,
+          "rotation_difference_deg": 0.22521710843692552,
+          "difference_at_background_mm": 4.076760076349075
+        },
+        "051_large_clamp": {
+          "median_px": 2.515790994687164,
+          "median_sampson_px": 1.0784627955335864,
+          "within_2p2": 0.4153846153846154,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 1.249469446309992e-08,
+          "rotation_difference_deg": 0.22515717851366487,
+          "difference_at_background_mm": 4.076879898311075
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00020746875276771073,
+        0.0006525813331792557
+      ]
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 71,
+      "background": {
+        "median_px": 0.4375057623433474,
+        "median_sampson_px": 0.19308316717550533,
+        "within_2p2": 0.9014084507042254
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.1521649061255943,
+          "median_sampson_px": 0.5769477421161802,
+          "within_2p2": 0.8169014084507042,
+          "max_cuboid_projection_px": 1.449228509952941e-13,
+          "quaternion_motion_max_abs": 9.678796784873267e-09,
+          "rotation_difference_deg": 0.19349675273259215,
+          "difference_at_background_mm": 1.601928624817826
+        },
+        "007_tuna_fish_can": {
+          "median_px": 1.1522777352253502,
+          "median_sampson_px": 0.5773249162487057,
+          "within_2p2": 0.8169014084507042,
+          "max_cuboid_projection_px": 9.947598300641403e-14,
+          "quaternion_motion_max_abs": 2.498001805406602e-16,
+          "rotation_difference_deg": 0.19355404860701247,
+          "difference_at_background_mm": 1.6022412710823197
+        },
+        "010_potted_meat_can": {
+          "median_px": 1.1521569380021814,
+          "median_sampson_px": 0.577343031111379,
+          "within_2p2": 0.8169014084507042,
+          "max_cuboid_projection_px": 8.526512829121202e-14,
+          "quaternion_motion_max_abs": 4.063814455085302e-09,
+          "rotation_difference_deg": 0.19355990913888113,
+          "difference_at_background_mm": 1.601930453214435
+        },
+        "025_mug": {
+          "median_px": 1.151908865218192,
+          "median_sampson_px": 0.5772727964192755,
+          "within_2p2": 0.8169014084507042,
+          "max_cuboid_projection_px": 1.8198773652309366e-13,
+          "quaternion_motion_max_abs": 1.1317358262347144e-08,
+          "rotation_difference_deg": 0.193582205627894,
+          "difference_at_background_mm": 1.6022016803733785
+        },
+        "051_large_clamp": {
+          "median_px": 1.1519992875129146,
+          "median_sampson_px": 0.577293027133709,
+          "within_2p2": 0.8169014084507042,
+          "max_cuboid_projection_px": 6.355287432313019e-14,
+          "quaternion_motion_max_abs": 1.2288562598050667e-08,
+          "rotation_difference_deg": 0.19357247074674247,
+          "difference_at_background_mm": 1.6022515195829303
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.00016293437381236276,
+        0.0008246468954172299
+      ]
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "pair": [
+        0,
+        5
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 53,
+      "background": {
+        "median_px": 0.9000743120366733,
+        "median_sampson_px": 0.3344309266172558,
+        "within_2p2": 0.7735849056603774
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 9.07934797474166,
+          "median_sampson_px": 2.064039806820295,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 3.6835037797722237e-08,
+          "rotation_difference_deg": 1.885511508246147,
+          "difference_at_background_mm": 24.876700754963032
+        },
+        "007_tuna_fish_can": {
+          "median_px": 9.079414875732041,
+          "median_sampson_px": 2.06413854976212,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1368683772161603e-13,
+          "quaternion_motion_max_abs": 3.191891195797325e-16,
+          "rotation_difference_deg": 1.885566099371246,
+          "difference_at_background_mm": 24.876782293894628
+        },
+        "010_potted_meat_can": {
+          "median_px": 9.079416304325097,
+          "median_sampson_px": 2.0641404430787573,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 2.5421149729252077e-13,
+          "quaternion_motion_max_abs": 2.0759374386170037e-08,
+          "rotation_difference_deg": 1.8855344351716743,
+          "difference_at_background_mm": 24.87680893100556
+        },
+        "021_bleach_cleanser": {
+          "median_px": 9.079395571348144,
+          "median_sampson_px": 2.064028473986142,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 4.0245584642661925e-16,
+          "rotation_difference_deg": 1.8855338372202184,
+          "difference_at_background_mm": 24.87679314415105
+        },
+        "024_bowl": {
+          "median_px": 9.079395351580382,
+          "median_sampson_px": 2.0640296634517252,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 5.684341886080802e-14,
+          "quaternion_motion_max_abs": 4.440892098500626e-16,
+          "rotation_difference_deg": 1.885533876754684,
+          "difference_at_background_mm": 24.876633677696503
+        },
+        "036_wood_block": {
+          "median_px": 9.079810295651082,
+          "median_sampson_px": 2.064072861684067,
+          "within_2p2": 0.0,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 4.471635983299693e-07,
+          "rotation_difference_deg": 1.8855172517470171,
+          "difference_at_background_mm": 24.877192394795582
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0001664267431166746,
+        0.0010061722299398166
+      ]
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "pair": [
+        5,
+        10
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 88,
+      "background": {
+        "median_px": 0.6046631235207653,
+        "median_sampson_px": 0.10192376274804701,
+        "within_2p2": 0.9431818181818182
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.0932937543129624,
+          "median_sampson_px": 0.31719750034906025,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.6077746776921858e-13,
+          "quaternion_motion_max_abs": 2.3190494177760534e-08,
+          "rotation_difference_deg": 0.27397825731845643,
+          "difference_at_background_mm": 1.8737639244700601
+        },
+        "007_tuna_fish_can": {
+          "median_px": 1.092184541337433,
+          "median_sampson_px": 0.3173167032673395,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 7.008282842946301e-16,
+          "rotation_difference_deg": 0.27442632631985187,
+          "difference_at_background_mm": 1.8740375217253513
+        },
+        "010_potted_meat_can": {
+          "median_px": 1.0923553986878862,
+          "median_sampson_px": 0.31693889355935495,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.7053025658242404e-13,
+          "quaternion_motion_max_abs": 1.6527835100532684e-08,
+          "rotation_difference_deg": 0.2741305561558616,
+          "difference_at_background_mm": 1.873272921169378
+        },
+        "021_bleach_cleanser": {
+          "median_px": 1.0932591992187066,
+          "median_sampson_px": 0.31711446041275826,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 8.038873388460929e-14,
+          "quaternion_motion_max_abs": 2.498001805406602e-16,
+          "rotation_difference_deg": 0.27414071240892235,
+          "difference_at_background_mm": 1.873227458177449
+        },
+        "024_bowl": {
+          "median_px": 1.0934940885140445,
+          "median_sampson_px": 0.31769346458671016,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.2710574864626038e-13,
+          "quaternion_motion_max_abs": 6.661338147750939e-16,
+          "rotation_difference_deg": 0.2741579268341326,
+          "difference_at_background_mm": 1.8751024567997607
+        },
+        "036_wood_block": {
+          "median_px": 1.0940069581085285,
+          "median_sampson_px": 0.31815086719054564,
+          "within_2p2": 0.8636363636363636,
+          "max_cuboid_projection_px": 1.4210854715202004e-13,
+          "quaternion_motion_max_abs": 3.207585853176598e-08,
+          "rotation_difference_deg": 0.27461594573559434,
+          "difference_at_background_mm": 1.8728300416538575
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        0.0007215816861202868,
+        0.004494347418046368
+      ]
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "pair": [
+        50,
+        55
+      ],
+      "status": "verified_camera_fit",
+      "held_points": 61,
+      "background": {
+        "median_px": 0.7883567051817439,
+        "median_sampson_px": 0.2573012040139576,
+        "within_2p2": 0.9180327868852459
+      },
+      "objects": {
+        "004_sugar_box": {
+          "median_px": 1.0789485969357187,
+          "median_sampson_px": 0.5666775904564384,
+          "within_2p2": 0.9016393442622951,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 1.0735327144600904e-08,
+          "rotation_difference_deg": 0.08369097259986424,
+          "difference_at_background_mm": 1.5664185395011851
+        },
+        "007_tuna_fish_can": {
+          "median_px": 1.0790248614882876,
+          "median_sampson_px": 0.5666731399547451,
+          "within_2p2": 0.9016393442622951,
+          "max_cuboid_projection_px": 2.2737367544323206e-13,
+          "quaternion_motion_max_abs": 2.220446049250313e-16,
+          "rotation_difference_deg": 0.08372968706957519,
+          "difference_at_background_mm": 1.5663627997579308
+        },
+        "010_potted_meat_can": {
+          "median_px": 1.0790254637499996,
+          "median_sampson_px": 0.5666514703289521,
+          "within_2p2": 0.9016393442622951,
+          "max_cuboid_projection_px": 1.1718571004216928e-13,
+          "quaternion_motion_max_abs": 8.059089964818078e-09,
+          "rotation_difference_deg": 0.08370535242548878,
+          "difference_at_background_mm": 1.5663447190364386
+        },
+        "021_bleach_cleanser": {
+          "median_px": 1.0789477812821173,
+          "median_sampson_px": 0.5666454054683822,
+          "within_2p2": 0.9016393442622951,
+          "max_cuboid_projection_px": 1.214175959108492e-13,
+          "quaternion_motion_max_abs": 3.469446951953614e-16,
+          "rotation_difference_deg": 0.08370643904639986,
+          "difference_at_background_mm": 1.5663533860328784
+        },
+        "024_bowl": {
+          "median_px": 1.0789656710050584,
+          "median_sampson_px": 0.5667260075848958,
+          "within_2p2": 0.9016393442622951,
+          "max_cuboid_projection_px": 1.797546735911271e-13,
+          "quaternion_motion_max_abs": 3.3306690738754696e-16,
+          "rotation_difference_deg": 0.08370620837543113,
+          "difference_at_background_mm": 1.5665317610466651
+        },
+        "036_wood_block": {
+          "median_px": 1.0788195077735934,
+          "median_sampson_px": 0.5667008032284425,
+          "within_2p2": 0.9016393442622951,
+          "max_cuboid_projection_px": 8.987733679556355e-14,
+          "quaternion_motion_max_abs": 1.0166093765417994e-08,
+          "rotation_difference_deg": 0.08373934006652083,
+          "difference_at_background_mm": 1.5665598980782658
+        }
+      },
+      "reference_pairwise_max_deg_mm": [
+        5.790574599774618e-05,
+        0.0005263494429244009
+      ]
+    }
+  ]
+}

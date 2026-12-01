@@ -1,0 +1,1907 @@
+{
+  "manifest_sha256": "b0988aceda14a7a95ff8d638ada6e9e460ee42e3f80ce2be9695ef7cf25fa49a",
+  "tracks": {
+    "development/original/005_007_010_019_051/005_tomato_soup_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "12076faa2b2c7f26cc6597522cc84fb3342f8f0fc665808b0a95ad88d76db333",
+            "target_hash": "beeb143bec2c1cbe529ac5acb5af43886a40dbb61be1bc14a004ee97704b6c01",
+            "fit_inliers": 145,
+            "background_validation_inliers": 51,
+            "target_sample_count": 491,
+            "target_mask_support": 0.8590998043052838,
+            "target_near_mask_support": 0.9608610567514677,
+            "target_visible_coverage": 0.9700811359026369,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8379850744413213
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "12076faa2b2c7f26cc6597522cc84fb3342f8f0fc665808b0a95ad88d76db333",
+            "target_hash": "5da594cb0962707959442f65aa26ca9e6eff8d08f43cc04fcec308638fb22eb7",
+            "fit_inliers": 152,
+            "background_validation_inliers": 48,
+            "target_sample_count": 651,
+            "target_mask_support": 0.8520114942528736,
+            "target_near_mask_support": 0.9353448275862069,
+            "target_visible_coverage": 0.9381338742393509,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7917391501648612
+          },
+          "original_verified": true,
+          "degrees": 4.888864508988467,
+          "center_mm": 0.806475040171535
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "12076faa2b2c7f26cc6597522cc84fb3342f8f0fc665808b0a95ad88d76db333",
+            "target_hash": "b14937b9cb2bbc604b99e83a3fa64ff9bfc2fff93494e64cf42602fea00ad063",
+            "fit_inliers": 152,
+            "background_validation_inliers": 45,
+            "target_sample_count": 647,
+            "target_mask_support": 0.8672438672438673,
+            "target_near_mask_support": 0.9336219336219336,
+            "target_visible_coverage": 0.9639044229791561,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7625569461804506
+          },
+          "original_verified": true,
+          "degrees": 4.672053829497965,
+          "center_mm": 1.1640922758155192
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "development/original/005_007_010_019_051/007_tuna_fish_can": {
+      "verification": 12,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 8,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 9,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "7e4140da58cde384b490d3aec57df482bd29716cd246c054cf87b9cb674c70d9",
+            "target_hash": "38e0adaac8d7b988cc03aa864eaf4bcae46106166b096b4dfac1c0cadf97708d",
+            "fit_inliers": 102,
+            "background_validation_inliers": 27,
+            "target_sample_count": 1180,
+            "target_mask_support": 0.9440677966101695,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.984375,
+            "target_photometric_regions": 9,
+            "target_median_correlation": 0.82224008457174
+          },
+          "original_verified": false
+        },
+        {
+          "frame": 10,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 11,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 12,
+          "background_verified": false
+        }
+      ]
+    },
+    "development/original/005_007_010_019_051/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "dcf5246677d6eb6331ecb8210ac4dd7704beff2985fab6ef0ef9cb753c18c0ca",
+            "target_hash": "9bb1dcf795dfcca0af54b664ac241bacd45ecfa45ea7d83104feae010bec9732",
+            "fit_inliers": 148,
+            "background_validation_inliers": 52,
+            "target_sample_count": 1448,
+            "target_mask_support": 0.9875690607734806,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.97607421875,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8338593449086947
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "dcf5246677d6eb6331ecb8210ac4dd7704beff2985fab6ef0ef9cb753c18c0ca",
+            "target_hash": "3fc42874050a1c22a113f14b7922bbb1edcaa3abf3fce019323440f01e9dd171",
+            "fit_inliers": 152,
+            "background_validation_inliers": 50,
+            "target_sample_count": 1471,
+            "target_mask_support": 0.9348268839103869,
+            "target_near_mask_support": 0.9986422267481331,
+            "target_visible_coverage": 0.9487054225696141,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.7940921571544548
+          },
+          "original_verified": true,
+          "degrees": 1.6018615383020873,
+          "center_mm": 0.8030623804339527
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "dcf5246677d6eb6331ecb8210ac4dd7704beff2985fab6ef0ef9cb753c18c0ca",
+            "target_hash": "709cd78fb66bae761aea8b1881f85ac41e3cc781aea2cc8b88a34b129b5d9c4f",
+            "fit_inliers": 149,
+            "background_validation_inliers": 46,
+            "target_sample_count": 1428,
+            "target_mask_support": 0.9656862745098039,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.9706744868035191,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7543930424974021
+          },
+          "original_verified": true,
+          "degrees": 1.8396357700473958,
+          "center_mm": 0.6408538572728454
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "dcf5246677d6eb6331ecb8210ac4dd7704beff2985fab6ef0ef9cb753c18c0ca",
+            "target_hash": "a91803097040c9870ccc6d9305c8e7e4e51bb25c3f58eb28bfcfc268669e8d35",
+            "fit_inliers": 143,
+            "background_validation_inliers": 45,
+            "target_sample_count": 1440,
+            "target_mask_support": 0.9389736477115118,
+            "target_near_mask_support": 0.9986130374479889,
+            "target_visible_coverage": 0.95263671875,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7435559647494074
+          },
+          "original_verified": true,
+          "degrees": 2.053996989802132,
+          "center_mm": 1.680701858893413
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "dcf5246677d6eb6331ecb8210ac4dd7704beff2985fab6ef0ef9cb753c18c0ca",
+            "target_hash": "be08f8de9ffaf7d4e37fe76ccc1c8224bcb841155174db71ec52196eb9852879",
+            "fit_inliers": 113,
+            "background_validation_inliers": 39,
+            "target_sample_count": 1268,
+            "target_mask_support": 0.9676656151419558,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.965281173594132,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7449604769843589
+          },
+          "original_verified": true,
+          "degrees": 2.0191623586813963,
+          "center_mm": 3.1818823441598925
+        }
+      ]
+    },
+    "development/original/005_007_010_019_051/051_large_clamp": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "0ae59e2796c932a6a230c8b536059f8f755b5f9b6cb12ee7cf7e62ca9ed121ae",
+            "target_hash": "c3e8fff5bb739474fd2198c3bc217f3af3314e18ebc9b957ef0984fa6415e4a5",
+            "fit_inliers": 151,
+            "background_validation_inliers": 52,
+            "target_sample_count": 931,
+            "target_mask_support": 0.9774436090225563,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 5,
+            "target_median_correlation": 0.9619458674959152
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "0ae59e2796c932a6a230c8b536059f8f755b5f9b6cb12ee7cf7e62ca9ed121ae",
+            "target_hash": "1a8bea83d0b22c5006d9404fcb69c8baf5ebe556f42e7bb1f1175efb6e1e966d",
+            "fit_inliers": 152,
+            "background_validation_inliers": 52,
+            "target_sample_count": 929,
+            "target_mask_support": 0.8891280947255114,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.992563212692117,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9363776591138695
+          },
+          "original_verified": true,
+          "degrees": 0.572976354924262,
+          "center_mm": 1.8055479894937214
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "0ae59e2796c932a6a230c8b536059f8f755b5f9b6cb12ee7cf7e62ca9ed121ae",
+            "target_hash": "c6108a48658165bba2dd2989c0d1f02cc8aed75508b6507e41dbcb85cb77fe0c",
+            "fit_inliers": 146,
+            "background_validation_inliers": 47,
+            "target_sample_count": 1007,
+            "target_mask_support": 0.9344587884806356,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 5,
+            "target_median_correlation": 0.9318553054903634
+          },
+          "original_verified": true,
+          "degrees": 0.9002746150025575,
+          "center_mm": 2.688114207600283
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "0ae59e2796c932a6a230c8b536059f8f755b5f9b6cb12ee7cf7e62ca9ed121ae",
+            "target_hash": "0cdea6c5aa73650b3c16b0631c1038221fcf26006fa9f1c88d221b6aa0b9a055",
+            "fit_inliers": 142,
+            "background_validation_inliers": 46,
+            "target_sample_count": 1055,
+            "target_mask_support": 0.8865784499054821,
+            "target_near_mask_support": 0.997164461247637,
+            "target_visible_coverage": 0.9960493827160494,
+            "target_photometric_regions": 4,
+            "target_median_correlation": 0.9546886243991586
+          },
+          "original_verified": true,
+          "degrees": 1.5192811534785131,
+          "center_mm": 2.7942718361419034
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "0ae59e2796c932a6a230c8b536059f8f755b5f9b6cb12ee7cf7e62ca9ed121ae",
+            "target_hash": "b5b04102261738f6b826bce772411516f180eb872ea0e3d64801f7df2b620ef3",
+            "fit_inliers": 104,
+            "background_validation_inliers": 41,
+            "target_sample_count": 1135,
+            "target_mask_support": 0.9375,
+            "target_near_mask_support": 0.9991197183098591,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 4,
+            "target_median_correlation": 0.9322669443241436
+          },
+          "original_verified": true,
+          "degrees": 0.36774048567886886,
+          "center_mm": 2.475156878023039
+        }
+      ]
+    },
+    "development/drop-first/003_009_036_040_052_061/061_foam_brick": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "838681c87eb62b414de59aff60ea8d01593c6ddc8a9f6f26106b026175d60ca8",
+            "target_hash": "54a6b3402554a11aba8301deb5776b2aa72e335e1e32857961b525ac8c66d2c3",
+            "fit_inliers": 160,
+            "background_validation_inliers": 62,
+            "target_sample_count": 1452,
+            "target_mask_support": 0.9834710743801653,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.99462890625,
+            "target_photometric_regions": 4,
+            "target_median_correlation": 0.9013148889713154
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "838681c87eb62b414de59aff60ea8d01593c6ddc8a9f6f26106b026175d60ca8",
+            "target_hash": "4edc81ed7783e58cf1f63c790d9f1e711c44f6e458c0a8abf53f73bd79387b27",
+            "fit_inliers": 139,
+            "background_validation_inliers": 41,
+            "target_sample_count": 1376,
+            "target_mask_support": 0.9796511627906976,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.97216796875,
+            "target_photometric_regions": 5,
+            "target_median_correlation": 0.8259341064985815
+          },
+          "original_verified": true,
+          "degrees": 1.4074118110880554,
+          "center_mm": 0.9205413549886037
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "838681c87eb62b414de59aff60ea8d01593c6ddc8a9f6f26106b026175d60ca8",
+            "target_hash": "a04c4c8c202320ceb291299121c60a3ff1c18c0d97331d9d440321ff294d8939",
+            "fit_inliers": 126,
+            "background_validation_inliers": 44,
+            "target_sample_count": 1362,
+            "target_mask_support": 0.9750733137829912,
+            "target_near_mask_support": 0.998533724340176,
+            "target_visible_coverage": 0.978515625,
+            "target_photometric_regions": 5,
+            "target_median_correlation": 0.8613544942713549
+          },
+          "original_verified": true,
+          "degrees": 1.603513271532597,
+          "center_mm": 1.5256982113036541
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "838681c87eb62b414de59aff60ea8d01593c6ddc8a9f6f26106b026175d60ca8",
+            "target_hash": "37d97babcac91a23e4eee91b96782f266e02ebcea1262e702233d633b95dc4fd",
+            "fit_inliers": 123,
+            "background_validation_inliers": 38,
+            "target_sample_count": 1290,
+            "target_mask_support": 0.9751937984496124,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.96484375,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8000908465944389
+          },
+          "original_verified": true,
+          "degrees": 1.983373481118587,
+          "center_mm": 3.0177642326261798
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "development/drop-first/004_005_008_025_037/037_scissors": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "1ca388abc364468d8c8a15bd8338a468e1979f313fce1315e0662e21a6969e0e",
+            "target_hash": "c6631ce9da0439502f1cceb7b91d9019f4381da9aef0a84ad8e1e97f7fc99f59",
+            "fit_inliers": 155,
+            "background_validation_inliers": 47,
+            "target_sample_count": 832,
+            "target_mask_support": 0.5927601809954751,
+            "target_near_mask_support": 0.9411764705882353,
+            "target_visible_coverage": 0.9303172126885075,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.8337657962264802
+          },
+          "original_verified": false
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "development/drop-first/004_024_025_052_061/061_foam_brick": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "55b8f2cba665d78c3a0084325e40295f109c57a46e25a22427e056a2e435628e",
+            "target_hash": "9d9481dbfeaf252bd60f8e38a93a669ce53620a6a443808b8279c8f0fe9ea024",
+            "fit_inliers": 162,
+            "background_validation_inliers": 61,
+            "target_sample_count": 931,
+            "target_mask_support": 1.0,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8446349612451822
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "55b8f2cba665d78c3a0084325e40295f109c57a46e25a22427e056a2e435628e",
+            "target_hash": "5ba0f450c76ba166f30c3eee4fdb787bf3614347c0dece96f221f3ff61195353",
+            "fit_inliers": 149,
+            "background_validation_inliers": 49,
+            "target_sample_count": 943,
+            "target_mask_support": 0.9968186638388123,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.7824014789078197
+          },
+          "original_verified": true,
+          "degrees": 0.8028800014772175,
+          "center_mm": 1.758003438537427
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "55b8f2cba665d78c3a0084325e40295f109c57a46e25a22427e056a2e435628e",
+            "target_hash": "e1e3c160ad3b22957882d404e1c2018d3f7b6f62e8fa2c8af03a752f5f2737f5",
+            "fit_inliers": 130,
+            "background_validation_inliers": 46,
+            "target_sample_count": 990,
+            "target_mask_support": 1.0,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.729271464241388
+          },
+          "original_verified": true,
+          "degrees": 1.4581949903568459,
+          "center_mm": 0.8519619170200959
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "55b8f2cba665d78c3a0084325e40295f109c57a46e25a22427e056a2e435628e",
+            "target_hash": "34702ec8c9009013949ca5446cdc64d4b488f9da7e3afa55be918d7a5bbca033",
+            "fit_inliers": 124,
+            "background_validation_inliers": 45,
+            "target_sample_count": 1002,
+            "target_mask_support": 1.0,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.7787313590200972
+          },
+          "original_verified": true,
+          "degrees": 2.9320843472349774,
+          "center_mm": 1.4232868018217386
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "55b8f2cba665d78c3a0084325e40295f109c57a46e25a22427e056a2e435628e",
+            "target_hash": "509786a554a1969dd236a553b50ae89669c02ec023a870920ba23d32144e2ad1",
+            "fit_inliers": 116,
+            "background_validation_inliers": 52,
+            "target_sample_count": 1000,
+            "target_mask_support": 0.986,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7799384588500587
+          },
+          "original_verified": false,
+          "degrees": 1.7865196392469083,
+          "center_mm": 1.9378864039909167
+        }
+      ]
+    },
+    "development/drop-first/005_006_008_009_011_024/024_bowl": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "ad09cb39db26c168c6a855d846a10d3a87a830ed1cdc256ecfd3c63191cb6d28",
+            "target_hash": "fd743258f41963a0c4c8418c44085c18abd842461743b8e40dcd25a4667f2beb",
+            "fit_inliers": 177,
+            "background_validation_inliers": 57,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.9716796875,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7284237376377877
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "development/drop-first/005_007_010_019_051/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "586af6c73cec9c01a4253441831160c65abf1b6a59a8f519213faef354894f21",
+            "target_hash": "9bb1dcf795dfcca0af54b664ac241bacd45ecfa45ea7d83104feae010bec9732",
+            "fit_inliers": 148,
+            "background_validation_inliers": 52,
+            "target_sample_count": 1448,
+            "target_mask_support": 0.9875690607734806,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.97607421875,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8338593449086947
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "586af6c73cec9c01a4253441831160c65abf1b6a59a8f519213faef354894f21",
+            "target_hash": "3fc42874050a1c22a113f14b7922bbb1edcaa3abf3fce019323440f01e9dd171",
+            "fit_inliers": 152,
+            "background_validation_inliers": 50,
+            "target_sample_count": 1471,
+            "target_mask_support": 0.9348268839103869,
+            "target_near_mask_support": 0.9986422267481331,
+            "target_visible_coverage": 0.9487054225696141,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.7940921571544548
+          },
+          "original_verified": true,
+          "degrees": 1.6018615383020873,
+          "center_mm": 0.8030623804339527
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "586af6c73cec9c01a4253441831160c65abf1b6a59a8f519213faef354894f21",
+            "target_hash": "709cd78fb66bae761aea8b1881f85ac41e3cc781aea2cc8b88a34b129b5d9c4f",
+            "fit_inliers": 149,
+            "background_validation_inliers": 46,
+            "target_sample_count": 1428,
+            "target_mask_support": 0.9656862745098039,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.9706744868035191,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7543930424974021
+          },
+          "original_verified": true,
+          "degrees": 1.8396357700473958,
+          "center_mm": 0.6408538572728454
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "586af6c73cec9c01a4253441831160c65abf1b6a59a8f519213faef354894f21",
+            "target_hash": "a91803097040c9870ccc6d9305c8e7e4e51bb25c3f58eb28bfcfc268669e8d35",
+            "fit_inliers": 143,
+            "background_validation_inliers": 45,
+            "target_sample_count": 1440,
+            "target_mask_support": 0.9389736477115118,
+            "target_near_mask_support": 0.9986130374479889,
+            "target_visible_coverage": 0.95263671875,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7435559647494074
+          },
+          "original_verified": true,
+          "degrees": 2.053996989802132,
+          "center_mm": 1.680701858893413
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "586af6c73cec9c01a4253441831160c65abf1b6a59a8f519213faef354894f21",
+            "target_hash": "be08f8de9ffaf7d4e37fe76ccc1c8224bcb841155174db71ec52196eb9852879",
+            "fit_inliers": 113,
+            "background_validation_inliers": 39,
+            "target_sample_count": 1268,
+            "target_mask_support": 0.9676656151419558,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.965281173594132,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.7449604769843589
+          },
+          "original_verified": true,
+          "degrees": 2.0191623586813963,
+          "center_mm": 3.1818823441598925
+        }
+      ]
+    },
+    "development/drop-first/005_011_019_024_035_052/052_extra_large_clamp": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "development/drop-first/005_011_021_025_035_036_040_061/061_foam_brick": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "7ad2eb8dc749d817df3af1a402cf09581c5e32093f3f93ba8b33ac33198b3f2b",
+            "target_hash": "e504b7c947d7c86bb40c0438162576515106107d60f228a15a508b256c9e3bd4",
+            "fit_inliers": 192,
+            "background_validation_inliers": 65,
+            "target_sample_count": 1228,
+            "target_mask_support": 0.9617263843648208,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.9931640625,
+            "target_photometric_regions": 3,
+            "target_median_correlation": 0.8842598901227428
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "7ad2eb8dc749d817df3af1a402cf09581c5e32093f3f93ba8b33ac33198b3f2b",
+            "target_hash": "eb265d3b6354e3390d31ac14950e2967c5af87f7c809249aa67dd813bb34a5d2",
+            "fit_inliers": 154,
+            "background_validation_inliers": 57,
+            "target_sample_count": 1182,
+            "target_mask_support": 0.9569256756756757,
+            "target_near_mask_support": 0.9983108108108109,
+            "target_visible_coverage": 0.99169921875,
+            "target_photometric_regions": 3,
+            "target_median_correlation": 0.8788010287150724
+          },
+          "original_verified": true,
+          "degrees": 3.0703193788338563,
+          "center_mm": 0.2583364406226835
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "7ad2eb8dc749d817df3af1a402cf09581c5e32093f3f93ba8b33ac33198b3f2b",
+            "target_hash": "b884826869edae4aaddee524ef3086ed7cbb2b726d1efa9faf9d2cea71551edc",
+            "fit_inliers": 136,
+            "background_validation_inliers": 59,
+            "target_sample_count": 1233,
+            "target_mask_support": 0.9635036496350365,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.99853515625,
+            "target_photometric_regions": 3,
+            "target_median_correlation": 0.8895241717954319
+          },
+          "original_verified": true,
+          "degrees": 1.387359012907296,
+          "center_mm": 0.7281681514792379
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "7ad2eb8dc749d817df3af1a402cf09581c5e32093f3f93ba8b33ac33198b3f2b",
+            "target_hash": "f13b957df6fb558dcfe24e730c935be029969e0fc320e5391a6da6875e240e89",
+            "fit_inliers": 124,
+            "background_validation_inliers": 55,
+            "target_sample_count": 1204,
+            "target_mask_support": 0.9867109634551495,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 4,
+            "target_median_correlation": 0.8851460984723203
+          },
+          "original_verified": true,
+          "degrees": 1.3933056877058199,
+          "center_mm": 1.6471550755731574
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "7ad2eb8dc749d817df3af1a402cf09581c5e32093f3f93ba8b33ac33198b3f2b",
+            "target_hash": "318a68f424a6b168d0a0bd5cd93aed525fda37aa7fc81413f75558e86de8772a",
+            "fit_inliers": 97,
+            "background_validation_inliers": 47,
+            "target_sample_count": 1136,
+            "target_mask_support": 0.9806338028169014,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.9990234375,
+            "target_photometric_regions": 3,
+            "target_median_correlation": 0.8228977985092324
+          },
+          "original_verified": false,
+          "degrees": 0.6382830663250132,
+          "center_mm": 1.8267499086273697
+        }
+      ]
+    },
+    "development/drop-first/006_008_011_021_035_037_052/006_mustard_bottle": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9ba39a8c1c50854e0dedb2ce65634f6296b56d5f6d67d981bd0105277452e9c9",
+            "target_hash": "60a19bc23cfca11e56839bc3a1805f62b9676653f7b26a45e4fc2b2fcf2d0479",
+            "fit_inliers": 138,
+            "background_validation_inliers": 65,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.97998046875,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8958410520443757
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9ba39a8c1c50854e0dedb2ce65634f6296b56d5f6d67d981bd0105277452e9c9",
+            "target_hash": "71627281896cf2de32671b7a47c06f98fa1befd06336aaf07c11feef0c5501f0",
+            "fit_inliers": 118,
+            "background_validation_inliers": 40,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.98291015625,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.9990196078431373,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8792950953181368
+          },
+          "original_verified": true,
+          "degrees": 0.6468838519666269,
+          "center_mm": 1.3706902001486747
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9ba39a8c1c50854e0dedb2ce65634f6296b56d5f6d67d981bd0105277452e9c9",
+            "target_hash": "4d16bd033d38a788367e758fed745077744973dff02c0e9d57126c26c070631f",
+            "fit_inliers": 102,
+            "background_validation_inliers": 38,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.98095703125,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.8831981539344791
+          },
+          "original_verified": true,
+          "degrees": 0.8443427113596955,
+          "center_mm": 1.258373068677094
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9ba39a8c1c50854e0dedb2ce65634f6296b56d5f6d67d981bd0105277452e9c9",
+            "target_hash": "f7d285ad4e119e335309be987bf82c41c9779a222854d3da3e97109255894f75",
+            "fit_inliers": 104,
+            "background_validation_inliers": 42,
+            "target_sample_count": 2042,
+            "target_mask_support": 0.9765625,
+            "target_near_mask_support": 0.9970703125,
+            "target_visible_coverage": 0.9990196078431373,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.878383874327688
+          },
+          "original_verified": true,
+          "degrees": 1.236553327022659,
+          "center_mm": 2.589442177301994
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9ba39a8c1c50854e0dedb2ce65634f6296b56d5f6d67d981bd0105277452e9c9",
+            "target_hash": "3c8db166b6def2f19147ee07b380215af338ca07d7c318af9a994e2454a47321",
+            "fit_inliers": 98,
+            "background_validation_inliers": 38,
+            "target_sample_count": 2046,
+            "target_mask_support": 0.9853515625,
+            "target_near_mask_support": 0.9990234375,
+            "target_visible_coverage": 0.9990113692535838,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.850562991296882
+          },
+          "original_verified": true,
+          "degrees": 0.7057815160583932,
+          "center_mm": 3.4179443738330177
+        }
+      ]
+    },
+    "development/drop-first/006_011_021_035_mediumclutter/006_mustard_bottle": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "54f7a4217b0d6efc62236699a2663c55b607aced3996c53f97a00c6261f80e3d",
+            "target_hash": "2b7bc145b14b9e6d33535226b704ffc90d360d6f921b8a4f0e40216f1185ff97",
+            "fit_inliers": 143,
+            "background_validation_inliers": 46,
+            "target_sample_count": 1573,
+            "target_mask_support": 0.9726636999364272,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.999507631708518,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.8362776512461816
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "54f7a4217b0d6efc62236699a2663c55b607aced3996c53f97a00c6261f80e3d",
+            "target_hash": "dc62b12c25b5679949af3eb44cc1c90ebc4fe30c12401b3d9ae4ecff4073d6aa",
+            "fit_inliers": 135,
+            "background_validation_inliers": 45,
+            "target_sample_count": 1551,
+            "target_mask_support": 0.9941972920696325,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.7886193523233758
+          },
+          "original_verified": true,
+          "degrees": 0.48951043337004296,
+          "center_mm": 1.7450381860155306
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "54f7a4217b0d6efc62236699a2663c55b607aced3996c53f97a00c6261f80e3d",
+            "target_hash": "54077798ba9d0a4aacfba9046e3c5ac1705e58f0cc6daf33c224fca513633e53",
+            "fit_inliers": 126,
+            "background_validation_inliers": 36,
+            "target_sample_count": 1405,
+            "target_mask_support": 0.9715707178393745,
+            "target_near_mask_support": 0.9985785358919688,
+            "target_visible_coverage": 0.9354361754558896,
+            "target_photometric_regions": 8,
+            "target_median_correlation": 0.7726836876049764
+          },
+          "original_verified": true,
+          "degrees": 1.9832504104923936,
+          "center_mm": 0.9711610476565938
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "development/drop-first/006_011_021_035_noclutter/021_bleach_cleanser": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "134bff7c4c3ed4143251f2afd6bb1598d5318f41fc486abdfe48261b89baeaf8",
+            "target_hash": "1c906d8a573a394dfc55171824aa241626b3f4c98b8b46b6637d26702fdbba7b",
+            "fit_inliers": 143,
+            "background_validation_inliers": 47,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.984375,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9396422057892683
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "134bff7c4c3ed4143251f2afd6bb1598d5318f41fc486abdfe48261b89baeaf8",
+            "target_hash": "4c5477503581c8c1b5a5642a25cd6f647568360bcecb070b2cb8d275324a1dc0",
+            "fit_inliers": 113,
+            "background_validation_inliers": 37,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.984375,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 1.0,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9181707410128622
+          },
+          "original_verified": true,
+          "degrees": 0.46043921201130256,
+          "center_mm": 0.5409363568475126
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "134bff7c4c3ed4143251f2afd6bb1598d5318f41fc486abdfe48261b89baeaf8",
+            "target_hash": "d2f9cd42119e6a002791bfb10a54398216e215fc1ee9d138e8173c85889b2ad3",
+            "fit_inliers": 115,
+            "background_validation_inliers": 41,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.984375,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.9990186457311089,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9447108461949298
+          },
+          "original_verified": true,
+          "degrees": 0.6038488205891547,
+          "center_mm": 1.066691943192548
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "134bff7c4c3ed4143251f2afd6bb1598d5318f41fc486abdfe48261b89baeaf8",
+            "target_hash": "12fc5d7f0917c20440c7803c03039f32b9d1785b848af62ff9966ae36196af05",
+            "fit_inliers": 99,
+            "background_validation_inliers": 48,
+            "target_sample_count": 2045,
+            "target_mask_support": 0.9677734375,
+            "target_near_mask_support": 0.99853515625,
+            "target_visible_coverage": 0.99169921875,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9413937942341097
+          },
+          "original_verified": true,
+          "degrees": 0.6721684954251366,
+          "center_mm": 1.249095567287098
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "134bff7c4c3ed4143251f2afd6bb1598d5318f41fc486abdfe48261b89baeaf8",
+            "target_hash": "75c632ddd8a14dc4d92d5bb048889a1b91a11965ad8d5d8b32419f6b811839b6",
+            "fit_inliers": 110,
+            "background_validation_inliers": 33,
+            "target_sample_count": 2048,
+            "target_mask_support": 0.97509765625,
+            "target_near_mask_support": 1.0,
+            "target_visible_coverage": 0.9841819080573406,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9475790787973979
+          },
+          "original_verified": true,
+          "degrees": 0.3566062904318295,
+          "center_mm": 1.059676311171182
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/007_tuna_fish_can": {
+      "verification": 6,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "f4653a06a09826f85e8ae66afd06c9255cdf3e4b9e5cfde5326f9a2d11048bbd",
+            "target_hash": "9561cb23b679bf80193bee2e12d0dde128346065eb82500bbfdc6ef0014b5cbf",
+            "fit_inliers": 138,
+            "background_validation_inliers": 38,
+            "target_sample_count": 515,
+            "target_mask_support": 0.788659793814433,
+            "target_near_mask_support": 0.8848797250859106,
+            "target_visible_coverage": 0.90771484375,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.8866062138799851
+          },
+          "original_verified": false
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "f4653a06a09826f85e8ae66afd06c9255cdf3e4b9e5cfde5326f9a2d11048bbd",
+            "target_hash": "ac86e7ff46bd19f8b1462ae1b2395bfd68ebdc2f78191e25c9f39d7253f1e6c0",
+            "fit_inliers": 112,
+            "background_validation_inliers": 44,
+            "target_sample_count": 504,
+            "target_mask_support": 0.781305114638448,
+            "target_near_mask_support": 0.8888888888888888,
+            "target_visible_coverage": 0.9070904645476773,
+            "target_photometric_regions": 5,
+            "target_median_correlation": 0.7971366571195991
+          },
+          "original_verified": false,
+          "degrees": 4.269894260334094,
+          "center_mm": 0.3975724702230752
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 6,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9c95ef3df8b488e6211484fa12132fde61cd72fde7be9467470a87b609159915",
+            "target_hash": "25919fd00780e5e689c155d1f1a2fb253b1434220db89f6bcb188b3d4df379d3",
+            "fit_inliers": 163,
+            "background_validation_inliers": 77,
+            "target_sample_count": 1285,
+            "target_mask_support": 0.8813314037626628,
+            "target_near_mask_support": 0.9298118668596237,
+            "target_visible_coverage": 0.9186390532544378,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.869375784009812
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9c95ef3df8b488e6211484fa12132fde61cd72fde7be9467470a87b609159915",
+            "target_hash": "ca166fc57d948d8d418f98005758dff1d41db649d022e5a7fbd921b50e039b3e",
+            "fit_inliers": 138,
+            "background_validation_inliers": 38,
+            "target_sample_count": 1288,
+            "target_mask_support": 0.8926223520818115,
+            "target_near_mask_support": 0.9408327246165084,
+            "target_visible_coverage": 0.9285714285714286,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.7659735549581943
+          },
+          "original_verified": true,
+          "degrees": 1.2385425473905325,
+          "center_mm": 0.3248218704443368
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9c95ef3df8b488e6211484fa12132fde61cd72fde7be9467470a87b609159915",
+            "target_hash": "21ccf4663cb96f64eea72e5091bf86b1b8a9a6fb7534a16ecd145fa2e37322cb",
+            "fit_inliers": 112,
+            "background_validation_inliers": 45,
+            "target_sample_count": 1337,
+            "target_mask_support": 0.8999295278365046,
+            "target_near_mask_support": 0.9422128259337562,
+            "target_visible_coverage": 0.9387555120039196,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.7922239003951621
+          },
+          "original_verified": true,
+          "degrees": 0.9004448929142645,
+          "center_mm": 0.6089766252959669
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "9c95ef3df8b488e6211484fa12132fde61cd72fde7be9467470a87b609159915",
+            "target_hash": "647ef90f7c0fe71bf60c0f119a930b8c4cab7caaaa5e34abf81e81cd1b326549",
+            "fit_inliers": 127,
+            "background_validation_inliers": 49,
+            "target_sample_count": 1367,
+            "target_mask_support": 0.904071773636991,
+            "target_near_mask_support": 0.9434092477570738,
+            "target_visible_coverage": 0.932843137254902,
+            "target_photometric_regions": 5,
+            "target_median_correlation": 0.8480012464326695
+          },
+          "original_verified": true,
+          "degrees": 1.8290861804258136,
+          "center_mm": 0.6496059702594474
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/021_bleach_cleanser": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "5249290c5f1469c64a6031efb1875817d5beb72f1da4534976f20fba559f9722",
+            "target_hash": "1082c65d4c6d74f27acefbe7206c7c39077d29ea41f95c859f625c66f3eb75d2",
+            "fit_inliers": 160,
+            "background_validation_inliers": 77,
+            "target_sample_count": 1990,
+            "target_mask_support": 0.951171875,
+            "target_near_mask_support": 0.9716796875,
+            "target_visible_coverage": 0.9242498770290212,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9513422735235811
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "5249290c5f1469c64a6031efb1875817d5beb72f1da4534976f20fba559f9722",
+            "target_hash": "31b5e0a249d4188d8f2756cc241027bc7ec1f5eb98794f524c82e335a39f0207",
+            "fit_inliers": 137,
+            "background_validation_inliers": 38,
+            "target_sample_count": 2000,
+            "target_mask_support": 0.9560546875,
+            "target_near_mask_support": 0.9765625,
+            "target_visible_coverage": 0.9329089128305583,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9372545716369162
+          },
+          "original_verified": true,
+          "degrees": 6.812800106895012,
+          "center_mm": 4.380403903811239
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "5249290c5f1469c64a6031efb1875817d5beb72f1da4534976f20fba559f9722",
+            "target_hash": "b819823d5755e45afc4b7c3026a68385f8a3ccb0f76f8a917391391bb3dd7da0",
+            "fit_inliers": 112,
+            "background_validation_inliers": 44,
+            "target_sample_count": 2004,
+            "target_mask_support": 0.95361328125,
+            "target_near_mask_support": 0.978515625,
+            "target_visible_coverage": 0.9249632172633644,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9227234339065238
+          },
+          "original_verified": false,
+          "degrees": 9.341671133569085,
+          "center_mm": 5.596933444379398
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "5249290c5f1469c64a6031efb1875817d5beb72f1da4534976f20fba559f9722",
+            "target_hash": "005022986bf3ea8ec9fdfd908d6c676c479b6163ebae9d38540ef055f9532e5d",
+            "fit_inliers": 127,
+            "background_validation_inliers": 48,
+            "target_sample_count": 1986,
+            "target_mask_support": 0.9423828125,
+            "target_near_mask_support": 0.9697265625,
+            "target_visible_coverage": 0.9071358748778103,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9322722929589486
+          },
+          "original_verified": false,
+          "degrees": 9.446636651692367,
+          "center_mm": 5.934790085198732
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "5249290c5f1469c64a6031efb1875817d5beb72f1da4534976f20fba559f9722",
+            "target_hash": "2793026ab977ce18a694e29f5e56be3f5770b93866ae6f8d8234f2c1fd1f3161",
+            "fit_inliers": 135,
+            "background_validation_inliers": 41,
+            "target_sample_count": 2011,
+            "target_mask_support": 0.9482421875,
+            "target_near_mask_support": 0.98193359375,
+            "target_visible_coverage": 0.8928046989720999,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9325784220034803
+          },
+          "original_verified": false,
+          "degrees": 9.594575625019576,
+          "center_mm": 6.693678410833307
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/036_wood_block": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "facbe6b1a2de56b41a51718468ee5fb56fd9c9808d9700d47f67ea04dcf6bd72",
+            "target_hash": "6840d2d8a0d2f87711a09b40f9de7fc5e43fb81b0e9e11a1423f406afef4c4b7",
+            "fit_inliers": 153,
+            "background_validation_inliers": 77,
+            "target_sample_count": 1978,
+            "target_mask_support": 0.9189453125,
+            "target_near_mask_support": 0.9658203125,
+            "target_visible_coverage": 0.9242424242424242,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9452165569698104
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "facbe6b1a2de56b41a51718468ee5fb56fd9c9808d9700d47f67ea04dcf6bd72",
+            "target_hash": "1219c0506206ae7d19b2d0b09e9fa8edb4bcc10508c24affbad51afead428782",
+            "fit_inliers": 126,
+            "background_validation_inliers": 38,
+            "target_sample_count": 1991,
+            "target_mask_support": 0.9267578125,
+            "target_near_mask_support": 0.97216796875,
+            "target_visible_coverage": 0.9398826979472141,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9672782280668574
+          },
+          "original_verified": true,
+          "degrees": 0.4057362819932598,
+          "center_mm": 1.3086201644764788
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "facbe6b1a2de56b41a51718468ee5fb56fd9c9808d9700d47f67ea04dcf6bd72",
+            "target_hash": "f79a861dc8f4ec73e5d0a5186221c12b4b6900954ed56544876db38b63b1d35b",
+            "fit_inliers": 108,
+            "background_validation_inliers": 45,
+            "target_sample_count": 1998,
+            "target_mask_support": 0.9296875,
+            "target_near_mask_support": 0.9755859375,
+            "target_visible_coverage": 0.9462628236443575,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.9244760881660563
+          },
+          "original_verified": true,
+          "degrees": 0.9822368952994135,
+          "center_mm": 2.4390537123353506
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "facbe6b1a2de56b41a51718468ee5fb56fd9c9808d9700d47f67ea04dcf6bd72",
+            "target_hash": "8c369c48cb4462275a8e440584f8e353c557ced69548081e90af463eb9f46ad4",
+            "fit_inliers": 121,
+            "background_validation_inliers": 49,
+            "target_sample_count": 1955,
+            "target_mask_support": 0.9111328125,
+            "target_near_mask_support": 0.95458984375,
+            "target_visible_coverage": 0.9334963325183374,
+            "target_photometric_regions": 5,
+            "target_median_correlation": 0.9436123587249491
+          },
+          "original_verified": true,
+          "degrees": 0.725054289877297,
+          "center_mm": 2.223987200320339
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "facbe6b1a2de56b41a51718468ee5fb56fd9c9808d9700d47f67ea04dcf6bd72",
+            "target_hash": "a65f787aa12ecf13e8f97f4e4cc2574442b81e1db8caa0560263429bd296c355",
+            "fit_inliers": 128,
+            "background_validation_inliers": 41,
+            "target_sample_count": 1996,
+            "target_mask_support": 0.9345703125,
+            "target_near_mask_support": 0.974609375,
+            "target_visible_coverage": 0.9472140762463344,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9187743380224795
+          },
+          "original_verified": true,
+          "degrees": 0.29121370219533205,
+          "center_mm": 3.160185815027612
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/004_sugar_box": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "b3a97ac5c05f0ea16d5ec0fd57d4a061d3d08eaa1244f08d6d747a53982cf855",
+            "target_hash": "79b63277bd3291f6fb730243f4276b6baf533588f60577d1af8b28a2d4322cf8",
+            "fit_inliers": 172,
+            "background_validation_inliers": 47,
+            "target_sample_count": 1960,
+            "target_mask_support": 0.90625,
+            "target_near_mask_support": 0.95703125,
+            "target_visible_coverage": 0.8848603625673689,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9401737281506763
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "b3a97ac5c05f0ea16d5ec0fd57d4a061d3d08eaa1244f08d6d747a53982cf855",
+            "target_hash": "903bf9d5f046d250549a5cdc62d06c501cd06b41bc98f0b09d1b3a80dc81bc70",
+            "fit_inliers": 158,
+            "background_validation_inliers": 53,
+            "target_sample_count": 1975,
+            "target_mask_support": 0.92236328125,
+            "target_near_mask_support": 0.96435546875,
+            "target_visible_coverage": 0.90478515625,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.922620797874161
+          },
+          "original_verified": true,
+          "degrees": 0.14158493433959835,
+          "center_mm": 0.4232529325498416
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "b3a97ac5c05f0ea16d5ec0fd57d4a061d3d08eaa1244f08d6d747a53982cf855",
+            "target_hash": "cd82c34eb8d72e48c225793467d385cf9f5898bf45adaa74593eaf71bf96111a",
+            "fit_inliers": 155,
+            "background_validation_inliers": 46,
+            "target_sample_count": 2019,
+            "target_mask_support": 0.939453125,
+            "target_near_mask_support": 0.98583984375,
+            "target_visible_coverage": 0.9182574645129711,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.931879202224684
+          },
+          "original_verified": true,
+          "degrees": 0.49781505276870447,
+          "center_mm": 0.5375582949890152
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "b3a97ac5c05f0ea16d5ec0fd57d4a061d3d08eaa1244f08d6d747a53982cf855",
+            "target_hash": "5c9c5088d590d9c8cd344fc55f2fb8fc59e63c10e00ba0c957a74fe8a9b9b07c",
+            "fit_inliers": 155,
+            "background_validation_inliers": 47,
+            "target_sample_count": 1966,
+            "target_mask_support": 0.9140625,
+            "target_near_mask_support": 0.9599609375,
+            "target_visible_coverage": 0.90576171875,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.920337826494924
+          },
+          "original_verified": true,
+          "degrees": 0.4056528299640565,
+          "center_mm": 0.9756181534186552
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "b3a97ac5c05f0ea16d5ec0fd57d4a061d3d08eaa1244f08d6d747a53982cf855",
+            "target_hash": "f0d5b6156bbca5c67a78be91a7f0a9c32e5c72b7143d8119e9fd0d6ec65c76b1",
+            "fit_inliers": 137,
+            "background_validation_inliers": 49,
+            "target_sample_count": 1955,
+            "target_mask_support": 0.90673828125,
+            "target_near_mask_support": 0.95458984375,
+            "target_visible_coverage": 0.8987775061124694,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.9251780288474796
+          },
+          "original_verified": true,
+          "degrees": 0.3486116559184974,
+          "center_mm": 1.2799892873347811
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/007_tuna_fish_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "ab1bb1990a0a99d4e5c724b9cdf46da72e9efe62efebed48f5eb48065087fdce",
+            "target_hash": "f2d363ae6a7d6a7dd46c942a398d27c43cc8e93b3b0c33db8ace825c8c11eb63",
+            "fit_inliers": 177,
+            "background_validation_inliers": 47,
+            "target_sample_count": 1321,
+            "target_mask_support": 0.837465564738292,
+            "target_near_mask_support": 0.9097796143250688,
+            "target_visible_coverage": 0.876953125,
+            "target_photometric_regions": 9,
+            "target_median_correlation": 0.9094221935741281
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "ab1bb1990a0a99d4e5c724b9cdf46da72e9efe62efebed48f5eb48065087fdce",
+            "target_hash": "abd2e4dfb84972b2abaff6f7c2ab87edf3fe89618aaa5117d39581083c0f62d0",
+            "fit_inliers": 156,
+            "background_validation_inliers": 53,
+            "target_sample_count": 1233,
+            "target_mask_support": 0.7916964924838941,
+            "target_near_mask_support": 0.882605583392985,
+            "target_visible_coverage": 0.876953125,
+            "target_photometric_regions": 9,
+            "target_median_correlation": 0.8125808452756539
+          },
+          "original_verified": true,
+          "degrees": 1.3724268077353174,
+          "center_mm": 0.7038023545600695
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "ab1bb1990a0a99d4e5c724b9cdf46da72e9efe62efebed48f5eb48065087fdce",
+            "target_hash": "053fcce9699e6bdc8c1a74f549be7fcf7cb79242ea84e698efdad529d8707d34",
+            "fit_inliers": 167,
+            "background_validation_inliers": 44,
+            "target_sample_count": 1468,
+            "target_mask_support": 0.9092113982770046,
+            "target_near_mask_support": 0.9728296885354539,
+            "target_visible_coverage": 0.94482421875,
+            "target_photometric_regions": 9,
+            "target_median_correlation": 0.9069535215996435
+          },
+          "original_verified": true,
+          "degrees": 1.1914445801575024,
+          "center_mm": 1.6540458592990464
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "ab1bb1990a0a99d4e5c724b9cdf46da72e9efe62efebed48f5eb48065087fdce",
+            "target_hash": "8d6c778e4f1974cafa897a48c13949f412d67a52755c27633a897f8d6e035067",
+            "fit_inliers": 161,
+            "background_validation_inliers": 46,
+            "target_sample_count": 1364,
+            "target_mask_support": 0.8180619644034278,
+            "target_near_mask_support": 0.8991430454845089,
+            "target_visible_coverage": 0.8916015625,
+            "target_photometric_regions": 9,
+            "target_median_correlation": 0.8620016404587225
+          },
+          "original_verified": true,
+          "degrees": 1.7612338148074158,
+          "center_mm": 0.6386027914622416
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/025_mug": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "cfb7b4650b3933138cbd7af0db7ebc6ec12d8fb8f4a9705216e531c52babec6d",
+            "target_hash": "6859a4e6bac3f9f0bf7db80346b5ec45cec112479fdc31082cc643683060976b",
+            "fit_inliers": 176,
+            "background_validation_inliers": 47,
+            "target_sample_count": 1684,
+            "target_mask_support": 0.8572978838849702,
+            "target_near_mask_support": 0.9137276180141074,
+            "target_visible_coverage": 0.8612204724409449,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.8694105841433988
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "cfb7b4650b3933138cbd7af0db7ebc6ec12d8fb8f4a9705216e531c52babec6d",
+            "target_hash": "62a0639fdd432746c867b79f6fa49c2611fb5e259e9ab0472e29e32821c3cf95",
+            "fit_inliers": 167,
+            "background_validation_inliers": 54,
+            "target_sample_count": 1610,
+            "target_mask_support": 0.8607449856733524,
+            "target_near_mask_support": 0.9226361031518625,
+            "target_visible_coverage": 0.8410206084396468,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8176435653834034
+          },
+          "original_verified": true,
+          "degrees": 1.0600781148703875,
+          "center_mm": 0.5621721061131629
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "cfb7b4650b3933138cbd7af0db7ebc6ec12d8fb8f4a9705216e531c52babec6d",
+            "target_hash": "65a4812968121dbf31abf47c9fbb935282f325353b3e91d7a57d285c6e581306",
+            "fit_inliers": 167,
+            "background_validation_inliers": 46,
+            "target_sample_count": 1781,
+            "target_mask_support": 0.915938864628821,
+            "target_near_mask_support": 0.9721615720524017,
+            "target_visible_coverage": 0.8850293542074364,
+            "target_photometric_regions": 6,
+            "target_median_correlation": 0.8259746902883519
+          },
+          "original_verified": true,
+          "degrees": 1.1324555540502435,
+          "center_mm": 0.5041597755267929
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/051_large_clamp": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 2,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 3,
+          "background_verified": true,
+          "target_verified": true,
+          "support": {
+            "method": "background_motion_verified_on_target",
+            "source_hash": "6d6f2406c9d3f3982838911fecaceb4ef73ac56b81f348523e69c47593e30cc1",
+            "target_hash": "a8ee539eef0f9c0b9a798177730ecbc44dbda88e9af93fdb156651b1039632a2",
+            "fit_inliers": 165,
+            "background_validation_inliers": 46,
+            "target_sample_count": 1417,
+            "target_mask_support": 0.7411689145793192,
+            "target_near_mask_support": 0.9100834938985228,
+            "target_visible_coverage": 0.8796660117878192,
+            "target_photometric_regions": 7,
+            "target_median_correlation": 0.8490276731035975
+          },
+          "original_verified": true
+        },
+        {
+          "frame": 4,
+          "background_verified": true,
+          "target_verified": false
+        },
+        {
+          "frame": 5,
+          "background_verified": true,
+          "target_verified": false
+        }
+      ]
+    }
+  }
+}
