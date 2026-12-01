@@ -26,6 +26,13 @@ class GapMotionHypotheses:
         self.anchors = []
         self.hypotheses = []
 
+    def get_flow_model(self):
+        if self.flow_model is None:
+            from ._context_rgbd_flow import load_model
+
+            self.flow_model = load_model(self.weights)
+        return self.flow_model
+
     def update(self, frame, pose, index):
         previous, last = self.previous_frame, self.previous_model
         self.previous_frame, self.previous_model = frame, None
@@ -43,11 +50,9 @@ class GapMotionHypotheses:
             return pose, None
         if previous is None or not self.hypotheses or not self.anchors:
             return pose, None
-        from ._context_rgbd_flow import WEIGHTS_SHA256, link, load_model
+        from ._context_rgbd_flow import WEIGHTS_SHA256, link
 
-        if self.flow_model is None:
-            self.flow_model = load_model(self.weights)
-        relative = link(previous, frame, self.flow_model)
+        relative = link(previous, frame, self.get_flow_model())
         current = PairModel(frame)
         self.previous_model = current
         if last is None:
