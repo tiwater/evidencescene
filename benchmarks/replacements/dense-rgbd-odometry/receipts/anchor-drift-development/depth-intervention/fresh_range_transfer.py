@@ -52,7 +52,27 @@ def roster(work):
     return clips
 
 
+def pinned_harness(work, repo):
+    folder = work / "pinned-worker" / BENCH
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "replay_dex_observations.py",
+        "registered_replay_backend.py",
+        "cache_dex_s0.py",
+    ):
+        data = subprocess.check_output(
+            ["git", "-C", str(repo), "show", f"ae3443c:{BENCH / name}"]
+        )
+        file = folder / name
+        if file.exists() and file.read_bytes() != data:
+            raise ValueError("staged replay worker differs from its pinned source")
+        if not file.exists():
+            file.write_bytes(data)
+    return folder / "replay_dex_observations.py"
+
+
 def run(work, repos):
+    worker = pinned_harness(work, repos["control"])
     for arm, repo in repos.items():
         if subprocess.check_output(
             ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
@@ -90,7 +110,6 @@ def run(work, repos):
                 repo = repos[arm]
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 tmp = dest.with_name(dest.name + ".pending")
-                worker = repo / BENCH / "replay_dex_observations.py"
                 subprocess.run(
                     [
                         sys.executable,
@@ -115,11 +134,9 @@ def run(work, repos):
 
 def evaluate(work, repos, calibration, archive):
     rows = []
+    harness = pinned_harness(work, repos["control"])
     workers = {
-        a: expected_sources(
-            repo, REVISIONS[a], repo / BENCH / "replay_dex_observations.py"
-        )
-        for a, repo in repos.items()
+        a: expected_sources(repo, REVISIONS[a], harness) for a, repo in repos.items()
     }
     device = None
     with (
@@ -188,6 +205,18 @@ def evaluate(work, repos, calibration, archive):
                         ):
                             raise ValueError(
                                 "worker source, sensor stream or target changed"
+                            )
+                        identities = r["implementation"]
+                        if not all(
+                            identities.get(key)
+                            for key in (
+                                "metric_depth_prior",
+                                "flow_weights_sha256",
+                                "hand_landmarker_weights_sha256",
+                            )
+                        ):
+                            raise ValueError(
+                                "missing depth, optical-flow or hand-model fingerprint"
                             )
                         identity = [
                             r["gpu"],
