@@ -1,0 +1,5 @@
+# Prospective transfer on four new development recordings
+
+The registered roster contains 30 object streams (2,172 observation positions per worker) from four recordings, two cameras each. We picked the two action positions and camera IDs before extraction. The recordings belong to development subjects 01 and 02. All listed objects and frames are included. [Frozen roster, revisions, packet and mesh digests](roster.json) · [Transfer protocol](../transfer-protocol.md)
+
+The local comparison uses fresh SDK processes on a matched RTX 5090, alternating which worker runs first. The independent native comparison uses the pinned BundleTrack binary, model and configuration and a fresh SDK process on the same Colab T4 UUID and boot for each pair. Cloud observation packets use the existing DexYCB archive format and content-addressed Drive cache when Drive is mounted. Only complete, verified pairs enter the native scores. The development roster is separate from the reserved s0 and YCB-M publication comparison. [Local replay and scoring](run.py) · [T4 replay and scoring](matched_colab.py)
