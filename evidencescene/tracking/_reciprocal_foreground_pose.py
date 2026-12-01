@@ -124,16 +124,33 @@ class ReciprocalForegroundRecovery:
             if source is not None:
                 self.sources.append(source)
             return None
-        eligible = [s for s in self.sources if index - s.index in (1, 2, 4, 8, 16)]
-        if metric_pending or len(eligible) < 2 or eligible[-1].index - eligible[0].index < 4:
+        if metric_pending or len(self.sources) < 2 or self.sources[-1].index - self.sources[0].index < 4:
             return None
         cropped = crop(frame)
         if cropped is None:
             return None
         current = ForegroundCrop(*cropped)
         model = get_model()
+        preferred = []
+        remaining = []
+        for source in self.sources:
+            group = preferred if index - source.index in (1, 2, 4, 8, 16) else remaining
+            group.append(source)
         proposals = []
-        for source in eligible:
+        if len(preferred) >= 2 and preferred[-1].index - preferred[0].index >= 4:
+            proposals = self._proposals(preferred, current, frame, model)
+            result = self._corroborate(proposals, frame.evidence_hash)
+            if result is not None or not remaining:
+                return result
+        else:
+            remaining = self.sources
+        proposals.extend(self._proposals(remaining, current, frame, model))
+        return self._corroborate(proposals, frame.evidence_hash)
+
+    @staticmethod
+    def _proposals(sources, current, frame, model):
+        proposals = []
+        for source in sources:
             matches = matched_points(source, current, frame, model)
             fit = metric_motion(frame.intrinsics, *matches)
             if fit is None:
@@ -144,6 +161,10 @@ class ReciprocalForegroundRecovery:
                            source_pose=source.pose.tolist(), current_from_source=motion.tolist(),
                            held_inlier_fractions=fractions, matched_pixels=len(matches[0]))
             proposals.append((min(fractions), source.index, motion @ source.pose, object_center, witness))
+        return proposals
+
+    @staticmethod
+    def _corroborate(proposals, target_hash):
         proposals.sort(key=lambda item: (-item[0], -item[1]))
         for j, (_, idx, candidate, center, witness) in enumerate(proposals):
             for _, other_idx, alternate, other_center, other_witness in proposals[j + 1:]:
@@ -152,6 +173,6 @@ class ReciprocalForegroundRecovery:
                 angle, distance = disagreement(candidate, alternate, (center + other_center) / 2)
                 if angle <= 5 and distance <= .010:
                     return candidate, dict(method="reciprocal_foreground_depth_pose",
-                                           target_hash=frame.evidence_hash, witnesses=[witness, other_witness],
+                                           target_hash=target_hash, witnesses=[witness, other_witness],
                                            center_distance_m=distance, angle_deg=angle)
         return None

@@ -55,3 +55,26 @@ def test_retained_source_has_a_bounded_sample_count():
     assert source.pixels.shape == (16384,2)
     assert source.colors.shape == (16384,3) and source.depths.shape == (16384,)
     assert source.crop.image.shape == (224,224,3)
+
+
+def test_unresolved_first_pass_reuses_fits_and_admits_other_retained_views(monkeypatch):
+    frame = SimpleNamespace(intrinsics=np.eye(3), evidence_hash="current")
+    state = recovery.ReciprocalForegroundRecovery()
+    for idx in (0, 3, 4, 6, 7):
+        state.sources.append(SimpleNamespace(index=idx, digest=str(idx), pose=np.eye(4)))
+    monkeypatch.setattr(recovery, "crop", lambda f: (np.zeros((4, 4, 3)), 1., np.zeros(2)))
+    calls = []
+
+    def matches(source, *args):
+        calls.append(source.index)
+        return (np.array([source.index]),)
+
+    def measured(k, indices):
+        return (np.eye(4), np.zeros(3), [1.]*4) if indices[0] in (3, 7) else None
+
+    monkeypatch.setattr(recovery, "matched_points", matches)
+    monkeypatch.setattr(recovery, "metric_motion", measured)
+    _, event = state.update(frame, 8, None, lambda: None)
+    assert [w["source_frame"] for w in event["witnesses"]] == [7, 3]
+    assert calls == [0, 4, 6, 7, 3]
+    assert [s.index for s in state.sources] == [0, 3, 4, 6, 7]
