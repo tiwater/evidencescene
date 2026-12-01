@@ -31,6 +31,9 @@ class SceneMotionLink:
         gray = cv2.cvtColor(frame.color_rgb, cv2.COLOR_RGB2GRAY)
         mask = np.asarray(frame.mask > 0, np.uint8)
         points, desc = self.background(gray, mask)
+        return self.estimate_from_features(frame, gray, mask, points, desc)
+
+    def estimate_from_features(self, frame, gray, mask, points, desc):
         if desc is None or self.descriptors is None or min(len(desc),len(self.descriptors)) < 24:
             return None
         if self.cuda:

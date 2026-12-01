@@ -78,6 +78,7 @@ class MultiviewRgbdBackend:
                 self._tracker.volume = VolumetricAnchor()
                 from ._metric_bootstrap import MetricBootstrap
                 self._bootstrap = MetricBootstrap(metric_depth_model)
+        self._camera_reentry = None
         self._bearing_recovery = None
         self._motion_hypotheses = None
         self._grasp_support = None
@@ -97,6 +98,8 @@ class MultiviewRgbdBackend:
                 from ._temporal_bearing_recovery import TemporalBearingRecovery
                 self._motion_hypotheses = GapMotionHypotheses(weights)
                 self._bearing_recovery = TemporalBearingRecovery()
+                from ._camera_surface_reentry import CameraSurfaceReentry
+                self._camera_reentry = CameraSurfaceReentry()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -337,6 +340,14 @@ class MultiviewRgbdBackend:
                 bearing = self._bearing_recovery.update(frame, self._index, pose, self._motion_hypotheses.get_flow_model)
                 if bearing is not None:
                     pose, temporal_evidence = bearing
+            camera_edge = None
+            if self._camera_reentry is not None and self._object_axes is None:
+                if self._awaits_measured_link or self._rejected_update is not None or (pose is None and temporal_evidence is not None):
+                    self._camera_reentry.clear()
+                else:
+                    recovered, camera_edge = self._camera_reentry.update(frame, self._index, pose, self._motion_hypotheses.get_flow_model)
+                    if recovered is not None:
+                        pose, temporal_evidence = recovered
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -402,6 +413,7 @@ class MultiviewRgbdBackend:
             rectilinear_orientation_evidence=axes_evidence,
             metric_link_evidence=_copy_gauge(self._metric_link_evidence),
             temporal_motion_evidence=_copy_gauge(temporal_evidence),
+            **({"camera_motion_evidence": camera_edge} if camera_edge is not None else {}),
             **(
                 {"appearance_depth_check": evidence_check}
                 if evidence_check is not None
@@ -579,6 +591,7 @@ class MultiviewRgbdBackend:
         self._accelerator = None
         self._object_axes = None
         self._tracker = None
+        self._camera_reentry = None
         self._bearing_recovery = None
         self._motion_hypotheses = None
         self._bootstrap = None

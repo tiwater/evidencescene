@@ -67,6 +67,13 @@ def verify(anchor, current):
     first, now = Surface(anchor), Surface(current)
     if not (first.ready and now.ready):
         return None
+    checked = compare_surface_motion(first, now, np.eye(4), surface_rivals(first))
+    if checked is None:
+        return None
+    return dict(evidence, **checked)
+
+
+def surface_rivals(first):
     points = first.samples[0][:, :3].get()
     center = np.median(points, axis=0)
     _, _, axes = np.linalg.svd(points - center, full_matrices=False)
@@ -82,7 +89,12 @@ def verify(anchor, current):
             motion = np.eye(4)
             motion[:3, 3] = axis * shift
             hypotheses.append(motion)
-    motions = np.asarray(hypotheses)
+    return np.asarray(hypotheses)
+
+
+def compare_surface_motion(first, now, motion, rivals):
+    motions = motion @ rivals
+    evidence = {}
     inverse = np.linalg.inv(motions)
     for sample_name, held in (("fit", False), ("validation", True)):
         forward = direction(first, now, motions, held)
