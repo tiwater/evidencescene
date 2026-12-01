@@ -87,7 +87,7 @@ class Runtime:
                     check=False,
                     timeout=timeout,
                 )
-                if done.returncode == 0:
+                if done.returncode == 0 and (args[0] != "exec" or done.stdout.strip()):
                     return done.stdout
                 error = (done.stderr + done.stdout)[-900:]
             except subprocess.TimeoutExpired:
@@ -98,10 +98,24 @@ class Runtime:
     def invoke(self, func, *args):
         with TemporaryDirectory() as tmp:
             script = Path(tmp) / "rpc.py"
-            script.write_text(self.code + f"\nprint(json.dumps({func}(*{args!r})))\n")
-            return json.loads(
+            script.write_text(
+                self.code
+                + f"""
+try:
+    value = {func}(*{args!r})
+except Exception:
+    import traceback
+    print(json.dumps({{"error": traceback.format_exc()[-2800:]}}))
+else:
+    print(json.dumps({{"result": value}}))
+"""
+            )
+            reply = json.loads(
                 self.call("exec", "-f", str(script)).strip().splitlines()[-1]
             )
+            if "error" in reply:
+                raise RuntimeError(reply["error"])
+            return reply["result"]
 
     def stage(self, path, sha):
         if self.invoke("store", path.name, sha, None):

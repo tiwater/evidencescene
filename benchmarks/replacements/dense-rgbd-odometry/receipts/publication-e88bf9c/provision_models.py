@@ -81,6 +81,8 @@ def build(cache, output):
                             if "raft_small" in name
                             else grasp
                         ) + name
+                        # Old PAX path records override TarInfo.name for long module names.
+                        member.pax_headers.pop("path", None)
                         pack.addfile(member, stream)
             pack.add(
                 base / "es31-mediapipe-wheel-runtime.tgz", grasp + "wheel-runtime.tgz"
@@ -101,7 +103,7 @@ if __name__ == "__main__":
     parser.add_argument("--cli", default="colab")
     parser.add_argument("--stage-only", action="store_true")
     args = parser.parse_args()
-    out = args.work / "model-runtime.tgz"
+    out = args.work / "model-runtime-complete.tgz"
     if not out.exists():
         build(args.cache, out)
     vm = Runtime(args.cli, args.session)
