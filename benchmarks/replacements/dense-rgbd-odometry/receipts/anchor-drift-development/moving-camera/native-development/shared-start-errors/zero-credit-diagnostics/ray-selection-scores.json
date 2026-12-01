@@ -1,0 +1,26 @@
+{
+  "20200813_154335-932122062010-15": {
+    "selection_sha256": "08843f5cda4c4e7843957996b84c786a1737a0ea92e98e596fadace16744dbc3",
+    "identical_positions": 72,
+    "scores": {
+      "auc": 0.651273544030735,
+      "denominator": 71,
+      "published": 54,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "changes": []
+  },
+  "20200813_155356-840412060917-20": {
+    "selection_sha256": "0ab0f8fb6461eb396b5f72e3304bf5060501262f52f5f8bd81629a9d09d2c813",
+    "identical_positions": 70,
+    "scores": {
+      "auc": 0.5992912023141445,
+      "denominator": 69,
+      "published": 69,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "changes": []
+  }
+}
