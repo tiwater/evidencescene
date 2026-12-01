@@ -358,7 +358,9 @@ class MultiviewRgbdBackend:
         is_gap_pose = False
         last_id_override = None
         current_bg = None
-        self._grasp_controller.reference_checked_pose = None
+        controller = self._grasp_controller
+        previous_anchors = controller._anchors
+        controller.reference_checked_pose = None
         try:
             if self._awaits_scene_link or (
                 self._gauge_reference is not None
@@ -560,6 +562,11 @@ class MultiviewRgbdBackend:
             self._last_published = (self._index, evidence)
             if self._reentry_evidence is not None:
                 row["reentry_evidence"] = self._reentry_evidence
+                if (self._reentry_evidence["unissued_observations"] >= 4
+                        and self._grasp_controller is controller):
+                    # The pose can still be returned and tracked frame-to-frame.
+                    # Preserve references from before this unresolved reacquisition.
+                    controller._anchors = previous_anchors
         retained = set(self._tracker.views)
         if self._tracker.last is not None:
             retained.add(self._tracker.last)
