@@ -1,0 +1,281 @@
+{
+  "gpu": {
+    "driver": "580.82.07",
+    "name": "Tesla T4"
+  },
+  "harness_revision": "ae3443c1f7225d539f593ad84e9b5edb3594121b",
+  "sdk_revision": "ca8bf814c3bfeeb5f1adbfd9abaad186c67dec80",
+  "workers": {
+    "bundletrack": {
+      "backend": "bundletrack",
+      "libraries": {
+        "cuda_runtime": "12.8",
+        "numpy": "2.5.4",
+        "opencv": "5.1.0",
+        "scipy": "1.18.1",
+        "torch": "2.8.0+cu128"
+      },
+      "native": {
+        "build_binaries": {
+          "libBundleTrack.so": "2c8e277cbd9949d5d2a76d18ad971514bfdd08c6275a679ade0c2dbcfe188d39",
+          "libMY_CUDA_LIB.so": "c5bce2cb8967f3293d620407c858febdc82264f196e4ddee663f0ff579b77d72",
+          "my_cpp.cpython-312-x86_64-linux-gnu.so": "a61112762c360e0d361108cad686173721fae213824671d7c76a8a4679992ba5"
+        },
+        "checkpoint_sha256": "21f5bec5968178e8bc8b7633441836fe5de4f47d861dd2cd7dc38e271b0479ec",
+        "dependency_manifest_sha256": "99aad18d91b3632a7205b54f50d987d78c45ac5f4021b2f77a4464fa423c28ed",
+        "source_diff_sha256": "66d8d21160c098d253ae19c9cf42a288c3da9f349b4d785c02586278341aee71",
+        "source_revision": "ffa67d425240b5b76d2e387a7dd3d3735a7cf1a1",
+        "tracking_config": {
+          "SPDLOG": 1,
+          "USE_GRAY": true,
+          "bundle": {
+            "depth_association_radius": 5,
+            "feature_edge_dist_thres": 0.01,
+            "feature_edge_normal_thres": 30,
+            "icp_pose_rot_thres": 60,
+            "image_downscale": [
+              4
+            ],
+            "max_BA_frames": 4,
+            "max_optimized_feature_loss": 0.03,
+            "min_fm_edges_newframe": 15,
+            "non_neighbor_max_rot": 90,
+            "non_neighbor_min_visible": 0.1,
+            "num_iter_inner": 5,
+            "num_iter_outter": 7,
+            "robust_delta": 0.005,
+            "subset_selection_method": "normal_orientation_nearest",
+            "w_fm": 1,
+            "w_p2p": 1,
+            "w_pm": 0,
+            "w_rpi": 0,
+            "w_sdf": 0,
+            "window_size": 5
+          },
+          "data_dir": "/mnt/9a72c439-d0a7-45e8-8d20-d7a235d02763/DATASET/HO3D_v3/evaluation/SM1",
+          "depth_processing": {
+            "bilateral_filter": {
+              "radius": 2,
+              "sigma_D": 2,
+              "sigma_R": 100000
+            },
+            "denoise_cloud": false,
+            "edge_normal_thres": 10,
+            "erode": {
+              "diff": 0.001,
+              "radius": 1,
+              "ratio": 0.8
+            },
+            "outlier_removal": {
+              "num": 30,
+              "std_mul": 3
+            },
+            "percentile": 95,
+            "zfar": 2.0
+          },
+          "erode_mask": 3,
+          "feature_corres": {
+            "map_points": true,
+            "max_dist_neighbor": 0.1,
+            "max_dist_no_neighbor": 0.01,
+            "max_normal_neighbor": 30,
+            "max_normal_no_neighbor": 20,
+            "max_view_normal_angle": 180,
+            "min_match_with_ref": 5,
+            "mutual": true,
+            "rematch_after_nerf": false,
+            "resize": 320,
+            "suppression_patch_size": 5
+          },
+          "init_pose_dir": "",
+          "keyframe": {
+            "min_feat_num": 0,
+            "min_interval": 3,
+            "min_rot": 5,
+            "min_trans": 0,
+            "min_visible": 1
+          },
+          "model_dir": "",
+          "model_name": "textured_simple",
+          "nerf_port": "9999",
+          "p2p": {
+            "max_dist": 0.02,
+            "max_normal_angle": 45,
+            "projective": false
+          },
+          "port": "5555",
+          "ransac": {
+            "desired_succ_rate": 0.99,
+            "epipolar_thres": 1,
+            "inlier_dist": 0.01,
+            "inlier_normal_angle": 20,
+            "max_iter": 2000,
+            "max_rot_deg_neighbor": 30,
+            "max_rot_no_neighbor": 10,
+            "max_trans_neighbor": 0.02,
+            "max_trans_no_neighbor": 0.01,
+            "min_match_after_ransac": 5,
+            "num_sample": 3
+          },
+          "sdf_edge": {
+            "max_dist": 0.02
+          },
+          "seg_port": "1111",
+          "segmentation": {
+            "ob_scales": [
+              0.3,
+              0.3,
+              0.3
+            ],
+            "tolerance": 0.03
+          },
+          "shape": {
+            "max_weight": 100,
+            "res": 0.005,
+            "truncate_dist": 0.005,
+            "xrange": [
+              -0.2,
+              0.2
+            ],
+            "yrange": [
+              -0.2,
+              0.2
+            ],
+            "zrange": [
+              -0.2,
+              0.2
+            ]
+          },
+          "sift": {
+            "contrastThreshold": 0.01,
+            "edgeThreshold": 50,
+            "max_match_per_query": 5,
+            "nOctaveLayers": 3,
+            "scales": [
+              2,
+              4,
+              8
+            ],
+            "sigma": 1.6
+          },
+          "visible_angle": 70
+        }
+      },
+      "python_sources": {
+        "__init__.py": "1ef98773cb2fba1cc175d0fa3609d98ae0a27f5d5cb7106bc1b6e65e8fa37dcc",
+        "_bearing_range_support.py": "5c724132e1a0af9950ec16cbbbb13f0d9a92e9e42348cb08e2273314ff60d135",
+        "_bidirectional_surface.py": "224fa3f2e39b7dc2ee5b2c38e1104785ec42be1d266d9287b53e8b9c604e4f51",
+        "_context_rgbd_flow.py": "995e49b11da373fab34bc6455eec42dd38bd1ba223ee9820866e0f088e3ef438",
+        "_gap_motion_hypotheses.py": "9e32e86ef1df194f4e1e75186f813b563562e27d8fe8059eb307880501dc92a9",
+        "_grasp_shape_consensus.py": "124c4d035b11d6e68d6cffb4105aea25c9c29996f89f70608729d01bdd40ea00",
+        "_grasp_submap.py": "5e367112b12dc46b780efcc41d07aecaa8204647f9e94007031d2436bc6a1e8c",
+        "_grasp_support.py": "9ef46495f0afd0b8f3c5e04a37142f10fcb69be8f7b608f5eeda4ed77769a8e5",
+        "_grasp_surface.py": "c79577226a290caa4a44b88477222a190e31e06eb13ad2e4fbc92e2569728d98",
+        "_measured_gauge_link.py": "5a5681d35a3d2ba6403b52a8afff2dfd532a49bdae00b3af6a69509b1be0cb94",
+        "_measured_patch_gauge.py": "d373561ae91a44efc85eed9288befc827eded8f699630d9ff5e0854b80b2f0bd",
+        "_metric_bootstrap.py": "86e6aa1a6485227ae6ef33edc0681f9f5120762fd29a4c82f5e826746fe0bcf0",
+        "_multiview_cuda.py": "d376db0b8cab6e4b4f30eaf9e29ac7223d1ae56fae871c159c1e0bfeb12c3c02",
+        "_multiview_edges.py": "e90b80597dbde947aed223cae5544365f32036810b22fdd2ee024df83758222b",
+        "_multiview_registration.py": "d1a07983938d9f4ee4c35878657c9a8157319f40197add859f033905d8adf3e1",
+        "_multiview_witness.py": "074228963db7b1763f185218134477514cd827f006fbf8f3aa4e6e9a536de292",
+        "_observed_surface_comparison.py": "2d347b620c238e4813e162f7dcc4ac52000780dc7a6cb604f00a06d174cb194d",
+        "_occluded_patch_link.py": "8fdb90251eb084fa28812eece53b21e49a00a16e0208503e63918eef2f143493",
+        "_oriented_surface_pairs.py": "53c8dc5d66b5cd304722e605aad4ffb06186d95af099101cd7c7883858818524",
+        "_partial_grasp_material.py": "9c54d9d6090bdfc8ce01875a35813638479c8cf84f450acd470c92908c73f242",
+        "_planar_grasp.py": "efacf17dc4e5c02e78abb412f21c90a06deb04033d5567c6eddc7d8e73f50f83",
+        "_planar_material.py": "62d3424f775662e5d0e1fdbc02f3c601e515d60c9c6b6a39fcbbc42b3bba5298",
+        "_planar_origin.py": "60852eb42de40b06e2f857cbb790a7b92ee92b544c29cca1d2dcb2ac003853f2",
+        "_planar_translation.py": "ea64c9476eaae610cef34251a8827483326837c6c4d2e6cbdc7d8b6dbb14d93f",
+        "_rectilinear_pose.py": "7dbee905d644d9fd0b687145a0e02468cc574b86b6773c42e6e112783a6e350d",
+        "_scene_motion_link.py": "d39a157f4a9cdfeefaba5b3afc54711028cea700f973c9c507616587896a14ff",
+        "_sift_background_matches.py": "d61dd11beb1aaed5b2f97e097d335313656d414e2f02835a4962496b8b4974c8",
+        "_silhouette_gauge.py": "4137bb60f46c072c2c59fe89617c07a44b08c6f5e073560ef0160e07230090ee",
+        "_surface_recovery.py": "a75f925d3f8f1da76279f998802610ee8fcd027a7e173f31e40142a41f83327b",
+        "_target_range_layers.py": "b764a71370b8aae34f5dabe183727f89cc1effc967b431c94db97791113adf58",
+        "_volumetric_anchor.py": "dadf52538516e03998ae60a9a60e06419f8eaa1d2778ce54eb0f36cf494472d2",
+        "bundletrack_live_input.py": "d88fe9502d87ab0411907bcd2009372795f5c9ce2775d2a9bb0ee023a3599e56",
+        "causal_metric_point_pose.py": "958a975e9f763823361dc0b22d52af4b5f92cf2fbad1d4e5e31a185cef6dbe51",
+        "causal_point_tracker.py": "cdd1b485d82bdbe47ace2e97bc0627133380074722ae011b2a2728d64a68c192",
+        "causal_rgbd_tracker_runtime.py": "6ecec18f5c718b7c558469279c53ee3cd63eae1e1401454a494c0fa3029b7c69",
+        "causal_se3_gap_prediction.py": "430574d6cfbb7e1984f815254d61252fd670a225fdfe491d10c71c0f590bca4c",
+        "causal_three_camera_pose_runtime.py": "b2395b0943001a8b0ff0cd80c22753815c221aae6634728b66226ed02e4c567a",
+        "constrained_top_xy_refinement.py": "4a3d604ecf6d6fe3692207f9a21cbb6d73ecd4c9a6060bc42f66511cdd999ace",
+        "multiview_rgbd.py": "db928aeedb747e855f0f312e9b6154fa63fca867afc351ea69c83ab4e179c9f2",
+        "object_centric_observation_session.py": "29ebf5c4ff8c10af7817bb543721cacbeb3e184abbcd3695d3a9b7ece2bf8fba",
+        "pinned_bundletrack_runner.py": "be567fc87a4b9373cb0e46c44ce32f9f72b3eba7a0b6a6134d47829bc32cf0bd",
+        "registered_replay_backend.py": "a438c58fb5166c85e5c87e1180525ce195f12b3fd854a8d13e797741192c4d42",
+        "replay_dex_observations.py": "60e5c08358e9b083f3f711e292b7e620f0167dcb718c4bc4ef79ab3c08f3019d",
+        "shared_bootstapir_frame_features.py": "203e69baff884f2847ff47bf2ee7f9cdf9605b8cc64803cf35be8981511f58ad",
+        "sparse_rgbd.py": "c594022d58c4d44bfa95f96d2e724e209f315842611eecbc78d251f7021d6f79"
+      }
+    },
+    "sdk-cuda": {
+      "backend": "sdk-cuda",
+      "flow_weights_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+      "hand_landmarker_weights_sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "libraries": {
+        "cuda_runtime": 12090,
+        "cupy": "14.2.0",
+        "mediapipe": "0.10.21",
+        "numpy": "2.5.4",
+        "opencv": "5.1.0",
+        "scipy": "1.18.1",
+        "torch": "2.8.0+cu128",
+        "torchvision": "0.23.0+cu128",
+        "transformers": "5.15.0"
+      },
+      "metric_depth_prior": {
+        "config.json": "0b1d9fc591693d16b864249a9cfcf5264c8c00be999c1643fa1c64dc105d55f8",
+        "model.safetensors": "e990eb82fbf11b05b7813261196a2b841bdcf5a05f64396724a8987fa90504a3",
+        "preprocessor_config.json": "533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063"
+      },
+      "python_sources": {
+        "__init__.py": "1ef98773cb2fba1cc175d0fa3609d98ae0a27f5d5cb7106bc1b6e65e8fa37dcc",
+        "_bearing_range_support.py": "5c724132e1a0af9950ec16cbbbb13f0d9a92e9e42348cb08e2273314ff60d135",
+        "_bidirectional_surface.py": "224fa3f2e39b7dc2ee5b2c38e1104785ec42be1d266d9287b53e8b9c604e4f51",
+        "_context_rgbd_flow.py": "995e49b11da373fab34bc6455eec42dd38bd1ba223ee9820866e0f088e3ef438",
+        "_gap_motion_hypotheses.py": "9e32e86ef1df194f4e1e75186f813b563562e27d8fe8059eb307880501dc92a9",
+        "_grasp_shape_consensus.py": "124c4d035b11d6e68d6cffb4105aea25c9c29996f89f70608729d01bdd40ea00",
+        "_grasp_submap.py": "5e367112b12dc46b780efcc41d07aecaa8204647f9e94007031d2436bc6a1e8c",
+        "_grasp_support.py": "9ef46495f0afd0b8f3c5e04a37142f10fcb69be8f7b608f5eeda4ed77769a8e5",
+        "_grasp_surface.py": "c79577226a290caa4a44b88477222a190e31e06eb13ad2e4fbc92e2569728d98",
+        "_measured_gauge_link.py": "5a5681d35a3d2ba6403b52a8afff2dfd532a49bdae00b3af6a69509b1be0cb94",
+        "_measured_patch_gauge.py": "d373561ae91a44efc85eed9288befc827eded8f699630d9ff5e0854b80b2f0bd",
+        "_metric_bootstrap.py": "86e6aa1a6485227ae6ef33edc0681f9f5120762fd29a4c82f5e826746fe0bcf0",
+        "_multiview_cuda.py": "d376db0b8cab6e4b4f30eaf9e29ac7223d1ae56fae871c159c1e0bfeb12c3c02",
+        "_multiview_edges.py": "e90b80597dbde947aed223cae5544365f32036810b22fdd2ee024df83758222b",
+        "_multiview_registration.py": "d1a07983938d9f4ee4c35878657c9a8157319f40197add859f033905d8adf3e1",
+        "_multiview_witness.py": "074228963db7b1763f185218134477514cd827f006fbf8f3aa4e6e9a536de292",
+        "_observed_surface_comparison.py": "2d347b620c238e4813e162f7dcc4ac52000780dc7a6cb604f00a06d174cb194d",
+        "_occluded_patch_link.py": "8fdb90251eb084fa28812eece53b21e49a00a16e0208503e63918eef2f143493",
+        "_oriented_surface_pairs.py": "53c8dc5d66b5cd304722e605aad4ffb06186d95af099101cd7c7883858818524",
+        "_partial_grasp_material.py": "9c54d9d6090bdfc8ce01875a35813638479c8cf84f450acd470c92908c73f242",
+        "_planar_grasp.py": "efacf17dc4e5c02e78abb412f21c90a06deb04033d5567c6eddc7d8e73f50f83",
+        "_planar_material.py": "62d3424f775662e5d0e1fdbc02f3c601e515d60c9c6b6a39fcbbc42b3bba5298",
+        "_planar_origin.py": "60852eb42de40b06e2f857cbb790a7b92ee92b544c29cca1d2dcb2ac003853f2",
+        "_planar_translation.py": "ea64c9476eaae610cef34251a8827483326837c6c4d2e6cbdc7d8b6dbb14d93f",
+        "_rectilinear_pose.py": "7dbee905d644d9fd0b687145a0e02468cc574b86b6773c42e6e112783a6e350d",
+        "_scene_motion_link.py": "d39a157f4a9cdfeefaba5b3afc54711028cea700f973c9c507616587896a14ff",
+        "_sift_background_matches.py": "d61dd11beb1aaed5b2f97e097d335313656d414e2f02835a4962496b8b4974c8",
+        "_silhouette_gauge.py": "4137bb60f46c072c2c59fe89617c07a44b08c6f5e073560ef0160e07230090ee",
+        "_surface_recovery.py": "a75f925d3f8f1da76279f998802610ee8fcd027a7e173f31e40142a41f83327b",
+        "_target_range_layers.py": "b764a71370b8aae34f5dabe183727f89cc1effc967b431c94db97791113adf58",
+        "_volumetric_anchor.py": "dadf52538516e03998ae60a9a60e06419f8eaa1d2778ce54eb0f36cf494472d2",
+        "bundletrack_live_input.py": "d88fe9502d87ab0411907bcd2009372795f5c9ce2775d2a9bb0ee023a3599e56",
+        "causal_metric_point_pose.py": "958a975e9f763823361dc0b22d52af4b5f92cf2fbad1d4e5e31a185cef6dbe51",
+        "causal_point_tracker.py": "cdd1b485d82bdbe47ace2e97bc0627133380074722ae011b2a2728d64a68c192",
+        "causal_rgbd_tracker_runtime.py": "6ecec18f5c718b7c558469279c53ee3cd63eae1e1401454a494c0fa3029b7c69",
+        "causal_se3_gap_prediction.py": "430574d6cfbb7e1984f815254d61252fd670a225fdfe491d10c71c0f590bca4c",
+        "causal_three_camera_pose_runtime.py": "b2395b0943001a8b0ff0cd80c22753815c221aae6634728b66226ed02e4c567a",
+        "constrained_top_xy_refinement.py": "4a3d604ecf6d6fe3692207f9a21cbb6d73ecd4c9a6060bc42f66511cdd999ace",
+        "multiview_rgbd.py": "db928aeedb747e855f0f312e9b6154fa63fca867afc351ea69c83ab4e179c9f2",
+        "object_centric_observation_session.py": "29ebf5c4ff8c10af7817bb543721cacbeb3e184abbcd3695d3a9b7ece2bf8fba",
+        "pinned_bundletrack_runner.py": "be567fc87a4b9373cb0e46c44ce32f9f72b3eba7a0b6a6134d47829bc32cf0bd",
+        "registered_replay_backend.py": "a438c58fb5166c85e5c87e1180525ce195f12b3fd854a8d13e797741192c4d42",
+        "replay_dex_observations.py": "60e5c08358e9b083f3f711e292b7e620f0167dcb718c4bc4ef79ab3c08f3019d",
+        "shared_bootstapir_frame_features.py": "203e69baff884f2847ff47bf2ee7f9cdf9605b8cc64803cf35be8981511f58ad",
+        "sparse_rgbd.py": "c594022d58c4d44bfa95f96d2e724e209f315842611eecbc78d251f7021d6f79"
+      }
+    }
+  }
+}

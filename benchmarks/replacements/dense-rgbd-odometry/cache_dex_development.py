@@ -28,6 +28,7 @@ COHORTS = {
     "sparse-origin": (5, ("840412060917", "932122061900")),
     "integrated-recovery": (7, ("841412060263", "932122062010")),
     "grasp-silhouette-transfer": (9, ("836212060125", "932122061900")),
+    "planar-grasp-transfer": (11, ("839512060362", "932122062010")),
 }
 
 
