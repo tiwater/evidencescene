@@ -10,6 +10,7 @@ from ._observed_surface_comparison import Surface, direction
 class PairModel:
     def __init__(self, frame):
         self.ok = False
+        self.search = None
         self.source_hash = frame.evidence_hash
         mask = np.uint8(frame.mask)
         depth = frame.depth_mm
@@ -77,11 +78,13 @@ class PairModel:
 def propose(a, b):
     if not (a.ok and b.ok):
         return None
-    tree = cKDTree(a.features)
+    if a.search is None:
+        from ._pair_feature_search import PairFeatureSearch
+        a.search = PairFeatureSearch(a.features)
     ids = np.arange(len(b.features))
     ids = ids[:: max(1, len(ids) // 3500)]
-    d, ii = tree.query(b.features[ids], k=3)
-    keep = d < 1.35
+    ii = a.search.query(b.features[ids], 1.35)
+    keep = ii >= 0
     bi = np.repeat(ids[:, None], 3, axis=1)[keep]
     ai = ii[keep]
     if len(ai) < 16:
