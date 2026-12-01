@@ -16,15 +16,16 @@ from score_dex_pair import MODELS
 from transfer_reentry import COHORTS, REVISION
 
 
-def evaluate(cache, work, revision=REVISION):
+def evaluate(cache, work, revision=REVISION, grasped_only=False):
     scores = []
     dev = HERE.parent / "dex-development"
     paths = {
         str(p.relative_to(work / "trajectories"))
         for p in (work / "trajectories").glob("*/*/*/*.json.gz")
     }
-    if len(paths) != 202:
-        raise ValueError("whole development roster is required")
+    required = 48 if grasped_only else 202
+    if len(paths) != required:
+        raise ValueError(f"expected the complete {required}-track development panel")
     meshes = {}
     for suffix, folder in COHORTS.items():
         receipt = dev / ("local-dex-pairs-e88bf9c" + suffix)
@@ -37,6 +38,8 @@ def evaluate(cache, work, revision=REVISION):
             for r in native_rows
         }
         for slot in json.loads((receipt / "summary.json").read_bytes())["rows"]:
+            if grasped_only and not slot["grasped"]:
+                continue
             subject, session, cam, obj = (
                 slot[k] for k in ("subject", "session", "camera", "target")
             )
@@ -98,6 +101,8 @@ def evaluate(cache, work, revision=REVISION):
         ("all", scores),
         ("grasped", [r for r in scores if r["grasped"]]),
     ):
+        if grasped_only and part == "all":
+            continue
         expected = {(r["subject"], r["recording"]) for r in rows}
         tables[part] = {
             arm: publication_comparison(
@@ -136,8 +141,9 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--revision", default=REVISION)
     parser.add_argument("--archive", type=Path)
+    parser.add_argument("--grasped-only", action="store_true")
     args = parser.parse_args()
-    results = evaluate(args.cache, args.work, args.revision)
+    results = evaluate(args.cache, args.work, args.revision, args.grasped_only)
     if args.archive:
         archive_trajectories(args.work, results, args.archive)
     print(json.dumps(results, indent=2, allow_nan=False))
