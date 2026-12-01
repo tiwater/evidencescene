@@ -1,0 +1,245 @@
+{
+  "primary": "f477aa12f6874a9a2593c0737b02676ba48cc9c9",
+  "alternate": "d5bfc50fcde699e242d8a92a77152f78047d558a",
+  "additions": [
+    {
+      "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+      "frames": [
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "primary": {
+        "auc": 0.651273544030735,
+        "denominator": 71,
+        "published": 54,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "combined": {
+        "auc": 0.8089676559134424,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+      "frames": [
+        43
+      ],
+      "primary": {
+        "auc": 0.7819554340411687,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "combined": {
+        "auc": 0.7858304795745082,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      }
+    }
+  ],
+  "comparison": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_142123",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_142446",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_144854",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145132",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145837",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150326",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150654",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_151502",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152056",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152240",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152541",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_153322",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_150346",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_150911",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_151204",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_153152",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154029",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154304",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154335",
+        "paired_auc_gain": 0.02628235198045124,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154808",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155058",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155356",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155633",
+        "paired_auc_gain": 0.0003875045533339505,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155922",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 14450,
+        "published": 13652,
+        "over90": 0,
+        "coverage": 0.9447750865051903,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      },
+      "candidate": {
+        "labeled": 14450,
+        "published": 13670,
+        "over90": 0,
+        "coverage": 0.9460207612456747,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.0011112440222410497,
+    "worst_recording": {
+      "cluster": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "paired_auc_gain": 0.0,
+      "scored_camera_object_tracks": 10
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.0,
+      0.0022224880444820993
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.0022224880444820993,
+      "20200813-subject-02": 0.0
+    }
+  }
+}
