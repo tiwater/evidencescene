@@ -82,6 +82,7 @@ class MultiviewRgbdBackend:
                 self._bootstrap = MetricBootstrap(metric_depth_model)
                 from ._verified_object_range import VerifiedObjectRange
                 self._range_filter = VerifiedObjectRange()
+        self._bearing_recovery = None
         self._motion_hypotheses = None
         self._grasp_support = None
         self._grasp_map = None
@@ -97,7 +98,9 @@ class MultiviewRgbdBackend:
             weights = os.environ.get("EVIDENCESCENE_OCCLUSION_FLOW_WEIGHTS")
             if weights:
                 from ._gap_motion_hypotheses import GapMotionHypotheses
+                from ._temporal_bearing_recovery import TemporalBearingRecovery
                 self._motion_hypotheses = GapMotionHypotheses(weights)
+                self._bearing_recovery = TemporalBearingRecovery()
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -342,6 +345,11 @@ class MultiviewRgbdBackend:
                 stationary = self._visible_surface.update(frame, self._index, pose, self._awaits_measured_link)
                 if stationary is not None:
                     pose, temporal_evidence = stationary
+            restored_reference = (pose is None and temporal_evidence and temporal_evidence["method"] == "unverified_pose_jump" and self._rejected_update is None)
+            if self._bearing_recovery is not None and self._motion_hypotheses is not None and not self._awaits_measured_link:
+                bearing = self._bearing_recovery.update(frame, self._index, pose, self._motion_hypotheses.get_flow_model)
+                if bearing is not None:
+                    pose, temporal_evidence = bearing
             evidence = original_frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -375,9 +383,7 @@ class MultiviewRgbdBackend:
             retained.add(self._tracker.last)
         ids = {view: value for view, value in self._ids.items() if view in retained}
         if self._tracker.last is not old_view:
-            ids[self._tracker.last] = (f"{self._last_measured_pose[2]:06d}" if temporal_evidence and
-                                       temporal_evidence["method"] == "unverified_pose_jump" and pose is None
-                                       and self._rejected_update is None else identity)
+            ids[self._tracker.last] = (f"{self._last_measured_pose[2]:06d}" if restored_reference else identity)
         wanted = set(ids.values())
         wanted.update(f"{i:06d}" for i in self._tracker.retained_anchor_indices())
         if pose is not None:
@@ -588,6 +594,7 @@ class MultiviewRgbdBackend:
         self._object_axes = None
         self._tracker = None
         self._range_filter = None
+        self._bearing_recovery = None
         self._motion_hypotheses = None
         self._bootstrap = None
         self._first_bearings = None
