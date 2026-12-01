@@ -347,6 +347,103 @@ extern "C" __global__ void edge_reduce(
     }
     reduce_block_31(acc, block_out);
 }
+
+extern "C" __global__ void eval_poses_rgb(
+    const float* pts, const float* rgb_ref, int n,
+    const float* poses, int m,
+    const unsigned short* low_mm, const unsigned short* depth_mm,
+    const unsigned char* mask, const unsigned char* dil_mask, const unsigned char* rgb_img,
+    int w, int h, float fx, float fy, float cx, float cy,
+    float* out_stats)
+{
+    int pid = blockIdx.y;
+    int tid = threadIdx.x;
+    if (pid >= m) return;
+    const float* p = poses + 16 * pid;
+
+    float sum_dl = 0.f, cnt_dl = 0.f;
+    for (int j = tid; j < n; j += blockDim.x) {
+        const float* a = pts + 3 * j;
+        float z = p[8]*a[0] + p[9]*a[1] + p[10]*a[2] + p[11];
+        if (z <= 0.05f) continue;
+        float x = p[0]*a[0] + p[1]*a[1] + p[2]*a[2] + p[3];
+        float y = p[4]*a[0] + p[5]*a[1] + p[6]*a[2] + p[7];
+        int u = __float2int_rn(fx * x / z + cx);
+        int v = __float2int_rn(fy * y / z + cy);
+        if (u < 0 || u >= w || v < 0 || v >= h) continue;
+        int idx = v * w + u;
+        if (mask[idx] && depth_mm[idx] > 0 && fabsf(depth_mm[idx] * 0.001f - z) < 0.014f) {
+            const float* rr = rgb_ref + 3 * j;
+            const unsigned char* ro = rgb_img + 3 * idx;
+            float ly_r = (rr[0] + rr[1] + rr[2]) * (1.f / 3.f);
+            float ly_o = ((float)ro[0] + (float)ro[1] + (float)ro[2]) * (1.f / 3.f);
+            sum_dl += (ly_o - ly_r);
+            cnt_dl += 1.f;
+        }
+    }
+    __shared__ float sh_sum[4], sh_cnt[4];
+    int lane = tid & 31, warp = tid >> 5;
+    for (int step = 16; step > 0; step >>= 1) {
+        sum_dl += __shfl_down_sync(0xffffffff, sum_dl, step);
+        cnt_dl += __shfl_down_sync(0xffffffff, cnt_dl, step);
+    }
+    if (lane == 0) { sh_sum[warp] = sum_dl; sh_cnt[warp] = cnt_dl; }
+    __syncthreads();
+    float tot_cnt = sh_cnt[0] + sh_cnt[1] + sh_cnt[2] + sh_cnt[3];
+    float shift_l = tot_cnt >= 8.f ? (sh_sum[0] + sh_sum[1] + sh_sum[2] + sh_sum[3]) / tot_cnt : 0.f;
+    shift_l = fminf(24.f, fmaxf(-24.f, shift_l));
+
+    float acc[10];
+    for (int k = 0; k < 10; ++k) acc[k] = 0.f;
+
+    for (int j = tid; j < n; j += blockDim.x) {
+        const float* a = pts + 3 * j;
+        float z = p[8]*a[0] + p[9]*a[1] + p[10]*a[2] + p[11];
+        if (z <= 0.05f) continue;
+        float x = p[0]*a[0] + p[1]*a[1] + p[2]*a[2] + p[3];
+        float y = p[4]*a[0] + p[5]*a[1] + p[6]*a[2] + p[7];
+        int u = __float2int_rn(fx * x / z + cx);
+        int v = __float2int_rn(fy * y / z + cy);
+        if (u < 0 || u >= w || v < 0 || v >= h) continue;
+        int idx = v * w + u;
+        unsigned short lmm = low_mm[idx];
+        if (lmm > 0) {
+            acc[0] += 1.f;
+            float free_m = lmm * 0.001f - z - 0.012f;
+            if (free_m > 0.f) {
+                acc[1] += 1.f;
+                if (!dil_mask[idx]) acc[2] += 1.f;
+            }
+        }
+        if (mask[idx] && depth_mm[idx] > 0 && fabsf(depth_mm[idx] * 0.001f - z) < 0.013f) {
+            acc[3] += 1.f;
+            const float* rr = rgb_ref + 3 * j;
+            const unsigned char* ro = rgb_img + 3 * idx;
+            float dr = fabsf(((float)ro[0] - shift_l) - rr[0]);
+            float dg = fabsf(((float)ro[1] - shift_l) - rr[1]);
+            float db = fabsf(((float)ro[2] - shift_l) - rr[2]);
+            float max_c = fmaxf(dr, fmaxf(dg, db));
+            if (max_c < 32.f) acc[4] += 1.f;
+            float yr = 0.299f * rr[0] + 0.587f * rr[1] + 0.114f * rr[2];
+            float yo = 0.299f * ro[0] + 0.587f * ro[1] + 0.114f * ro[2];
+            acc[5] += yr;
+            acc[6] += yo;
+            acc[7] += yr * yr;
+            acc[8] += yo * yo;
+            acc[9] += yr * yo;
+        }
+    }
+    __shared__ float sh_out[4][10];
+    for (int c = 0; c < 10; ++c) {
+        float val = acc[c];
+        for (int step = 16; step > 0; step >>= 1) val += __shfl_down_sync(0xffffffff, val, step);
+        if (lane == 0) sh_out[warp][c] = val;
+    }
+    __syncthreads();
+    if (tid < 10) {
+        out_stats[pid * 10 + tid] = sh_out[0][tid] + sh_out[1][tid] + sh_out[2][tid] + sh_out[3][tid];
+    }
+}
 """
 
 
@@ -403,6 +500,7 @@ class CudaRegistration:
         self.edge_kernel = self.module.get_function("edge_reduce")
         self.distances = self.module.get_function("descriptor_distances")
         self.ratio = self.module.get_function("descriptor_ratio")
+        self.eval_rgb_kernel = self.module.get_function("eval_poses_rgb")
         self.calls = {
             "descriptor_pairs": 0,
             "depth_conditioning": 0,
@@ -745,3 +843,77 @@ class CudaRegistration:
                 edge=True,
                 sparse=sparse,
             )
+
+    def prepare_verify_frame(self, rgb, mask_u8, clean_depth_mm, raw_depth_mm, k):
+        raw_u16 = (
+            np.ascontiguousarray(raw_depth_mm)
+            if raw_depth_mm.dtype == np.uint16
+            else np.clip(np.rint(raw_depth_mm), 0, 65535).astype(np.uint16)
+        )
+        clean_u16 = (
+            np.ascontiguousarray(clean_depth_mm)
+            if clean_depth_mm.dtype == np.uint16
+            else np.clip(np.rint(clean_depth_mm), 0, 65535).astype(np.uint16)
+        )
+        low = cv2.erode(raw_u16, np.ones((5, 5), np.uint8))
+        dil = cv2.dilate(mask_u8, np.ones((9, 9), np.uint8))
+        with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
+            return (
+                self.cp.asarray(low),
+                self.cp.asarray(clean_u16),
+                self.cp.asarray(np.ascontiguousarray(mask_u8, np.uint8)),
+                self.cp.asarray(dil),
+                self.cp.asarray(np.ascontiguousarray(rgb, np.uint8)),
+                k,
+            )
+
+    def eval_poses_rgb(self, pts, rgb_ref, poses, frame_gpu):
+        n = int(len(pts))
+        m = int(len(poses))
+        if n == 0 or m == 0:
+            return np.zeros((m, 10), np.float32)
+        low_mm, depth_mm, mask_u8, dil_u8, rgb_u8, k = frame_gpu
+        h, w = depth_mm.shape
+        with self.device, self.cp.cuda.using_allocator(self.pool.malloc):
+            d_pts = self.cp.asarray(np.ascontiguousarray(pts, dtype=np.float32))
+            d_rgb = self.cp.asarray(np.ascontiguousarray(rgb_ref, dtype=np.float32))
+            d_poses = self.cp.asarray(np.ascontiguousarray(poses, dtype=np.float32))
+            out = self.cp.empty((m, 10), dtype=self.cp.float32)
+            self.eval_rgb_kernel(
+                (1, m),
+                (128,),
+                (
+                    d_pts,
+                    d_rgb,
+                    np.int32(n),
+                    d_poses,
+                    np.int32(m),
+                    low_mm,
+                    depth_mm,
+                    mask_u8,
+                    dil_u8,
+                    rgb_u8,
+                    np.int32(w),
+                    np.int32(h),
+                    np.float32(k[0, 0]),
+                    np.float32(k[1, 1]),
+                    np.float32(k[0, 2]),
+                    np.float32(k[1, 2]),
+                    out,
+                ),
+            )
+            return out.get()
+
+    def close(self):
+        self.full_depth = None
+        self.sparse_region = None
+        self._array_cache.clear()
+        self._empty_f64 = None
+        self._empty_f32 = None
+        self._empty_u8 = None
+        self._pose_buf = None
+        self._k_buf = None
+        self._block_buf = None
+        if self.pool is not None:
+            with self.device:
+                self.pool.free_all_blocks()

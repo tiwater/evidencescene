@@ -138,27 +138,36 @@ class LandmarkViews:
         self._last_fit_inliers = None
         self._frame_sparse_inliers = None
         self._raw_frame = None
+        self._raw_rgb = None
         self._seen_foreground = False
         self._sparse_init_raw = None
         self._sparse_init_forced = False
         self._bridged_this_frame = False
+        self._dist_init_mode = False
+        self._last_gray = None
 
     def make_view(self, image, mask, depth, k, pose):
         corners = masked_corners(image, mask)
-        if corners is None:
-            return None
-        uv = corners[:, 0]
-        x, y = np.rint(uv).astype(int).T
-        z = depth[y, x]
-        keep = (z > 0) & np.isfinite(z)
-        if keep.sum() < 6:
-            return None
-        xyz = lift(uv[keep], z[keep], k)
-        view = View(image, uv[keep], transform(xyz, np.linalg.inv(pose)), pose)
-        view.intrinsics = k.copy()
-        view.dense = samples(image, mask, depth, k, pose)
-        view.raw = (image, mask, depth)
-        return view
+        if corners is not None:
+            uv = corners[:, 0]
+            x, y = np.rint(uv).astype(int).T
+            z = depth[y, x]
+            keep = (z > 0) & np.isfinite(z)
+            if keep.sum() >= 6:
+                xyz = lift(uv[keep], z[keep], k)
+                view = View(image, uv[keep], transform(xyz, np.linalg.inv(pose)), pose)
+                view.intrinsics = k.copy()
+                view.dense = samples(image, mask, depth, k, pose)
+                view.raw = (image, mask, depth)
+                return view
+        if self._dist_init_mode and self._raw_frame is not None:
+            from ._grasp_reacquire import distributed_measured_view
+
+            raw_mask, raw_depth = self._raw_frame
+            return distributed_measured_view(
+                image, self._raw_rgb, raw_mask, raw_depth, k, pose
+            )
+        return None
 
     def matches(self, view, prediction, image, mask, depth, k, mask_bounds=None):
         src = view.pixels
@@ -237,6 +246,15 @@ class LandmarkViews:
                     if self.last is not None:
                         self._sparse_init_raw = (image, raw_mask, raw_depth, k.copy())
                         self._sparse_init_forced = True
+                if self.last is None and self._raw_frame is not None:
+                    from ._grasp_reacquire import distributed_measured_view
+
+                    raw_mask, raw_depth = self._raw_frame
+                    self.last = distributed_measured_view(
+                        image, self._raw_rgb, raw_mask, raw_depth, k, self.pose
+                    )
+                    if self.last is not None:
+                        self._dist_init_mode = True
                 if self.last is None:
                     return None
             elif is_first_fg:
@@ -855,18 +873,26 @@ class PatchKeyframes(LandmarkViews):
     def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
         self.frame_index += 1
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-        if self.last is None or self._sparse_init_raw is not None:
+        self._last_gray = gray
+        if (
+            self.last is None
+            or self._sparse_init_raw is not None
+            or self._dist_init_mode
+        ):
             self._raw_frame = (
                 np.ascontiguousarray(mask > 0, dtype=np.uint8),
                 depth_mm * 0.001,
             )
+            self._raw_rgb = rgb
         else:
             self._raw_frame = None
+            self._raw_rgb = None
         try:
             support, depth = self.prepare_depth(mask, depth_mm)
             return self.track_observation(gray, support, depth, intrinsics)
         finally:
             self._raw_frame = None
+            self._raw_rgb = None
 
     @staticmethod
     def _native_rgbd_score(candidate, nat_dense, gray, mask, depth, k):

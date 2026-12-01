@@ -3,6 +3,7 @@
 import numpy as np
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
+from ._grasp_reacquire import PureSensorGraspController
 from ._multiview_registration import PatchKeyframes
 
 
@@ -51,6 +52,9 @@ class MultiviewRgbdBackend:
             self._tracker.refine = self._accelerator.direct
             if edge_refinement:
                 self._tracker.refine_edges = self._accelerator.edges
+        self._grasp_controller = PureSensorGraspController(
+            self._tracker, self._accelerator
+        )
         self._witness = None
         if verify_pose:
             from ._multiview_witness import InitialViewWitness
@@ -101,7 +105,7 @@ class MultiviewRgbdBackend:
         frame.prefetch_evidence_hash()
         old_view = self._tracker.last
         try:
-            pose = self._tracker.update_rgbd(
+            pose = self._grasp_controller.step_rgbd(
                 frame.color_rgb, frame.depth_mm, frame.mask, frame.intrinsics
             )
             evidence = frame.evidence_hash
@@ -184,6 +188,11 @@ class MultiviewRgbdBackend:
         return dict(self._accelerator.calls) if self._accelerator is not None else {}
 
     def close(self):
+        if getattr(self, "_grasp_controller", None) is not None:
+            self._grasp_controller.close()
+        self._grasp_controller = None
+        if self._accelerator is not None:
+            self._accelerator.close()
         self._accelerator = None
         self._tracker = None
         self._witness = None
