@@ -1,5 +1,6 @@
 """Open one isolated SDK or pinned native backend for a registered RGB-D replay."""
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -33,6 +34,9 @@ def open_tracker(stack, backend_name):
 
     from evidencescene.tracking import MultiviewRgbdBackend
 
-    tracker = MultiviewRgbdBackend(device=backend_name.removeprefix("sdk-"))
+    tracker = MultiviewRgbdBackend(
+        device=backend_name.removeprefix("sdk-"),
+        gap_flow_weights=os.environ.get("EVIDENCESCENE_GAP_FLOW_WEIGHTS"),
+    )
     stack.callback(tracker.close)
     return tracker

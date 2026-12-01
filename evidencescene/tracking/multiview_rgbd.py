@@ -30,7 +30,7 @@ class MultiviewRgbdBackend:
     the bounded reference set.
     """
 
-    def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto"):
+    def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto", gap_flow_weights=None):
         self._edge_refinement = bool(edge_refinement)
         if device == "auto":
             from ._multiview_cuda import cuda_available
@@ -38,6 +38,13 @@ class MultiviewRgbdBackend:
             device = "cuda" if cuda_available() else "cpu"
         if device not in ("cpu", "cuda"):
             raise ValueError("device must be auto, cpu or cuda")
+        self._gap_bearings = None
+        if gap_flow_weights is not None:
+            if device != "cuda":
+                raise ValueError("gap flow recovery requires CUDA")
+            from ._gap_bearings import GapBearings
+
+            self._gap_bearings = GapBearings(gap_flow_weights)
         self.registration_device = device
         self._accelerator = None
         if device == "cuda":
@@ -506,6 +513,9 @@ class MultiviewRgbdBackend:
                                     None,
                                 ]
 
+            gap_evidence = None
+            if self._gap_bearings is not None:
+                pose, gap_evidence = self._gap_bearings.observe(frame, self._index, pose)
             evidence = frame.evidence_hash
             evidence_check = (
                 self._witness.check(frame, pose, self._index, evidence)
@@ -542,6 +552,8 @@ class MultiviewRgbdBackend:
                 last_id_override if last_id_override is not None else identity
             )
         wanted = set(ids.values())
+        if self._gap_bearings is not None:
+            wanted.update(self._gap_bearings.retained_ids)
         wanted.update(f"{i:06d}" for i in self._tracker.retained_anchor_indices())
         for ref_entry in (
             self._origin_scene_ref,
@@ -573,7 +585,8 @@ class MultiviewRgbdBackend:
         return dict(
             schema="evidencescene.multiview-rgbd-camera-local-candidate.v1",
             **_copy_row(row),
-            pose_source="multiview_rgbd",
+            pose_source="measured_gap_bearings" if gap_evidence else "multiview_rgbd",
+            **({"gap_bearing_evidence": gap_evidence} if gap_evidence else {}),
             registration_device=self.registration_device,
             **(
                 {"appearance_depth_check": evidence_check}
@@ -597,6 +610,9 @@ class MultiviewRgbdBackend:
         return dict(self._accelerator.calls) if self._accelerator is not None else {}
 
     def close(self):
+        if self._gap_bearings is not None:
+            self._gap_bearings.close()
+            self._gap_bearings = None
         self._scene_gauge = None
         self._origin_scene_ref = None
         self._prev_scene_ref = None

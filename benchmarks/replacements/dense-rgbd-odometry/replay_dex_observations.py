@@ -49,6 +49,8 @@ def implementation(backend, tracker):
     )
     files["replay_dex_observations.py"] = digest(Path(__file__))
     identity = dict(backend=backend, python_sources=files)
+    if backend == "sdk-cuda" and (weights := os.environ.get("EVIDENCESCENE_GAP_FLOW_WEIGHTS")):
+        identity["gap_flow_weights_sha256"] = digest(Path(weights))
     if backend in ("bundletrack", "bundletrack-online"):
         identity["native"] = {
             k: tracker.evidence[k]
@@ -204,6 +206,13 @@ def run(path, backend, target, output):
             start = perf_counter()
             row = tracker.track_registered(frame)
             times.append((perf_counter() - start) * 1000)
+            if gap := row.get("gap_bearing_evidence"):
+                snapshot = row["retained_pose_snapshot"]["observations"]
+                at_source = [r for r in snapshot if int(r["backend_frame_id"]) == gap["source_frame"]]
+                if (len(at_source) != 1 or at_source[0]["input_evidence_hash"] != gap["source_hash"]
+                        or gap["target_hash"] != frame.evidence_hash or snapshot[-1]["camera_from_object"] != row["camera_from_object"]):
+                    raise ValueError("inconsistent gap pose provenance")
+                pose_checks.append(dict(frame=i, gap=gap))
             temporal = row.get("temporal_motion_evidence")
             metric_link = row.get("metric_link_evidence")
             if temporal or (metric_link and metric_link.get("target_hash") == frame.evidence_hash):
