@@ -15,25 +15,27 @@ def test_retains_real_flow_source_and_never_reuses_recovered_pose(
 
     def recover(frame):
         assert owner._flow.latest[0] == 0
-        return np.eye(4), dict(
-            source_frame=0, source_hash="0", target_hash=frame.evidence_hash
-        )
+        return np.eye(4), {
+            "source_frame": 0,
+            "source_hash": "0",
+            "target_hash": frame.evidence_hash,
+        }
 
     monkeypatch.setattr(owner._flow, "_recover", recover)
     for i in range(4):
         frame = SimpleNamespace(evidence_hash=str(i))
-        item = dict(
-            backend_frame_id=f"{i:06d}",
-            input_evidence_hash=str(i),
-            color_timestamp_ns=str(i),
-            depth_timestamp_ns=str(i),
-            status="candidate" if i in (0, 3) else "not_observable",
-            camera_from_object=np.eye(4).tolist() if i in (0, 3) else None,
-        )
+        item = {
+            "backend_frame_id": f"{i:06d}",
+            "input_evidence_hash": str(i),
+            "color_timestamp_ns": str(i),
+            "depth_timestamp_ns": str(i),
+            "status": "candidate" if i in (0, 3) else "not_observable",
+            "camera_from_object": np.eye(4).tolist() if i in (0, 3) else None,
+        }
         backend.track_registered.return_value = dict(
             **item,
             output_index=i,
-            retained_pose_snapshot=dict(observations=[item] if i in (0, 3) else []),
+            retained_pose_snapshot={"observations": [item] if i in (0, 3) else []},
         )
         r = owner.track_registered(frame)
         snap = r["retained_pose_snapshot"]
@@ -63,9 +65,10 @@ def test_flow_applies_source_revision_and_revocation(tmp_path):
         flow.observe(frame, 0, np.eye(4))
         corrected = np.eye(4)
         corrected[0, 3] = 0.025
-        row = dict(
-            input_evidence_hash="original", camera_from_object=corrected.tolist()
-        )
+        row = {
+            "input_evidence_hash": "original",
+            "camera_from_object": corrected.tolist(),
+        }
         flow.refresh_anchors({"000000": row})
         assert flow.origin is flow.latest
         np.testing.assert_array_equal(flow.latest[2], corrected)
@@ -87,21 +90,21 @@ def test_retained_recovery_tracks_revisions_without_resurrecting_poses(
     relative[0, 3] = 0.2
 
     def item(index, pose):
-        return dict(
-            backend_frame_id=f"{index:06d}",
-            input_evidence_hash=str(index),
-            color_timestamp_ns=str(index),
-            depth_timestamp_ns=str(index),
-            status="candidate" if pose is not None else "not_observable",
-            camera_from_object=None if pose is None else pose.tolist(),
-        )
+        return {
+            "backend_frame_id": f"{index:06d}",
+            "input_evidence_hash": str(index),
+            "color_timestamp_ns": str(index),
+            "depth_timestamp_ns": str(index),
+            "status": "candidate" if pose is not None else "not_observable",
+            "camera_from_object": None if pose is None else pose.tolist(),
+        }
 
     def step(index, pose, previous):
         current = item(index, pose)
         parent.track_registered.return_value = dict(
             **current,
             output_index=index,
-            retained_pose_snapshot=dict(observations=[*previous, current]),
+            retained_pose_snapshot={"observations": [*previous, current]},
         )
         snap = owner.track_registered(SimpleNamespace(evidence_hash=str(index)))[
             "retained_pose_snapshot"
@@ -110,13 +113,13 @@ def test_retained_recovery_tracks_revisions_without_resurrecting_poses(
 
     def recover(frame):
         index, source, base = owner._flow.latest
-        return relative @ base, dict(
-            source_frame=index,
-            source_hash=source.evidence_hash,
-            target_hash=frame.evidence_hash,
-            source_camera_from_object=base.tolist(),
-            target_camera_from_source_camera=relative.tolist(),
-        )
+        return relative @ base, {
+            "source_frame": index,
+            "source_hash": source.evidence_hash,
+            "target_hash": frame.evidence_hash,
+            "source_camera_from_object": base.tolist(),
+            "target_camera_from_source_camera": relative.tolist(),
+        }
 
     monkeypatch.setattr(owner._flow, "_recover", recover)
     try:
