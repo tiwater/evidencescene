@@ -235,7 +235,11 @@ class MultiviewRgbdBackend:
                     pose = np.eye(4)
             if pose is not None and initial_geometry is not None:
                 from ._measured_gauge_link import FirstViewBearings
-                self._first_bearings = FirstViewBearings(frame, cuda=self._accelerator is not None)
+                self._first_bearings = FirstViewBearings(
+                    frame, cuda=self._accelerator is not None,
+                    get_flow_model=(self._motion_hypotheses.get_flow_model
+                                    if self._motion_hypotheses is not None else None),
+                )
                 self._awaits_measured_link = True
                 if patch is not None and patch.ready:
                     from ._measured_patch_gauge import MeasuredPatchGauge
