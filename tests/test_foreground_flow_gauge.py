@@ -21,3 +21,25 @@ def test_independently_moving_foreground_rejects_scene_transform():
     assert verify_motion(measured[half], pixels[half], dest[half], k, pose) is None
     pose[2, 3] = -3
     assert verify_motion(measured, pixels, dest, k, pose) is None
+
+
+def test_measured_seeds_retain_native_ranges_and_exclude_background():
+    from types import SimpleNamespace
+    from evidencescene.tracking._foreground_flow_gauge import measured_seeds
+    from evidencescene.tracking._temporal_bearing_recovery import TargetView
+
+    mask = np.zeros((80, 96), bool)
+    mask[8:72, 12:84] = True
+    depth = np.zeros(mask.shape, np.uint16)
+    depth[::4, 1::4] = 875
+    depth[~mask] = 4000
+    frame = SimpleNamespace(mask=mask, depth_mm=depth, color_rgb=np.zeros((80, 96, 3), np.uint8),
+                            evidence_hash="test")
+    view = TargetView.read(frame, 0, None)
+    seeds, measured = measured_seeds(view, frame)
+    assert len(seeds) > 12 and np.all(measured[:, 2] == 875)
+    np.testing.assert_allclose((seeds - view.origin) / view.scale, measured[:, :2], atol=1e-4)
+    assert len(np.unique(measured[:, :2] // 4, axis=0)) == len(measured)
+    assert len(np.unique(np.rint(seeds).astype(int) // 8, axis=0)) == len(seeds)
+    depth[:] = 0
+    assert len(measured_seeds(view, frame)[0]) == 0
