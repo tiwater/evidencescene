@@ -9,11 +9,43 @@ import tarfile
 
 import numpy as np
 
-from decompose import DEV, frame_errors
+from decompose import DEV
 sys.path.insert(0,str(DEV/"depth-intervention"))
 from score_transfer import scoring_data
 from transfer_reentry import COHORTS
 from qualify import polar_so3
+
+
+def dex_frames(poses, truth, mesh, expected):
+    # DexYCB stores finite-precision 3x4 transforms. Compute distances in
+    # camera coordinates with the original matrices, as the reference scorer does.
+    points = np.vstack([mesh.T, np.ones(len(mesh))])
+    first = truth[0] @ points
+    inv = None if poses[0] is None else np.linalg.inv(poses[0])
+    result = {}
+    for i, ref in enumerate(truth):
+        if i == 0 or ref is None:
+            continue
+        row = dict(frame=i,credit=0.)
+        if inv is not None and poses[i] is not None:
+            motion = poses[i] @ inv
+            delta = motion[:3] @ first - ref[:3] @ points
+            add = np.linalg.norm(delta,axis=0).mean()
+            center = delta.mean(axis=1)
+            rotation = motion[:3,:3] @ truth[0][:3,:3]
+            cos = (np.trace(rotation.T @ ref[:3,:3])-1)*.5
+            row.update(add_mm=float(add*1000),credit=max(0.,1.-10*add),
+                       angle_deg=float(np.degrees(np.arccos(np.clip(cos,-1.,1.)))),
+                       center_mm=float(np.linalg.norm(center)*1000),
+                       lateral_center_mm=float(np.linalg.norm(center[:2])*1000),
+                       signed_depth_center_mm=float(center[2]*1000))
+        result[i]=row
+    rows=list(result.values())
+    if (len(rows)!=expected["denominator"] or sum("add_mm" in r for r in rows)!=expected["published"]
+        or abs(np.mean([r["credit"] for r in rows])-expected["auc"])>1e-9
+        or sum(r.get("angle_deg",0)>90 for r in rows)!=expected["over90"]):
+        raise ValueError("framewise distances differ from the independently verified full-track score")
+    return result
 
 
 def score(cache, differences, before_scores, before_archive, after_scores, after_archive):
@@ -56,7 +88,7 @@ def score(cache, differences, before_scores, before_archive, after_scores, after
             errors=[]
             for raw,row in zip(packets,(a[name],b[name]),strict=True):
                 poses=[polar_so3(p) for p in raw["poses"]]
-                errors.append({r["frame"]:r for r in frame_errors(poses,truth,mesh,row["candidate"])})
+                errors.append(dex_frames(poses,truth,mesh,row["candidate"]))
             for kind in ("added","altered","lost"):
                 for i in item[kind]:
                     p,q=(e.get(i) for e in errors)
