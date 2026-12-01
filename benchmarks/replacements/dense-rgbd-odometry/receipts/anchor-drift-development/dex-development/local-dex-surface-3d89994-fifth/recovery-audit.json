@@ -1,0 +1,380 @@
+{
+  "tracks": [
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "836212060125",
+      "target": 1,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "836212060125",
+      "target": 11,
+      "grasped": true,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "836212060125",
+      "target": 12,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "836212060125",
+      "target": 13,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "932122061900",
+      "target": 1,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "932122061900",
+      "target": 11,
+      "grasped": true,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "932122061900",
+      "target": 12,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "932122061900",
+      "target": 13,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "836212060125",
+      "target": 6,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "836212060125",
+      "target": 18,
+      "grasped": true,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "836212060125",
+      "target": 20,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "932122061900",
+      "target": 6,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "932122061900",
+      "target": 18,
+      "grasped": true,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "932122061900",
+      "target": 20,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "836212060125",
+      "target": 4,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "836212060125",
+      "target": 8,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "836212060125",
+      "target": 10,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "836212060125",
+      "target": 11,
+      "grasped": true,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "932122061900",
+      "target": 4,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "932122061900",
+      "target": 8,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "932122061900",
+      "target": 10,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "932122061900",
+      "target": 11,
+      "grasped": true,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "836212060125",
+      "target": 4,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "836212060125",
+      "target": 5,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "836212060125",
+      "target": 8,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "836212060125",
+      "target": 14,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "836212060125",
+      "target": 17,
+      "grasped": true,
+      "new_indices": [
+        63,
+        68,
+        70
+      ],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": {
+        "count": 3,
+        "over90": 0,
+        "centroid_over100mm": 0,
+        "p95_centroid_mm": 71.35115715708326,
+        "median_centroid_mm": 59.067545677861936,
+        "median_rotation_deg": 21.313109258457054,
+        "median_longest_axis_deg": 21.215629396798043
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "932122061900",
+      "target": 4,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "932122061900",
+      "target": 5,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "932122061900",
+      "target": 8,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "932122061900",
+      "target": 14,
+      "grasped": false,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "932122061900",
+      "target": 17,
+      "grasped": true,
+      "new_indices": [],
+      "removed_indices": [],
+      "changed_indices": [],
+      "new_pose_geometry": null
+    }
+  ],
+  "new_pose_geometry": {
+    "count": 3,
+    "over90": 0,
+    "centroid_over100mm": 0,
+    "p95_centroid_mm": 71.35115715708326,
+    "median_centroid_mm": 59.067545677861936,
+    "median_rotation_deg": 21.313109258457054,
+    "median_longest_axis_deg": 21.215629396798043
+  },
+  "added_raw": 3,
+  "removed_raw": 0,
+  "changed_existing_raw": 0
+}
