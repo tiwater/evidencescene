@@ -43,6 +43,8 @@ from evidencescene.tracking.constrained_top_xy_refinement import (
     ConstrainedTopXyRefinementReport,
     constrained_top_xy_refinement,
 )
+from evidencescene.tracking.initialization_fallback import InitializationFallbackBackend
+from evidencescene.tracking.measured_gap_recovery import MeasuredGapRecoveryBackend
 from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
 from evidencescene.tracking.object_centric_observation_session import (
     ObjectCentricObservationSession,
@@ -64,6 +66,8 @@ __all__ = [
     "FastPosePublication",
     "MetricPointObservation",
     "MultiviewRgbdBackend",
+    "InitializationFallbackBackend",
+    "MeasuredGapRecoveryBackend",
     "ObjectCentricObservationSession",
     "PinholeCameraModel",
     "PinnedBundleTrackSession",
