@@ -94,7 +94,7 @@ No host-application, simulation, or browser dependency is required. See
 
 ## 🛠️ Installation & Quick Start
 
-**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.24$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$.
+**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$.
 
 ```bash
 git clone https://github.com/tiwater/evidencescene.git

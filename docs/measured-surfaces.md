@@ -1,6 +1,6 @@
-# Measured surface meshes (2.1)
+# Measured and persistent surface meshes
 
-EvidenceScene now reconstructs local triangle topology from measured surface
+EvidenceScene reconstructs local triangle topology from measured surface
 samples. This is a library capability, independent of host applications, robot models,
 simulation coordinates, browser rendering, and transport schemas.
 
