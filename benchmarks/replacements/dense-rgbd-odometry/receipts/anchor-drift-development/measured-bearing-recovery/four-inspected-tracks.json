@@ -1,0 +1,94 @@
+[
+  {
+    "session": "20200709_150654",
+    "camera": "932122060857",
+    "target": 16,
+    "base": {
+      "auc": 0.3949609581170902,
+      "denominator": 71,
+      "published": 37,
+      "over90": 0
+    },
+    "native": {
+      "auc": 0.31610428635697496,
+      "denominator": 71,
+      "published": 64,
+      "over90": 0
+    },
+    "new": {
+      "auc": 0.39496095811758264,
+      "denominator": 71,
+      "published": 37,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200709_150654",
+    "camera": "836212060125",
+    "target": 15,
+    "base": {
+      "auc": 0.7246615063049888,
+      "denominator": 71,
+      "published": 58,
+      "over90": 0
+    },
+    "native": {
+      "auc": 0.8680991024669774,
+      "denominator": 71,
+      "published": 69,
+      "over90": 0
+    },
+    "new": {
+      "auc": 0.7949491907765179,
+      "denominator": 71,
+      "published": 63,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_154029",
+    "camera": "932122060861",
+    "target": 5,
+    "base": {
+      "auc": 0.7618972950733272,
+      "denominator": 73,
+      "published": 56,
+      "over90": 0
+    },
+    "native": {
+      "auc": 0.87343801798192,
+      "denominator": 73,
+      "published": 73,
+      "over90": 0
+    },
+    "new": {
+      "auc": 0.7618972950733266,
+      "denominator": 73,
+      "published": 56,
+      "over90": 0
+    }
+  },
+  {
+    "session": "20200813_155058",
+    "camera": "932122061900",
+    "target": 10,
+    "base": {
+      "auc": 0.8656664364493838,
+      "denominator": 75,
+      "published": 67,
+      "over90": 0
+    },
+    "native": {
+      "auc": 0.9566666305536042,
+      "denominator": 75,
+      "published": 75,
+      "over90": 0
+    },
+    "new": {
+      "auc": 0.8656664364493714,
+      "denominator": 75,
+      "published": 67,
+      "over90": 0
+    }
+  }
+]

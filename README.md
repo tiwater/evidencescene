@@ -1,6 +1,6 @@
 <div align="center">
 
-# EvidenceScene: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction for Robot Manipulation
+# EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation
 
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
@@ -33,6 +33,47 @@
 </div>
 
 
+## Shared spatial state
+
+EvidenceScene is being developed toward an **Evidence-Aware Spatial State
+Runtime**: **One Spatial State, Two Interfaces**. Human reconstruction views and
+machine spatial queries consume the same revisioned spatial state.
+Embed `EvidenceSceneRuntime` from `evidencescene.spatial_runtime` and call
+`runtime.snapshot()` to read a committed view in process. Surface vertices,
+colors and triangle indices are available directly on
+`snapshot.surfaces[owner_id]`. Applications own rendering and network transport.
+The spatial API publishes registered static surfaces from the existing
+reconstructor. A reader can pin a scene revision and use its mesh, frame, owner
+version and observation provenance together. Run the example in the development
+environment to write a PLY for a 3D viewer and a machine-readable JSON query
+with matching scene cursors.
+
+```sh
+evidencescene scene-demo /tmp/evidencescene-shared-surface
+```
+
+`SceneStore.publish_pose` accepts an entity transform in the scene frame, the
+producer's Schur gate report and its clock-tagged observation. Read the accepted
+pose from `snapshot.entity_poses[entity_id]`. Rejected updates leave the prior
+revision and observation time intact. Supply an `ObjectSurface` via `geometry=` to bind measured entity-frame
+points, support counts and observation IDs to the same pose revision. Omitting
+geometry clears that binding. Poll `store.changes_since(cursor)` for changes and the matching snapshot.
+When `resnapshot_required` is true, rebuild the consumer view from that
+snapshot and advance its cursor. Publishers can mark a historical correction
+with `cause="historical_correction"`. In-process readers can call
+`store.wait_for_changes(cursor, timeout=seconds)` to sleep until a commit or reset.
+It returns the same change batch as polling, including an empty batch on timeout.
+Readers render or plan after the call returns. EvidenceScene owns spatial evidence,
+Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
+
+- [Discussion and complete handoff](EvidenceScene-v3.0.md)
+- [Repository-grounded architecture and migration](docs/architecture/evidencescene-v3.md)
+- [Documentation audit](docs/documentation-audit-v3.md)
+- [Benchmarks, protocols and per-frame evidence](docs/benchmarks/v3-baseline.md)
+
+Local development tasks are tracked in `.beads/` on the RTX 5090 machine. Start
+with `bd ready`; do not treat future API examples as shipped functionality.
+
 ## Measured & persistent static surface topology
 
 `evidencescene.surface` exports `reconstruct_planar_surface`,
@@ -55,10 +96,10 @@ No host-application, simulation, or browser dependency is required. See
 
 **EvidenceScene** is an observability-conditioned 6-DoF object pose tracking and revisable 3D surface reconstruction framework for RGB-D robot manipulation:
 
-1. **Deterministic $\mathrm{SE}(3)$ Pose Graph (`native/bundletrack/`, `evidencescene.tracking`):** Race-free lexicographic CUDA RANSAC reduction, analytical orthonormal $\mathrm{SE}(3)$ cache inversion, and contiguous non-optimized frame retirement eliminate run-to-run trajectory spread (`18.4 mm / 4.72°` $\rightarrow$ **`0.00 mm / 0.00°`**) while cutting GPU/host RSS by **`0.93–1.99 GiB`**.
+1. **Pure-Sensor Multiview RGB-D Pose Tracking (`evidencescene.tracking`):** Apache-2.0 CPU/CUDA tracker (`MultiviewRgbdBackend`) combining coupled 3D surface-normal ICP, sparse optical-flow landmarks, edge refinement, bounded 72³ Lab+TSDF volumetric anchoring, sparse Frame-0 initialization bridging, background scene-motion linking, grasp reacquisition, and optional revision-aware measured gap recovery with zero external neural checkpoints required in the default path.
 2. **Schur-Complement Factor-Graph Observability (`evidencescene.observability`):** Causal admission gates ($F + G + R + M$) evaluate marginal pose conditioning via the Schur complement before committing keyframes, paired with subspace-projected Schur observability regularization (`project_schur_observable_subspace`) to clamp unobservable DoFs on symmetric or partially observed objects to the prior while updating observable DoFs cleanly.
-3. **Lineage-Indexed Revisable Surfel Map & 2D Grid Primitives (`evidencescene.surface`):** Binds every fused 3D surfel to its originating keyframe lineage (`RevisableSurfelMap`, with native multi-view per-voxel RGB fusion in `v2.8.0`), executing atomic surface-history rebuilds ($S$) when historical poses are revised, applying a two-stage `support10/coarse12mm` selector that raises 10-view surface corroboration ($C_{10}$) from `40.57%` to **`85.10%`** (`+44.53 pp`), and providing C11/AVX-512 primitives for 2D air-gap height-grid clustering (`cluster_height_grid_2d`), bounded incremental streaming (`BoundedVoxelSlotGrid`), and persistent single/multi-plane surface reconstruction (`PersistentPlanarSurfaceReconstructor`, `PersistentMultiPlaneSurfaceReconstructor`, `ESTM` binary mesh codec).
-4. **Portable C11/SIMD Acceleration & $O(\text{runs})$ RLE Algebra (`evidencescene._native`, `evidencescene.runtime`):** Portable runtime x86_64 SIMD dispatch (`AVX-512` / `AVX2` / scalar via `simd_isa()`) delivers a **`191.31x` geometric-mean speed-up** across the `kernel-v1` microbenchmark suite over baseline `04a1b6b`, overlaps CPU registration and hash preparation inside the SAM 2 GPU propagation window, and computes mask geometry directly on run-length intervals in $O(R)$ time, cutting exclusive host wrapper overhead by **`72.9%`** with deterministic parity.
+3. **Lineage-Indexed Revisable Surfel Map & 2D Grid Primitives (`evidencescene.surface`):** Binds every fused 3D surfel to its originating keyframe lineage (`RevisableSurfelMap`, with native multi-view per-voxel RGB fusion), executing atomic surface-history rebuilds ($S$) when historical poses are revised, applying a two-stage `support10/coarse12mm` selector that raises 10-view surface corroboration ($C_{10}$) from `40.57%` to **`85.10%`** (`+44.53 pp`), and providing C11/AVX-512 primitives for 2D air-gap height-grid clustering (`cluster_height_grid_2d`), bounded incremental streaming (`BoundedVoxelSlotGrid`), and persistent single/multi-plane surface reconstruction (`PersistentPlanarSurfaceReconstructor`, `PersistentMultiPlaneSurfaceReconstructor`, `ESTM` binary mesh codec).
+4. **Portable C11/SIMD Acceleration & $O(\text{runs})$ RLE Algebra (`evidencescene._native`, `evidencescene.runtime`):** Portable runtime x86_64 SIMD dispatch (`AVX-512` / `AVX2` / scalar via `simd_isa()`) delivers a **`171.59x` geometric-mean speed-up** across the `kernel-v1` microbenchmark suite over baseline `04a1b6b`, overlaps CPU registration and hash preparation inside the SAM 2 GPU propagation window, and computes mask geometry directly on run-length intervals in $O(R)$ time, cutting exclusive host wrapper overhead by **`72.9%`** with deterministic parity.
 
 <div align="center">
   <img src="docs/assets/figures/evidencescene_architecture.svg" alt="EvidenceScene Architecture" width="94%"/>
@@ -68,6 +109,22 @@ No host-application, simulation, or browser dependency is required. See
 
 ## 📊 Quantitative Results
 
+### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
+
+Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewRgbdBackend(edge_refinement=True, volumetric_anchor=True, device="cuda")`, with non-commercial `native/bundletrack` removed). See [v3.1 Colab L4 receipts](benchmarks/receipts/v3.1-colab-l4/README.md) for full provenance, per-sequence breakdowns, and `Vol. Off` ablations.
+
+| Benchmark Suite | Scope & Masks | EvidenceScene v3.1 (`Vol. On`) | Comparator / Ablation | Poses / Denom. | $>90^\circ$ | $p_{50}$ (ms) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Laval Vicon `clock-hard`** | Causal Frame-0-box SAM 2.1 | **0.9075** | `0.8800` BT Online / `0.8936` BT T4 (`0.8451` Vol. Off) | **202/202** | **0** | 85.83 |
+| **Laval Vicon `clock-full`** | Causal Frame-0-box SAM 2.1 | **0.9329** | `0.9131` BT T4 (`0.9270` Vol. Off) | **204/204** | **0** | 95.28 |
+| **Laval Vicon `cookiejar`** | Causal Frame-0-box SAM 2.1 | **0.8785** | `0.8111` BT T4 (`0.8837` Vol. Off) | **295/295** | **0** | 95.06 |
+| **Laval 3-Seq Mean** | 3/3 wins vs. BundleTrack | **0.9063** | `0.8726` BT T4 (`+0.0337`) | **701/701** | **0** | — |
+| **YCBInEOAT (9/9)** | Reference masks (7/9 wins) | **0.8835** | `0.8499` BT T4 (`+0.0336`; `0.8878` Vol. Off) | **7,405/7,440** | **0** | 55.62 (26.89 Off) |
+| **Reserved YCB-M (9/9 unseen)** | Official `reserved_test` (43 vis / 26 init) | **0.4848** fw / **0.4881** trk | `0.4809` fw / `0.4841` trk (Vol. Off) | **4,057/7,388** | 4 (0.10%) | 61.39 (11.64 FPS) |
+| **DexYCB `s0` Subj. 03** | Official unseen `s0` (20 acts × 8 cams = 160 clips) | **0.8514** all / **0.6852** grasped | 632/632 all tracks, 160/160 grasped (`points.xyz`) | 41,251/45,096 | 453 (1.10%) | 50.00 (16.24 FPS) |
+
+### Historical Development & Surface Corroboration Summary
+
 | Benchmark / Sequence | Metric | Upstream BundleTrack | Point2Pose | **EvidenceScene (Ours)** |
 | :--- | :--- | :---: | :---: | :---: |
 | **YCBInEOAT `bleach0`** *(Ref. Mask, 40f)* | Mean ADD / $p_{50}$ Latency | 19.4 mm / — | 21.4 mm / 78.6 ms | **15.8 mm** / **56.0 ms** |
@@ -76,6 +133,11 @@ No host-application, simulation, or browser dependency is required. See
 | **Laval Vicon `Clock`** *(Hard 6-DoF, 203f)* | Tracked Duty / Mean Error | 66.5% / 18.4 mm | 21.7% (159 Lost) / 48.2 mm | **100.0% (203/203)** / **8.7 mm** |
 | **Laval Vicon `Cookiejar`** *(296f)* | Tracked Duty / $C_{10}$ Surface | 46.0% / 52.34% | 70.3% (88 Lost) / 83.60% | **100.0% (296/296)** / **85.05%** |
 | **Repeatability & Memory** *(All Runs)* | Run-to-Run Spread / Peak RSS $\Delta$ | 18.4 mm / 4.72° | **0.00 mm / 0.00°** | **0.00 mm / 0.00°** (**-1.99 GiB**) |
+
+The historical Laval video counts include initialization. The October 29 native replay
+returned 203 Clock and 296 Cookiejar candidates. The original Point2Pose replay
+returned 44 and 208, respectively. The streaming experiments use a
+different tracker and score post-initial poses. [Per-frame clip verification](benchmarks/receipts/v3/site-laval-clips.json)
 
 <div align="center">
   <table>
@@ -94,7 +156,7 @@ No host-application, simulation, or browser dependency is required. See
 
 ## 🛠️ Installation & Quick Start
 
-**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$.
+**Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$, Pillow $\ge 10$.
 
 ```bash
 git clone https://github.com/tiwater/evidencescene.git
@@ -165,7 +227,9 @@ make paper                # Compile unified arXiv preprint PDF (papers/evidences
 make leaderboard          # Regenerate docs/index.html performance tables from docs/performance_leaderboard.json
 ```
 
-To apply the deterministic C++/CUDA patches (`0001–0004`) to an upstream `BundleSDF / BundleTrack` checkout, see [`native/bundletrack/`](native/bundletrack/).
+For registered RGB-D tracking, `ObjectCentricObservationSession(masks=masks)` creates an edge- and volume-refined `MultiviewRgbdBackend` for each session. With the CUDA 12 extra installed (`pip install 'evidencescene[cuda12]'`) it uses CUDA when available and otherwise runs on CPU. For a direct stream of registered observations, instantiate `MultiviewRgbdBackend()` and call `track_registered(frame)`.
+
+The default backend reports `tracking_gauge_reference` on each result and retained snapshot. It is null until a pose can be initialized. Once established, it identifies the observation defining the camera-local coordinates by backend frame ID, sensor timestamps and input evidence hash. When the first observation lacks usable depth, initialization can occur later.
 
 ---
 
@@ -173,9 +237,8 @@ To apply the deterministic C++/CUDA patches (`0001–0004`) to an upstream `Bund
 
 ```text
 evidencescene/
-├── evidencescene/          # Standalone Python library (surface, tracking, observability, runtime, teleop, metrics)
-├── native/bundletrack/     # Deterministic C++/CUDA BundleTrack sources & patch series (0001–0004)
-├── benchmarks/             # SHA-256 verified evaluation receipts, kernel-v1 suite, and competitor snapshots
+├── evidencescene/          # Standalone Apache-2.0 Python library (surface, tracking, observability, runtime, teleop, metrics)
+├── benchmarks/             # SHA-256 verified evaluation receipts, kernel-v1 suite, and Colab/competitor harnesses
 ├── papers/                 # LaTeX sources & compiled unified arXiv preprint PDF
 ├── docs/                   # Interactive WebGL 3D project page (https://tiwater.github.io/evidencescene/)
 ├── examples/               # Runnable end-to-end pipeline script
@@ -186,10 +249,372 @@ evidencescene/
 
 ```bibtex
 @article{tiwater2026evidencescene,
-  title   = {{EvidenceScene}: Observability-Conditioned Pose Tracking and Revisable 3D Scene Reconstruction for Robot Manipulation},
+  title   = {{EvidenceScene}: An Evidence-Aware Spatial State Runtime for Robot Manipulation},
   author  = {{Tiwater}},
   journal = {arXiv preprint},
   year    = {2026},
   url     = {https://tiwater.github.io/evidencescene/}
 }
 ```
+
+### Explore an RGB view
+
+The installed `evidencescene-explore` command uses a locally cached model to produce image
+regions and category labels. Each candidate belongs to a source observation
+and model revision. Use `snapshot.find_candidates("chair")` to query the
+pinned view before a 3D association exists. A new observation from the same
+camera replaces its candidate list. This example was exercised with
+Transformers 4.49.0 and PyTorch 2.13.0 in the local CPU vision environment. Install the vision extra and cache the pinned model before running offline.
+
+```sh
+python -m pip install '.[vision]'
+huggingface-cli download microsoft/Florence-2-base-ft --revision f6c1a25888ffc1d945ee8a1a77ac833c7303d46e
+evidencescene-explore frame.png --category chair
+```
+
+For a timestamped JSONL sequence, use `evidencescene-explore-sequence MANIFEST`
+with the same category or phrase. Source-checkout wrappers remain available
+in `examples/`. For registered depth grounding, the tested SAM 2 source
+revision was `2b90b9f5ceec907a1c18123530e92e794ad901a4`; cache the
+`sam2.1_hiera_tiny.pt` file from `facebook/sam2.1-hiera-tiny` at revision
+`de431c4043854a71d810e17995dfe596bf101a5`.
+
+For a mask produced by prompting a segmenter with one candidate box, call
+`store.ground_candidate` with the source snapshot cursor, camera source ID,
+observation ID and candidate index. Supply registered metric depth, camera
+intrinsics, calibration and mask identifiers, and the optical frame name.
+The candidate's `surface_location` reports the median camera-frame XYZ and
+valid pixel count from the mask inside the box (default depth range 0.15–3 m).
+Insufficient depth leaves the category queryable with an unknown location.
+A persistent object ID and a committed object pose require separate evidence.
+
+To predict SAM 2.1 masks for matching Florence boxes and query their visible
+surface locations, use the same frame's registered Laval depth archive and
+rectified calibration. The example reads only the archive's uint16
+`depth_mm` array and computes a new mask for each matching box. Run it in a
+vision environment with SAM 2 and the cached `facebook/sam2.1-hiera-tiny` weights.
+
+```sh
+PYTHONPATH=. python examples/explore_rgb.py sample/0.png --category chair \
+  --depth-npz sam-owner/masks/000000.npz --camera sample/camera.json
+```
+
+When the RGB view has registered depth, planners can query camera-frame points
+even when no category matches. Pass the same depth pixels and sensor-specific
+depth limits to the snapshot that supplied the observation ID.
+
+```python
+result = snapshot.free_space_at_points(
+    view.source_id, view.observation_id, camera_points_m, depth_mm,
+    minimum_depth_m=0.15, maximum_depth_m=3.0, uncertainty_m=0.02,
+)
+```
+
+Each `observed_free` point lies in front of all four nearby depth samples by
+more than the requested margin at that observation. Missing rays, points at
+or behind the visible surface, and out-of-range points return `unknown`.
+Clearance along a continuous path requires additional evidence.
+
+Use `--locate "clock"` to ask Florence for image regions matching a phrase,
+including objects missed by its unprompted detector. Both exploration examples
+retain the query on each resulting candidate. With registered depth, SAM 2
+segments the proposed boxes before computing their visible surface locations.
+A phrase supplied by the caller does not independently establish the tracked
+entity's category. Empty results indicate that the model proposed no region.
+
+Both RGB exploration commands default to float32 on CPU. Pass
+`--cpu-precision bfloat16` to use CPU autocast for Florence. Observations,
+category evidence and exported PNG metadata record the precision. Older
+observations can have an unspecified precision. The [CPU comparison](benchmarks/receipts/v3/cpu-precision/)
+records timing and prediction changes on the benchmark host.
+
+Add `--scene-caption` to either RGB exploration example for a short Florence
+description of the entire image. Detection, phrase grounding and captioning
+reuse one Florence visual encoding of that frame. Each prompt still runs
+its own text generation. Cropped regions use their own image features.
+The caption stays with the camera observation and model revision,
+including when a category query returns no candidates. An exported evidence
+PNG displays and embeds the same caption. For a location or entity query,
+use the separately indexed regions and their mask, depth or tracker evidence.
+
+Use `--category chair --describe` for a Florence region description of each
+chair candidate. With `--category chair --mentions black`, the query returns
+descriptions containing the word “black”. In Python the equivalent query is
+`snapshot.find_candidates("chair", mentions="black")`. Matches report what
+the model said about that image region, including any errors or negations.
+
+Add `--evidence-png view.png` to draw exactly the query matches on the source
+image. Each box shows the observation-local candidate index from the JSON
+and the camera-frame median depth when available. The PNG's `EvidenceScene`
+metadata records the scene cursor, source, RGB digest and displayed indices.
+
+After inspecting a source region, an operator can revise its category using
+the cursor and index returned by the query. Both readers can pin the returned
+revision. The candidate retains its original model label, region description
+and depth support, alongside the latest reviewer's identifier and reason.
+
+```python
+updated = store.correct_candidate_label(
+    snapshot.cursor, view.source_id, view.observation_id, index,
+    label="stool", reviewer_id="operator-1", reason="Seat has no backrest",
+)
+matches = updated.find_candidates("stool")
+```
+
+Clients that may lose a write response can call `store.submit_label_correction`
+with the same arguments and a `transaction_id`. The receipt is the committed
+scene cursor. Retry with the original expected cursor and identical arguments.
+IDs are scoped to the scene epoch and reviewer. Receipts are available while
+their change fits in the store's bounded history. A reset clears that window.
+
+To compare two detections from one image, pass their observation-local indices
+with `--compare-depth FIRST SECOND` and the registered depth and calibration
+arguments above. The result includes both mask references, the pinned cursor,
+and the signed difference in median optical-axis depths (second minus first,
+in metres). Missing depth or incompatible camera geometry yields an unknown
+order. The comparison describes measured visible surfaces in the camera view.
+
+If the acquisition timestamp is known, pass `--sensor-clock` and
+`--observation-ns` with the RGB input. A planning client can evaluate a
+matched view or a committed entity pose with
+`observation_freshness(view, reference_ns=now, reference_clock_id=clock, maximum_age_ns=budget)`
+from `evidencescene.spatial_state`. The result reports the age in nanoseconds
+when the reference and source times are comparable. An untimed RGB input,
+a different clock domain, or a reference before acquisition yields `unknown`.
+
+For successive timed results from one camera on the same clock, the latest
+view uses acquisition order. A late VLM result with an earlier timestamp
+raises `RevisionConflict`, including when the producer retries with the current
+scene cursor. Equal timestamps allow same-frame refinements. Views with no
+comparable clock still follow the order of successful commits.
+
+For continuous RGB exploration, run
+`PYTHONPATH=. python examples/explore_sequence.py views.jsonl --category chair`.
+Each input line describes one image, e.g.
+`{"image":"0.png","source_id":"left","sensor_clock_id":"camera","observation_ns":100}`.
+Image paths are relative to the manifest. Clock and timestamp may both be omitted.
+The model is loaded once. Each output line contains the new observation and the
+matches across the latest views of all cameras at that scene revision.
+Add `--include-history` to also query superseded camera views. Each past
+match includes its observation time and the last scene cursor where that
+view was current. In Python, `snapshot.past_candidates("chair")` yields the
+same evidence. Supply `entity_id` to restrict it to regions previously
+linked to a tracked identity. Repeated labels alone do not establish identity.
+
+For a sequence with registered depth, add `depth_npz` and `camera` paths to
+each RGB-D record. The optional `camera_frame` names its optical frame and
+defaults to `<source_id>_optical`. The sequence loads SAM 2 on the first
+matching RGB-D record, reuses its weights and recomputes image embeddings and
+masks for each new view. RGB-only records can appear in the same manifest.
+
+Use `store.retire_entity(snapshot.cursor, entity_id)` when an entity's lifetime
+ends. The new snapshot removes its pose and local geometry together and records
+the retirement revision in `retired_entities`. The change stream carries the
+previous geometry reference. Active and retired identities share the per-epoch
+`max_entities` budget. An epoch reset releases those identity reservations.
+
+`SceneStore(max_semantic_text_bytes=...)` bounds the aggregate UTF-8 text
+payload of current and retained past camera views (default 4 MiB). It counts descriptions,
+labels, model and observation identifiers, mask and calibration references,
+and human review metadata. `view.text_bytes` reports one view's contribution.
+Current views have priority within that budget. Oldest past views are evicted
+when the aggregate text budget or the `max_history` view count is exceeded.
+`snapshot.evicted_semantic_views` counts dropped views in the current epoch.
+
+If a tracker or reviewer establishes a correspondence, use
+`store.associate_candidate(cursor, source_id, observation_id, index, entity_id=..., association_source=..., evidence_id=...)`.
+The candidate's `association` identifies the evidence and the entity in its
+scene epoch. Resolve its ID in the same snapshot's `entity_poses` for the
+committed pose, or `retired_entities` for its retirement revision. A new
+frame needs its own correspondence even when the category matches.
+
+For a tracked object, `snapshot.entity_poses[entity_id].surface_points_in_scene()`
+returns its bound surfels in scene coordinates, or `None` when geometry is
+unavailable. The development example's `export_entity(snapshot, entity_id,
+ply_path)` writes those points as a viewer-ready PLY and returns a query record.
+The same record is embedded in the PLY header, including the transform,
+entity revision, geometry version and contributing observation IDs.
+
+For a tracked object's same-frame mask registered to RGB, call
+`view.match_owner_mask(mask, mask_id=..., minimum_iou=..., minimum_margin=...)`.
+It excludes regions proposed from the same mask (by source ID or packed-pixel digest),
+then compares the remaining candidate rectangles and reports the two highest
+intersection-over-union scores. A unique winner meeting both thresholds returns
+its index, which the producer can pass to `associate_candidate` with the
+tracked entity ID and mask evidence. An ambiguous or weak overlap leaves the
+candidate index unknown.
+
+Use `--owner-mask-npz` with a registered binary `mask` array to run a second
+Florence detection pass on the mask's bounding rectangle. Full-image proposals
+remain queryable. Each local proposal records the crop bounds, mask digest and
+its box in full-image pixel coordinates. Overlapping proposals may describe the
+same object and require association before counting entities.
+
+`snapshot.entity_category(entity_id)` returns the category evidence associated
+with an active entity across the latest camera views. Its status is `unknown`
+without an associated label, `consistent` when labels agree after case and
+whitespace normalization, and `conflict` when they differ. Each claim retains
+its association, original label spelling, observation time, model version and
+any operator correction. The scene-frame object PLY includes this query.
+
+A tracker can call `store.report_pose_unavailable(...)` with a clock-tagged
+observation and reason when it explicitly loses an active entity. In the new
+snapshot `is_active(entity_id)` stays true, semantic associations remain
+queryable, and `unavailable_poses[entity_id]` explains the missing pose.
+Publishing a newly admitted pose restores its binding in one revision.
+
+`examples/replay_graph_updates.py OBSERVABILITY_DIR ACTION/graph-feedback.json`
+replays an archived Laval graph capture into the spatial pose API. It verifies
+the capture and reduced-matrix digests, evaluates the Schur gate for connected
+non-root poses, and emits one JSON line per optimizer update with the scene
+cursor. The transform comes from the optimized source keyframe, which can
+precede the frame that triggered the update. Its replay clock uses one
+nanosecond per source frame index solely to preserve logical ordering.
+
+For a local observability query, add `--task-jacobian rows.json`. Each row
+of the JSON array describes one task coordinate's derivative in the same
+rotation-then-translation tangent frame as the optimizer. For example,
+`[[0,0,0,0,0,1]]` checks sensitivity along the local translation Z coordinate.
+For an admitted entity the planner can call
+`snapshot.task_observability(entity_id, rows)` to obtain the assessment, scene
+cursor, pose revision and source observation. To require both directional
+support and freshness, use
+`snapshot.assess_spatial_requirements(entity_id, rows, reference_clock_id=clock, reference_ns=now, maximum_age_ns=age)`.
+The reference time must use the acquisition clock. An expired observation
+fails the age requirement. Incomparable clocks yield an unknown assessment.
+The result retains the gradients, age limit, evidence and missing requirements.
+Before acting, pass that result to
+`store.snapshot().revalidate_spatial_requirements(previous, reference_clock_id=clock, reference_ns=now)`.
+An unrelated edit preserves the pose reference, while elapsed time can still
+expire it. A replacement pose requires task gradients evaluated at the new
+linearization. Revalidation compares the pinned pose revision directly, so
+it also works with the snapshot returned after change-history eviction.
+A tracking-loss revision reports
+the recorded reason. For connected updates the replay output includes the gradient's relative projection
+onto the null space, numerical cutoffs, and the matrix digest. The assessment also reports one local model standard deviation
+per observable coordinate, computed by propagating the graph's marginalized
+information through its task gradient. Supply `maximum_model_stddev` to
+`assess_spatial_requirements` (or `--maximum-model-stddev` in replay) to
+limit these deviations. For three unit translation gradients in metres,
+`[0.005, 0.005, 0.005]` requests at most 5 mm per coordinate. Unobservable
+directions carry no finite precision estimate. The values assume the graph's
+residual noise model and local linearization. Physical accuracy requires
+independent calibration and evaluation.
+
+For a Laval development comparison, pass the replay JSONL with task
+requirements, original `graph-feedback.json`, and Laval action directory to
+`benchmarks/competitors/2026-11-21-public-suite/check_laval_task_errors.py`
+using the GTSAM replay interpreter. The checker verifies the published
+source pose, compares it to the frame-zero-aligned Vicon reference, and
+projects the optimizer's local SE(3) error through each declared gradient.
+It reports admitted source keyframes only. Multiple coordinates from the
+same trajectory do not provide independent calibration samples.
+
+Add `--geometry-dir DIR` to the graph replay to publish each accepted
+keyframe's finite, positive-depth registration inliers with its optimized
+pose. Each PLY contains that frame's sparse measurements in camera coordinates
+and the matching query record. The attached entity-frame surface refers to the
+verified optimizer input digest. Each point has one frame of support.
+
+With the optional vision environment, pass `--laval-action ACTION_DIR` to
+join keyframe detections to the same scene as the captured graph poses. The
+example checks the decoded RGB, metric depth, eroded tracking mask and
+rectified intrinsics against the native tracker input before running Florence.
+Use `--locate clock` to include proposals prompted by the word “clock”. For a
+unique mask match, the selected region carries the median 3D position of
+valid tracker-mask pixels inside its box. Its optical frame and calibration
+are the ones used in the replay. The output reports the image candidates
+and mask match even when the entity category stays unknown. The example uses
+an IoU threshold of 0.5 and requires a 0.1 gap over the next box. These are
+development settings. When exporting PLY, the category query uses the same
+revision as the machine output.
+
+For a live 3D viewer, pass `--live-ply latest.ply` to the graph replay.
+A worker exports a pinned snapshot outside the perception loop and atomically
+replaces the file. While it writes, the producer retains at most one pending
+snapshot for export. New submissions replace that pending snapshot. At exit,
+the replay drains the worker and reports the written and skipped counts and
+last exported cursor. Readers can check the cursor in the PLY header against
+their machine query. Use `--geometry-dir` when every admitted update is needed.
+
+Add `--reviewer OPERATOR_ID` together with `--laval-action` in a graphical
+Matplotlib environment to inspect the RGB evidence beside its rotatable
+measured 3D points. Enter the corrected category and reason, then select
+**Apply correction** to publish a revision. Closing the window skips the edit.
+Double-click an isolated measured point in the 3D panel, enter a reason and
+choose **Save picked point** to select a target. Rotate or zoom if multiple
+vertices fall within the picking radius. The scene retains one selection,
+including the reviewed geometry version, vertex, entity-frame coordinates,
+source observations and operator. Query `snapshot.selected_surface_target()`
+for its position under the current pose. Pose loss or retirement leaves its
+current scene coordinates unknown. A new selection replaces the previous one.
+The following JSON output and optional PLY export both use the resulting cursor.
+Both clients call `entity_category(entity_id, include_review_history=True)`.
+After a camera replaces its view, an associated human correction remains
+available while that view is retained. Its evidence records the observation
+time, reviewer, correction commit and last cursor where the view was current.
+A disagreeing current label yields a conflict. A planner can supply
+`required_category="clock"` to `assess_spatial_requirements` to make the
+label a task dependency. Revalidating the resulting assessment checks the
+associated labels and retained reviews at the new cursor even when the pose
+revision stays the same. An unknown or conflicting category leaves the label
+condition unresolved. The age limit on this call applies to the pose; category
+evidence carries its own observation times. The replay client accepts
+`--required-category clock` alongside its task and RGB options.
+For current camera evidence
+alone, use the default `entity_category(entity_id)` query.
+
+For a reference planning client, pass `--inspect-point X Y Z` (metres in the
+entity frame) to the graph replay with a maximum frame lag. By default the
+client differentiates the three scene coordinates of that point at each pose
+in the optimizer's inverse-pose right tangent. Optional model deviation limits
+on these rows are in metres. An explicit task Jacobian overrides those rows. The client checks
+freshness, task directions and any required category at the current cursor
+before transforming the point into the scene frame. A changed pose invalidates
+the old local plan; missing evidence withholds its target. The JSON records the
+planned and checked cursors. The returned position is a spatial planning input
+for that snapshot. Robot reachability and motion execution belong to the caller.
+
+For active observation selection, supply `--observation-models models.json`
+and `--observation-times-ms costs.json`. The second file maps the same IDs
+to estimated acquisition times in milliseconds. The reference client picks
+the cheapest single candidate predicted to satisfy all task rows and precision
+limits, provided the current freshness and category requirements hold. Ties
+use the candidate ID. A satisfied task needs no acquisition. Each decision
+retains the snapshot cursor and unmet row indices alongside the full forecasts.
+The prediction assumes a successful independent measurement at this pose.
+
+With `--reviewer` and `--maximum-frame-lag`, omit explicit task rows and XYZ
+to plan for the point picked in the viewer. The planner derives its XYZ task
+rows at each new pose and checks the selection commit on every revalidation.
+Picking again invalidates earlier plans even when the object pose stayed fixed.
+
+`PYTHONPATH=. python examples/grasp_requirements.py` compares two grasp
+contracts on the same pinned cup pose. Each contract asks for a grasp center
+and the two independent tilt directions of the cylinder axis. The fixture
+leaves rotation about that axis unobserved. A centered body grasp retains
+local support while a handle offset by 5 cm has an unsupported lateral
+coordinate. Both outputs include the task Jacobian and the source evidence.
+The caller supplies the grasp centers and axis. The example evaluates local
+pose support; contact mechanics, collision checks and execution remain with
+the manipulation planner.
+
+Add `--inspection-radius-m 0.005` to execute a read-only surface inspection
+at the checked target. The result reports the nearest measured vertex,
+distance in metres, contributing observation IDs, and support within the
+requested radius. A stale target or missing local measurement returns unknown.
+A historical correction can move surface evidence away from the original
+picked point, even if the pose still satisfies its task requirements.
+
+The optional `examples/so101_inspection.py SIM_CONFIG OUTPUT.json` exercises
+the execution boundary with TRAX's MuJoCo SO-101 host driver. In an
+environment with MuJoCo 3.3.0 and TRAX commit
+`e6f4cce40d4b6da6e88b2bec82cba0a63259928f`, set `PYTHONPATH` to the
+EvidenceScene root and the TRAX `src` directory. Use the TRAX
+`examples/single_cup_coffee_config.json` configuration. The fixture picks
+two reconstructed tabletop vertices via the operator selection API, rechecks
+the plan on the simulator clock, and dispatches a 7 cm overhead approach to
+the simulator only. It verifies a 15 mm end-effector tolerance from robot
+state and checks that a stale selection produces no motion command.
+The tabletop/world transform is a known fixed fixture prior. The vertex
+inputs are scripted. This experiment covers simulated reaching.

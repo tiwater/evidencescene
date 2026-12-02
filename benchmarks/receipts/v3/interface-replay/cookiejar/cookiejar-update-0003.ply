@@ -1,0 +1,20 @@
+ply
+format ascii 1.0
+comment {"cursor": {"scene_id": "4afd4ed8-6e62-41ed-a38f-892da1c2317a", "epoch": 0, "revision": 2}, "frame_id": "cookiejar/tracker_camera", "entity_id": "0", "entity_revision": 2, "scene_from_entity": [[-0.44258826681377106, 0.8829271906573369, -0.15670054135123251, -0.05183210784013745], [-0.6775515238247488, -0.44373594461608684, -0.5865340979095142, 0.5483423563620656], [-0.5874005818324444, -0.15342046741197302, 0.7946212198129277, 0.15951181149898352], [0.0, 0.0, 0.0, 1.0]], "geometry_ref": {"owner_id": "optimizer-input-inliers", "owner_epoch": 0, "owner_version": 3}, "surface_observations": ["41328ef0baa26ea2551c5d61bd50ed6fc965164e7f079bf7f78f000df184e818"], "source_id": "archived_point2pose_graph", "pose_observation": "41328ef0baa26ea2551c5d61bd50ed6fc965164e7f079bf7f78f000df184e818", "sensor_clock_id": "cookiejar/logical_frame_index", "observation_ns": 71, "admission_reason": "admitted_full_rank_observable", "marginal_pose_rank": 6, "admission": {"candidate_pose_index": 2, "rank_by_tolerance_scale": [["0.1x", 6], ["1x", 6], ["10x", 6]], "translational_min_singular_value": 0.3677969442809593, "translational_condition_number": 7359.726242354677, "criteria": {"required_pose_rank": 6, "minimum_translational_singular_value": 0.0001, "maximum_translational_condition_number": 1000000.0}, "tangent": {"transform": "entity_from_scene", "perturbation_side": "right", "order": "rx_ry_rz_tx_ty_tz"}}, "vertex_count": 12, "category": {"cursor": {"scene_id": "4afd4ed8-6e62-41ed-a38f-892da1c2317a", "epoch": 0, "revision": 2}, "entity_id": "0", "status": "unknown", "label": null, "evidence": []}}
+element vertex 12
+property double x
+property double y
+property double z
+end_header
+-0.3224650387475725 -0.010564377244460244 1.0880000591278076
+-0.31950025128671355 -0.019258902318673665 1.0679999589920044
+-0.359023731692348 0.003466436030132969 1.0709999799728396
+-0.37423359993549477 -0.01320824470360571 1.0579999685287476
+-0.2841219987958953 -0.046297752805506076 1.0540000200271606
+-0.31665943654827444 -0.02772594144892726 1.0520000457763672
+-0.36662242335774564 -0.021909706575164112 1.0529999732971191
+-0.3367362827961332 -0.01906054430921511 1.0570000410079956
+-0.34973182043421636 0.00748356249145965 1.0789999961853027
+-0.33259292282827935 -0.007435013177979455 1.0720000267028809
+-0.3499727297011339 -0.05165114769382251 1.0440000295639038
+-0.36112247188294755 -0.016082377290333683 1.0540000200271606

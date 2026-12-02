@@ -1,0 +1,44 @@
+{
+  "device": "cpu",
+  "torch_version": "2.14.1+cu130",
+  "threads": 1,
+  "model": "microsoft/Florence-2-base-ft",
+  "revision": "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e",
+  "cpu_precision": "bfloat16",
+  "images": 128,
+  "counts": {
+    "enabled": {
+      "present_categories": 362,
+      "returned_categories": 300,
+      "correctly_returned_categories": 281,
+      "queries": 10240,
+      "reference_boxes": 929,
+      "predictions_in_vocabulary": 710,
+      "predictions_outside_vocabulary": 346,
+      "matched_boxes": 562
+    },
+    "disabled": {
+      "present_categories": 362,
+      "returned_categories": 0,
+      "correctly_returned_categories": 0,
+      "queries": 10240,
+      "reference_boxes": 929,
+      "predictions_in_vocabulary": 0,
+      "predictions_outside_vocabulary": 0,
+      "matched_boxes": 0
+    }
+  },
+  "archive_sha256": "61e5e3028863d8ffc3b81d6a514603954889f0edd5e4b44c4ce60b2da99aeb8e",
+  "class_config_sha256": "5e5fdd672914b033e0a1fcbda3e16310cf9d9007f64f6b0666392c001a03ed13",
+  "load_s": null,
+  "first_queryable_s": null,
+  "final_segment_load_s": 16.504921760000002,
+  "execution_segments": [
+    92,
+    36
+  ],
+  "update_p50_ms": 24381.605092000027,
+  "update_p95_ms": 37736.48348285025,
+  "peak_rss_kib": null,
+  "final_segment_peak_rss_kib": 2987788
+}

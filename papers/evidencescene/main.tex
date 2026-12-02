@@ -1,13 +1,13 @@
 \documentclass{evidencescene}
 
-\title{EvidenceScene: Observability-Conditioned Pose Tracking\\ and Revisable 3D Scene Reconstruction for Robot Manipulation}
-\runningtitle{EvidenceScene: Observability-Conditioned Pose Tracking and Revisable 3D Reconstruction}
+\title{EvidenceScene: An Evidence-Aware Spatial State Runtime\\ for Robot Manipulation}
+\runningtitle{EvidenceScene: An Evidence-Aware Spatial State Runtime}
 \esheaderleft{Tiwater}
-\esdate{November 2026}
+\esdate{December 2026}
 \esauthors{Tiwater}
 \esaffil{\href{mailto:research@tiwater.com}{\texttt{research@tiwater.com}}}
 \eslinks{%
-  Project: \url{https://tiwater.github.io/evidencescene/} \quad
+  Project: \url{https://tims.lyu.ai/evidencescene/} \quad
   Code: \url{https://github.com/tiwater/evidencescene}
 }
 
@@ -15,126 +15,48 @@
 
 \makeacademictitle
 
-% --- Page-1 Hero Teaser Figure (Tiwater Modern Single-Column Academic Cover) ---
-\begin{figure}[!ht]
-\centering
-% Row 1: 3-Panel Cropped 3D Reconstructed Manipulation Workspace Views
-\begin{tikzpicture}
-  \node[inner sep=0pt] (p1) at (0,0) {\includegraphics[width=0.323\linewidth]{../figures/teaser_workspace.jpg}};
-  \node[inner sep=0pt, right=0.014\linewidth of p1] (p2) {\includegraphics[width=0.323\linewidth]{../figures/teaser_pouring.jpg}};
-  \node[inner sep=0pt, right=0.014\linewidth of p2] (p3) {\includegraphics[width=0.323\linewidth]{../figures/teaser_bullseye.jpg}};
-  \foreach \nd/\lbl in {
-    p1/{(a) 4-Cam Calibrated Workspace},
-    p2/{(b) Active Pouring \& Revisable Surfels},
-    p3/{(c) Top-XY Rim Alignment \& Clearance}
-  } {
-    \fill[black, fill opacity=0.66] (\nd.south west) rectangle ([yshift=13pt]\nd.south east);
-    \node[anchor=west, text=white, font=\sffamily\scriptsize] at ([xshift=4pt,yshift=6.5pt]\nd.south west) {\lbl};
-  }
-\end{tikzpicture}
-
-\vspace{4pt}
-
-% Row 2: 3 Compact Vector Summary Bar Charts
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[font=\sffamily\scriptsize]
-  \tikzset{
-    panel/.style={draw=esrule, fill=esbg, rounded corners=2pt, line width=0.5pt},
-    ptitle/.style={font=\sffamily\scriptsize\bfseries, text=esink, anchor=west},
-    psub/.style={font=\sffamily\tiny, text=esmuted, anchor=west},
-    lbl/.style={font=\sffamily\tiny, text=esink, anchor=east},
-    val/.style={font=\sffamily\tiny\bfseries, text=esink, anchor=west},
-    valm/.style={font=\sffamily\tiny, text=esmuted, anchor=west}
-  }
-
-  % Panel (d): 6D Pose Strict Success & Duty
-  \draw[panel] (0,0) rectangle (5.15,2.52);
-  \node[ptitle] at (0.15,2.28) {(d) 6-DoF Pose Accuracy \& Duty};
-  \node[psub]   at (0.15,2.03) {YCBInEOAT (4,080\,f) \& Laval Vicon (0.00\,mm spread)};
-  \foreach \y/\name/\pct/\hi/\txt in {
-    1.60/{Clock Strict: ES}/0.936/1/{191/204},
-    1.28/{Clock: Frozen BT}/0.662/0/{135/204},
-    0.88/{YCB 5-Seq: ES}/0.860/1/{86.0\%},
-    0.56/{YCB 5-Seq: P2P}/0.775/0/{77.5\%},
-    0.18/{Clock Duty: ES}/1.000/1/{100\%}
-  }{
-    \node[lbl] at (1.72,\y+0.09) {\name};
-    \ifnum\hi=1
-      \fill[esaccent, rounded corners=1pt] (1.78,\y) rectangle ({1.78+1.82*\pct},\y+0.18);
-      \node[val] at ({1.84+1.82*\pct},\y+0.09) {\txt};
-    \else
-      \fill[esrule, rounded corners=1pt] (1.78,\y) rectangle ({1.78+1.82*\pct},\y+0.18);
-      \node[valm] at ({1.84+1.82*\pct},\y+0.09) {\txt};
-    \fi
-  }
-
-  % Panel (e): Revisable & Persistent 3D Surfaces
-  \begin{scope}[xshift=5.35cm]
-    \draw[panel] (0,0) rectangle (5.15,2.52);
-    \node[ptitle] at (0.15,2.28) {(e) Revisable \& Persistent Surfaces};
-    \node[psub]   at (0.15,2.03) {Measured sensor surfels ($C_{10}$) \& persistent planes};
-    \foreach \y/\name/\pct/\hi/\txt in {
-      1.60/{Clock $C_{10}$: ES}/0.851/1/{85.1\%},
-      1.28/{Clock $C_{10}$: Base}/0.406/0/{40.6\%},
-      0.88/{Jar $C_{10}$: ES}/0.851/1/{85.1\%},
-      0.56/{Jar $C_{10}$: Base}/0.523/0/{52.3\%},
-      0.18/{2$\times$2 Term.\ $P_{10}$}/1.000/1/{100\%}
-    }{
-      \node[lbl] at (1.68,\y+0.09) {\name};
-      \ifnum\hi=1
-        \fill[esaccent, rounded corners=1pt] (1.74,\y) rectangle ({1.74+1.82*\pct},\y+0.18);
-        \node[val] at ({1.80+1.82*\pct},\y+0.09) {\txt};
-      \else
-        \fill[esrule, rounded corners=1pt] (1.74,\y) rectangle ({1.74+1.82*\pct},\y+0.18);
-        \node[valm] at ({1.80+1.82*\pct},\y+0.09) {\txt};
-      \fi
-    }
-  \end{scope}
-
-  % Panel (f): C11/AVX-512 Kernel Microbenchmarks
-  \begin{scope}[xshift=10.70cm]
-    \draw[panel] (0,0) rectangle (5.20,2.52);
-    \node[ptitle] at (0.15,2.28) {(f) C11/AVX-512 Kernels (\texttt{kernel-v1})};
-    \node[psub]   at (0.15,2.03) {191.31$\times$ 7-kernel geomean vs.\ \texttt{04a1b6b} (log scale)};
-    \foreach \y/\name/\pct/\hi/\txt in {
-      1.60/{Snapshot (60k)}/1.000/1/{4,357$\times$ (5\,\textmu s)},
-      1.26/{Update (60k)}/0.643/1/{218.7$\times$ (.33\,ms)},
-      0.92/{Aperture Fit}/0.614/1/{170.5$\times$ (.03\,ms)},
-      0.56/{Selector (60k)}/0.603/1/{156.3$\times$ (.10\,ms)},
-      0.18/{7-Kernel Mean}/0.627/1/{191.3$\times$}
-    }{
-      \node[lbl] at (1.62,\y+0.09) {\name};
-      \fill[esaccent, rounded corners=1pt] (1.68,\y) rectangle ({1.68+1.70*\pct},\y+0.18);
-      \node[val] at ({1.74+1.70*\pct},\y+0.09) {\txt};
-    }
-  \end{scope}
-\end{tikzpicture}}
-\caption{\textbf{Overview of EvidenceScene (\texttt{v2.8.0}).} \emph{Top (a--c):} Synchronized 4-camera workspace ($0.00\,\mathrm{ms}$ skew, 61-link $\mathrm{SE}(3)^3$ closure), active pouring ($63.2^\circ$, $11{,}133$ live surfels), and Top-$XY$ rim alignment ($9.8\,\mathrm{mm}$ radial offset). \emph{Bottom (d--f):} Deterministic 6-DoF tracking on YCBInEOAT and Laval Vicon (Clock duty $100\%$ vs.\ $21.3\%$ Point2Pose), measured-surfel $C_{10}$ and unified $2\times 2$ $P_{10}$ ($F_{95}{=}4.48\,\mathrm{mm}$), and C11/AVX-512 \texttt{kernel-v1} speed-ups ($191.31\times$ geomean).}
-\label{fig:overview}
-\end{figure}
-
 \begin{abstract}
-Model-free 6-DoF tracking and online 3D surface reconstruction from RGB-D streams remain brittle under sparse depth, hand occlusion, and degeneracy. Contrary to the assumption that returning more poses improves reconstruction, repairing two Point2Pose defects ($F=F_1+F_2$) on Laval Cookiejar raises availability ($207\to 239/295$) and ADD AUC ($0.574\to 0.635$), yet cuts $20\,\mathrm{mm}$ hits ($136\to 120$) and drops Frame-150 coverage $C_{10}$ from $76.82\%$ to $61.79\%$ ($79.6\%$ on fixed $16$ keyframes). We trace this paradox to unanchored $\mathrm{SE}(3)$ gauge drift, nuisance-coupled rank deficiency, and pose-version desynchronization in fused surfaces. We present \textbf{EvidenceScene} (\texttt{v2.8.0}), a standalone, causal framework uniting: (i) \emph{Schur-complement observability gating} ($F,G,R,M,S$) and subspace regularization; (ii) \emph{deterministic native BundleTrack repairs} eliminating run-to-run spread ($18.4\,\mathrm{mm}/4.72^\circ\to 0.00\,\mathrm{mm}/0.00^\circ$), lifting Laval Clock/Jar strict hits ($135/107\to 191/136$), and saving $0.93$--$1.99\,\mathrm{GiB}$ RSS; (iii) \emph{lineage-indexed revisable and persistent surfaces}, pairing an RGB \texttt{RevisableSurfelMap} ($C_{10}$ $40.6\%/52.3\%\to 85.1\%$; unified $2\times 2$ $F_{95}$ $15.55\to 4.48\,\mathrm{mm}$) with multi-plane persistent static meshes ($\cos\theta/z^2$ weighting, dirty-tile meshing, carving, $1.42\times$ area gain, $101.6\%$ occlusion retention); and (iv) \emph{portable C11/AVX-512 kernels and bit-exact overlap adapters}, delivering \textbf{$191.31\times$ \texttt{kernel-v1} geomean speed-up} ($0.005\,\mathrm{ms}$ snapshot, $0.334\,\mathrm{ms}$ update; $6/7$ bit-identical) and $-27.54/-65.66\,\mathrm{ms}$ ($p_{50}/p_{95}$) endpoint reduction at $499/499$ parity. Physical site acceptance remains pending; evidence tiers are separated throughout.
+A manipulation planner can keep using an obsolete target after an operator
+corrects it in a 3D view. We present EvidenceScene, an evidence-aware spatial state runtime for robot manipulation. It exposes one revisioned spatial
+state to both consumers. Each publication binds an entity and its measured
+geometry to a coordinate frame, observation history and pose. A planner can
+check which of these assumptions an edit changed before dispatching an action.
+The underlying reconstruction uses Schur-complement observability tests
+to admit pose updates and keyframe lineage to revise earlier surface measurements.
+In five paired CPU replays of a 37-frame tabletop sequence, sharing reconstruction
+between the two interfaces reduced median process CPU time from 496 to 244 ms.
+Both interfaces reproduced their respective outputs at every revision.
+The median run-level 95th percentile for delivering both outputs fell from 11.89 to 8.96 ms.
+An RGB inventory using a vision-language model returned 282 of 362 annotated
+image/category pairs on COCO128, with annotation support for 282 of its
+304 positive answers. In a scripted MuJoCo inspection, a cached plan missed
+the edited target by 183.1 mm. Checking its dependencies triggered a replan
+that reached within 2.6 mm. These experiments measure replay cost,
+semantic coverage and simulated response to edits. Comparative human
+performance and physical closed-loop task success remain open.
 \end{abstract}
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/unified-state.pdf}
+    \caption{One spatial state, two interfaces. The recorded Cookiejar observation at frame 38 is outlined by its mask. The oblique view shows measured depth for context. Its 11 gold points are the vertices exported by the geometry interface. The API fields at right come from the same publication. The recorded category is unknown.}
+    \label{fig:overview}
+\end{figure}
 
 \section{Introduction}
 \label{sec:intro}
 
-Online 6-DoF object pose tracking and 3D surface reconstruction from onboard RGB-D streams provide essential spatial awareness for humanoid teleoperation and bimanual manipulation~\cite{bundletrack,bundlesdf,point2pose}. Without pre-loaded CAD models, a manipulation perception stack must initialize an object coordinate gauge from the first segmented RGB-D frame, track rigid motion through occlusions and specular depth dropouts ($<1\%$ valid in-mask depth on wrist views), and accumulate geometrically trustworthy dynamic object surfaces alongside persistent static workspace geometry.
+A robot pauses for an operator to inspect a target. In the reconstructed view, the operator selects a different surface point. Which target will the planner use when operation resumes? Rendering the new point and delivering a recent pose do not by themselves answer this question. Both consumers need the identity of the selected entity, the coordinate frame of the point, the observations that support it, and a way to recognize a subsequent correction.
 
-A common assumption in model-free tracking benchmarks is that returning a higher fraction of non-lost poses---or achieving a lower internal optimization residual---naturally yields a more reliable 3D reconstruction. Our empirical investigation refutes this assumption. Under sparse depth support, self-occlusion, or locally degenerate geometry, long-horizon 2D point trajectories and dense correspondences frequently constrain only a subspace of the joint pose-landmark state. Admitting unconstrained or unanchored updates into persistent object maps and volumetric/surfel surfaces corrupts previously verified geometry even while increasing frame-level pose availability.
+EvidenceScene maintains this information as a shared spatial state (Figure~\ref{fig:overview}). The human interface exposes measured geometry for inspection, selection and intervention. The machine interface exposes the same revision for spatial queries and checks on plan dependencies. A plan can retain its target through an unrelated edit while requesting a new target when a supporting selection changes. The orchestrator chooses the action and the skill runtime executes it. EvidenceScene supplies the evidence for that decision.
 
-To prevent implementation artifacts from being conflated with algorithmic gains, we introduce \textbf{EvidenceScene} and strictly distinguish three entities across our study: (1) upstream BundleTrack~\cite{bundletrack} (pinned to \texttt{ffa67d425240}), (2) upstream Point2Pose~\cite{point2pose} (pinned to \texttt{51856226610d}), and (3) our proposed standalone \textbf{EvidenceScene} framework (\texttt{v2.8.0}). Throughout, \emph{causal} means that an estimate at time $t$ depends solely on observations up to $t$ with no future-frame lookahead.
 
-\paragraph{Evidence Scope and Provenance.} We enforce strict separation across four evidence tiers: (i) \emph{public development benchmarks} (YCBInEOAT and Laval Vicon, scored with reference masks, Frame-0 gauge alignment, and measured sensor surfels only, $\texttt{is\_prior}=\texttt{False}$); (ii) \emph{controlled synthetic stress sequences} (three $30$-frame RGB-D trajectories with analytic ground truth and frozen thresholds for the unified $\text{Gate}\times S$ factorial); (iii) \emph{recorded multi-camera hardware replays} (synchronized 4-camera bimanual pouring, persistent static planar validation, bilateral kinematic closure, and 32-framework RTX~5090 audits); and (iv) \emph{live physical site acceptance} (currently pending; no offline benchmark or replay is claimed as live hardware cutover approval).
 
-Our contributions are fivefold:
+The paper makes three contributions.
 \begin{enumerate}
-    \item \textbf{Failure Mechanism Audit and Closed-Loop TSDF Attribution (Sections~\ref{sec:problem}--\ref{sec:method}, \ref{sec:experiments}):} We isolate three coupled failure mechanisms in long-horizon RGB-D tracking and fusion---temporal attribution and solver-return mismatch ($F_1,F_2$), unanchored $\mathrm{SE}(3)$ gauge drift and nuisance-coupled rank deficiency after orthogonal landmark elimination $\bar{\mathbf{A}}_x=(\mathbf{I}-\mathbf{A}_y\mathbf{A}_y^+)\mathbf{A}_x$, and pose-version desynchronization ($S$) with closed-loop \texttt{SDFBuilder} pose-refinement feedback.
-    \item \textbf{Observability-Conditioned Governance and Deterministic Native BundleTrack (Sections~\ref{sec:gate_spec}--\ref{sec:native_bt}):} We specify the exact numerical multi-scale marginal rank and translational Schur gate ($R$), subspace-projected observability regularization (\texttt{project\_schur\_observable\_subspace}), deterministic CUDA RANSAC winner selection, exact $\mathrm{SE}(3)$ inverse caching, and guarded \texttt{NO\_BA} retirement---eliminating run-to-run spread ($18.4\,\mathrm{mm}/4.72^\circ\to 0.00\,\mathrm{mm}/0.00^\circ$), lifting Laval Clock/Jar strict hits from $135/107$ to $191/136$, and saving $0.93$--$1.99\,\mathrm{GiB}$ RSS.
-    \item \textbf{Lineage-Audited \texttt{RevisableSurfelMap} and Unified $2\times 2$ Validation (Sections~\ref{sec:surface_selection}, \ref{sec:experiments}):} By indexing pre-quantized object-frame voxel centroids and multi-view RGB by birth keyframe, \texttt{RevisableSurfelMap} performs $O(|V_{\mathrm{rev}}|)$ signed SoA delta revisions and lifts $1{,}500$-point measured-surfel coverage $C_{10}$ from $40.57\%/52.34\%$ to $85.10\%/85.05\%$. On the frozen unified $2\times 2$ factorial ($\text{Gate}\times S$), joint gating and surface revision cut terminal $F_{95}$ from $15.55$ to $4.48\,\mathrm{mm}$ ($P_{10}/C_{10}=100.00\%/99.39\%$, $\text{AUC}_{\mathrm{ret}}=0.9871$).
-    \item \textbf{Persistent Multi-Plane Measured Static Surfaces and Portable C11/AVX-512 Engine (Sections~\ref{sec:persistent_c11}, \ref{sec:exp_v28}):} We introduce bounded local and multi-frame persistent single/multi-plane triangle mesh reconstructors (\texttt{PersistentPlanarSurfaceReconstructor}, \texttt{PersistentMultiPlaneSurfaceReconstructor}) featuring $\cos\theta/z^2$ sensor-physics weighting, $32\times 32$ dirty-tile incremental meshing, free-space carving, deterministic seam arbitration, reversible sliding-window pose correction, and the \texttt{ESTM} binary mesh codec---backed by portable runtime-dispatched C11/AVX-512 kernels delivering \textbf{$191.31\times$ geometric-mean speed-up} across \texttt{kernel-v1} ($0.005\,\mathrm{ms}$ snapshot, $0.334\,\mathrm{ms}$ 60k update).
-    \item \textbf{32-Framework Empirical Audit, Bit-Exact Runtime Overlap, and System Verification (Sections~\ref{sec:runtime_opt}, \ref{sec:exp_runtime}, Appendices~\ref{app:landscape}--\ref{app:pouring}):} Across 32 perception methods on NVIDIA RTX~5090, we quantify depth/pointmap/matcher frontiers, cut warm 4-camera HTTP endpoint latency by $27.6\%$ ($p_{50}/p_{95}$ $155.33/219.06\to 127.80/153.40\,\mathrm{ms}$ at $499/499$ parity), and verify MoCap-free bilateral $\mathrm{SE}(3)^3$ closure ($2.52/6.56\,\mathrm{mm}$ zero-refit held-out $p_{50}$) and projective $\mathbb{RP}^2$ pouring telemetry.
+\item We specify and implement a publication contract that binds measured geometry, pose, semantic observations and operator selections to a revision. A reader can inspect the supporting evidence, distinguish a missing observation from a negative answer, and revalidate an affected dependency.
+\item We connect this contract to RGB-D pose tracking, revisable surface fusion and vision-language scene inventory. The pose and surface experiments quantify how sparse depth and occlusion limit the estimates that either interface can consume.
+\item We test whether the two interfaces agree on exported geometry, measure the cost of one reconstruction versus two, and evaluate the consequences of an edit in a scripted robot inspection. We report semantic coverage, missed targets and simulation scope alongside latency.
 \end{enumerate}
 
 \section{Related Work and Architectural Positioning}
@@ -148,7 +70,7 @@ Our contributions are fivefold:
 
 \begin{table}[t]
 \centering
-\caption{Architectural positioning of EvidenceScene (\texttt{v2.8.0}) against representative 6-DoF object trackers and online 3D scene mapping frameworks.}
+\caption{Architectural positioning of EvidenceScene against representative 6-DoF object trackers and online 3D scene mapping frameworks.}
 \label{tab:positioning}
 \footnotesize
 \resizebox{\linewidth}{!}{%
@@ -218,49 +140,27 @@ where $\bar{\mathbf{A}}_{x,-i}$ removes the six columns of pose $i$. Under non-c
 \subsection{Mechanism 3: Pose-Version Desynchronization and Closed-Loop TSDF Feedback}
 When \texttt{KeyFrameGraph.update} revises a historical keyframe pose from its initial integration estimate $\mathbf{T}_\tau^{(\tau)}$ to $\mathbf{T}_\tau^{(t)}$ ($t>\tau$), \path{ModularPipeline.step} updates the sparse landmark map, but \texttt{SDFBuilder.integrate\_keyframe} only integrates the newly promoted keyframe into the TSDF volume without de-integrating or re-projecting earlier observations fused at stale poses $\{\mathbf{T}_\tau^{(\tau)}\}$. Crucially, in upstream Point2Pose (\texttt{51856226610d}), the TSDF volume is \emph{not} a passive output sink: during online tracking at frame $t+1$, \texttt{PoseRefiner} queries \texttt{SDFBuilder} for trilinearly interpolated signed distances $D(\mathbf{x})$ and finite-difference spatial gradients $\nabla D(\mathbf{x})$ to refine $\mathbf{T}_{\mathrm{raw}}\to\mathbf{T}_{\mathrm{ref}}$ and recompute inlier counts and residuals before graph admission. Thus, stale TSDF geometry directly perturbs subsequent online pose estimates, and rebuilding the TSDF in $S$ alters the closed-loop pose trajectory.
 
-\section{The EvidenceScene Framework (\texttt{v2.8.0})}
+\section{Spatial State, Its Producers, and Its Consumers}
 \label{sec:method}
 
-Figure~\ref{fig:framework} illustrates the end-to-end architecture of EvidenceScene, connecting bit-exact multi-camera ingestion, deterministic pose tracking and Schur-complement observability gating, dual dynamic/static revisable surface reconstruction, and portable C11/AVX-512 kernel execution.
+\paragraph{Publication and responsibility.} A producer proposes an observation with its frame, source and time. The store commits a revision that binds these records to an entity. The viewer and spatial API pin that revision for the duration of a read. Tracking and fusion own their estimators. The orchestrator owns plan choice and dispatch.
+
+
+\paragraph{Revision and intervention.} Correcting an estimate can change both an object surface and the validity of a previously selected target. The consumer checks the entities and observations on which its plan depends (Figure~\ref{fig:revision-lineage}). An inventory label obtained from an RGB image can make a query answerable before an object has a supported 3D target. Pose and geometry therefore carry their own evidence.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/revision-lineage.pdf}
+    \caption{A scripted change of inspection target in the SO-101 simulator. Both replays receive the same edit. The ring marks the revised goal and the cross the final end-effector position. The cached command misses by 183.1 mm. Revalidating the selected point triggers a replan and reduces the endpoint error to 2.6 mm. The dashed line shows projected endpoint separation.}
+    \label{fig:revision-lineage}
+\end{figure}
+
+Figure~\ref{fig:framework} shows two reconstruction outputs. Tracking supplies the pose for moving-object surfels. Calibrated static observations update a persistent mesh of the workspace. These producers use the native kernels described below.
 
 \begin{figure}[t]
 \centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[
-    font=\sffamily\footnotesize,
-    card/.style={draw=esrule, fill=white, rounded corners=2.5pt, line width=0.55pt, align=left, inner sep=5.5pt},
-    hi/.style={draw=esaccent, fill=esrow, rounded corners=2.5pt, line width=0.75pt, align=left, inner sep=5.5pt},
-    ok/.style={draw=esgreen!60, fill=esgreenbg, rounded corners=2.5pt, line width=0.65pt, align=left, inner sep=5.5pt},
-    warn/.style={draw=esamber!60, fill=esamberbg, rounded corners=2.5pt, line width=0.65pt, align=left, inner sep=5.5pt},
-    arr/.style={-{Latex[length=2mm]}, line width=0.75pt, color=esmuted},
-    barr/.style={-{Latex[length=2mm]}, line width=0.85pt, color=esaccent},
-    garr/.style={-{Latex[length=2mm]}, line width=0.8pt, color=esgreen}
-]
-% Column 1: Ingestion & Runtime Overlap
-\node[card, text width=3.65cm] (c1) {\textbf{\color{esink}1. Zero-Loss Ingestion}\\[2.5pt]{\scriptsize $\bullet$ Sync RGB-D + SAM~2 masks\\$\bullet$ Same-thread GPU-window\\[-1pt]\phantom{$\bullet$ }CPU prep overlap ($5.7\,\mathrm{ms}$)\\$\bullet$ $O(\text{runs})$ RLE algebra ($2.4\,\mu\mathrm{s}$)\\$\bullet$ Stage-0 SAM~3D $\mathrm{Sim}(3)$ prior}};
-
-% Column 2: Pose & Observability Governance
-\node[hi, right=0.55cm of c1, yshift=1.18cm, text width=4.35cm] (c2a) {\textbf{\color{esaccent}2a. Native BundleTrack Owner}\\[2pt]{\scriptsize $\bullet$ Stable-winner CUDA RANSAC\\$\bullet$ Exact $\mathrm{SE}(3)$ inverse cache\\$\bullet$ Guarded \texttt{NO\_BA} retirement ($-1.99\,\mathrm{GiB}$)}};
-
-\node[warn, right=0.55cm of c1, yshift=-1.18cm, text width=4.35cm] (c2b) {\textbf{\color{esamber}2b. Schur Observability Gate}\\[2pt]{\scriptsize $\bullet$ $F{+}G{+}R{+}M{+}S$ audit \& commit gate\\$\bullet$ Marginal rank $r_i^{\min}{=}6$ \& $\sigma_{\min}(\mathbf{R}_i)$\\$\bullet$ Subspace observability projection}};
-
-% Column 3: Dynamic & Static Surface Reconstruction
-\node[ok, right=0.55cm of c2a, text width=4.35cm] (c3a) {\textbf{\color{esgreen}3a. Dynamic \texttt{RevisableSurfelMap}}\\[2pt]{\scriptsize $\bullet$ Birth-indexed SoA delta revision\\$\bullet$ Native multi-view RGB fusion\\$\bullet$ \texttt{support10/coarse12mm} ($C_{10}{=}85.1\%$)}};
-
-\node[ok, right=0.55cm of c2b, text width=4.35cm] (c3b) {\textbf{\color{esgreen}3b. Persistent Static Multi-Plane}\\[2pt]{\scriptsize $\bullet$ $\cos\theta/z^2$ physics weighting + carve\\$\bullet$ $32{\times}32$ dirty-tile C11/HT mesher\\$\bullet$ Seam arbitration + \texttt{ESTM} codec}};
-
-% Column 4: Portable Native Engine & Consumers
-\node[card, right=0.55cm of c3a, yshift=-1.18cm, text width=3.45cm] (c4) {\textbf{\color{esink}4. C11/AVX-512 Core}\\[2.5pt]{\scriptsize $\bullet$ Runtime AVX-512/AVX2\\[-1pt]\phantom{$\bullet$ }dispatch ($191.31\times$ mean)\\$\bullet$ $0.005\,\mathrm{ms}$ 60k snapshot\\$\bullet$ 2D grid clustering \&\\[-1pt]\phantom{$\bullet$ }$\mathbb{RP}^2$ rim annulus / HUD}};
-
-\draw[barr] (c1.east) -- ++(0.25,0) |- (c2a.west);
-\draw[arr, dashed] (c1.east) -- ++(0.25,0) |- (c2b.west);
-\draw[barr] (c2a.east) -- (c3a.west);
-\draw[garr] (c2b.east) -- ++(0.22,0) |- ([yshift=-3mm]c3a.west);
-\draw[barr] (c1.south) -- ++(0,-0.62) -| ([xshift=-0.8cm]c3b.south);
-\draw[garr] (c3a.east) -- ++(0.25,0) |- ([yshift=4mm]c4.west);
-\draw[garr] (c3b.east) -- ++(0.25,0) |- ([yshift=-4mm]c4.west);
-\end{tikzpicture}}
-\caption{\textbf{EvidenceScene \texttt{v2.8.0} architecture.} Registered RGB-D streams and masks pass through zero-loss runtime overlap and $O(\text{runs})$ RLE algebra into deterministic native BundleTrack tracking and Schur-complement observability gating ($F,G,R,M,S$). Verified poses drive birth-keyframe-indexed dynamic surfel reconstruction (\texttt{RevisableSurfelMap} with native RGB fusion), while calibrated static frames feed bounded single/multi-plane persistent triangle meshes---all accelerated by portable runtime-dispatched C11/AVX-512 kernels ($191.31\times$ \texttt{kernel-v1} geomean).}
+\includegraphics[width=.98\linewidth]{../../docs/architecture/figures/surface-producers.pdf}
+\caption{Measured geometry from two recorded replays. Left, the RGB surfels of the carton are transformed into the cup's table frame at frame 270 of the pouring sequence. Center and right show the same occluded tabletop observation at the same scale. The single-view mesh covers 0.090 m$^2$. The persistent reconstruction retains 0.385 m$^2$ using prior observations. Holes are visible in both meshes.}
 \label{fig:framework}
 \end{figure}
 
@@ -276,14 +176,14 @@ Within \textbf{EvidenceScene}, we specify five modular interventions and their e
         \frac{\partial\mathbf{r}_{m,n}}{\partial\delta\mathbf{p}_n}=\sigma_{m,n}^{-1}\mathbf{R}_m^\top.
         \label{eq:whitened_jac}
     \end{equation}
-    Gate $R$ (\path{evaluate_schur_observability_gate}) executes four deterministic checks: (1) thin SVD landmark null-space projection $\bar{\mathbf{A}}_x=(\mathbf{I}-\mathbf{U}_{y,r}\mathbf{U}_{y,r}^\top)\mathbf{A}_x$ with $\tau_y=\epsilon_{\mathrm{mach}}\max(\operatorname{shape}(\mathbf{A}_y))\sigma_{\max}(\mathbf{A}_y)$; (2) worst-case multi-scale column-deletion rank $r_i^{\min}=\min_{s\in\{0.1,1,10\}}r_i(s)=6$; (3) continuous translational Schur conditioning on the $6\times 6$ pose marginal block $\mathbf{S}_i=(\bar{\mathbf{H}}_x)_{ii}-(\bar{\mathbf{H}}_x)_{i,-i}(\bar{\mathbf{H}}_x)_{-i,-i}^+(\bar{\mathbf{H}}_x)_{-i,i}$ and its $3\times 3$ translational complement $\mathbf{R}_i=\mathbf{S}_{i,tt}-\mathbf{S}_{i,tr}\mathbf{S}_{i,rr}^+\mathbf{S}_{i,rt}$, requiring $\sigma_{\min}(\mathbf{R}_i)\ge 10^{-4}$ and $\kappa(\mathbf{R}_i)\le 10^6$; and (4) atomic transaction retention on rejection. In \texttt{v2.4+}, for partially observable or rotationally symmetric objects where hard binary rejection is overly conservative, \path{project_schur_observable_subspace} decomposes $\mathbf{S}_i=\mathbf{V}\boldsymbol{\Lambda}\mathbf{V}^\top$ and projects the $\mathfrak{se}(3)$ tangent increment onto the well-conditioned subspace $\{\lambda_k\ge\tau_{\mathrm{obs}}\}$ while clamping null-space DoFs to the verified prior.
+    Gate $R$ (\path{evaluate_schur_observability_gate}) executes four deterministic checks: (1) thin SVD landmark null-space projection $\bar{\mathbf{A}}_x=(\mathbf{I}-\mathbf{U}_{y,r}\mathbf{U}_{y,r}^\top)\mathbf{A}_x$ with $\tau_y=\epsilon_{\mathrm{mach}}\max(\operatorname{shape}(\mathbf{A}_y))\sigma_{\max}(\mathbf{A}_y)$; (2) worst-case multi-scale column-deletion rank $r_i^{\min}=\min_{s\in\{0.1,1,10\}}r_i(s)=6$; (3) continuous translational Schur conditioning on the $6\times 6$ pose marginal block $\mathbf{S}_i=(\bar{\mathbf{H}}_x)_{ii}-(\bar{\mathbf{H}}_x)_{i,-i}(\bar{\mathbf{H}}_x)_{-i,-i}^+(\bar{\mathbf{H}}_x)_{-i,i}$ and its $3\times 3$ translational complement $\mathbf{R}_i=\mathbf{S}_{i,tt}-\mathbf{S}_{i,tr}\mathbf{S}_{i,rr}^+\mathbf{S}_{i,rt}$, requiring $\sigma_{\min}(\mathbf{R}_i)\ge 10^{-4}$ and $\kappa(\mathbf{R}_i)\le 10^6$; and (4) atomic transaction retention on rejection. For partially observable or rotationally symmetric objects where hard binary rejection is overly conservative, \path{project_schur_observable_subspace} decomposes $\mathbf{S}_i=\mathbf{V}\boldsymbol{\Lambda}\mathbf{V}^\top$ and projects the $\mathfrak{se}(3)$ tangent increment onto the well-conditioned subspace $\{\lambda_k\ge\tau_{\mathrm{obs}}\}$ while clamping null-space DoFs to the verified prior.
     \item \textbf{Feature-Birth Observation Ledger ($M$):} Records immutable camera-space 3D measurements $(\text{obj\_id},f_{\mathrm{birth}},f_{\mathrm{admit}},\text{track\_id},\mathbf{z}_{\mathrm{cam}})$ at first feature sampling and inserts deduplicated native \texttt{BearingRangeFactor}s at the birth pose upon landmark instantiation.
     \item \textbf{Causal Surface-History Transaction ($S$):} On the Point2Pose audit branch, whenever an admitted graph update modifies an integrated keyframe pose, $S$ rebuilds the TSDF from causal history using current pose versions $\mathbf{T}_\tau^{(t)}$. On the unified \texttt{RevisableSurfelMap} branch, $S$ executes an atomic birth-keyframe-indexed signed SoA delta transaction in $O(|V_{\mathrm{rev}}|)$ time.
 \end{itemize}
 
 \subsection{BundleTrack Native Determinism, Inverse Precision, and Frame Retirement}
 \label{sec:native_bt}
-Auditing our primary BundleTrack C++/CUDA pose estimator and session adapter uncovered four concrete engineering repairs:
+Auditing the optional BundleTrack C++/CUDA pose estimator and session adapter uncovered four concrete engineering repairs:
 \begin{enumerate}
     \item \textbf{\texttt{NO\_BA} Status Integrity:} A two-line adapter guard prevents retained native \texttt{NO\_BA} states from being misclassified as historical candidates on cache misses, eliminating $6$ false historical promotions while preserving all $34/38$ valid task candidates.
     \item \textbf{CUDA RANSAC Deterministic Winner Selection:} In \texttt{BundleTrack/src/cuda/}, identical $13$-correspondence CPU PCL inputs previously diverged by $18.00\,\mathrm{mm}$ and $6.22^\circ$ due to parallel atomic tie-breaking and reversed count comparisons. Our lexicographic \texttt{stable-winner} and count-direction repair collapses $100$ repeated RANSAC+Procrustes calls onto a single deterministic output.
@@ -300,11 +200,11 @@ During manipulation, cameras observe only the visible front hemisphere of graspe
 \end{equation}
 retaining the $\tau=85\%$ closest correspondences so unseen back-side vertices do not bias the metric fit. Online, \path{fuse_prior_with_measured_surface} enforces an \emph{evidence-first replacement rule}: within every $r_c=12\,\mathrm{mm}$ ball around a corroborated sensor surfel ($\text{support}\ge 2$), measured surfels supersede prior points, while outside observed balls prior points remain explicitly tagged ($\text{support}=0$, $\texttt{is\_prior}=\texttt{True}$).
 
-For real-time dynamic object surfaces within a $1{,}500$-point output budget, \texttt{RevisableSurfelMap} stores coordinate sums, observation support, camera bitmasks, and (in \texttt{v2.8.0}) native per-voxel RGB accumulators in contiguous Structure-of-Arrays (SoA) columns keyed by 1D bijective \texttt{int64} voxel keys. Revising $k$ historical keyframe poses executes an $O(|V_{\mathrm{rev}}|)$ signed delta transaction (`-1` stale centroids/colors, `+1` re-projected centroids/colors) with exact zero-support resets, reproducing voxel keys, supports, and centroids to machine precision ($\max|\Delta\mathbf{x}|=3.47\times 10^{-17}\,\mathrm{m}$). The array-native \texttt{support10/coarse12mm} selector prioritizes voxels with support $\ge 10$ across $12\,\mathrm{mm}$ coarse cells before backfilling remaining capacity.
+For real-time dynamic object surfaces within a $1{,}500$-point output budget, \texttt{RevisableSurfelMap} stores coordinate sums, observation support, camera bitmasks, and native per-voxel RGB accumulators in contiguous Structure-of-Arrays (SoA) columns keyed by 1D bijective \texttt{int64} voxel keys. Revising $k$ historical keyframe poses executes an $O(|V_{\mathrm{rev}}|)$ signed delta transaction (`-1` stale centroids/colors, `+1` re-projected centroids/colors) with exact zero-support resets, reproducing voxel keys, supports, and centroids to machine precision ($\max|\Delta\mathbf{x}|=3.47\times 10^{-17}\,\mathrm{m}$). The array-native \texttt{support10/coarse12mm} selector prioritizes voxels with support $\ge 10$ across $12\,\mathrm{mm}$ coarse cells before backfilling remaining capacity.
 
-\subsection{Persistent Multi-Plane Static Surfaces and Portable C11/AVX-512 Engine (\texttt{v2.1--v2.8})}
+\subsection{Persistent Multi-Plane Static Surfaces and Portable C11/AVX-512 Engine}
 \label{sec:persistent_c11}
-Manipulation workspaces require not only dynamic tracked objects but also persistent, hole-honest static geometry (countertops, backsplashes, shelving tiers) that survives temporary hand/arm occlusions without hallucinating unobserved regions. Across releases \texttt{v2.1}--\texttt{v2.8}, EvidenceScene adds a standalone static surface subsystem and portable C11/SIMD native acceleration layer (\path{evidencescene._native}) requiring no host application, simulator, or browser runtime:
+Manipulation workspaces require not only dynamic tracked objects but also persistent, hole-honest static geometry (countertops, backsplashes, shelving tiers) that survives temporary hand/arm occlusions without hallucinating unobserved regions. EvidenceScene includes a standalone static surface subsystem and portable C11/SIMD native acceleration layer (\path{evidencescene._native}) requiring no host application, simulator, or browser runtime:
 \begin{itemize}
     \item \textbf{Single-Observation Exact-Lineage Meshes:} \path{reconstruct_planar_surface}, \path{reconstruct_organized_surface}, and \path{reconstruct_rgbd_surface} construct local triangle topology over measured samples while preserving exact input positions, RGB colors, and \path{source_indices}---gating triangle edge length, plane residual, and normal displacement so raised objects never bridge onto the supporting plane.
     \item \textbf{Physics-Weighted Persistent Single/Multi-Plane Reconstruction:} \path{PersistentPlanarSurfaceReconstructor} integrates calibrated RGB-D frames (\path{integrate_rgbd}) or pre-registered point clouds (\path{integrate_points}) into a bounded sparse planar tangent-grid store with $32\times 32$ dirty-tile incremental meshing, temporal corroboration (\path{min_observations_to_commit}), tentative cell expiry, and ray-consistent free-space carving (\path{carve_free_space}) that removes phantom cells seen through by later views while preserving occluded static cells behind foreground objects. Under \path{weighting_mode="sensor_physics"}, calibrated geometry and RGB are weighted by $\cos\theta/z^2$ with specular highlight attenuation; camera pose corrections within \path{max_retained_observations} are reversed and re-integrated atomically (\path{correct_pose}). \path{PersistentMultiPlaneSurfaceReconstructor} coordinates up to \path{max_planes} bounded planes (discovered via C11 deterministic RANSAC \path{extract_measured_planes}) with deterministic closest-plane seam arbitration and unified monotonic snapshot versioning.
@@ -334,7 +234,7 @@ Table~\ref{tab:ycb} reproduces the frozen October 2026 six-sequence YCBInEOAT~\c
 To eliminate sequence-selection bias, isolate autonomous segmentation drift, and quantify statistical uncertainty under temporal correlation, Table~\ref{tab:ycb_full_9} evaluates \emph{all $9/9$ official YCBInEOAT sequences} ($7{,}440$ post-initial frames) symmetrically under canonical $\texttt{est}\to\texttt{ref}$ ADD-S and ADD, causal $1{,}500$-point \texttt{RevisableSurfelMap} surface reconstruction, and circular moving-block bootstrap $95\%$ CIs ($b=20, B=2{,}000$), adding CAD-assisted \textbf{FoundationPose}~\cite{foundationpose} (\texttt{NVlabs a1b694b}) given exact YCB meshes as a CAD upper-bound reference:
 \begin{enumerate}
     \item \emph{Reference Masks ($7{,}440$ Frames):} \textbf{EvidenceScene Composed Native} reaches pooled ADD-S / ADD AUC of $\mathbf{0.9239}$ / $\mathbf{0.8447}$ ($5{,}611$ $\le 10\,\mathrm{mm}$ ADD-S hits, $p_{50}=49.95\,\mathrm{ms}$) vs.\ Point2Pose's $0.8813$ / $0.7942$ ($5{,}529$ hits, $121.13\,\mathrm{ms}$ on new clips)---a statistically significant paired gain of $\mathbf{+0.0426}$ ADD-S ($[+0.0279,+0.0593]$) and $\mathbf{+0.0504}$ ADD ($[+0.0358,+0.0663]$), led by occlusion-heavy \texttt{Cracker-hand} ($0.864$ vs.\ $0.662$) and \texttt{Bleach} ($0.852$ vs.\ $0.809$).
-    \item \emph{Shared Autonomous SAM~2 Video Masks ($7{,}440$ Frames):} Under identical SAM~2.1 masks from Point2Pose's segmenter, Point2Pose degrades sharply on glossy bottles (\texttt{Bleach} $0.809\to 0.599$, \texttt{Bleach-hard} $0.947\to 0.648$), while EvidenceScene holds strong ($0.907$ and $0.939$), raising pooled ADD-S / ADD AUC to $\mathbf{0.9313}$ / $\mathbf{0.8640}$ vs.\ $0.8828$ / $0.7968$ (paired $\Delta\text{ADD-S}=+0.0485$, $\Delta\text{ADD}=+0.0672$) and cutting mean surface tail $F_{95}$ from $23.25$ to $\mathbf{14.17\,\mathrm{mm}}$.
+    \item \emph{Shared Autonomous SAM~2 Video Masks ($7{,}440$ Frames):} Under identical SAM~2.1 masks from Point2Pose's segmenter, Point2Pose degrades sharply on glossy bottles (\texttt{Bleach} $0.809\to 0.599$, \texttt{Bleach-hard} $0.947\to 0.648$), while EvidenceScene holds strong ($0.907$ and $0.939$), raising pooled ADD-S / ADD AUC to $\mathbf{0.9313}$ / $\mathbf{0.8640}$ vs.\ $0.8828$ / $0.7968$ (paired $\Delta\text{ADD-S}=+0.0485$, $\Delta\text{ADD}=+0.0672$) and cutting mean surface tail $F_{95}$ from $23.25$ to $\mathbf{14.17\,\mathrm{mm}}$. At the fixed 10 mm ADD threshold, Point2Pose succeeds on 3,609 of 7,440 post-initial frames and EvidenceScene on 3,236.
     \item \emph{CAD-Assisted Reference and Symmetry Gauge Sensitivity:} With exact object meshes, FoundationPose achieves $0.9551/0.9165$ pooled ADD-S/ADD AUC ($p_{50}=11.84\,\mathrm{ms}$, surface $F_{95}=8.25\,\mathrm{mm}$). On symmetric \texttt{Sugar-hand}, however, its unaligned Frame-0 CAD initialization locks $180^\circ$ rotated (unaligned ADD AUC $0.2871$, $0/1{,}001$ within $10\,\mathrm{mm}$, vs.\ ADD-S $0.9523$), which Frame-0 gauge alignment resolves to ADD $0.8694$.
 \end{enumerate}
 
@@ -363,6 +263,72 @@ On the three Vicon-referenced Laval sequences~\cite{laval} sharing identical SAM
     \end{minipage}
     \caption{\textbf{Diagnosis of the availability--surface paradox.} (a) Repair fork $F$ increases Cookiejar pose availability ($207\to 239/295$) and ADD AUC ($0.574\to 0.635$), yet degrades strict $20\,\mathrm{mm}$ successes ($136\to 120$) and Frame-150 $C_{10}$ ($76.82\%\to 61.79\%$). (b) Disabling the global factor graph improves Cookiejar AUC ($0.635\to 0.731$) but collapses Clock-hard ($0.658\to 0.192$), demonstrating why blind graph removal fails.}
     \label{fig:cookiejar_pair}\label{fig:cookiejar_tradeoff}\label{fig:graph_ablation}
+\end{figure}
+
+\subsection{Pose tracking from retained RGB-D views}
+We evaluate the default camera-local pose backend that retains raw RGB-D keyframes, registers depth-backed patches, and refines relative pose against nearby silhouette and interior edges. The tracker uses a fixed parameter set across sequences. Each comparison uses identical input masks, fixes the pose gauge at the first frame, and assigns zero contribution to missing post-initial poses in the ADD AUC integrated to 100 mm.
+
+Across nine YCBInEOAT sequences, the edge-refined CPU tracker and composed-native BundleTrack obtain equal-sequence mean AUCs of $0.8790/0.8555$ with reference masks and $0.8919/0.8682$ with cached SAM~2 masks. In the latter condition they return $7{,}408/7{,}366$ poses from $7{,}440$ post-initial frames. Figure~\ref{fig:cpu_pose_pairs} shows the variation across objects. The corresponding 95\% descriptive percentile interval for the paired mean AUC difference, resampling the five object identities as clusters, spans $[-0.0009,0.0432]$ for SAM~2 masks. These sequences informed tracker development. We subsequently inspected individual failures on YCBInEOAT, Laval and the reported DexYCB and YCB-M tracks. For later revisions, these recordings serve as development data. Same-host replays measure reproducibility and resource use on the same inputs. Independent generalization claims require scene groups excluded from those analyses.
+
+On three Laval Vicon sequences the mean scores are nearly equal ($0.8748/0.8741$). Clock-hard still favors BundleTrack ($0.8398/0.8958$). After freezing both configurations, we evaluated three additional DexYCB objects sharing a 74-frame action and camera. The CPU tracker and the archived single-object BundleTrack runs score $0.9725/0.9246$ against the fitted annotations. The largest difference occurs on the power drill ($0.9941/0.8560$). The bowl scores $0.9290/0.9315$.
+
+On a separate 74-frame DexYCB mug grasp by a second subject, the frozen CUDA tracker returned $73/73$ post-initial poses and scored $0.9159$ failure-inclusive ADD AUC. The archived BundleTrack run returned $68/73$ and scored $0.8273$. On three YCB-M object tracks in two static scenes viewed by a moving R200 camera, the frozen CUDA tracker and archived BundleTrack returned $507/507$ and $469/507$ post-initial poses. Their equal-object mean ADD AUCs were $0.9013/0.8065$. Both used the archived frame-one starts, rendered masks and fitted pose annotations. A separate two-camera check of the same DexYCB bowl grasp scored the CUDA tracker and BundleTrack on identical textured mesh vertices. AUCs were $0.9371/0.9499$ on the first camera and $0.9288/0.9334$ on the second. All four runs returned every post-initial pose. The cameras share fitted annotations.
+
+In a separate preregistered comparison on three previously unused YCB-M scenes, we evaluated the frozen tracker against a read-only recovery variant on all 16 visible object tracks. Masks came from the provided segmentations. We fixed initialization at first visibility, including failures; 12 tracks had no positive in-mask depth at that frame, and only three initialized successfully. The two arms returned 2,009 and 2,020 post-initial poses in total. Each had 164 scorable poses in the required initial gauge across 2,633 annotated post-initial frames. All 11 extra returns were on tracks lacking that initial gauge. They establish no accuracy gain. The earlier YCB-M comparison used the archived comparator's frame-one starts. We reserved nine additional scene groups before examining the three validation scenes; the pure-sensor release evaluation across all nine held-out groups is reported below (Table~\ref{tab:v31-colab-suites}).
+
+A sparse-depth median raised the number of development conditions ahead of archived BundleTrack from 23 to 24 out of 28. Across two additional scene groups specified before replay, the filter and the default each established the required first-visible gauge on only two of nine targets. Each returned 336 scorable poses across 1,466 annotated frames, yielding the same failure-inclusive ADD AUC to five decimal places (0.20938). A change in the number of development wins did not predict a coverage gain on the new recordings.
+
+We also challenged the optional feature-and-depth agreement check with a planar disk carrying repeated texture and a small asymmetric color or depth cue. After an exact half-turn the check supported all nine erroneous CUDA poses (three seeds and three cue conditions), each wrong by more than $179.99^\circ$. A separate multiple-hypothesis diagnostic selected 43 of 45 asymmetric poses across five clean roll angles with maximum rotation error $0.23^\circ$. With independent image and depth noise it selected 44 of 45, including three errors above $90^\circ$. These controlled trials expose a limitation of using local feature agreement as a publication criterion.
+
+On the nine YCBInEOAT development recordings with reference masks, the CUDA SDK scored higher than BundleTrack on 7 and lower on 2. BundleTrack led on cracker-box reorientation (0.9384 versus 0.9295) and the hard bleach recording (0.8922 versus 0.8898). The descriptive 95\% percentile interval for the mean paired AUC difference, resampling the five object identities, was [0.0145, 0.0564]. All three backends replayed identical inputs in isolated processes on one private Tesla T4. Each recording receives equal weight in the mean ADD AUC. Missing estimates contribute zero across 7,440 post-initial frames. Timing uses the 7,412 post-initial frames on which all three backends ran an update. Each time column gives the median of nine recording-level quantiles. Measurements exclude image decoding and mask generation. Table~\ref{tab:colab-tracking} reports the paired results. BundleTrack used its five-frame retention window and four-frame bundle-adjustment limit.
+\begin{table}[t]
+\centering
+\caption{Reference-mask tracking across nine recordings on one Tesla T4. Memory columns give the highest process RSS and sampled GPU allocation in MiB.}
+\label{tab:colab-tracking}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Tracker & AUC & Poses & $>90^\circ$ & $p_{50}$ (ms) & $p_{95}$ (ms) & RSS & GPU \\
+\midrule
+EvidenceScene CPU & 0.8790 & 7402 & 0 & 72.94 & 147.64 & 155 & 0 \\
+EvidenceScene CUDA & 0.8864 & 7402 & 0 & 34.91 & 81.34 & 454 & 120 \\
+BundleTrack CUDA & 0.8499 & 7364 & 0 & 242.64 & 308.44 & 3298 & 5710 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:t4-mask-pair} shows the same recording under two mask conditions.
+\begin{figure}[t]
+\centering
+\includegraphics[width=.97\linewidth]{../figures/fig_t4_mask_pair.pdf}
+\caption{Cracker-box reorientation on one Tesla T4. Four equally spaced depth crops show the reference mask (solid blue) and SAM~2 mask (dashed magenta). Grayscale is scaled within each crop. Curves show corresponding-vertex ADD after frame-zero alignment, with gaps for missing estimates. BundleTrack had higher AUC with reference masks (0.9384 versus 0.9295) and lower AUC with shared SAM~2 masks (0.9033 versus 0.9354). Each curve is one replay.}
+\label{fig:t4-mask-pair}
+\end{figure}
+
+Across three T4 replays of bleach0 with matching native library checksums, BundleTrack returned poses on the same 655 post-initial frames. Its ADD AUC ranged from 0.69960 to 0.71928. After frame-zero alignment, the largest between-run separations on those frames were 4.64 mm and $4.49^\circ$. The SDK reproduced every pose and abstention within each backend over three CPU replays and two CUDA replays of this recording.
+
+We isolated the device effect by running the same edge-refined tracker on a Ryzen 7 9800X3D CPU and its RTX 5090 GPU. CUDA accelerated depth conditioning, descriptor matching and dense RGB-D and edge registration. On bleach0 both configurations scored $0.83618$ and returned $658/662$ poses. Median update time fell from $12.98$ to $8.21$ ms and the 95th percentile from $21.62$ to $18.35$ ms. Peak process RSS rose from $137$ to $435$ MiB, and sampled process GPU allocation reached $514$ MiB. These timings include transfers and synchronization and exclude initialization. Across all nine YCB sequences, the CUDA tracker scored $0.8864$ on reference masks and $0.8918$ on shared SAM~2 masks, ahead of the archived RTX 5090 BundleTrack trajectories on seven and eight sequences, respectively. Median per-sequence update medians were $9.65/50.03$ ms and $9.39/56.54$ ms (ours/BundleTrack). Both GPU implementations ran on the same hardware in different sessions. The CUDA tracker also scored $0.8747$ on Laval and $0.9725$ on the three DexYCB objects. Clock-hard still favored BundleTrack ($0.8436/0.8958$). For shared masks the descriptive object-cluster 95\% interval on the paired AUC difference spans $[-0.0009,0.0431]$.
+
+To measure state retention, we kept one CUDA tracker alive for 8,976 updates on an RTX 5090. Twelve forward--reverse sweeps revisited one cracker-box recording, streamed every output pose to disk and reused a fixed set of views. During sweeps two through twelve the retained pose snapshot contained at most 29 rows. At sweep boundaries process RSS ranged from 425.4 to 426.7 MiB and process GPU allocation was 512 MiB with a 96 MiB CuPy memory-pool limit. The periodic samples describe steady operation on revisited views. Peak allocation between samples and retention on an open-ended exploration require separate measurements.
+
+Restricting corner detection and host--device transfers to the mask and the spatial support of each operator reduced median CUDA update time from $38.13$ to $27.65$ ms on Clock-hard and from $7.98$ to $6.52$ ms on bleach0. The corresponding 95th percentiles fell from $49.58$ to $38.99$ ms and from $17.26$ to $17.01$ ms. We alternated fresh processes in control--candidate--candidate--control order on the shared RTX 5090 and report the median of each pair of run quantiles. Both trajectories, including abstentions, were byte-identical across all four runs.
+
+\paragraph{Pure-Sensor Volumetric Anchoring and Release Verification (NVIDIA L4).}
+Error-component diagnostics on Laval \texttt{Clock-hard} showed that late-sequence orientation drift ($82.99\,\mathrm{mm}^2$ excess orientation MSE vs.\ BundleTrack) arose from frame-to-keyframe accumulation rather than translation error. To close this gap without reintroducing neural checkpoints or non-commercial dependencies (non-commercial \path{native/bundletrack} sources are removed from the Apache-2.0 release), the default \texttt{MultiviewRgbdBackend} combines coupled 3D surface-normal ICP with a dual CPU/CUDA cuBLAS-free $72^3$ object-frame Lab+TSDF \texttt{VolumetricAnchor} (variance-weighted tangential color gradients, Schur-complemented per-frame bias removal, up to three early-exit Gauss--Newton iterations). We evaluated the frozen release candidate (\texttt{ac9b4fee}) on a Google Colab NVIDIA L4 across four public suites (Tables~\ref{tab:v31-laval} and~\ref{tab:v31-colab-suites}, archived in \path{benchmarks/receipts/v3.1-colab-l4/}):
+\begin{itemize}
+    \item \emph{Laval Vicon (3/3 sequences, causal Frame-0-box SAM~2.1 masks):} Enabling \texttt{VolumetricAnchor} lifts \texttt{Clock-hard} by $+0.0624$ AUC ($0.8451\to\mathbf{0.9075}$, $202/202$ poses, $0$ rotations $>90^\circ$), superseding both fresh online BundleTrack ($0.8800$, $+0.0275$) and archived T4 BundleTrack ($0.8936$, $+0.0139$). Across all three sequences, the pure-sensor SDK averages $\mathbf{0.9063}$ vs.\ $0.8853$ (\texttt{Vol.\ Off}) and $0.8726$ (archived T4 BundleTrack), leading on $3/3$ sequences with $701/701$ poses and $0$ errors $>90^\circ$.
+    \item \emph{YCBInEOAT (9/9 sequences, reference masks, $7{,}440$ frames):} Default CUDA (\texttt{Vol.\ On}) achieves $0.8835$ equal-sequence mean AUC ($+0.0336$ over archived T4 BundleTrack's $0.8499$, $7/9$ wins, $7{,}405/7{,}440$ poses vs.\ $7{,}364$, $0$ $>90^\circ$, median $p_{50}=55.62\,\mathrm{ms}$ vs.\ $242.64\,\mathrm{ms}$), turning \texttt{bleach\_hard} from $0.8733$ to $0.9058$ ($+0.0136$ over BundleTrack) and lifting \texttt{sugar\_box1} to $0.9201$ ($+0.0497$). With \texttt{Vol.\ Off}, the backend scores $0.8878$ at $26.89\,\mathrm{ms}$ median $p_{50}$.
+    \item \emph{Official Held-Out Reserved YCB-M (9/9 unseen scenes, $189$ slots / $43$ visible, $7{,}388$ frames):} Evaluating all nine previously unopened \texttt{reserved\_test} scenes from \path{ycbm-scene-split.json} under strict first-visible initialization (including zero-depth starts), \texttt{Vol.\ On} reaches $0.4848$ frame-weighted AUC ($0.4881$ track-mean, $0.4538$ scene-mean, $26/43$ initialized tracks, $4{,}057/7{,}388$ scored poses, $4$ severe rotations [$0.10\%$], $11.64\,\mathrm{FPS}$), outperforming \texttt{Vol.\ Off} on every metric ($0.4809$ fw-AUC, $0.4841$ track-AUC, $4{,}053$ poses, $16.44\,\mathrm{FPS}$). The $17/43$ uninitialized tracks reflect missing or sparse RealSense R200 depth at first mask visibility.
+    \item \emph{DexYCB Grasped Development Panel and Held-Out \texttt{s0} Subject 03:} On the archived same-GPU RTX~5090 grasped-object development panel ($64$ tracks across $32$ recordings), the pure-sensor SDK outperformed both \texttt{bundletrack-online} ($+0.0246$ AUC, $95\%$ subject interval $[+0.0155,+0.0338]$, $1$ vs.\ $85$ rotations $>90^\circ$) and full \texttt{bundletrack} ($+0.0199$ $[+0.0154,+0.0243]$, $1$ vs.\ $72$ $>90^\circ$) at $45.96$ vs.\ $11.64$--$12.51\,\mathrm{FPS}$ and $698$ vs.\ $4{,}234$--$4{,}864\,\mathrm{MiB}$ peak VRAM. On the held-out official DexYCB \texttt{s0} split for unseen Subject 03 (\texttt{20200820-subject-03}, all $20$ test actions $\times 8$ cameras $=160$ clips, scored on canonical \texttt{points.xyz} vertices), the L4 CUDA SDK (\texttt{Vol.\ On}) achieves $0.8514$ frame-weighted AUC ($0.8512$ track-mean, $41{,}251/45{,}096=91.47\%$ coverage, $453$ [$1.10\%$] $>90^\circ$) across all $632/632$ tracks and $0.6852$ frame-weighted AUC ($0.6844$ track-mean, $9{,}934/11{,}408=87.08\%$ coverage, $415$ [$4.18\%$] $>90^\circ$) across the $160/160$ grasped-object tracks at $16.24\,\mathrm{FPS}$ ($p_{50}/p_{95}=50.00/99.14\,\mathrm{ms}$). Both the reserved YCB-M and DexYCB \texttt{s0} Subject 03 L4 receipts are standalone pure-sensor measurements (without a paired BundleTrack rerun on the same host), and DexYCB \texttt{s0} subjects \texttt{04--10} ($1{,}120$ remaining clips) remain outside this single-session receipt.
+\end{itemize}
+
+\input{v31-colab-l4-table.tex}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.97\linewidth]{../figures/fig_paired_cpu_tracking.pdf}
+    \caption{\textbf{Paired tracking gains and a long-sequence failure.} (a) Each mark compares failure-inclusive ADD AUC on one complete sequence and mask condition. One point equals 0.01 AUC. (b) On the predicted-mask tomato sequence, the earlier local-view estimator accumulated over $90^\circ$ error on 381 frames. Registration to retained crops and edges eliminates crossings of that threshold, although error still reaches approximately $60^\circ$. The published poses are camera-local candidates.}
+    \label{fig:cpu_pose_pairs}
 \end{figure}
 
 \subsection{Factor-Graph Observability, Spectral Gap, and Closed-Loop TSDF Feedback}
@@ -452,14 +418,23 @@ Sequence / Split & Unified Branch Arm & Comm.\ Avail. & $\le 10$ / $\le 20$\,mm 
 
 \input{laval-real-unified-2x2-table.tex}
 
+In a Colab CPU replay of Point2Pose on Cookiejar, the gate-off and gate-on arms published 232 and 242 of 295 post-initial poses. Respectively, 59 and 74 met the joint 10 mm and 10 degree Vicon tolerance, compared with 60 and 62 in the archived CUDA replay. Failure-inclusive CPU ADD AUC was 0.5517 and 0.6502. Both CPU trajectories were independently rescored on a second host. Figure~\ref{fig:cookiejar-gates} matches the two runs by frame. All 59 gate-off successes also passed with the gate on. Fifteen additional frames met both thresholds.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/cookiejar-gates.pdf}
+    \caption{Cookiejar pose error relative to Vicon for the two Colab CPU replays. Gaps in the curves indicate missing publications. The bottom strips classify every post-initial frame using the joint translation and rotation tolerance. Each run is aligned at frame zero.}
+    \label{fig:cookiejar-gates}
+\end{figure}
+
 \subsection{Persistent Static Surface Validation and C11/AVX-512 \texttt{kernel-v1} Suite}
 \label{sec:exp_v28}
-Table~\ref{tab:kernel_v1} reports the full 7-workload \texttt{kernel-v1} microbenchmark comparing pre-optimization baseline \texttt{04a1b6b} against \texttt{v2.8.0} with portable runtime AVX-512 dispatch (AMD Ryzen~7 9800X3D, warm medians archived in \path{docs/performance_leaderboard.json}). Across all seven hot paths, \texttt{v2.8.0} achieves a \textbf{$191.31\times$ geometric-mean speed-up}, cutting 60k-point snapshot extraction from $20.478\,\mathrm{ms}$ to $\mathbf{0.005\,\mathrm{ms}}$ ($4{,}357.02\times$), 60k-point surfel update from $72.995\,\mathrm{ms}$ to $\mathbf{0.334\,\mathrm{ms}}$ ($218.74\times$), and 60k-point \texttt{support10/coarse12mm} selection from $15.517\,\mathrm{ms}$ to $\mathbf{0.099\,\mathrm{ms}}$ ($156.26\times$), while preserving exact bit-for-bit output digests on $6/7$ workloads and $\le 1.6\times 10^{-16}$ (1~ULP) parity on \texttt{circular\_aperture\_fit}.
+Table~\ref{tab:kernel_v1} reports the full 7-workload \texttt{kernel-v1} microbenchmark comparing pre-optimization baseline \texttt{04a1b6b} against the native kernels with portable runtime AVX-512 dispatch (AMD Ryzen~7 9800X3D, warm medians archived in \path{docs/performance_leaderboard.json}). Across all seven hot paths, the native implementation achieves a \textbf{$171.59\times$ geometric-mean speed-up}, cutting 60k-point snapshot extraction from $20.478\,\mathrm{ms}$ to $\mathbf{0.005\,\mathrm{ms}}$ ($4{,}357.02\times$), 60k-point surfel update from $72.995\,\mathrm{ms}$ to $\mathbf{0.334\,\mathrm{ms}}$ ($218.74\times$), and 60k-point \texttt{support10/coarse12mm} selection from $15.517\,\mathrm{ms}$ to $\mathbf{0.099\,\mathrm{ms}}$ ($156.26\times$), while preserving exact bit-for-bit output digests on $6/7$ workloads and $\le 1.6\times 10^{-16}$ (1~ULP) parity on \texttt{circular\_aperture\_fit}.
 
 \begin{table}[t]\centering\footnotesize
-\caption{Portable C11/AVX-512 \texttt{kernel-v1} microbenchmark scorecard comparing baseline \texttt{04a1b6b} against EvidenceScene \texttt{v2.8.0} on AMD Ryzen~7 9800X3D (runtime AVX-512 dispatch; warm medians; $6/7$ bit-identical digests and $\le 1.6\times 10^{-16}$ [1~ULP] parity on aperture fitting).}\label{tab:kernel_v1}
+\caption{Portable C11/AVX-512 \texttt{kernel-v1} microbenchmark scorecard comparing baseline \texttt{04a1b6b} against the native implementation on AMD Ryzen~7 9800X3D (runtime AVX-512 dispatch; warm medians; $6/7$ bit-identical digests and $\le 1.6\times 10^{-16}$ [1~ULP] parity on aperture fitting).}\label{tab:kernel_v1}
 \resizebox{\linewidth}{!}{\begin{tabular}{@{}lrrrr@{}}\toprule
-\texttt{kernel-v1} Workload & Baseline \texttt{04a1b6b} (ms) & \texttt{v2.8.0} C11/AVX-512 (ms) & Speed-up & Digest Parity \\\midrule
+\texttt{kernel-v1} Workload & Baseline \texttt{04a1b6b} (ms) & Native C11/AVX-512 (ms) & Speed-up & Digest Parity \\\midrule
 \texttt{surface\_snapshot\_60k\_budget\_1500} & 20.478 & \textbf{0.005} & \textbf{4,357.02$\times$} & Bit-identical \\
 \texttt{surface\_update\_60k\_points} & 72.995 & \textbf{0.334} & \textbf{218.74$\times$} & Bit-identical \\
 \texttt{circular\_aperture\_fit\_400\_points} & 4.348 & \textbf{0.025} & \textbf{170.51$\times$} & $\le 1.6{\times}10^{-16}$ (1 ULP) \\
@@ -468,7 +443,7 @@ Table~\ref{tab:kernel_v1} reports the full 7-workload \texttt{kernel-v1} microbe
 \texttt{rle\_box\_centroid\_480x640} & 0.092 & \textbf{0.002} & \textbf{38.33$\times$} & Bit-identical \\
 \texttt{voxel\_centroids\_60k\_points} & 10.329 & \textbf{0.350} & \textbf{29.51$\times$} & Bit-identical \\\midrule
 \rowcolor{esrow}
-\textbf{Geometric Mean (All 7 Workloads)} & --- & --- & \textbf{191.31$\times$} & \textbf{6/7 Bit-Exact} \\
+\textbf{Geometric Mean (All 7 Workloads)} & --- & --- & \textbf{171.59$\times$} & \textbf{6/7 Bit-Exact} \\
 \bottomrule\end{tabular}}\end{table}
 
 To validate persistent static planar reconstruction on recorded multi-camera RGB-D data (\path{benchmarks/surface_mesh/recorded-persistent-planar-20261125-v230.json}, 37 frames spanning \texttt{chest}, \texttt{left\_arm}, and \texttt{right\_arm} cameras across initial, new-view, heavy-occlusion, and post-occlusion phases; $8\,\mathrm{mm}$ cell size, $24\,\mathrm{mm}$ max edge, $\texttt{min\_observations\_to\_commit}=2$), Table~\ref{tab:persistent_planar} compares \texttt{PersistentPlanarSurfaceReconstructor} against the single-observation per-frame baseline. Persistent fusion expands reconstructed surface area from $0.344\,\mathrm{m}^2$ (best single view) and $0.106\,\mathrm{m}^2$ (baseline median) to $\mathbf{0.488\,\mathrm{m}^2}$ ($1.42\times$ best single view, $8{,}020$ vertices, $15{,}186$ triangles), retains $\mathbf{101.6\%}$ of initial area through severe foreground occlusion (when single-view coverage collapses to $0.090\,\mathrm{m}^2$), holds $3.36\,\mathrm{mm}$ plane RMSE and $2.37\,\mathrm{mm}$ 3D median error against the $25{,}359$-point reference cloud ($100.0\%$ within $20\,\mathrm{mm}$), and passes all five lifecycle invariants (duplicate idempotency, pose correction and restoration, frame/calibration change rejection, and bounded $15.7\,\mathrm{MB}$ resettable memory).
@@ -518,14 +493,184 @@ Stage / Metric ($p_{50}/p_{95}/\max$ in ms) & Pre-Overlap Control & + GPU-Window
 \textbf{Full Replay \texttt{pipeline\_ms}} & $201.22/251.42/1455.3$ & $195.12/243.10/1449.8$ & $196.62/242.44/1449.0$ & $\mathbf{174.20/197.12/1186.5}$ & $\mathbf{-27.02/-54.30}$ & $\mathbf{100.0\%}$ \textbf{Bit-Exact} \\
 \bottomrule\end{tabular}}\end{table}
 
+\subsection{One Spatial State, Two Interfaces}\label{sec:v3_runtime}
+The shared-state runtime exposes the same versioned spatial evidence to the 3D viewer
+and the planning API. On one recorded tabletop scene, inspecting 25 fixed
+targets in each of 37 views yielded depth support within 10 mm in 456 of 925
+target/view pairs. Requesting a second recorded camera view when support was
+missing raised this to 590 of 925. Always requesting the additional view
+achieved the same coverage. Conditional requests reduced mean waiting time
+from 1,188 to 521 ms on the recorded camera schedule. The pairs share targets
+and camera frames. Physical camera travel was outside the measurement.
+
+For the 14 admitted publications among 71 archived Laval optimizer updates,
+we independently parsed the viewer PLY files and the spatial queries. All
+14 matched the source entity, frame, pose and geometry revision. Across
+175 exported vertices, the maximum absolute coordinate discrepancy from
+the source camera inliers was $6.04\times10^{-16}$ m. This consistency
+check concerns sparse measured points at admitted updates.
+
+We compared one shared reconstructor with two independently updated
+reconstructors, one per consumer. Each frame waited for both a render
+buffer and a machine query. All 37 output hashes and metadata records
+matched across all ten processes. Across five alternating-order pairs,
+median process CPU time was 244 ms with shared reconstruction and 496 ms
+with duplication. Median peak RSS was 111.5 versus 136.1 MiB, and median
+within-run $p_{95}$ time to both outputs was 8.96 versus 11.89 ms.
+The comparison measures two readers in one process on this capture (Figure~\ref{fig:v3_shared_publication}).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\linewidth]{../figures/fig_v3_shared_publication.pdf}
+    \caption{Five paired runs on 37 recorded tabletop frames with a 3D reader and a spatial query reader. Each line joins runs on the same inputs. Sharing one reconstruction reduced total process CPU time (left) and the time for both readers to receive a revision (right). Diamonds mark medians.}
+    \label{fig:v3_shared_publication}
+\end{figure}
+
+To test sustained publication, we repeated the 37 inputs for 200 cycles with
+fresh IDs and increasing timestamps. The renderer and machine reader each
+observed all 7,400 updates. The shared scene delivered 170.1 updates/s with writer $p_{95}$ of 7.01 ms and 139.01 MiB peak process RSS. In four two-cycle replays on a Colab Xeon, both consumers observed all 74 updates. Median writer $p_{95}$ was 19.26 ms.
+Four separate 37-frame pairs
+used 0.652 CPU seconds for shared reconstruction versus 1.408 for
+duplicated reconstruction (medians), with identical outputs at every
+revision. These are within-host comparisons.
+
+In a paced run of the same 37-frame recording, the shared scene published 54,057 revisions
+over 3,603.75 seconds at 15 Hz, with zero publications past the next frame
+deadline. Both local readers received every revision. Decode-to-publication
+$p_{95}$ was 7.69 ms; decode-to-read $p_{95}$ was 7.76 ms for the renderer
+and 7.72 ms for the machine reader. Cycle-end RSS rose from 112.48 to
+147.39 MiB (+34.91 MiB), with a 36.62 MiB range. Final mesh buffers and
+contributing observations matched the owner. Timing covers local decode
+through CPU consumption, before network transfer or physical display. A separate one-hour Colab CPU replay delivered all 54,057 revisions to both readers. Its decode-to-read $p_{95}$ was 29.07 ms for the renderer and 28.95 ms for the machine reader.
+
+A separate streaming CPU tracking experiment used at most 128 sparse RGB-D
+features per frame with owner masks. Against Laval Vicon, strict 10 mm and
+10 degree successes were 14/202 (Clock hard), 8/204 (Clock full), and 31/295
+(Cookiejar), counting missing post-initial poses as failures. Peak process
+memory ranged from 200 to 206 MiB. On Cookiejar all 295 post-initial poses
+were available, with mean translation error of 139 mm (Figure~\ref{fig:v3_laval}).
+Of 237 Cookiejar poses with at least 90\% local PnP inliers, only 30 met
+the global tolerance. High local agreement can coexist with accumulated drift.
+Independent Colab CPU replays reproduced all three strict counts. With an eight-frame reference the corresponding counts were 14, 7 and 24.
+Keeping an eight-frame reference with latest-frame fallback preserved availability
+but increased mean translation error on all three sequences (Cookiejar: 139
+to 265 mm). On the same three denominators, the archived native EvidenceScene tracker
+achieved 106, 191 and 137 strict successes, respectively; CAD-assisted
+FoundationPose achieved 193, 201 and 186. Different priors and execution
+devices qualify the resource comparison. Commands, trajectories,
+timing boundaries and input hashes are recorded in
+the public benchmark protocol.
+
+Holding the measured depth pixels and fusion procedure fixed isolates
+how pose choice affects reconstruction (Table~\ref{tab:v3_sparse_surface}).
+The streaming poses gave lower selected-cloud F1 on all three objects.
+Selection itself matters: on Cookiejar the Vicon-aligned cloud had a forward
+$p_{95}$ of 121.29 mm before selection and 9.87 mm after selection.
+
+\begin{table}[htbp]
+\centering
+\caption{Laval reconstruction from identical masked depth frames. F1 is measured
+at 10 mm on 1,500 selected surfels. The Vicon control uses reference poses only
+on frames where sparse odometry returned an estimate.}
+\label{tab:v3_sparse_surface}
+\begin{tabular}{lrrr}
+\toprule
+Sequence & Fused frames & Sparse F1 (\%) & Vicon F1 (\%) \\
+\midrule
+Clock hard & 86 & 69.77 & 80.37 \\
+Clock full & 205 & 40.92 & 94.55 \\
+Cookiejar & 296 & 34.10 & 97.12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+To evaluate early semantic inventory, we ran the pinned Florence-2-base-ft
+detector on all 128 COCO128 training images. Across 80 exact category
+queries per image, 282 of 362 annotated image/category pairs were
+returned (77.9\% recall); 282 of 304 positive answers had annotated
+support (92.8\% precision). Across 71 annotated classes, 67 had a supported
+answer and equal-class mean recall was 75.0\%. At instance level, 564 of 929 annotated boxes
+matched a distinct same-class prediction at IoU $\geq 0.5$. First inventory
+latency including local model loading was 4.18 s on CPU, and per-image
+$p_{95}$ was 6.26 s. Reading the published inventory in a single-reader process took
+1.23--1.28 microseconds at $p_{95}$ across five runs of 10,240 category
+queries each. A separate CPU bfloat16 run on the same split reduced
+update $p_{95}$ to 3.51 s. Five images changed their in-vocabulary category
+sets. Supported answers fell from 282 to 281 and matched instances rose from
+564 to 571 out of 929. These development images may overlap model training.
+On the separate 203-frame Laval Clock-hard sequence the unprompted
+detector never returned the exact category clock. Phrase grounding
+localized it on 66 frames and returned a single subthreshold box on the
+other 137. On Clock-full the exact category was also absent on all 205
+frames. Explicit grounding localized the clock on 115 frames and returned
+a box below threshold on 90. Both scores use the recorded owner masks
+and an IoU threshold of 0.5. Using the tight bounding rectangle of each
+mask as the reference raised the counts to 134/203 and 144/205 with
+identical predictions. On all 296 Cookiejar frames the unprompted inventory
+also lacked the exact category. An explicit query localized the jar on
+202/296 frames against the owner mask and 283/296 against its enclosing
+rectangle. Total update time on Cookiejar was 8.59 s at $p_{95}$ on CPU,
+with a peak process RSS of 2,246 MiB. In a causal replay across the
+three sequences, refreshing every fourth frame and holding its image box
+fixed between queries required 177 query updates for 704 frames. Mask
+hits changed from 383 to 361, with 55 previously successful frames lost
+and 33 new hits. This measures image localization under stale observations. On full Colab FP32 replays, CPU and T4 returned identical ordered labels and box coordinates on all 128 images. Median per-image update latency was 8.69 s on CPU and 0.41 s on T4. These measurements used separate Colab instances and the same inputs and weights. On Colab CPU, bfloat16 returned 281 supported answers among 300 positives. Its median update took 24.38 s across two runtime segments (92 and 36 images), so the precision change did not give a portable latency advantage.
+
+We also evaluated task-conditioned observability at 68 non-initial optimizer
+updates in the archived Laval graph captures. For object-origin depth within
+10 mm, unconditional acceptance gave 42 correct and 26 erroneous accepts.
+The full-pose and depth-row gates each accepted 12 accurate and two inaccurate
+estimates, rejecting 30 additional accurate estimates. For object-origin XYZ
+within 10 mm, unconditional acceptance gave 15 correct and 53 erroneous
+accepts. Both gates gave ten correct and four erroneous accepts. The
+task-row and full-pose decisions coincided on every captured update for
+these tasks. These observations do not establish a task-row advantage.
+
+In nine deterministic SO-101 MuJoCo trials, three dispatch policies faced
+an unchanged scene, an unrelated publication, or a scripted selection change.
+A cached plan completed two of three inspections within 15 mm and missed
+the changed goal by 183.1 mm. Replanning after every revision completed
+all three, with two replans. Checking the plan's dependencies completed all
+three with one replan, reaching the changed goal within 2.6 mm. The
+simulation used known frame calibration and scripted input. Physical
+manipulation and operator workload remain unmeasured in this comparison.
+The available teleoperation recording, assistance playback and autonomous
+simulator trials used different tasks or control conditions. They do not
+establish relative task completion, takeover frequency or recovery time
+across the three modes.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.82\linewidth]{../figures/fig_v3_laval_streaming.pdf}
+    \caption{Streaming CPU odometry on Laval. Both measures use the full post-initial
+    denominator. Strict success requires agreement with Vicon in both translation and rotation.}
+    \label{fig:v3_laval}
+\end{figure}
+
 \section{Evidence Scope, Limitations, and Conclusion}
 \label{sec:limitations}
 
-\paragraph{Evidence Boundaries and Deployment Gap.} We explicitly distinguish offline mechanism verification from live production site acceptance. Public YCBInEOAT and Laval results evaluate development recordings under reference masks and Frame-0 gauge alignment; the unified $2\times 2$ factorial uses procedurally synthesized RGB-D stress sequences with exact analytic references; and multi-camera persistent planar, calibration, and pouring evaluations operate on recorded hardware streams rather than closed-loop physical robot qualification. For continuous live deployment under a strict $\le 100\,\mathrm{ms}$ $p_{95}$ callback-to-render budget, one-hour $\ge 15\,\mathrm{Hz}$ update cadence, and $\le 64\,\mathrm{MiB}$ RSS drift, end-to-end physical site acceptance remains pending: although host surface and RLE kernels now execute in sub-millisecond time ($0.005$--$0.35\,\mathrm{ms}$ via C11/AVX-512), sequential GPU inference across SAM~2 and native BundleTrack ($97.98/122.21\,\mathrm{ms}$ $p_{50}/p_{95}$) remains the primary bottleneck before transport and rendering.
+On seven selected Clock-full frames, FP32 Florence detection plus phrase
+grounding took a median 1.19 s on a Colab Tesla T4 and 14.11 s on the same
+VM's single-thread Xeon CPU (one process per device, after model loading).
+Both localized the clock on 3/7 frames at mask IoU $\geq0.5$. Peak GPU
+tensor allocation was 1.18 GiB.
 
-\paragraph{Conclusion.} EvidenceScene demonstrates that reliable 3D manipulation perception requires conditioning both pose commits and surface updates on geometric observability and causal version lineage. By uniting Schur-complement observability gating and subspace regularization, deterministic native BundleTrack governance, birth-indexed RGB \texttt{RevisableSurfelMap} transactions, physics-weighted persistent multi-plane static meshes, and portable C11/AVX-512 kernels ($191.31\times$ \texttt{kernel-v1} geomean), the framework establishes reproducible, bit-exact gains across tracking accuracy, surface corroboration, memory stability, and host latency. Future work pairs TensorRT FP16 vision encoding with held-out physical robot qualification across diverse materials and lighting conditions.
+\paragraph{Evidence Boundaries and Deployment Gap.} We explicitly distinguish offline mechanism verification from live production site acceptance. The nine-sequence YCBInEOAT evaluation reports reference-mask and shared generated-mask conditions separately. The real Laval $2\times 2$ factorial uses recorded RGB-D, shared SAM~2 masks and Vicon poses with frame-zero alignment. The synthetic factorial uses procedural sequences with analytic references. Multi-camera planar reconstruction, calibration and pouring results use recorded hardware streams. For continuous live deployment under a strict $\le 100\,\mathrm{ms}$ $p_{95}$ callback-to-render budget, one-hour $\ge 15\,\mathrm{Hz}$ update cadence, and $\le 64\,\mathrm{MiB}$ RSS drift, end-to-end physical site acceptance remains pending: although host surface and RLE kernels now execute in sub-millisecond time ($0.005$--$0.35\,\mathrm{ms}$ via C11/AVX-512), sequential GPU inference across SAM~2 and native BundleTrack ($97.98/122.21\,\mathrm{ms}$ $p_{50}/p_{95}$) remains the primary bottleneck before transport and rendering.
 
-\paragraph{Reproducibility.} Project page: \url{https://tiwater.github.io/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. All unit/contract tests (\texttt{pytest}, 84 tests, including static DAG architecture checks), SHA-256 receipts, \texttt{kernel-v1} microbenchmarks, \texttt{ablation-v1} verifiers, and native patches are archived in the public repository.
+\paragraph{Conclusion.} Sharing reconstruction let an operator view and a
+planner consume the same measured geometry while avoiding a second pass over
+the RGB-D inputs. On the recorded tabletop this saved CPU time and memory.
+The publication measurements include the work required to bind geometry and observations to a revision.
+The simulator demonstrated a separate benefit: a planner detected a changed
+target and retained its plan across an unrelated edit. The quality of the
+underlying observations still limits both interfaces. On Laval Cookiejar the
+streaming CPU tracker used 204 MiB of peak process memory and returned all
+295 post-initial poses, but only 31 met the joint 10 mm and 10 degree Vicon
+threshold. The data support sharing evidence and revalidating plans while
+keeping observations, uncertainty and missing results visible to both consumers.
+
+\paragraph{Reproducibility.} Project page: \url{https://tims.lyu.ai/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The evaluated Apache-2.0 release checkout (with non-commercial \path{native/bundletrack} sources removed) passed 219 tests (1 optional-dependency skip) and a separate strict architecture DAG check. SHA-256 receipts (including the NVIDIA L4 release verification suite in \path{benchmarks/receipts/v3.1-colab-l4/}), \texttt{kernel-v1} microbenchmarks, and \texttt{ablation-v1} verifiers are archived in the public repository.
 
 \appendix
 
@@ -563,7 +708,7 @@ Before converging on our sensor-anchored multi-camera reconstruction architectur
         15 & Hybrid Seg. & \textbf{YOLO11s-seg + SAM~2 + Flow}~\cite{jocher2024yolo11} & $100\%$ coverage; $9.825\,\mathrm{px}$ center $p_{95}$; $0.9524$ IoU; $98.3\%$ at $30\,\mathrm{fps}$ & $32.1\,\mathrm{ms}$ (4-cam) & \textbf{Adopted:} 4-cam fast track \\
         16 & Hybrid Seg. & \textbf{YOLO11n-seg Hybrid Variant}~\cite{jocher2024yolo11} & Exceeded $\le 10.0\,\mathrm{px}$ target center error $p_{95}$ accuracy threshold & $24.8\,\mathrm{ms}$ (4-cam) & \textbf{Rejected:} Mask precision \\
         \rowcolor{esrow}
-        17 & 6-DoF Track & \textbf{EvidenceScene (BT-Native)}~\cite{bundletrack} & $539/539$ val; $34/38$ pouring cand; Laval Clock/Jar strict $191/136$; $-1.99\,\mathrm{GiB}$ & $56.0$--$60.1\,\mathrm{ms}$ $p_{50}$ & \textbf{Adopted:} Primary owner \\
+        17 & 6-DoF Track & \textbf{EvidenceScene (BT-Native)}~\cite{bundletrack} & $539/539$ val; $34/38$ pouring cand; Laval Clock/Jar strict $191/136$; $-1.99\,\mathrm{GiB}$ & $56.0$--$60.1\,\mathrm{ms}$ $p_{50}$ & \textbf{Optional} pose backend \\
         18 & 6-DoF Track & \textbf{BundleSDF} (Neural SDF)~\cite{bundlesdf} & $768/768$ chest/head obs.; Bleach-hard $P_{10}/C_{10}=58.8\%/63.9\%$ at F438 & $97\,\mathrm{ms}$ ($10.3\,\mathrm{fps}$) & \textbf{Retained:} Offline verifier \\
         19 & 6-DoF Track & \textbf{FoundationPose}~\cite{foundationpose} \& \textbf{Any6D}~\cite{lee2025any6d} & Single-anchor / few-view novel-object 6-DoF pose initialization & $65$--$120\,\mathrm{ms}$ & \textbf{Candidate:} Relocalization \\
         20 & 6-DoF Track & \textbf{BIT} (Bidirectional Iterative)~\cite{song2025bit} & Joint geometry-pose refinement (SAM + SoftRas); single-RGB & Offline refiner & \textbf{Adapted:} Mutual loss \\
@@ -674,6 +819,7 @@ Treating unoriented SVD plane normals of circular container apertures as directe
     \end{tabular}}
 \end{table}
 
+\clearpage
 \begin{thebibliography}{52}
 \bibitem{bundletrack} B.~Wen and K.~Bekris, ``BundleTrack: 6D pose tracking for novel objects without instance or category-level 3D models,'' in \emph{Proc. IEEE/RSJ IROS}, 2021, pp.~8067--8074.
 \bibitem{point2pose} T.-Y.~Lin \emph{et al.}, ``Point2Pose: Occlusion-recovering 6D pose tracking and 3D reconstruction for multiple unknown objects via 2D point trackers,'' in \emph{Proc. ECCV}, 2026. \url{https://arxiv.org/abs/2604.10415v2}

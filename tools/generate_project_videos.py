@@ -23,11 +23,16 @@ from evidencescene.surface.shadow_surface_snapshot_selection import select_exist
 OUT_DIR = ROOT / "docs" / "assets" / "videos"
 
 
-def _encode_mp4(frames_bgr: list[np.ndarray], out_path: Path, fps: int = 24) -> None:
+def _encode_mp4(frames_bgr, out_path: Path, fps: int = 24) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmpdir:
+        count = 0
         for idx, frame in enumerate(frames_bgr):
-            cv2.imwrite(os.path.join(tmpdir, f"{idx:05d}.png"), frame)
+            if not cv2.imwrite(os.path.join(tmpdir, f"{idx:05d}.png"), frame):
+                raise OSError(f"Could not stage video frame {idx}")
+            count += 1
+        if not count:
+            raise ValueError("No video frames were rendered")
         cmd = [
             "ffmpeg",
             "-y",
@@ -48,7 +53,7 @@ def _encode_mp4(frames_bgr: list[np.ndarray], out_path: Path, fps: int = 24) -> 
             str(out_path),
         ]
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"Wrote {out_path} ({len(frames_bgr)} frames, {out_path.stat().st_size / 1024:.1f} KB)")
+    print(f"Wrote {out_path} ({count} frames, {out_path.stat().st_size / 1024:.1f} KB)")
 
 
 def _load_ascii_ply(ply_path: str) -> tuple[np.ndarray, np.ndarray]:
@@ -212,8 +217,6 @@ def generate_ycb_head_to_head_video(
     out_name: str,
     frame_indices: list[int],
     y_max_mm: float,
-    ours_summary: str,
-    p2p_summary: str,
 ) -> None:
     if not (bt_dir.exists() and p2p_json.exists()):
         print(f"Skipping {out_name} (missing inputs)")
@@ -236,116 +239,110 @@ def generate_ycb_head_to_head_video(
     pts_obj = (T_bt0_inv[:3, :3] @ pts0_all.T).T + T_bt0_inv[:3, 3]
     pmin_obj, pmax_obj = np.percentile(pts_obj, 2, axis=0), np.percentile(pts_obj, 98, axis=0)
 
-    # Precompute full-sequence ADD errors (mm)
-    n_total = min(len(gt_poses), len(bt_recs), len(p2p_recs))
-    err_ours = np.zeros(n_total, dtype=np.float64)
-    err_p2p = np.zeros(n_total, dtype=np.float64)
-    lost_p2p = np.zeros(n_total, dtype=bool)
+    n_total = len(gt_poses)
+    if len(bt_recs) != n_total or len(p2p_recs) != n_total:
+        raise ValueError("Both archives must cover the same annotated frame IDs")
+    def point_errors(records, origin_inverse):
+        errors = np.full(n_total, np.nan)
+        for k, row in enumerate(records):
+            if row.get("pose") is None or np.any(row.get("lost", False)):
+                continue
+            relative = np.asarray(row["pose"]).reshape(4, 4) @ origin_inverse
+            difference = relative - gt_poses[k] @ T_gt0_inv
+            displacement = pts0_eval @ difference[:3, :3].T + difference[:3, 3]
+            errors[k] = 1000 * np.linalg.norm(displacement, axis=1).mean()
+        return errors
 
-    for k in range(n_total):
-        T_rel_gt = gt_poses[k] @ T_gt0_inv
-        pts_gt = (T_rel_gt[:3, :3] @ pts0_eval.T).T + T_rel_gt[:3, 3]
+    err_ours = point_errors(bt_recs, T_bt0_inv)
+    err_p2p = point_errors(p2p_recs, np.eye(4))
 
-        if bt_recs[k].get("pose") is not None:
-            T_rel_bt = np.asarray(bt_recs[k]["pose"]).reshape(4, 4) @ T_bt0_inv
-            pts_bt = (T_rel_bt[:3, :3] @ pts0_eval.T).T + T_rel_bt[:3, 3]
-            err_ours[k] = float(np.mean(np.linalg.norm(pts_bt - pts_gt, axis=1)) * 1000.0)
+    def summary(errors):
+        scored = errors[1:]
+        return f"{np.nanmean(scored):.1f} mm mean ({np.isfinite(scored).sum()}/{len(scored)})"
 
-        p_rec = p2p_recs[k]
-        is_lost = p_rec.get("pose") is None or (
-            isinstance(p_rec.get("lost"), list) and len(p_rec["lost"]) > 0 and bool(p_rec["lost"][0])
-        ) or (p_rec.get("lost") is True)
-        if is_lost:
-            lost_p2p[k] = True
-            err_p2p[k] = err_p2p[k - 1] if k > 0 else y_max_mm
-        else:
-            T_rel_p2p = np.asarray(p_rec["pose"]).reshape(4, 4)
-            pts_p2p = (T_rel_p2p[:3, :3] @ pts0_eval.T).T + T_rel_p2p[:3, 3]
-            err_p2p[k] = float(np.mean(np.linalg.norm(pts_p2p - pts_gt, axis=1)) * 1000.0)
-
+    ours_summary, p2p_summary = summary(err_ours), summary(err_p2p)
     W, H = 960, 540
     pw, ph = 460, 345
-    frames_out: list[np.ndarray] = []
+    def rendered_frames():
+        for k in frame_indices:
+            if k >= n_total:
+                continue
+            cfile = bt_dir / "color" / f"{k:06d}.png"
+            rgb = cv2.imread(str(cfile))
+            if rgb is None:
+                raise FileNotFoundError(cfile)
 
-    for k in frame_indices:
-        if k >= n_total:
-            continue
-        cfile = bt_dir / "color" / f"{k:06d}.png"
-        rgb = cv2.imread(str(cfile))
-        if rgb is None:
-            continue
+            T_rel_gt = gt_poses[k] @ T_gt0_inv
+            T_rel_bt = np.asarray(bt_recs[k]["pose"]).reshape(4, 4) @ T_bt0_inv if np.isfinite(err_ours[k]) else None
+            T_rel_p2p = None if np.isnan(err_p2p[k]) else np.asarray(p2p_recs[k]["pose"]).reshape(4, 4)
 
-        T_rel_gt = gt_poses[k] @ T_gt0_inv
-        T_rel_bt = np.asarray(bt_recs[k]["pose"]).reshape(4, 4) @ T_bt0_inv
-        T_rel_p2p = None if lost_p2p[k] else np.asarray(p2p_recs[k]["pose"]).reshape(4, 4)
+            left_im = _render_pose_overlay(
+                rgb, K, T_rel_bt, T_bt0, pts0_sub, pmin_obj, pmax_obj,
+                cloud_color=(75, 225, 95), box_color=(0, 220, 255), T_rel_gt=T_rel_gt,
+            )
+            right_im = _render_pose_overlay(
+                rgb, K, T_rel_p2p, T_bt0, pts0_sub, pmin_obj, pmax_obj,
+                cloud_color=(60, 75, 245), box_color=(50, 60, 245), T_rel_gt=T_rel_gt,
+            )
 
-        left_im = _render_pose_overlay(
-            rgb, K, T_rel_bt, T_bt0, pts0_sub, pmin_obj, pmax_obj,
-            cloud_color=(75, 225, 95), box_color=(0, 220, 255), T_rel_gt=T_rel_gt,
-        )
-        right_im = _render_pose_overlay(
-            rgb, K, T_rel_p2p, T_bt0, pts0_sub, pmin_obj, pmax_obj,
-            cloud_color=(60, 75, 245), box_color=(50, 60, 245), T_rel_gt=T_rel_gt,
-        )
+            left_r = cv2.resize(left_im, (pw, ph), interpolation=cv2.INTER_AREA)
+            right_r = cv2.resize(right_im, (pw, ph), interpolation=cv2.INTER_AREA)
 
-        left_r = cv2.resize(left_im, (pw, ph), interpolation=cv2.INTER_AREA)
-        right_r = cv2.resize(right_im, (pw, ph), interpolation=cv2.INTER_AREA)
+            canvas = np.full((H, W, 3), 248, dtype=np.uint8)
+            # Header
+            cv2.putText(canvas, seq_title, (14, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (15, 23, 42), 2, cv2.LINE_AA)
+            cv2.putText(canvas, f"Frame {k:04d} / {n_total - 1:04d}  |  Green Thin Box: Ground Truth  |  Colored Surface & Box: Method Estimate", (14, 43), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (71, 85, 105), 1, cv2.LINE_AA)
 
-        canvas = np.full((H, W, 3), 248, dtype=np.uint8)
-        # Header
-        cv2.putText(canvas, seq_title, (14, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (15, 23, 42), 2, cv2.LINE_AA)
-        cv2.putText(canvas, f"Frame {k:04d} / {n_total - 1:04d}  |  Green Thin Box: Ground Truth  |  Colored Surface & Box: Method Estimate", (14, 43), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (71, 85, 105), 1, cv2.LINE_AA)
+            # Left Panel (Ours)
+            lx, ly = 14, 52
+            canvas[ly : ly + ph, lx : lx + pw] = left_r
+            cv2.rectangle(canvas, (lx, ly), (lx + pw, ly + 28), (18, 82, 48), -1)
+            cv2.putText(canvas, f"EvidenceScene (Ours): {ours_summary}", (lx + 8, ly + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.rectangle(canvas, (lx + 8, ly + ph - 32), (lx + 248, ly + ph - 8), (15, 23, 42), -1)
+            left_label = f"Point error: {err_ours[k]:5.1f} mm" if T_rel_bt is not None else "No pose"
+            cv2.putText(canvas, left_label, (lx + 14, ly + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (95, 235, 125), 1, cv2.LINE_AA)
 
-        # Left Panel (Ours)
-        lx, ly = 14, 52
-        canvas[ly : ly + ph, lx : lx + pw] = left_r
-        cv2.rectangle(canvas, (lx, ly), (lx + pw, ly + 28), (18, 82, 48), -1)
-        cv2.putText(canvas, f"EvidenceScene (Ours): {ours_summary}", (lx + 8, ly + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
-        cv2.rectangle(canvas, (lx + 8, ly + ph - 32), (lx + 248, ly + ph - 8), (15, 23, 42), -1)
-        cv2.putText(canvas, f"3D ADD Error: {err_ours[k]:5.1f} mm [LOCKED]", (lx + 14, ly + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (95, 235, 125), 1, cv2.LINE_AA)
+            # Right Panel (Point2Pose)
+            rx, ry = 486, 52
+            canvas[ry : ry + ph, rx : rx + pw] = right_r
+            cv2.rectangle(canvas, (rx, ry), (rx + pw, ry + 28), (145, 28, 38), -1)
+            cv2.putText(canvas, f"Point2Pose (Baseline): {p2p_summary}", (rx + 8, ry + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.rectangle(canvas, (rx + 8, ry + ph - 32), (rx + 285, ry + ph - 8), (15, 23, 42), -1)
+            if np.isnan(err_p2p[k]):
+                cv2.putText(canvas, "STATUS: TRACKING LOST [NO POSE]", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (80, 90, 255), 1, cv2.LINE_AA)
+            else:
+                cv2.putText(canvas, f"Point error: {err_p2p[k]:5.1f} mm", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (180, 210, 250), 1, cv2.LINE_AA)
 
-        # Right Panel (Point2Pose)
-        rx, ry = 486, 52
-        canvas[ry : ry + ph, rx : rx + pw] = right_r
-        cv2.rectangle(canvas, (rx, ry), (rx + pw, ry + 28), (145, 28, 38), -1)
-        cv2.putText(canvas, f"Point2Pose (Baseline): {p2p_summary}", (rx + 8, ry + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
-        cv2.rectangle(canvas, (rx + 8, ry + ph - 32), (rx + 285, ry + ph - 8), (15, 23, 42), -1)
-        if lost_p2p[k]:
-            cv2.putText(canvas, "STATUS: TRACKING LOST [NO POSE]", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.40, (80, 90, 255), 1, cv2.LINE_AA)
-        else:
-            status_tag = "DRIFTED" if err_p2p[k] > 35.0 else "TRACKED"
-            clr_tag = (85, 95, 255) if err_p2p[k] > 35.0 else (180, 210, 250)
-            cv2.putText(canvas, f"3D ADD Error: {err_p2p[k]:5.1f} mm [{status_tag}]", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.40, clr_tag, 1, cv2.LINE_AA)
+            # Bottom Live Synchronized Error Curve (y = 406..530)
+            cx0, cy0, cw, ch = 14, 406, 932, 122
+            cv2.rectangle(canvas, (cx0, cy0), (cx0 + cw, cy0 + ch), (20, 26, 36), -1)
+            cv2.putText(canvas, f"Frame-zero cloud point error vs. ground truth (0 to {int(y_max_mm)} mm)", (cx0 + 12, cy0 + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.41, (225, 232, 240), 1, cv2.LINE_AA)
+            cv2.putText(canvas, "Green: EvidenceScene (Ours)   Red: Point2Pose (Baseline)", (cx0 + cw - 380, cy0 + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (180, 195, 215), 1, cv2.LINE_AA)
 
-        # Bottom Live Synchronized Error Curve (y = 406..530)
-        cx0, cy0, cw, ch = 14, 406, 932, 122
-        cv2.rectangle(canvas, (cx0, cy0), (cx0 + cw, cy0 + ch), (20, 26, 36), -1)
-        cv2.putText(canvas, f"Live 3D ADD Surface Error vs. Ground Truth (0 to {int(y_max_mm)} mm)", (cx0 + 12, cy0 + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.41, (225, 232, 240), 1, cv2.LINE_AA)
-        cv2.putText(canvas, "Green: EvidenceScene (Ours)   Red: Point2Pose (Baseline)", (cx0 + cw - 380, cy0 + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (180, 195, 215), 1, cv2.LINE_AA)
+            px_l, px_r = cx0 + 44, cx0 + cw - 16
+            py_t, py_b = cy0 + 30, cy0 + ch - 18
+            cv2.line(canvas, (px_l, py_b), (px_r, py_b), (70, 80, 95), 1)
+            cv2.line(canvas, (px_l, py_t), (px_r, py_t), (45, 55, 70), 1)
+            cv2.putText(canvas, f"{int(y_max_mm)}", (cx0 + 8, py_t + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (140, 150, 165), 1, cv2.LINE_AA)
+            cv2.putText(canvas, "0mm", (cx0 + 8, py_b + 2), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (140, 150, 165), 1, cv2.LINE_AA)
 
-        px_l, px_r = cx0 + 44, cx0 + cw - 16
-        py_t, py_b = cy0 + 30, cy0 + ch - 18
-        cv2.line(canvas, (px_l, py_b), (px_r, py_b), (70, 80, 95), 1)
-        cv2.line(canvas, (px_l, py_t), (px_r, py_t), (45, 55, 70), 1)
-        cv2.putText(canvas, f"{int(y_max_mm)}", (cx0 + 8, py_t + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (140, 150, 165), 1, cv2.LINE_AA)
-        cv2.putText(canvas, "0mm", (cx0 + 8, py_b + 2), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (140, 150, 165), 1, cv2.LINE_AA)
+            def to_pt(idx_f: int, val_mm: float) -> tuple[int, int]:
+                u = int(px_l + (idx_f / max(1, n_total - 1)) * (px_r - px_l))
+                v = int(py_b - min(1.0, max(0.0, val_mm / y_max_mm)) * (py_b - py_t))
+                return u, v
 
-        def to_pt(idx_f: int, val_mm: float) -> tuple[int, int]:
-            u = int(px_l + (idx_f / max(1, n_total - 1)) * (px_r - px_l))
-            v = int(py_b - min(1.0, max(0.0, val_mm / y_max_mm)) * (py_b - py_t))
-            return u, v
+            step_plot = max(1, n_total // 220)
+            for i in range(step_plot, k + 1, step_plot):
+                if np.isfinite(err_p2p[i-step_plot:i+1]).all():
+                    cv2.line(canvas, to_pt(i - step_plot, err_p2p[i - step_plot]), to_pt(i, err_p2p[i]), (75, 85, 245), 2, cv2.LINE_AA)
+                if np.isfinite(err_ours[i-step_plot:i+1]).all():
+                    cv2.line(canvas, to_pt(i - step_plot, err_ours[i - step_plot]), to_pt(i, err_ours[i]), (85, 225, 110), 2, cv2.LINE_AA)
 
-        step_plot = max(1, n_total // 220)
-        for i in range(step_plot, k + 1, step_plot):
-            cv2.line(canvas, to_pt(i - step_plot, err_p2p[i - step_plot]), to_pt(i, err_p2p[i]), (75, 85, 245), 2, cv2.LINE_AA)
-            cv2.line(canvas, to_pt(i - step_plot, err_ours[i - step_plot]), to_pt(i, err_ours[i]), (85, 225, 110), 2, cv2.LINE_AA)
+            cur_u, _ = to_pt(k, 0.0)
+            cv2.line(canvas, (cur_u, py_t), (cur_u, py_b), (255, 215, 60), 1, cv2.LINE_AA)
+            yield canvas
 
-        cur_u, _ = to_pt(k, 0.0)
-        cv2.line(canvas, (cur_u, py_t), (cur_u, py_b), (255, 215, 60), 1, cv2.LINE_AA)
-        frames_out.append(canvas)
-
-    if frames_out:
-        _encode_mp4(frames_out, OUT_DIR / out_name, fps=24)
+    _encode_mp4(rendered_frames(), OUT_DIR / out_name, fps=24)
 
 
 def generate_laval_head_to_head_video(
@@ -354,8 +351,6 @@ def generate_laval_head_to_head_video(
     seq_sub: str,
     out_name: str,
     step: int,
-    ours_summary: str,
-    p2p_summary: str,
     fork_json: Path | None = None,
 ) -> None:
     bt_dir = base_dir / "bundletrack-zfar2-v2"
@@ -388,9 +383,11 @@ def generate_laval_head_to_head_video(
     pts_obj = (T_bt0_inv[:3, :3] @ pts0_all.T).T + T_bt0_inv[:3, 3]
     pmin_obj, pmax_obj = np.percentile(pts_obj, 2, axis=0), np.percentile(pts_obj, 98, axis=0)
 
-    n_total = min(len(gt_poses), len(bt_recs), len(p2p_recs))
-    if fork_recs is not None:
-        n_total = min(n_total, len(fork_recs))
+    n_total = len(gt_poses)
+    if len(bt_recs) != n_total or len(p2p_recs) != n_total or (
+        fork_recs is not None and len(fork_recs) != n_total
+    ):
+        raise ValueError("Laval trajectories must cover the same acquisition frames")
     err_ours = np.zeros(n_total, dtype=np.float64)
     err_p2p = np.zeros(n_total, dtype=np.float64)
     lost_p2p = np.zeros(n_total, dtype=bool)
@@ -420,118 +417,118 @@ def generate_laval_head_to_head_video(
 
     W, H = 960, 540
     pw, ph = 460, 270
-    frames_out: list[np.ndarray] = []
-    cum_lost = 0
+    ours_summary = f"{n_total} poses | Mean origin error: {err_ours.mean():.1f} mm"
+    p2p_summary = f"{lost_p2p.sum()}/{n_total} missing poses"
 
-    for k in range(0, n_total, step):
-        cfile = bt_dir / "color" / f"{k:06d}.png"
-        rgb = cv2.imread(str(cfile))
-        if rgb is None:
-            continue
-        cum_lost = int(np.sum(lost_p2p[: k + 1]))
+    def rendered_frames():
+        for k in range(0, n_total, step):
+            cfile = bt_dir / "color" / f"{k:06d}.png"
+            rgb = cv2.imread(str(cfile))
+            if rgb is None:
+                raise FileNotFoundError(cfile)
+            cum_lost = int(np.sum(lost_p2p[: k + 1]))
 
-        T_rel_gt = gt_poses[k] @ T_gt0_inv
-        T_rel_bt = np.asarray(bt_recs[k]["camera_from_object"]).reshape(4, 4) @ T_bt0_inv
-        T_rel_p2p = None if lost_p2p[k] else np.asarray(p2p_recs[k]["pose"]).reshape(4, 4)
+            T_rel_gt = gt_poses[k] @ T_gt0_inv
+            T_rel_bt = np.asarray(bt_recs[k]["camera_from_object"]).reshape(4, 4) @ T_bt0_inv
+            T_rel_p2p = None if lost_p2p[k] else np.asarray(p2p_recs[k]["pose"]).reshape(4, 4)
 
-        left_im = _render_pose_overlay(
-            rgb, K, T_rel_bt, T_bt0, pts0_sub, pmin_obj, pmax_obj,
-            cloud_color=(75, 225, 95), box_color=(0, 220, 255), T_rel_gt=T_rel_gt,
-        )
-        right_im = _render_pose_overlay(
-            rgb, K, T_rel_p2p, T_bt0, pts0_sub, pmin_obj, pmax_obj,
-            cloud_color=(60, 75, 245), box_color=(50, 60, 245), T_rel_gt=T_rel_gt,
-        )
-        if lost_p2p[k]:
-            cv2.putText(right_im, "POINT2POSE UPSTREAM (P): TRACKING LOST", (110, 520), cv2.FONT_HERSHEY_SIMPLEX, 1.25, (70, 80, 255), 3, cv2.LINE_AA)
-            if fork_recs is not None and not lost_fork[k]:
-                T_rel_fork = np.asarray(fork_recs[k]["pose"]).reshape(4, 4)
-                _draw_3d_box(right_im, K, T_rel_fork @ T_bt0, pmin_obj, pmax_obj, color=(0, 145, 255), thickness=3)
-                cv2.putText(
-                    right_im,
-                    f"Orange Box: Point2Pose Repair Fork F (Err: {err_fork[k]:.1f} mm)",
-                    (110, 580),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.95,
-                    (0, 165, 255),
-                    2,
-                    cv2.LINE_AA,
-                )
+            left_im = _render_pose_overlay(
+                rgb, K, T_rel_bt, T_bt0, pts0_sub, pmin_obj, pmax_obj,
+                cloud_color=(75, 225, 95), box_color=(0, 220, 255), T_rel_gt=T_rel_gt,
+            )
+            right_im = _render_pose_overlay(
+                rgb, K, T_rel_p2p, T_bt0, pts0_sub, pmin_obj, pmax_obj,
+                cloud_color=(60, 75, 245), box_color=(50, 60, 245), T_rel_gt=T_rel_gt,
+            )
+            if lost_p2p[k]:
+                cv2.putText(right_im, "POINT2POSE UPSTREAM (P): TRACKING LOST", (110, 520), cv2.FONT_HERSHEY_SIMPLEX, 1.25, (70, 80, 255), 3, cv2.LINE_AA)
+                if fork_recs is not None and not lost_fork[k]:
+                    T_rel_fork = np.asarray(fork_recs[k]["pose"]).reshape(4, 4)
+                    _draw_3d_box(right_im, K, T_rel_fork @ T_bt0, pmin_obj, pmax_obj, color=(0, 145, 255), thickness=3)
+                    cv2.putText(
+                        right_im,
+                        f"Orange Box: Point2Pose Repair Fork F (Err: {err_fork[k]:.1f} mm)",
+                        (110, 580),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.95,
+                        (0, 165, 255),
+                        2,
+                        cv2.LINE_AA,
+                    )
 
-        left_r = cv2.resize(left_im, (pw, ph), interpolation=cv2.INTER_AREA)
-        right_r = cv2.resize(right_im, (pw, ph), interpolation=cv2.INTER_AREA)
+            left_r = cv2.resize(left_im, (pw, ph), interpolation=cv2.INTER_AREA)
+            right_r = cv2.resize(right_im, (pw, ph), interpolation=cv2.INTER_AREA)
 
-        canvas = np.full((H, W, 3), 248, dtype=np.uint8)
-        cv2.putText(canvas, seq_title, (14, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (15, 23, 42), 2, cv2.LINE_AA)
-        cv2.putText(canvas, f"Frame {k:03d} / {n_total - 1:03d}  |  Laval Vicon Motion-Capture Ground Truth Evaluation", (14, 43), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (71, 85, 105), 1, cv2.LINE_AA)
+            canvas = np.full((H, W, 3), 248, dtype=np.uint8)
+            cv2.putText(canvas, seq_title, (14, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (15, 23, 42), 2, cv2.LINE_AA)
+            cv2.putText(canvas, f"Frame {k:03d} / {n_total - 1:03d}  |  Laval Vicon Motion-Capture Ground Truth Evaluation", (14, 43), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (71, 85, 105), 1, cv2.LINE_AA)
 
-        lx, ly = 14, 52
-        canvas[ly : ly + ph, lx : lx + pw] = left_r
-        cv2.rectangle(canvas, (lx, ly), (lx + pw, ly + 28), (18, 82, 48), -1)
-        cv2.putText(canvas, f"EvidenceScene (Ours): {ours_summary}", (lx + 8, ly + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
-        cv2.rectangle(canvas, (lx + 8, ly + ph - 32), (lx + 318, ly + ph - 8), (15, 23, 42), -1)
-        cv2.putText(canvas, f"Tracked: {k+1}/{k+1} (100%) | Vicon Err: {err_ours[k]:.1f} mm", (lx + 14, ly + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (95, 235, 125), 1, cv2.LINE_AA)
+            lx, ly = 14, 52
+            canvas[ly : ly + ph, lx : lx + pw] = left_r
+            cv2.rectangle(canvas, (lx, ly), (lx + pw, ly + 28), (18, 82, 48), -1)
+            cv2.putText(canvas, f"EvidenceScene (Ours): {ours_summary}", (lx + 8, ly + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.rectangle(canvas, (lx + 8, ly + ph - 32), (lx + 318, ly + ph - 8), (15, 23, 42), -1)
+            cv2.putText(canvas, f"Pose returned: {k+1}/{k+1} | Vicon Err: {err_ours[k]:.1f} mm", (lx + 14, ly + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (95, 235, 125), 1, cv2.LINE_AA)
 
-        rx, ry = 486, 52
-        canvas[ry : ry + ph, rx : rx + pw] = right_r
-        cv2.rectangle(canvas, (rx, ry), (rx + pw, ry + 28), (145, 28, 38), -1)
-        cv2.putText(canvas, f"Point2Pose (Baseline): {p2p_summary}", (rx + 8, ry + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
-        cv2.rectangle(canvas, (rx + 8, ry + ph - 32), (rx + 365, ry + ph - 8), (15, 23, 42), -1)
-        if lost_p2p[k]:
-            cv2.putText(canvas, f"LOST ({cum_lost}/{k+1} frames lost = {cum_lost/(k+1)*100:.1f}%)", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (85, 95, 255), 1, cv2.LINE_AA)
-        else:
-            cv2.putText(canvas, f"Tracked (Lost so far: {cum_lost}/{k+1}) | Err: {err_p2p[k]:.1f} mm", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (190, 210, 245), 1, cv2.LINE_AA)
+            rx, ry = 486, 52
+            canvas[ry : ry + ph, rx : rx + pw] = right_r
+            cv2.rectangle(canvas, (rx, ry), (rx + pw, ry + 28), (145, 28, 38), -1)
+            cv2.putText(canvas, f"Point2Pose (Baseline): {p2p_summary}", (rx + 8, ry + 19), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.rectangle(canvas, (rx + 8, ry + ph - 32), (rx + 365, ry + ph - 8), (15, 23, 42), -1)
+            if lost_p2p[k]:
+                cv2.putText(canvas, f"LOST ({cum_lost}/{k+1} frames lost = {cum_lost/(k+1)*100:.1f}%)", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (85, 95, 255), 1, cv2.LINE_AA)
+            else:
+                cv2.putText(canvas, f"Tracked (Lost so far: {cum_lost}/{k+1}) | Err: {err_p2p[k]:.1f} mm", (rx + 14, ry + ph - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.39, (190, 210, 245), 1, cv2.LINE_AA)
 
-        # Bottom Live Tracking Availability Strip + Error Timeline (y = 332..528)
-        cx0, cy0, cw, ch = 14, 332, 932, 196
-        cv2.rectangle(canvas, (cx0, cy0), (cx0 + cw, cy0 + ch), (20, 26, 36), -1)
-        cv2.putText(canvas, "Synchronized Frame-by-Frame Tracking Availability & Vicon Pose Error", (cx0 + 12, cy0 + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (230, 236, 245), 1, cv2.LINE_AA)
+            # Bottom Live Tracking Availability Strip + Error Timeline (y = 332..528)
+            cx0, cy0, cw, ch = 14, 332, 932, 196
+            cv2.rectangle(canvas, (cx0, cy0), (cx0 + cw, cy0 + ch), (20, 26, 36), -1)
+            cv2.putText(canvas, "Synchronized Frame-by-Frame Tracking Availability & Vicon Pose Error", (cx0 + 12, cy0 + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (230, 236, 245), 1, cv2.LINE_AA)
 
-        px_l, px_r = cx0 + 150, cx0 + cw - 18
-        # Availability strip 1: Ours
-        cv2.putText(canvas, "EvidenceScene (Ours):", (cx0 + 12, cy0 + 48), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (95, 235, 125), 1, cv2.LINE_AA)
-        cv2.rectangle(canvas, (px_l, cy0 + 36), (px_r, cy0 + 52), (40, 50, 65), -1)
-        u_cur = int(px_l + (k / max(1, n_total - 1)) * (px_r - px_l))
-        cv2.rectangle(canvas, (px_l, cy0 + 36), (u_cur, cy0 + 52), (55, 200, 95), -1)
+            px_l, px_r = cx0 + 150, cx0 + cw - 18
+            # Availability strip 1: Ours
+            cv2.putText(canvas, "EvidenceScene (Ours):", (cx0 + 12, cy0 + 48), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (95, 235, 125), 1, cv2.LINE_AA)
+            cv2.rectangle(canvas, (px_l, cy0 + 36), (px_r, cy0 + 52), (40, 50, 65), -1)
+            u_cur = int(px_l + (k / max(1, n_total - 1)) * (px_r - px_l))
+            cv2.rectangle(canvas, (px_l, cy0 + 36), (u_cur, cy0 + 52), (55, 200, 95), -1)
 
-        # Availability strip 2: Point2Pose
-        cv2.putText(canvas, "Point2Pose Baseline:", (cx0 + 12, cy0 + 72), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (95, 105, 255), 1, cv2.LINE_AA)
-        cv2.rectangle(canvas, (px_l, cy0 + 60), (px_r, cy0 + 76), (40, 50, 65), -1)
-        for idx_f in range(k + 1):
-            u0 = int(px_l + (idx_f / max(1, n_total - 1)) * (px_r - px_l))
-            u1 = max(u0 + 2, int(px_l + ((idx_f + 1) / max(1, n_total - 1)) * (px_r - px_l)))
-            clr = (55, 65, 235) if lost_p2p[idx_f] else (180, 195, 215)
-            cv2.rectangle(canvas, (u0, cy0 + 60), (u1, cy0 + 76), clr, -1)
-        legend_txt = (
-            "Red Strip = P2P Upstream P Lost (159/202) | Orange Curve = P2P Repair Fork F (157/202 Tracked)"
-            if fork_recs is not None
-            else "Red = Tracking Lost (No Pose Returned)"
-        )
-        cv2.putText(canvas, legend_txt, (px_l, cy0 + 92), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (150, 165, 185), 1, cv2.LINE_AA)
+            # Availability strip 2: Point2Pose
+            cv2.putText(canvas, "Point2Pose Baseline:", (cx0 + 12, cy0 + 72), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (95, 105, 255), 1, cv2.LINE_AA)
+            cv2.rectangle(canvas, (px_l, cy0 + 60), (px_r, cy0 + 76), (40, 50, 65), -1)
+            for idx_f in range(k + 1):
+                u0 = int(px_l + (idx_f / max(1, n_total - 1)) * (px_r - px_l))
+                u1 = max(u0 + 2, int(px_l + ((idx_f + 1) / max(1, n_total - 1)) * (px_r - px_l)))
+                clr = (55, 65, 235) if lost_p2p[idx_f] else (180, 195, 215)
+                cv2.rectangle(canvas, (u0, cy0 + 60), (u1, cy0 + 76), clr, -1)
+            legend_txt = (
+                f"Upstream missing: {lost_p2p.sum()}/{n_total} | Fork poses: {(~lost_fork).sum()}/{n_total}"
+                if fork_recs is not None
+                else "Red = Tracking Lost (No Pose Returned)"
+            )
+            cv2.putText(canvas, legend_txt, (px_l, cy0 + 92), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (150, 165, 185), 1, cv2.LINE_AA)
 
-        # Error plot at bottom of panel (cy0+104 .. cy0+184)
-        py_t, py_b = cy0 + 106, cy0 + 182
-        cv2.line(canvas, (px_l, py_b), (px_r, py_b), (70, 80, 95), 1)
-        cv2.putText(canvas, "80mm", (cx0 + 100, py_t + 6), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (140, 150, 165), 1, cv2.LINE_AA)
-        cv2.putText(canvas, "0mm", (cx0 + 106, py_b), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (140, 150, 165), 1, cv2.LINE_AA)
+            # Error plot at bottom of panel (cy0+104 .. cy0+184)
+            py_t, py_b = cy0 + 106, cy0 + 182
+            cv2.line(canvas, (px_l, py_b), (px_r, py_b), (70, 80, 95), 1)
+            cv2.putText(canvas, "80mm", (cx0 + 100, py_t + 6), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (140, 150, 165), 1, cv2.LINE_AA)
+            cv2.putText(canvas, "0mm", (cx0 + 106, py_b), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (140, 150, 165), 1, cv2.LINE_AA)
 
-        def to_pt(idx_f: int, val_mm: float) -> tuple[int, int]:
-            u = int(px_l + (idx_f / max(1, n_total - 1)) * (px_r - px_l))
-            v = int(py_b - min(1.0, max(0.0, val_mm / 80.0)) * (py_b - py_t))
-            return u, v
+            def to_pt(idx_f: int, val_mm: float) -> tuple[int, int]:
+                u = int(px_l + (idx_f / max(1, n_total - 1)) * (px_r - px_l))
+                v = int(py_b - min(1.0, max(0.0, val_mm / 80.0)) * (py_b - py_t))
+                return u, v
 
-        for i in range(1, k + 1):
-            if fork_recs is not None and not lost_fork[i] and not lost_fork[i - 1]:
-                cv2.line(canvas, to_pt(i - 1, err_fork[i - 1]), to_pt(i, err_fork[i]), (0, 155, 255), 2, cv2.LINE_AA)
-            if not lost_p2p[i] and not lost_p2p[i - 1]:
-                cv2.line(canvas, to_pt(i - 1, err_p2p[i - 1]), to_pt(i, err_p2p[i]), (95, 105, 255), 2, cv2.LINE_AA)
-            cv2.line(canvas, to_pt(i - 1, err_ours[i - 1]), to_pt(i, err_ours[i]), (85, 225, 110), 2, cv2.LINE_AA)
+            for i in range(1, k + 1):
+                if fork_recs is not None and not lost_fork[i] and not lost_fork[i - 1]:
+                    cv2.line(canvas, to_pt(i - 1, err_fork[i - 1]), to_pt(i, err_fork[i]), (0, 155, 255), 2, cv2.LINE_AA)
+                if not lost_p2p[i] and not lost_p2p[i - 1]:
+                    cv2.line(canvas, to_pt(i - 1, err_p2p[i - 1]), to_pt(i, err_p2p[i]), (95, 105, 255), 2, cv2.LINE_AA)
+                cv2.line(canvas, to_pt(i - 1, err_ours[i - 1]), to_pt(i, err_ours[i]), (85, 225, 110), 2, cv2.LINE_AA)
 
-        cv2.line(canvas, (u_cur, cy0 + 34), (u_cur, py_b), (255, 215, 60), 1, cv2.LINE_AA)
-        frames_out.append(canvas)
+            cv2.line(canvas, (u_cur, cy0 + 34), (u_cur, py_b), (255, 215, 60), 1, cv2.LINE_AA)
+            yield canvas
 
-    if frames_out:
-        _encode_mp4(frames_out, OUT_DIR / out_name, fps=24)
+    _encode_mp4(rendered_frames(), OUT_DIR / out_name, fps=24)
 
 
 def generate_surface_revision_comparison_video() -> None:
@@ -714,10 +711,8 @@ def main() -> None:
         bt_dir=base_ycb / "bleach0-bundletrack-generated-masks",
         p2p_json=base_ycb / "bleach0-point2pose-single-seed/results.json",
         out_name="compare_bleach0_ours_vs_point2pose.mp4",
-        frame_indices=list(range(0, 660, 5)),
+        frame_indices=list(range(0, 662, 5)),
         y_max_mm=160.0,
-        ours_summary="Mean ADD: 18.2 mm | Trans: 13.4 mm",
-        p2p_summary="Mean ADD: 77.9 mm | Trans: 73.5 mm",
     )
     generate_ycb_head_to_head_video(
         seq_title="YCBInEOAT / sugar_box - Direct Head-to-Head Comparison (Handover & Occlusion Spike)",
@@ -727,27 +722,21 @@ def main() -> None:
         out_name="compare_sugar0_ours_vs_point2pose.mp4",
         frame_indices=list(range(0, 880, 12)) + list(range(880, 1002, 2)),
         y_max_mm=125.0,
-        ours_summary="Mean ADD: 17.3 mm | Bounded Gate",
-        p2p_summary="Mean ADD: 21.7 mm | 116.1 mm Spike",
     )
     generate_laval_head_to_head_video(
-        seq_title="Laval Vicon Motion Capture / Clock - Direct Comparison Against Baselines",
+        seq_title="Laval Vicon / clock / 2026-10-29 archived candidates",
         base_dir=raw_root / "laval-mocap-development-20261029",
         seq_sub="sample/clock_interaction_hard",
         out_name="compare_laval_clock_ours_vs_baselines.mp4",
         step=2,
-        ours_summary="203/203 Tracked (100%) | Mean: 8.7 mm",
-        p2p_summary="159/203 Frames LOST (78.3% Failure)",
         fork_json=raw_root / "evaluation/laval-correctness-fork-20261030/results.json",
     )
     generate_laval_head_to_head_video(
-        seq_title="Laval Vicon Motion Capture / Cookiejar - Two-Handed Rotation & Occlusion",
+        seq_title="Laval Vicon / cookiejar / 2026-10-29 archived candidates",
         base_dir=raw_root / "laval-cookiejar-development-20261029",
         seq_sub="sample/cookiejar_interaction_full",
         out_name="compare_laval_cookiejar_ours_vs_baselines.mp4",
         step=2,
-        ours_summary="296/296 Tracked (100%) | -1.99 GiB RSS",
-        p2p_summary="88/296 Frames LOST (29.7% Failure)",
         fork_json=None,
     )
     generate_surface_revision_comparison_video()

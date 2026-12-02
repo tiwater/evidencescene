@@ -1,0 +1,1672 @@
+{
+  "development_subjects": 2,
+  "candidate": "cf6dd35044abe0e3219d2fb40b6ced3087c0e678",
+  "rows": [
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "camera": "836212060125",
+      "target": 9,
+      "grasped": true,
+      "sha256": "4a591dcbbbb3b20cada8a275592dd40a199faf0c5934e863e62d5fd265a8470e",
+      "candidate": {
+        "auc": 0.9637152420302427,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9637152420302427,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9504637584200183,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "camera": "932122060857",
+      "target": 9,
+      "grasped": true,
+      "sha256": "042fce14d008257d2195ff5ae36886cdec6711b6df6597455bbde632deece514",
+      "candidate": {
+        "auc": 0.9385145096579647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9385145096579647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9166156662993945,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "camera": "836212060125",
+      "target": 13,
+      "grasped": true,
+      "sha256": "a9e20eddf41da6f0bcfaa02525e1ca2c509c251f1ec519c1e80586d6dd91ce5a",
+      "candidate": {
+        "auc": 0.9408956155344295,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9408956155344297,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9105389655908092,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "camera": "932122060857",
+      "target": 13,
+      "grasped": true,
+      "sha256": "19f3e80c51a5cd9d5fe77bc626c21cd70f619893ba7ea464e2683978b1e49b48",
+      "candidate": {
+        "auc": 0.8652380808754719,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.865238080875472,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8467179311941033,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "camera": "836212060125",
+      "target": 6,
+      "grasped": true,
+      "sha256": "373ddbeac4af1cdb93e315ae59f081532e071692f44da53bc59923c8a89b8a20",
+      "candidate": {
+        "auc": 0.7936148404420439,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.7936148404420428,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.6921633753358335,
+        "published": 63,
+        "denominator": 69,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "camera": "932122060857",
+      "target": 6,
+      "grasped": true,
+      "sha256": "9466ada5122354cbf978595229291d05ce746d07a6d59570d5c75b6c698ef0fc",
+      "candidate": {
+        "auc": 0.866127331439748,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8661273314397475,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.6219548870198296,
+        "published": 63,
+        "denominator": 69,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "camera": "836212060125",
+      "target": 21,
+      "grasped": true,
+      "sha256": "654af0756d209e00ce11e63609a3b9a55a527cf0fcf6dc149fe81f31b080c95d",
+      "candidate": {
+        "auc": 0.8822932038949292,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8822932038949286,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.7408443127534576,
+        "published": 69,
+        "denominator": 71,
+        "over90": 15
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "camera": "932122060857",
+      "target": 21,
+      "grasped": true,
+      "sha256": "747d347653ad423522a9f4d84133d0faba79d51260cf8ae958a10c9df7f76fdb",
+      "candidate": {
+        "auc": 0.8843633824405316,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8843633824405324,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8582680902896397,
+        "published": 69,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "camera": "839512060362",
+      "target": 12,
+      "grasped": true,
+      "sha256": "23c24a21e666c5c19c37caa30e958a1d28d4f4776debf7f42f28dec512015a0c",
+      "candidate": {
+        "auc": 0.9625469096348245,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9625469096348238,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9658085001372361,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "camera": "932122060861",
+      "target": 12,
+      "grasped": true,
+      "sha256": "71773b386e9597dd81775d34d3ec488a0fa098f9ff387695e067461d95340ba0",
+      "candidate": {
+        "auc": 0.953050827568729,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.95305082756873,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9500524756777473,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "camera": "839512060362",
+      "target": 21,
+      "grasped": true,
+      "sha256": "a7fe18d43cb1a6f019e40594185d98b08e0df0ce0576f3d75d787b1471ebf07a",
+      "candidate": {
+        "auc": 0.9386383325573664,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9386383325573664,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.919818922047514,
+        "published": 66,
+        "denominator": 67,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "camera": "932122060861",
+      "target": 21,
+      "grasped": true,
+      "sha256": "4df0bb1b470647bd9ab12d3ce0d269d1bb8979a7a24d1a7bbb6493d4f0489b81",
+      "candidate": {
+        "auc": 0.934035558599188,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9340355585991884,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.898027614085489,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "camera": "839512060362",
+      "target": 7,
+      "grasped": true,
+      "sha256": "05ae56a3380824c67c637885cad2cf6f924a62b95809f63956d3b98ba98367df",
+      "candidate": {
+        "auc": 0.8569966361824911,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.856996636182491,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8165354144433883,
+        "published": 67,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "camera": "932122060861",
+      "target": 7,
+      "grasped": true,
+      "sha256": "46c7fe862b64a57d9bae94d1c1fc5f7c9aa47678d999fb18f57c21fde1c44d31",
+      "candidate": {
+        "auc": 0.9209352706898384,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9209352706898382,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8298923016261566,
+        "published": 67,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "camera": "839512060362",
+      "target": 14,
+      "grasped": true,
+      "sha256": "6aaeacef98d7b6fc0e4d6a8f2468dcea0f329392b4850d6b0703c18cda4e9931",
+      "candidate": {
+        "auc": 0.6886759385618727,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.6886759385618723,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.7780636933818289,
+        "published": 71,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "camera": "932122060861",
+      "target": 14,
+      "grasped": true,
+      "sha256": "62d307e3d8e81e8e41b3f275c1574c34db57ff3540574eb5c1a6b94c608f7a22",
+      "candidate": {
+        "auc": 0.8006890420682183,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.7991041158474723,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.7747789218570106,
+        "published": 70,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "camera": "840412060917",
+      "target": 17,
+      "grasped": true,
+      "sha256": "ad2c393f21ceb4e5b85b92dcd04bf5c743ec396c697da7006663d94567bdc821",
+      "candidate": {
+        "auc": 0.9611581003326811,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9610231430604766,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9610462934817646,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "camera": "932122061900",
+      "target": 17,
+      "grasped": true,
+      "sha256": "9671dec22a920552ec068e2efb67ad6f12e75ddd9d7d88283e527d526fab03b3",
+      "candidate": {
+        "auc": 0.9112043107701179,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9112043107701181,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9130982242248037,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "camera": "840412060917",
+      "target": 17,
+      "grasped": true,
+      "sha256": "2302940a06b5d65f375b9b146fdc69221a9f48fc7966de81d6f6c541d74ebc74",
+      "candidate": {
+        "auc": 0.9446423057784022,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9446423057784021,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.927236819059682,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "camera": "932122061900",
+      "target": 17,
+      "grasped": true,
+      "sha256": "c768613f17cb025e9c947724fb88641dd672a9ba5ec02628347d4531421bcd20",
+      "candidate": {
+        "auc": 0.9102110832095139,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9101450444449112,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9104467697140015,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "camera": "840412060917",
+      "target": 18,
+      "grasped": true,
+      "sha256": "0fec6bff78bd4d277501d7484db9aeb0c3ae1a4fb44dd3b6984bf76278cc1c1f",
+      "candidate": {
+        "auc": 0.6364593542962468,
+        "denominator": 75,
+        "published": 58,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.6191056148622547,
+        "denominator": 75,
+        "published": 56,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.6365467936110369,
+        "published": 68,
+        "denominator": 75,
+        "over90": 34
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "camera": "932122061900",
+      "target": 18,
+      "grasped": true,
+      "sha256": "372d625cc2da695a247fc2581e368a12b93b1aebbf6541ba490311044b7d6be0",
+      "candidate": {
+        "auc": 0.7078304574972875,
+        "denominator": 75,
+        "published": 64,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.7078304574972885,
+        "denominator": 75,
+        "published": 64,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.783093804693818,
+        "published": 72,
+        "denominator": 75,
+        "over90": 31
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "camera": "840412060917",
+      "target": 20,
+      "grasped": true,
+      "sha256": "9f31179f85a12b29efc34482722d7e9449590bd9b08e16c8b9f3ac155cf8933d",
+      "candidate": {
+        "auc": 0.5992912023141445,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.5860323050961477,
+        "denominator": 69,
+        "published": 65,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.42204009632196365,
+        "published": 64,
+        "denominator": 69,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "camera": "932122061900",
+      "target": 20,
+      "grasped": true,
+      "sha256": "c9f530fc9af0de60a465ff5afc207fc35572031e4f16ec196b06d58ee68ffd9f",
+      "candidate": {
+        "auc": 0.6616861366660552,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.661108704916447,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.5003432250191999,
+        "published": 63,
+        "denominator": 69,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "camera": "841412060263",
+      "target": 2,
+      "grasped": true,
+      "sha256": "2f14e5a0161d38cf852ee47457fb5f3cf286711d3188e5f09e98f5439c31e656",
+      "candidate": {
+        "auc": 0.9516095244146656,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9516095244146661,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9363212997221048,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "camera": "932122062010",
+      "target": 2,
+      "grasped": true,
+      "sha256": "d7955ed479ca696464cb30bbd9a15fe9a4167bedce2401115d846a14f696b83a",
+      "candidate": {
+        "auc": 0.9340860162160033,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9340860162160033,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9286544773324374,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "camera": "841412060263",
+      "target": 9,
+      "grasped": true,
+      "sha256": "b6b3672ab437379853afd0e34f34507d2f47cdede978b5469866d3b82bc86eb6",
+      "candidate": {
+        "auc": 0.9212753156259953,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9212753156259952,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8881336592063784,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "camera": "932122062010",
+      "target": 9,
+      "grasped": true,
+      "sha256": "35cbc8b32fe4868c02a93b71c4c9325f7ca82a4c2602031898354d446175f789",
+      "candidate": {
+        "auc": 0.9586563092307908,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9586563092307908,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9599520300748396,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "camera": "841412060263",
+      "target": 15,
+      "grasped": true,
+      "sha256": "e4587809cf3e90238234053e198b7ee1b30a185edf215522635ff9ee9be802b3",
+      "candidate": {
+        "auc": 0.8590212997146498,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8590212997146498,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8942405244252376,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "camera": "932122062010",
+      "target": 15,
+      "grasped": true,
+      "sha256": "f5bed8af1a1721b1304270c45a6d7cc284e2804ce2bd179f2e1e53a8f767c762",
+      "candidate": {
+        "auc": 0.5755366892248124,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.5755366892248089,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.7240931852834392,
+        "published": 72,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "camera": "841412060263",
+      "target": 20,
+      "grasped": true,
+      "sha256": "ed451a9515b301fcdb5ef50f5a89ccccd71418f86c1784ae200340569b66146e",
+      "candidate": {
+        "auc": 0.4940978667350395,
+        "denominator": 71,
+        "published": 40,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.4940978667350393,
+        "denominator": 71,
+        "published": 40,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.4902894101134603,
+        "published": 63,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "camera": "932122062010",
+      "target": 20,
+      "grasped": true,
+      "sha256": "4b05d32023f755b86e88d0d021800593d88e7829709aaecadb00f60bceb666f0",
+      "candidate": {
+        "auc": 0.7819554340411687,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.7819554340411694,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.6655576500051293,
+        "published": 66,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "836212060125",
+      "target": 11,
+      "grasped": true,
+      "sha256": "94a07fca7bce4d02a1583e684665456b49d7fa864011632cf1db81beb0efd9bd",
+      "candidate": {
+        "auc": 0.9468879239824958,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9468879239824955,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9478660735369767,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "camera": "932122061900",
+      "target": 11,
+      "grasped": true,
+      "sha256": "ba3a905d1e5c3ce0af154892b844f78d7fc232ab6db379d5cd5caffdaf9ce99c",
+      "candidate": {
+        "auc": 0.9470266391030733,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9470266391030732,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9344003074023797,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "836212060125",
+      "target": 18,
+      "grasped": true,
+      "sha256": "b304708adfb5377bf466a70ea763a9c8b42e2d7e7cce75f5126265a6572dbd4e",
+      "candidate": {
+        "auc": 0.9615705815693952,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9615705815693967,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9670624934604594,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "camera": "932122061900",
+      "target": 18,
+      "grasped": true,
+      "sha256": "51b7790b1d30d9ec54847c512ffe2f53ea8fc567c8c7e29bd142249b6b197939",
+      "candidate": {
+        "auc": 0.9549962251263925,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9549189835405976,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.957318950389218,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "836212060125",
+      "target": 11,
+      "grasped": true,
+      "sha256": "b118b6b5b407f8615a647bbb99117d932e525dfc328cc3decd3b58d2f2d2b46c",
+      "candidate": {
+        "auc": 0.9475998540885294,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9475998540885294,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9311559872560328,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "camera": "932122061900",
+      "target": 11,
+      "grasped": true,
+      "sha256": "d32705de18b6c9dd9527b2f5fe6ff59e2cffe94b0511a230b861818f137ee729",
+      "candidate": {
+        "auc": 0.8990268149363084,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8990268149363082,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8184611964157819,
+        "published": 67,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "836212060125",
+      "target": 17,
+      "grasped": true,
+      "sha256": "0542bb22490a78337b7642e5ff973a76ced9d845eb29df762686ab39d8ae73e5",
+      "candidate": {
+        "auc": 0.35887774232336583,
+        "denominator": 71,
+        "published": 40,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.34051165651650384,
+        "denominator": 71,
+        "published": 38,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.6938515989706843,
+        "published": 67,
+        "denominator": 71,
+        "over90": 3
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "camera": "932122061900",
+      "target": 17,
+      "grasped": true,
+      "sha256": "6375be0139441e07e5c045f28a3019614d97c0547b8d5226c77fde4d3de701cc",
+      "candidate": {
+        "auc": 0.8753745574830458,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8749976337212699,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.5788495168436656,
+        "published": 67,
+        "denominator": 71,
+        "over90": 25
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "camera": "839512060362",
+      "target": 1,
+      "grasped": true,
+      "sha256": "1e5a39f1db193cf77e8482d30cbe6b4dadb09d55876000f1196c2b8995062d71",
+      "candidate": {
+        "auc": 0.9742366609167094,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9742366609167094,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9734304725272092,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "camera": "932122062010",
+      "target": 1,
+      "grasped": true,
+      "sha256": "a9d22cd90ff6ac6d994e752d91b1e77f6218d6ae10ab84f949dcfd7c85e4c085",
+      "candidate": {
+        "auc": 0.9799891311173214,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9799891311173214,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9783426423357386,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "camera": "839512060362",
+      "target": 15,
+      "grasped": true,
+      "sha256": "b7d4122a301ca02b1d90044462fce347d105358b0a8cb068c43c3a585f678ad3",
+      "candidate": {
+        "auc": 0.9540752715597657,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9540752715597657,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9474055628132767,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "camera": "932122062010",
+      "target": 15,
+      "grasped": true,
+      "sha256": "dfb9c7ea50dcc2c5b5c044b24cbd0a210078a5a8f9fcbaa421f6ed15c339c87f",
+      "candidate": {
+        "auc": 0.9541773902862762,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.9541773902862762,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.9478300739915261,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "camera": "839512060362",
+      "target": 4,
+      "grasped": true,
+      "sha256": "637ef0b88961fe857edb304e5b33cf1bce99b9fbd2f112e3a86016d2ebae5ff8",
+      "candidate": {
+        "auc": 0.8372570924234707,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8372570924234707,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8722157302946827,
+        "published": 70,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "camera": "932122062010",
+      "target": 4,
+      "grasped": true,
+      "sha256": "1cab53093c29d76ac5ccc5fb510996ed19b442ced8b0d91dd60a4e8e6a55baa7",
+      "candidate": {
+        "auc": 0.8228727819700078,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8228727819700078,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.8153463323936232,
+        "published": 69,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "camera": "839512060362",
+      "target": 15,
+      "grasped": true,
+      "sha256": "9ca857bd7a163c55988bc0e968da74b92aceff72cd4ad1ab0d61bad7c8ddbf89",
+      "candidate": {
+        "auc": 0.8553642265241589,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.8553642265241589,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.7825477662134103,
+        "published": 66,
+        "denominator": 71,
+        "over90": 0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "camera": "932122062010",
+      "target": 15,
+      "grasped": true,
+      "sha256": "34a70d2c7677f6e0897a22ec70894c593151c12fbed14a7cb939a51c0978482b",
+      "candidate": {
+        "auc": 0.651273544030735,
+        "denominator": 71,
+        "published": 54,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "baseline": {
+        "auc": 0.651273544030735,
+        "denominator": 71,
+        "published": 54,
+        "over90": 0
+      },
+      "native_t4": {
+        "auc": 0.6295271442739644,
+        "published": 68,
+        "denominator": 71,
+        "over90": 0
+      }
+    }
+  ],
+  "results": {
+    "grasped": {
+      "baseline": {
+        "per_recording": [
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142123",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142446",
+            "paired_auc_gain": -2.220446049250313e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_144854",
+            "paired_auc_gain": 5.551115123125783e-17,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145132",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145837",
+            "paired_auc_gain": 1.6653345369377348e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150326",
+            "paired_auc_gain": -1.6653345369377348e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150654",
+            "paired_auc_gain": -1.6653345369377348e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_151502",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152056",
+            "paired_auc_gain": 6.747863610212512e-05,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152240",
+            "paired_auc_gain": 3.301938230143575e-05,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152541",
+            "paired_auc_gain": 3.862079289673748e-05,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_153322",
+            "paired_auc_gain": -2.220446049250313e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150346",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150911",
+            "paired_auc_gain": 7.771561172376096e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_151204",
+            "paired_auc_gain": 1.6653345369377348e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_153152",
+            "paired_auc_gain": 1.1102230246251565e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154029",
+            "paired_auc_gain": 0.0007924631103732316,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154304",
+            "paired_auc_gain": 1.7208456881689926e-15,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154335",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154808",
+            "paired_auc_gain": 0.009371504784318946,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155058",
+            "paired_auc_gain": 0.00867686971699555,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155356",
+            "paired_auc_gain": 0.0069181644838025025,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155633",
+            "paired_auc_gain": -2.220446049250313e-16,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155922",
+            "paired_auc_gain": -1.1102230246251565e-16,
+            "scored_camera_object_tracks": 2
+          }
+        ],
+        "recordings_without_scorable_reference": [],
+        "frame_counts_and_rates": {
+          "native": {
+            "labeled": 3436,
+            "published": 3318,
+            "over90": 0,
+            "coverage": 0.9656577415599534,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          },
+          "candidate": {
+            "labeled": 3436,
+            "published": 3326,
+            "over90": 0,
+            "coverage": 0.9679860302677532,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          }
+        },
+        "passes_accuracy_and_reliability_gates": false,
+        "recording_mean_paired_auc_gain": 0.0010790883711163507,
+        "worst_recording": {
+          "cluster": "20200709-subject-01",
+          "recording": "20200709_142446",
+          "paired_auc_gain": -2.220446049250313e-16,
+          "scored_camera_object_tracks": 2
+        },
+        "paired_cluster_bootstrap_95pct": [
+          1.1593234274978603e-05,
+          0.002146583507957723
+        ],
+        "leave_one_cluster_out": {
+          "20200709-subject-01": 0.002146583507957723,
+          "20200813-subject-02": 1.1593234274978603e-05
+        }
+      },
+      "native_t4": {
+        "per_recording": [
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142123",
+            "paired_auc_gain": 0.0012263385855414977,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142446",
+            "paired_auc_gain": 0.010359881788063352,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_144854",
+            "paired_auc_gain": 0.015922967787784015,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145132",
+            "paired_auc_gain": 0.017575163484397305,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145837",
+            "paired_auc_gain": 0.00582409107310633,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150326",
+            "paired_auc_gain": -0.00013161930571492508,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150654",
+            "paired_auc_gain": 0.02443839981249446,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_151502",
+            "paired_auc_gain": 0.006508512520619569,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152056",
+            "paired_auc_gain": -0.0008910533018846589,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152240",
+            "paired_auc_gain": 0.008584900107116322,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152541",
+            "paired_auc_gain": -0.003907318576944818,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_153322",
+            "paired_auc_gain": 0.027413677511775647,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150346",
+            "paired_auc_gain": -0.013716094147413704,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150911",
+            "paired_auc_gain": 0.17281195476306438,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_151204",
+            "paired_auc_gain": 0.06575209540139232,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_153152",
+            "paired_auc_gain": 0.048504742676511614,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154029",
+            "paired_auc_gain": -0.03173881730437422,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154304",
+            "paired_auc_gain": -0.09188786038460733,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154335",
+            "paired_auc_gain": 0.04728143003375962,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154808",
+            "paired_auc_gain": -0.0192244080039691,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155058",
+            "paired_auc_gain": -0.03767539325566033,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155356",
+            "paired_auc_gain": 0.16929700881951806,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155633",
+            "paired_auc_gain": 0.06010312032880932,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155922",
+            "paired_auc_gain": 0.08377209164618171,
+            "scored_camera_object_tracks": 2
+          }
+        ],
+        "recordings_without_scorable_reference": [],
+        "frame_counts_and_rates": {
+          "native": {
+            "labeled": 3436,
+            "published": 3348,
+            "over90": 108,
+            "coverage": 0.9743888242142026,
+            "severe_per_labeled": 0.03143189755529686,
+            "severe_per_published": 0.03225806451612903
+          },
+          "candidate": {
+            "labeled": 3436,
+            "published": 3326,
+            "over90": 0,
+            "coverage": 0.9679860302677532,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          }
+        },
+        "passes_accuracy_and_reliability_gates": false,
+        "recording_mean_paired_auc_gain": 0.023591825502481935,
+        "worst_recording": {
+          "cluster": "20200813-subject-02",
+          "recording": "20200813_154304",
+          "paired_auc_gain": -0.09188786038460733,
+          "scored_camera_object_tracks": 2
+        },
+        "paired_cluster_bootstrap_95pct": [
+          0.009410328457196174,
+          0.0377733225477677
+        ],
+        "leave_one_cluster_out": {
+          "20200709-subject-01": 0.0377733225477677,
+          "20200813-subject-02": 0.00941032845719618
+        }
+      }
+    }
+  }
+}

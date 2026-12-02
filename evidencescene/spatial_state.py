@@ -1,0 +1,1430 @@
+"""In-process scene publication for measured surfaces and observability-conditioned entity poses."""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from functools import cached_property
+import hashlib
+import json
+import re
+from threading import Condition, Lock
+from time import monotonic_ns
+from types import MappingProxyType
+from uuid import uuid4
+
+import numpy as np
+
+from evidencescene.observability.factor_graph_observability import SchurGateCriteria, SchurObservabilityReport
+from evidencescene.observability.task_observability import TaskObservability, evaluate_task_information, inspection_point_jacobian
+from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
+from evidencescene.primitives.geometry import _transform_points, _validate_rigid_transform
+from evidencescene.surface.object_surface_fusion import measured_free_space_margin
+from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
+
+
+@dataclass(frozen=True)
+class SceneCursor:
+    scene_id: str
+    epoch: int
+    revision: int
+
+
+@dataclass(frozen=True)
+class ObservationFreshness:
+    status: str
+    reason: str
+    age_ns: int | None
+
+
+def observation_freshness(observation: SemanticObservation | EntityPose | UnavailablePose, *, reference_ns: int,
+                          reference_clock_id: str, maximum_age_ns: int) -> ObservationFreshness:
+    """Evaluate the age of the source observation for a pinned semantic view or pose."""
+    if type(reference_ns) is not int or reference_ns < 0:
+        raise ValueError("Reference time must be a non-negative integer in nanoseconds")
+    if type(maximum_age_ns) is not int or maximum_age_ns < 0:
+        raise ValueError("Maximum age must be a non-negative integer in nanoseconds")
+    if not isinstance(reference_clock_id, str) or not reference_clock_id.strip():
+        raise ValueError("A reference clock domain is required")
+    if observation.observation_ns is None:
+        return ObservationFreshness("unknown", "missing_observation_time", None)
+    if reference_clock_id != observation.sensor_clock_id:
+        return ObservationFreshness("unknown", "different_clock_domains", None)
+    age = reference_ns - observation.observation_ns
+    if age < 0:
+        return ObservationFreshness("unknown", "reference_precedes_observation", None)
+    if age > maximum_age_ns:
+        return ObservationFreshness("stale", "maximum_age_exceeded", age)
+    return ObservationFreshness("fresh", "within_maximum_age", age)
+
+
+@dataclass(frozen=True)
+class GeometryRef:
+    owner_id: str
+    owner_epoch: int
+    owner_version: int
+
+
+@dataclass(frozen=True)
+class MeasuredSurface:
+    reference: GeometryRef
+    frame_id: str
+    ready: bool
+    reason: str
+    sensor_clock_id: str
+    oldest_contributing_ns: int | None
+    newest_contributing_ns: int | None
+    evidence: tuple[ObservationProvenance, ...]
+    compacted_observation_count: int
+    _vertices: bytes = field(repr=False)
+    _colors: bytes = field(repr=False)
+    _triangles: bytes = field(repr=False)
+
+    @property
+    def vertices_m(self) -> np.ndarray:
+        return np.frombuffer(self._vertices, dtype=np.float64).reshape(-1, 3)
+
+    @property
+    def colors_rgb_u8(self) -> np.ndarray:
+        return np.frombuffer(self._colors, dtype=np.uint8).reshape(-1, 3)
+
+    @property
+    def triangles(self) -> np.ndarray:
+        return np.frombuffer(self._triangles, dtype=np.int32).reshape(-1, 3)
+
+    @property
+    def mesh_bytes(self) -> int:
+        return len(self._vertices) + len(self._colors) + len(self._triangles)
+
+
+@dataclass(frozen=True)
+class ObjectSurface:
+    """Measured surfels in an entity frame, pinned to a producer revision."""
+
+    entity_id: str
+    reference: GeometryRef
+    observation_ids: tuple[str, ...]
+    _points: bytes = field(repr=False)
+    _support: bytes = field(repr=False)
+
+    def __post_init__(self):
+        if not isinstance(self.entity_id, str) or not self.entity_id.strip():
+            raise ValueError("Entity frame is required")
+        ref = self.reference
+        if not isinstance(ref.owner_id, str) or not ref.owner_id.strip() or any(
+            type(i) is not int or i < 0 for i in (ref.owner_epoch, ref.owner_version)
+        ):
+            raise ValueError("Invalid geometry reference")
+        if type(self.observation_ids) is not tuple or any(
+            not isinstance(i, str) or not i.strip() for i in self.observation_ids
+        ):
+            raise ValueError("Expected immutable observation identifiers")
+        if type(self._points) is not bytes or type(self._support) is not bytes:
+            raise ValueError("Expected immutable surfel buffers")
+        if len(self.points_m) != len(self.support) or (len(self.support) and not self.observation_ids):
+            raise ValueError("Each surfel needs support and a traceable source")
+        if not np.isfinite(self.points_m).all() or (self.support < 1).any():
+            raise ValueError("Invalid measured surfels")
+
+    @classmethod
+    def from_points(cls, entity_id, reference, observation_ids, points_m, support):
+        """Freeze the points and support arrays exported by a surface owner."""
+        points = np.asarray(points_m, dtype=np.float64)
+        counts = np.asarray(support)
+        if points.ndim != 2 or points.shape[1] != 3 or counts.shape != (len(points),):
+            raise ValueError("Expected Nx3 points and N support counts")
+        if counts.dtype.kind not in "iu":
+            raise ValueError("Support counts must be integers")
+        return cls(entity_id, reference, tuple(observation_ids), points.tobytes(),
+                   counts.astype(np.int64, copy=False).tobytes())
+
+    @property
+    def points_m(self) -> np.ndarray:
+        return np.frombuffer(self._points, dtype=np.float64).reshape(-1, 3)
+
+    @property
+    def support(self) -> np.ndarray:
+        return np.frombuffer(self._support, dtype=np.int64)
+
+    @property
+    def mesh_bytes(self) -> int:
+        return len(self._points) + len(self._support)
+
+
+@dataclass(frozen=True)
+class PoseTangent:
+    """Basis of the graph's marginal information; angular units rad, linear units m."""
+
+    transform: str
+    perturbation_side: str
+    order: str = field(default="rx_ry_rz_tx_ty_tz", init=False)
+
+    def __post_init__(self):
+        if self.transform not in ("scene_from_entity", "entity_from_scene"):
+            raise ValueError("Unknown pose tangent transform")
+        if self.perturbation_side not in ("left", "right"):
+            raise ValueError("Unknown pose perturbation side")
+
+
+@dataclass(frozen=True)
+class PoseAdmission:
+    candidate_pose_index: int
+    rank_by_tolerance_scale: tuple[tuple[str, int], ...]
+    translational_min_singular_value: float
+    translational_condition_number: float
+    criteria: SchurGateCriteria | None
+    tangent: PoseTangent | None = None
+
+
+@dataclass(frozen=True)
+class EntityPose:
+    """Committed scene_from_entity transform with the observation used for admission."""
+
+    entity_id: str
+    revision: int
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    marginal_pose_rank: int
+    admission_reason: str
+    _transform: bytes = field(repr=False)
+    geometry: ObjectSurface | None = None
+    admission: PoseAdmission | None = None
+    _pose_information: bytes | None = field(default=None, repr=False)
+
+    @property
+    def scene_from_entity(self) -> np.ndarray:
+        return np.frombuffer(self._transform, dtype=np.float64).reshape(4, 4)
+
+    def surface_points_in_scene(self) -> np.ndarray | None:
+        """Return a transformed copy of the local surfels bound to this pose revision."""
+        if self.geometry is None:
+            return None
+        return _transform_points(self.geometry.points_m, self.scene_from_entity)
+
+
+@dataclass(frozen=True)
+class UnavailablePose:
+    revision: int
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    reason: str
+
+
+@dataclass(frozen=True)
+class SurfaceLocation:
+    """Coordinate-wise median of measured pixels in a registered camera frame."""
+
+    camera_frame: str
+    calibration_id: str
+    mask_id: str
+    valid_pixel_count: int
+    median_xyz_m: tuple[float, float, float]
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in (self.camera_frame, self.calibration_id, self.mask_id)):
+            raise ValueError("Camera, calibration and mask identifiers are required")
+        xyz = tuple(float(x) for x in self.median_xyz_m)
+        if len(xyz) != 3 or not np.isfinite(xyz).all() or xyz[2] <= 0:
+            raise ValueError("Surface location requires finite camera coordinates with positive depth")
+        if type(self.valid_pixel_count) is not int or self.valid_pixel_count < 1:
+            raise ValueError("Surface location requires measured pixels")
+        object.__setattr__(self, "median_xyz_m", xyz)
+
+
+@dataclass(frozen=True)
+class LabelCorrection:
+    model_label: str
+    reviewer_id: str
+    reason: str
+    committed_cursor: SceneCursor | None = None
+
+    def __post_init__(self):
+        if not all(isinstance(s, str) and s.strip() for s in (self.model_label, self.reviewer_id, self.reason)):
+            raise ValueError("Original model label, reviewer and correction reason are required")
+        if self.committed_cursor is not None and not isinstance(self.committed_cursor, SceneCursor):
+            raise ValueError("Expected a scene cursor for the original review commit")
+
+
+@dataclass(frozen=True)
+class EntityAssociation:
+    entity_id: str
+    source_id: str
+    evidence_id: str
+    view_source_id: str
+    observation_id: str
+    candidate_index: int
+    scene_id: str
+    epoch: int
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in
+                   (self.entity_id, self.source_id, self.evidence_id, self.view_source_id, self.observation_id, self.scene_id)):
+            raise ValueError("An association requires a scoped entity ID, source and evidence")
+        if type(self.candidate_index) is not int or self.candidate_index < 0:
+            raise ValueError("Invalid association candidate index")
+        if type(self.epoch) is not int or self.epoch < 0:
+            raise ValueError("Invalid association epoch")
+
+
+@dataclass(frozen=True)
+class ImageCandidate:
+    label: str
+    bbox_xyxy: tuple[float, float, float, float]
+    surface_location: SurfaceLocation | None = None
+    description: str | None = None
+    label_correction: LabelCorrection | None = None
+    association: EntityAssociation | None = None
+    crop_xyxy: tuple[int, int, int, int] | None = None
+    crop_mask_id: str | None = None
+    query_phrase: str | None = None
+
+    def __post_init__(self):
+        if not isinstance(self.label, str) or not self.label.strip():
+            raise ValueError("Candidate label is required")
+        if self.query_phrase is not None and (not isinstance(self.query_phrase, str) or not self.query_phrase.strip()):
+            raise ValueError("Expected a nonempty grounding query")
+        if self.surface_location is not None and not isinstance(self.surface_location, SurfaceLocation):
+            raise ValueError("Invalid surface location")
+        if self.description is not None and (not isinstance(self.description, str) or not self.description.strip()):
+            raise ValueError("Expected a non-empty region description")
+        if self.label_correction is not None and not isinstance(self.label_correction, LabelCorrection):
+            raise ValueError("Invalid label correction")
+        if self.association is not None and not isinstance(self.association, EntityAssociation):
+            raise ValueError("Invalid entity association")
+        coords = tuple(float(value) for value in self.bbox_xyxy)
+        if len(coords) != 4 or not np.isfinite(coords).all():
+            raise ValueError("Expected four finite pixel coordinates")
+        if self.crop_xyxy is not None or self.crop_mask_id is not None:
+            if not isinstance(self.crop_mask_id, str) or not self.crop_mask_id.strip():
+                raise ValueError("A mask-prompted crop needs a source mask ID")
+            if self.crop_xyxy is None or len(self.crop_xyxy) != 4 or any(type(x) is not int for x in self.crop_xyxy):
+                raise ValueError("Expected an integer crop rectangle")
+            left, top, right, bottom = self.crop_xyxy
+            if not (0 <= left <= coords[0] < coords[2] <= right and 0 <= top <= coords[1] < coords[3] <= bottom):
+                raise ValueError("Detection must lie within its source crop")
+            object.__setattr__(self, "crop_xyxy", tuple(self.crop_xyxy))
+        object.__setattr__(self, "bbox_xyxy", coords)
+
+
+@dataclass(frozen=True)
+class MaskRegionMatch:
+    source_id: str
+    observation_id: str
+    mask_id: str
+    candidate_index: int | None
+    best_iou: float
+    runner_up_iou: float
+    excluded_prompted_indices: tuple[int, ...]
+    minimum_iou: float
+    minimum_margin: float
+    reason: str
+
+
+@dataclass(frozen=True)
+class RegisteredDepth:
+    camera_frame: str
+    calibration_id: str
+    depth_mm_sha256: str
+    intrinsics: tuple[float, float, float, float]  # fx, fy, cx, cy
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in (self.camera_frame, self.calibration_id)):
+            raise ValueError("Expected optical frame and calibration ID")
+        if not re.fullmatch("[0-9a-f]{64}", self.depth_mm_sha256):
+            raise ValueError("Expected a SHA-256 digest of registered uint16 depth")
+        values = tuple(float(x) for x in self.intrinsics)
+        if len(values) != 4 or not np.isfinite(values).all() or min(values[:2]) <= 0:
+            raise ValueError("Invalid rectified pinhole intrinsics")
+        object.__setattr__(self, "intrinsics", values)
+
+    def verified_pixels(self, depth_mm, image_shape, *, cursor: SceneCursor | None = None):
+        depth = np.asarray(depth_mm)
+        if depth.dtype != np.uint16 or depth.shape != image_shape:
+            raise ValueError("Expected uint16 millimetres in the registered image grid")
+        # Pin the caller-owned bytes for both the digest and the measurement.
+        data = depth.tobytes()
+        if hashlib.sha256(data).hexdigest() != self.depth_mm_sha256:
+            raise RevisionConflict("Depth pixels differ from the published binding", cursor=cursor)
+        return np.frombuffer(data, np.uint16).reshape(depth.shape)
+
+
+@dataclass(frozen=True)
+class SemanticObservation:
+    source_id: str
+    observation_id: str
+    model_id: str
+    model_revision: str
+    image_width: int
+    image_height: int
+    candidates: tuple[ImageCandidate, ...]
+    sensor_clock_id: str | None = None
+    observation_ns: int | None = None
+    registered_depth: RegisteredDepth | None = None
+    scene_caption: str | None = None
+    inference_precision: str | None = None
+
+    def __post_init__(self):
+        if not all(isinstance(x, str) and x.strip() for x in
+                   (self.source_id, self.observation_id, self.model_id, self.model_revision)):
+            raise ValueError("Observation and model provenance are required")
+        if self.inference_precision is not None and (not isinstance(self.inference_precision, str) or not self.inference_precision.strip()):
+            raise ValueError("Expected nonempty inference precision")
+        if self.scene_caption is not None and (not isinstance(self.scene_caption, str) or not self.scene_caption.strip()):
+            raise ValueError("Expected nonempty model-generated scene caption")
+        if any(type(n) is not int or n <= 0 for n in (self.image_width, self.image_height)):
+            raise ValueError("Positive image dimensions are required")
+        if (self.observation_ns is None) != (self.sensor_clock_id is None):
+            raise ValueError("Observation time requires a clock domain")
+        if self.observation_ns is not None and (
+            type(self.observation_ns) is not int or self.observation_ns < 0 or
+            not isinstance(self.sensor_clock_id, str) or not self.sensor_clock_id.strip()
+        ):
+            raise ValueError("Invalid observation time")
+        if self.registered_depth is not None and not isinstance(self.registered_depth, RegisteredDepth):
+            raise ValueError("Invalid registered depth binding")
+        candidates = tuple(self.candidates)
+        for candidate in candidates:
+            if not isinstance(candidate, ImageCandidate):
+                raise ValueError("Expected image candidates")
+            if candidate.crop_xyxy is not None and (
+                candidate.crop_xyxy[2] > self.image_width or candidate.crop_xyxy[3] > self.image_height
+            ):
+                raise ValueError("Detection crop must lie within the source image")
+            x0, y0, x1, y1 = candidate.bbox_xyxy
+            if not (0 <= x0 < x1 <= self.image_width and 0 <= y0 < y1 <= self.image_height):
+                raise ValueError("Candidate region must lie within the source image")
+        object.__setattr__(self, "candidates", candidates)
+
+    def match_owner_mask(self, mask: np.ndarray, *, mask_id: str, minimum_iou: float,
+                         minimum_margin: float) -> MaskRegionMatch:
+        """Compare a registered owner mask with boxes independent of that mask prompt."""
+        mask = np.asarray(mask)
+        if mask.dtype != np.bool_ or mask.shape != (self.image_height, self.image_width):
+            raise ValueError("Expected a boolean owner mask in the RGB image grid")
+        if not isinstance(mask_id, str) or not mask_id.strip():
+            raise ValueError("Owner mask evidence ID is required")
+        if not 0 < minimum_iou <= 1 or not 0 <= minimum_margin <= 1:
+            raise ValueError("Expected IoU in (0, 1] and margin in [0, 1]")
+        area = np.count_nonzero(mask)
+        prompt_ids = {mask_id}
+        if any(candidate.crop_mask_id is not None for candidate in self.candidates):
+            prompt_ids.add(hashlib.sha256(np.packbits(mask).tobytes()).hexdigest())
+        excluded = []
+        scores = []
+        for index, candidate in enumerate(self.candidates):
+            if candidate.crop_mask_id in prompt_ids:
+                excluded.append(index)
+                continue
+            x0, y0, x1, y1 = np.ceil(candidate.bbox_xyxy).astype(int)
+            intersection = np.count_nonzero(mask[y0:y1, x0:x1])
+            union = area + (x1 - x0) * (y1 - y0) - intersection
+            scores.append((float(intersection / union) if union else 0.0, index))
+        scores.sort(reverse=True)
+        best, index = scores[0] if scores else (0.0, None)
+        second = scores[1][0] if len(scores) > 1 else 0.0
+        if excluded and not scores:
+            reason, index = "only_same_mask_proposals", None
+        elif best < minimum_iou:
+            reason, index = "insufficient_overlap", None
+        elif best == second or best - second < minimum_margin:
+            reason, index = "ambiguous_overlap", None
+        else:
+            reason = "unique_overlap"
+        return MaskRegionMatch(self.source_id, self.observation_id, mask_id, index, best, second,
+                               tuple(excluded), minimum_iou, minimum_margin, reason)
+
+    @cached_property
+    def text_bytes(self) -> int:
+        """UTF-8 payload charged to the current scene for this immutable view."""
+        texts = [self.source_id, self.observation_id, self.model_id, self.model_revision, self.sensor_clock_id, self.scene_caption, self.inference_precision]
+        if self.registered_depth is not None:
+            depth = self.registered_depth
+            texts.extend((depth.camera_frame, depth.calibration_id, depth.depth_mm_sha256))
+        for candidate in self.candidates:
+            texts.extend((candidate.label, candidate.description, candidate.crop_mask_id, candidate.query_phrase))
+            association = candidate.association
+            if association is not None:
+                texts.extend((association.entity_id, association.source_id, association.evidence_id,
+                              association.view_source_id, association.observation_id, association.scene_id))
+            location = candidate.surface_location
+            if location is not None:
+                texts.extend((location.camera_frame, location.calibration_id, location.mask_id))
+            correction = candidate.label_correction
+            if correction is not None:
+                texts.extend((correction.model_label, correction.reviewer_id, correction.reason))
+                if correction.committed_cursor is not None:
+                    texts.append(correction.committed_cursor.scene_id)
+        return sum(len(text.encode("utf-8")) for text in texts if text)
+
+
+
+@dataclass(frozen=True)
+class DepthComparison:
+    cursor: SceneCursor
+    source_id: str
+    observation_id: str
+    first_index: int
+    second_index: int
+    first_location: SurfaceLocation | None
+    second_location: SurfaceLocation | None
+    order: str
+    reason: str
+    second_minus_first_z_m: float | None
+
+
+@dataclass(frozen=True)
+class CategoryEvidence:
+    label: str
+    association: EntityAssociation
+    model_id: str
+    model_revision: str
+    sensor_clock_id: str | None
+    observation_ns: int | None
+    correction: LabelCorrection | None
+    query_phrase: str | None = None
+    last_current_cursor: SceneCursor | None = None
+    inference_precision: str | None = None
+
+
+@dataclass(frozen=True)
+class EntityCategory:
+    cursor: SceneCursor
+    entity_id: str
+    status: str
+    label: str | None
+    evidence: tuple[CategoryEvidence, ...]
+
+
+@dataclass(frozen=True)
+class EntityTaskObservability:
+    cursor: SceneCursor
+    entity_id: str
+    pose_revision: int
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    assessment: TaskObservability | None
+    missing_evidence: str | None
+    tangent: PoseTangent | None = None
+
+
+@dataclass(frozen=True)
+class SpatialRequirementAssessment:
+    """Whether all declared local directions have current observation support."""
+
+    status: str
+    task_jacobian: tuple[tuple[float, ...], ...]
+    maximum_age_ns: int
+    reference_clock_id: str
+    reference_ns: int
+    freshness: ObservationFreshness
+    evidence: EntityTaskObservability
+    missing_evidence: tuple[str, ...]
+    maximum_model_stddev: tuple[float, ...] | None = None
+    required_tangent: PoseTangent | None = None
+    required_category: str | None = None
+    category_evidence: EntityCategory | None = None
+    surface_selection: SurfaceSelection | None = None
+
+
+@dataclass(frozen=True)
+class ObservationForecast:
+    candidate_id: str
+    tangent: PoseTangent
+    whitened_pose_jacobian: tuple[tuple[float, ...], ...]
+    current: SpatialRequirementAssessment
+    predicted: TaskObservability | None
+    reason: str
+
+
+@dataclass(frozen=True)
+class RequirementRevalidation:
+    cursor: SceneCursor
+    status: str
+    reason: str
+    assessment: SpatialRequirementAssessment | None
+
+
+@dataclass(frozen=True)
+class PastSemanticView:
+    last_current_cursor: SceneCursor
+    observation: SemanticObservation
+
+
+@dataclass(frozen=True)
+class SurfaceSelection:
+    source_cursor: SceneCursor
+    committed_cursor: SceneCursor
+    entity_id: str
+    geometry: GeometryRef
+    point_index: int
+    entity_point_m: tuple[float, float, float]
+    support: int
+    observation_ids: tuple[str, ...]
+    reviewer_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class SelectedSurfaceTarget:
+    cursor: SceneCursor
+    selection: SurfaceSelection
+    frame_id: str
+    pose_revision: int | None
+    scene_point_m: tuple[float, float, float] | None
+
+
+@dataclass(frozen=True)
+class SpatialSnapshot:
+    cursor: SceneCursor
+    frame_id: str
+    published_monotonic_ns: int
+    publication_clock_id: str
+    surfaces: Mapping[str, MeasuredSurface]
+    entity_poses: Mapping[str, EntityPose] = field(default_factory=lambda: MappingProxyType({}))
+    semantic_views: Mapping[str, SemanticObservation] = field(default_factory=lambda: MappingProxyType({}))
+    retired_entities: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+    unavailable_poses: Mapping[str, UnavailablePose] = field(default_factory=lambda: MappingProxyType({}))
+    past_semantic_views: tuple[PastSemanticView, ...] = ()
+    evicted_semantic_views: int = 0
+    selected_point: SurfaceSelection | None = None
+    schema_version: int = field(default=1, init=False)
+
+    def is_active(self, entity_id: str) -> bool:
+        return entity_id in self.entity_poses or entity_id in self.unavailable_poses
+
+    def selected_surface_target(self) -> SelectedSurfaceTarget | None:
+        """Locate the operator's entity-fixed selection using this snapshot's current pose."""
+        pick = self.selected_point
+        if pick is None:
+            return None
+        pose = self.entity_poses.get(pick.entity_id)
+        xyz = None
+        if pose is not None:
+            transform = pose.scene_from_entity
+            xyz = tuple(transform[:3, :3] @ pick.entity_point_m + transform[:3, 3])
+        return SelectedSurfaceTarget(self.cursor, pick, self.frame_id, pose.revision if pose else None, xyz)
+
+    def task_observability(self, entity_id: str, task_jacobian, *, relative_information_cutoff=1e-10,
+                           null_fraction_tolerance=1e-8, required_tangent: PoseTangent | None = None) -> EntityTaskObservability:
+        """Query local task gradients in the optimizer tangent coordinates of this pose."""
+        if required_tangent is not None and not isinstance(required_tangent, PoseTangent):
+            raise ValueError("Expected a pose tangent descriptor")
+        pose = self.entity_poses.get(entity_id)
+        tangent = pose.admission.tangent if pose and pose.admission else None
+        assessment = None
+        if pose is None:
+            record = self.unavailable_poses[entity_id]
+            missing = record.reason
+        else:
+            record = pose
+            missing = "missing_marginal_information"
+            if required_tangent is not None and tangent != required_tangent:
+                missing = "missing_tangent_convention" if tangent is None else "incompatible_tangent_convention"
+            elif pose._pose_information is not None and pose.admission is not None:
+                ranks = (rank for _, rank in pose.admission.rank_by_tolerance_scale)
+                assessment = evaluate_task_information(
+                    np.frombuffer(pose._pose_information, dtype=np.float64).reshape(6, 6),
+                    min(ranks), task_jacobian, relative_information_cutoff=relative_information_cutoff,
+                    null_fraction_tolerance=null_fraction_tolerance,
+                )
+                missing = None
+        return EntityTaskObservability(self.cursor, entity_id, record.revision, record.source_id,
+                                       record.observation_id, record.sensor_clock_id, record.observation_ns,
+                                       assessment, missing, tangent)
+
+    def assess_selected_point(self, *, reference_ns, reference_clock_id, maximum_age_ns,
+                              maximum_model_stddev=None, required_category=None):
+        """Assess the XYZ of the reviewed target and bind the plan to that selection."""
+        pick = self.selected_point
+        if pick is None or pick.entity_id not in self.entity_poses:
+            return None
+        pose = self.entity_poses[pick.entity_id]
+        rows = inspection_point_jacobian(pose.scene_from_entity, pick.entity_point_m)
+        assessment = self.assess_spatial_requirements(
+            pick.entity_id, rows, reference_ns=reference_ns, reference_clock_id=reference_clock_id,
+            maximum_age_ns=maximum_age_ns, maximum_model_stddev=maximum_model_stddev,
+            required_category=required_category, required_tangent=PoseTangent("entity_from_scene", "right"))
+        return replace(assessment, surface_selection=pick)
+
+    def assess_spatial_requirements(self, entity_id: str, task_jacobian, *, reference_ns: int,
+                                    reference_clock_id: str, maximum_age_ns: int,
+                                    maximum_model_stddev=None, required_tangent: PoseTangent | None = None,
+                                    required_category: str | None = None) -> SpatialRequirementAssessment:
+        """Require a fresh tracked pose and first-order support for every requested gradient."""
+        rows = np.array(task_jacobian, dtype=float, copy=True)
+        if rows.ndim != 2 or rows.shape[1] != 6 or not len(rows) or not np.isfinite(rows).all():
+            raise ValueError("Expected a finite nonempty Nx6 task Jacobian")
+        limits = None
+        if maximum_model_stddev is not None:
+            values = np.asarray(maximum_model_stddev, dtype=float)
+            if values.shape != (len(rows),) or not np.isfinite(values).all() or np.any(values < 0):
+                raise ValueError("Expected one finite nonnegative model standard deviation limit per task row")
+            limits = tuple(map(float, values))
+        evidence = self.task_observability(entity_id, rows, required_tangent=required_tangent)
+        record = self.entity_poses.get(entity_id) or self.unavailable_poses[entity_id]
+        freshness = observation_freshness(record, reference_ns=reference_ns,
+                                          reference_clock_id=reference_clock_id, maximum_age_ns=maximum_age_ns)
+        missing = []
+        if freshness.status != "fresh":
+            missing.append(freshness.reason)
+        if evidence.missing_evidence is not None:
+            missing.append(evidence.missing_evidence)
+        status = "unsatisfied" if freshness.status == "stale" else "unknown"
+        if freshness.status == "fresh" and evidence.assessment is not None:
+            statuses = evidence.assessment.status_by_row
+            if "unobservable" in statuses:
+                status = "unsatisfied"
+            elif all(value == "observable" for value in statuses):
+                status = "satisfied"
+            missing.extend(f"task_row_{i}_{value}" for i, value in enumerate(statuses) if value != "observable")
+            if limits is not None:
+                for i, (value, limit) in enumerate(zip(evidence.assessment.model_stddev_by_row, limits, strict=True)):
+                    if value is None and statuses[i] == "observable":
+                        missing.append(f"task_row_{i}_model_stddev_unavailable")
+                        if status == "satisfied":
+                            status = "unknown"
+                    elif value is not None and value > limit:
+                        missing.append(f"task_row_{i}_model_stddev_exceeded")
+                        status = "unsatisfied"
+        category = None
+        if required_category is not None:
+            if not isinstance(required_category, str) or not required_category.strip():
+                raise ValueError("Expected a nonempty required entity category")
+            category = self.entity_category(entity_id, include_review_history=True)
+            if category.status != "consistent":
+                missing.append(f"entity_category_{category.status}")
+                if status == "satisfied":
+                    status = "unknown"
+            elif category.label != required_category.strip().casefold():
+                missing.append("entity_category_mismatch")
+                status = "unsatisfied"
+        return SpatialRequirementAssessment(status, tuple(tuple(map(float, row)) for row in rows),
+                                            maximum_age_ns, reference_clock_id, reference_ns,
+                                            freshness, evidence, tuple(missing), limits, required_tangent, required_category, category)
+
+    def evaluate_observation(self, requirements: SpatialRequirementAssessment, *, candidate_id: str,
+                             tangent: PoseTangent, whitened_pose_jacobian) -> ObservationForecast:
+        """Predict local task support if an independent pose-only measurement succeeds.
+
+        The producer supplies the observation Jacobian whitened with its expected
+        sensor noise, at this exact revision. A factor sharing uncertain landmarks
+        requires joint marginalization before it can supply independent information.
+        """
+        if requirements.evidence.cursor != self.cursor:
+            raise RevisionConflict("Observation forecast requires the assessed snapshot", cursor=self.cursor)
+        if not isinstance(candidate_id, str) or not candidate_id.strip() or not isinstance(tangent, PoseTangent):
+            raise ValueError("A candidate observation ID and tangent convention are required")
+        matrix = np.array(whitened_pose_jacobian, dtype=float, copy=True)
+        if matrix.ndim != 2 or matrix.shape[1] != 6 or not len(matrix) or not np.isfinite(matrix).all():
+            raise ValueError("Expected a finite nonempty Nx6 whitened pose Jacobian")
+        rows = tuple(tuple(map(float, row)) for row in matrix)
+        evidence = requirements.evidence
+        current = evidence.assessment
+        if current is None:
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, evidence.missing_evidence)
+        if requirements.freshness.status != "fresh":
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, requirements.freshness.reason)
+        if evidence.tangent != tangent:
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, "unverified_tangent_convention")
+        pose = self.entity_poses[evidence.entity_id]
+        rank_bound = min(rank for _, rank in pose.admission.rank_by_tolerance_scale)
+        if current.pose_rank > rank_bound:
+            return ObservationForecast(candidate_id, tangent, rows, requirements, None, "inconsistent_marginal_rank")
+        information = np.frombuffer(pose._pose_information, dtype=np.float64).reshape(6, 6)
+        augmented = information + matrix.T @ matrix
+        predicted = evaluate_task_information(augmented, 6, requirements.task_jacobian,
+                                              relative_information_cutoff=current.relative_information_cutoff,
+                                              null_fraction_tolerance=current.null_fraction_tolerance)
+        return ObservationForecast(candidate_id, tangent, rows, requirements, predicted, "conditional_on_independent_measurement")
+
+    def revalidate_spatial_requirements(self, previous: SpatialRequirementAssessment, *,
+                                        reference_clock_id: str, reference_ns: int) -> RequirementRevalidation:
+        """Recheck a pinned local linearization before a planner uses its result."""
+        old = previous.evidence
+        origin = old.cursor
+        if (self.cursor.scene_id, self.cursor.epoch) != (origin.scene_id, origin.epoch):
+            return RequirementRevalidation(self.cursor, "unknown", "scene_scope_changed", None)
+        if self.cursor.revision < origin.revision:
+            raise RevisionConflict("Revalidation requires the original revision or a newer snapshot", cursor=self.cursor)
+        if reference_clock_id == previous.reference_clock_id and reference_ns < previous.reference_ns:
+            raise ValueError("Revalidation time predates the original assessment")
+        if previous.surface_selection is not None and previous.surface_selection != self.selected_point:
+            return RequirementRevalidation(self.cursor, "unknown", "surface_selection_changed", None)
+        if old.entity_id in self.retired_entities:
+            return RequirementRevalidation(self.cursor, "unsatisfied", "entity_retired", None)
+        pose = self.entity_poses.get(old.entity_id)
+        if pose is None:
+            missing = self.unavailable_poses.get(old.entity_id)
+            reason = missing.reason if missing is not None else "entity_absent"
+            return RequirementRevalidation(self.cursor, "unknown", reason, None)
+        if pose.revision != old.pose_revision:
+            return RequirementRevalidation(self.cursor, "unknown", "task_requires_new_linearization", None)
+        current = self.assess_spatial_requirements(old.entity_id, previous.task_jacobian,
+                                                   reference_ns=reference_ns, reference_clock_id=reference_clock_id,
+                                                   maximum_age_ns=previous.maximum_age_ns,
+                                                   maximum_model_stddev=previous.maximum_model_stddev,
+                                                   required_tangent=previous.required_tangent,
+                                                   required_category=previous.required_category)
+        if previous.surface_selection is not None:
+            current = replace(current, surface_selection=previous.surface_selection)
+        return RequirementRevalidation(self.cursor, current.status, "same_pose_revision", current)
+
+    def entity_category(self, entity_id: str, *, include_review_history: bool = False) -> EntityCategory:
+        """Report current category agreement, optionally including retained human reviews."""
+        if not self.is_active(entity_id):
+            raise KeyError(entity_id)
+        evidence = []
+        labels = set()
+        for view, _, candidate in self.iter_candidates():
+            link = candidate.association
+            if link is None or link.entity_id != entity_id:
+                continue
+            if candidate.query_phrase is None or candidate.label_correction is not None:
+                labels.add(candidate.label.strip().casefold())
+            evidence.append(CategoryEvidence(candidate.label, link, view.model_id, view.model_revision,
+                                             view.sensor_clock_id, view.observation_ns, candidate.label_correction,
+                                             candidate.query_phrase, inference_precision=view.inference_precision))
+        if include_review_history:
+            for past, _, candidate in self.past_candidates(entity_id=entity_id):
+                if candidate.label_correction is None:
+                    continue
+                view = past.observation
+                labels.add(candidate.label.strip().casefold())
+                evidence.append(CategoryEvidence(candidate.label, candidate.association, view.model_id,
+                                                 view.model_revision, view.sensor_clock_id, view.observation_ns,
+                                                 candidate.label_correction, candidate.query_phrase,
+                                                 past.last_current_cursor, view.inference_precision))
+        if not labels:
+            status, label = "unknown", None
+        elif len(labels) == 1:
+            status, label = "consistent", next(iter(labels))
+        else:
+            status, label = "conflict", None
+        return EntityCategory(self.cursor, entity_id, status, label, tuple(evidence))
+
+    def free_space_at_points(self, source_id, observation_id, camera_points_m, depth_mm, *,
+                             minimum_depth_m, maximum_depth_m, uncertainty_m):
+        """Check individual points in the bound optical frame against four registered depth samples."""
+        view = self.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Free-space query requires the pinned RGB observation", cursor=self.cursor)
+        binding = view.registered_depth
+        if binding is None:
+            raise ValueError("No registered depth binding for this observation")
+        depth = binding.verified_pixels(depth_mm, (view.image_height, view.image_width), cursor=self.cursor)
+        if not np.isfinite(uncertainty_m) or uncertainty_m < 0:
+            raise ValueError("Expected finite nonnegative depth uncertainty")
+        fx, fy, cx, cy = binding.intrinsics
+        points = np.array(camera_points_m, dtype=np.float64, copy=True)
+        known, margins = measured_free_space_margin(
+            points, depth, [[fx, 0, cx], [0, fy, cy], [0, 0, 1]],
+            np.eye(4), minimum_depth_m=minimum_depth_m, maximum_depth_m=maximum_depth_m, depth_scale_m=.001)
+        samples = []
+        for point, valid, margin in zip(points, known, margins, strict=True):
+            in_range = minimum_depth_m <= point[2] <= maximum_depth_m
+            observed = bool(valid and in_range)
+            samples.append({"point_m": tuple(point), "status": "observed_free" if observed and margin > uncertainty_m
+                            else "unknown", "depth_margin_m": float(margin) if observed else None})
+        return {"cursor": self.cursor, "source_id": source_id, "observation_id": observation_id,
+                "depth": binding, "sensor_clock_id": view.sensor_clock_id, "observation_ns": view.observation_ns,
+                "minimum_depth_m": minimum_depth_m, "maximum_depth_m": maximum_depth_m,
+                "uncertainty_m": uncertainty_m, "samples": samples}
+
+    def _candidate_pair(self, source_id, observation_id, first_index, second_index):
+        view = self.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Query requires the pinned RGB observation", cursor=self.cursor)
+        for index in (first_index, second_index):
+            if type(index) is not int or not 0 <= index < len(view.candidates):
+                raise ValueError("Invalid candidate index")
+        return view.candidates[first_index], view.candidates[second_index]
+
+    def compare_image_regions(self, source_id, observation_id, first_index, second_index):
+        """Order the full detection intervals along the image's rightward and downward axes."""
+        first, second = self._candidate_pair(source_id, observation_id, first_index, second_index)
+        a, b = first.bbox_xyxy, second.bbox_xyxy
+        horizontal = "left" if a[2] <= b[0] else "right" if b[2] <= a[0] else "overlap"
+        vertical = "above" if a[3] <= b[1] else "below" if b[3] <= a[1] else "overlap"
+        return {"cursor": self.cursor, "source_id": source_id, "observation_id": observation_id,
+                "first_index": first_index, "second_index": second_index,
+                "first_bbox_xyxy": a, "second_bbox_xyxy": b,
+                "first_relative_to_second_x": horizontal, "first_relative_to_second_y": vertical}
+
+    def compare_candidate_depths(self, source_id: str, observation_id: str, first_index: int,
+                                 second_index: int) -> DepthComparison:
+        """Compare median optical-axis depths of visible surfaces in a single view."""
+        a, b = self._candidate_pair(source_id, observation_id, first_index, second_index)
+        first = a.surface_location
+        second = b.surface_location
+        delta = None
+        order = "unknown"
+        if first is None or second is None:
+            reason = "missing_surface_location"
+        elif (first.camera_frame, first.calibration_id) != (second.camera_frame, second.calibration_id):
+            reason = "incompatible_camera_geometry"
+        else:
+            delta = second.median_xyz_m[2] - first.median_xyz_m[2]
+            order = "equal"
+            if delta > 0:
+                order = "first_nearer"
+            elif delta < 0:
+                order = "second_nearer"
+            reason = "measured_median_depth"
+        return DepthComparison(self.cursor, source_id, observation_id, first_index, second_index,
+                               first, second, order, reason, delta)
+
+    def iter_candidates(self, category: str | None = None, *, mentions: str | None = None, query_phrase: str | None = None):
+        """Yield source view, observation-local index and matching candidate."""
+        label = category.strip().casefold() if category is not None else None
+        phrase = None
+        if mentions is not None:
+            if not mentions.strip():
+                raise ValueError("Expected a non-empty description phrase")
+            phrase = re.compile(r"(?<!\w)" + re.escape(mentions.strip().casefold()) + r"(?!\w)")
+        for view in self.semantic_views.values():
+            for index, candidate in enumerate(view.candidates):
+                if query_phrase is not None and candidate.query_phrase != query_phrase:
+                    continue
+                if label is not None and candidate.label.casefold() != label:
+                    continue
+                if phrase is None or phrase.search((candidate.description or "").casefold()):
+                    yield view, index, candidate
+
+    def past_candidates(self, category: str | None = None, *, entity_id: str | None = None):
+        """Yield earlier observations newest replacement first, with their last current cursor."""
+        label = category.strip().casefold() if category is not None else None
+        for past in reversed(self.past_semantic_views):
+            for index, candidate in enumerate(past.observation.candidates):
+                if label is not None and candidate.label.casefold() != label:
+                    continue
+                if entity_id is not None and (candidate.association is None or
+                                              candidate.association.entity_id != entity_id):
+                    continue
+                yield past, index, candidate
+
+    def find_candidates(self, category: str | None = None, *, mentions: str | None = None):
+        """Filter a pinned view by label and a literal phrase in its model description."""
+        return tuple((view, candidate) for view, _, candidate in self.iter_candidates(category, mentions=mentions))
+
+
+@dataclass(frozen=True)
+class SceneChange:
+    cursor: SceneCursor
+    kind: str
+    subject_id: str
+    cause: str
+    previous_geometry: GeometryRef | None = None
+    current_geometry: GeometryRef | None = None
+    transaction_key: str | None = None
+    request_digest: str | None = None
+
+
+@dataclass(frozen=True)
+class ChangeBatch:
+    snapshot: SpatialSnapshot
+    changes: tuple[SceneChange, ...]
+    resnapshot_required: bool
+
+
+class SceneStateError(ValueError):
+    """Failure with the cursor of the snapshot against which the operation was checked."""
+
+    def __init__(self, message: str, *, cursor: SceneCursor | None = None):
+        super().__init__(message)
+        self.cursor = cursor
+
+
+class RevisionConflict(SceneStateError):
+    """The expected scene cursor or the supplied owner version is obsolete."""
+
+
+class SceneCapacityError(SceneStateError):
+    """The candidate would exceed the configured scene capacity."""
+
+
+class SceneStore:
+    """Atomically publish owner snapshots. Readers may retain an earlier revision."""
+
+    def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
+                 max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512,
+                 max_semantic_text_bytes: int = 4 << 20, max_history: int = 256, max_history_id_bytes: int = 1 << 20):
+        if not isinstance(frame_id, str) or not frame_id.strip():
+            raise ValueError("A scene frame ID is required")
+        for limit in (max_surfaces, max_mesh_bytes, max_entities, max_semantic_views, max_candidates_per_view,
+                      max_semantic_text_bytes, max_history, max_history_id_bytes):
+            if type(limit) is not int or limit <= 0:
+                raise ValueError("Capacity limits must be positive integers")
+        scene_id = str(uuid4())
+        self._lock = Lock()
+        self._published = Condition(self._lock)
+        self._max_history = max_history
+        self._max_history_id_bytes = max_history_id_bytes
+        self._history: deque[tuple[SceneChange, int]] = deque()
+        self._history_id_bytes = 0
+        self._max_views = max_semantic_views
+        self._max_semantic_text_bytes = max_semantic_text_bytes
+        self._max_candidates = max_candidates_per_view
+        self._max_entities = max_entities
+        self._max_surfaces = max_surfaces
+        self._max_mesh_bytes = max_mesh_bytes
+        self._head = SpatialSnapshot(SceneCursor(scene_id, 0, 0), frame_id, monotonic_ns(),
+                                     f"{scene_id}/monotonic", MappingProxyType({}))
+
+    def snapshot(self) -> SpatialSnapshot:
+        with self._lock:
+            return self._head
+
+    def changes_since(self, cursor: SceneCursor) -> ChangeBatch:
+        """Return contiguous changes and the exact head they describe."""
+        with self._lock:
+            return self._changes_since_locked(cursor)
+
+    def wait_for_changes(self, cursor: SceneCursor, timeout: float | None = None) -> ChangeBatch:
+        """Wait up to timeout seconds for a commit. Return an empty batch on timeout."""
+        with self._published:
+            if type(cursor.revision) is int:
+                self._published.wait_for(lambda: self._head.cursor != cursor, timeout=timeout)
+            return self._changes_since_locked(cursor)
+
+    def _changes_since_locked(self, cursor: SceneCursor) -> ChangeBatch:
+        head = self._head
+        first_parent = head.cursor.revision - len(self._history)
+        if (cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch
+                or type(cursor.revision) is not int or not first_parent <= cursor.revision <= head.cursor.revision):
+            return ChangeBatch(head, (), True)
+        changes = tuple(change for change, _ in self._history if change.cursor.revision > cursor.revision)
+        return ChangeBatch(head, changes, False)
+
+    def publish_surface(
+        self, expected: SceneCursor, owner_id: str, source: PersistentSurfaceSnapshot, *, sensor_clock_id: str,
+        cause: str = "observation",
+    ) -> SpatialSnapshot:
+        """Bind a measured mesh and its evidence from one reconstructor snapshot."""
+        if not all(isinstance(x, str) and x.strip() for x in (owner_id, sensor_clock_id)):
+            raise ValueError("Owner and sensor clock IDs are required")
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before publication", cursor=head.cursor)
+        if source.coordinate_frame != head.frame_id:
+            raise ValueError("Surface must be registered in the scene frame")
+        if any(type(n) is not int or n < 0 for n in (source.epoch, source.version)):
+            raise ValueError("Owner epoch and version must be nonnegative integers")
+        previous = head.surfaces.get(owner_id)
+        if previous is None and len(head.surfaces) >= self._max_surfaces:
+            raise SceneCapacityError("Surface count exceeds scene capacity", cursor=head.cursor)
+        if previous is not None:
+            ref = previous.reference
+            if (source.epoch, source.version) <= (ref.owner_epoch, ref.owner_version):
+                raise RevisionConflict("Owner version must advance", cursor=head.cursor)
+
+        # Prepare the payload outside the writer lock. Bytes prevent a consumer
+        # from re-enabling NumPy writes and mutating a published revision.
+        vertices = np.asarray(source.vertices_m, dtype=np.float64)
+        colors = np.asarray(source.colors_rgb_u8)
+        triangles = np.asarray(source.triangles)
+        if colors.dtype != np.uint8 or triangles.dtype != np.int32:
+            raise ValueError("Owner geometry requires uint8 colors and int32 triangles")
+        if vertices.ndim != 2 or vertices.shape[1] != 3 or colors.shape != vertices.shape:
+            raise ValueError("Expected matched Nx3 vertex and RGB arrays")
+        if triangles.ndim != 2 or triangles.shape[1] != 3:
+            raise ValueError("Expected Mx3 triangles")
+        size = vertices.nbytes + colors.nbytes + triangles.nbytes
+        retained = sum(surface.mesh_bytes for key, surface in head.surfaces.items() if key != owner_id)
+        retained += sum(p.geometry.mesh_bytes for p in head.entity_poses.values() if p.geometry is not None)
+        if retained + size > self._max_mesh_bytes:
+            raise SceneCapacityError("Mesh payload exceeds scene capacity", cursor=head.cursor)
+        if not np.isfinite(vertices).all() or (
+            triangles.size and (triangles.min() < 0 or triangles.max() >= len(vertices))
+        ):
+            raise ValueError("Invalid measured mesh")
+        surface = MeasuredSurface(
+            reference=GeometryRef(owner_id, source.epoch, source.version),
+            frame_id=source.coordinate_frame,
+            ready=source.ready,
+            reason=source.reason,
+            sensor_clock_id=sensor_clock_id,
+            oldest_contributing_ns=source.oldest_contributing_timestamp_ns,
+            newest_contributing_ns=source.newest_contributing_timestamp_ns,
+            evidence=tuple(source.contributing_observations),
+            compacted_observation_count=source.compacted_observation_count,
+            _vertices=vertices.tobytes(),
+            _colors=colors.tobytes(),
+            _triangles=triangles.tobytes(),
+        )
+        surfaces = dict(head.surfaces)
+        surfaces[owner_id] = surface
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        change = SceneChange(cursor, "surface", owner_id, cause,
+                             previous.reference if previous else None, surface.reference)
+        return self._commit(head, cursor, MappingProxyType(surfaces), head.entity_poses, change=change)
+
+    def publish_pose(
+        self, expected: SceneCursor, entity_id: str, scene_from_entity: np.ndarray, *,
+        frame_id: str, gate: SchurObservabilityReport, source_id: str,
+        observation_id: str, sensor_clock_id: str, observation_ns: int,
+        geometry: ObjectSurface | None = None, cause: str = "observation", tangent: PoseTangent | None = None,
+    ) -> SpatialSnapshot:
+        """Publish a gated pose in the declared scene frame. Rejection leaves the cursor intact."""
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before pose publication", cursor=head.cursor)
+        if frame_id != head.frame_id:
+            raise ValueError("Pose parent must be the scene frame")
+        if not all(isinstance(v, str) and v.strip() for v in
+                   (entity_id, source_id, observation_id, sensor_clock_id)):
+            raise ValueError("Entity and observation identifiers are required")
+        if type(observation_ns) is not int or observation_ns < 0:
+            raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
+        if tangent is not None and not isinstance(tangent, PoseTangent):
+            raise ValueError("Expected a pose tangent descriptor")
+        if not gate.admitted:
+            raise ValueError(f"Pose rejected by the observability gate: {gate.reason}")
+        if entity_id in head.retired_entities:
+            raise RevisionConflict("Entity identity has been retired in this epoch", cursor=head.cursor)
+        known_count = len(head.entity_poses) + len(head.unavailable_poses) + len(head.retired_entities)
+        if not head.is_active(entity_id) and known_count >= self._max_entities:
+            raise SceneCapacityError("Entity count exceeds scene capacity", cursor=head.cursor)
+        previous = head.entity_poses.get(entity_id)
+        prior = previous or head.unavailable_poses.get(entity_id)
+        if prior and sensor_clock_id == prior.sensor_clock_id and observation_ns < prior.observation_ns:
+            raise RevisionConflict("Pose predates the current observation", cursor=head.cursor)
+        old = previous.geometry if previous is not None else None
+        if geometry is not None:
+            if geometry.entity_id != entity_id:
+                raise ValueError("Geometry must use the entity frame")
+            if old is not None and old.reference.owner_id == geometry.reference.owner_id:
+                if (geometry.reference.owner_epoch, geometry.reference.owner_version) < (
+                    old.reference.owner_epoch, old.reference.owner_version
+                ) or (geometry.reference == old.reference and geometry != old):
+                    raise RevisionConflict("Obsolete or inconsistent object geometry", cursor=head.cursor)
+            retained = sum(s.mesh_bytes for s in head.surfaces.values())
+            retained += sum(p.geometry.mesh_bytes for k, p in head.entity_poses.items()
+                            if k != entity_id and p.geometry is not None)
+            if retained + geometry.mesh_bytes > self._max_mesh_bytes:
+                raise SceneCapacityError("Object geometry exceeds scene capacity", cursor=head.cursor)
+        transform = _validate_rigid_transform(scene_from_entity, name="scene_from_entity")
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        poses = dict(head.entity_poses)
+        information = np.asarray(gate.pose_marginal_information_6x6, dtype=np.float64)
+        if (information.shape != (6, 6) or not np.isfinite(information).all()
+                or not np.array_equal(information, information.T) or not gate.rank_by_tolerance_scale):
+            raise ValueError("Expected symmetric finite 6x6 pose information and rank evidence")
+        poses[entity_id] = EntityPose(
+            entity_id=entity_id, revision=cursor.revision, source_id=source_id,
+            observation_id=observation_id, sensor_clock_id=sensor_clock_id,
+            observation_ns=observation_ns, marginal_pose_rank=gate.marginal_pose_rank,
+            _pose_information=information.tobytes(),
+            admission_reason=gate.reason, _transform=transform.tobytes(), geometry=geometry,
+            admission=PoseAdmission(gate.candidate_pose_index, tuple(gate.rank_by_tolerance_scale.items()),
+                                    gate.translational_min_singular_value, gate.translational_condition_number,
+                                    gate.criteria, tangent),
+        )
+        change = SceneChange(cursor, "entity_pose", entity_id, cause, old.reference if old else None,
+                             geometry.reference if geometry else None)
+        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses), change=change)
+
+    def report_pose_unavailable(
+        self, expected: SceneCursor, entity_id: str, *, source_id: str, observation_id: str,
+        sensor_clock_id: str, observation_ns: int, reason: str,
+    ) -> SpatialSnapshot:
+        """Record explicit tracking loss while retaining the active entity's identity."""
+        head = self.snapshot()
+        if expected != head.cursor or not head.is_active(entity_id):
+            raise RevisionConflict("Tracking loss requires an active entity at the expected cursor", cursor=head.cursor)
+        if not all(isinstance(x, str) and x.strip() for x in (source_id, observation_id, sensor_clock_id, reason)):
+            raise ValueError("Tracking loss requires a source, observation, clock and reason")
+        if type(observation_ns) is not int or observation_ns < 0:
+            raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
+        poses = dict(head.entity_poses)
+        old = poses.pop(entity_id, None)
+        prior = old or head.unavailable_poses[entity_id]
+        if sensor_clock_id == prior.sensor_clock_id and observation_ns < prior.observation_ns:
+            raise RevisionConflict("Tracking loss predates the current observation", cursor=head.cursor)
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        missing = dict(head.unavailable_poses)
+        missing[entity_id] = UnavailablePose(cursor.revision, source_id, observation_id, sensor_clock_id,
+                                             observation_ns, reason)
+        change = SceneChange(cursor, "entity_pose", entity_id, "observation",
+                             previous_geometry=old.geometry.reference if old and old.geometry else None)
+        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses),
+                            unavailable=MappingProxyType(missing), change=change)
+
+    def select_surface_point(self, expected, entity_id, point_index, *, reviewer_id, reason):
+        """Commit a picked vertex in its measured entity frame, keeping one selection per scene."""
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Selection requires the viewed snapshot", cursor=head.cursor)
+        if not all(isinstance(s, str) and s.strip() for s in (reviewer_id, reason)):
+            raise ValueError("Expected reviewer ID and selection reason")
+        pose = head.entity_poses.get(entity_id)
+        surface = pose.geometry if pose else None
+        if surface is None or type(point_index) is not int or not 0 <= point_index < len(surface.points_m):
+            raise ValueError("Expected a measured vertex in the selected entity")
+        text = (entity_id, surface.reference.owner_id, *surface.observation_ids, reviewer_id, reason)
+        if sum(len(s.encode()) for s in text) > self._max_semantic_text_bytes:
+            raise SceneCapacityError("Selection provenance exceeds text budget", cursor=head.cursor)
+        cursor = replace(expected, revision=expected.revision + 1)
+        pick = SurfaceSelection(expected, cursor, entity_id, surface.reference, point_index,
+                                tuple(surface.points_m[point_index]), int(surface.support[point_index]),
+                                surface.observation_ids, reviewer_id, reason)
+        change = SceneChange(cursor, "surface_selection", entity_id, "observation", current_geometry=surface.reference)
+        return self._commit(head, cursor, head.surfaces, head.entity_poses, change=change, selection=pick)
+
+    def retire_entity(self, expected: SceneCursor, entity_id: str) -> SpatialSnapshot:
+        """Remove the entity's pose and local geometry and retain its retirement revision."""
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before entity retirement", cursor=head.cursor)
+        if not head.is_active(entity_id):
+            raise RevisionConflict("Entity is absent or already retired", cursor=head.cursor)
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        poses = dict(head.entity_poses)
+        old = poses.pop(entity_id, None)
+        retired = dict(head.retired_entities)
+        retired[entity_id] = cursor.revision
+        change = SceneChange(cursor, "entity_pose", entity_id, "removal",
+                             previous_geometry=old.geometry.reference if old and old.geometry else None)
+        return self._commit(head, cursor, head.surfaces, MappingProxyType(poses),
+                            retired=MappingProxyType(retired), change=change)
+
+    def publish_semantics(self, expected: SceneCursor, view: SemanticObservation, *,
+                          cause: str = "observation") -> SpatialSnapshot:
+        """Replace the latest image hypotheses for one camera in a single commit."""
+        return self._publish_semantics(expected, view, cause)
+
+    def _publish_semantics(self, expected, view, cause, *, transaction_key=None, request_digest=None):
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before semantic publication", cursor=head.cursor)
+        previous = head.semantic_views.get(view.source_id)
+        if (previous is not None and view.observation_ns is not None
+                and view.sensor_clock_id == previous.sensor_clock_id
+                and view.observation_ns < previous.observation_ns):
+            raise RevisionConflict("An observation with a later acquisition time is already published", cursor=head.cursor)
+        if len(view.candidates) > self._max_candidates or (
+            view.source_id not in head.semantic_views and len(head.semantic_views) >= self._max_views
+        ):
+            raise SceneCapacityError("Semantic observation exceeds scene capacity", cursor=head.cursor)
+        for index, candidate in enumerate(view.candidates):
+            link = candidate.association
+            if link is None:
+                continue
+            if (link.view_source_id, link.observation_id, link.candidate_index) != (view.source_id, view.observation_id, index):
+                raise RevisionConflict("Semantic association belongs to another observed region", cursor=head.cursor)
+            if (link.scene_id, link.epoch) != (expected.scene_id, expected.epoch) or (
+                not head.is_active(link.entity_id) and link.entity_id not in head.retired_entities
+            ):
+                raise RevisionConflict("Semantic association references an unknown scoped entity", cursor=head.cursor)
+        views = dict(head.semantic_views)
+        views[view.source_id] = view
+        current_bytes = sum(v.text_bytes for v in views.values())
+        if current_bytes > self._max_semantic_text_bytes:
+            raise SceneCapacityError("Semantic text exceeds scene capacity", cursor=head.cursor)
+        past = deque(head.past_semantic_views)
+        if previous is not None and (previous.observation_id, previous.sensor_clock_id, previous.observation_ns) != (
+            view.observation_id, view.sensor_clock_id, view.observation_ns
+        ):
+            past.append(PastSemanticView(head.cursor, previous))
+        total_bytes = current_bytes + sum(item.observation.text_bytes for item in past)
+        evicted = head.evicted_semantic_views
+        while len(past) > self._max_history or total_bytes > self._max_semantic_text_bytes:
+            total_bytes -= past.popleft().observation.text_bytes
+            evicted += 1
+        cursor = SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1)
+        return self._commit(head, cursor, head.surfaces, head.entity_poses, MappingProxyType(views),
+                            past_views=tuple(past), evicted_views=evicted,
+                            change=SceneChange(cursor, "semantic_view", view.source_id, cause,
+                                               transaction_key=transaction_key, request_digest=request_digest))
+
+    def _candidate_view(self, expected, source_id, observation_id, candidate_index):
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed since the candidate was read", cursor=head.cursor)
+        view = head.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Candidate must refer to the published RGB observation", cursor=head.cursor)
+        if type(candidate_index) is not int or not 0 <= candidate_index < len(view.candidates):
+            raise ValueError("Invalid candidate index")
+        return view
+
+    def associate_candidate(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        entity_id: str, association_source: str, evidence_id: str,
+    ) -> SpatialSnapshot:
+        """Bind this observed region to a tracked identity using explicit producer evidence."""
+        view = self._candidate_view(expected, source_id, observation_id, candidate_index)
+        head = self.snapshot()
+        if expected != head.cursor or not head.is_active(entity_id):
+            raise RevisionConflict("Association requires an active entity in the expected revision", cursor=head.cursor)
+        link = EntityAssociation(entity_id, association_source, evidence_id, source_id, observation_id, candidate_index,
+                                 expected.scene_id, expected.epoch)
+        candidates = list(view.candidates)
+        candidates[candidate_index] = replace(candidates[candidate_index], association=link)
+        return self.publish_semantics(expected, replace(view, candidates=tuple(candidates)))
+
+    def correct_candidate_label(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        label: str, reviewer_id: str, reason: str,
+    ) -> SpatialSnapshot:
+        """Revise one category after human review of a pinned source region."""
+        return self._correct_label(expected, source_id, observation_id, candidate_index, label, reviewer_id, reason)
+
+    def submit_label_correction(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        label: str, reviewer_id: str, reason: str, transaction_id: str,
+    ) -> SceneCursor:
+        """Submit a retryable correction. Its receipt is the committed cursor."""
+        if not isinstance(transaction_id, str) or not transaction_id.strip():
+            raise ValueError("A correction transaction ID is required")
+        key = hashlib.sha256(json.dumps([reviewer_id, transaction_id]).encode()).hexdigest()
+        content = [expected.scene_id, expected.epoch, expected.revision, source_id, observation_id,
+                   candidate_index, label, reviewer_id, reason]
+        digest = hashlib.sha256(json.dumps(content).encode()).hexdigest()
+
+        def lookup():
+            with self._lock:
+                if (expected.scene_id, expected.epoch) == (self._head.cursor.scene_id, self._head.cursor.epoch):
+                    for change, _ in reversed(self._history):
+                        if change.transaction_key == key:
+                            if change.request_digest != digest:
+                                raise RevisionConflict("Correction transaction ID reused with different content", cursor=self._head.cursor)
+                            return change.cursor
+            return None
+
+        receipt = lookup()
+        if receipt is not None:
+            return receipt
+        try:
+            snapshot = self._correct_label(expected, source_id, observation_id, candidate_index,
+                                           label, reviewer_id, reason, transaction_key=key, request_digest=digest)
+        except RevisionConflict:
+            # A concurrent submission may have committed this exact request.
+            receipt = lookup()
+            if receipt is None:
+                raise
+            return receipt
+        return snapshot.cursor
+
+    def _correct_label(self, expected, source_id, observation_id, candidate_index, label, reviewer_id,
+                       reason, *, transaction_key=None, request_digest=None):
+        view = self._candidate_view(expected, source_id, observation_id, candidate_index)
+        candidates = list(view.candidates)
+        item = candidates[candidate_index]
+        model_label = item.label_correction.model_label if item.label_correction else item.label
+        correction = LabelCorrection(model_label, reviewer_id, reason,
+                                     SceneCursor(expected.scene_id, expected.epoch, expected.revision + 1))
+        candidates[candidate_index] = replace(item, label=label, label_correction=correction)
+        return self._publish_semantics(expected, replace(view, candidates=tuple(candidates)), "historical_correction",
+                                       transaction_key=transaction_key, request_digest=request_digest)
+
+    def ground_candidate(
+        self, expected: SceneCursor, source_id: str, observation_id: str, candidate_index: int, *,
+        mask_id: str, mask: np.ndarray, depth_m: np.ndarray | None = None, depth_mm: np.ndarray | None = None,
+        camera_matrix: np.ndarray,
+        camera_frame: str, calibration_id: str, minimum_valid_pixels: int = 1,
+    ) -> SpatialSnapshot:
+        """Use the registered mask produced for this exact image candidate.
+
+        The producer supplies the candidate index used to prompt the segmenter.
+        Only mask pixels inside the candidate box with valid RGB-D range are used.
+        Missing support clears the previous location. A location does not admit a pose.
+        """
+        view = self._candidate_view(expected, source_id, observation_id, candidate_index)
+        if type(minimum_valid_pixels) is not int or minimum_valid_pixels < 1:
+            raise ValueError("minimum_valid_pixels must be positive")
+        mask = np.asarray(mask)
+        if mask.dtype != np.bool_ or mask.shape != (view.image_height, view.image_width):
+            raise ValueError("Expected a boolean mask in the RGB image grid")
+        matrix = np.array(camera_matrix, dtype=np.float64, copy=True)
+        binding = view.registered_depth
+        if binding is not None:
+            fx, fy, cx, cy = binding.intrinsics
+            if ((camera_frame, calibration_id) != (binding.camera_frame, binding.calibration_id)
+                    or not np.array_equal(matrix, [[fx, 0, cx], [0, fy, cy], [0, 0, 1]])):
+                raise RevisionConflict("Grounding calibration differs from the published depth binding", cursor=expected)
+            if depth_mm is None or depth_m is not None:
+                raise ValueError("Ground a depth-bound observation with its registered uint16 depth_mm")
+            pixels = binding.verified_pixels(depth_mm, mask.shape, cursor=expected)
+            depth_m = pixels.astype(np.float32) / 1000
+        elif depth_m is None or depth_mm is not None:
+            raise ValueError("Supply metric depth for an observation without a registered depth binding")
+        candidate = view.candidates[candidate_index]
+        x0, y0, x1, y1 = np.ceil(candidate.bbox_xyxy).astype(int)
+        region = np.zeros_like(mask)
+        region[y0:y1, x0:x1] = mask[y0:y1, x0:x1]
+        points = backproject_masked_depth_points(depth_m, region, matrix, pixel_stride=1)
+        location = None
+        if len(points) >= minimum_valid_pixels:
+            location = SurfaceLocation(camera_frame, calibration_id, mask_id, len(points),
+                                       tuple(np.median(points, axis=0)))
+        candidates = list(view.candidates)
+        candidates[candidate_index] = replace(candidate, surface_location=location)
+        return self.publish_semantics(expected, replace(view, candidates=tuple(candidates)))
+
+    def reset(self, expected: SceneCursor) -> SpatialSnapshot:
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before reset", cursor=head.cursor)
+        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}),
+                            MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), past_views=(), evicted_views=0, change=None)
+
+    def _commit(
+        self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
+        poses: Mapping[str, EntityPose], views: Mapping[str, SemanticObservation] | None = None,
+        *, change: SceneChange | None, retired: Mapping[str, int] | None = None,
+        unavailable: Mapping[str, UnavailablePose] | None = None,
+        past_views: tuple[PastSemanticView, ...] | None = None, evicted_views: int | None = None,
+        selection: SurfaceSelection | None = None,
+    ) -> SpatialSnapshot:
+        id_bytes = 0
+        if change is not None:
+            allowed_causes = ("removal",) if retired is not None else ("observation", "historical_correction", "physical_motion")
+            if change.cause not in allowed_causes:
+                raise ValueError("Unknown publication cause")
+            id_bytes = len(change.subject_id.encode()) + sum(
+                len(ref.owner_id.encode()) for ref in (change.previous_geometry, change.current_geometry)
+                if ref is not None
+            )
+            id_bytes += len(change.transaction_key or "") + len(change.request_digest or "")
+            if id_bytes > self._max_history_id_bytes:
+                raise SceneCapacityError("Change identifiers exceed history capacity", cursor=head.cursor)
+        if unavailable is None:
+            unavailable = head.unavailable_poses
+            if change is None:
+                unavailable = MappingProxyType({})
+            elif change.kind == "entity_pose" and change.subject_id in unavailable:
+                remaining = dict(unavailable)
+                del remaining[change.subject_id]
+                unavailable = MappingProxyType(remaining)
+        with self._lock:
+            if self._head is not head:
+                raise RevisionConflict("Scene changed while preparing publication", cursor=self._head.cursor)
+            if change is not None and change.transaction_key is not None and any(
+                previous.transaction_key == change.transaction_key for previous, _ in self._history
+            ):
+                raise RevisionConflict("Correction transaction already committed", cursor=self._head.cursor)
+            snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
+                                       surfaces, poses, head.semantic_views if views is None else views,
+                                       head.retired_entities if retired is None else retired, unavailable,
+                                       head.past_semantic_views if past_views is None else past_views,
+                                       head.evicted_semantic_views if evicted_views is None else evicted_views,
+                                       (selection or head.selected_point) if change is not None else None)
+            if change is None:  # The new epoch starts at revision zero.
+                self._history.clear()
+                self._history_id_bytes = 0
+            else:
+                self._history.append((change, id_bytes))
+                self._history_id_bytes += id_bytes
+                while len(self._history) > self._max_history or self._history_id_bytes > self._max_history_id_bytes:
+                    _, evicted = self._history.popleft()
+                    self._history_id_bytes -= evicted
+            self._head = snapshot
+            self._published.notify_all()
+            return self._head

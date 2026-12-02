@@ -1,0 +1,104 @@
+{
+  "005_008_019_025_036_051": {
+    "visible": 6,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 1098,
+        "published": 1060,
+        "over90": 0,
+        "mean_object_auc": 0.7227515645269467
+      },
+      "candidate": {
+        "denominator": 1098,
+        "published": 1060,
+        "over90": 0,
+        "mean_object_auc": 0.72287321050828
+      }
+    },
+    "frames": {
+      "identical": 1051,
+      "both_missing": 2840,
+      "changed": 15,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "025_mug",
+        95,
+        "changed"
+      ],
+      [
+        "025_mug",
+        103,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        103,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        104,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        105,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        109,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        121,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        122,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        123,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        126,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        135,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        145,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        154,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        159,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        184,
+        "changed"
+      ]
+    ]
+  }
+}

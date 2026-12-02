@@ -1,0 +1,98 @@
+{
+  "boot_id_sha256": "c8b1d9ae39379248bf63b58bd765fc9e7ef2c54997661915e086f70c42739a79",
+  "gpu": [
+    "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+    "Tesla T4",
+    "580.82.07"
+  ],
+  "scenes": {
+    "004_007_024_037_040_052": {
+      "control": {
+        "visible": 6,
+        "labeled": 995,
+        "published": 898,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.723880213875377,
+        "update_only_initial_ms": [
+          121.27891499994803,
+          101.07148999998117,
+          159.2459210000925,
+          93.64222800002153,
+          96.2181209999926,
+          112.66032799994719
+        ],
+        "update_only_steady_p50_p95_ms": [
+          279.45020350000505,
+          401.65067225004236
+        ],
+        "max_worker_rss_kib": 2880716,
+        "max_sampled_worker_gpu_mib": 6360
+      },
+      "candidate": {
+        "visible": 6,
+        "labeled": 995,
+        "published": 631,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.4918493285132043,
+        "update_only_initial_ms": [
+          98.55688600055146,
+          96.83983099967008,
+          7285.924607000197,
+          6324.547503000758,
+          93.09584499987977,
+          7540.529550000429
+        ],
+        "update_only_steady_p50_p95_ms": [
+          42.21104450016355,
+          87.0330044997445
+        ],
+        "max_worker_rss_kib": 1392796,
+        "max_sampled_worker_gpu_mib": 580
+      }
+    },
+    "005_008_019_025_036_051": {
+      "control": {
+        "visible": 6,
+        "labeled": 1098,
+        "published": 0,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.0,
+        "update_only_initial_ms": [
+          6.6588140000476415,
+          6.818052999960855,
+          6.548209000129646,
+          8.106109999971522,
+          6.27728700010266,
+          6.537744000070234
+        ],
+        "update_only_steady_p50_p95_ms": [
+          296.18902449999496,
+          399.2004111999335
+        ],
+        "max_worker_rss_kib": 2879320,
+        "max_sampled_worker_gpu_mib": 6288
+      },
+      "candidate": {
+        "visible": 6,
+        "labeled": 1098,
+        "published": 0,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.0,
+        "update_only_initial_ms": [
+          7061.006224999801,
+          6731.875313000273,
+          7419.417897999665,
+          6566.673780000201,
+          6505.807599000036,
+          6253.190784999788
+        ],
+        "update_only_steady_p50_p95_ms": [
+          45.470716500403796,
+          98.50432115022157
+        ],
+        "max_worker_rss_kib": 1395300,
+        "max_sampled_worker_gpu_mib": 578
+      }
+    }
+  }
+}

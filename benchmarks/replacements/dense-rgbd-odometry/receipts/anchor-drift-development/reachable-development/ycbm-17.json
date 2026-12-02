@@ -1,0 +1,156 @@
+{
+  "comparison": "paired development SDKs",
+  "all_recordings": {
+    "per_recording": [
+      {
+        "cluster": "003_007_009_010",
+        "recording": "003_007_009_010",
+        "paired_auc_gain": -0.004721245285580572,
+        "scored_camera_object_tracks": 4
+      },
+      {
+        "cluster": "003_009_036_040_052_061",
+        "recording": "003_009_036_040_052_061",
+        "paired_auc_gain": 0.0007100299242301378,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "003_011_019_021_051",
+        "recording": "003_011_019_021_051",
+        "paired_auc_gain": 0.0016925667392362121,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_005_008_025_037",
+        "recording": "004_005_008_025_037",
+        "paired_auc_gain": -0.0007451320835733189,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_007_009_036_037_040_061",
+        "recording": "004_007_009_036_037_040_061",
+        "paired_auc_gain": -0.006785257488018027,
+        "scored_camera_object_tracks": 7
+      },
+      {
+        "cluster": "004_007_024_037_040_052",
+        "recording": "004_007_024_037_040_052",
+        "paired_auc_gain": -0.0005535457098645447,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "004_024_025_052_061",
+        "recording": "004_024_025_052_061",
+        "paired_auc_gain": -0.009068713957447327,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "005_006_008_009_011_024",
+        "recording": "005_006_008_009_011_024",
+        "paired_auc_gain": -0.0039963746470204065,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_007_010_019_051",
+        "recording": "005_007_010_019_051",
+        "paired_auc_gain": -0.0004029387917663829,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "005_008_019_025_036_051",
+        "recording": "005_008_019_025_036_051",
+        "paired_auc_gain": 0.00012164598133333297,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_011_019_024_035_052",
+        "recording": "005_011_019_024_035_052",
+        "paired_auc_gain": -0.00016090638604526752,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_011_021_025_035_036_040_061",
+        "recording": "005_011_021_025_035_036_040_061",
+        "paired_auc_gain": -1.2936475550145987e-05,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "006_008_011_021_035_037_052",
+        "recording": "006_008_011_021_035_037_052",
+        "paired_auc_gain": 0.0019172830459648746,
+        "scored_camera_object_tracks": 7
+      },
+      {
+        "cluster": "006_011_021_035",
+        "recording": "006_011_021_035_clutter",
+        "paired_auc_gain": 0.0016315959273180136,
+        "scored_camera_object_tracks": 4
+      },
+      {
+        "cluster": "006_011_021_035",
+        "recording": "006_011_021_035_mediumclutter",
+        "paired_auc_gain": 0.0003746086278789973,
+        "scored_camera_object_tracks": 4
+      },
+      {
+        "cluster": "006_011_021_035",
+        "recording": "006_011_021_035_noclutter",
+        "paired_auc_gain": -1.139093253424428e-05,
+        "scored_camera_object_tracks": 4
+      },
+      {
+        "cluster": "009_010_019_035_040",
+        "recording": "009_010_019_035_040",
+        "paired_auc_gain": -3.356469614212987e-05,
+        "scored_camera_object_tracks": 5
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "candidate": {
+        "labeled": 15350,
+        "published": 13967,
+        "over90": 0,
+        "coverage": 0.9099022801302932,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      },
+      "control": {
+        "labeled": 15350,
+        "published": 13962,
+        "over90": 0,
+        "coverage": 0.9095765472312703,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "recording_mean_paired_auc_gain": -0.0011790750710341646,
+    "worst_recording": {
+      "cluster": "004_024_025_052_061",
+      "recording": "004_024_025_052_061",
+      "paired_auc_gain": -0.009068713957447327,
+      "scored_camera_object_tracks": 5
+    },
+    "paired_cluster_bootstrap_95pct": [
+      -0.0028837060423763817,
+      0.00012809392944245797
+    ],
+    "leave_one_cluster_out": {
+      "003_007_009_010": -0.0009576894326250142,
+      "003_009_036_040_052_061": -0.0012971441332381836,
+      "003_011_019_021_051": -0.0013585526841760633,
+      "004_005_008_025_037": -0.0012061965077504676,
+      "004_007_009_036_037_040_061": -0.0008286886699726732,
+      "004_007_024_037_040_052": -0.001218170656107266,
+      "004_024_025_052_061": -0.000685972640633342,
+      "005_006_008_009_011_024": -0.0010029938475350246,
+      "005_007_010_019_051": -0.001227583588488401,
+      "005_008_019_025_036_051": -0.0012603701368071334,
+      "005_011_019_024_035_052": -0.0012427106138459708,
+      "005_011_021_025_035_036_040_061": -0.0012519587332519158,
+      "006_008_011_021_035_037_052": -0.0013725974533466045,
+      "006_011_021_035": -0.0015742207021602547,
+      "009_010_019_035_040": -0.0012506694694649169
+    }
+  }
+}

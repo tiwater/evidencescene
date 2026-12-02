@@ -1,0 +1,9 @@
+# Revising flow-derived poses
+
+A recovered pose depends on a measured inter-frame transform and its source pose. The SDK at 97448f5 records both. While a derived row remains in the retained snapshot, a source pose revision updates the derived pose by composing the same measured transform with the revised source. Source withdrawal removes the derived pose. If the parent supplies its own estimate for the target and later withdraws it, the wrapper respects the withdrawal. Retention keeps only the source rows required by active derived rows and the two normal flow references.
+
+All nine previously opened DexYCB streams with a flow addition were replayed on the local GPU, covering 654 observations. Poses and abstentions matched the previous development results exactly. Each of the 16 supplements was reconstructed element for element from its registered source pose and saved relative transform. Regression tests exercise source correction, source withdrawal and parent replacement followed by withdrawal. Sixty selected tracking and spatial-state tests passed. The 64-track grasped-object performance comparison uses the preceding 54a50ea worker.
+
+[Raw revision-aware worker returns](trajectories.tar.gz) · [Per-input and per-return SHA-256](verification.json) · [Replay verifier](../../../moving-camera/native-development/shared-start-errors/verify_revisable_flow.py)
+
+Two independent builds produced the same 149-file package (SHA-256 `c54e44deb254702a5c21308001356b942aaa02cd09c5df61ba253e6e6e8e3318`). Isolated execution reproduced a 74-frame DexYCB stream with four measured recoveries and a 168-frame moving-camera stream with sparse initialization and handoff. [Source package](portable/worker.tar.gz) · [Isolated replay evidence](portable/verification.json) · [Raw returns](portable/portable-returns.tar.gz)

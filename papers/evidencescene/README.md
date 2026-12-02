@@ -2,11 +2,10 @@
 
 `main.tex` is the unified arXiv preprint:
 
-> **EvidenceScene: Observability-Conditioned Pose Tracking and Revisable
-> 3D Scene Reconstruction for Robot Manipulation**
+> **EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation**
 
 It is a single-column academic preprint (`evidencescene.cls`, Palatino A4)
-combining the core method, v2.1–v2.8 persistent static surface & C11/AVX-512
+combining the core method, persistent static surface & C11/AVX-512
 kernel architecture, and empirical evaluations (Sections 1–6) with the full
 32-framework audit, bilateral kinematic loop closure, and bimanual pouring
 telemetry in Appendices A–C. It separates:
@@ -15,6 +14,10 @@ telemetry in Appendices A–C. It separates:
 2. the EvidenceScene repairs and their controlled ablations; and
 3. the live-authority boundary: the native BundleTrack branch owns the live
    pose/surface path, while the Point2Pose branch is an offline shadow.
+
+## Shared spatial state
+
+The manuscript reports tabletop inspection and Laval odometry results for the shared-state runtime. The [architecture](../../docs/architecture/evidencescene-v3.md) describes its shared spatial state. The [benchmark record](../../docs/benchmarks/v3-baseline.md) gives the protocols and per-frame evidence.
 
 ## Scope and evidence status
 

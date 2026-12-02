@@ -1,0 +1,38 @@
+{
+  "action": "cookiejar",
+  "query": "cookie jar",
+  "frames": 296,
+  "model": "microsoft/Florence-2-base-ft",
+  "model_revision": "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e",
+  "receipt_sha256": "3e9d147835b9f81eb9fe06503108277bf3b848d827117a503bf8e1bcc179131b",
+  "full_image_owner_label": {
+    "other_label": 113,
+    "unknown": 183
+  },
+  "policy_answers": {
+    "disabled": {
+      "empty": 296
+    },
+    "passive": {
+      "empty": 296
+    },
+    "conditional": {
+      "localized": 202,
+      "incorrect_single_box": 94
+    }
+  },
+  "conditional_box_mask_agreement_at_0.5": {
+    "both": 202,
+    "box_only": 81,
+    "neither": 13
+  },
+  "phrase_requests": 296,
+  "first_queryable_s": 8.007390587998088,
+  "load_s": 1.6753262450001785,
+  "peak_rss_kib": 2300020,
+  "update_ms": {
+    "50": 7988.227699499475,
+    "95": 8585.309169247921,
+    "99": 8774.153659349395
+  }
+}

@@ -1,0 +1,718 @@
+{
+  "summaries": {
+    "all": {
+      "frames": {
+        "both": 2400,
+        "sdk_only": 7,
+        "native_only": 172,
+        "neither": 21
+      },
+      "recording_weighted_auc_difference": {
+        "both": 0.011617055262190428,
+        "sdk_only": 0.0011645730483084932,
+        "native_only": -0.03990213917459772,
+        "neither": 0.0
+      }
+    },
+    "grasped": {
+      "frames": {
+        "both": 406,
+        "sdk_only": 5,
+        "native_only": 153,
+        "neither": 16
+      },
+      "recording_weighted_auc_difference": {
+        "both": 0.00018734037477699961,
+        "sdk_only": 0.0023638678786327126,
+        "native_only": -0.10426084589543365,
+        "neither": 0.0
+      }
+    }
+  },
+  "tracks": [
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.00016585844538952177,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 11,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0013742725526016963,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 16,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0006296809191568276,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 17,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -2.315042128719913e-05,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "840412060917",
+      "target": 18,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0018296843500282822,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.001396058198524841,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 11,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0019065008010151763,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 16,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0016974710310436736,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 17,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.001893913454671381,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152056",
+      "camera": "932122061900",
+      "target": 18,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.00541194272929546,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -6.904780929017917e-05,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 11,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.00022581108782138148,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 16,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.01149848719317137,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 17,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.017405486718719665,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "840412060917",
+      "target": 18,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.006844167674200485,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0007879360219456011,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 11,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0008476139134553362,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 16,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0016398072106009742,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 17,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0003017252690906691,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152240",
+      "camera": "932122061900",
+      "target": 18,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.004545217273933977,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "840412060917",
+      "target": 7,
+      "grasp_target": false,
+      "frames": {
+        "both": 75,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0009029270636347064,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "840412060917",
+      "target": 10,
+      "grasp_target": false,
+      "frames": {
+        "both": 75,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 3.8093989750964674e-05,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "840412060917",
+      "target": 18,
+      "grasp_target": true,
+      "frames": {
+        "both": 25,
+        "sdk_only": 0,
+        "native_only": 43,
+        "neither": 7
+      },
+      "auc_difference": {
+        "both": 0.0016502351499168382,
+        "sdk_only": 0.0,
+        "native_only": -0.3135642466292219,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "932122061900",
+      "target": 7,
+      "grasp_target": false,
+      "frames": {
+        "both": 75,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.000903378693594914,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "932122061900",
+      "target": 10,
+      "grasp_target": false,
+      "frames": {
+        "both": 67,
+        "sdk_only": 0,
+        "native_only": 8,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0017522111587452264,
+        "sdk_only": 0.0,
+        "native_only": -0.09275241170842992,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155058",
+      "camera": "932122061900",
+      "target": 18,
+      "grasp_target": true,
+      "frames": {
+        "both": 26,
+        "sdk_only": 0,
+        "native_only": 46,
+        "neither": 3
+      },
+      "auc_difference": {
+        "both": 0.0019538395514337114,
+        "sdk_only": 0.0,
+        "native_only": -0.44419006635062097,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 2,
+      "grasp_target": false,
+      "frames": {
+        "both": 69,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -9.239013892936576e-06,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 5,
+      "grasp_target": false,
+      "frames": {
+        "both": 69,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0021206468339597384,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 11,
+      "grasp_target": false,
+      "frames": {
+        "both": 69,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.00046873336510500074,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 20,
+      "grasp_target": true,
+      "frames": {
+        "both": 25,
+        "sdk_only": 4,
+        "native_only": 39,
+        "neither": 1
+      },
+      "auc_difference": {
+        "both": -0.008740527303108942,
+        "sdk_only": 0.011487124326675228,
+        "native_only": -0.07633245418362629,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 21,
+      "grasp_target": false,
+      "frames": {
+        "both": 69,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0007326949699888452,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 2,
+      "grasp_target": false,
+      "frames": {
+        "both": 69,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0015072489189549287,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 5,
+      "grasp_target": false,
+      "frames": {
+        "both": 69,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0009041654513098907,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 11,
+      "grasp_target": false,
+      "frames": {
+        "both": 69,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -2.119848652626377e-05,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 20,
+      "grasp_target": true,
+      "frames": {
+        "both": 38,
+        "sdk_only": 1,
+        "native_only": 25,
+        "neither": 5
+      },
+      "auc_difference": {
+        "both": -0.008551521973696026,
+        "sdk_only": 0.007423818702386473,
+        "native_only": 0.0,
+        "neither": 0.0
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 21,
+      "grasp_target": false,
+      "frames": {
+        "both": 51,
+        "sdk_only": 2,
+        "native_only": 11,
+        "neither": 5
+      },
+      "auc_difference": {
+        "both": 0.4175821445139903,
+        "sdk_only": 0.02767197890327803,
+        "native_only": -0.10224190498649444,
+        "neither": 0.0
+      }
+    }
+  ]
+}

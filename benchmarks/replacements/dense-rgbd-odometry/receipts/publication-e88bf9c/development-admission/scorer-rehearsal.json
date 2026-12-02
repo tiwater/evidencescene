@@ -1,0 +1,31 @@
+{
+  "dex": {
+    "source": "opened DexYCB development admission",
+    "subject": "20200709-subject-01",
+    "recording": "20200709_152056",
+    "camera": "840412060917",
+    "target": 4,
+    "frames": 74,
+    "source_sha256": "750b109a10dde74ea9fdbe50b1d8ffc14cd43b565556f25c5312b17059c798f3",
+    "archive_sha256": "c6779bcb52d262272f632ce36a028130976578dfc7dea9a226927c7cb2b47ae0",
+    "calibration_sha256": "1f6cb30cfe290833ac66edec919c3b9b3f3937af2ba7bb78f0700a5349edd645",
+    "all_models": 21,
+    "model_sha256": "ab3930d5ccbca56046e51c425154741e83e8b89a5aea6af62d6ca7e82c5be24b",
+    "metrics_match": true,
+    "geometry_extract_s": 6.946525749997818,
+    "pair_score_s": 0.38030500200693496
+  },
+  "moving": {
+    "source": "opened YCB-M development groups and their recorded worker identities",
+    "scenes": [
+      "003_009_036_040_052_061",
+      "005_007_010_019_051"
+    ],
+    "registered": 42,
+    "visible": 11,
+    "never_visible": 31,
+    "archived_scores_reproduced": true,
+    "raw_runtime_and_workers_verified": true,
+    "elapsed_s": 4.345605463007814
+  }
+}

@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from functools import partial
 import gc
+import ctypes
 import hashlib
 import json
 import os
@@ -14,6 +16,7 @@ import random
 import subprocess
 import sys
 import time
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 
 import cv2
@@ -42,13 +45,122 @@ from suite_common import (  # noqa: E402
     LAVAL_ACTION_IDS,
     default_paths,
     erode_mask_3x3,
-    load_laval_frames_and_gt,
+    open_laval_frames_and_gt,
     polar_so3,
     sample_mesh_surface_points,
     write_json,
 )
 
 EXPECTED_P2P_COMMIT = "51856226610df75e5c06e8de545bd27f7c4ba99c"
+
+
+def _save_frame_pose(directory: Path, index: int, pose):
+    path = directory / f"{index:06d}.json"
+    temporary = path.with_suffix(".tmp")
+    write_json(temporary, {"frame": index, "pose": None if pose is None else pose.tolist()})
+    temporary.replace(path)
+
+
+def _read_frame_poses(directory: Path, count: int):
+    committed = []
+    retained = []
+    last = None
+    for index in range(count):
+        record = json.loads((directory / f"{index:06d}.json").read_text())
+        if record["frame"] != index:
+            raise ValueError(f"Unexpected frame {record['frame']} in pose file for {index}")
+        pose = record["pose"]
+        if pose is not None:
+            pose = last = np.asarray(pose, dtype=np.float64)
+        committed.append(pose)
+        retained.append(last)
+    return committed, retained
+
+
+class CapturedJacobians:
+    """Replay gate-off inputs in order while keeping only the current pair in RAM."""
+
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.count = 0
+
+    def append(self, ax: np.ndarray, ay: np.ndarray, candidate_slot: int):
+        path = self.directory / f"{self.count}.npz"
+        np.savez_compressed(path, ax=ax, ay=ay, cand_slot=candidate_slot)
+        self.count += 1
+
+    def __len__(self):
+        return self.count
+
+    def __iter__(self):
+        for index in range(self.count):
+            with np.load(self.directory / f"{index}.npz", allow_pickle=False) as data:
+                yield {"ax": data["ax"], "ay": data["ay"], "cand_slot": int(data["cand_slot"].item())}
+
+
+def _predict_tapir_chunks(estimate, video_size, *, query_features, causal_context, query_chunk_size, **options):
+    """Consume the runner's private CPU context in disjoint query slices."""
+    import torch
+
+    count = query_features.lowres[0].shape[1]
+    tensors = [tensor for layer in causal_context or () for tensor in layer.values()]
+    # The initial context can share storage between refinement iterations.
+    # Such inputs must be passed intact to TAPIR's default allocator.
+    reusable = (tensors and all(t.is_contiguous() and t.device.type == "cpu" for t in tensors)
+                and len({t.untyped_storage().data_ptr() for t in tensors}) == len(tensors))
+    if (not reusable or count <= query_chunk_size or not options.get("get_causal_context")
+            or options.get("is_training") or options.get("query_points_in_video") is not None):
+        return estimate(video_size, query_features=query_features, causal_context=causal_context,
+                        query_chunk_size=query_chunk_size, **options)
+
+    predictions = {}
+    for start in range(0, count, query_chunk_size):
+        span = slice(start, min(count, start + query_chunk_size))
+        features = query_features._replace(lowres=[level[:, span] for level in query_features.lowres],
+                                           hires=[level[:, span] for level in query_features.hires])
+        context = [{key: tensor[:, span] for key, tensor in layer.items()} for layer in causal_context]
+        chunk = estimate(video_size, query_features=features, causal_context=context,
+                         query_chunk_size=query_chunk_size, **options)
+        # The original method has finished reading this span. Later chunks
+        # access different queries and see their original temporal history.
+        for source, target in zip(chunk.pop("causal_context"), context, strict=True):
+            for key, tensor in source.items():
+                target[key].copy_(tensor)
+        for name, levels in chunk.items():
+            if name not in predictions:
+                predictions[name] = [[] for _ in levels]
+            for parts, level in zip(predictions[name], levels, strict=True):
+                parts.append(level)
+    output = {name: [torch.cat(parts, dim=1) for parts in levels] for name, levels in predictions.items()}
+    output["causal_context"] = causal_context
+    return output
+
+
+def _malloc_trim():
+    """Return the platform's optional allocator hook for releasing idle heap pages."""
+    trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+    if trim is not None:
+        trim.argtypes = [ctypes.c_size_t]
+        trim.restype = ctypes.c_int
+    return trim
+
+
+def _cpu_memory_sample(tracker):
+    """Count distinct live TAPIR causal-context storages without copying tensors."""
+    storages = {}
+    for layer in tracker._causal_state or ():
+        for tensor in layer.values():
+            storage = tensor.untyped_storage()
+            storages[storage.data_ptr()] = storage.nbytes()
+    sample = {"tracks": len(tracker.query_points) if tracker.query_points is not None else 0,
+              "causal_storage_bytes": sum(storages.values())}
+    status = Path("/proc/self/status")
+    if status.exists():
+        for line in status.read_text().splitlines():
+            field, _, value = line.partition(":")
+            if field in ("VmRSS", "VmHWM"):
+                sample[field + "_KiB"] = int(value.split()[0])
+    return sample
 
 
 def _invert_se3(pose: np.ndarray) -> np.ndarray:
@@ -127,8 +239,8 @@ def _extract_gtsam_observability(
     cand_slot = pose_keys.index(cand_key)
 
     anchored_lms: set[int] = set()
-    rows_ax: list[np.ndarray] = []
-    rows_ay: list[np.ndarray] = []
+    linearized: list[tuple[list[int], np.ndarray]] = []
+    row_count = 0
 
     for factor in factors:
         fkeys = [int(k) for k in factor.keys()]
@@ -145,8 +257,15 @@ def _extract_gtsam_observability(
         container = gtsam.GaussianFactorGraph()
         container.push_back(linear)
         a_f, _ = container.jacobian(gtsam.Ordering(lkeys))
-        ax_f = np.zeros((a_f.shape[0], 6 * len(pose_keys)), dtype=np.float64)
-        ay_f = np.zeros((a_f.shape[0], 3 * len(lm_keys)), dtype=np.float64)
+        linearized.append((lkeys, a_f))
+        row_count += a_f.shape[0]
+
+    ax = np.zeros((row_count, 6 * len(pose_keys)), dtype=np.float64)
+    ay = np.zeros((row_count, 3 * len(lm_keys)), dtype=np.float64)
+    row_start = 0
+    for lkeys, a_f in linearized:
+        rows = slice(row_start, row_start + a_f.shape[0])
+        row_start += a_f.shape[0]
         off = 0
         for k in lkeys:
             w = 6 if chr(k >> 56) == "x" else 3
@@ -156,15 +275,10 @@ def _extract_gtsam_observability(
                 continue
             if k in pose_offsets:
                 c0 = pose_offsets[k]
-                ax_f[:, c0 : c0 + 6] = blk
+                ax[rows, c0 : c0 + 6] = blk
             elif k in lm_offsets:
                 c0 = lm_offsets[k]
-                ay_f[:, c0 : c0 + 3] = blk
-        rows_ax.append(ax_f)
-        rows_ay.append(ay_f)
-
-    ax = np.vstack(rows_ax) if rows_ax else np.empty((0, 6 * len(pose_keys)), dtype=np.float64)
-    ay = np.vstack(rows_ay) if rows_ay else np.empty((0, 3 * len(lm_keys)), dtype=np.float64)
+                ay[rows, c0 : c0 + 3] = blk
     return {
         "connected": True,
         "is_root": False,
@@ -225,8 +339,13 @@ def _run_action_with_gate(
     *,
     action: str,
     enable_gate: bool,
+    device: str,
     paths: dict[str, Path],
-    captured_jacobians: list[dict[str, Any]],
+    captured_jacobians: CapturedJacobians,
+    keyframe_directory: Path,
+    pose_directory: Path,
+    defer_scoring: bool = False,
+    flush_batch=None,
 ) -> dict[str, Any]:
     """Run real Point2Pose (F1+F2) with Gate OFF or ON and parallel S OFF / S ON RevisableSurfelMap."""
     p2p_root = paths["point2pose_root"]
@@ -259,19 +378,24 @@ def _run_action_with_gate(
     cfg.reconstructor.params.sdf_use_gpu = False
     cfg.reconstructor.params.sdf_fuse_color = False
     cfg.tracker.params.checkpoint_path = str(paths["bootstapir_checkpoint"])
-    cfg.tracker.params.device = "cuda"
+    cfg.tracker.params.device = device
+    cfg.pipeline.params.device = device
+    cfg.sampler.params.device = device
     if hasattr(cfg, "visualization") and hasattr(cfg.visualization, "params"):
         cfg.visualization.params.save_images = False
         cfg.visualization.params.visualize_points = False
         cfg.visualization.params.output_image_dir = str(dbg_dir / "vis")
 
-    frames, intrinsics, gt_poses, model_path = load_laval_frames_and_gt(paths["laval_root"] / action)
+    frames, intrinsics, gt_poses, model_path = open_laval_frames_and_gt(paths["laval_root"] / action)
     model_samples = sample_mesh_surface_points(model_path, num_samples=100_000, seed=17)
     # Reference mesh in Frame-0 camera coordinates (matching Frame-0 Vicon pose)
     gt0 = gt_poses[0]
     model_pts_frame0 = model_samples @ gt0[:3, :3].T + gt0[:3, 3]
 
     pipe = ModularPipeline(cfg)
+    if device == "cpu":
+        model = pipe.frontend.tracker._model
+        model.estimate_trajectories = partial(_predict_tapir_chunks, model.estimate_trajectories)
 
     # F2 repair: make SVDClusterRANSACRegister return refined_T when applied and not reverted
     orig_register = pipe.frontend.register.register
@@ -301,7 +425,6 @@ def _run_action_with_gate(
         "depth_m": None,
         "pre_obj_pose": None,
         "rejected_current_kf": False,
-        "raw_kf_obs": {},  # kf_idx -> (frame_id, pts_cam)
         "last_integrated_poses": {},  # kf_idx -> 4x4 camera_from_object
         "delta_revision_times_ms": [],
         "gate_stats": {"updates": 0, "admitted": 0, "rejected_disconnected": 0, "rejected_rank_or_schur": 0},
@@ -317,28 +440,28 @@ def _run_action_with_gate(
         if not keyframes:
             return orig_update(keyframes)
         obj = pipe.objects[0]
-        opt = pipe.kf_graph._get_optimizer(obj.id)
-        snap_graph = gtsam.NonlinearFactorGraph(opt._graph)
-        snap_values = gtsam.Values(opt._values)
-        snap_ins_poses = set(opt._inserted_poses)
-        snap_ins_lms = set(opt._inserted_landmarks)
-        snap_ins_lm_ids = list(opt.inserted_landmark_ids)
-        snap_init = bool(opt._initialized)
-        snap_prev_pose_inv = opt._prev_pose_inv.copy()
-        snap_prev_fid = int(opt._prev_frame_id)
-        snap_xo = opt.Xo
-        snap_last_kf_pose = {k: v.copy() for k, v in pipe.kf_graph._last_kf_pose.items()}
-        snap_last_kf_idx = dict(pipe.kf_graph._last_kf_idx)
-        snap_kfs_by_frame = {oid: dict(fmap) for oid, fmap in pipe.kf_graph._keyframes_by_obj_frame.items()}
-
         state["pre_obj_pose"] = obj.pose.copy()
         state["rejected_current_kf"] = False
-        # Snapshot existing keyframe poses before optimization
-        pre_kf_poses = {
-            int(k): np.asarray(kf_obj.pose, dtype=np.float64).copy()
-            for k, kf_obj in pipe.kf_graph._keyframes_by_obj_frame.get(obj.id, {}).items()
-        }
-        pre_new_kf_poses = {id(k): np.asarray(k.pose, dtype=np.float64).copy() for k in keyframes}
+        if enable_gate:
+            opt = pipe.kf_graph._get_optimizer(obj.id)
+            snap_graph = gtsam.NonlinearFactorGraph(opt._graph)
+            snap_values = gtsam.Values(opt._values)
+            snap_ins_poses = set(opt._inserted_poses)
+            snap_ins_lms = set(opt._inserted_landmarks)
+            snap_ins_lm_ids = list(opt.inserted_landmark_ids)
+            snap_init = bool(opt._initialized)
+            snap_prev_pose_inv = opt._prev_pose_inv.copy()
+            snap_prev_fid = int(opt._prev_frame_id)
+            snap_xo = opt.Xo
+            snap_last_kf_pose = {k: v.copy() for k, v in pipe.kf_graph._last_kf_pose.items()}
+            snap_last_kf_idx = dict(pipe.kf_graph._last_kf_idx)
+            snap_kfs_by_frame = {oid: dict(fmap) for oid, fmap in pipe.kf_graph._keyframes_by_obj_frame.items()}
+            # Snapshot existing keyframe poses before optimization
+            pre_kf_poses = {
+                int(k): np.asarray(kf_obj.pose, dtype=np.float64).copy()
+                for k, kf_obj in pipe.kf_graph._keyframes_by_obj_frame.get(obj.id, {}).items()
+            }
+            pre_new_kf_poses = {id(k): np.asarray(k.pose, dtype=np.float64).copy() for k in keyframes}
         updated_poses, updated_landmarks = orig_update(keyframes)
         state["gate_stats"]["updates"] += len(keyframes)
 
@@ -368,17 +491,7 @@ def _run_action_with_gate(
                     else ("insufficient_anchored_landmarks" if obs["anchored_landmarks"] < 3 else gate_rep.reason)
                 )
                 if not enable_gate:
-                    captured_jacobians.append(
-                        {
-                            "action": action,
-                            "frame_id": int(kf.frame_id),
-                            "ax": obs["ax"],
-                            "ay": obs["ay"],
-                            "cand_slot": int(obs["cand_slot"]),
-                            "expected_admitted": bool(gate_rep.admitted),
-                            "expected_rank": int(gate_rep.marginal_pose_rank),
-                        }
-                    )
+                    captured_jacobians.append(obs["ax"], obs["ay"], int(obs["cand_slot"]))
 
             if admitted:
                 state["gate_stats"]["admitted"] += 1
@@ -417,12 +530,12 @@ def _run_action_with_gate(
             cur_new_kfs = {int(k.kf_idx) for k in keyframes}
             for _fid, kf_ref in pipe.kf_graph._keyframes_by_obj_frame.get(obj.id, {}).items():
                 kidx = int(kf_ref.kf_idx)
-                if kidx in cur_new_kfs or kidx not in state["raw_kf_obs"]:
+                if kidx in cur_new_kfs or kidx not in state["last_integrated_poses"]:
                     continue
                 new_p = np.asarray(kf_ref.pose, dtype=np.float64)
                 old_p = state["last_integrated_poses"].get(kidx)
                 if old_p is not None and not np.allclose(old_p, new_p, rtol=0.0, atol=1e-12):
-                    pts_cam = state["raw_kf_obs"][kidx]
+                    pts_cam = np.load(keyframe_directory / f"{kidx}.npy", mmap_mode="r", allow_pickle=False)
                     t_oc = _invert_se3(new_p)
                     pts_obj = pts_cam @ t_oc[:3, :3].T + t_oc[:3, 3]
                     revision_batch[f"kf_{kidx:04d}"] = ("chest", pts_obj)
@@ -446,8 +559,10 @@ def _run_action_with_gate(
 
         # Integrate into RevisableSurfelMap unified surface branch using promoted keyframe's own RGB-D frame
         kidx = int(keyframe.kf_idx)
+        if kidx in state["last_integrated_poses"]:
+            return sdf_ok
         kf_f = frames[int(keyframe.frame_id)]
-        if kidx not in state["raw_kf_obs"] and kf_f["status"] == "available" and kf_f["mask"].any():
+        if kf_f["status"] == "available" and kf_f["mask"].any():
             kf_eroded = erode_mask_3x3(kf_f["mask"])
             if kf_eroded.any():
                 pts_cam = backproject_masked_depth_points(
@@ -463,7 +578,7 @@ def _run_action_with_gate(
                     t_oc = _invert_se3(pose_kf)
                     pts_obj = pts_cam @ t_oc[:3, :3].T + t_oc[:3, 3]
                     kf_name = f"kf_{kidx:04d}"
-                    state["raw_kf_obs"][kidx] = pts_cam
+                    np.save(keyframe_directory / f"{kidx}.npy", pts_cam, allow_pickle=False)
                     state["last_integrated_poses"][kidx] = pose_kf
                     map_s_off.update({kf_name: ("chest", pts_obj)})
                     map_s_on.update({kf_name: ("chest", pts_obj)})
@@ -472,26 +587,23 @@ def _run_action_with_gate(
     pipe.kf_graph.update = hooked_update
     pipe.sdf_builder.integrate_keyframe = hooked_integrate
 
-    committed_poses: list[np.ndarray | None] = []
-    retained_poses: list[np.ndarray | None] = []
-    last_verified_pose: np.ndarray | None = None
-
+    # CPU query features survive keyframe insertion; retaining the backward graphs
+    # for those features exhausts host memory on the longer recorded trajectories.
+    step = torch.no_grad()(pipe.step) if device == "cpu" else pipe.step
+    trim = _malloc_trim() if device == "cpu" else None
     for f in frames:
         idx = int(f["index"])
         state["frame_id"] = idx
         state["rejected_current_kf"] = False
+        committed_pose = None
         if f["status"] != "available" or not f["mask"].any():
             state["eroded_mask"] = None
             state["depth_m"] = None
-            committed_poses.append(None)
-            retained_poses.append(last_verified_pose)
         else:
             eroded = erode_mask_3x3(f["mask"])
             if not eroded.any():
                 state["eroded_mask"] = None
                 state["depth_m"] = None
-                committed_poses.append(None)
-                retained_poses.append(last_verified_pose)
             else:
                 state["eroded_mask"] = eroded
                 state["depth_m"] = f["depth_m"]
@@ -499,29 +611,55 @@ def _run_action_with_gate(
                     id=idx,
                     rgb=f["rgb"],
                     depth=f["depth_m"],
-                    mask=torch.from_numpy(eroded.astype(np.uint8))[None, None].to("cuda"),
+                    mask=torch.from_numpy(eroded.astype(np.uint8))[None, None].to(device),
                     intrinsics=intrinsics,
                     depth_factor=1.0,
                     timestamp=(idx + 1) / 1e9,
                 )
-                pose = pipe.step(frame)
+                pose = step(frame)
                 lost = bool(pipe.objects[0].lost)
                 pose_mat = polar_so3(np.asarray(pose[0], dtype=np.float64)) if (pose is not None and not lost) else None
-                if enable_gate and state["rejected_current_kf"]:
-                    committed_poses.append(None)
-                    retained_poses.append(last_verified_pose)
-                elif pose_mat is not None:
-                    committed_poses.append(pose_mat)
-                    last_verified_pose = pose_mat
-                    retained_poses.append(last_verified_pose)
-                else:
-                    committed_poses.append(None)
-                    retained_poses.append(last_verified_pose)
+                if not (enable_gate and state["rejected_current_kf"]):
+                    committed_pose = pose_mat
+
+        _save_frame_pose(pose_directory, idx, committed_pose)
+        if flush_batch is not None and ((idx + 1) % 8 == 0 or idx + 1 == len(frames)):
+            flush_batch(pose_directory, idx + 1)
+        if trim is not None:
+            trim(0)
+        if device == "cpu" and (idx % 10 == 0 or idx == len(frames) - 1):
+            sample = _cpu_memory_sample(pipe.frontend.tracker)
+            print(f"[Laval-2x2] memory {json.dumps(dict(frame=idx, gate_on=enable_gate, **sample))}", flush=True)
 
         if action == "cookiejar" and idx == 150:
             state["mid_snapshot"]["s_off"] = _snapshot_surface_metrics(map_s_off, model_pts_frame0)
             state["mid_snapshot"]["s_on"] = _snapshot_surface_metrics(map_s_on, model_pts_frame0)
 
+    surf_term_off = _snapshot_surface_metrics(map_s_off, model_pts_frame0)
+    surf_term_on = _snapshot_surface_metrics(map_s_on, model_pts_frame0)
+    del pipe
+    gc.collect()
+    torch.cuda.empty_cache()
+    tracking = {
+        "action": action,
+        "enable_gate": enable_gate,
+        "gate_stats": state["gate_stats"],
+        "s_off_terminal_surface": surf_term_off,
+        "s_on_terminal_surface": surf_term_on,
+        "cookiejar_f150_surface": state["mid_snapshot"] if action == "cookiejar" else None,
+        "delta_revision_count": len(state["delta_revision_times_ms"]),
+        "delta_revision_median_ms": round(float(np.median(state["delta_revision_times_ms"])), 3)
+        if state["delta_revision_times_ms"]
+        else 0.0,
+    }
+    if defer_scoring:
+        return tracking
+    return {**tracking, **score_frame_directory(pose_directory, gt_poses, model_samples)}
+
+
+def score_frame_directory(pose_directory, gt_poses, model_samples):
+    """Compute the frozen Vicon and bootstrap metrics from independently saved poses."""
+    committed_poses, retained_poses = _read_frame_poses(pose_directory, len(gt_poses))
     comm_sc_10 = evaluate_pose_sequence(committed_poses, gt_poses, model_samples, threshold_m=0.010)
     comm_sc_20 = evaluate_pose_sequence(committed_poses, gt_poses, model_samples, threshold_m=0.020)
     ret_sc_10 = evaluate_pose_sequence(retained_poses, gt_poses, model_samples, threshold_m=0.010)
@@ -530,13 +668,6 @@ def _run_action_with_gate(
     r_add, r_adds = per_frame_auc_contributions(retained_poses, gt_poses, model_samples)
     ci_comm_add = compute_moving_block_bootstrap_ci(c_add, block_length=20, num_resamples=2000, seed=20261121)
     ci_ret_add = compute_moving_block_bootstrap_ci(r_add, block_length=20, num_resamples=2000, seed=20261121)
-
-    surf_term_off = _snapshot_surface_metrics(map_s_off, model_pts_frame0)
-    surf_term_on = _snapshot_surface_metrics(map_s_on, model_pts_frame0)
-
-    del pipe
-    gc.collect()
-    torch.cuda.empty_cache()
 
     pose_summary = {
         "denominator": comm_sc_10.denominator_excluding_initial,
@@ -554,23 +685,10 @@ def _run_action_with_gate(
         "mean_add_mm": round((comm_sc_10.mean_add_m or 0.0) * 1000.0, 2),
     }
 
-    return {
-        "action": action,
-        "enable_gate": enable_gate,
-        "gate_stats": state["gate_stats"],
-        "pose": pose_summary,
-        "committed_poses": committed_poses,
-        "s_off_terminal_surface": surf_term_off,
-        "s_on_terminal_surface": surf_term_on,
-        "cookiejar_f150_surface": state["mid_snapshot"] if action == "cookiejar" else None,
-        "delta_revision_count": len(state["delta_revision_times_ms"]),
-        "delta_revision_median_ms": round(float(np.median(state["delta_revision_times_ms"])), 3)
-        if state["delta_revision_times_ms"]
-        else 0.0,
-    }
+    return {"pose": pose_summary, "committed_poses": committed_poses}
 
 
-def _benchmark_captured_schur_updates(captured: list[dict[str, Any]]) -> dict[str, Any]:
+def _benchmark_captured_schur_updates(captured: CapturedJacobians) -> dict[str, Any]:
     """Compare C11 native vs pure-NumPy evaluate_schur_observability_gate across real Laval updates."""
     if not captured:
         return {"count": 0}
@@ -649,6 +767,11 @@ def _benchmark_captured_schur_updates(captured: list[dict[str, Any]]) -> dict[st
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--actions", nargs="+", default=list(LAVAL_ACTION_IDS))
+    parser.add_argument(
+        "--device", choices=("cpu", "cuda"), default="cuda",
+        help="Compute device for the pipeline, SuperPoint and TAPIR. CPU replay uses a "
+             "CPU-mapped TAPIR checkpoint and the upstream CUDA-enabled environment.",
+    )
     args = parser.parse_args()
 
     paths = default_paths()
@@ -657,66 +780,53 @@ def main() -> int:
     if head != EXPECTED_P2P_COMMIT:
         raise RuntimeError(f"Unexpected Point2Pose commit {head} != {EXPECTED_P2P_COMMIT}")
 
-    captured_jacobians: list[dict[str, Any]] = []
+    paths["run_cache"].mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="schur-inputs-", dir=paths["run_cache"]) as directory:
+        return _run_suite(args, paths, CapturedJacobians(Path(directory)))
+
+
+def _run_suite(args, paths, captured_jacobians):
     raw_results: dict[str, dict[str, Any]] = {}
 
+    receipt_dir = Path(mkdtemp(prefix="laval-gate-results-", dir=paths["run_cache"]))
+    print(f"[Laval-2x2] Completed gate receipts: {receipt_dir}", flush=True)
     for action in args.actions:
-        print(f"[Laval-2x2] Running {action} (Gate OFF)...", flush=True)
-        res_off = _run_action_with_gate(
-            action=action, enable_gate=False, paths=paths, captured_jacobians=captured_jacobians
-        )
-        print(f"[Laval-2x2] Running {action} (Gate ON)...", flush=True)
-        res_on = _run_action_with_gate(
-            action=action, enable_gate=True, paths=paths, captured_jacobians=captured_jacobians
-        )
+        metrics = {}
+        trajectories = {}
+        for gate, enabled in (("gate_off", False), ("gate_on", True)):
+            print(f"[Laval-2x2] Running {action} ({gate})...", flush=True)
+            with TemporaryDirectory(prefix="laval-keyframes-", dir=paths["run_cache"]) as directory:
+                result = _run_action_with_gate(action=action, device=args.device, enable_gate=enabled,
+                                               paths=paths, captured_jacobians=captured_jacobians,
+                                               keyframe_directory=Path(directory),
+                                               pose_directory=receipt_dir / action / f"{gate}-frames")
+            trajectory = [p.tolist() if p is not None else None for p in result["committed_poses"]]
+            trajectories[gate] = trajectory
+            gate_metrics = {}
+            for surface in ("s_off", "s_on"):
+                arm = {
+                    "pose": result["pose"],
+                    "terminal_surface": result[f"{surface}_terminal_surface"],
+                    "cookiejar_f150_surface": result["cookiejar_f150_surface"][surface]
+                    if result["cookiejar_f150_surface"] else None,
+                    "gate_stats": result["gate_stats"],
+                }
+                if surface == "s_on":
+                    arm["delta_revision_count"] = result["delta_revision_count"]
+                    arm["delta_revision_median_ms"] = result["delta_revision_median_ms"]
+                gate_metrics[f"{gate}_{surface}"] = arm
+            metrics.update(gate_metrics)
+            receipt = receipt_dir / action / f"{gate}.json"
+            temporary = receipt.with_suffix(".tmp")
+            write_json(temporary, {"action": action, "gate": gate, "tracker_device": args.device,
+                                   "point2pose_commit": EXPECTED_P2P_COMMIT,
+                                   "poses": trajectory, "metrics": gate_metrics})
+            temporary.replace(receipt)
 
-        raw_results[action] = {
-            "gate_off_s_off": {
-                "pose": res_off["pose"],
-                "terminal_surface": res_off["s_off_terminal_surface"],
-                "cookiejar_f150_surface": res_off["cookiejar_f150_surface"]["s_off"]
-                if res_off["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_off["gate_stats"],
-            },
-            "gate_off_s_on": {
-                "pose": res_off["pose"],
-                "terminal_surface": res_off["s_on_terminal_surface"],
-                "cookiejar_f150_surface": res_off["cookiejar_f150_surface"]["s_on"]
-                if res_off["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_off["gate_stats"],
-                "delta_revision_count": res_off["delta_revision_count"],
-                "delta_revision_median_ms": res_off["delta_revision_median_ms"],
-            },
-            "gate_on_s_off": {
-                "pose": res_on["pose"],
-                "terminal_surface": res_on["s_off_terminal_surface"],
-                "cookiejar_f150_surface": res_on["cookiejar_f150_surface"]["s_off"]
-                if res_on["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_on["gate_stats"],
-            },
-            "gate_on_s_on": {
-                "pose": res_on["pose"],
-                "terminal_surface": res_on["s_on_terminal_surface"],
-                "cookiejar_f150_surface": res_on["cookiejar_f150_surface"]["s_on"]
-                if res_on["cookiejar_f150_surface"]
-                else None,
-                "gate_stats": res_on["gate_stats"],
-                "delta_revision_count": res_on["delta_revision_count"],
-                "delta_revision_median_ms": res_on["delta_revision_median_ms"],
-            },
-        }
-        # Save per-frame gate OFF/ON poses to cache for downstream cross-method scoring
+        raw_results[action] = metrics
         pose_cache = paths["run_cache"] / "laval-2x2-poses" / action
-        write_json(
-            pose_cache / "poses.json",
-            {
-                "gate_off": [p.tolist() if p is not None else None for p in res_off["committed_poses"]],
-                "gate_on": [p.tolist() if p is not None else None for p in res_on["committed_poses"]],
-            },
-        )
+        write_json(pose_cache / "metrics.json", metrics)
+        write_json(pose_cache / "poses.json", trajectories)
 
     schur_bench = _benchmark_captured_schur_updates(captured_jacobians)
     aggregates: dict[str, Any] = {}
@@ -738,6 +848,7 @@ def main() -> int:
     payload = {
         "schema": "evidencescene.laval-real-unified-2x2.v1",
         "actions": list(args.actions),
+        "tracker_device": args.device,
         "frozen_config": {
             "voxel_size_m": 0.004,
             "required_pose_rank": 6,

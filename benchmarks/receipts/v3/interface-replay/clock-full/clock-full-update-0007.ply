@@ -1,0 +1,21 @@
+ply
+format ascii 1.0
+comment {"cursor": {"scene_id": "f16aba94-19dd-475f-b0db-66137a8f16bc", "epoch": 0, "revision": 6}, "frame_id": "clock-full/tracker_camera", "entity_id": "0", "entity_revision": 6, "scene_from_entity": [[0.7826561570026452, 0.4110062978711241, -0.46746480575387916, 0.604782566414213], [-0.295166196496789, 0.9062559732875426, 0.30261757043930054, -0.3449806325346019], [0.5480204600510492, -0.09886580579861433, 0.8306017242354884, 0.15292228008475994], [0.0, 0.0, 0.0, 1.0]], "geometry_ref": {"owner_id": "optimizer-input-inliers", "owner_epoch": 0, "owner_version": 7}, "surface_observations": ["d1cf40085a3aa5a3aa1c4d2574f07b81d75c829c81499111b0e8c1469d30f9db"], "source_id": "archived_point2pose_graph", "pose_observation": "d1cf40085a3aa5a3aa1c4d2574f07b81d75c829c81499111b0e8c1469d30f9db", "sensor_clock_id": "clock-full/logical_frame_index", "observation_ns": 73, "admission_reason": "admitted_full_rank_observable", "marginal_pose_rank": 6, "admission": {"candidate_pose_index": 6, "rank_by_tolerance_scale": [["0.1x", 6], ["1x", 6], ["10x", 6]], "translational_min_singular_value": 3.517911001107984, "translational_condition_number": 3326.270890358831, "criteria": {"required_pose_rank": 6, "minimum_translational_singular_value": 0.0001, "maximum_translational_condition_number": 1000000.0}, "tangent": {"transform": "entity_from_scene", "perturbation_side": "right", "order": "rx_ry_rz_tx_ty_tz"}}, "vertex_count": 13, "category": {"cursor": {"scene_id": "f16aba94-19dd-475f-b0db-66137a8f16bc", "epoch": 0, "revision": 6}, "entity_id": "0", "status": "unknown", "label": null, "evidence": []}}
+element vertex 13
+property double x
+property double y
+property double z
+end_header
+-0.10936127754536396 -0.25018264863117506 1.0800000429153442
+-0.12301986629815176 -0.26809508711190855 1.059999942779541
+-0.13674088788063177 -0.23724302455614915 1.0449999570846558
+-0.11758278348345197 -0.27535208790428634 1.0729999542236328
+-0.11923809569725785 -0.23897509556061294 1.0789999961853027
+-0.13073832456702916 -0.2374834734644538 1.0590000152587893
+-0.13181982688875937 -0.2758001544130133 1.0520000457763672
+-0.1251287686626037 -0.2575607728502622 1.0529999732971191
+-0.12098541200192403 -0.27406899453497074 1.0679999589920044
+-0.13687174652503742 -0.2568158918897345 1.0460000038146973
+-0.11758278348345197 -0.27435982812805476 1.0729999542236328
+-0.11065407912378866 -0.20358434470826928 1.0360000133514404
+-0.12439081286919262 -0.2609768034706591 1.0549999475479126

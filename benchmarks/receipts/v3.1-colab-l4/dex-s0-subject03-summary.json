@@ -1,0 +1,36 @@
+{
+  "tier": "dex-s0-subject03",
+  "subject": "20200820-subject-03",
+  "actions": 20,
+  "clips": 160,
+  "git_head": "ac9b4feed9feee5b5e811f2c287cade4cbdc26c9",
+  "gpu": "NVIDIA L4",
+  "volumetric_anchor": true,
+  "scoring_vertices": "points.xyz",
+  "all_objects": {
+    "registered_tracks": 632,
+    "scored_tracks": 632,
+    "track_mean_auc": 0.8511671054550819,
+    "frame_weighted_auc": 0.8514109361638355,
+    "published": 41251,
+    "denominator": 45096,
+    "coverage": 0.9147374489976938,
+    "over90": 453,
+    "over90_rate": 0.010981551962376669
+  },
+  "grasped_objects": {
+    "registered_tracks": 160,
+    "scored_tracks": 160,
+    "track_mean_auc": 0.684386806002417,
+    "frame_weighted_auc": 0.6851582949183369,
+    "published": 9934,
+    "denominator": 11408,
+    "coverage": 0.8707924263674615,
+    "over90": 415,
+    "over90_rate": 0.041775719750352325
+  },
+  "decoded_fps": 16.239879666666795,
+  "update_p50_ms": 49.99801900066814,
+  "update_p95_ms": 99.14418924927304,
+  "elapsed_s": 2815.7844108820045
+}

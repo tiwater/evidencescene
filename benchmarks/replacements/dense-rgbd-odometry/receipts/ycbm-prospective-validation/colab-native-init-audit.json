@@ -1,0 +1,162 @@
+[
+  {
+    "scene": "003_005_010_037_061",
+    "target": "003_cracker_box",
+    "initial_frame": 0,
+    "mask_pixels": 24501,
+    "positive_depth_pixels": 663,
+    "returned": true,
+    "segfault": false,
+    "empty_cloud": false
+  },
+  {
+    "scene": "003_005_010_037_061",
+    "target": "005_tomato_soup_can",
+    "initial_frame": 0,
+    "mask_pixels": 3006,
+    "positive_depth_pixels": 54,
+    "returned": true,
+    "segfault": false,
+    "empty_cloud": false
+  },
+  {
+    "scene": "003_005_010_037_061",
+    "target": "010_potted_meat_can",
+    "initial_frame": 0,
+    "mask_pixels": 4754,
+    "positive_depth_pixels": 231,
+    "returned": true,
+    "segfault": false,
+    "empty_cloud": false
+  },
+  {
+    "scene": "003_005_010_037_061",
+    "target": "037_scissors",
+    "initial_frame": 0,
+    "mask_pixels": 1817,
+    "positive_depth_pixels": 253,
+    "returned": true,
+    "segfault": false,
+    "empty_cloud": false
+  },
+  {
+    "scene": "003_005_010_037_061",
+    "target": "061_foam_brick",
+    "initial_frame": 0,
+    "mask_pixels": 2469,
+    "positive_depth_pixels": 0,
+    "returned": true,
+    "segfault": false,
+    "empty_cloud": false
+  },
+  {
+    "scene": "004_007_010_025_051",
+    "target": "004_sugar_box",
+    "initial_frame": 0,
+    "mask_pixels": 6819,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_025_051",
+    "target": "007_tuna_fish_can",
+    "initial_frame": 0,
+    "mask_pixels": 3754,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_025_051",
+    "target": "010_potted_meat_can",
+    "initial_frame": 0,
+    "mask_pixels": 3387,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_025_051",
+    "target": "025_mug",
+    "initial_frame": 0,
+    "mask_pixels": 4735,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_025_051",
+    "target": "051_large_clamp",
+    "initial_frame": 0,
+    "mask_pixels": 5244,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_021_024_036",
+    "target": "004_sugar_box",
+    "initial_frame": 0,
+    "mask_pixels": 3842,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_021_024_036",
+    "target": "007_tuna_fish_can",
+    "initial_frame": 0,
+    "mask_pixels": 2129,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_021_024_036",
+    "target": "010_potted_meat_can",
+    "initial_frame": 0,
+    "mask_pixels": 3679,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_021_024_036",
+    "target": "021_bleach_cleanser",
+    "initial_frame": 0,
+    "mask_pixels": 9957,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_021_024_036",
+    "target": "024_bowl",
+    "initial_frame": 0,
+    "mask_pixels": 1002,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  },
+  {
+    "scene": "004_007_010_021_024_036",
+    "target": "036_wood_block",
+    "initial_frame": 0,
+    "mask_pixels": 12014,
+    "positive_depth_pixels": 0,
+    "returned": false,
+    "segfault": true,
+    "empty_cloud": true
+  }
+]

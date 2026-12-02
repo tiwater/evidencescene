@@ -1,0 +1,2912 @@
+{
+  "sdk": {
+    "published": 13671,
+    "labeled": 14450,
+    "thresholds": [
+      {
+        "field": "angle_deg",
+        "greater_than": 15,
+        "frames": 904,
+        "fraction_published": 0.06612537488113525,
+        "fraction_labeled": 0.062560553633218,
+        "longest_run": 51,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 33,
+            "end": 40,
+            "frames": 8
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 42,
+            "end": 48,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 19,
+            "end": 69,
+            "frames": 51
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+            "start": 29,
+            "end": 69,
+            "frames": 41
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 35,
+            "end": 39,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/932122060857/21.json.gz",
+            "start": 38,
+            "end": 71,
+            "frames": 34
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+            "start": 27,
+            "end": 34,
+            "frames": 8
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+            "start": 57,
+            "end": 67,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/839512060362/7.json.gz",
+            "start": 28,
+            "end": 71,
+            "frames": 44
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/932122060861/7.json.gz",
+            "start": 31,
+            "end": 36,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 27,
+            "end": 73,
+            "frames": 47
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 26,
+            "end": 73,
+            "frames": 48
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152056/932122061900/17.json.gz",
+            "start": 57,
+            "end": 73,
+            "frames": 17
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 24,
+            "end": 36,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 40,
+            "end": 54,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 28,
+            "end": 34,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 48,
+            "end": 75,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 26,
+            "end": 30,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 34,
+            "end": 40,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 42,
+            "end": 69,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 31,
+            "end": 69,
+            "frames": 39
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 24,
+            "end": 34,
+            "frames": 11
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/841412060263/15.json.gz",
+            "start": 43,
+            "end": 61,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 38,
+            "end": 73,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 34,
+            "end": 40,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 36,
+            "end": 42,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 44,
+            "end": 71,
+            "frames": 28
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+            "start": 51,
+            "end": 73,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+            "start": 25,
+            "end": 30,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 30,
+            "end": 37,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 40,
+            "end": 47,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 53,
+            "end": 57,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+            "start": 32,
+            "end": 71,
+            "frames": 40
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 31,
+            "end": 71,
+            "frames": 41
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 38,
+            "end": 60,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 38,
+            "end": 54,
+            "frames": 17
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 30,
+        "frames": 482,
+        "fraction_published": 0.03525711359812742,
+        "fraction_labeled": 0.033356401384083044,
+        "longest_run": 47,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 36,
+            "end": 69,
+            "frames": 34
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+            "start": 40,
+            "end": 69,
+            "frames": 30
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 52,
+            "end": 63,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 66,
+            "end": 71,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/839512060362/7.json.gz",
+            "start": 44,
+            "end": 52,
+            "frames": 9
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 27,
+            "end": 73,
+            "frames": 47
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 30,
+            "end": 73,
+            "frames": 44
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 40,
+            "end": 54,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 48,
+            "end": 55,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 69,
+            "end": 73,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 47,
+            "end": 69,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 38,
+            "end": 73,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 35,
+            "end": 40,
+            "frames": 6
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+            "start": 52,
+            "end": 70,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 31,
+            "end": 35,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+            "start": 37,
+            "end": 71,
+            "frames": 35
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 38,
+            "end": 71,
+            "frames": 34
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 44,
+            "end": 54,
+            "frames": 11
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 45,
+        "frames": 232,
+        "fraction_published": 0.01697022895179577,
+        "fraction_labeled": 0.01605536332179931,
+        "longest_run": 44,
+        "runs_at_least_five": [
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 38,
+            "end": 69,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 30,
+            "end": 73,
+            "frames": 44
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 41,
+            "end": 73,
+            "frames": 33
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 54,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 51,
+            "end": 69,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 53,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 56,
+            "end": 69,
+            "frames": 14
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 39,
+            "end": 73,
+            "frames": 35
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+            "start": 55,
+            "end": 70,
+            "frames": 16
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 60,
+        "frames": 94,
+        "fraction_published": 0.0068758686270207,
+        "fraction_labeled": 0.006505190311418685,
+        "longest_run": 43,
+        "runs_at_least_five": [
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 50,
+            "end": 69,
+            "frames": 20
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 31,
+            "end": 73,
+            "frames": 43
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 46,
+            "end": 73,
+            "frames": 28
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 90,
+        "frames": 0,
+        "fraction_published": 0.0,
+        "fraction_labeled": 0.0,
+        "longest_run": 0,
+        "runs_at_least_five": []
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 10,
+        "frames": 1380,
+        "fraction_published": 0.10094360324775072,
+        "fraction_labeled": 0.09550173010380623,
+        "longest_run": 52,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/13.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 31,
+            "end": 40,
+            "frames": 10
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 42,
+            "end": 48,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 18,
+            "end": 69,
+            "frames": 52
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+            "start": 29,
+            "end": 69,
+            "frames": 41
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 32,
+            "end": 71,
+            "frames": 40
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/932122060857/21.json.gz",
+            "start": 34,
+            "end": 71,
+            "frames": 38
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150326/932122060861/12.json.gz",
+            "start": 57,
+            "end": 71,
+            "frames": 15
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/20.json.gz",
+            "start": 11,
+            "end": 16,
+            "frames": 6
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/20.json.gz",
+            "start": 28,
+            "end": 32,
+            "frames": 5
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+            "start": 28,
+            "end": 41,
+            "frames": 14
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/932122060861/21.json.gz",
+            "start": 46,
+            "end": 67,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/839512060362/7.json.gz",
+            "start": 27,
+            "end": 71,
+            "frames": 45
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/932122060861/7.json.gz",
+            "start": 28,
+            "end": 48,
+            "frames": 21
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/7.json.gz",
+            "start": 41,
+            "end": 45,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 26,
+            "end": 73,
+            "frames": 48
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+            "start": 58,
+            "end": 73,
+            "frames": 16
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 26,
+            "end": 73,
+            "frames": 48
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152056/932122061900/17.json.gz",
+            "start": 44,
+            "end": 73,
+            "frames": 30
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152240/840412060917/17.json.gz",
+            "start": 40,
+            "end": 51,
+            "frames": 12
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152240/932122061900/17.json.gz",
+            "start": 35,
+            "end": 73,
+            "frames": 39
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 23,
+            "end": 36,
+            "frames": 14
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 40,
+            "end": 54,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 25,
+            "end": 34,
+            "frames": 10
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 48,
+            "end": 75,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 22,
+            "end": 69,
+            "frames": 48
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 26,
+            "end": 69,
+            "frames": 44
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 24,
+            "end": 30,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_142446/932122062010/2.json.gz",
+            "start": 45,
+            "end": 51,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_142446/932122062010/2.json.gz",
+            "start": 58,
+            "end": 71,
+            "frames": 14
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+            "start": 42,
+            "end": 48,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/932122062010/9.json.gz",
+            "start": 60,
+            "end": 71,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/841412060263/15.json.gz",
+            "start": 33,
+            "end": 73,
+            "frames": 41
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 38,
+            "end": 73,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/13.json.gz",
+            "start": 60,
+            "end": 71,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 32,
+            "end": 40,
+            "frames": 9
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 32,
+            "end": 42,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 44,
+            "end": 71,
+            "frames": 28
+          },
+          {
+            "stream": "20200709-subject-01/20200709_145837/932122061900/11.json.gz",
+            "start": 30,
+            "end": 42,
+            "frames": 13
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+            "start": 53,
+            "end": 57,
+            "frames": 5
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/932122061900/18.json.gz",
+            "start": 55,
+            "end": 59,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/836212060125/10.json.gz",
+            "start": 41,
+            "end": 71,
+            "frames": 31
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/836212060125/11.json.gz",
+            "start": 46,
+            "end": 57,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/932122061900/11.json.gz",
+            "start": 40,
+            "end": 71,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+            "start": 25,
+            "end": 30,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 29,
+            "end": 71,
+            "frames": 43
+          },
+          {
+            "stream": "20200709-subject-01/20200709_151502/932122062010/15.json.gz",
+            "start": 40,
+            "end": 51,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+            "start": 22,
+            "end": 71,
+            "frames": 50
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 29,
+            "end": 71,
+            "frames": 43
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 38,
+            "end": 71,
+            "frames": 34
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 36,
+            "end": 54,
+            "frames": 19
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 25,
+        "frames": 543,
+        "fraction_published": 0.03971911345183234,
+        "fraction_labeled": 0.037577854671280275,
+        "longest_run": 46,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 33,
+            "end": 40,
+            "frames": 8
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 42,
+            "end": 48,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 36,
+            "end": 69,
+            "frames": 34
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 28,
+            "end": 73,
+            "frames": 46
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+            "start": 58,
+            "end": 73,
+            "frames": 16
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 33,
+            "end": 73,
+            "frames": 41
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 40,
+            "end": 54,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 28,
+            "end": 34,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 63,
+            "end": 67,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 69,
+            "end": 74,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 34,
+            "end": 69,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 31,
+            "end": 69,
+            "frames": 39
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/841412060263/15.json.gz",
+            "start": 54,
+            "end": 58,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/841412060263/15.json.gz",
+            "start": 66,
+            "end": 73,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 38,
+            "end": 73,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 36,
+            "end": 40,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 44,
+            "end": 71,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+            "start": 25,
+            "end": 30,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 45,
+            "end": 49,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 35,
+            "end": 71,
+            "frames": 37
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 43,
+            "end": 57,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 44,
+            "end": 54,
+            "frames": 11
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 50,
+        "frames": 156,
+        "fraction_published": 0.01141101601931095,
+        "fraction_labeled": 0.010795847750865051,
+        "longest_run": 36,
+        "runs_at_least_five": [
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 34,
+            "end": 44,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+            "start": 62,
+            "end": 73,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 37,
+            "end": 69,
+            "frames": 33
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 38,
+            "end": 73,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 56,
+            "end": 71,
+            "frames": 16
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 75,
+        "frames": 50,
+        "fraction_published": 0.00365737692926633,
+        "fraction_labeled": 0.0034602076124567475,
+        "longest_run": 27,
+        "runs_at_least_five": [
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 58,
+            "end": 69,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 47,
+            "end": 73,
+            "frames": 27
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 100,
+        "frames": 3,
+        "fraction_published": 0.00021944261575597982,
+        "fraction_labeled": 0.00020761245674740485,
+        "longest_run": 2,
+        "runs_at_least_five": []
+      }
+    ]
+  },
+  "native": {
+    "published": 13584,
+    "labeled": 14450,
+    "thresholds": [
+      {
+        "field": "angle_deg",
+        "greater_than": 15,
+        "frames": 1198,
+        "fraction_published": 0.08819199057714959,
+        "fraction_labeled": 0.08290657439446367,
+        "longest_run": 39,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_145132/932122060857/9.json.gz",
+            "start": 34,
+            "end": 55,
+            "frames": 22
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/13.json.gz",
+            "start": 57,
+            "end": 71,
+            "frames": 15
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 20,
+            "end": 42,
+            "frames": 23
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 49,
+            "end": 65,
+            "frames": 17
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 17,
+            "end": 29,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 32,
+            "end": 41,
+            "frames": 10
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/932122060857/21.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+            "start": 29,
+            "end": 34,
+            "frames": 6
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+            "start": 36,
+            "end": 40,
+            "frames": 5
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+            "start": 54,
+            "end": 67,
+            "frames": 14
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/932122060861/21.json.gz",
+            "start": 31,
+            "end": 67,
+            "frames": 37
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/839512060362/7.json.gz",
+            "start": 42,
+            "end": 71,
+            "frames": 30
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/932122060861/7.json.gz",
+            "start": 42,
+            "end": 71,
+            "frames": 30
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 26,
+            "end": 45,
+            "frames": 20
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+            "start": 60,
+            "end": 73,
+            "frames": 14
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 27,
+            "end": 44,
+            "frames": 18
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152056/932122061900/17.json.gz",
+            "start": 49,
+            "end": 64,
+            "frames": 16
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 29,
+            "end": 40,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 25,
+            "end": 33,
+            "frames": 9
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 16,
+            "end": 34,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/7.json.gz",
+            "start": 61,
+            "end": 71,
+            "frames": 11
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+            "start": 35,
+            "end": 71,
+            "frames": 37
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 38,
+            "end": 73,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 48,
+            "end": 71,
+            "frames": 24
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+            "start": 52,
+            "end": 70,
+            "frames": 19
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/932122061900/18.json.gz",
+            "start": 56,
+            "end": 64,
+            "frames": 9
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/836212060125/10.json.gz",
+            "start": 43,
+            "end": 71,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+            "start": 24,
+            "end": 30,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 36,
+            "end": 46,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 30,
+            "end": 37,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+            "start": 22,
+            "end": 29,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+            "start": 45,
+            "end": 71,
+            "frames": 27
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 33,
+            "end": 71,
+            "frames": 39
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 38,
+            "end": 49,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 59,
+            "end": 71,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 38,
+            "end": 48,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 30,
+        "frames": 676,
+        "fraction_published": 0.04976442873969376,
+        "fraction_labeled": 0.046782006920415224,
+        "longest_run": 34,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 22,
+            "end": 35,
+            "frames": 14
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 38,
+            "end": 42,
+            "frames": 5
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 49,
+            "end": 65,
+            "frames": 17
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 19,
+            "end": 29,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 37,
+            "end": 41,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 29,
+            "end": 45,
+            "frames": 17
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 29,
+            "end": 44,
+            "frames": 16
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 33,
+            "end": 40,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 16,
+            "end": 34,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+            "start": 55,
+            "end": 68,
+            "frames": 14
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 43,
+            "end": 73,
+            "frames": 31
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 48,
+            "end": 71,
+            "frames": 24
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+            "start": 53,
+            "end": 64,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 36,
+            "end": 46,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 30,
+            "end": 35,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 38,
+            "end": 71,
+            "frames": 34
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 43,
+            "end": 49,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 54,
+            "end": 60,
+            "frames": 7
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 45,
+        "frames": 454,
+        "fraction_published": 0.033421672555948176,
+        "fraction_labeled": 0.031418685121107265,
+        "longest_run": 32,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 52,
+            "end": 65,
+            "frames": 14
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 43,
+            "end": 69,
+            "frames": 27
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 40,
+            "end": 45,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 40,
+            "end": 44,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 50,
+            "end": 57,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 35,
+            "end": 40,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 48,
+            "end": 58,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 48,
+            "end": 71,
+            "frames": 24
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+            "start": 59,
+            "end": 63,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 36,
+            "end": 46,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 60,
+        "frames": 311,
+        "fraction_published": 0.022894581861012956,
+        "fraction_labeled": 0.02152249134948097,
+        "longest_run": 32,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 54,
+            "end": 65,
+            "frames": 12
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 42,
+            "end": 69,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 36,
+            "end": 46,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          }
+        ]
+      },
+      {
+        "field": "angle_deg",
+        "greater_than": 90,
+        "frames": 130,
+        "fraction_published": 0.009570082449941108,
+        "fraction_labeled": 0.008996539792387544,
+        "longest_run": 32,
+        "runs_at_least_five": [
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 57,
+            "end": 71,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 45,
+            "end": 75,
+            "frames": 31
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 50,
+            "end": 56,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 58,
+            "end": 69,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 10,
+        "frames": 1693,
+        "fraction_published": 0.1246319199057715,
+        "fraction_labeled": 0.11716262975778546,
+        "longest_run": 40,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_145132/932122060857/9.json.gz",
+            "start": 24,
+            "end": 29,
+            "frames": 6
+          },
+          {
+            "stream": "20200709-subject-01/20200709_145132/932122060857/9.json.gz",
+            "start": 31,
+            "end": 56,
+            "frames": 26
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/13.json.gz",
+            "start": 48,
+            "end": 71,
+            "frames": 24
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 51,
+            "end": 71,
+            "frames": 21
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 20,
+            "end": 42,
+            "frames": 23
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 49,
+            "end": 65,
+            "frames": 17
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 16,
+            "end": 29,
+            "frames": 14
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+            "start": 42,
+            "end": 69,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 32,
+            "end": 41,
+            "frames": 10
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/932122060857/21.json.gz",
+            "start": 34,
+            "end": 42,
+            "frames": 9
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/932122060857/21.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150326/932122060861/12.json.gz",
+            "start": 55,
+            "end": 66,
+            "frames": 12
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/20.json.gz",
+            "start": 3,
+            "end": 9,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/20.json.gz",
+            "start": 31,
+            "end": 35,
+            "frames": 5
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+            "start": 60,
+            "end": 67,
+            "frames": 8
+          },
+          {
+            "stream": "20200709-subject-01/20200709_153322/932122060861/21.json.gz",
+            "start": 37,
+            "end": 67,
+            "frames": 31
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/839512060362/7.json.gz",
+            "start": 20,
+            "end": 31,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/839512060362/7.json.gz",
+            "start": 42,
+            "end": 71,
+            "frames": 30
+          },
+          {
+            "stream": "20200813-subject-02/20200813_151204/932122060861/7.json.gz",
+            "start": 39,
+            "end": 71,
+            "frames": 33
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/7.json.gz",
+            "start": 41,
+            "end": 45,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 23,
+            "end": 45,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+            "start": 56,
+            "end": 73,
+            "frames": 18
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 27,
+            "end": 44,
+            "frames": 18
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152056/932122061900/17.json.gz",
+            "start": 45,
+            "end": 63,
+            "frames": 19
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152056/932122061900/17.json.gz",
+            "start": 67,
+            "end": 73,
+            "frames": 7
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152240/840412060917/17.json.gz",
+            "start": 35,
+            "end": 64,
+            "frames": 30
+          },
+          {
+            "stream": "20200709-subject-01/20200709_152240/932122061900/17.json.gz",
+            "start": 38,
+            "end": 73,
+            "frames": 36
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/10.json.gz",
+            "start": 25,
+            "end": 39,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 29,
+            "end": 40,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 24,
+            "end": 33,
+            "frames": 10
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 28,
+            "end": 38,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 16,
+            "end": 34,
+            "frames": 19
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200709-subject-01/20200709_142446/932122062010/2.json.gz",
+            "start": 41,
+            "end": 71,
+            "frames": 31
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/7.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+            "start": 35,
+            "end": 71,
+            "frames": 37
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/932122062010/9.json.gz",
+            "start": 58,
+            "end": 65,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/841412060263/15.json.gz",
+            "start": 34,
+            "end": 73,
+            "frames": 40
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 35,
+            "end": 73,
+            "frames": 39
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/5.json.gz",
+            "start": 36,
+            "end": 57,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/13.json.gz",
+            "start": 60,
+            "end": 71,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 31,
+            "end": 36,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 32,
+            "end": 36,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 48,
+            "end": 71,
+            "frames": 24
+          },
+          {
+            "stream": "20200709-subject-01/20200709_145837/932122061900/11.json.gz",
+            "start": 26,
+            "end": 43,
+            "frames": 18
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/836212060125/10.json.gz",
+            "start": 41,
+            "end": 71,
+            "frames": 31
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/836212060125/11.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/932122061900/11.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+            "start": 19,
+            "end": 41,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 20,
+            "end": 29,
+            "frames": 10
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 36,
+            "end": 46,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 29,
+            "end": 39,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200709-subject-01/20200709_151502/839512060362/15.json.gz",
+            "start": 66,
+            "end": 71,
+            "frames": 6
+          },
+          {
+            "stream": "20200709-subject-01/20200709_151502/932122062010/15.json.gz",
+            "start": 39,
+            "end": 51,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+            "start": 22,
+            "end": 30,
+            "frames": 9
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+            "start": 32,
+            "end": 71,
+            "frames": 40
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 33,
+            "end": 71,
+            "frames": 39
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/11.json.gz",
+            "start": 33,
+            "end": 39,
+            "frames": 7
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 37,
+            "end": 49,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 59,
+            "end": 71,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 37,
+            "end": 48,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 25,
+        "frames": 839,
+        "fraction_published": 0.06176383981154299,
+        "fraction_labeled": 0.05806228373702422,
+        "longest_run": 38,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+            "start": 53,
+            "end": 71,
+            "frames": 19
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 20,
+            "end": 42,
+            "frames": 23
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 49,
+            "end": 65,
+            "frames": 17
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 19,
+            "end": 29,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+            "start": 42,
+            "end": 69,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 37,
+            "end": 41,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 33,
+            "end": 45,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+            "start": 59,
+            "end": 73,
+            "frames": 15
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 31,
+            "end": 44,
+            "frames": 14
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+            "start": 50,
+            "end": 73,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 36,
+            "end": 40,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+            "start": 44,
+            "end": 75,
+            "frames": 32
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 31,
+            "end": 38,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 16,
+            "end": 25,
+            "frames": 10
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 30,
+            "end": 34,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+            "start": 56,
+            "end": 63,
+            "frames": 8
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 36,
+            "end": 73,
+            "frames": 38
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 48,
+            "end": 71,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/836212060125/10.json.gz",
+            "start": 44,
+            "end": 71,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_153152/932122061900/11.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+            "start": 19,
+            "end": 38,
+            "frames": 20
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 36,
+            "end": 46,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+            "start": 50,
+            "end": 71,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 30,
+            "end": 39,
+            "frames": 10
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 38,
+            "end": 50,
+            "frames": 13
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+            "start": 52,
+            "end": 71,
+            "frames": 20
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+            "start": 41,
+            "end": 49,
+            "frames": 9
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 44,
+            "end": 48,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 50,
+        "frames": 340,
+        "fraction_published": 0.02502944640753828,
+        "fraction_labeled": 0.023529411764705882,
+        "longest_run": 29,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 20,
+            "end": 35,
+            "frames": 16
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 38,
+            "end": 42,
+            "frames": 5
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 49,
+            "end": 65,
+            "frames": 17
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+            "start": 42,
+            "end": 69,
+            "frames": 28
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+            "start": 63,
+            "end": 73,
+            "frames": 11
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+            "start": 44,
+            "end": 48,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 48,
+            "end": 59,
+            "frames": 12
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+            "start": 66,
+            "end": 71,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+            "start": 48,
+            "end": 71,
+            "frames": 24
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+            "start": 32,
+            "end": 37,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 75,
+        "frames": 216,
+        "fraction_published": 0.015901060070671377,
+        "fraction_labeled": 0.01494809688581315,
+        "longest_run": 29,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 23,
+            "end": 32,
+            "frames": 10
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 49,
+            "end": 65,
+            "frames": 17
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+            "start": 49,
+            "end": 71,
+            "frames": 23
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          }
+        ]
+      },
+      {
+        "field": "add_mm",
+        "greater_than": 100,
+        "frames": 178,
+        "fraction_published": 0.013103651354534746,
+        "fraction_labeled": 0.01231833910034602,
+        "longest_run": 29,
+        "runs_at_least_five": [
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 51,
+            "end": 65,
+            "frames": 15
+          },
+          {
+            "stream": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+            "start": 67,
+            "end": 71,
+            "frames": 5
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+            "start": 41,
+            "end": 69,
+            "frames": 29
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 39,
+            "end": 44,
+            "frames": 6
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+            "start": 48,
+            "end": 69,
+            "frames": 22
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+            "start": 47,
+            "end": 71,
+            "frames": 25
+          },
+          {
+            "stream": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+            "start": 46,
+            "end": 71,
+            "frames": 26
+          },
+          {
+            "stream": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+            "start": 54,
+            "end": 71,
+            "frames": 18
+          }
+        ]
+      }
+    ]
+  }
+}

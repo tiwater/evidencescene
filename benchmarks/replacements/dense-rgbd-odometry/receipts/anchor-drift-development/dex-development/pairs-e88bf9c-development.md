@@ -1,0 +1,5 @@
+# GPU surface-pair candidate on the opened DexYCB recordings
+
+The full replay of `e88bf9c` covered 170 tracks, 20 recordings and 12,328 raw pose slots. Every returned matrix and abstention matched `3d89994`. Each candidate's raw source hashes were checked independently. [Raw archive source audit](pairs-e88bf9c-identities.json)
+
+Against the archived native BundleTrack trajectories, the paired recording-balanced failure-inclusive ADD-AUC gain was 0.02165 (95% subject-cluster interval 0.00393–0.03936). The candidate published 11,440 of 12,158 scored frames, compared with 11,376 for native, and had zero published rotations over 90° compared with 130. On grasped objects the candidate gained 0.02495 AUC but published 2,763 of 2,864 frames compared with 2,787 for native. The two development subjects limit inference. The candidate ran on the RTX 5090 and the archived comparator on a T4. This result supports an accuracy comparison only. The independent trials require a matched T4 for each pair. [Recording and subgroup results](pairs-e88bf9c-open-aggregate.json)

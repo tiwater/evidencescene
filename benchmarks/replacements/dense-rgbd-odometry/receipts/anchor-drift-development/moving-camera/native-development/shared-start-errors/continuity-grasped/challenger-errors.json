@@ -1,0 +1,193 @@
+{
+  "parent": "42bc1998a46e4bd73d7c2ff0b80db262b40e6278",
+  "trial": "cf6dd35044abe0e3219d2fb40b6ced3087c0e678",
+  "changes": [
+    {
+      "stream": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+      "frame": 46,
+      "kind": "altered",
+      "parent": {
+        "frame": 46,
+        "credit": 0.8831566477226066,
+        "add_mm": 11.68433522773934,
+        "angle_deg": 9.85531181822599,
+        "center_mm": 8.846381261682335,
+        "lateral_center_mm": 6.412571974573373,
+        "signed_depth_center_mm": 6.094044806034865
+      },
+      "trial": {
+        "frame": 46,
+        "credit": 0.8974059215750865,
+        "add_mm": 10.25940784249135,
+        "angle_deg": 10.09936078037558,
+        "center_mm": 3.5993665321910195,
+        "lateral_center_mm": 3.5060127170514797,
+        "signed_depth_center_mm": 0.8144410727180383
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 24,
+      "kind": "altered",
+      "parent": {
+        "frame": 24,
+        "credit": 0.9906892322311162,
+        "add_mm": 0.9310767768883821,
+        "angle_deg": 0.7337989867503135,
+        "center_mm": 0.9130812028748528,
+        "lateral_center_mm": 0.7179742890083297,
+        "signed_depth_center_mm": 0.5641189620695013
+      },
+      "trial": {
+        "frame": 24,
+        "credit": 0.9889464121900085,
+        "add_mm": 1.1053587809991512,
+        "angle_deg": 1.7651089567156895,
+        "center_mm": 1.0567633032520314,
+        "lateral_center_mm": 0.9442768043571754,
+        "signed_depth_center_mm": 0.47443650349983163
+      }
+    },
+    {
+      "stream": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "frame": 28,
+      "kind": "altered",
+      "parent": {
+        "frame": 28,
+        "credit": 0.9940532247075637,
+        "add_mm": 0.5946775292436287,
+        "angle_deg": 0.6741160750489809,
+        "center_mm": 0.5756489122326223,
+        "lateral_center_mm": 0.5575390135536101,
+        "signed_depth_center_mm": 0.14325473297684957
+      },
+      "trial": {
+        "frame": 28,
+        "credit": 0.9896602980551452,
+        "add_mm": 1.0339701944854787,
+        "angle_deg": 2.8428872461061907,
+        "center_mm": 0.9754275976433768,
+        "lateral_center_mm": 0.828501456622445,
+        "signed_depth_center_mm": 0.5148245668369142
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 67,
+      "kind": "altered",
+      "parent": {
+        "frame": 67,
+        "credit": 0.2608879172709688,
+        "add_mm": 73.91120827290312,
+        "angle_deg": 21.889882320344128,
+        "center_mm": 71.54237984568668,
+        "lateral_center_mm": 68.11401632615295,
+        "signed_depth_center_mm": -21.881336657185354
+      },
+      "trial": {
+        "frame": 67,
+        "credit": 0.38680321046684074,
+        "add_mm": 61.31967895331593,
+        "angle_deg": 21.38108520303214,
+        "center_mm": 58.5512450310237,
+        "lateral_center_mm": 56.95424109513118,
+        "signed_depth_center_mm": -13.581705193408085
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 68,
+      "kind": "altered",
+      "parent": {
+        "frame": 68,
+        "credit": 0.25545429749356285,
+        "add_mm": 74.45457025064371,
+        "angle_deg": 21.78408511239993,
+        "center_mm": 72.12097733968929,
+        "lateral_center_mm": 68.43891567868498,
+        "signed_depth_center_mm": -22.74972951834426
+      },
+      "trial": {
+        "frame": 68,
+        "credit": 0.3820609209930723,
+        "add_mm": 61.793907900692766,
+        "angle_deg": 21.28239199640678,
+        "center_mm": 59.0675457386075,
+        "lateral_center_mm": 57.308069036827604,
+        "signed_depth_center_mm": -14.309443834499284
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 69,
+      "kind": "altered",
+      "parent": {
+        "frame": 69,
+        "credit": 0.24947400745782944,
+        "add_mm": 75.05259925421706,
+        "angle_deg": 21.781175950506167,
+        "center_mm": 72.72186070416089,
+        "lateral_center_mm": 68.66349338814764,
+        "signed_depth_center_mm": -23.953991316922206
+      },
+      "trial": {
+        "frame": 69,
+        "credit": 0.3919742009262168,
+        "add_mm": 60.80257990737832,
+        "angle_deg": 21.371161303551226,
+        "center_mm": 58.00293141913929,
+        "lateral_center_mm": 54.30743019915191,
+        "signed_depth_center_mm": -20.372606077220915
+      }
+    },
+    {
+      "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "frame": 70,
+      "kind": "altered",
+      "parent": {
+        "frame": 70,
+        "credit": 0.2456881995338973,
+        "add_mm": 75.43118004661027,
+        "angle_deg": 21.72525299230664,
+        "center_mm": 73.12505177868606,
+        "lateral_center_mm": 69.0331362915936,
+        "signed_depth_center_mm": -24.118442971754607
+      },
+      "trial": {
+        "frame": 70,
+        "credit": 0.3877522416446906,
+        "add_mm": 61.22477583553095,
+        "angle_deg": 21.3131196170938,
+        "center_mm": 58.46176205959351,
+        "lateral_center_mm": 54.60138192818623,
+        "signed_depth_center_mm": -20.89178581751369
+      }
+    }
+  ],
+  "summary": {
+    "added": {
+      "positions": 0,
+      "scored": 0,
+      "lower_add": 0,
+      "higher_add": 0,
+      "median_add_improvement_mm": null,
+      "worst_add_improvement_mm": null
+    },
+    "altered": {
+      "positions": 7,
+      "scored": 7,
+      "lower_add": 5,
+      "higher_add": 2,
+      "median_add_improvement_mm": 12.591529319587195,
+      "worst_add_improvement_mm": -0.43929266524184996
+    },
+    "lost": {
+      "positions": 0,
+      "scored": 0,
+      "lower_add": 0,
+      "higher_add": 0,
+      "median_add_improvement_mm": null,
+      "worst_add_improvement_mm": null
+    }
+  }
+}

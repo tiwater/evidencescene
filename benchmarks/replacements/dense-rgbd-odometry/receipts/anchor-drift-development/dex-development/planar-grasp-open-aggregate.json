@@ -1,0 +1,360 @@
+{
+  "sdk_revision": "00e6fd99003d188b902689f51147c7a8baf2afe2",
+  "registered_tracks": 170,
+  "recordings": 20,
+  "sources": [
+    {
+      "sdk": "local-dex-planar-grasp-original",
+      "native": "matched-t4-combined-original",
+      "sdk_summary_sha256": "e0107b4d556f7fc37269d8a8e4930b540610b7e726af5678139038acc6149176",
+      "native_rows_sha256": "4f99f978f8df78358d5f759583db972bfb627570b111d1ef95e97e2c7b7bc406",
+      "paired_comparison_sha256": "ead89ddac21fb12660dad0947c57ac369e27de3f2989f75a9591dfca477b906c"
+    },
+    {
+      "sdk": "local-dex-planar-grasp",
+      "native": "matched-t4-combined-second",
+      "sdk_summary_sha256": "bc3c3d321ec914aaee6927e87d2e409b9a7033bb3e221f4c50e830faaf4e15d3",
+      "native_rows_sha256": "3eb72023bdfaee2c4e3e0290e9b8d63079e5eb01cc1e5bb4e81bf021fb835430",
+      "paired_comparison_sha256": "49b266db4d45bbf7796f132c45739cc1d315d3d659cc7cad847475641eb8c814"
+    },
+    {
+      "sdk": "local-dex-planar-grasp-grasps",
+      "native": "matched-t4-combined-third",
+      "sdk_summary_sha256": "c41022ed702cae189eea029ee84cf670da222e72b0e6a31f551085f8b64cdca1",
+      "native_rows_sha256": "a2f0e1ba8592e534c9fc4a7baae9c02aee78ab035463228c6addefc2da0f67fe",
+      "paired_comparison_sha256": "d6fb998cc1a55f71a8e62e188301c763718cf16fb70b6940fabebc714bba3143"
+    },
+    {
+      "sdk": "local-dex-planar-grasp-fresh",
+      "native": "matched-t4-integrated-recovery",
+      "sdk_summary_sha256": "bc28e04ef56b1444d3318be1f915b059deb31f6f549f396ccf8ce1d9f5f163cc",
+      "native_rows_sha256": "4bef16ab7ca3640ea8e9123266b398ff625f99ff65909c39cb443f1179dba11c",
+      "paired_comparison_sha256": "a5466b040fccf7dde23505489c383dac2423edf4aa9ed391e3f698311adffcf6"
+    },
+    {
+      "sdk": "local-dex-planar-grasp-fifth",
+      "native": "matched-t4-grasp-silhouette-transfer",
+      "sdk_summary_sha256": "704036ea7cd00e6f018feeff26824a35eb7abc79e08937f953e1b2804f2501c8",
+      "native_rows_sha256": "f88b38e4b5bb9c82434e4dad49ef6976a63eaeac651c757e015d5811ed31e638",
+      "paired_comparison_sha256": "3690eb4544de04607daa97766b5a63a9e8896ab8ba304ff8d888a57292fd2e9d"
+    }
+  ],
+  "all": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_142446",
+        "paired_auc_gain": 0.004236822474320945,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_144854",
+        "paired_auc_gain": 0.006831021637591139,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145132",
+        "paired_auc_gain": 0.004721416838885928,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145837",
+        "paired_auc_gain": 0.0029746608018294957,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150326",
+        "paired_auc_gain": 0.00036969092826668606,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150654",
+        "paired_auc_gain": 0.008645248960471705,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152056",
+        "paired_auc_gain": 0.0008442926915718241,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152240",
+        "paired_auc_gain": 0.004342375401546672,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152541",
+        "paired_auc_gain": -0.0009014553030990968,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_153322",
+        "paired_auc_gain": 0.005492962903351028,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_150911",
+        "paired_auc_gain": 0.047134202738373224,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_151204",
+        "paired_auc_gain": 0.1137316002828873,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_153152",
+        "paired_auc_gain": 0.019621846527329942,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154029",
+        "paired_auc_gain": -0.01160345569147063,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154304",
+        "paired_auc_gain": 0.09743846174987374,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154808",
+        "paired_auc_gain": -0.010811781227060835,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155058",
+        "paired_auc_gain": -0.026873894614813338,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155356",
+        "paired_auc_gain": 0.06818270473867913,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155633",
+        "paired_auc_gain": 0.05530512423116587,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155922",
+        "paired_auc_gain": 0.027441149254235835,
+        "scored_camera_object_tracks": 6
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 12158,
+        "published": 11376,
+        "over90": 130,
+        "coverage": 0.9356802105609475,
+        "severe_per_labeled": 0.010692548116466524,
+        "severe_per_published": 0.011427566807313643
+      },
+      "candidate": {
+        "labeled": 12158,
+        "published": 11412,
+        "over90": 0,
+        "coverage": 0.9386412238855075,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": true,
+    "recording_mean_paired_auc_gain": 0.02085614976619683,
+    "worst_recording": {
+      "cluster": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "paired_auc_gain": -0.026873894614813338,
+      "scored_camera_object_tracks": 6
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.0037557037334736325,
+      0.03795659579892002
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.03795659579892002,
+      "20200813-subject-02": 0.0037557037334736308
+    }
+  },
+  "grasped": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_142446",
+        "paired_auc_gain": 0.010359881788063574,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_144854",
+        "paired_auc_gain": 0.01592296778778396,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145132",
+        "paired_auc_gain": 0.017575163484397305,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145837",
+        "paired_auc_gain": 0.0058240910731061635,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150326",
+        "paired_auc_gain": -0.00013161930571475855,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150654",
+        "paired_auc_gain": 0.024438399812494627,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152056",
+        "paired_auc_gain": -0.000958531937986784,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152240",
+        "paired_auc_gain": 0.008551880724814886,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_152541",
+        "paired_auc_gain": -0.003945939369841556,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_153322",
+        "paired_auc_gain": 0.02741367751177587,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_150911",
+        "paired_auc_gain": 0.1728119547630636,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_151204",
+        "paired_auc_gain": 0.06575209540139215,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_153152",
+        "paired_auc_gain": 0.0485047426765115,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154029",
+        "paired_auc_gain": -0.032531280414747454,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154304",
+        "paired_auc_gain": -0.09188786038460905,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_154808",
+        "paired_auc_gain": -0.056465522995106876,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155058",
+        "paired_auc_gain": -0.04635226297265588,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155356",
+        "paired_auc_gain": 0.1422424273030606,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155633",
+        "paired_auc_gain": 0.060103120328809545,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_155922",
+        "paired_auc_gain": 0.08377209164618182,
+        "scored_camera_object_tracks": 2
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 2864,
+        "published": 2787,
+        "over90": 108,
+        "coverage": 0.9731145251396648,
+        "severe_per_labeled": 0.03770949720670391,
+        "severe_per_published": 0.038751345532831
+      },
+      "candidate": {
+        "labeled": 2864,
+        "published": 2738,
+        "over90": 0,
+        "coverage": 0.9560055865921788,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.022549973846039663,
+    "worst_recording": {
+      "cluster": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "paired_auc_gain": -0.09188786038460905,
+      "scored_camera_object_tracks": 2
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.010504997156889328,
+      0.034594950535189996
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.034594950535189996,
+      "20200813-subject-02": 0.010504997156889328
+    }
+  }
+}

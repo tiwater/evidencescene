@@ -1,0 +1,24 @@
+{
+  "sequence": "cracker_box_yalehand0",
+  "masks": "reference",
+  "candidate": {
+    "auc": 0.8627838240918303,
+    "published": 1296,
+    "denominator": 1326,
+    "over90": 0,
+    "update_p50_ms": 10.345365000830498,
+    "update_p95_ms": 13.103463494189782
+  },
+  "bundletrack": {
+    "auc": 0.7616704517783088,
+    "published": 1266,
+    "denominator": 1326,
+    "over90": 0,
+    "update_p50_ms": 41.665499999999994,
+    "update_p95_ms": 67.6265
+  },
+  "update_process_peak_rss_kib": 129532,
+  "decoded_inputs_sha256": "a9343abf90318fdd73ea1c8ae3a6498a395a2b9f9c6459c463073ff6377c1bf9",
+  "baseline_sha256": "51fc1a9c58e8795007ca40de1346902e4d2ece9bf566d990f7d6aca604b878c4",
+  "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f"
+}

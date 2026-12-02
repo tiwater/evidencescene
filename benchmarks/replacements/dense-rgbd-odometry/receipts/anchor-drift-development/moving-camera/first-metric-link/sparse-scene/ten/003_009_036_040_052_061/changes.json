@@ -1,0 +1,89 @@
+{
+  "003_009_036_040_052_061": {
+    "visible": 6,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 927,
+        "published": 862,
+        "over90": 0,
+        "mean_object_auc": 0.8724877599792631
+      },
+      "candidate": {
+        "denominator": 927,
+        "published": 874,
+        "over90": 0,
+        "mean_object_auc": 0.8839595135968902
+      }
+    },
+    "frames": {
+      "identical": 868,
+      "both_missing": 2480,
+      "changed": 0,
+      "added": 12,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "052_extra_large_clamp",
+        2,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        53,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        55,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        92,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        97,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        101,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        104,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        108,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        116,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        120,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        121,
+        "added"
+      ],
+      [
+        "052_extra_large_clamp",
+        133,
+        "added"
+      ]
+    ]
+  }
+}

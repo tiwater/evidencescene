@@ -1,0 +1,62 @@
+{
+  "local-dex-pairs-e88bf9c": {
+    "control": {
+      "git_revision": "3d89994371616782eb0225a93212c9ce3a306927",
+      "verified": 38,
+      "worker_sha256": "191b5b1a1a99d88fb8540923d91f69c01eff5c9a36425a017761b52e418d5375"
+    },
+    "candidate": {
+      "git_revision": "e88bf9c3c53f05f0616bd989955d21f869aa37ea",
+      "verified": 38,
+      "worker_sha256": "45624a39a0cfc3fb9a2f67a0544b92efaa2db00e31bfabece760caa24e97dd1a"
+    }
+  },
+  "local-dex-pairs-e88bf9c-fifth": {
+    "control": {
+      "git_revision": "3d89994371616782eb0225a93212c9ce3a306927",
+      "verified": 32,
+      "worker_sha256": "191b5b1a1a99d88fb8540923d91f69c01eff5c9a36425a017761b52e418d5375"
+    },
+    "candidate": {
+      "git_revision": "e88bf9c3c53f05f0616bd989955d21f869aa37ea",
+      "verified": 32,
+      "worker_sha256": "45624a39a0cfc3fb9a2f67a0544b92efaa2db00e31bfabece760caa24e97dd1a"
+    }
+  },
+  "local-dex-pairs-e88bf9c-fresh": {
+    "control": {
+      "git_revision": "3d89994371616782eb0225a93212c9ce3a306927",
+      "verified": 34,
+      "worker_sha256": "191b5b1a1a99d88fb8540923d91f69c01eff5c9a36425a017761b52e418d5375"
+    },
+    "candidate": {
+      "git_revision": "e88bf9c3c53f05f0616bd989955d21f869aa37ea",
+      "verified": 34,
+      "worker_sha256": "45624a39a0cfc3fb9a2f67a0544b92efaa2db00e31bfabece760caa24e97dd1a"
+    }
+  },
+  "local-dex-pairs-e88bf9c-original": {
+    "control": {
+      "git_revision": "3d89994371616782eb0225a93212c9ce3a306927",
+      "verified": 30,
+      "worker_sha256": "191b5b1a1a99d88fb8540923d91f69c01eff5c9a36425a017761b52e418d5375"
+    },
+    "candidate": {
+      "git_revision": "e88bf9c3c53f05f0616bd989955d21f869aa37ea",
+      "verified": 30,
+      "worker_sha256": "45624a39a0cfc3fb9a2f67a0544b92efaa2db00e31bfabece760caa24e97dd1a"
+    }
+  },
+  "local-dex-pairs-e88bf9c-grasps": {
+    "control": {
+      "git_revision": "3d89994371616782eb0225a93212c9ce3a306927",
+      "verified": 36,
+      "worker_sha256": "191b5b1a1a99d88fb8540923d91f69c01eff5c9a36425a017761b52e418d5375"
+    },
+    "candidate": {
+      "git_revision": "e88bf9c3c53f05f0616bd989955d21f869aa37ea",
+      "verified": 36,
+      "worker_sha256": "45624a39a0cfc3fb9a2f67a0544b92efaa2db00e31bfabece760caa24e97dd1a"
+    }
+  }
+}

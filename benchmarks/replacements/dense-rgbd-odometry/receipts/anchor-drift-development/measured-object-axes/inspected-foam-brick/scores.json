@@ -1,0 +1,49 @@
+{
+  "subject": "20200813-subject-02",
+  "action": "20200813_155922",
+  "camera": "836212060125",
+  "target": 21,
+  "scope": "Inspected development track. All rows after the first visible frame are included. The SDK consumed the same registered color, depth, target mask and intrinsics. The annotated pose and mesh were used only by the scorer.",
+  "runs": {
+    "original_sdk": {
+      "labeled": 71,
+      "published": 39,
+      "over90": 0,
+      "auc": 0.518566788962992
+    },
+    "native": {
+      "labeled": 71,
+      "published": 69,
+      "over90": 15,
+      "auc": 0.7408443127534577
+    },
+    "range_only": {
+      "labeled": 71,
+      "published": 71,
+      "over90": 21,
+      "auc": 0.7477312064278229,
+      "trajectory_sha256": "bac667db8a14391dbc95a088a4bcf9734e00e0f84bc1eb67b32f92b78ebaf2a1"
+    },
+    "axes_without_transport": {
+      "labeled": 71,
+      "published": 71,
+      "over90": 18,
+      "auc": 0.8003425027313069,
+      "trajectory_sha256": "2954b6c137be9177ee41d4472597ce0a22d7be678be5123c612c11eec5c1d847"
+    },
+    "axes_transport": {
+      "labeled": 71,
+      "published": 71,
+      "over90": 8,
+      "auc": 0.8507777817935419,
+      "trajectory_sha256": "2ea0d825394e8c92ecab7ce3732da13c90cb05d3c8fea5296d549691e1f4b6a6"
+    },
+    "axes_with_abstention": {
+      "labeled": 71,
+      "published": 63,
+      "over90": 0,
+      "auc": 0.7954298692921858,
+      "trajectory_sha256": "95a449d81f3198468515422afcc450952aeda59a8097433e09aaa1857db4b4e6"
+    }
+  }
+}

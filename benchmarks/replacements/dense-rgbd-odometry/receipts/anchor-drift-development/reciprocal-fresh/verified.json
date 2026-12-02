@@ -1,0 +1,914 @@
+{
+  "arms": {
+    "cf6dd35": "cf6dd35044abe0e3219d2fb40b6ced3087c0e678",
+    "889d891": "889d891fca502eeb46653b5f86539473137933fc"
+  },
+  "rows": [
+    {
+      "stream": "20200709-subject-01/20200709_143340/836212060125/2.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_143340",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9972877104751042,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9972877104751042,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "4b8425014333bd4b84de5c14951e3135cdc1a21ba295c5d580dbc6ab8ab2d086",
+        "d7bf9519152e2c37378b698fc14682545cf806c2f8a972fc74bc0a04ce8601fb"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/836212060125/5.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_143340",
+      "grasped": true,
+      "parent": {
+        "auc": 0.9102642798463303,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9102642798463303,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "3939f0a131edc47a117a125aca8598c63a05d06de2912df0c47add8cc500286e",
+        "246163f7eb1022030f502a419b0989700d6f93ce11da68ab91d7bdb1c439fad9"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/836212060125/20.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_143340",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9349296888234926,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9349296888234926,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "7c201a33fcc8f8047b698db45e74a63eef0c721baa6251070fa848c986b33487",
+        "4aa67ac90cc5ebae0a9f3a3a81881bfa461ccd1b65c93bb57560ad5bf28bf8d0"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/932122060857/2.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_143340",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9859111965162994,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9859111965162994,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "a2f0382cb94e61a9a14eef2262f50152b6a2a9b485d3431cdfbba6068aeed3cb",
+        "8fc184765c76aeead04ceb19b2897d93a0d7f8e664c5b781eba0f19ce0f142b4"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/932122060857/5.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_143340",
+      "grasped": true,
+      "parent": {
+        "auc": 0.914601210174466,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.914601210174466,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "cceaf210100369d2ef79fd58a6e31806b4d7c7f2173a222902fbbc393b0d3b93",
+        "202aa0f6631b1cae9a6b8d24558df836b08d9e239fba277f4264fcc757be372c"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/932122060857/20.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_143340",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9750775632675093,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9750775632675093,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "1f30a621f264fc0b59058132e7231b8d751cd590d765e96b162d967844e5298a",
+        "f45470ebefc0188c886409a01c6fb01aae0422a235f83e813c91d3a1e0a81082"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/836212060125/11.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_145915",
+      "grasped": true,
+      "parent": {
+        "auc": 0.9192612156139549,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9192612156139549,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "dccad54a04c4448141c6bc59e124c299bd0837296956fed8b87e5d71f44e42fc",
+        "14f7eeba7987a8b89d6b3a9494b9793eb34b503ed7ca8c73ac35a80256f0f82a"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/836212060125/12.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_145915",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9239651443269247,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9239651443269247,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "c1d714e1362f6c0c96b46b415a4f0178e60d5304011983f0d0afd2f70694ccd2",
+        "c3e9f018ec7267df86af517bca782459456fc0e844bdc02735cb7e6eb7cf2b7f"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/836212060125/15.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_145915",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9967232090504556,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9967232090504556,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "b128ead65c90628ce79d9582d7a1e214e874eccce11db6c012aabc77abbaf804",
+        "018da8aa82ea67645a22185682868590d06b4a8d409a830a1e85f2779b8e84f0"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/932122060857/11.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_145915",
+      "grasped": true,
+      "parent": {
+        "auc": 0.852084425594582,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.852084425594582,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "a7b92f9a11c5641715df315bac5eccb3ff1349ef07536c1e4312a9c91b3cfa24",
+        "8acca85b32bf7ee6e2c0b973ae8c7c761ff29d4ed6c0a039ae809716cb011868"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/932122060857/12.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_145915",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9337182955548476,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9337182955548476,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "d8b31a2892169e17f5010c3172f5c246bf2419abdb777bf895bf14069aafc6a6",
+        "b6df781422878e05a71445f6fe7e4dca1b187bfd73584bde30ed946cef6ad679"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/932122060857/15.json.gz",
+      "subject": "20200709-subject-01",
+      "session": "20200709_145915",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9871808204473359,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9871808204473359,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "d30254ceb68530315b8d12f1d40ae7eae9cf44b7c8c724cc465280cf4281c549",
+        "e3ded3fb624103c468884a42addb03b4a6266700b615e29f27ec3402f677cfdb"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/4.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9978074371981864,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9978074371981864,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "13e0a957b2f48cad771d4fd3ed71a5aa0390361134eea23f3cf49c6ccd310c99",
+        "fe9c12bb811edfec7e9b963609590958614f5449c995a37798c26cf3ee1e6c89"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/8.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": true,
+      "parent": {
+        "auc": 0.7986174712624078,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.7986174712624078,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "586bdcee1ca52df46f7b487087d69992e392a1ce01c14ff6166beecf5d681dfb",
+        "c67f028cdab8b171ec3a354c408b4605acae53a026a91be2f27bc63e719c8cdf"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/10.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "150b0329f63ad15f653a312b8d1a6bb57fc03c12628a7a4f6eb66e382ec315f4",
+        "bd27e48849f61f6bc62bbd025a7ab82e73491a63a4c0096885d3ac4b0b453bb1"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/15.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.995457438063373,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.995457438063373,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "1d11072df4b3a02ec25966d293faf4cc3bec62fa125f48e5a3bebef5d03702eb",
+        "f1cc4d04887e3a565769b5c0ce09ba835f0b5fefa1d663b908692efbd1c89b1d"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/16.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9973334495029734,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9973334495029734,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "f431a27fa16f8ffe041d3144d9273287fcf4df2a1f35d530ef93a6e9df0df7d0",
+        "589967c369a101d9aa8adb87a73102d8ad1fdf6304d59beedca373e580092b1e"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/4.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9965837153669795,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9965837153669795,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "5e9b3ea27e610021e197e107c845285572f213b96d3b6e76ff2330a99be14cab",
+        "a633ee223f18041c3783bbba02fc23d436951fc37afb0f5c4b3d85e4b4399e2a"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/8.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": true,
+      "parent": {
+        "auc": 0.9592513163811244,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9592513163811244,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "0b1f9767144481082466a9ec7291e1ce24414cb3fd64849665cb44c4ad3e7d67",
+        "0dc89e18af19514753cc108eee3ceccfc5f30110a5776e76c8a7d9fdd7331f05"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/10.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.6706627656560651,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.6706627656560651,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "7e2a0debefa7f6de565a4660f32131baaa0f3b5bf6147af4d540da2e9830847f",
+        "1aa0f8f2afc752f354bf33682055e699abacaaae0613a526640d838baf345831"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/15.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9854058277191703,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9854058277191703,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "77e11c6777e025d8df0f4a49d91beb23f7721827bd24d01266b66ed5af54df77",
+        "d1f5227909a1b7897b1db9a1755d2adbe6462c9bb9666b6dfdcb504381b6e8fb"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/16.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152028",
+      "grasped": false,
+      "parent": {
+        "auc": 0.6278115030486839,
+        "denominator": 71,
+        "published": 59,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.6278115030486839,
+        "denominator": 71,
+        "published": 59,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "492df780ef7012670b355eda51c070ded226f7a85cb289ab313ee8555f84fa12",
+        "78b2bc49baa61583a47508401f7ec769906c79d258f7a6b026a5f15ba2fab024"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/5.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9863091227360699,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9863091227360699,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "431167fae2562d54e643ad3fe3332793106d66422a44da5beb2da9c9df18d6e2",
+        "bbf0ea98b5f476e67f7990578a968304867b346da9f8dad854dfea3d86089e90"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/9.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": true,
+      "parent": {
+        "auc": 0.9414360356813029,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9414360356813029,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "6ad1ffc2e1c6e2346e6bf5f39b5b602a9809d2d2a3aa083a9c6e96f8f20bd89f",
+        "916a5e9e3247a7c8e262b4a4ef7d6ac1d2c45b5560b40b4f0a17e005783ff910"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/17.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9926155329352979,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9926155329352979,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "38a0a75c0a613bcb1edfe7e9a71abd07f061330a2ab3d62db5e17ac17ad42440",
+        "eac6dbc02728ee5760dac4eafd5048bd6b3baad5652857907443b5338b75bb19"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/18.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9951434593041341,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9951434593041341,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "1a09280070658605dcf1c39b00de674f0bb71248d5e6d6708678e37cf05c7ec5",
+        "3089065f7ae570911b8e8e095441450c2d53f16a01bb3e97853610362ca7a29b"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/5.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9940079761424856,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9940079761424856,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "04e6b79a0e9b7ca169b667e2306df9af1ff708d8ede48a653e3ed1bad5163e55",
+        "c1487dec3520028c23be08313d0470d28707a1c803e504b794df0ba6215dd7c8"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/9.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": true,
+      "parent": {
+        "auc": 0.8994963312766469,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.8994963312766469,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "fe62dae3bb4cef9e2d8679e2ccd518b61aac2dcf854aade0e41bafdc4f153469",
+        "e7f0bfa2adbe3886515228d8e5d641188404c958c9152d2849a2e97be40debba"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/17.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": false,
+      "parent": {
+        "auc": 0.8350503742578266,
+        "denominator": 71,
+        "published": 63,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.8350503742578266,
+        "denominator": 71,
+        "published": 63,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "abf9f8b1446ab8b7a94945de7e917e8fadf401d8c22cdc2fbd8ef44687a8a8c8",
+        "efa20e4c0b708175d738065fa5039afabe8ec7c92314073e9f4cf1be838ce482"
+      ],
+      "added": [],
+      "added_scored": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/18.json.gz",
+      "subject": "20200813-subject-02",
+      "session": "20200813_152326",
+      "grasped": false,
+      "parent": {
+        "auc": 0.9824180870157381,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "candidate": {
+        "auc": 0.9824180870157381,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "sha256": [
+        "3b8cafa599e78befe8c09bd16137071c0ed2e6b3e580d3c5afe45a483163981f",
+        "549479626b8b05893966aa591ca3b2988a5d884feed6495f4f26b2618e7e247c"
+      ],
+      "added": [],
+      "added_scored": []
+    }
+  ],
+  "all": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_143340",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145915",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_152028",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_152326",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 2142,
+        "published": 2051,
+        "over90": 0,
+        "coverage": 0.9575163398692811,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      },
+      "candidate": {
+        "labeled": 2142,
+        "published": 2051,
+        "over90": 0,
+        "coverage": 0.9575163398692811,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.0,
+    "worst_recording": {
+      "cluster": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "paired_auc_gain": 0.0,
+      "scored_camera_object_tracks": 6
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.0,
+      0.0
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.0,
+      "20200813-subject-02": 0.0
+    }
+  },
+  "grasped": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_143340",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145915",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_152028",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 2
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_152326",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 2
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 572,
+        "published": 572,
+        "over90": 0,
+        "coverage": 1.0,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      },
+      "candidate": {
+        "labeled": 572,
+        "published": 572,
+        "over90": 0,
+        "coverage": 1.0,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.0,
+    "worst_recording": {
+      "cluster": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "paired_auc_gain": 0.0,
+      "scored_camera_object_tracks": 2
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.0,
+      0.0
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.0,
+      "20200813-subject-02": 0.0
+    }
+  }
+}

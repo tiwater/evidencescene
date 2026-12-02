@@ -1,0 +1,24 @@
+{
+  "candidate": "72a4992",
+  "control": "0e0a1e4",
+  "question": "Does ranking initial feature candidates within the measured foreground make a scorable initial gauge more often without biasing subsequent trajectories?",
+  "informed_by_development": [
+    "003_007_009_010",
+    "004_024_025_052_061"
+  ],
+  "prospective_development": [
+    "005_006_008_009_011_024",
+    "009_010_019_035_040"
+  ],
+  "selection": "next two scene groups in previously committed development order",
+  "runner": "ycbm_validation.py at 0e0a1e4, CUDA SDK with edge refinement",
+  "measures": [
+    "first-visible initialization count",
+    "scorable post-initial coverage",
+    "failure-inclusive ADD AUC",
+    "published rotation errors over 90 degrees"
+  ],
+  "reserved_test_used": false,
+  "additional_frozen_candidate": "f11ad7f",
+  "additional_candidate_basis": "The previously opened two development groups had 5, 4 and 3 measured corners on three failed initializations. A spatially separated Shi-Tomasi response on the measured rays recovered 20, 18 and 9 feasible sites in the same initial images. Evaluate the alternative on the same registered prospective groups before examining their outcomes."
+}

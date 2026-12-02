@@ -1,0 +1,219 @@
+{
+  "003_011_019_021_051": {
+    "visible": 5,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 810,
+        "published": 785,
+        "over90": 0,
+        "mean_object_auc": 0.8314502925537639
+      },
+      "candidate": {
+        "denominator": 810,
+        "published": 785,
+        "over90": 0,
+        "mean_object_auc": 0.8331428592929999
+      }
+    },
+    "frames": {
+      "identical": 752,
+      "both_missing": 2654,
+      "changed": 38,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "011_banana",
+        64,
+        "changed"
+      ],
+      [
+        "011_banana",
+        65,
+        "changed"
+      ],
+      [
+        "011_banana",
+        66,
+        "changed"
+      ],
+      [
+        "011_banana",
+        67,
+        "changed"
+      ],
+      [
+        "011_banana",
+        68,
+        "changed"
+      ],
+      [
+        "011_banana",
+        69,
+        "changed"
+      ],
+      [
+        "011_banana",
+        70,
+        "changed"
+      ],
+      [
+        "011_banana",
+        72,
+        "changed"
+      ],
+      [
+        "011_banana",
+        75,
+        "changed"
+      ],
+      [
+        "011_banana",
+        77,
+        "changed"
+      ],
+      [
+        "011_banana",
+        79,
+        "changed"
+      ],
+      [
+        "011_banana",
+        80,
+        "changed"
+      ],
+      [
+        "011_banana",
+        83,
+        "changed"
+      ],
+      [
+        "011_banana",
+        84,
+        "changed"
+      ],
+      [
+        "011_banana",
+        85,
+        "changed"
+      ],
+      [
+        "011_banana",
+        86,
+        "changed"
+      ],
+      [
+        "011_banana",
+        87,
+        "changed"
+      ],
+      [
+        "011_banana",
+        88,
+        "changed"
+      ],
+      [
+        "011_banana",
+        89,
+        "changed"
+      ],
+      [
+        "011_banana",
+        90,
+        "changed"
+      ],
+      [
+        "011_banana",
+        92,
+        "changed"
+      ],
+      [
+        "011_banana",
+        93,
+        "changed"
+      ],
+      [
+        "011_banana",
+        98,
+        "changed"
+      ],
+      [
+        "011_banana",
+        99,
+        "changed"
+      ],
+      [
+        "011_banana",
+        101,
+        "changed"
+      ],
+      [
+        "011_banana",
+        102,
+        "changed"
+      ],
+      [
+        "011_banana",
+        103,
+        "changed"
+      ],
+      [
+        "011_banana",
+        106,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        99,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        103,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        104,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        106,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        108,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        112,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        113,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        114,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        118,
+        "changed"
+      ],
+      [
+        "051_large_clamp",
+        120,
+        "changed"
+      ]
+    ]
+  }
+}

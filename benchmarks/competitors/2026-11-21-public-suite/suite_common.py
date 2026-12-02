@@ -249,6 +249,38 @@ def erode_mask_3x3(mask_bool: np.ndarray) -> np.ndarray:
     return eroded > 0
 
 
+def ycb_mask_folder(paths, sequence, mode):
+    if mode == "reference":
+        return paths["ycb_root"] / sequence / "gt_mask"
+    if mode != "generated":
+        raise ValueError(f"unknown mask mode {mode}")
+    prior_run = YCB_SPEC_BY_ID[sequence].prior_p2p_gen
+    if prior_run:
+        prior = paths["prior_ycb_root"] / prior_run / "masks"
+        if prior.is_dir():
+            return prior
+    folder = paths["run_cache"] / "point2pose/ycb-gen" / sequence / "masks"
+    if not folder.is_dir():
+        raise FileNotFoundError(folder)
+    return folder
+
+
+def read_ycb_mask(folder, mode, index, stem, shape):
+    path = folder / (f"{stem}.png" if mode == "reference" else f"{index:06d}.png")
+    if not path.is_file() and mode == "generated":
+        return np.zeros(shape, dtype=bool)
+    raw = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if raw is None:
+        raise ValueError(f"Unreadable mask: {path}")
+    mask = raw > 0
+    return mask.any(axis=2) if mask.ndim == 3 else mask
+
+
+def hash_ycb_observation(digest, stem, rgb, depth_mm, mask):
+    for part in (stem.encode(), rgb, depth_mm, mask):
+        digest.update(part)
+
+
 def load_ycb_sequence_stems(seq_dir: Path) -> list[str]:
     stems = sorted(p.stem for p in (seq_dir / "rgb").glob("*.png"))
     if not stems:
@@ -297,28 +329,22 @@ def sample_mesh_surface_points(mesh_path: Path, *, num_samples: int = 100_000, s
     return np.asarray(pts, dtype=np.float64)
 
 
-def load_laval_frames_and_gt(
-    laval_action_dir: Path,
-) -> tuple[list[dict[str, Any]], np.ndarray, list[np.ndarray], Path]:
-    """Load registered 1080p Laval RGB-D frames, SAM 2 owner masks, intrinsics, Vicon GT, and model."""
-    sample_dir = laval_action_dir / "sample"
-    sam_dir = laval_action_dir / "sam-owner"
-    model_path = laval_action_dir / "geometry.ply"
+class LavalFrames:
+    """Decode frames on demand, including historical keyframes used by fusion."""
 
-    sam = json.loads((sam_dir / "results.json").read_text(encoding="utf-8"))
-    cam = json.loads((sample_dir / "camera.json").read_text(encoding="utf-8"))
-    intrinsics = np.array(
-        [[cam["focalX"], 0.0, cam["centerX"]], [0.0, cam["focalY"], cam["centerY"]], [0.0, 0.0, 1.0]],
-        dtype=np.float64,
-    )
-    raw_poses = np.load(sample_dir / "poses.npy").reshape(-1, 4, 4)
-    records = sam["records"]
-    if len(records) != len(raw_poses):
-        raise ValueError(f"SAM record count {len(records)} != pose count {len(raw_poses)} in {laval_action_dir}")
+    def __init__(self, action_dir: Path, records: list[dict[str, Any]]):
+        self.action_dir = action_dir
+        self.records = records
 
-    gt_poses = [laval_vicon_to_opencv(p) for p in raw_poses]
-    frames: list[dict[str, Any]] = []
-    for idx, rec in enumerate(records):
+    def __len__(self) -> int:
+        return len(self.records)
+
+    def __getitem__(self, idx: int) -> dict[str, Any]:
+        rec = self.records[idx]
+        if idx < 0:
+            idx += len(self.records)
+        sample_dir = self.action_dir / "sample"
+        sam_dir = self.action_dir / "sam-owner"
         rgb_path = sample_dir / f"{idx}.png"
         bgr = cv2.imread(str(rgb_path), cv2.IMREAD_COLOR)
         if bgr is None:
@@ -331,20 +357,57 @@ def load_laval_frames_and_gt(
                 mask_bool = np.asarray(z["mask"], dtype=bool)
         else:
             depth_path = sample_dir / f"{idx}d.png"
-            depth_mm = cv2.imread(str(depth_path), cv2.IMREAD_UNCHANGED).astype(np.uint16)
+            depth = cv2.imread(str(depth_path), cv2.IMREAD_UNCHANGED)
+            if depth is None:
+                raise FileNotFoundError(depth_path)
+            depth_mm = depth.astype(np.uint16)
             mask_bool = np.zeros(bgr.shape[:2], dtype=bool)
-        frames.append(
-            {
-                "index": idx,
-                "bgr": bgr,
-                "rgb": rgb,
-                "depth_mm": depth_mm,
-                "depth_m": depth_mm.astype(np.float32) / 1000.0,
-                "mask": mask_bool,
-                "status": rec["status"],
-            }
-        )
+        return {
+            "index": idx,
+            "bgr": bgr,
+            "rgb": rgb,
+            "depth_mm": depth_mm,
+            "depth_m": depth_mm.astype(np.float32) / 1000.0,
+            "mask": mask_bool,
+            "status": rec["status"],
+        }
+
+
+def open_laval_observations(laval_action_dir: Path) -> tuple[LavalFrames, np.ndarray]:
+    """Open registered observations and calibration, decoding images on demand."""
+    sample_dir = laval_action_dir / "sample"
+    sam_dir = laval_action_dir / "sam-owner"
+
+    sam = json.loads((sam_dir / "results.json").read_text(encoding="utf-8"))
+    cam = json.loads((sample_dir / "camera.json").read_text(encoding="utf-8"))
+    intrinsics = np.array(
+        [[cam["focalX"], 0.0, cam["centerX"]], [0.0, cam["focalY"], cam["centerY"]], [0.0, 0.0, 1.0]],
+        dtype=np.float64,
+    )
+    return LavalFrames(laval_action_dir, sam["records"]), intrinsics
+
+
+def load_laval_reference(laval_action_dir: Path, frame_count: int) -> tuple[list[np.ndarray], Path]:
+    raw_poses = np.load(laval_action_dir / "sample" / "poses.npy").reshape(-1, 4, 4)
+    if frame_count != len(raw_poses):
+        raise ValueError(f"SAM record count {frame_count} != pose count {len(raw_poses)} in {laval_action_dir}")
+
+    return [laval_vicon_to_opencv(p) for p in raw_poses], laval_action_dir / "geometry.ply"
+
+
+def open_laval_frames_and_gt(
+    laval_action_dir: Path,
+) -> tuple[LavalFrames, np.ndarray, list[np.ndarray], Path]:
+    frames, intrinsics = open_laval_observations(laval_action_dir)
+    gt_poses, model_path = load_laval_reference(laval_action_dir, len(frames))
     return frames, intrinsics, gt_poses, model_path
+
+
+def load_laval_frames_and_gt(
+    laval_action_dir: Path,
+) -> tuple[list[dict[str, Any]], np.ndarray, list[np.ndarray], Path]:
+    frames, intrinsics, poses, model = open_laval_frames_and_gt(laval_action_dir)
+    return list(frames), intrinsics, poses, model
 
 
 def p50_p95(samples_ms: list[float], *, warmup: int = 5) -> dict[str, float]:

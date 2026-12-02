@@ -1,0 +1,80 @@
+{
+  "scene": "005_007_010_019_051",
+  "object": "005_tomato_soup_can",
+  "added": [],
+  "parent": {
+    "primary": {
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.40246777432446595,
+        "denominator": 171,
+        "published": 92,
+        "over90": 0
+      }
+    },
+    "shared_anchor": 1,
+    "raw_postinitial": {
+      "control": 154,
+      "candidate": 92
+    },
+    "status": "scored",
+    "common": {
+      "control": {
+        "auc": 0.6770954935280133,
+        "denominator": 170,
+        "published": 153,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.4958477056121931,
+        "denominator": 170,
+        "published": 91,
+        "over90": 0
+      }
+    },
+    "omitted_labeled_frames": 1
+  },
+  "trial": {
+    "primary": {
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.40246777432446595,
+        "denominator": 171,
+        "published": 92,
+        "over90": 0
+      }
+    },
+    "shared_anchor": 1,
+    "raw_postinitial": {
+      "control": 154,
+      "candidate": 92
+    },
+    "status": "scored",
+    "common": {
+      "control": {
+        "auc": 0.6770954935280133,
+        "denominator": 170,
+        "published": 153,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.4958477056121931,
+        "denominator": 170,
+        "published": 91,
+        "over90": 0
+      }
+    },
+    "omitted_labeled_frames": 1
+  },
+  "packet_sha256": "b5af9634282751a3ba0286307afc9af9f48dd5f1b37a82fa86f529bfb114f816"
+}

@@ -1,0 +1,29 @@
+{
+  "candidate": {
+    "auc": 0.7374639729420632,
+    "denominator": 159,
+    "published": 131,
+    "over90": 0,
+    "raw_sha256": "2072c3763995726666bc099a435dac5fabc03f99dfc3902d387e056715b1e0d6"
+  },
+  "previous": {
+    "auc": 0.0,
+    "denominator": 159,
+    "published": 0,
+    "over90": 0,
+    "raw_sha256": "137c0df9037d09d5f166cb19378aea18a102766986a389e1e5d7288f2fbeb8db"
+  },
+  "native": {
+    "auc": 0.6408663184244632,
+    "denominator": 159,
+    "published": 143,
+    "over90": 0,
+    "raw_sha256": "074d299b45b209e3b33b0278551107ee609f4fb2f6c9583159d52eebed75c2f8"
+  },
+  "silhouette_only_diagnostic": {
+    "auc": 0.643266110885043,
+    "denominator": 159,
+    "published": 111,
+    "over90": 0
+  }
+}

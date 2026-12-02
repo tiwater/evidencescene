@@ -1,0 +1,25 @@
+{
+  "subject": "20200813-subject-02",
+  "publisher_file_id": "1Uo7MLqTbXEa-8s7YQZ3duugJ1nXFEo62",
+  "prefix_bytes": 1090519040,
+  "prefix_sha256": "1c801ed4189c12ffce86abfc52904d0995345bebce5b3e9a3c7a8e00c9772197",
+  "skipped_action": "20200813_154103",
+  "cohort": "integrated-recovery",
+  "skipped_actions": [
+    "20200813_154103",
+    "20200813_155922",
+    "20200813_150911",
+    "20200813_154029",
+    "20200813_151204",
+    "20200813_155058",
+    "20200813_155356"
+  ],
+  "cameras": [
+    "841412060263",
+    "932122062010"
+  ],
+  "actions": {
+    "20200813_155633": "b8135d6773178594b103e44f41636573b76ea1937a177c08ef6fc7745d6cb2be",
+    "20200813_154304": "e7b7efc814ef7bbb42f0c385644a5bf62ee63abaeaf9b4a0f369624bbfd45293"
+  }
+}

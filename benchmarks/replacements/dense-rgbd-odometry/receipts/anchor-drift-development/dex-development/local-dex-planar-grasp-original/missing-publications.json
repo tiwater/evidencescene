@@ -1,0 +1,395 @@
+{
+  "sdk": "local-dex-planar-grasp-original",
+  "native": "matched-t4-combined-original",
+  "counts": {
+    "other": {
+      "published/published": 1379,
+      "missing_initial_gauge/missing_initial_gauge": 144,
+      "interior_gap/interior_gap": 8,
+      "interior_gap/published": 34,
+      "published/interior_gap": 1
+    },
+    "all": {
+      "published/published": 1931,
+      "missing_initial_gauge/missing_initial_gauge": 144,
+      "interior_gap/interior_gap": 8,
+      "interior_gap/published": 34,
+      "published/interior_gap": 17
+    },
+    "grasped": {
+      "published/published": 552,
+      "published/interior_gap": 16
+    }
+  },
+  "scored_tracks": [
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "836212060125",
+      "target": 2,
+      "subset": "other",
+      "initial_mask_pixels": 38705,
+      "initial_positive_depth_pixels": 37722,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "836212060125",
+      "target": 9,
+      "subset": "grasped",
+      "initial_mask_pixels": 4383,
+      "initial_positive_depth_pixels": 4117,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "836212060125",
+      "target": 10,
+      "subset": "other",
+      "initial_mask_pixels": 2221,
+      "initial_positive_depth_pixels": 2217,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "836212060125",
+      "target": 12,
+      "subset": "other",
+      "initial_mask_pixels": 0,
+      "initial_positive_depth_pixels": 0,
+      "counts": {
+        "missing_initial_gauge/missing_initial_gauge": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "836212060125",
+      "target": 16,
+      "subset": "other",
+      "initial_mask_pixels": 1102,
+      "initial_positive_depth_pixels": 1098,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "932122060857",
+      "target": 2,
+      "subset": "other",
+      "initial_mask_pixels": 3290,
+      "initial_positive_depth_pixels": 2871,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "932122060857",
+      "target": 9,
+      "subset": "grasped",
+      "initial_mask_pixels": 4008,
+      "initial_positive_depth_pixels": 3939,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "932122060857",
+      "target": 10,
+      "subset": "other",
+      "initial_mask_pixels": 184,
+      "initial_positive_depth_pixels": 184,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "932122060857",
+      "target": 12,
+      "subset": "other",
+      "initial_mask_pixels": 6552,
+      "initial_positive_depth_pixels": 6437,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145132",
+      "camera": "932122060857",
+      "target": 16,
+      "subset": "other",
+      "initial_mask_pixels": 9776,
+      "initial_positive_depth_pixels": 9596,
+      "counts": {
+        "published/published": 73
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_150654",
+      "camera": "836212060125",
+      "target": 13,
+      "subset": "grasped",
+      "initial_mask_pixels": 6829,
+      "initial_positive_depth_pixels": 6274,
+      "counts": {
+        "published/published": 71
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_150654",
+      "camera": "836212060125",
+      "target": 15,
+      "subset": "other",
+      "initial_mask_pixels": 1268,
+      "initial_positive_depth_pixels": 1182,
+      "counts": {
+        "interior_gap/interior_gap": 2,
+        "interior_gap/published": 6,
+        "published/published": 63
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_150654",
+      "camera": "836212060125",
+      "target": 16,
+      "subset": "other",
+      "initial_mask_pixels": 7934,
+      "initial_positive_depth_pixels": 6926,
+      "counts": {
+        "published/published": 71
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_150654",
+      "camera": "932122060857",
+      "target": 13,
+      "subset": "grasped",
+      "initial_mask_pixels": 5464,
+      "initial_positive_depth_pixels": 5464,
+      "counts": {
+        "published/published": 71
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_150654",
+      "camera": "932122060857",
+      "target": 15,
+      "subset": "other",
+      "initial_mask_pixels": 7196,
+      "initial_positive_depth_pixels": 7196,
+      "counts": {
+        "published/published": 71
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_150654",
+      "camera": "932122060857",
+      "target": 16,
+      "subset": "other",
+      "initial_mask_pixels": 396,
+      "initial_positive_depth_pixels": 333,
+      "counts": {
+        "interior_gap/interior_gap": 6,
+        "interior_gap/published": 28,
+        "published/interior_gap": 1,
+        "published/published": 36
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "836212060125",
+      "target": 6,
+      "subset": "grasped",
+      "initial_mask_pixels": 2146,
+      "initial_positive_depth_pixels": 1970,
+      "counts": {
+        "published/interior_gap": 6,
+        "published/published": 63
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "836212060125",
+      "target": 11,
+      "subset": "other",
+      "initial_mask_pixels": 13341,
+      "initial_positive_depth_pixels": 11878,
+      "counts": {
+        "published/published": 69
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "836212060125",
+      "target": 16,
+      "subset": "other",
+      "initial_mask_pixels": 5292,
+      "initial_positive_depth_pixels": 5095,
+      "counts": {
+        "published/published": 69
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "836212060125",
+      "target": 17,
+      "subset": "other",
+      "initial_mask_pixels": 718,
+      "initial_positive_depth_pixels": 513,
+      "counts": {
+        "published/published": 69
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "932122060857",
+      "target": 6,
+      "subset": "grasped",
+      "initial_mask_pixels": 1204,
+      "initial_positive_depth_pixels": 1168,
+      "counts": {
+        "published/interior_gap": 6,
+        "published/published": 63
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "932122060857",
+      "target": 11,
+      "subset": "other",
+      "initial_mask_pixels": 17417,
+      "initial_positive_depth_pixels": 17321,
+      "counts": {
+        "published/published": 69
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "932122060857",
+      "target": 16,
+      "subset": "other",
+      "initial_mask_pixels": 8767,
+      "initial_positive_depth_pixels": 8681,
+      "counts": {
+        "published/published": 69
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150911",
+      "camera": "932122060857",
+      "target": 17,
+      "subset": "other",
+      "initial_mask_pixels": 2192,
+      "initial_positive_depth_pixels": 2129,
+      "counts": {
+        "published/published": 69
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155922",
+      "camera": "836212060125",
+      "target": 1,
+      "subset": "other",
+      "initial_mask_pixels": 12404,
+      "initial_positive_depth_pixels": 12259,
+      "counts": {
+        "published/published": 71
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155922",
+      "camera": "836212060125",
+      "target": 5,
+      "subset": "other",
+      "initial_mask_pixels": 482,
+      "initial_positive_depth_pixels": 481,
+      "counts": {
+        "published/published": 71
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155922",
+      "camera": "836212060125",
+      "target": 21,
+      "subset": "grasped",
+      "initial_mask_pixels": 2644,
+      "initial_positive_depth_pixels": 2598,
+      "counts": {
+        "published/interior_gap": 2,
+        "published/published": 69
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155922",
+      "camera": "932122060857",
+      "target": 1,
+      "subset": "other",
+      "initial_mask_pixels": 0,
+      "initial_positive_depth_pixels": 0,
+      "counts": {
+        "missing_initial_gauge/missing_initial_gauge": 71
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155922",
+      "camera": "932122060857",
+      "target": 5,
+      "subset": "other",
+      "initial_mask_pixels": 6559,
+      "initial_positive_depth_pixels": 6559,
+      "counts": {
+        "published/published": 71
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_155922",
+      "camera": "932122060857",
+      "target": 21,
+      "subset": "grasped",
+      "initial_mask_pixels": 2813,
+      "initial_positive_depth_pixels": 2813,
+      "counts": {
+        "published/interior_gap": 2,
+        "published/published": 69
+      }
+    }
+  ]
+}

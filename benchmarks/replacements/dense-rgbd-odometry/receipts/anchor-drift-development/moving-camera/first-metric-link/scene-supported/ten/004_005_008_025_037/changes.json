@@ -1,0 +1,28 @@
+{
+  "004_005_008_025_037": {
+    "visible": 5,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 840,
+        "published": 840,
+        "over90": 0,
+        "mean_object_auc": 0.8855167235169012
+      },
+      "candidate": {
+        "denominator": 840,
+        "published": 840,
+        "over90": 0,
+        "mean_object_auc": 0.8855167235169012
+      }
+    },
+    "frames": {
+      "identical": 845,
+      "both_missing": 2704,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  }
+}

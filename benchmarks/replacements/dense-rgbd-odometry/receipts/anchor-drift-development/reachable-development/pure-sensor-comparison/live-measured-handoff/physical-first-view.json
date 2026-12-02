@@ -1,0 +1,603 @@
+{
+  "manifest_sha256": "b0988aceda14a7a95ff8d638ada6e9e460ee42e3f80ce2be9695ef7cf25fa49a",
+  "tracks": {
+    "development/original/005_007_010_019_051/005_tomato_soup_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 3
+        },
+        {
+          "frame": 2,
+          "measured_matches": 2
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/original/005_007_010_019_051/007_tuna_fish_can": {
+      "verification": 12,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 8,
+          "measured_matches": 0
+        },
+        {
+          "frame": 9,
+          "measured_matches": 0
+        },
+        {
+          "frame": 10,
+          "measured_matches": 0
+        },
+        {
+          "frame": 11,
+          "measured_matches": 0
+        },
+        {
+          "frame": 12,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/original/005_007_010_019_051/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/original/005_007_010_019_051/051_large_clamp": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/003_009_036_040_052_061/061_foam_brick": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 3
+        },
+        {
+          "frame": 2,
+          "measured_matches": 1
+        },
+        {
+          "frame": 3,
+          "measured_matches": 2
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 1
+        }
+      ]
+    },
+    "development/drop-first/004_005_008_025_037/037_scissors": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 1
+        },
+        {
+          "frame": 2,
+          "measured_matches": 4
+        },
+        {
+          "frame": 3,
+          "measured_matches": 1
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/004_024_025_052_061/061_foam_brick": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 4
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 1
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/005_006_008_009_011_024/024_bowl": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 1
+        },
+        {
+          "frame": 2,
+          "measured_matches": 2
+        },
+        {
+          "frame": 3,
+          "measured_matches": 3
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/005_007_010_019_051/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/005_011_019_024_035_052/052_extra_large_clamp": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 1
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/005_011_021_025_035_036_040_061/061_foam_brick": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 1
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/006_008_011_021_035_037_052/006_mustard_bottle": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 7
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "development/drop-first/006_011_021_035_mediumclutter/006_mustard_bottle": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 8
+        },
+        {
+          "frame": 2,
+          "measured_matches": 4
+        },
+        {
+          "frame": 3,
+          "measured_matches": 2
+        },
+        {
+          "frame": 4,
+          "measured_matches": 1
+        },
+        {
+          "frame": 5,
+          "measured_matches": 1
+        }
+      ]
+    },
+    "development/drop-first/006_011_021_035_noclutter/021_bleach_cleanser": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 8
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/007_tuna_fish_can": {
+      "verification": 6,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        },
+        {
+          "frame": 6,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 1
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/021_bleach_cleanser": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_021_024_036/036_wood_block": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/004_sugar_box": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 1
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/007_tuna_fish_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 1
+        },
+        {
+          "frame": 2,
+          "measured_matches": 1
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 1
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/010_potted_meat_can": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/025_mug": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 0
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    },
+    "transfer/original/004_007_010_025_051/051_large_clamp": {
+      "verification": 5,
+      "offset": null,
+      "observations": [
+        {
+          "frame": 1,
+          "measured_matches": 0
+        },
+        {
+          "frame": 2,
+          "measured_matches": 1
+        },
+        {
+          "frame": 3,
+          "measured_matches": 0
+        },
+        {
+          "frame": 4,
+          "measured_matches": 0
+        },
+        {
+          "frame": 5,
+          "measured_matches": 0
+        }
+      ]
+    }
+  }
+}

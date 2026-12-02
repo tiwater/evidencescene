@@ -1,0 +1,27 @@
+{
+  "subject": "20200813-subject-02",
+  "publisher_file_id": "1Uo7MLqTbXEa-8s7YQZ3duugJ1nXFEo62",
+  "prefix_bytes": 1325400064,
+  "prefix_sha256": "b06e13f7893a6d486bba101ca4033eebd13a5ab34177e23dc96e251be4be8628",
+  "skipped_action": "20200813_154103",
+  "cohort": "grasp-silhouette-transfer",
+  "skipped_actions": [
+    "20200813_154103",
+    "20200813_155922",
+    "20200813_150911",
+    "20200813_154029",
+    "20200813_151204",
+    "20200813_155058",
+    "20200813_155356",
+    "20200813_155633",
+    "20200813_154304"
+  ],
+  "cameras": [
+    "836212060125",
+    "932122061900"
+  ],
+  "actions": {
+    "20200813_153152": "15c838c61e13c83954b81b1a8d664e2f9aef0f1056bdcf3334662c6fc027cbe9",
+    "20200813_154808": "674c0fb98c88f13dce8eb94d69200d369ba1312a665b27d7c6a38e9836ede81f"
+  }
+}

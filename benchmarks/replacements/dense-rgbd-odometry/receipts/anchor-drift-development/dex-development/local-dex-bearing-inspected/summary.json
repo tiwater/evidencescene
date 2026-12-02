@@ -1,0 +1,23 @@
+{
+  "subject": "20200813-subject-02",
+  "action": "20200813_151204",
+  "camera": "839512060362",
+  "target": 18,
+  "scope": "Inspected development ablation before the frozen replay; initial frame establishes camera coordinates. Candidate observes no target ranges in any frame.",
+  "runs": {
+    "target_fit": {
+      "auc": 0.3818054451880249,
+      "denominator": 71,
+      "published": 28,
+      "over90": 0,
+      "sha256": "b995bd31634544427f3aa32db67ce885cd2e77f7b608471d6879f0620c24a63d"
+    },
+    "camera_motion": {
+      "auc": 0.9990733887066497,
+      "denominator": 71,
+      "published": 71,
+      "over90": 0,
+      "sha256": "724b20f607ec83d43b3acf616f9e54bd7e32aae32c890f1bd2d2fbbdba6a16b6"
+    }
+  }
+}

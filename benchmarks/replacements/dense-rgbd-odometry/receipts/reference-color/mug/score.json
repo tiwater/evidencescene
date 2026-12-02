@@ -1,0 +1,22 @@
+{
+  "device": "cuda",
+  "object_class": "025_mug",
+  "session": "20200813_154103",
+  "camera": "932122060861",
+  "candidate": {
+    "auc": 0.9262950958846368,
+    "published": 73,
+    "denominator": 73,
+    "over90": 0
+  },
+  "bundletrack": {
+    "auc": 0.8273434207818784,
+    "published": 68,
+    "denominator": 73,
+    "over90": 0
+  },
+  "missing_reference": 0,
+  "model_sha256": "5ed579ff021939935bfc200aa1652ff1e1ff6a85f791aa30cd5ab96c3604e858",
+  "baseline_sha256": "079ce1d80a0410fad2926c458993bc4de9631935b43d0b9e58099fcbcf8508e0",
+  "source_sha256": "c2a3df6a737951302eea3a71a794168ad92bdacad6dc393dcbdbaff409511dae"
+}

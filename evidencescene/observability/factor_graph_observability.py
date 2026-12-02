@@ -57,6 +57,13 @@ class PriorConnectivityReport:
 
 
 @dataclass(frozen=True)
+class SchurGateCriteria:
+    required_pose_rank: int
+    minimum_translational_singular_value: float
+    maximum_translational_condition_number: float
+
+
+@dataclass(frozen=True)
 class SchurObservabilityReport:
     """Result of the R-fork null-space rank and Schur-complement precision gate."""
 
@@ -73,6 +80,7 @@ class SchurObservabilityReport:
     pose_condition_number: float
     admitted: bool
     reason: str
+    criteria: SchurGateCriteria | None = None
 
 
 @dataclass(frozen=True)
@@ -564,7 +572,7 @@ def evaluate_schur_observability_gate(
         reason = "translational_schur_condition_number_exceeded"
     else:
         admitted = True
-        reason = "admitted_full_rank_observable"
+        reason = "admitted_full_rank_observable" if min(rank_by_scale.values()) == 6 else "admitted_required_rank_observable"
 
     return SchurObservabilityReport(
         candidate_pose_index=candidate_pose_index,
@@ -580,6 +588,8 @@ def evaluate_schur_observability_gate(
         pose_condition_number=pose_cond,
         admitted=admitted,
         reason=reason,
+        criteria=SchurGateCriteria(required_pose_rank, minimum_translational_singular_value,
+                                   maximum_translational_condition_number),
     )
 
 

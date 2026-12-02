@@ -1,0 +1,162 @@
+{
+  "gpu": {
+    "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+    "name": "NVIDIA GeForce RTX 5090",
+    "driver": "580.126.09"
+  },
+  "scene": "004_007_024_037_040_052",
+  "control_revision": "2c7f977e56fe96595d56bb54a572d52ad0c4a21e",
+  "candidate_revision": "14c83fd4f11b5de9239bc27bd8a82e753b466536",
+  "pose_changes": [
+    {
+      "round": "1",
+      "object": "040_large_marker",
+      "changed_pose_indices": []
+    },
+    {
+      "round": "1",
+      "object": "004_sugar_box",
+      "changed_pose_indices": []
+    },
+    {
+      "round": "2",
+      "object": "040_large_marker",
+      "changed_pose_indices": []
+    },
+    {
+      "round": "2",
+      "object": "004_sugar_box",
+      "changed_pose_indices": []
+    }
+  ],
+  "runs": [
+    {
+      "round": "1",
+      "arm": "control",
+      "object": "040_large_marker",
+      "trajectory_sha256": "54940b53870ac192d6223b8a323b0daf46c9cc6e05dd692f3f3d2cad226ac011",
+      "stream_elapsed_s": 10.238884549995419,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        29.42064599483274,
+        118.36700250569265
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 634,
+        "gpu_samples": 39
+      }
+    },
+    {
+      "round": "1",
+      "arm": "candidate",
+      "object": "040_large_marker",
+      "trajectory_sha256": "feb31bd541efbc0881964f75f4eb91617f7a51b0b63852b1fa6fb23a3c189964",
+      "stream_elapsed_s": 8.46369761499227,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        29.434241994749755,
+        83.76251699519344
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 634,
+        "gpu_samples": 33
+      }
+    },
+    {
+      "round": "1",
+      "arm": "control",
+      "object": "004_sugar_box",
+      "trajectory_sha256": "30ef57dfde847b4051ae36a5348c1ab8f414f161a710fb66df1870c04f852d3e",
+      "stream_elapsed_s": 9.062170880002668,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        31.11252600501757,
+        118.6707635060884
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 666,
+        "gpu_samples": 35
+      }
+    },
+    {
+      "round": "1",
+      "arm": "candidate",
+      "object": "004_sugar_box",
+      "trajectory_sha256": "742cd5788d618d8b433d481ed46538f3f786aa898c9f208e5d51b38ec3905e6f",
+      "stream_elapsed_s": 8.386768967000535,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        31.569948012474924,
+        97.32615300163161
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 668,
+        "gpu_samples": 32
+      }
+    },
+    {
+      "round": "2",
+      "arm": "control",
+      "object": "040_large_marker",
+      "trajectory_sha256": "95a8b0618d5d9f30d1b226803fe5ea5504c382f033d27d399d74d00767468072",
+      "stream_elapsed_s": 9.874349965990405,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        29.39023000362795,
+        112.50318150268868
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 634,
+        "gpu_samples": 38
+      }
+    },
+    {
+      "round": "2",
+      "arm": "candidate",
+      "object": "040_large_marker",
+      "trajectory_sha256": "6b1c5d1441ac08034f72754c39bc46430911fbfd838a766d6642318bdcf3358e",
+      "stream_elapsed_s": 8.594837804004783,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        29.430184004013427,
+        86.89523250359343
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 634,
+        "gpu_samples": 33
+      }
+    },
+    {
+      "round": "2",
+      "arm": "control",
+      "object": "004_sugar_box",
+      "trajectory_sha256": "de03821ee6678cd62c95bac7652990b41cfc2f1554568d031ea1c6994e236674",
+      "stream_elapsed_s": 9.16322605399182,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        31.39217301213648,
+        121.8092844937928
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 666,
+        "gpu_samples": 35
+      }
+    },
+    {
+      "round": "2",
+      "arm": "candidate",
+      "object": "004_sugar_box",
+      "trajectory_sha256": "1145f6c10752e76f9bbe311f7128d5012f4bfc9504c6de998b0b2d0e75a950bf",
+      "stream_elapsed_s": 8.390931287998683,
+      "stream_calls": 172,
+      "steady_p50_p95_ms": [
+        31.070507000549696,
+        98.13761749683181
+      ],
+      "gpu_usage": {
+        "sampled_gpu_peak_mib": 668,
+        "gpu_samples": 32
+      }
+    }
+  ]
+}

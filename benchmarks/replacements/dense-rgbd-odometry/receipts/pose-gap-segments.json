@@ -1,0 +1,876 @@
+{
+  "clock-hard": {
+    "sdk_poses_gzip_sha256": "9c57aca09dee927e6df4b792cec07e0e628baf688533f0a9716544f9a1e3ffa2",
+    "native_sha256": "17cae98485636a07f603f048c3268dce0d206d73efb5975763276366b202024b",
+    "segments": [
+      {
+        "first_frame": 1,
+        "last_frame": 34,
+        "sdk": {
+          "mean_rotation_deg": 3.156429551151644,
+          "mean_object_origin_mm": 2.934756009370422,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            0.3681940779590413,
+            2.11523922088046,
+            1.8009648691952735
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 3.4529259431847668,
+          "mean_object_origin_mm": 2.497595542454809,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.0176005644493715,
+            2.4561763975317064,
+            2.0186615770082095
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 35,
+        "last_frame": 68,
+        "sdk": {
+          "mean_rotation_deg": 5.658470435309099,
+          "mean_object_origin_mm": 6.015641741201526,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.1938165229424522,
+            0.6159360353341583,
+            5.318610811006551
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 2.543193722138188,
+          "mean_object_origin_mm": 3.8531201284604655,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.306948136382821,
+            1.5569123668722544,
+            1.0866456884811273
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 69,
+        "last_frame": 102,
+        "sdk": {
+          "mean_rotation_deg": 10.074461128613475,
+          "mean_object_origin_mm": 13.402983273443095,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            4.245378913921534,
+            3.5924983005664863,
+            7.460055634447151
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 3.464623053444277,
+          "mean_object_origin_mm": 8.488583676794649,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.9357759452560874,
+            1.4452222413073348,
+            1.9759701136490022
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 103,
+        "last_frame": 136,
+        "sdk": {
+          "mean_rotation_deg": 14.979033578468346,
+          "mean_object_origin_mm": 17.352224017631983,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            9.519357007226724,
+            9.602976609791655,
+            5.1568594702856725
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 7.868034460672954,
+          "mean_object_origin_mm": 13.103054640370347,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.51295835826182,
+            2.514281087417554,
+            3.932087853569604
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 137,
+        "last_frame": 169,
+        "sdk": {
+          "mean_rotation_deg": 15.560411565164857,
+          "mean_object_origin_mm": 12.112611452195123,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            11.255434766444521,
+            8.59913268452071,
+            5.274874758301101
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 6.292518834196549,
+          "mean_object_origin_mm": 13.26799853795781,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.572848750620738,
+            1.5408629719143487,
+            1.7304032753037022
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 170,
+        "last_frame": 202,
+        "sdk": {
+          "mean_rotation_deg": 15.951546992868808,
+          "mean_object_origin_mm": 13.37901621357563,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            11.51985120546703,
+            10.285625655807525,
+            3.3191762739533646
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 5.956300128955775,
+          "mean_object_origin_mm": 12.316504765876312,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.07111837692852,
+            1.9244599943352185,
+            1.400654312790887
+          ],
+          "missing": 0
+        }
+      }
+    ],
+    "relative_rotation_deg_16_frame_windows": [
+      {
+        "first": 0,
+        "last": 16,
+        "sdk": 4.7094452043132025,
+        "bundletrack": 4.318227320197692
+      },
+      {
+        "first": 16,
+        "last": 32,
+        "sdk": 9.593278431117394,
+        "bundletrack": 4.777185718301608
+      },
+      {
+        "first": 32,
+        "last": 48,
+        "sdk": 3.6205570821821214,
+        "bundletrack": 6.799225844804304
+      },
+      {
+        "first": 48,
+        "last": 64,
+        "sdk": 12.071727251803464,
+        "bundletrack": 4.793794857454709
+      },
+      {
+        "first": 64,
+        "last": 80,
+        "sdk": 3.2879285891131764,
+        "bundletrack": 0.9727485309824094
+      },
+      {
+        "first": 80,
+        "last": 96,
+        "sdk": 9.46402542115634,
+        "bundletrack": 2.9164724167649334
+      },
+      {
+        "first": 96,
+        "last": 112,
+        "sdk": 4.3112513536050665,
+        "bundletrack": 7.417295102861575
+      },
+      {
+        "first": 112,
+        "last": 128,
+        "sdk": 11.299634796588567,
+        "bundletrack": 12.205591347650813
+      },
+      {
+        "first": 128,
+        "last": 144,
+        "sdk": 14.8509321609872,
+        "bundletrack": 10.002712058300173
+      },
+      {
+        "first": 144,
+        "last": 160,
+        "sdk": 14.549038501091207,
+        "bundletrack": 10.088112436008158
+      },
+      {
+        "first": 160,
+        "last": 176,
+        "sdk": 3.6742938340874987,
+        "bundletrack": 4.224447158278777
+      },
+      {
+        "first": 176,
+        "last": 192,
+        "sdk": 1.364579323833365,
+        "bundletrack": 5.361477814935718
+      },
+      {
+        "first": 192,
+        "last": 202,
+        "sdk": 3.1300995603591635,
+        "bundletrack": 2.1644411871179354
+      }
+    ]
+  },
+  "tomato_soup_can_yalehand0": {
+    "sdk_poses_gzip_sha256": "e85115f7374edddc74122b20b1daf55c874bebd10251b7f3a77ad6ca7842965d",
+    "native_sha256": "72aae5b61160bebdd0202c2c45d5d7bbf9c630db79fc60c19e9d5e99579dcb7b",
+    "segments": [
+      {
+        "first_frame": 1,
+        "last_frame": 218,
+        "sdk": {
+          "mean_rotation_deg": 1.8785303283674433,
+          "mean_object_origin_mm": 1.6349573361322063,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.2560624919890189,
+            0.2937377244630187,
+            1.2614193394424054
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 2.735251924273846,
+          "mean_object_origin_mm": 1.4672975112243751,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            2.15323069162552,
+            0.5100551003103675,
+            1.4135649991152917
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 219,
+        "last_frame": 436,
+        "sdk": {
+          "mean_rotation_deg": 10.88172380114772,
+          "mean_object_origin_mm": 4.812120296073831,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.930241177031575,
+            2.4652348885620077,
+            7.86244513819348
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 9.10346665188775,
+          "mean_object_origin_mm": 3.3312232185985198,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.824922775550535,
+            4.192902014804165,
+            3.8712122672929246
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 437,
+        "last_frame": 654,
+        "sdk": {
+          "mean_rotation_deg": 11.624271593483307,
+          "mean_object_origin_mm": 4.053398821503037,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            4.151675806597693,
+            5.316831056688975,
+            8.949686407991361
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 5.7921611817526735,
+          "mean_object_origin_mm": 2.144488069576386,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            2.3970601351775627,
+            3.8643680628118964,
+            2.5437123180719845
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 655,
+        "last_frame": 872,
+        "sdk": {
+          "mean_rotation_deg": 14.482399078252012,
+          "mean_object_origin_mm": 9.966863315458317,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            3.2441641334391353,
+            7.173063105625919,
+            10.755348714917735
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 11.38917217802625,
+          "mean_object_origin_mm": 10.154021068460786,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            5.353398743210461,
+            6.442479842601504,
+            5.636506349872462
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 873,
+        "last_frame": 1090,
+        "sdk": {
+          "mean_rotation_deg": 47.10688536543898,
+          "mean_object_origin_mm": 9.556133551042155,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            1.6693182766129686,
+            10.648048811744344,
+            45.66347651583036
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 26.126323204388363,
+          "mean_object_origin_mm": 12.80924854638472,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            6.868768397903391,
+            14.313790816428185,
+            20.095945451106502
+          ],
+          "missing": 0
+        }
+      },
+      {
+        "first_frame": 1091,
+        "last_frame": 1307,
+        "sdk": {
+          "mean_rotation_deg": 59.089197703495984,
+          "mean_object_origin_mm": 3.7159685712530357,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            7.285335187884609,
+            4.974838354041069,
+            58.12169559598963
+          ],
+          "missing": 0
+        },
+        "bundletrack": {
+          "mean_rotation_deg": 34.64682585680439,
+          "mean_object_origin_mm": 10.118864576130022,
+          "mean_absolute_object_rotation_vector_xyz_deg": [
+            15.883119993929489,
+            15.39341875481645,
+            25.798039109458344
+          ],
+          "missing": 0
+        }
+      }
+    ],
+    "relative_rotation_deg_16_frame_windows": [
+      {
+        "first": 0,
+        "last": 16,
+        "sdk": 0.11256968841664014,
+        "bundletrack": 0.5411325138121063
+      },
+      {
+        "first": 16,
+        "last": 32,
+        "sdk": 0.1322929017675327,
+        "bundletrack": 1.1737995086914876
+      },
+      {
+        "first": 32,
+        "last": 48,
+        "sdk": 0.17139945792063133,
+        "bundletrack": 0.44462259099123885
+      },
+      {
+        "first": 48,
+        "last": 64,
+        "sdk": 0.04830494283836063,
+        "bundletrack": 0.5109393567268591
+      },
+      {
+        "first": 64,
+        "last": 80,
+        "sdk": 0.09141049753495525,
+        "bundletrack": 0.6198057950649849
+      },
+      {
+        "first": 80,
+        "last": 96,
+        "sdk": 0.9887800604448509,
+        "bundletrack": 0.9533058178603994
+      },
+      {
+        "first": 96,
+        "last": 112,
+        "sdk": 0.2905114919726666,
+        "bundletrack": 1.08598129080775
+      },
+      {
+        "first": 112,
+        "last": 128,
+        "sdk": 3.598471838586923,
+        "bundletrack": 4.9851522515263795
+      },
+      {
+        "first": 128,
+        "last": 144,
+        "sdk": 0.6069488255687131,
+        "bundletrack": 1.0293260368271253
+      },
+      {
+        "first": 144,
+        "last": 160,
+        "sdk": 0.29063881242515127,
+        "bundletrack": 1.0814840973048372
+      },
+      {
+        "first": 160,
+        "last": 176,
+        "sdk": 0.17999123442892373,
+        "bundletrack": 0.9873495994178701
+      },
+      {
+        "first": 176,
+        "last": 192,
+        "sdk": 0.24187944194498998,
+        "bundletrack": 1.0979483098068408
+      },
+      {
+        "first": 192,
+        "last": 208,
+        "sdk": 0.1913343245081501,
+        "bundletrack": 1.6155092198639422
+      },
+      {
+        "first": 208,
+        "last": 224,
+        "sdk": 13.607645322560254,
+        "bundletrack": 11.119285441156876
+      },
+      {
+        "first": 224,
+        "last": 240,
+        "sdk": 6.076586073380473,
+        "bundletrack": 8.874638400649687
+      },
+      {
+        "first": 240,
+        "last": 256,
+        "sdk": 14.334017840715497,
+        "bundletrack": 14.472923698082688
+      },
+      {
+        "first": 256,
+        "last": 272,
+        "sdk": 11.171690275909096,
+        "bundletrack": 10.77769628189646
+      },
+      {
+        "first": 272,
+        "last": 288,
+        "sdk": 9.512066781318016,
+        "bundletrack": 11.766769959211882
+      },
+      {
+        "first": 288,
+        "last": 304,
+        "sdk": 12.166735490808207,
+        "bundletrack": 12.76180185327482
+      },
+      {
+        "first": 304,
+        "last": 320,
+        "sdk": 16.97920843200966,
+        "bundletrack": 13.796363846515804
+      },
+      {
+        "first": 320,
+        "last": 336,
+        "sdk": 11.094673829019845,
+        "bundletrack": 6.954418203706446
+      },
+      {
+        "first": 336,
+        "last": 352,
+        "sdk": 8.496545331651166,
+        "bundletrack": 7.802697865609778
+      },
+      {
+        "first": 352,
+        "last": 368,
+        "sdk": 10.74874317103587,
+        "bundletrack": 12.461723990725146
+      },
+      {
+        "first": 368,
+        "last": 384,
+        "sdk": 5.436600628560237,
+        "bundletrack": 5.060963559004205
+      },
+      {
+        "first": 384,
+        "last": 400,
+        "sdk": 2.0973979517519203,
+        "bundletrack": 4.218327381963114
+      },
+      {
+        "first": 400,
+        "last": 416,
+        "sdk": 1.0301802971321048,
+        "bundletrack": 0.6960567260101954
+      },
+      {
+        "first": 416,
+        "last": 432,
+        "sdk": 2.252780485999615,
+        "bundletrack": 2.2675599898850787
+      },
+      {
+        "first": 432,
+        "last": 448,
+        "sdk": 0.8830847143410478,
+        "bundletrack": 1.098834361346747
+      },
+      {
+        "first": 448,
+        "last": 464,
+        "sdk": 0.3900567975893905,
+        "bundletrack": 0.17649733765367615
+      },
+      {
+        "first": 464,
+        "last": 480,
+        "sdk": 0.867547203141733,
+        "bundletrack": 0.8065521266474431
+      },
+      {
+        "first": 480,
+        "last": 496,
+        "sdk": 1.463667250227685,
+        "bundletrack": 0.8862494062857856
+      },
+      {
+        "first": 496,
+        "last": 512,
+        "sdk": 2.041668071960092,
+        "bundletrack": 0.8031131682666156
+      },
+      {
+        "first": 512,
+        "last": 528,
+        "sdk": 2.8332620918287894,
+        "bundletrack": 5.687951350645161
+      },
+      {
+        "first": 528,
+        "last": 544,
+        "sdk": 6.498193158415112,
+        "bundletrack": 6.529115324388044
+      },
+      {
+        "first": 544,
+        "last": 560,
+        "sdk": 10.142247305436666,
+        "bundletrack": 10.545502102677874
+      },
+      {
+        "first": 560,
+        "last": 576,
+        "sdk": 0.266346852424148,
+        "bundletrack": 0.9535219235459571
+      },
+      {
+        "first": 576,
+        "last": 592,
+        "sdk": 1.0001520650766424,
+        "bundletrack": 1.3331409076172103
+      },
+      {
+        "first": 592,
+        "last": 608,
+        "sdk": 9.679144127437183,
+        "bundletrack": 9.789531750898961
+      },
+      {
+        "first": 608,
+        "last": 624,
+        "sdk": 5.530217968669706,
+        "bundletrack": 5.339986035465028
+      },
+      {
+        "first": 624,
+        "last": 640,
+        "sdk": 10.788998047867626,
+        "bundletrack": 11.798149953980218
+      },
+      {
+        "first": 640,
+        "last": 656,
+        "sdk": 11.855289704113162,
+        "bundletrack": 12.5792037412665
+      },
+      {
+        "first": 656,
+        "last": 672,
+        "sdk": 4.816338736667857,
+        "bundletrack": 5.195849361170962
+      },
+      {
+        "first": 672,
+        "last": 688,
+        "sdk": 2.4729517588836645,
+        "bundletrack": 1.8032479470038685
+      },
+      {
+        "first": 688,
+        "last": 704,
+        "sdk": 0.14569134541638926,
+        "bundletrack": 0.7303584685776414
+      },
+      {
+        "first": 704,
+        "last": 720,
+        "sdk": 0.4093938123930021,
+        "bundletrack": 1.0982083382428125
+      },
+      {
+        "first": 720,
+        "last": 736,
+        "sdk": 7.293601142964184,
+        "bundletrack": 8.100881408717486
+      },
+      {
+        "first": 736,
+        "last": 752,
+        "sdk": 14.774515577643774,
+        "bundletrack": 17.552677935753223
+      },
+      {
+        "first": 752,
+        "last": 768,
+        "sdk": 4.835918923413549,
+        "bundletrack": 4.906730533019466
+      },
+      {
+        "first": 768,
+        "last": 784,
+        "sdk": 9.595441942092217,
+        "bundletrack": 7.2131898958415
+      },
+      {
+        "first": 784,
+        "last": 800,
+        "sdk": 8.42348146483371,
+        "bundletrack": 5.577126538680562
+      },
+      {
+        "first": 800,
+        "last": 816,
+        "sdk": 6.2434369784944765,
+        "bundletrack": 6.165910001892687
+      },
+      {
+        "first": 816,
+        "last": 832,
+        "sdk": 15.005694499772682,
+        "bundletrack": 10.19545934841838
+      },
+      {
+        "first": 832,
+        "last": 848,
+        "sdk": 6.378257133016601,
+        "bundletrack": 10.750351890635656
+      },
+      {
+        "first": 848,
+        "last": 864,
+        "sdk": 3.109271659424518,
+        "bundletrack": 3.605383343773915
+      },
+      {
+        "first": 864,
+        "last": 880,
+        "sdk": 9.773826272274118,
+        "bundletrack": 9.033183626223192
+      },
+      {
+        "first": 880,
+        "last": 896,
+        "sdk": 3.732576482057682,
+        "bundletrack": 3.3196330966041194
+      },
+      {
+        "first": 896,
+        "last": 912,
+        "sdk": 0.5263740992837157,
+        "bundletrack": 0.9740170162555588
+      },
+      {
+        "first": 912,
+        "last": 928,
+        "sdk": 13.608367034632236,
+        "bundletrack": 13.237091385926878
+      },
+      {
+        "first": 928,
+        "last": 944,
+        "sdk": 8.518153268130414,
+        "bundletrack": 5.70790439856963
+      },
+      {
+        "first": 944,
+        "last": 960,
+        "sdk": 6.010900595582736,
+        "bundletrack": 5.00513660838734
+      },
+      {
+        "first": 960,
+        "last": 976,
+        "sdk": 5.785274805056644,
+        "bundletrack": 8.557011900529995
+      },
+      {
+        "first": 976,
+        "last": 992,
+        "sdk": 1.440151930529069,
+        "bundletrack": 3.4014643286919597
+      },
+      {
+        "first": 992,
+        "last": 1008,
+        "sdk": 4.339931872172122,
+        "bundletrack": 4.439802497178457
+      },
+      {
+        "first": 1008,
+        "last": 1024,
+        "sdk": 2.0203209878365724,
+        "bundletrack": 4.051155888444077
+      },
+      {
+        "first": 1024,
+        "last": 1040,
+        "sdk": 5.2799406319820665,
+        "bundletrack": 4.172140258166142
+      },
+      {
+        "first": 1040,
+        "last": 1056,
+        "sdk": 3.1234095828563926,
+        "bundletrack": 1.5132866215913874
+      },
+      {
+        "first": 1056,
+        "last": 1072,
+        "sdk": 1.749329797804079,
+        "bundletrack": 2.41677312717195
+      },
+      {
+        "first": 1072,
+        "last": 1088,
+        "sdk": 2.857697102053382,
+        "bundletrack": 2.910900736266685
+      },
+      {
+        "first": 1088,
+        "last": 1104,
+        "sdk": 5.44895493897908,
+        "bundletrack": 6.050075994540897
+      },
+      {
+        "first": 1104,
+        "last": 1120,
+        "sdk": 4.894369965419192,
+        "bundletrack": 4.77562338521977
+      },
+      {
+        "first": 1120,
+        "last": 1136,
+        "sdk": 2.734961206465191,
+        "bundletrack": 1.9156708623651055
+      },
+      {
+        "first": 1136,
+        "last": 1152,
+        "sdk": 2.659871591101073,
+        "bundletrack": 4.4343213143398135
+      },
+      {
+        "first": 1152,
+        "last": 1168,
+        "sdk": 3.670478253406561,
+        "bundletrack": 4.800488828665775
+      },
+      {
+        "first": 1168,
+        "last": 1184,
+        "sdk": 4.275279937833265,
+        "bundletrack": 6.136252004387422
+      },
+      {
+        "first": 1184,
+        "last": 1200,
+        "sdk": 4.09814131314438,
+        "bundletrack": 2.134114840221514
+      },
+      {
+        "first": 1200,
+        "last": 1216,
+        "sdk": 1.8788353916221927,
+        "bundletrack": 4.480552233642569
+      },
+      {
+        "first": 1216,
+        "last": 1232,
+        "sdk": 1.7317878330058885,
+        "bundletrack": 4.614953709270299
+      },
+      {
+        "first": 1232,
+        "last": 1248,
+        "sdk": 0.9849263979361117,
+        "bundletrack": 4.052766735490169
+      },
+      {
+        "first": 1248,
+        "last": 1264,
+        "sdk": 0.5684067888468919,
+        "bundletrack": 2.78992035751761
+      },
+      {
+        "first": 1264,
+        "last": 1280,
+        "sdk": 0.23543970640216388,
+        "bundletrack": 1.571290291519463
+      },
+      {
+        "first": 1280,
+        "last": 1296,
+        "sdk": 0.47419992975660596,
+        "bundletrack": 0.735159935220616
+      },
+      {
+        "first": 1296,
+        "last": 1307,
+        "sdk": 10.728363429505768,
+        "bundletrack": 7.962291610831023
+      }
+    ]
+  }
+}

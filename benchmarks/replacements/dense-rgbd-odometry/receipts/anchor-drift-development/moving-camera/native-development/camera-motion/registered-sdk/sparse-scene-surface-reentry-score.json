@@ -1,0 +1,164 @@
+{
+  "scene": "005_007_010_019_051",
+  "object": "005_tomato_soup_can",
+  "added": [
+    {
+      "frame": 95,
+      "add_mm": 22.21739791579199,
+      "angle_deg": 5.745242427957881
+    },
+    {
+      "frame": 103,
+      "add_mm": 21.167789298386438,
+      "angle_deg": 5.350632766972852
+    },
+    {
+      "frame": 115,
+      "add_mm": 21.948094103534608,
+      "angle_deg": 4.816764547226045
+    },
+    {
+      "frame": 139,
+      "add_mm": 20.41912434829852,
+      "angle_deg": 4.8404180226378655
+    },
+    {
+      "frame": 143,
+      "add_mm": 20.07646351690087,
+      "angle_deg": 4.1130926797653675
+    },
+    {
+      "frame": 147,
+      "add_mm": 21.17259152427982,
+      "angle_deg": 4.11392723530798
+    },
+    {
+      "frame": 148,
+      "add_mm": 22.635805702035626,
+      "angle_deg": 4.503463373057029
+    },
+    {
+      "frame": 149,
+      "add_mm": 20.603935077823458,
+      "angle_deg": 4.006870744088522
+    },
+    {
+      "frame": 151,
+      "add_mm": 21.173204010803033,
+      "angle_deg": 4.092207404765735
+    },
+    {
+      "frame": 152,
+      "add_mm": 23.00776754993819,
+      "angle_deg": 4.096627842861308
+    }
+  ],
+  "parent": {
+    "primary": {
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.40246777432446595,
+        "denominator": 171,
+        "published": 92,
+        "over90": 0
+      }
+    },
+    "shared_anchor": 1,
+    "raw_postinitial": {
+      "control": 154,
+      "candidate": 92
+    },
+    "status": "scored",
+    "common": {
+      "control": {
+        "auc": 0.6770954935280133,
+        "denominator": 170,
+        "published": 153,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.4958477056121931,
+        "denominator": 170,
+        "published": 91,
+        "over90": 0
+      }
+    },
+    "omitted_labeled_frames": 1
+  },
+  "trial": {
+    "primary": {
+      "control": {
+        "auc": 0.0,
+        "denominator": 171,
+        "published": 0,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.4484079981228405,
+        "denominator": 171,
+        "published": 102,
+        "over90": 0
+      }
+    },
+    "shared_anchor": 1,
+    "raw_postinitial": {
+      "control": 154,
+      "candidate": 102
+    },
+    "status": "scored",
+    "common": {
+      "control": {
+        "auc": 0.6770954935280133,
+        "denominator": 170,
+        "published": 153,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.5514840479831142,
+        "denominator": 170,
+        "published": 101,
+        "over90": 0
+      }
+    },
+    "omitted_labeled_frames": 1
+  },
+  "revision": "27ad8b9553cde54f359dabccc8561c005a982b7d",
+  "registered_sdk_sha256": "2d1e5cf134f84348c489a8b505ab777cccd59d794f81f6040d65663d261d7c52",
+  "parent_sha256": "37efe80cfe6628dfe275775d1c4a78163ebcab1c70de9fdbd1814c946e497cab",
+  "decoded_inputs_sha256": "d1d365275bd372023d43f687869495e0a8feee0acb2bdd797460bf45833fdba5",
+  "parent_resources": {
+    "gpu": {
+      "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+      "name": "NVIDIA GeForce RTX 5090",
+      "driver": "580.126.09"
+    },
+    "gpu_usage": {
+      "sampled_gpu_peak_mib": 1091,
+      "gpu_samples": 44
+    },
+    "stream_elapsed_s": 11.894132620000164,
+    "peak_rss_kib": 2113832,
+    "update_p50_ms": 45.26298900600523,
+    "update_p95_ms": 96.34185400500428
+  },
+  "trial_resources": {
+    "gpu": {
+      "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+      "name": "NVIDIA GeForce RTX 5090",
+      "driver": "580.126.09"
+    },
+    "gpu_usage": {
+      "sampled_gpu_peak_mib": 1179,
+      "gpu_samples": 73
+    },
+    "stream_elapsed_s": 19.6044829129969,
+    "peak_rss_kib": 2167024,
+    "update_p50_ms": 82.2346299974015,
+    "update_p95_ms": 210.41193649580237
+  }
+}

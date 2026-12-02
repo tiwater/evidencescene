@@ -1,0 +1,101 @@
+{
+  "groups": {
+    "003_009_036_040_052_061": {
+      "targets": 21,
+      "raw_pose_rows": 3360,
+      "different_rows_from_calibration_parent": 344,
+      "labeled": 927,
+      "published": 815,
+      "severe": 0,
+      "auc": 0.8242649960160876
+    },
+    "003_011_019_021_051": {
+      "targets": 21,
+      "raw_pose_rows": 3444,
+      "different_rows_from_calibration_parent": 0,
+      "labeled": 810,
+      "published": 783,
+      "severe": 0,
+      "auc": 0.8157883061439106
+    },
+    "004_005_008_025_037": {
+      "targets": 21,
+      "raw_pose_rows": 3549,
+      "different_rows_from_calibration_parent": 168,
+      "labeled": 840,
+      "published": 840,
+      "severe": 0,
+      "auc": 0.8855167235169014
+    },
+    "004_007_009_036_037_040_061": {
+      "targets": 21,
+      "raw_pose_rows": 3276,
+      "different_rows_from_calibration_parent": 3,
+      "labeled": 1059,
+      "published": 984,
+      "severe": 0,
+      "auc": 0.8283567328508433
+    },
+    "004_007_024_037_040_052": {
+      "targets": 21,
+      "raw_pose_rows": 3612,
+      "different_rows_from_calibration_parent": 452,
+      "labeled": 995,
+      "published": 922,
+      "severe": 0,
+      "auc": 0.787023164882445
+    },
+    "005_007_010_019_051": {
+      "targets": 21,
+      "raw_pose_rows": 3612,
+      "different_rows_from_calibration_parent": 0,
+      "labeled": 835,
+      "published": 569,
+      "severe": 0,
+      "auc": 0.48067363346024283
+    },
+    "005_008_019_025_036_051": {
+      "targets": 21,
+      "raw_pose_rows": 3906,
+      "different_rows_from_calibration_parent": 1,
+      "labeled": 1098,
+      "published": 1035,
+      "severe": 0,
+      "auc": 0.7001581927061011
+    },
+    "005_011_019_024_035_052": {
+      "targets": 21,
+      "raw_pose_rows": 3465,
+      "different_rows_from_calibration_parent": 0,
+      "labeled": 984,
+      "published": 814,
+      "severe": 0,
+      "auc": 0.6888009415904617
+    },
+    "005_011_021_025_035_036_040_061": {
+      "targets": 21,
+      "raw_pose_rows": 3339,
+      "different_rows_from_calibration_parent": 1,
+      "labeled": 1241,
+      "published": 1071,
+      "severe": 0,
+      "auc": 0.7493297607221393
+    },
+    "006_008_011_021_035_037_052": {
+      "targets": 21,
+      "raw_pose_rows": 3948,
+      "different_rows_from_calibration_parent": 1,
+      "labeled": 1294,
+      "published": 620,
+      "severe": 0,
+      "auc": 0.39935971371899803
+    }
+  },
+  "aggregate": {
+    "denominator": 10083,
+    "published": 8453,
+    "over90": 0,
+    "frame_mean_auc": 0.7065000560199275,
+    "different_rows_from_calibration_parent": 970
+  }
+}

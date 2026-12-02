@@ -44,7 +44,7 @@ def _link(text: str, url: str) -> str:
     return f'<a href="{safe_url}" target="_blank" rel="noopener">{safe_text}</a>' if url else safe_text
 
 
-def _kernel_table(section: dict) -> str:
+def _kernel_table(section: dict, heading: str) -> str:
     rows = []
     for row in section["rows"]:
         rows.append(
@@ -56,15 +56,14 @@ def _kernel_table(section: dict) -> str:
             "</tr>"
         )
     return f"""
-      <h3>EvidenceScene kernel performance (<code>{html.escape(section['protocol'])}</code>)</h3>
+      <h3>{heading}</h3>
       <p class="caption" style="margin-top:0.35rem;">
-        Baseline <code>{html.escape(section['baseline'])}</code> → candidate <code>{html.escape(section['candidate_label'])}</code>
-        (<code>{html.escape(section['candidate'])}</code>). Median latency in milliseconds; higher speed-up is better.
+        Median latency per workload. Speed-up is baseline latency divided by candidate latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>Workload</th><th>Baseline (ms)</th><th>Current (ms)</th><th>Speed-up</th>
+            <th>Workload</th><th>{html.escape(section['baseline_label'])} (ms)</th><th>{html.escape(section['candidate_label'])} (ms)</th><th>Speed-up</th>
           </tr></thead>
           <tbody>{''.join(rows)}</tbody>
         </table>
@@ -77,6 +76,25 @@ def _kernel_table(section: dict) -> str:
 """
 
 
+def _kernel_profile() -> str:
+    receipt = ROOT / "benchmarks/receipts/v3/colab-publication/kernel-v3.json"
+    data = json.loads(receipt.read_text())
+    rows = "".join(
+        f"<tr><td><code>{html.escape(row['case'])}</code></td>"
+        f"<td>{_fmt_ms(row['median_ms'])}</td><td>{_fmt_ms(row['p95_ms'])}</td>"
+        f"<td>{int(row['repeat'])}</td></tr>"
+        for row in data["results"]
+    )
+    return f"""
+      <h3>EvidenceScene kernel performance on Colab</h3>
+      <p>Per-call latency for seven synthetic CPU workloads on a single Intel Xeon at 2.00 GHz.</p>
+      <div class="table-wrapper"><table class="benchmark-table">
+        <thead><tr><th>Workload</th><th>Median (ms)</th><th>p95 (ms)</th><th>Timed calls</th></tr></thead>
+        <tbody>{rows}</tbody>
+      </table></div>
+    """
+
+
 def _controlled_table(section: dict) -> str:
     rows = []
     for row in section["rows"]:
@@ -85,8 +103,8 @@ def _controlled_table(section: dict) -> str:
             f"<tr{css}>"
             f"<td><strong>{html.escape(row['system'])}</strong><br><code>{html.escape(row.get('variant', ''))}</code></td>"
             f"<td>{html.escape(row['scope'])}</td>"
-            f"<td><strong>{_fmt(row.get('p50_ms'))}</strong></td>"
-            f"<td>{_fmt(row.get('p95_ms'))}</td>"
+            f"<td><strong>{_fmt(row.get('p50_ms'), 3)}</strong></td>"
+            f"<td>{_fmt(row.get('p95_ms'), 3)}</td>"
             f"<td>{_fmt(row.get('throughput_fps'), 1)}</td>"
             f"<td>{_fmt(row.get('peak_rss_mb'), 1)}</td>"
             f"<td>{html.escape(row.get('frames', ''))}</td>"
@@ -97,12 +115,13 @@ def _controlled_table(section: dict) -> str:
       <p class="caption" style="margin-top:0.25rem;">
         Protocol <code>{html.escape(section['protocol'])}</code> · input SHA-256
         <code>{html.escape(section['input_sha256'][:16])}…</code><br>
-        {html.escape(section['hardware'])} · {html.escape(section['software'])}
+        {html.escape(section['hardware'])} · {html.escape(section['software'])}<br>
+        Three runs with five warm-up frames each. Rates are reciprocals of median call latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>System</th><th>Scope</th><th>p50 (ms)</th><th>p95 (ms)</th><th>Throughput (fps)</th><th>Peak RSS (MB)</th><th>Frames</th>
+            <th>System</th><th>Scope</th><th>p50 (ms)</th><th>p95 (ms)</th><th>1 / median latency (frames/s)</th><th>Peak RSS (MB)</th><th>Frames</th>
           </tr></thead>
           <tbody>{''.join(rows)}</tbody>
         </table>
@@ -151,41 +170,25 @@ def render() -> str:
     data = json.loads(DATA.read_text())
     return (
         '<div class="claim-callout">'
-        "<strong>Scope:</strong> the kernel table tracks EvidenceScene's own regression. "
+        "<strong>Scope:</strong> the kernel table reports individual CPU operations. "
         "The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. "
         f'Last updated: {html.escape(data["updated"])}.'
         "</div>\n"
-        + _kernel_table(data["kernel"])
+        + _kernel_profile()
+        + '<details><summary>Historical native-kernel optimization on Ryzen</summary>'
+        + _kernel_table(data["historical_kernel"], "Native-kernel optimization")
+        + "</details>"
         + _external_snapshot(data["external_snapshot"])
     )
 
 
 def render_demo_summary() -> str:
     data = json.loads(DATA.read_text())
-    kernel = data["kernel"]
     controlled = data["external_snapshot"]["controlled"]
-    rows = []
-    for row in kernel["rows"]:
-        rows.append(
-            "<tr>"
-            f"<td><code>{html.escape(row['case'])}</code></td>"
-            f"<td>{_fmt_ms(row['baseline_ms'])} ms</td>"
-            f"<td><strong>{_fmt_ms(row['candidate_ms'])} ms</strong></td>"
-            f"<td><strong>{_fmt(row['speedup'], 2)}x</strong></td>"
-            "</tr>"
-        )
     es_row = controlled["rows"][0]
     comp_row = controlled["rows"][1]
-    return f"""        <p><strong>1. Kernel Benchmark Suite (<code>{html.escape(kernel['protocol'])}</code>):</strong> Geometric-mean speed-up of <strong>{_fmt(kernel['geomean_speedup'], 2)}x</strong> over baseline <code>{html.escape(kernel['baseline'])}</code> with <strong>{html.escape(kernel['output_parity'])}</strong> output digests (updated {html.escape(data['updated'])}).</p>
-        <div class="table-wrapper" style="overflow-x:auto;margin:0.8rem 0;">
-          <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
-            <thead><tr style="border-bottom:1px solid rgba(255,255,255,0.18);text-align:left;">
-              <th style="padding:0.4rem;">Workload</th><th style="padding:0.4rem;">Baseline</th><th style="padding:0.4rem;">Current</th><th style="padding:0.4rem;">Speed-up</th>
-            </tr></thead>
-            <tbody>{''.join(rows)}</tbody>
-          </table>
-        </div>
-        <p><strong>2. Controlled Same-Input System Snapshot (<code>{html.escape(controlled['protocol'])}</code>):</strong> <strong>{html.escape(es_row['system'])}</strong> achieves <strong>{_fmt(es_row['p50_ms'], 2)} ms p50 / {_fmt(es_row['throughput_fps'], 1)} FPS</strong> vs. {html.escape(comp_row['system'])} at {_fmt(comp_row['p50_ms'], 2)} ms p50 / {_fmt(comp_row['throughput_fps'], 1)} FPS on identical locked input (<code>{html.escape(controlled['input_sha256'][:12])}…</code>).</p>
+    return f"""{_kernel_profile()}
+        <p><strong>2. Controlled Same-Input System Snapshot (<code>{html.escape(controlled['protocol'])}</code>):</strong> <strong>{html.escape(es_row['system'])}</strong> achieves <strong>{_fmt(es_row['p50_ms'], 3)} ms p50</strong> vs. {html.escape(comp_row['system'])} at {_fmt(comp_row['p50_ms'], 3)} ms p50 on identical locked input (<code>{html.escape(controlled['input_sha256'][:12])}…</code>).</p>
 """
 
 
@@ -214,6 +217,7 @@ def main() -> int:
             bench_rendered = render().replace(
                 'href="assets/papers/', 'href="../assets/papers/'
             )
+            bench_rendered = bench_rendered.replace('href="benchmarks/', 'href="../benchmarks/')
             b_block = BENCHMARK_START + "\n" + bench_rendered + BENCHMARK_END
             BENCHMARK_PAGE.write_text(b_before + b_block + b_after)
     return 0

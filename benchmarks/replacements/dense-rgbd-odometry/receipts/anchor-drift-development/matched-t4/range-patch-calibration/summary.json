@@ -1,0 +1,196 @@
+{
+  "boot_id_sha256": "c8b1d9ae39379248bf63b58bd765fc9e7ef2c54997661915e086f70c42739a79",
+  "gpu": [
+    "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+    "Tesla T4",
+    "580.82.07"
+  ],
+  "scenes": {
+    "003_009_036_040_052_061": {
+      "control": {
+        "visible": 6,
+        "labeled": 927,
+        "published": 415,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.38748152459598634,
+        "update_only_initial_ms": [
+          92.97816500020417,
+          8.280681000087498,
+          95.62608299984277,
+          100.61925299987706,
+          8.23077099994407,
+          10.760656999991625
+        ],
+        "update_only_steady_p50_p95_ms": [
+          295.94462149998435,
+          418.872302250179
+        ],
+        "max_worker_rss_kib": 2761536,
+        "max_sampled_worker_gpu_mib": 6248,
+        "decode_to_pose_fps": 2.7737950515618732,
+        "scorable_postinitial_poses_per_wall_second": 1.1990884858314348
+      },
+      "candidate": {
+        "visible": 6,
+        "labeled": 927,
+        "published": 615,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.6232724744364592,
+        "update_only_initial_ms": [
+          238.7674949995926,
+          7694.0762799995355,
+          6696.394784000404,
+          236.30454299927806,
+          7352.772586000356,
+          6672.34876800012
+        ],
+        "update_only_steady_p50_p95_ms": [
+          57.526548999703664,
+          343.4841828503067
+        ],
+        "max_worker_rss_kib": 1459236,
+        "max_sampled_worker_gpu_mib": 586,
+        "decode_to_pose_fps": 6.446834738552812,
+        "scorable_postinitial_poses_per_wall_second": 4.130003504385395
+      }
+    },
+    "004_007_024_037_040_052": {
+      "control": {
+        "visible": 6,
+        "labeled": 995,
+        "published": 898,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.723880213875377,
+        "update_only_initial_ms": [
+          121.27891499994803,
+          101.07148999998117,
+          159.2459210000925,
+          93.64222800002153,
+          96.2181209999926,
+          112.66032799994719
+        ],
+        "update_only_steady_p50_p95_ms": [
+          279.45020350000505,
+          401.65067225004236
+        ],
+        "max_worker_rss_kib": 2880716,
+        "max_sampled_worker_gpu_mib": 6360
+      },
+      "candidate": {
+        "visible": 6,
+        "labeled": 995,
+        "published": 635,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.5036427746153358,
+        "update_only_initial_ms": [
+          240.85889699927066,
+          240.18196899942268,
+          260.1095150002948,
+          7451.222253000196,
+          238.05066799923225,
+          6508.852594000018
+        ],
+        "update_only_steady_p50_p95_ms": [
+          54.289540499667055,
+          389.46487425005216
+        ],
+        "max_worker_rss_kib": 1461448,
+        "max_sampled_worker_gpu_mib": 580,
+        "decode_to_pose_fps": 6.608040281288941,
+        "scorable_postinitial_poses_per_wall_second": 4.065993777731083
+      }
+    },
+    "005_007_010_019_051": {
+      "control": {
+        "visible": 5,
+        "labeled": 835,
+        "published": 0,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.0,
+        "update_only_initial_ms": [
+          6.396808000317833,
+          6.761686000118061,
+          11.155148999932862,
+          8.54823600002419,
+          7.027708999885363
+        ],
+        "update_only_steady_p50_p95_ms": [
+          290.45743500000754,
+          396.1839545002476
+        ],
+        "max_worker_rss_kib": 2780200,
+        "max_sampled_worker_gpu_mib": 6232,
+        "decode_to_pose_fps": 2.826098911766681,
+        "scorable_postinitial_poses_per_wall_second": 0.0
+      },
+      "candidate": {
+        "visible": 5,
+        "labeled": 835,
+        "published": 569,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.4806736334571173,
+        "update_only_initial_ms": [
+          6906.6361660006805,
+          6775.117314999989,
+          7705.564816999868,
+          6656.986298999982,
+          7842.579324000326
+        ],
+        "update_only_steady_p50_p95_ms": [
+          48.4699480002746,
+          357.18669400021093
+        ],
+        "max_worker_rss_kib": 1460912,
+        "max_sampled_worker_gpu_mib": 584,
+        "decode_to_pose_fps": 6.063515178408996,
+        "scorable_postinitial_poses_per_wall_second": 4.011790856412463
+      }
+    },
+    "005_008_019_025_036_051": {
+      "control": {
+        "visible": 6,
+        "labeled": 1098,
+        "published": 0,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.0,
+        "update_only_initial_ms": [
+          6.6588140000476415,
+          6.818052999960855,
+          6.548209000129646,
+          8.106109999971522,
+          6.27728700010266,
+          6.537744000070234
+        ],
+        "update_only_steady_p50_p95_ms": [
+          296.18902449999496,
+          399.2004111999335
+        ],
+        "max_worker_rss_kib": 2879320,
+        "max_sampled_worker_gpu_mib": 6288
+      },
+      "candidate": {
+        "visible": 6,
+        "labeled": 1098,
+        "published": 1034,
+        "over90": 0,
+        "failure_inclusive_frame_mean_auc": 0.6995506459203187,
+        "update_only_initial_ms": [
+          7771.280508000018,
+          6832.451220000621,
+          7403.453664000153,
+          7000.796115000412,
+          7819.32634199984,
+          6883.675676000166
+        ],
+        "update_only_steady_p50_p95_ms": [
+          50.65080600024885,
+          335.1853147999009
+        ],
+        "max_worker_rss_kib": 1476704,
+        "max_sampled_worker_gpu_mib": 592,
+        "decode_to_pose_fps": 6.547272676151428,
+        "scorable_postinitial_poses_per_wall_second": 6.066200669480803
+      }
+    }
+  }
+}

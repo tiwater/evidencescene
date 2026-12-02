@@ -1,0 +1,124 @@
+{
+  "005_011_019_024_035_052": {
+    "visible": 6,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 984,
+        "published": 959,
+        "over90": 0,
+        "mean_object_auc": 0.8092868855658809
+      },
+      "candidate": {
+        "denominator": 984,
+        "published": 959,
+        "over90": 0,
+        "mean_object_auc": 0.8091259791798356
+      }
+    },
+    "frames": {
+      "identical": 946,
+      "both_missing": 2500,
+      "changed": 19,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "011_banana",
+        157,
+        "changed"
+      ],
+      [
+        "011_banana",
+        158,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        91,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        92,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        93,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        94,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        145,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        146,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        147,
+        "changed"
+      ],
+      [
+        "024_bowl",
+        148,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        89,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        90,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        92,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        93,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        94,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        106,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        108,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        110,
+        "changed"
+      ],
+      [
+        "052_extra_large_clamp",
+        120,
+        "changed"
+      ]
+    ]
+  }
+}

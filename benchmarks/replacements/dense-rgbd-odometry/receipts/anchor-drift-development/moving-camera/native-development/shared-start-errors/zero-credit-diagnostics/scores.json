@@ -1,0 +1,50 @@
+{
+  "20200813-subject-02/20200813_154335/932122062010/15.json.gz": {
+    "before": {
+      "auc": 0.651273544030735,
+      "denominator": 71,
+      "published": 54,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "after": {
+      "auc": 0.651273544030735,
+      "denominator": 71,
+      "published": 54,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "changed": [],
+    "outlier_frames": [
+      53,
+      54
+    ],
+    "witness_counts": {
+      "53": 0,
+      "54": 0
+    }
+  },
+  "20200813-subject-02/20200813_155356/840412060917/20.json.gz": {
+    "before": {
+      "auc": 0.5992912023141445,
+      "denominator": 69,
+      "published": 69,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "after": {
+      "auc": 0.5992912023141445,
+      "denominator": 69,
+      "published": 69,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "changed": [],
+    "outlier_frames": [
+      37
+    ],
+    "witness_counts": {
+      "37": 0
+    }
+  }
+}

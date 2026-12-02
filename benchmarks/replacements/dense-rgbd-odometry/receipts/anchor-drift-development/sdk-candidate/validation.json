@@ -1,0 +1,13 @@
+{
+  "candidate_revision": "0dde74f5cf2ce1c7c8f10379563487d40f2417d3",
+  "algorithm_revision": "f4eef60629c7775e5056d466f099df6b82311ff7",
+  "built_wheel": "evidencescene-3.0.0.dev0-cp312-cp312-linux_x86_64.whl",
+  "wheel_sha256": "e2c501f1b9d540afa948b28df3c0af453c996c2e3011b2ca2f9ff3ae0fbe95df",
+  "tests_command": "python -m pytest -q tests --disable-warnings --tb=short",
+  "test_result": "168 passed, 2 warnings in 8.85s",
+  "wheel_matches_checkout_on_two_frame_probe": true,
+  "model_configured_by": "metric_depth_model argument",
+  "sensor_recording": "005_008_019_025_036_051",
+  "target": "008_pudding_box",
+  "model_snapshot": "8078d68a9c75a972131914f6afd0c1723be0da7f"
+}

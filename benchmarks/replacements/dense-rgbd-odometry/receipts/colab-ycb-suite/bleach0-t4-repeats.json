@@ -1,0 +1,101 @@
+{
+  "edge": {
+    "runs": {
+      "colab-t4": {
+        "auc": 0.8361819410618343,
+        "published": 658,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "13c70e43cdc8f85d3f0f04c1d744af0d8fd4ca5b9002ba4bdbafe2a0423d7918"
+      },
+      "colab-cuda": {
+        "auc": 0.8361819410618343,
+        "published": 658,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "86f442fd39c7f39005303275a1eb4ae52eb3880db90ed2431d7499ffbe291e0d"
+      },
+      "colab-ycb-suite/reference/bleach0": {
+        "auc": 0.8361819410618343,
+        "published": 658,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "2d2570336a85ae5eb897c21d9995aa4dfd4c564963bfb2d63b08661c8011d514"
+      }
+    },
+    "observed_auc_range": 0.0,
+    "identical_status_and_pose_frames_including_initial": 663,
+    "spread_after_initial": {
+      "run_count": 3,
+      "frame_count": 662,
+      "mutually_available_frames": 658,
+      "availability_mismatch_frames": 0,
+      "max_translation_spread_mm": 0.0,
+      "mean_translation_spread_mm": 0.0,
+      "max_rotation_spread_deg": 0.0,
+      "mean_rotation_spread_deg": 0.0,
+      "is_deterministic": true
+    }
+  },
+  "edge-cuda": {
+    "runs": {
+      "colab-cuda": {
+        "auc": 0.8361833361518755,
+        "published": 658,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "709c8cde378b55ed1527a7349c90006f7cb412cf6d15b97483ec0744e0599fd5"
+      },
+      "colab-ycb-suite/reference/bleach0": {
+        "auc": 0.8361833361518755,
+        "published": 658,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "e10488d74ef6ba47fe2d89960a98d095293727dade8334ba061fff41119f48d9"
+      }
+    },
+    "observed_auc_range": 0.0,
+    "identical_status_and_pose_frames_including_initial": 663,
+    "spread_after_initial": {
+      "run_count": 2,
+      "frame_count": 662,
+      "mutually_available_frames": 658,
+      "availability_mismatch_frames": 0,
+      "max_translation_spread_mm": 0.0,
+      "mean_translation_spread_mm": 0.0,
+      "max_rotation_spread_deg": 0.0,
+      "mean_rotation_spread_deg": 0.0,
+      "is_deterministic": true
+    }
+  },
+  "bundletrack": {
+    "runs": {
+      "colab-t4": {
+        "auc": 0.7150402657408347,
+        "published": 655,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "a748b33ddac4b8e97e86a55b64916d36b1eebd840a40910bf0709504f2b954b7"
+      },
+      "colab-cuda": {
+        "auc": 0.7192801688744633,
+        "published": 655,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "352f2c9bd2fbce43cf16b8b8a9f04dd66fa8ef3244731a2c65549b31d6e99e6a"
+      },
+      "colab-ycb-suite/reference/bleach0": {
+        "auc": 0.6996030203414364,
+        "published": 655,
+        "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+        "poses_sha256": "dec61667ce065980129b6ccf306379d94733acb22424f81391273d1c87c0a327"
+      }
+    },
+    "observed_auc_range": 0.019677148533026934,
+    "identical_status_and_pose_frames_including_initial": 8,
+    "spread_after_initial": {
+      "run_count": 3,
+      "frame_count": 662,
+      "mutually_available_frames": 655,
+      "availability_mismatch_frames": 0,
+      "max_translation_spread_mm": 4.643750241342867,
+      "mean_translation_spread_mm": 2.3743365515336383,
+      "max_rotation_spread_deg": 4.49303605560069,
+      "mean_rotation_spread_deg": 2.393630799380362,
+      "is_deterministic": false
+    }
+  }
+}

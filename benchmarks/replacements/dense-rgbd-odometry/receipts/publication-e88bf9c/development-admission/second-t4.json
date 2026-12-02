@@ -1,0 +1,19 @@
+{
+  "development_subject": "20200709-subject-01",
+  "recording": "20200709_152056",
+  "camera": "840412060917",
+  "frames": 74,
+  "gpu": {
+    "uuid": "GPU-d9565a5d-fb49-2429-9649-07d79800f046",
+    "name": "Tesla T4",
+    "driver": "580.82.07"
+  },
+  "archive_sha256": "c6779bcb52d262272f632ce36a028130976578dfc7dea9a226927c7cb2b47ae0",
+  "boot": "8fcc0a7c50239329a190d69868add808e196074a0876ff73641cbeb9a9d9fabb",
+  "packet": "987639ffeefaddecdb64974ded6627f9f98dececc8bc0dffc6d3fe042d8c2c0d",
+  "raw_sha256": {
+    "bundletrack": "60af207f8b6bb0f1bc9bd8f684b36a14fec187de4092ed1ea798b960ff2bbd8e",
+    "sdk-cuda": "b8f7f8482ab1578d896e4aa6675ef20dbad0c40d0ba38f9efe15443f9b114831"
+  },
+  "target": 4
+}

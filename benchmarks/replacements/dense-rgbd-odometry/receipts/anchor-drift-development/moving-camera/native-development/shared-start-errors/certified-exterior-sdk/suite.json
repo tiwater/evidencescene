@@ -1,0 +1,22 @@
+{
+  "revision": "0857cdbc724a31cbe9d12c74525b05368bc8b684",
+  "checkout": "isolated Git archive; native extension built in place",
+  "command": "python -m pytest tests -q",
+  "standard_profile": "all three optional learned models unset",
+  "alternate_profile": "bootstrap depth model set; flow and hand models unset",
+  "alternate_failure": "zero measured target depth initialized via learned model in both parent and candidate; identity invariance passed, assertion expecting first abstention failed",
+  "reports": {
+    "suite.log": {
+      "last_line": "212 passed, 2 warnings in 11.30s",
+      "sha256": "30288184489db4adcbdc12bc5c740793d02f4cc2758c4f61f30168b857b3e7f4"
+    },
+    "with-bootstrap-model.log": {
+      "last_line": "1 failed, 211 passed, 2 warnings in 13.85s",
+      "sha256": "bfcfeb3f83d9bc291d9b743332014b0c494dad7dc6977c069d3f246477bd9695"
+    },
+    "parent-with-bootstrap-model.log": {
+      "last_line": "1 failed, 2 warnings in 3.66s",
+      "sha256": "5c94bf02f9bffccc9c308af4bda15ada9a3acb9d3c3625000780313336ba8fa2"
+    }
+  }
+}

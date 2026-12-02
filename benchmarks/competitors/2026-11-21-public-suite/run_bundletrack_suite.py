@@ -26,8 +26,11 @@ from suite_common import (  # noqa: E402
     YCB_SPEC_BY_ID,
     default_paths,
     erode_mask_3x3,
-    load_laval_frames_and_gt,
+    open_laval_observations,
     load_ycb_sequence_stems,
+    hash_ycb_observation,
+    ycb_mask_folder,
+    read_ycb_mask,
     p50_p95,
     write_json,
 )
@@ -74,7 +77,7 @@ def _retire_blocked_contiguous(runtime) -> list[str]:
     return retired
 
 
-def _run_worker(dataset: str, seq_id: str, mask_mode: str) -> int:
+def _run_worker(dataset: str, seq_id: str, mask_mode: str, *, input_digest=None) -> int:
     from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
     import evidencescene.tracking.pinned_bundletrack_runner as pinned
 
@@ -135,27 +138,19 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str) -> int:
                 stems = load_ycb_sequence_stems(seq_dir)
                 intrinsics = np.loadtxt(seq_dir / "cam_K.txt").reshape(3, 3)
 
-                gen_masks_dir = None
-                if mask_mode == "generated":
-                    spec = YCB_SPEC_BY_ID[seq_id]
-                    if spec.prior_p2p_gen and (paths["prior_ycb_root"] / spec.prior_p2p_gen / "masks").is_dir():
-                        gen_masks_dir = paths["prior_ycb_root"] / spec.prior_p2p_gen / "masks"
-                    else:
-                        gen_masks_dir = paths["run_cache"] / "point2pose" / "ycb-gen" / seq_id / "masks"
-                    if not gen_masks_dir.is_dir():
-                        raise FileNotFoundError(f"Missing generated masks directory for {seq_id}: {gen_masks_dir}")
+                if input_digest is not None:
+                    input_digest.update(intrinsics.tobytes())
+
+                mask_folder = ycb_mask_folder(paths, seq_id, mask_mode)
 
                 total = len(stems)
                 for i, stem in enumerate(stems):
                     bgr = cv2.imread(str(seq_dir / "rgb" / f"{stem}.png"), cv2.IMREAD_COLOR)
                     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                     depth_mm = cv2.imread(str(seq_dir / "depth" / f"{stem}.png"), cv2.IMREAD_UNCHANGED).astype(np.uint16)
-                    if mask_mode == "reference":
-                        raw_mask = cv2.imread(str(seq_dir / "gt_mask" / f"{stem}.png"), cv2.IMREAD_UNCHANGED)
-                        raw_mask_bool = np.any(raw_mask > 0, axis=2) if raw_mask.ndim == 3 else (raw_mask > 0)
-                    else:
-                        gen_mask = cv2.imread(str(gen_masks_dir / f"{i:06d}.png"), cv2.IMREAD_UNCHANGED)
-                        raw_mask_bool = (gen_mask > 0) if gen_mask is not None else np.zeros(depth_mm.shape, dtype=bool)
+                    raw_mask_bool = read_ycb_mask(mask_folder, mask_mode, i, stem, depth_mm.shape)
+                    if input_digest is not None:
+                        hash_ycb_observation(input_digest, stem, rgb, depth_mm, raw_mask_bool)
                     ts_ns = int(stem)
 
                     if not erode_mask_3x3(raw_mask_bool).any():
@@ -202,14 +197,19 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str) -> int:
                     if (i + 1) % 200 == 0 or i + 1 == total:
                         print(f"[ComposedNative:ycb:{mask_mode}:{seq_id}] {i + 1}/{total}", flush=True)
             else:
-                frames, intrinsics, _gt, _model = load_laval_frames_and_gt(paths["laval_root"] / seq_id)
+                frames, intrinsics = open_laval_observations(paths["laval_root"] / seq_id)
                 total = len(frames)
+                if input_digest is not None:
+                    input_digest.update(intrinsics.tobytes())
                 for f in frames:
+                    if input_digest is not None:
+                        for field in ("rgb", "depth_mm", "mask"):
+                            input_digest.update(f[field])
                     i = f["index"]
                     if f["status"] != "available" or not erode_mask_3x3(f["mask"]).any():
                         if i == 0:
                             raise RuntimeError(f"Unavailable frame-0 on {seq_id}")
-                        records.append({"index": i, "status": "no_mask_input", "pose": None, "latency_ms": 0.0})
+                        records.append({"index": i, "timestamp_ns": (i + 1) * 33_333_333, "status": "no_mask_input", "pose": None, "latency_ms": 0.0})
                         continue
                     ts_ns = (i + 1) * 33_333_333
                     frame = RegisteredBundleTrackInput(
@@ -232,6 +232,7 @@ def _run_worker(dataset: str, seq_id: str, mask_mode: str) -> int:
                     records.append(
                         {
                             "index": i,
+                            "timestamp_ns": ts_ns,
                             "status": status,
                             "pose": pose,
                             "latency_ms": round(dt_ms, 3),

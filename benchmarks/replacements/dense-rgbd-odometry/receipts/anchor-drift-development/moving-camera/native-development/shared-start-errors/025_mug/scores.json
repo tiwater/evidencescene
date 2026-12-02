@@ -1,0 +1,4005 @@
+{
+  "scene": "004_007_024_037_040_052",
+  "object": "025_mug",
+  "checksums": {
+    "parent": "fc35a16e5ba750990878f3f5a21e749c4113990c8a2c1252dbf0b441e2109035",
+    "trial": "3025341769d756f5c67e43cfa7b0e19339c3417a40bf667c9b696eae8be6ad33"
+  },
+  "native_sha256": "335967f1232341bde3193cd9af880ba71a7261b0c0cc96fb5f6b6bf5e377c59d",
+  "scoring_mesh": "5245cbd0a7e6ea9307a930ccd195395a0d1fbdadab565a30be75ab332fb629b7",
+  "scores": {
+    "parent": {
+      "primary": {
+        "control": {
+          "auc": 0.7292017147317634,
+          "denominator": 171,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6663632167288503,
+          "denominator": 171,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 154,
+        "candidate": 159
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7292017147317634,
+          "denominator": 171,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.6663632167288503,
+          "denominator": 171,
+          "published": 159,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    "trial": {
+      "primary": {
+        "control": {
+          "auc": 0.7292017147317634,
+          "denominator": 171,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7503968631840738,
+          "denominator": 171,
+          "published": 162,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 154,
+        "candidate": 162
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.7292017147317634,
+          "denominator": 171,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7503968631840738,
+          "denominator": 171,
+          "published": 162,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    }
+  },
+  "changes": [
+    {
+      "frame": 44,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 44,
+        "credit": 0.8933920342441988,
+        "add_mm": 10.660796575580125,
+        "center_mm": 10.43540481177106,
+        "lateral_center_mm": 10.40724344126812,
+        "absolute_depth_center_mm": 0.766131542044989,
+        "signed_depth_center_mm": -0.766131542044989,
+        "angle_deg": 4.393575458064119,
+        "rotation_displacement_mm": 2.804378434096403,
+        "center_error_step_mm": 5.311224311135411,
+        "rotation_error_step_deg": 2.5693148222106807
+      },
+      "trial": {
+        "frame": 44,
+        "credit": 0.9108504360279803,
+        "add_mm": 8.914956397201973,
+        "center_mm": 8.644434366538054,
+        "lateral_center_mm": 7.567097107017245,
+        "absolute_depth_center_mm": 4.1791490629499375,
+        "signed_depth_center_mm": 4.1791490629499375,
+        "angle_deg": 3.9687916826907816,
+        "rotation_displacement_mm": 2.5196754492723556,
+        "center_error_step_mm": 5.680192982956209,
+        "rotation_error_step_deg": 2.1793637976744376
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "090db17f6fabe25bb7f573fe9b6895c8e8049594d4f2c3bdc2b3edcad7f83179",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "d583eb594f2b490ad1f22e08622145a53fae5d344f89f76bbd6a1a19c256db2c",
+            "camera_edges": 5,
+            "fit": {
+              "score": 1.1465106010437012,
+              "rival_margin": 0.22996371984481812
+            },
+            "validation": {
+              "score": 1.1936008930206299,
+              "rival_margin": 0.2393132448196411
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "e59977e7c078ad19cdaf65427d8c0c80ad5afb2889bd00dd35c3c136247714ba",
+            "camera_edges": 1,
+            "fit": {
+              "score": 1.6797362565994263,
+              "rival_margin": 0.30947327613830566
+            },
+            "validation": {
+              "score": 1.6529427766799927,
+              "rival_margin": 0.12753820419311523
+            }
+          }
+        ],
+        "witness_angle_deg": 2.26993924285417,
+        "witness_center_distance_m": 0.0035691915306548393
+      }
+    },
+    {
+      "frame": 45,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 45,
+        "credit": 0.8937658118383743,
+        "add_mm": 10.62341881616257,
+        "center_mm": 10.25404017195183,
+        "lateral_center_mm": 10.209430506107452,
+        "absolute_depth_center_mm": 0.9554415675301692,
+        "signed_depth_center_mm": -0.9554415675301692,
+        "angle_deg": 5.572214144906136,
+        "rotation_displacement_mm": 3.563892048378798,
+        "center_error_step_mm": 2.01020788770041,
+        "rotation_error_step_deg": 1.346617467910586
+      },
+      "trial": {
+        "frame": 45,
+        "credit": 0.8986959835486035,
+        "add_mm": 10.130401645139655,
+        "center_mm": 9.903635562766516,
+        "lateral_center_mm": 8.885446436182791,
+        "absolute_depth_center_mm": 4.373881455849049,
+        "signed_depth_center_mm": 4.373881455849049,
+        "angle_deg": 3.8736638473863874,
+        "rotation_displacement_mm": 2.467158472419568,
+        "center_error_step_mm": 2.072662474369723,
+        "rotation_error_step_deg": 0.1806207994799271
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "bbec666606666bfeca8c2035302e4cdc66e47a3b88282e05937d66622e1b1d6f",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "86a45e7716e48bfeda65cb359e0dc5d9f8e4fa7d41b950cac15b3fb6eb93e85d",
+            "camera_edges": 6,
+            "fit": {
+              "score": 1.1314390897750854,
+              "rival_margin": 0.2260938286781311
+            },
+            "validation": {
+              "score": 1.2157686948776245,
+              "rival_margin": 0.3712361454963684
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "737ed3cce97854f0cd52e14f23eb208c4f8ca51e12ba90069e98bf732310d809",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.4341309070587158,
+              "rival_margin": 0.15518927574157715
+            },
+            "validation": {
+              "score": 1.5465856790542603,
+              "rival_margin": 0.16476833820343018
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9181240823689543,
+        "witness_center_distance_m": 0.0030763266914419643
+      }
+    },
+    {
+      "frame": 46,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 46,
+        "credit": 0.8898037502651084,
+        "add_mm": 11.019624973489156,
+        "center_mm": 10.659015187824917,
+        "lateral_center_mm": 10.654882918454309,
+        "absolute_depth_center_mm": 0.2967739346924953,
+        "signed_depth_center_mm": -0.2967739346924953,
+        "angle_deg": 5.874960485186099,
+        "rotation_displacement_mm": 3.718548195367639,
+        "center_error_step_mm": 2.0849673975061704,
+        "rotation_error_step_deg": 2.1573713907512597
+      },
+      "trial": {
+        "frame": 46,
+        "credit": 0.9082069567036074,
+        "add_mm": 9.17930432963926,
+        "center_mm": 8.948778835270543,
+        "lateral_center_mm": 7.410355301429521,
+        "absolute_depth_center_mm": 5.016699806562217,
+        "signed_depth_center_mm": 5.016699806562217,
+        "angle_deg": 3.789136277682869,
+        "rotation_displacement_mm": 2.42858114958297,
+        "center_error_step_mm": 1.6061040413040848,
+        "rotation_error_step_deg": 0.2577855142525193
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "fdea1f80eb4202e7c4900a674556203b3ba2a75ae18966491d387f0a29f2921e",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "aa2c54cc93a91a706c48313861132079f9b841ca33052d5acbf2ddc7f2ad8018",
+            "camera_edges": 6,
+            "fit": {
+              "score": 1.1121920347213745,
+              "rival_margin": 0.25261497497558594
+            },
+            "validation": {
+              "score": 1.1364167928695679,
+              "rival_margin": 0.4198681116104126
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "7bd7133e6c045f5873810be04882bfe9d4975f0466013a490e877b4a9d00e8ee",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.4280495643615723,
+              "rival_margin": 0.1676713228225708
+            },
+            "validation": {
+              "score": 1.4824742078781128,
+              "rival_margin": 0.17734098434448242
+            }
+          }
+        ],
+        "witness_angle_deg": 2.0080084674649292,
+        "witness_center_distance_m": 0.0033309986489952845
+      }
+    },
+    {
+      "frame": 47,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 47,
+        "credit": 0.8818243548004627,
+        "add_mm": 11.817564519953727,
+        "center_mm": 11.416864602418272,
+        "lateral_center_mm": 11.02161044613604,
+        "absolute_depth_center_mm": 2.9780699326201856,
+        "signed_depth_center_mm": -2.9780699326201856,
+        "angle_deg": 6.2676770275674425,
+        "rotation_displacement_mm": 3.9682720455771716,
+        "center_error_step_mm": 2.8190064094055076,
+        "rotation_error_step_deg": 1.1898123326155583
+      },
+      "trial": {
+        "frame": 47,
+        "credit": 0.897998512558193,
+        "add_mm": 10.200148744180707,
+        "center_mm": 9.973837827897626,
+        "lateral_center_mm": 9.188902434139562,
+        "absolute_depth_center_mm": 3.8783389579903624,
+        "signed_depth_center_mm": 3.8783389579903624,
+        "angle_deg": 4.079737800961342,
+        "rotation_displacement_mm": 2.574330589426405,
+        "center_error_step_mm": 2.0817076920289144,
+        "rotation_error_step_deg": 0.7794142882756466
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "c561a0d2b6106111038f23198ed5a7280bdca7c059d6276015b97b3f03f012d7",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "85c366ed10c8a03daec10286ccb308e39a0a5f8625b48b91eca58b7197e1fbbc",
+            "camera_edges": 7,
+            "fit": {
+              "score": 1.1744836568832397,
+              "rival_margin": 0.2573232650756836
+            },
+            "validation": {
+              "score": 1.0148091316223145,
+              "rival_margin": 0.3008654713630676
+            }
+          },
+          {
+            "source_frame_index": 16,
+            "source_hash": "9b68770532d7159a4c6cea656c4a2ee81e80e0d6d4f152bc0ae70ea68c2c4ae3",
+            "path_sha256": "1085e9fbb95d0a6b3378a421f2d54671070680c55f8c0fbfc4dee58e65ffc860",
+            "camera_edges": 6,
+            "fit": {
+              "score": 1.0944968461990356,
+              "rival_margin": 0.13062429428100586
+            },
+            "validation": {
+              "score": 1.0637857913970947,
+              "rival_margin": 0.0829308032989502
+            }
+          }
+        ],
+        "witness_angle_deg": 4.423128369950133,
+        "witness_center_distance_m": 0.004603286847727564
+      }
+    },
+    {
+      "frame": 48,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 48,
+        "credit": 0.8582052644521195,
+        "add_mm": 14.179473554788043,
+        "center_mm": 13.847465637527282,
+        "lateral_center_mm": 13.821415128065619,
+        "absolute_depth_center_mm": 0.8489926031348606,
+        "signed_depth_center_mm": -0.8489926031348606,
+        "angle_deg": 6.330746438965856,
+        "rotation_displacement_mm": 4.035129965101597,
+        "center_error_step_mm": 3.771317882522243,
+        "rotation_error_step_deg": 2.1020560742138703
+      },
+      "trial": {
+        "frame": 48,
+        "credit": 0.9122486676921047,
+        "add_mm": 8.77513323078953,
+        "center_mm": 8.678293948859757,
+        "lateral_center_mm": 8.134798790475497,
+        "absolute_depth_center_mm": 3.0228851286964766,
+        "signed_depth_center_mm": 3.0228851286964766,
+        "angle_deg": 2.678757862712921,
+        "rotation_displacement_mm": 1.6691801250992588,
+        "center_error_step_mm": 5.088868330481497,
+        "rotation_error_step_deg": 2.5021709846590405
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "792cc9703f338bbcffd9e1c9b9908fc2a98781b7d8748fec276bf727296d7079",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "952c4844fdd39599cbb24d12c0c9252ac101ed2f2983e98c67f9588ec005c564",
+            "camera_edges": 1,
+            "fit": {
+              "score": 1.5755529403686523,
+              "rival_margin": 0.37240803241729736
+            },
+            "validation": {
+              "score": 1.5833282470703125,
+              "rival_margin": 0.29142868518829346
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "834aa0a8be5729d8799f431e3e09d45d0eedb81d51336dc18664aeb34ae3ee73",
+            "camera_edges": 5,
+            "fit": {
+              "score": 1.0771005153656006,
+              "rival_margin": 0.25820159912109375
+            },
+            "validation": {
+              "score": 0.9856460690498352,
+              "rival_margin": 0.2263023853302002
+            }
+          }
+        ],
+        "witness_angle_deg": 2.25607994756936,
+        "witness_center_distance_m": 0.0032269733270167884
+      }
+    },
+    {
+      "frame": 49,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 49,
+        "credit": 0.8548668712304857,
+        "add_mm": 14.513312876951437,
+        "center_mm": 14.198691001088056,
+        "lateral_center_mm": 13.703568282755061,
+        "absolute_depth_center_mm": 3.716859220396757,
+        "signed_depth_center_mm": -3.716859220396757,
+        "angle_deg": 6.161039672397177,
+        "rotation_displacement_mm": 3.924216898389168,
+        "center_error_step_mm": 3.532629404598947,
+        "rotation_error_step_deg": 2.94481371860576
+      },
+      "trial": {
+        "frame": 49,
+        "credit": 0.8965186961760079,
+        "add_mm": 10.348130382399209,
+        "center_mm": 10.101260318273516,
+        "lateral_center_mm": 9.61090874365601,
+        "absolute_depth_center_mm": 3.1090019521775267,
+        "signed_depth_center_mm": 3.1090019521775267,
+        "angle_deg": 4.039688688357505,
+        "rotation_displacement_mm": 2.5571597849065753,
+        "center_error_step_mm": 4.478429779569405,
+        "rotation_error_step_deg": 2.37850065748563
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "af519fa38ab37ae233e520ac73da77cb9d31c0c0e1156b570e9bc4fd74816c82",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "d42efb434c924edb1da655d0f745059c83c9f8b35c875a1730645922d3a848f7",
+            "camera_edges": 6,
+            "fit": {
+              "score": 1.1462968587875366,
+              "rival_margin": 0.341708242893219
+            },
+            "validation": {
+              "score": 1.0053515434265137,
+              "rival_margin": 0.3313227891921997
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "51a9d80ac4e8b91faf360284d495bec8d526cfd8324e9078e27357fdf34bdc2f",
+            "camera_edges": 2,
+            "fit": {
+              "score": 1.6191637516021729,
+              "rival_margin": 0.4080260992050171
+            },
+            "validation": {
+              "score": 1.5185887813568115,
+              "rival_margin": 0.22251689434051514
+            }
+          }
+        ],
+        "witness_angle_deg": 2.1890826784691355,
+        "witness_center_distance_m": 0.0031191579671844697
+      }
+    },
+    {
+      "frame": 50,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 50,
+        "credit": 0.837516470659722,
+        "add_mm": 16.248352934027796,
+        "center_mm": 15.828050894913778,
+        "lateral_center_mm": 15.721377430053758,
+        "absolute_depth_center_mm": 1.834526324089466,
+        "signed_depth_center_mm": -1.834526324089466,
+        "angle_deg": 7.483432920041169,
+        "rotation_displacement_mm": 4.757202462614633,
+        "center_error_step_mm": 3.442020629974909,
+        "rotation_error_step_deg": 1.344952703911456
+      },
+      "trial": {
+        "frame": 50,
+        "credit": 0.9105417708446365,
+        "add_mm": 8.945822915536354,
+        "center_mm": 8.854894150414436,
+        "lateral_center_mm": 7.713361316263417,
+        "absolute_depth_center_mm": 4.348931779163121,
+        "signed_depth_center_mm": 4.348931779163121,
+        "angle_deg": 2.729413037885059,
+        "rotation_displacement_mm": 1.6935354070640662,
+        "center_error_step_mm": 5.285387968243103,
+        "rotation_error_step_deg": 2.2149614311814654
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "50f884073b3841d35e891aee326ae1be2125ab1f8b65cb9c1487f4c80a990072",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "3d76e69b9d8af586f2111b03c009f21501ada2a9e3076d8dc1f4a2e1421e2c30",
+            "camera_edges": 2,
+            "fit": {
+              "score": 1.4171475172042847,
+              "rival_margin": 0.35707592964172363
+            },
+            "validation": {
+              "score": 1.5534827709197998,
+              "rival_margin": 0.2613333463668823
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "6ab419dbbf914bea529faa90f258e3727d37f2a1f419281b617f3dae677500d1",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.2388169765472412,
+              "rival_margin": 0.21702992916107178
+            },
+            "validation": {
+              "score": 1.360347867012024,
+              "rival_margin": 0.19349467754364014
+            }
+          }
+        ],
+        "witness_angle_deg": 0.8359441886380898,
+        "witness_center_distance_m": 0.0011144390007366922
+      }
+    },
+    {
+      "frame": 51,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 51,
+        "credit": 0.8287727879428839,
+        "add_mm": 17.122721205711606,
+        "center_mm": 16.550813798778645,
+        "lateral_center_mm": 16.021974626478308,
+        "absolute_depth_center_mm": 4.150393531983031,
+        "signed_depth_center_mm": -4.150393531983031,
+        "angle_deg": 8.99577413851877,
+        "rotation_displacement_mm": 5.6850412343756584,
+        "center_error_step_mm": 2.6203031116036475,
+        "rotation_error_step_deg": 2.313895078667141
+      },
+      "trial": {
+        "frame": 51,
+        "credit": 0.8924804705396288,
+        "add_mm": 10.751952946037118,
+        "center_mm": 10.5229652072517,
+        "lateral_center_mm": 9.433462564236093,
+        "absolute_depth_center_mm": 4.662894037203277,
+        "signed_depth_center_mm": 4.662894037203277,
+        "angle_deg": 4.079769880571611,
+        "rotation_displacement_mm": 2.5834385900628005,
+        "center_error_step_mm": 4.442246200292001,
+        "rotation_error_step_deg": 2.2786664309305644
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "9b155170dec161e5d1a7ee0da2d2e7af043842b825b6eac58efac6a7fde0013d",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "e70f18946cfc91665a70008365ac5ed79b000f17a25d8f434faaa6b8d5e0bb6c",
+            "camera_edges": 7,
+            "fit": {
+              "score": 1.0084776878356934,
+              "rival_margin": 0.2976996898651123
+            },
+            "validation": {
+              "score": 0.9406859874725342,
+              "rival_margin": 0.3053734302520752
+            }
+          },
+          {
+            "source_frame_index": 16,
+            "source_hash": "9b68770532d7159a4c6cea656c4a2ee81e80e0d6d4f152bc0ae70ea68c2c4ae3",
+            "path_sha256": "3dc7e8a5b540f13aa127f93300111f13118ea78fbd8ed8bf31dbf85ac313daaf",
+            "camera_edges": 6,
+            "fit": {
+              "score": 0.9908486008644104,
+              "rival_margin": 0.21524930000305176
+            },
+            "validation": {
+              "score": 1.1286667585372925,
+              "rival_margin": 0.20682787895202637
+            }
+          }
+        ],
+        "witness_angle_deg": 4.44549961211596,
+        "witness_center_distance_m": 0.0047687611619538816
+      }
+    },
+    {
+      "frame": 52,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 52,
+        "credit": 0.8024656447861285,
+        "add_mm": 19.753435521387157,
+        "center_mm": 19.075270426571432,
+        "lateral_center_mm": 18.588713810717486,
+        "absolute_depth_center_mm": 4.280848129760209,
+        "signed_depth_center_mm": -4.280848129760209,
+        "angle_deg": 10.567551519063827,
+        "rotation_displacement_mm": 6.701732999547019,
+        "center_error_step_mm": 2.5566831676307737,
+        "rotation_error_step_deg": 2.150145738851779
+      },
+      "trial": {
+        "frame": 52,
+        "credit": 0.9100317444939084,
+        "add_mm": 8.99682555060916,
+        "center_mm": 8.882347056423944,
+        "lateral_center_mm": 8.808860742799142,
+        "absolute_depth_center_mm": 1.1402024577833707,
+        "signed_depth_center_mm": 1.1402024577833707,
+        "angle_deg": 2.6996005179286633,
+        "rotation_displacement_mm": 1.676874881822312,
+        "center_error_step_mm": 5.237064944437354,
+        "rotation_error_step_deg": 2.4097049253903324
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "248e8afc4b471d7767cefebe4d4fd0d0f12d06f5b4cc2c5e1df21521fc8d2bb9",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "abc18250314f793800df546c2efe9afbecd237bf3122af7fc0de40cecbafe50d",
+            "camera_edges": 2,
+            "fit": {
+              "score": 1.380241870880127,
+              "rival_margin": 0.30689334869384766
+            },
+            "validation": {
+              "score": 1.4759312868118286,
+              "rival_margin": 0.3510030508041382
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "ff7fdda47a86245f5190cd1db9121881b93a651bd1e731bdfd15543c43a402a0",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.2181888818740845,
+              "rival_margin": 0.2299988865852356
+            },
+            "validation": {
+              "score": 1.2533748149871826,
+              "rival_margin": 0.20631790161132812
+            }
+          }
+        ],
+        "witness_angle_deg": 0.759478144276035,
+        "witness_center_distance_m": 0.0011274461098216345
+      }
+    },
+    {
+      "frame": 53,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 53,
+        "credit": 0.8011196043720414,
+        "add_mm": 19.88803956279585,
+        "center_mm": 19.33532762072651,
+        "lateral_center_mm": 18.56575270448305,
+        "absolute_depth_center_mm": 5.400714833872427,
+        "signed_depth_center_mm": -5.400714833872427,
+        "angle_deg": 9.532359514213741,
+        "rotation_displacement_mm": 6.088649865382597,
+        "center_error_step_mm": 1.4141313756756093,
+        "rotation_error_step_deg": 1.6072292886878987
+      },
+      "trial": {
+        "frame": 53,
+        "credit": 0.9067033179963696,
+        "add_mm": 9.329668200363038,
+        "center_mm": 9.219020575224944,
+        "lateral_center_mm": 9.196903003662525,
+        "absolute_depth_center_mm": 0.638212744814792,
+        "signed_depth_center_mm": 0.638212744814792,
+        "angle_deg": 2.6738345369347107,
+        "rotation_displacement_mm": 1.6531766610085623,
+        "center_error_step_mm": 1.1859290663581803,
+        "rotation_error_step_deg": 0.2330682091879056
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "1b14ec2568743af07bbfbadc487749b6200f7c8cf991564fc023e40edb32da4e",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "1247e2e3774069c0f4b5d51c34d5565f8b42c8d197983c62f347a65f71ad0f38",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.418285846710205,
+              "rival_margin": 0.2985652685165405
+            },
+            "validation": {
+              "score": 1.4998477697372437,
+              "rival_margin": 0.304837703704834
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "61bdd4d66b25c415cb51fdfb8a39ede775f60947a1d3c189b52a2a3f269dd40a",
+            "camera_edges": 4,
+            "fit": {
+              "score": 1.253504991531372,
+              "rival_margin": 0.23669302463531494
+            },
+            "validation": {
+              "score": 1.3239142894744873,
+              "rival_margin": 0.2855795621871948
+            }
+          }
+        ],
+        "witness_angle_deg": 0.7594781442769948,
+        "witness_center_distance_m": 0.0011312243102472128
+      }
+    },
+    {
+      "frame": 54,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 54,
+        "credit": 0.7984270032347488,
+        "add_mm": 20.157299676525117,
+        "center_mm": 19.648128435887926,
+        "lateral_center_mm": 19.4001352126704,
+        "absolute_depth_center_mm": 3.111865158269835,
+        "signed_depth_center_mm": -3.111865158269835,
+        "angle_deg": 9.224039471296352,
+        "rotation_displacement_mm": 5.8673320572642,
+        "center_error_step_mm": 2.5579804049408614,
+        "rotation_error_step_deg": 1.3140391835504486
+      },
+      "trial": {
+        "frame": 54,
+        "credit": 0.9091848934443572,
+        "add_mm": 9.081510655564282,
+        "center_mm": 8.99383394179845,
+        "lateral_center_mm": 8.704264341163983,
+        "absolute_depth_center_mm": 2.2638090139821743,
+        "signed_depth_center_mm": 2.2638090139821743,
+        "angle_deg": 2.527878344762526,
+        "rotation_displacement_mm": 1.5718016586324008,
+        "center_error_step_mm": 2.1221140177232507,
+        "rotation_error_step_deg": 0.2954520376708265
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "dbaea945213bf72ac41b497826826688a055fde75319a56662048cb5523a3630",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "0cba50a59424d2c4e1aa90bd7aa384c014a99cef8ef8150946385d311e8edc8e",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.439084768295288,
+              "rival_margin": 0.2765927314758301
+            },
+            "validation": {
+              "score": 1.3292690515518188,
+              "rival_margin": 0.20951426029205322
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "17493a567aedec54cf0d5936cbc5648b3cd3086785cdedbdae656646f73e9ecb",
+            "camera_edges": 7,
+            "fit": {
+              "score": 0.9244803190231323,
+              "rival_margin": 0.2015816569328308
+            },
+            "validation": {
+              "score": 0.8682395219802856,
+              "rival_margin": 0.2522605061531067
+            }
+          }
+        ],
+        "witness_angle_deg": 2.331652461807366,
+        "witness_center_distance_m": 0.0056498871911578345
+      }
+    },
+    {
+      "frame": 55,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 55,
+        "credit": 0.8073332990700827,
+        "add_mm": 19.26667009299173,
+        "center_mm": 18.69753569876694,
+        "lateral_center_mm": 18.22625772128016,
+        "absolute_depth_center_mm": 4.171495017873031,
+        "signed_depth_center_mm": -4.171495017873031,
+        "angle_deg": 9.552758461418072,
+        "rotation_displacement_mm": 6.035059308357724,
+        "center_error_step_mm": 1.6857753704344263,
+        "rotation_error_step_deg": 1.8579060153319142
+      },
+      "trial": {
+        "frame": 55,
+        "credit": 0.9168389813955861,
+        "add_mm": 8.31610186044139,
+        "center_mm": 8.184197153364982,
+        "lateral_center_mm": 8.181918638295892,
+        "absolute_depth_center_mm": 0.19310733143453443,
+        "signed_depth_center_mm": 0.19310733143453443,
+        "angle_deg": 2.69194181662394,
+        "rotation_displacement_mm": 1.66406184165963,
+        "center_error_step_mm": 2.6481049556136336,
+        "rotation_error_step_deg": 0.31402008032297657
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "0d0ae5be61dfa9ace92fa9c136324d525e8df114641d357156d59dbf1ddd3e9e",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "76edf520b91425d74255e5612005d742f13ae3b503b3a0b29775915a533ed44a",
+            "camera_edges": 4,
+            "fit": {
+              "score": 1.4730899333953857,
+              "rival_margin": 0.3239966630935669
+            },
+            "validation": {
+              "score": 1.4409406185150146,
+              "rival_margin": 0.2242189645767212
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "1d2bad7628cf2af1fbaea46aab8d24a57d7667e35e9c934bf5a9c19cfc0a418d",
+            "camera_edges": 8,
+            "fit": {
+              "score": 0.9717978239059448,
+              "rival_margin": 0.20224237442016602
+            },
+            "validation": {
+              "score": 0.9566180109977722,
+              "rival_margin": 0.3346037268638611
+            }
+          }
+        ],
+        "witness_angle_deg": 2.317318986291262,
+        "witness_center_distance_m": 0.004471021306875259
+      }
+    },
+    {
+      "frame": 56,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 56,
+        "credit": 0.7926592947547931,
+        "add_mm": 20.73407052452069,
+        "center_mm": 19.95460730653827,
+        "lateral_center_mm": 19.784712684977094,
+        "absolute_depth_center_mm": 2.5983642414137083,
+        "signed_depth_center_mm": -2.5983642414137083,
+        "angle_deg": 11.739783493646456,
+        "rotation_displacement_mm": 7.4029421222898755,
+        "center_error_step_mm": 2.7144089475174114,
+        "rotation_error_step_deg": 2.4640827993506575
+      },
+      "trial": {
+        "frame": 56,
+        "credit": 0.9094600531682646,
+        "add_mm": 9.053994683173537,
+        "center_mm": 8.961424608670594,
+        "lateral_center_mm": 8.415433337183813,
+        "absolute_depth_center_mm": 3.0801968710298957,
+        "signed_depth_center_mm": 3.0801968710298957,
+        "angle_deg": 2.635662865223068,
+        "rotation_displacement_mm": 1.6406095556493574,
+        "center_error_step_mm": 3.146824611792582,
+        "rotation_error_step_deg": 0.33904649124566283
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "186795fbc9f695e212e8bcbe98224266c4e9b15ad95f13a3e24456e7251b4944",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "6bd2768d54e9793beada23df3aa21a8d9fb195f8fdf4c6472bdcd4796fe108a7",
+            "camera_edges": 2,
+            "fit": {
+              "score": 1.3413701057434082,
+              "rival_margin": 0.30343449115753174
+            },
+            "validation": {
+              "score": 1.4066568613052368,
+              "rival_margin": 0.24360191822052002
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "c29c13f49da81585614f76e3db1dc78aa306076a168c365b2ed785bafd663205",
+            "camera_edges": 6,
+            "fit": {
+              "score": 0.9522953033447266,
+              "rival_margin": 0.2626034617424011
+            },
+            "validation": {
+              "score": 0.8497191667556763,
+              "rival_margin": 0.2331312894821167
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2560799475696833,
+        "witness_center_distance_m": 0.004059929820504778
+      }
+    },
+    {
+      "frame": 57,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 57,
+        "credit": 0.7744638988527479,
+        "add_mm": 22.55361011472521,
+        "center_mm": 21.536213057637415,
+        "lateral_center_mm": 21.02355273469474,
+        "absolute_depth_center_mm": 4.671049483302614,
+        "signed_depth_center_mm": -4.671049483302614,
+        "angle_deg": 13.868101561849086,
+        "rotation_displacement_mm": 8.739717245102494,
+        "center_error_step_mm": 2.6359624261884043,
+        "rotation_error_step_deg": 2.129621571210227
+      },
+      "trial": {
+        "frame": 57,
+        "credit": 0.8863559767093068,
+        "add_mm": 11.364402329069321,
+        "center_mm": 11.155307168944779,
+        "lateral_center_mm": 9.902480483663767,
+        "absolute_depth_center_mm": 5.136317582097989,
+        "signed_depth_center_mm": 5.136317582097989,
+        "angle_deg": 4.017861210800979,
+        "rotation_displacement_mm": 2.535539839667511,
+        "center_error_step_mm": 4.331048800943506,
+        "rotation_error_step_deg": 2.344042594946876
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "a1a23bcccb588b04030916478df042984281c863caadc13de262ae4a5c58c4cd",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "a15b68bff32f4fa136083dfa55430b516edd82b1acdaecb2abbbdfee7ea4fb20",
+            "camera_edges": 7,
+            "fit": {
+              "score": 0.9690946340560913,
+              "rival_margin": 0.33001065254211426
+            },
+            "validation": {
+              "score": 0.9972612261772156,
+              "rival_margin": 0.26704853773117065
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "014122d81ea0d234175e005f315aba58c4d3cb0e96406130873c84f6629c396b",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.3499032258987427,
+              "rival_margin": 0.39865612983703613
+            },
+            "validation": {
+              "score": 1.546532154083252,
+              "rival_margin": 0.25710248947143555
+            }
+          }
+        ],
+        "witness_angle_deg": 2.1890826784691355,
+        "witness_center_distance_m": 0.0032084106996360193
+      }
+    },
+    {
+      "frame": 58,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 58,
+        "credit": 0.7929285567874362,
+        "add_mm": 20.707144321256376,
+        "center_mm": 19.569721593368165,
+        "lateral_center_mm": 18.591363423496198,
+        "absolute_depth_center_mm": 6.110254438026911,
+        "signed_depth_center_mm": -6.110254438026911,
+        "angle_deg": 13.607311915318153,
+        "rotation_displacement_mm": 8.588736476254546,
+        "center_error_step_mm": 2.830897654034305,
+        "rotation_error_step_deg": 2.807696040746676
+      },
+      "trial": {
+        "frame": 58,
+        "credit": 0.917277515589054,
+        "add_mm": 8.272248441094604,
+        "center_mm": 8.127305827990925,
+        "lateral_center_mm": 8.09912861178101,
+        "absolute_depth_center_mm": 0.6761773077569426,
+        "signed_depth_center_mm": 0.6761773077569426,
+        "angle_deg": 2.700093830054412,
+        "rotation_displacement_mm": 1.6836537865050765,
+        "center_error_step_mm": 4.983398025520314,
+        "rotation_error_step_deg": 2.1904653055867684
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "41b4cb5996c39add68d4c493644c0fe986ed46048094b4c44336a0df68ef2126",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "96e6d7af9c777e967f08f7b1c486ad4f3b1ba0c58d0fb898400b95222ed8ffb4",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.445778727531433,
+              "rival_margin": 0.39672815799713135
+            },
+            "validation": {
+              "score": 1.4746270179748535,
+              "rival_margin": 0.2932088375091553
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "cc00e56158278362ff2bce024b21d3d15fb0e1b4a18e6bf07586f02032e1c944",
+            "camera_edges": 7,
+            "fit": {
+              "score": 0.988848090171814,
+              "rival_margin": 0.25891947746276855
+            },
+            "validation": {
+              "score": 1.0158462524414062,
+              "rival_margin": 0.3422434329986572
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2183338474000207,
+        "witness_center_distance_m": 0.0030559918191224505
+      }
+    },
+    {
+      "frame": 59,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 59,
+        "credit": 0.8112790640257358,
+        "add_mm": 18.87209359742642,
+        "center_mm": 17.91306666245274,
+        "lateral_center_mm": 17.6437474950893,
+        "absolute_depth_center_mm": 3.094532530610309,
+        "signed_depth_center_mm": -3.094532530610309,
+        "angle_deg": 12.35191400410613,
+        "rotation_displacement_mm": 7.8185352562635915,
+        "center_error_step_mm": 3.2957746720552663,
+        "rotation_error_step_deg": 1.7213330898470054
+      },
+      "trial": {
+        "frame": 59,
+        "credit": 0.9194086713728835,
+        "add_mm": 8.059132862711646,
+        "center_mm": 7.9445907087189145,
+        "lateral_center_mm": 7.402504339815703,
+        "absolute_depth_center_mm": 2.884345857915201,
+        "signed_depth_center_mm": 2.884345857915201,
+        "angle_deg": 2.636223063972918,
+        "rotation_displacement_mm": 1.6501810265581118,
+        "center_error_step_mm": 2.4380731078936,
+        "rotation_error_step_deg": 0.19766029789014525
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "6a53ce0c0c96894492ddc5b4bf974476176b05fc598c40b50fba41f5b38361db",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "a8e00ce920d3873a5ef74ae9c25981fc1219c4017caf0e6ea9825ad5b7891115",
+            "camera_edges": 4,
+            "fit": {
+              "score": 1.394852876663208,
+              "rival_margin": 0.4159426689147949
+            },
+            "validation": {
+              "score": 1.4836572408676147,
+              "rival_margin": 0.38844048976898193
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "d3c89ff604483938b10196ef8728c7a1ef16cdea6e57fc0dcc6edab3c26a1ec6",
+            "camera_edges": 8,
+            "fit": {
+              "score": 1.1059972047805786,
+              "rival_margin": 0.39577382802963257
+            },
+            "validation": {
+              "score": 0.9882442951202393,
+              "rival_margin": 0.35756367444992065
+            }
+          }
+        ],
+        "witness_angle_deg": 2.221209087595155,
+        "witness_center_distance_m": 0.004062359270588353
+      }
+    },
+    {
+      "frame": 60,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 60,
+        "credit": 0.8305190665876894,
+        "add_mm": 16.94809334123107,
+        "center_mm": 16.68537160358969,
+        "lateral_center_mm": 16.48437113756648,
+        "absolute_depth_center_mm": 2.5820793459617795,
+        "signed_depth_center_mm": -2.5820793459617795,
+        "angle_deg": 6.148993132829239,
+        "rotation_displacement_mm": 3.8871331211999243,
+        "center_error_step_mm": 1.6496474052922803,
+        "rotation_error_step_deg": 6.257975723856049
+      },
+      "trial": {
+        "frame": 60,
+        "credit": 0.9121803647486871,
+        "add_mm": 8.781963525131285,
+        "center_mm": 8.688998555516285,
+        "lateral_center_mm": 7.853244461249392,
+        "absolute_depth_center_mm": 3.7182317477021045,
+        "signed_depth_center_mm": 3.7182317477021045,
+        "angle_deg": 2.649045863594528,
+        "rotation_displacement_mm": 1.6479310974313406,
+        "center_error_step_mm": 1.6518572127554392,
+        "rotation_error_step_deg": 0.2789988801659569
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "5995b0f000373ad622248135978941ccd2eb45bf26a53294eb7375b837003e0c",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "42e59be0fdce64377bd3982900ee474d686dfa52091e375a296de675f395bfd0",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.3642693758010864,
+              "rival_margin": 0.42161840200424194
+            },
+            "validation": {
+              "score": 1.434622049331665,
+              "rival_margin": 0.44219011068344116
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "1661b8b01beb97d945310a140cdba47fc7609a84403b453f2616ec79dbab49d4",
+            "camera_edges": 7,
+            "fit": {
+              "score": 1.0210744142532349,
+              "rival_margin": 0.3604080080986023
+            },
+            "validation": {
+              "score": 0.9595743417739868,
+              "rival_margin": 0.4152185320854187
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2699392428554552,
+        "witness_center_distance_m": 0.003169493164428782
+      }
+    },
+    {
+      "frame": 61,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 61,
+        "credit": 0.8363591260088481,
+        "add_mm": 16.36408739911519,
+        "center_mm": 16.11983696052582,
+        "lateral_center_mm": 15.540662332552683,
+        "absolute_depth_center_mm": 4.282167430112061,
+        "signed_depth_center_mm": -4.282167430112061,
+        "angle_deg": 5.6872582585055484,
+        "rotation_displacement_mm": 3.6373012850200293,
+        "center_error_step_mm": 1.843055783374028,
+        "rotation_error_step_deg": 1.4604373535721034
+      },
+      "trial": {
+        "frame": 61,
+        "credit": 0.9255413642710215,
+        "add_mm": 7.445863572897843,
+        "center_mm": 7.321695667306575,
+        "lateral_center_mm": 6.713086427173617,
+        "absolute_depth_center_mm": 2.9226183579032785,
+        "signed_depth_center_mm": 2.9226183579032785,
+        "angle_deg": 2.677775766040517,
+        "rotation_displacement_mm": 1.6719915508041199,
+        "center_error_step_mm": 1.8923158014261479,
+        "rotation_error_step_deg": 0.17261141290321982
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "a125a7d7772773faa0d63b3e7338bb59b0da64a17627d449ab3af37cddf5a224",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "3a5ef3b06fb02927eaba4e4b1ebe68cd4369e52d3ebfe1714af3640189946c3a",
+            "camera_edges": 4,
+            "fit": {
+              "score": 1.3926726579666138,
+              "rival_margin": 0.41076546907424927
+            },
+            "validation": {
+              "score": 1.4326716661453247,
+              "rival_margin": 0.36312150955200195
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "8cbbb2307933008fff89f996df24c9d122d37c6531860f6af173e0bead4c9d81",
+            "camera_edges": 8,
+            "fit": {
+              "score": 1.1240990161895752,
+              "rival_margin": 0.3580389618873596
+            },
+            "validation": {
+              "score": 0.7280905246734619,
+              "rival_margin": 0.2268064022064209
+            }
+          }
+        ],
+        "witness_angle_deg": 2.1890826784701347,
+        "witness_center_distance_m": 0.002852793172039877
+      }
+    },
+    {
+      "frame": 62,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 62,
+        "credit": 0.8057742052564463,
+        "add_mm": 19.422579474355373,
+        "center_mm": 18.7788969560827,
+        "lateral_center_mm": 18.10770108653641,
+        "absolute_depth_center_mm": 4.975754440064378,
+        "signed_depth_center_mm": -4.975754440064378,
+        "angle_deg": 9.525682483204324,
+        "rotation_displacement_mm": 6.079873224519381,
+        "center_error_step_mm": 5.017214518567277,
+        "rotation_error_step_deg": 4.956117991450517
+      },
+      "trial": {
+        "frame": 62,
+        "credit": 0.9128895219394506,
+        "add_mm": 8.711047806054943,
+        "center_mm": 8.564252207929757,
+        "lateral_center_mm": 8.521546637305226,
+        "absolute_depth_center_mm": 0.8542006727120486,
+        "signed_depth_center_mm": 0.8542006727120486,
+        "angle_deg": 2.7844954353290503,
+        "rotation_displacement_mm": 1.737703896071158,
+        "center_error_step_mm": 3.183419064560338,
+        "rotation_error_step_deg": 0.1261167417491235
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "074b2bb543072767415b8e770794362ff799b84b2e75ab88767e0576fef06a62",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "dc764cc676f832ac670cddb09fe34d4bee0c33b3a97fb1bb409920b85071c522",
+            "camera_edges": 4,
+            "fit": {
+              "score": 1.329698085784912,
+              "rival_margin": 0.43491464853286743
+            },
+            "validation": {
+              "score": 1.4432123899459839,
+              "rival_margin": 0.2382258176803589
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "24e3c03112724c49b5dbad2138b2e6e954c58cd50392ac081e297c1aa61ed680",
+            "camera_edges": 8,
+            "fit": {
+              "score": 1.0356733798980713,
+              "rival_margin": 0.17532193660736084
+            },
+            "validation": {
+              "score": 1.1158407926559448,
+              "rival_margin": 0.3902430534362793
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2278850767425102,
+        "witness_center_distance_m": 0.004046333775101703
+      }
+    },
+    {
+      "frame": 63,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 63,
+        "credit": 0.800422364241015,
+        "add_mm": 19.957763575898504,
+        "center_mm": 18.927297901531464,
+        "lateral_center_mm": 18.357402955271603,
+        "absolute_depth_center_mm": 4.60959462329417,
+        "signed_depth_center_mm": -4.60959462329417,
+        "angle_deg": 11.911911055894466,
+        "rotation_displacement_mm": 7.714449078945633,
+        "center_error_step_mm": 0.5636876446853261,
+        "rotation_error_step_deg": 3.7717670003651373
+      },
+      "trial": {
+        "frame": 63,
+        "credit": 0.9178263914640038,
+        "add_mm": 8.217360853599617,
+        "center_mm": 8.095106142796096,
+        "lateral_center_mm": 7.468310888945183,
+        "absolute_depth_center_mm": 3.1233116926105766,
+        "signed_depth_center_mm": 3.1233116926105766,
+        "angle_deg": 2.7224126045329156,
+        "rotation_displacement_mm": 1.7022355036919044,
+        "center_error_step_mm": 2.4672788090031177,
+        "rotation_error_step_deg": 0.1192086654586683
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "3e23328a057dc791851704f50f10d8b54d711edfa4b101d1726014c4e9e54aaf",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "1666c2e433c3c2fc6e67df085eaeba52c9fabd83c82ea96da1c133f0cbaa3196",
+            "camera_edges": 5,
+            "fit": {
+              "score": 1.2146878242492676,
+              "rival_margin": 0.39514315128326416
+            },
+            "validation": {
+              "score": 1.330581784248352,
+              "rival_margin": 0.3168461322784424
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "a76072b5e27efac0a9355a86a30a4ecb01493d94db20b05f37ae1ef76f8311a4",
+            "camera_edges": 9,
+            "fit": {
+              "score": 0.9099581837654114,
+              "rival_margin": 0.2318352460861206
+            },
+            "validation": {
+              "score": 0.8863609433174133,
+              "rival_margin": 0.34507590532302856
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2212090875948265,
+        "witness_center_distance_m": 0.0037763871106144273
+      }
+    },
+    {
+      "frame": 64,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 64,
+        "credit": 0.8286226205340551,
+        "add_mm": 17.13773794659449,
+        "center_mm": 16.57470480002721,
+        "lateral_center_mm": 16.0583428251613,
+        "absolute_depth_center_mm": 4.104931779900315,
+        "signed_depth_center_mm": -4.104931779900315,
+        "angle_deg": 8.488916499854959,
+        "rotation_displacement_mm": 5.4972021271059885,
+        "center_error_step_mm": 3.729660875434813,
+        "rotation_error_step_deg": 3.428745255384659
+      },
+      "trial": {
+        "frame": 64,
+        "credit": 0.889157379575358,
+        "add_mm": 11.084262042464205,
+        "center_mm": 10.825185402174844,
+        "lateral_center_mm": 10.706167465099252,
+        "absolute_depth_center_mm": 1.6008176662910698,
+        "signed_depth_center_mm": 1.6008176662910698,
+        "angle_deg": 3.918723359194245,
+        "rotation_displacement_mm": 2.5134339766428155,
+        "center_error_step_mm": 5.409174058578487,
+        "rotation_error_step_deg": 2.176783610037478
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "3316c21a6c0a4066f0c560d13eee13b3c85a82493be199efbcb6534e8036b0f7",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "be2ed6844838e2aaff9f9cfafae2967d0750c5bf4d7dd2d471f2b4f48aebc147",
+            "camera_edges": 8,
+            "fit": {
+              "score": 1.0539332628250122,
+              "rival_margin": 0.26094698905944824
+            },
+            "validation": {
+              "score": 0.8355668783187866,
+              "rival_margin": 0.1647559404373169
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "32d2455f1936bb1c0faf6d560e2b47543eed47d5b6184037dfd3d782019e738e",
+            "camera_edges": 3,
+            "fit": {
+              "score": 1.2783191204071045,
+              "rival_margin": 0.310782790184021
+            },
+            "validation": {
+              "score": 1.2975529432296753,
+              "rival_margin": 0.09519541263580322
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2547887842805623,
+        "witness_center_distance_m": 0.0030488881416159304
+      }
+    },
+    {
+      "frame": 65,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 65,
+        "credit": 0.8255765214767967,
+        "add_mm": 17.442347852320328,
+        "center_mm": 16.61521273922234,
+        "lateral_center_mm": 15.626036666022875,
+        "absolute_depth_center_mm": 5.64732436484086,
+        "signed_depth_center_mm": -5.64732436484086,
+        "angle_deg": 9.878951408298137,
+        "rotation_displacement_mm": 6.365488674414344,
+        "center_error_step_mm": 2.778785164162681,
+        "rotation_error_step_deg": 1.7909388590615043
+      },
+      "trial": {
+        "frame": 65,
+        "credit": 0.9286187109186632,
+        "add_mm": 7.138128908133681,
+        "center_mm": 6.963656649731494,
+        "lateral_center_mm": 6.757736416034945,
+        "absolute_depth_center_mm": 1.680926074146294,
+        "signed_depth_center_mm": 1.680926074146294,
+        "angle_deg": 2.7529843258379363,
+        "rotation_displacement_mm": 1.7225262668805812,
+        "center_error_step_mm": 4.46069103679601,
+        "rotation_error_step_deg": 2.0969256490792483
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "4d983b6813710cee88d430e156b58d683c537675aedb57b8d5f50fdbf7d5ab55",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "1c4bd2de7de70d87477a5cf8d20348208d3872b8d2a2576377f05c4aa33130a6",
+            "camera_edges": 4,
+            "fit": {
+              "score": 1.2535210847854614,
+              "rival_margin": 0.3714485764503479
+            },
+            "validation": {
+              "score": 1.4562989473342896,
+              "rival_margin": 0.28252899646759033
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "14feaa6eab063333eb5ae3e5c41150c1e5e1298e49a00ce05d72815acaa689a8",
+            "camera_edges": 8,
+            "fit": {
+              "score": 1.0417639017105103,
+              "rival_margin": 0.3225014805793762
+            },
+            "validation": {
+              "score": 0.9781639575958252,
+              "rival_margin": 0.20942425727844238
+            }
+          }
+        ],
+        "witness_angle_deg": 2.1890826784698016,
+        "witness_center_distance_m": 0.0029208208836048882
+      }
+    },
+    {
+      "frame": 66,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 66,
+        "credit": 0.8013136973228226,
+        "add_mm": 19.86863026771773,
+        "center_mm": 18.240239213110748,
+        "lateral_center_mm": 18.041201026964394,
+        "absolute_depth_center_mm": 2.6872647908536664,
+        "signed_depth_center_mm": -2.6872647908536664,
+        "angle_deg": 14.337323207993437,
+        "rotation_displacement_mm": 9.262963383675295,
+        "center_error_step_mm": 3.812785513334883,
+        "rotation_error_step_deg": 4.584713252877287
+      },
+      "trial": {
+        "frame": 66,
+        "credit": 0.9014989755126739,
+        "add_mm": 9.850102448732615,
+        "center_mm": 9.541494584850096,
+        "lateral_center_mm": 8.930588395049135,
+        "absolute_depth_center_mm": 3.3592722174508847,
+        "signed_depth_center_mm": 3.3592722174508847,
+        "angle_deg": 4.126072815556281,
+        "rotation_displacement_mm": 2.631236525455204,
+        "center_error_step_mm": 2.8617287007157777,
+        "rotation_error_step_deg": 2.234147292511759
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "6aa043d2149ae96b7f789ff64a1d6c33c26a8919cb005c47baf399b33eddab83",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "0e1f34182eb5ce6c564e3fc9b50f1d1f40cd94b73fa598e43dd5cbc6ad577a10",
+            "camera_edges": 8,
+            "fit": {
+              "score": 0.9690355658531189,
+              "rival_margin": 0.21215611696243286
+            },
+            "validation": {
+              "score": 0.9138694405555725,
+              "rival_margin": 0.2778472900390625
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "ea1760f8a61ee8d93b5c1a5f0fc3072a845fe3417b16b337ceba1279ad2b1182",
+            "camera_edges": 4,
+            "fit": {
+              "score": 1.268907070159912,
+              "rival_margin": 0.3956734538078308
+            },
+            "validation": {
+              "score": 1.214967966079712,
+              "rival_margin": 0.2113654613494873
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2183338473993635,
+        "witness_center_distance_m": 0.0026735248328595375
+      }
+    },
+    {
+      "frame": 67,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 67,
+        "credit": 0.7977948431037467,
+        "add_mm": 20.220515689625326,
+        "center_mm": 18.87819901669798,
+        "lateral_center_mm": 18.513979747721514,
+        "absolute_depth_center_mm": 3.69038643166463,
+        "signed_depth_center_mm": -3.69038643166463,
+        "angle_deg": 13.714517834330877,
+        "rotation_displacement_mm": 8.832280166990214,
+        "center_error_step_mm": 1.2823037567613254,
+        "rotation_error_step_deg": 1.315529257223972
+      },
+      "trial": {
+        "frame": 67,
+        "credit": 0.9182926817962904,
+        "add_mm": 8.170731820370955,
+        "center_mm": 8.038713856805979,
+        "lateral_center_mm": 7.3600604810398105,
+        "absolute_depth_center_mm": 3.2327125122782707,
+        "signed_depth_center_mm": 3.2327125122782707,
+        "angle_deg": 2.678159851064198,
+        "rotation_displacement_mm": 1.683365565871869,
+        "center_error_step_mm": 2.0507790895881777,
+        "rotation_error_step_deg": 2.436677169281653
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "8b378d775a6a0e1c68565881ab85db038cf1e8df431ad62797cbcebf24874e84",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "fc3783e67350679d46744d0462019aceab29afe92a933e69a84a78518e98adb1",
+            "camera_edges": 5,
+            "fit": {
+              "score": 1.2190977334976196,
+              "rival_margin": 0.41719478368759155
+            },
+            "validation": {
+              "score": 1.2279584407806396,
+              "rival_margin": 0.34672629833221436
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "058b4890b0263bedae6ed74c92e50a246a45a3cc6a1380d769286fa677a58b95",
+            "camera_edges": 9,
+            "fit": {
+              "score": 0.9474862813949585,
+              "rival_margin": 0.21172881126403809
+            },
+            "validation": {
+              "score": 0.8601661920547485,
+              "rival_margin": 0.21141135692596436
+            }
+          }
+        ],
+        "witness_angle_deg": 2.221209087595155,
+        "witness_center_distance_m": 0.003811128547829942
+      }
+    },
+    {
+      "frame": 69,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 69,
+        "credit": 0.7899681664611251,
+        "add_mm": 21.003183353887493,
+        "center_mm": 19.669647705298186,
+        "lateral_center_mm": 19.004907617902706,
+        "absolute_depth_center_mm": 5.070357707847258,
+        "signed_depth_center_mm": -5.070357707847258,
+        "angle_deg": 14.872273946616632,
+        "rotation_displacement_mm": 9.536716224025454,
+        "center_error_step_mm": 6.004708523476227,
+        "rotation_error_step_deg": 3.1053212240360373
+      },
+      "trial": {
+        "frame": 69,
+        "credit": 0.9053247474613899,
+        "add_mm": 9.467525253861012,
+        "center_mm": 9.32296647317066,
+        "lateral_center_mm": 8.980559017919008,
+        "absolute_depth_center_mm": 2.503450336143653,
+        "signed_depth_center_mm": 2.503450336143653,
+        "angle_deg": 2.6903963658470715,
+        "rotation_displacement_mm": 1.7033517454923706,
+        "center_error_step_mm": 11.531634237502074,
+        "rotation_error_step_deg": 11.580946269100675
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "91a0f9d0004dcff16e2ab81d3ab64709d590fe792f1fec0a94cbb0ff4417f1a1",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "abd48ec3dd8c53ad494f5b03a94d4a01ab3127cf78f9510cb6e971d10e7f45d7",
+            "camera_edges": 5,
+            "fit": {
+              "score": 1.0510525703430176,
+              "rival_margin": 0.30750572681427
+            },
+            "validation": {
+              "score": 1.2880481481552124,
+              "rival_margin": 0.3247435688972473
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "2f2c525e89fc21cd08792b39953837f47474e10efcfd01830ff09b6f8a95be73",
+            "camera_edges": 9,
+            "fit": {
+              "score": 0.7853480577468872,
+              "rival_margin": 0.14242905378341675
+            },
+            "validation": {
+              "score": 0.8320100903511047,
+              "rival_margin": 0.12955242395401
+            }
+          }
+        ],
+        "witness_angle_deg": 2.1890826784698016,
+        "witness_center_distance_m": 0.0028755881682331107
+      }
+    },
+    {
+      "frame": 70,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 70,
+        "credit": 0.8086950683617093,
+        "add_mm": 19.130493163829065,
+        "center_mm": 17.385254213138936,
+        "lateral_center_mm": 17.218217000529677,
+        "absolute_depth_center_mm": 2.40417706879834,
+        "signed_depth_center_mm": -2.40417706879834,
+        "angle_deg": 15.417689999992305,
+        "rotation_displacement_mm": 9.840001062683204,
+        "center_error_step_mm": 3.5896222948655985,
+        "rotation_error_step_deg": 1.5101151096881156
+      },
+      "trial": {
+        "frame": 70,
+        "credit": 0.9343910562482703,
+        "add_mm": 6.560894375172965,
+        "center_mm": 6.3619592854425076,
+        "lateral_center_mm": 5.99598638496784,
+        "absolute_depth_center_mm": 2.126657758293145,
+        "signed_depth_center_mm": 2.126657758293145,
+        "angle_deg": 2.7561579123176685,
+        "rotation_displacement_mm": 1.737749727177838,
+        "center_error_step_mm": 3.0128501409131383,
+        "rotation_error_step_deg": 0.3982877062360752
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "b16b725fcabea4c608dd2ab56737bfb880ee8c19183a7268c2ae62c9880b5ac9",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "294718be7ed55da64f48e0b56450b2ff3719855767f51afcc4c1797e2df6c861",
+            "camera_edges": 5,
+            "fit": {
+              "score": 1.0334537029266357,
+              "rival_margin": 0.3167757987976074
+            },
+            "validation": {
+              "score": 0.9274995923042297,
+              "rival_margin": 0.12158709764480591
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "af420a0580c443689ac7b318298a4e0b151d9ee8a069fa0d5523b77b9f80d491",
+            "camera_edges": 6,
+            "fit": {
+              "score": 0.82113116979599,
+              "rival_margin": 0.0993301272392273
+            },
+            "validation": {
+              "score": 0.8234868049621582,
+              "rival_margin": 0.08236485719680786
+            }
+          }
+        ],
+        "witness_angle_deg": 0.8359441886380898,
+        "witness_center_distance_m": 0.001125675812148848
+      }
+    },
+    {
+      "frame": 72,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 72,
+        "credit": 0.8032404931751065,
+        "add_mm": 19.67595068248935,
+        "center_mm": 18.57059717174677,
+        "lateral_center_mm": 18.073426531646728,
+        "absolute_depth_center_mm": 4.268293888716822,
+        "signed_depth_center_mm": -4.268293888716822,
+        "angle_deg": 13.249713692372792,
+        "rotation_displacement_mm": 8.397522331386915,
+        "center_error_step_mm": 2.1685187513486643,
+        "rotation_error_step_deg": 2.9095872748335414
+      },
+      "trial": {
+        "frame": 72,
+        "credit": 0.9344815774462601,
+        "add_mm": 6.551842255373982,
+        "center_mm": 6.368435591563702,
+        "lateral_center_mm": 5.341381693070848,
+        "absolute_depth_center_mm": 3.4679408144925,
+        "signed_depth_center_mm": 3.4679408144925,
+        "angle_deg": 2.711144306123397,
+        "rotation_displacement_mm": 1.7144814524954688,
+        "center_error_step_mm": 16.317189674742632,
+        "rotation_error_step_deg": 11.749507737340771
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "a30975f8d63bdd87f942e550d4a1817be8661ea06081f212877d64e98ffaf310",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "e82c21ed16703141af4a4a8e121cc47dfd249de0094f2718dc6343d4372f3e3e",
+            "camera_edges": 4,
+            "fit": {
+              "score": 0.9746898412704468,
+              "rival_margin": 0.3392041325569153
+            },
+            "validation": {
+              "score": 0.8697399497032166,
+              "rival_margin": 0.2162761688232422
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "3bf4c3c03d1e4fc3247cec9f6cc124bae164e70245fdb0dc4db660ee93cf364f",
+            "camera_edges": 9,
+            "fit": {
+              "score": 0.7259157299995422,
+              "rival_margin": 0.10925006866455078
+            },
+            "validation": {
+              "score": 0.6314725279808044,
+              "rival_margin": 0.11616814136505127
+            }
+          }
+        ],
+        "witness_angle_deg": 2.254788784281856,
+        "witness_center_distance_m": 0.003266833378823641
+      }
+    },
+    {
+      "frame": 73,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 73,
+        "credit": 0.7981760994825589,
+        "add_mm": 20.182390051744115,
+        "center_mm": 19.037421951284333,
+        "lateral_center_mm": 18.148582501598778,
+        "absolute_depth_center_mm": 5.749120605266981,
+        "signed_depth_center_mm": -5.749120605266981,
+        "angle_deg": 13.760681653246452,
+        "rotation_displacement_mm": 8.683200404025293,
+        "center_error_step_mm": 2.3499316477809766,
+        "rotation_error_step_deg": 2.177586801801671
+      },
+      "trial": {
+        "frame": 73,
+        "credit": 0.9361741610963443,
+        "add_mm": 6.382583890365569,
+        "center_mm": 6.1596542434920085,
+        "lateral_center_mm": 5.685117265907436,
+        "absolute_depth_center_mm": 2.37081886112167,
+        "signed_depth_center_mm": 2.37081886112167,
+        "angle_deg": 2.7992840371135674,
+        "rotation_displacement_mm": 1.7641477912242816,
+        "center_error_step_mm": 1.2360549316153926,
+        "rotation_error_step_deg": 0.22793754215840414
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "25c5c453985282962fd3ca2c3533612085055d30042a86c83c76fb15812a78fd",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "7fa6b48b5d0ed14f26f78d02f288e8131b97347456b1fd6bb7fdead8003b8d51",
+            "camera_edges": 5,
+            "fit": {
+              "score": 0.9194511771202087,
+              "rival_margin": 0.3588915467262268
+            },
+            "validation": {
+              "score": 0.8876572251319885,
+              "rival_margin": 0.24644947052001953
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "7b6969d8e1c1310f57f780d18f4b74c2383bd965f74378dec0fa38b2a90d89c0",
+            "camera_edges": 10,
+            "fit": {
+              "score": 0.69310462474823,
+              "rival_margin": 0.13292425870895386
+            },
+            "validation": {
+              "score": 0.6091867089271545,
+              "rival_margin": 0.07937860488891602
+            }
+          }
+        ],
+        "witness_angle_deg": 2.177145332311787,
+        "witness_center_distance_m": 0.003061196083489294
+      }
+    },
+    {
+      "frame": 76,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 76,
+        "credit": 0.7669310698141347,
+        "add_mm": 23.306893018586536,
+        "center_mm": 21.795204802903577,
+        "lateral_center_mm": 21.335990539964158,
+        "absolute_depth_center_mm": 4.450444930461531,
+        "signed_depth_center_mm": -4.450444930461531,
+        "angle_deg": 15.912650132863554,
+        "rotation_displacement_mm": 10.049157450329428,
+        "center_error_step_mm": 1.8478730436868325,
+        "rotation_error_step_deg": 3.4008722506893725
+      },
+      "trial": {
+        "frame": 76,
+        "credit": 0.9254391824911437,
+        "add_mm": 7.456081750885634,
+        "center_mm": 7.2952597824524394,
+        "lateral_center_mm": 6.222782674886276,
+        "absolute_depth_center_mm": 3.8075964957704227,
+        "signed_depth_center_mm": 3.8075964957704227,
+        "angle_deg": 2.789752731470455,
+        "rotation_displacement_mm": 1.7593855515416559,
+        "center_error_step_mm": 18.4340527794511,
+        "rotation_error_step_deg": 12.142363121437736
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "db8061070819d42a5fc3f701065d3626151d60aa8f878a5c96157f8b38dedabd",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "c3a9a33951710bb3573c4fa83899e772d5d100b9654e56d12472bf84474851b2",
+            "camera_edges": 5,
+            "fit": {
+              "score": 0.9028278589248657,
+              "rival_margin": 0.28146493434906006
+            },
+            "validation": {
+              "score": 0.9624817967414856,
+              "rival_margin": 0.3783513903617859
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "d376d1915c6d91c52afb8eb473b8d93029430361e0d0a72e9bdd524c3df7518b",
+            "camera_edges": 7,
+            "fit": {
+              "score": 0.741692841053009,
+              "rival_margin": 0.11025428771972656
+            },
+            "validation": {
+              "score": 0.7130321860313416,
+              "rival_margin": 0.10177570581436157
+            }
+          }
+        ],
+        "witness_angle_deg": 0.732331422268333,
+        "witness_center_distance_m": 0.0013327658196647092
+      }
+    },
+    {
+      "frame": 81,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 81,
+        "credit": 0.6862746003601996,
+        "add_mm": 31.37253996398003,
+        "center_mm": 29.370725936244195,
+        "lateral_center_mm": 28.151222034607308,
+        "absolute_depth_center_mm": 8.375454613345385,
+        "signed_depth_center_mm": -8.375454613345385,
+        "angle_deg": 22.80588721592905,
+        "rotation_displacement_mm": 14.611121504404235,
+        "center_error_step_mm": 9.122629795481762,
+        "rotation_error_step_deg": 5.734438991524376
+      },
+      "trial": {
+        "frame": 81,
+        "credit": 0.9223062613379294,
+        "add_mm": 7.769373866207061,
+        "center_mm": 7.63388737964638,
+        "lateral_center_mm": 5.49437188890728,
+        "absolute_depth_center_mm": 5.299822079231503,
+        "signed_depth_center_mm": 5.299822079231503,
+        "angle_deg": 2.8071012288534063,
+        "rotation_displacement_mm": 1.7739421751578408,
+        "center_error_step_mm": 27.429723381500622,
+        "rotation_error_step_deg": 16.165154454808803
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "aaafb08bc79bd531622fae22f925025b3cab94a732e46f9b60353148fdb4775a",
+        "witnesses": [
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "3e908d9279a6ee89e7c24eb7dc85363f7016d602a125c8b1f039270e30d44ac8",
+            "camera_edges": 7,
+            "fit": {
+              "score": 0.5480408072471619,
+              "rival_margin": 0.227759450674057
+            },
+            "validation": {
+              "score": 0.7891528606414795,
+              "rival_margin": 0.199762225151062
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "00ae33fbf52b4e393267ff1784d83abb828ef00d328e01998d63e6d7d7f360f2",
+            "camera_edges": 11,
+            "fit": {
+              "score": 0.5013502836227417,
+              "rival_margin": 0.11008965969085693
+            },
+            "validation": {
+              "score": 0.6187942028045654,
+              "rival_margin": 0.1510024070739746
+            }
+          }
+        ],
+        "witness_angle_deg": 2.1338294843508483,
+        "witness_center_distance_m": 0.0029120357838353338
+      }
+    },
+    {
+      "frame": 89,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 89,
+        "credit": 0.6383738390865222,
+        "add_mm": 36.16261609134778,
+        "center_mm": 34.35987621263383,
+        "lateral_center_mm": 32.54855036263952,
+        "absolute_depth_center_mm": 11.008767534934966,
+        "signed_depth_center_mm": -11.008767534934966,
+        "angle_deg": 23.061675480516996,
+        "rotation_displacement_mm": 14.892776257093738,
+        "center_error_step_mm": 2.265360430390856,
+        "rotation_error_step_deg": 2.7567488164890466
+      },
+      "trial": {
+        "frame": 89,
+        "credit": 0.8551639266399076,
+        "add_mm": 14.483607336009241,
+        "center_mm": 14.274202174830052,
+        "lateral_center_mm": 11.92375757103699,
+        "absolute_depth_center_mm": 7.847092016477245,
+        "signed_depth_center_mm": 7.847092016477245,
+        "angle_deg": 4.055000509407327,
+        "rotation_displacement_mm": 2.6251243438973475,
+        "center_error_step_mm": 36.57602724253172,
+        "rotation_error_step_deg": 21.537553778286213
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "8192624ab2c9c65ccecb8211213b6b60ea3583289ebcd1992a426b7d59b94f8a",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "099aadcbecbaf7910f626478557698e2baff730b0951cf913fd99f96919e9273",
+            "camera_edges": 13,
+            "fit": {
+              "score": 0.529793381690979,
+              "rival_margin": 0.1099202036857605
+            },
+            "validation": {
+              "score": 0.8482466340065002,
+              "rival_margin": 0.20821863412857056
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "6a8a618973bbc93678b07ceafc9faa7644909c2486d05668f77734c159a5d54f",
+            "camera_edges": 10,
+            "fit": {
+              "score": 0.6232043504714966,
+              "rival_margin": 0.09436911344528198
+            },
+            "validation": {
+              "score": 0.9570087194442749,
+              "rival_margin": 0.0927426815032959
+            }
+          }
+        ],
+        "witness_angle_deg": 1.950858422365146,
+        "witness_center_distance_m": 0.002602961486364167
+      }
+    },
+    {
+      "frame": 95,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 95,
+        "credit": 0.5586931231967529,
+        "add_mm": 44.130687680324705,
+        "center_mm": 42.321928327601455,
+        "lateral_center_mm": 38.98680578931677,
+        "absolute_depth_center_mm": 16.467379624965602,
+        "signed_depth_center_mm": -16.467379624965602,
+        "angle_deg": 20.542290707829512,
+        "rotation_displacement_mm": 13.062466145920762,
+        "center_error_step_mm": 5.081472281415204,
+        "rotation_error_step_deg": 11.588971156341351
+      },
+      "trial": {
+        "frame": 95,
+        "credit": 0.9022232168521862,
+        "add_mm": 9.777678314781385,
+        "center_mm": 9.691287183195461,
+        "lateral_center_mm": 6.041352738277435,
+        "absolute_depth_center_mm": 7.577803399328627,
+        "signed_depth_center_mm": 7.577803399328627,
+        "angle_deg": 2.8162431127162906,
+        "rotation_displacement_mm": 1.7457614763972136,
+        "center_error_step_mm": 40.16895772526447,
+        "rotation_error_step_deg": 22.359193731762968
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "08701348ee651c588aa08dafed2eb2f63c50739ba4b72b07d7fbb715aa5d1758",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "b6f84ac9c59157831a4470c1117529c43c71ae33deb6e731e3fef53af1b07248",
+            "camera_edges": 10,
+            "fit": {
+              "score": 0.7490334510803223,
+              "rival_margin": 0.15315896272659302
+            },
+            "validation": {
+              "score": 0.6974857449531555,
+              "rival_margin": 0.11003553867340088
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "ee56f4cc8c2b4da8f99d40cab24a90029301726d26e1bc7dc33a2e166edd65d3",
+            "camera_edges": 13,
+            "fit": {
+              "score": 0.5852954387664795,
+              "rival_margin": 0.09926623106002808
+            },
+            "validation": {
+              "score": 0.5369343757629395,
+              "rival_margin": 0.16255411505699158
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9832151833483536,
+        "witness_center_distance_m": 0.0028917863789555505
+      }
+    },
+    {
+      "frame": 96,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 96,
+        "credit": 0.550297670522738,
+        "add_mm": 44.970232947726196,
+        "center_mm": 42.99838319236858,
+        "lateral_center_mm": 39.74947494032686,
+        "absolute_depth_center_mm": 16.396347127518702,
+        "signed_depth_center_mm": -16.396347127518702,
+        "angle_deg": 21.467411047118333,
+        "rotation_displacement_mm": 13.68272716776426,
+        "center_error_step_mm": 2.729291175072907,
+        "rotation_error_step_deg": 2.356691226196626
+      },
+      "trial": {
+        "frame": 96,
+        "credit": 0.8943243249576344,
+        "add_mm": 10.56756750423656,
+        "center_mm": 9.889973958869923,
+        "lateral_center_mm": 7.945432108135239,
+        "absolute_depth_center_mm": 5.889116531546885,
+        "signed_depth_center_mm": 5.889116531546885,
+        "angle_deg": 7.516729312176336,
+        "rotation_displacement_mm": 4.646437634974521,
+        "center_error_step_mm": 3.0679335467410533,
+        "rotation_error_step_deg": 4.768840661738388
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "2a323c2217dbfbe3807118c8875194cd574af5366dc5e97b2a5a848874eef94e",
+        "witnesses": [
+          {
+            "source_frame_index": 16,
+            "source_hash": "9b68770532d7159a4c6cea656c4a2ee81e80e0d6d4f152bc0ae70ea68c2c4ae3",
+            "path_sha256": "ad4b9b64142e8313848b4b7ec2b9c0662d59f244ed5c2bcdffe60a6adefa2fed",
+            "camera_edges": 12,
+            "fit": {
+              "score": 0.5920122861862183,
+              "rival_margin": 0.22329312562942505
+            },
+            "validation": {
+              "score": 0.650869607925415,
+              "rival_margin": 0.19485318660736084
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "be3a254ae86098b120ac58ba035ca1275caa6461256329386a143d58a70a7218",
+            "camera_edges": 13,
+            "fit": {
+              "score": 0.6137080788612366,
+              "rival_margin": 0.18599876761436462
+            },
+            "validation": {
+              "score": 0.6254059672355652,
+              "rival_margin": 0.15777161717414856
+            }
+          }
+        ],
+        "witness_angle_deg": 4.46609035262542,
+        "witness_center_distance_m": 0.006096117762847258
+      }
+    },
+    {
+      "frame": 103,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 103,
+        "credit": 0.5138129189653916,
+        "add_mm": 48.61870810346084,
+        "center_mm": 47.47325803369091,
+        "lateral_center_mm": 45.29785095600372,
+        "absolute_depth_center_mm": 14.206158069691845,
+        "signed_depth_center_mm": -14.206158069691845,
+        "angle_deg": 18.70145585015321,
+        "rotation_displacement_mm": 11.813249123736496,
+        "center_error_step_mm": 1.6212725592015833,
+        "rotation_error_step_deg": 3.3850595856368972
+      },
+      "trial": {
+        "frame": 103,
+        "credit": 0.8674858384061189,
+        "add_mm": 13.251416159388109,
+        "center_mm": 13.147352719488131,
+        "lateral_center_mm": 10.711179266927354,
+        "absolute_depth_center_mm": 7.623878425209675,
+        "signed_depth_center_mm": 7.623878425209675,
+        "angle_deg": 3.294593002716169,
+        "rotation_displacement_mm": 2.054868315108591,
+        "center_error_step_mm": 49.3854670866324,
+        "rotation_error_step_deg": 17.614152745580434
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "daaf9ce83070b266c272f739853eaee85ee08c97e301ec2b0980d7d1459fdf5f",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "34d02e52f02001c63f0cc6081d82e4ba26780e28e8b119dd3f74c715a25baf82",
+            "camera_edges": 14,
+            "fit": {
+              "score": 0.5199951529502869,
+              "rival_margin": 0.19794529676437378
+            },
+            "validation": {
+              "score": 0.6219385862350464,
+              "rival_margin": 0.1672898530960083
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "c5304d1d4cd7a77915b05c5317fc09fb8fc6945d61fbd4eec8ee09947f9ed280",
+            "camera_edges": 10,
+            "fit": {
+              "score": 0.6189999580383301,
+              "rival_margin": 0.19264423847198486
+            },
+            "validation": {
+              "score": 0.9607974290847778,
+              "rival_margin": 0.1309107542037964
+            }
+          }
+        ],
+        "witness_angle_deg": 2.2183338473993635,
+        "witness_center_distance_m": 0.004227832497640037
+      }
+    },
+    {
+      "frame": 117,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 117,
+        "credit": 0.4996045591389301,
+        "add_mm": 50.039544086106986,
+        "center_mm": 46.90914776403671,
+        "lateral_center_mm": 45.634164963737916,
+        "absolute_depth_center_mm": 10.862372301232538,
+        "signed_depth_center_mm": -10.862372301232538,
+        "angle_deg": 32.08671873967445,
+        "rotation_displacement_mm": 20.09686618436764,
+        "center_error_step_mm": 2.4752840882557208,
+        "rotation_error_step_deg": 2.0328014881591394
+      },
+      "trial": {
+        "frame": 117,
+        "credit": 0.8941747577408848,
+        "add_mm": 10.582524225911516,
+        "center_mm": 10.513024693332683,
+        "lateral_center_mm": 9.688459257951745,
+        "absolute_depth_center_mm": 4.081353379656298,
+        "signed_depth_center_mm": 4.081353379656298,
+        "angle_deg": 2.5812698898250894,
+        "rotation_displacement_mm": 1.6150732135625663,
+        "center_error_step_mm": 45.04377012211044,
+        "rotation_error_step_deg": 31.332407891967442
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "8f1ec1f6614c323960879548e0b983163ce94f7e64ec771635cdd6cab95735bd",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "bcc1bce50279a23b9be609ecc669436aa638e8ae0d81b0a4be114e12a06be5ac",
+            "camera_edges": 14,
+            "fit": {
+              "score": 0.8223340511322021,
+              "rival_margin": 0.15460509061813354
+            },
+            "validation": {
+              "score": 0.9389194846153259,
+              "rival_margin": 0.10144495964050293
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "1b851012a789e1fe6ba723b0e32ed56860f501cd392a40603552eb644dc50a90",
+            "camera_edges": 12,
+            "fit": {
+              "score": 0.780789852142334,
+              "rival_margin": 0.09937870502471924
+            },
+            "validation": {
+              "score": 1.0765315294265747,
+              "rival_margin": 0.22995728254318237
+            }
+          }
+        ],
+        "witness_angle_deg": 0.7323314222713192,
+        "witness_center_distance_m": 0.0012751690818062975
+      }
+    },
+    {
+      "frame": 118,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 118,
+        "credit": 0.49972905405342893,
+        "add_mm": 50.0270945946571,
+        "center_mm": 47.19900282310667,
+        "lateral_center_mm": 45.972392499595706,
+        "absolute_depth_center_mm": 10.690416051714196,
+        "signed_depth_center_mm": -10.690416051714196,
+        "angle_deg": 30.333241654229752,
+        "rotation_displacement_mm": 19.02458912324384,
+        "center_error_step_mm": 0.8363154549349558,
+        "rotation_error_step_deg": 2.0144766139215355
+      },
+      "trial": {
+        "frame": 118,
+        "credit": 0.8873143450539218,
+        "add_mm": 11.268565494607813,
+        "center_mm": 11.195251132789654,
+        "lateral_center_mm": 10.43803947865379,
+        "absolute_depth_center_mm": 4.047342309255911,
+        "signed_depth_center_mm": 4.047342309255911,
+        "angle_deg": 2.7385414485836583,
+        "rotation_displacement_mm": 1.7125990276498984,
+        "center_error_step_mm": 1.1504375935470668,
+        "rotation_error_step_deg": 0.19147849232137754
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "4d55579c7a1439095971ec4385f26ec96c50129c581e16d844dcf06eabfe0613",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "1f5617c128f3d03c1b1c28f87e1a29a5549b067f394a5b51726f40bd4072195d",
+            "camera_edges": 14,
+            "fit": {
+              "score": 0.8771400451660156,
+              "rival_margin": 0.1683768630027771
+            },
+            "validation": {
+              "score": 0.9892647862434387,
+              "rival_margin": 0.14467275142669678
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "2de6b9f4b80dcc6e6529690369a4237e3d919b734f8bf493382fa07db8375ea2",
+            "camera_edges": 12,
+            "fit": {
+              "score": 0.8570132255554199,
+              "rival_margin": 0.10674786567687988
+            },
+            "validation": {
+              "score": 1.0699344873428345,
+              "rival_margin": 0.15617114305496216
+            }
+          }
+        ],
+        "witness_angle_deg": 0.7323314222713192,
+        "witness_center_distance_m": 0.001278081839051595
+      }
+    },
+    {
+      "frame": 120,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 120,
+        "credit": 0.5126681862768567,
+        "add_mm": 48.733181372314334,
+        "center_mm": 46.55956826076654,
+        "lateral_center_mm": 44.952290065986794,
+        "absolute_depth_center_mm": 12.127861083157466,
+        "signed_depth_center_mm": -12.127861083157466,
+        "angle_deg": 26.182107295058383,
+        "rotation_displacement_mm": 16.486330762883163,
+        "center_error_step_mm": 0.22762498276874463,
+        "rotation_error_step_deg": 2.297006138171502
+      },
+      "trial": {
+        "frame": 120,
+        "credit": 0.886417233217049,
+        "add_mm": 11.358276678295095,
+        "center_mm": 11.29714901994183,
+        "lateral_center_mm": 11.245407321815005,
+        "absolute_depth_center_mm": 1.0799954376024505,
+        "signed_depth_center_mm": 1.0799954376024505,
+        "angle_deg": 2.5285222545436903,
+        "rotation_displacement_mm": 1.59159610474917,
+        "center_error_step_mm": 40.281849560611974,
+        "rotation_error_step_deg": 26.911300333312866
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "5fcaf41647ed4d7d838b190b8bf2e5951b1c01f341ebed87d12adb240fa62505",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "aeed0bc42a062ca4fbb565bd8bb44938b62b01eb2ca62ffe5b1e6bf37b598af9",
+            "camera_edges": 14,
+            "fit": {
+              "score": 0.9714627265930176,
+              "rival_margin": 0.10320311784744263
+            },
+            "validation": {
+              "score": 1.0616565942764282,
+              "rival_margin": 0.26073670387268066
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "bc10d58e5ae49c94e716f19428f8e6f0effcb39baa8819bda7e3dfa7a9f66c77",
+            "camera_edges": 12,
+            "fit": {
+              "score": 1.008805274963379,
+              "rival_margin": 0.18248683214187622
+            },
+            "validation": {
+              "score": 1.0506561994552612,
+              "rival_margin": 0.0831422209739685
+            }
+          }
+        ],
+        "witness_angle_deg": 0.7323314222723145,
+        "witness_center_distance_m": 0.0012880780257062095
+      }
+    },
+    {
+      "frame": 121,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 121,
+        "credit": 0.5121877248753322,
+        "add_mm": 48.78122751246678,
+        "center_mm": 46.86643770043793,
+        "lateral_center_mm": 44.897848925447,
+        "absolute_depth_center_mm": 13.440466680765411,
+        "signed_depth_center_mm": -13.440466680765411,
+        "angle_deg": 24.904542741137462,
+        "rotation_displacement_mm": 15.687369502863817,
+        "center_error_step_mm": 2.090040822798653,
+        "rotation_error_step_deg": 1.451845895969525
+      },
+      "trial": {
+        "frame": 121,
+        "credit": 0.8776760100200497,
+        "add_mm": 12.232398997995027,
+        "center_mm": 12.169714657651465,
+        "lateral_center_mm": 12.133154517474866,
+        "absolute_depth_center_mm": 0.942611427755938,
+        "signed_depth_center_mm": 0.942611427755938,
+        "angle_deg": 2.6656544341915347,
+        "rotation_displacement_mm": 1.668319004267191,
+        "center_error_step_mm": 1.4709750473557055,
+        "rotation_error_step_deg": 0.20733465446345103
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "ee2ee9c71c42eaeca52f3a9eb3176a71fb3be349ca734b006a02b3f638eecafb",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "8bbf9a6963b6ce99b94584c1cc72787d0d1eb3fe3327f995bbecc14024a73b33",
+            "camera_edges": 15,
+            "fit": {
+              "score": 1.0339637994766235,
+              "rival_margin": 0.168853759765625
+            },
+            "validation": {
+              "score": 1.0962039232254028,
+              "rival_margin": 0.16048765182495117
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "a59403d4ee9742b1730ee03fff20021ad6a7086ea70c408abb8914b6c7e32f84",
+            "camera_edges": 13,
+            "fit": {
+              "score": 1.0465936660766602,
+              "rival_margin": 0.18596982955932617
+            },
+            "validation": {
+              "score": 1.108510971069336,
+              "rival_margin": 0.14816057682037354
+            }
+          }
+        ],
+        "witness_angle_deg": 0.7323314222703238,
+        "witness_center_distance_m": 0.0013009065180045506
+      }
+    },
+    {
+      "frame": 122,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 122,
+        "credit": 0.5172170020598919,
+        "add_mm": 48.27829979401082,
+        "center_mm": 46.39570663462634,
+        "lateral_center_mm": 44.79075904978922,
+        "absolute_depth_center_mm": 12.097499653648892,
+        "signed_depth_center_mm": -12.097499653648892,
+        "angle_deg": 24.987636263780413,
+        "rotation_displacement_mm": 15.724252947490184,
+        "center_error_step_mm": 1.6624582856040344,
+        "rotation_error_step_deg": 1.3158358597278288
+      },
+      "trial": {
+        "frame": 122,
+        "credit": 0.8570987397764489,
+        "add_mm": 14.290126022355112,
+        "center_mm": 14.230854136159227,
+        "lateral_center_mm": 14.20004291464574,
+        "absolute_depth_center_mm": 0.9359437306053111,
+        "signed_depth_center_mm": 0.9359437306053111,
+        "angle_deg": 2.8100832256682873,
+        "rotation_displacement_mm": 1.751912231557469,
+        "center_error_step_mm": 2.111684800292163,
+        "rotation_error_step_deg": 0.22812920555023
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "4beead7f393fa37c70252b010887fcfa07257cbc48e9a2ca3d43fec24ae65232",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "4cf33f664d418691587489eda4564fb41830a238cffde5c25d41afd303cb5f93",
+            "camera_edges": 15,
+            "fit": {
+              "score": 1.0368767976760864,
+              "rival_margin": 0.17462968826293945
+            },
+            "validation": {
+              "score": 1.1500945091247559,
+              "rival_margin": 0.23037570714950562
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "ba05590f939a33e2b85c058dd08bcc70793fbf078dff4b2d954aa08e9ca23005",
+            "camera_edges": 13,
+            "fit": {
+              "score": 1.0130531787872314,
+              "rival_margin": 0.19522082805633545
+            },
+            "validation": {
+              "score": 1.0790241956710815,
+              "rival_margin": 0.07166385650634766
+            }
+          }
+        ],
+        "witness_angle_deg": 0.7323314222723145,
+        "witness_center_distance_m": 0.0013089021372649121
+      }
+    },
+    {
+      "frame": 124,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 124,
+        "credit": 0.5048261376429881,
+        "add_mm": 49.51738623570118,
+        "center_mm": 48.05807109746927,
+        "lateral_center_mm": 46.67336333964438,
+        "absolute_depth_center_mm": 11.45318087585076,
+        "signed_depth_center_mm": -11.45318087585076,
+        "angle_deg": 22.8631186691281,
+        "rotation_displacement_mm": 14.415760615451466,
+        "center_error_step_mm": 9.517327573584556,
+        "rotation_error_step_deg": 1.6662803917975466
+      },
+      "trial": {
+        "frame": 124,
+        "credit": 0.7807244816079086,
+        "add_mm": 21.927551839209144,
+        "center_mm": 21.889836437762114,
+        "lateral_center_mm": 21.75095338613348,
+        "absolute_depth_center_mm": 2.4619029359880713,
+        "signed_depth_center_mm": 2.4619029359880713,
+        "angle_deg": 2.8218081266906943,
+        "rotation_displacement_mm": 1.7535928113918595,
+        "center_error_step_mm": 41.653822849220866,
+        "rotation_error_step_deg": 23.53550587724911
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "465ea00f5875a32401ad416d1b15186f6af921955d6c03035cd0214d361735da",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "90d6bb3be8685e69e3a2dd5ef4add506846b782151c4e34f3f2e981b6ba2168e",
+            "camera_edges": 14,
+            "fit": {
+              "score": 1.1986100673675537,
+              "rival_margin": 0.3564918637275696
+            },
+            "validation": {
+              "score": 1.2176737785339355,
+              "rival_margin": 0.26624709367752075
+            }
+          },
+          {
+            "source_frame_index": 40,
+            "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+            "path_sha256": "7e02ff6d11545bc4dbbfa8ef544864816c70df7e0bb3f602c9c39441e7f0bee8",
+            "camera_edges": 12,
+            "fit": {
+              "score": 1.0545438528060913,
+              "rival_margin": 0.20243871212005615
+            },
+            "validation": {
+              "score": 1.0469136238098145,
+              "rival_margin": 0.0991675853729248
+            }
+          }
+        ],
+        "witness_angle_deg": 0.7323314222713192,
+        "witness_center_distance_m": 0.0013393758754299278
+      }
+    },
+    {
+      "frame": 126,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 126,
+        "credit": 0.5555380327966015,
+        "add_mm": 44.44619672033985,
+        "center_mm": 42.568465583361714,
+        "lateral_center_mm": 41.5109644812081,
+        "absolute_depth_center_mm": 9.429426809818802,
+        "signed_depth_center_mm": -9.429426809818802,
+        "angle_deg": 22.974712514160696,
+        "rotation_displacement_mm": 14.47086078070137,
+        "center_error_step_mm": 2.246189355146058,
+        "rotation_error_step_deg": 0.4824050382080844
+      },
+      "trial": {
+        "frame": 126,
+        "credit": 0.8961834792818565,
+        "add_mm": 10.381652071814354,
+        "center_mm": 10.310771586865126,
+        "lateral_center_mm": 8.701711182507793,
+        "absolute_depth_center_mm": 5.531024607857389,
+        "signed_depth_center_mm": 5.531024607857389,
+        "angle_deg": 2.526265862962571,
+        "rotation_displacement_mm": 1.5625700454933127,
+        "center_error_step_mm": 42.12307198521693,
+        "rotation_error_step_deg": 22.16610637854808
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "159c16c83bac08cca4c6592eae4a9ed99f3a139e5b2a6f1fee803fc8bca38f29",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "eaacc3dbb1c12c88ce25fe3ec6e2a944b721b13a801be04e6dd43597917c68ad",
+            "camera_edges": 15,
+            "fit": {
+              "score": 1.123677372932434,
+              "rival_margin": 0.21766358613967896
+            },
+            "validation": {
+              "score": 1.1450012922286987,
+              "rival_margin": 0.22120881080627441
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "3eb8c177c040ef1273beb2f770f1e6fbc743ee616afcd193793bf3c5834cd130",
+            "camera_edges": 18,
+            "fit": {
+              "score": 0.7631222009658813,
+              "rival_margin": 0.19514405727386475
+            },
+            "validation": {
+              "score": 0.632308840751648,
+              "rival_margin": 0.16205847263336182
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223685093,
+        "witness_center_distance_m": 0.0038341187433623115
+      }
+    },
+    {
+      "frame": 127,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 127,
+        "credit": 0.5430349180937075,
+        "add_mm": 45.69650819062925,
+        "center_mm": 44.09069594108277,
+        "lateral_center_mm": 42.954696553095935,
+        "absolute_depth_center_mm": 9.944018936046966,
+        "signed_depth_center_mm": -9.944018936046966,
+        "angle_deg": 22.4699879516481,
+        "rotation_displacement_mm": 14.141926842975806,
+        "center_error_step_mm": 3.2448602283798094,
+        "rotation_error_step_deg": 1.7766856934551256
+      },
+      "trial": {
+        "frame": 127,
+        "credit": 0.8826409504937578,
+        "add_mm": 11.735904950624219,
+        "center_mm": 11.665811125971574,
+        "lateral_center_mm": 11.53679933226502,
+        "absolute_depth_center_mm": 1.730147506396938,
+        "signed_depth_center_mm": 1.730147506396938,
+        "angle_deg": 2.7780872557510197,
+        "rotation_displacement_mm": 1.7111792396432828,
+        "center_error_step_mm": 4.483859037402049,
+        "rotation_error_step_deg": 0.37217019960717174
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "8fc27950dc4c6a07c6e9099a6a62be65465db0666f2959f339bce32f9b66f298",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "465cef1d4bd76995f0aaef2bf8dd53679bdaf769d0486b018c1ab7edde1775b2",
+            "camera_edges": 14,
+            "fit": {
+              "score": 1.111820101737976,
+              "rival_margin": 0.27973318099975586
+            },
+            "validation": {
+              "score": 1.1280330419540405,
+              "rival_margin": 0.3187711834907532
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "b47eb8f517380b98996eea1c4e57a5b5c291889c2b1dfad9261f013ebbe99a21",
+            "camera_edges": 17,
+            "fit": {
+              "score": 0.7109516263008118,
+              "rival_margin": 0.1580323576927185
+            },
+            "validation": {
+              "score": 0.5909703373908997,
+              "rival_margin": 0.16143912076950073
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9832151833483536,
+        "witness_center_distance_m": 0.0037964072877727756
+      }
+    },
+    {
+      "frame": 128,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 128,
+        "credit": 0.5553910391950322,
+        "add_mm": 44.46089608049678,
+        "center_mm": 43.3239574842876,
+        "lateral_center_mm": 41.54470555508446,
+        "absolute_depth_center_mm": 12.28831690841721,
+        "signed_depth_center_mm": -12.28831690841721,
+        "angle_deg": 19.18818134468261,
+        "rotation_displacement_mm": 12.08890342445867,
+        "center_error_step_mm": 2.7421855257620287,
+        "rotation_error_step_deg": 3.6112444155133616
+      },
+      "trial": {
+        "frame": 128,
+        "credit": 0.8906718651489145,
+        "add_mm": 10.932813485108548,
+        "center_mm": 10.863865663441665,
+        "lateral_center_mm": 10.632516044133753,
+        "absolute_depth_center_mm": 2.230062717625906,
+        "signed_depth_center_mm": 2.230062717625906,
+        "angle_deg": 2.6795098326009925,
+        "rotation_displacement_mm": 1.657574962684789,
+        "center_error_step_mm": 1.425838446741719,
+        "rotation_error_step_deg": 0.25474537443710105
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "8c1c792bf451b44c68ff42a68af78f02abcfb4dc90293d8814eb9c30ae218804",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "461676cfd082df61b15475cc4102229279148227cdb7ec1d70542a7f744ae459",
+            "camera_edges": 15,
+            "fit": {
+              "score": 1.0556896924972534,
+              "rival_margin": 0.1905997395515442
+            },
+            "validation": {
+              "score": 1.1965035200119019,
+              "rival_margin": 0.3744364380836487
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "93a1c40e81b2124132edd151f53771a505d2c54d330d7072bdd4154cb4c09d24",
+            "camera_edges": 18,
+            "fit": {
+              "score": 0.7003881931304932,
+              "rival_margin": 0.12934577465057373
+            },
+            "validation": {
+              "score": 0.6208577752113342,
+              "rival_margin": 0.0794404149055481
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223681356,
+        "witness_center_distance_m": 0.0037569992479062598
+      }
+    },
+    {
+      "frame": 129,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 129,
+        "credit": 0.549084828630217,
+        "add_mm": 45.0915171369783,
+        "center_mm": 44.29341131445701,
+        "lateral_center_mm": 40.388295144883706,
+        "absolute_depth_center_mm": 18.18493610550867,
+        "signed_depth_center_mm": -18.18493610550867,
+        "angle_deg": 16.817942429851286,
+        "rotation_displacement_mm": 10.608352915404875,
+        "center_error_step_mm": 8.108428577109846,
+        "rotation_error_step_deg": 2.7975823410905347
+      },
+      "trial": {
+        "frame": 129,
+        "credit": 0.838008551904314,
+        "add_mm": 16.1991448095686,
+        "center_mm": 16.145842875058122,
+        "lateral_center_mm": 15.888269769597455,
+        "absolute_depth_center_mm": 2.872477306187243,
+        "signed_depth_center_mm": -2.872477306187243,
+        "angle_deg": 2.7330567073576946,
+        "rotation_displacement_mm": 1.6832892528829664,
+        "center_error_step_mm": 7.927028779932427,
+        "rotation_error_step_deg": 0.21688371758010794
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "74781ad42f606519d3c25c54591436722e60fd34d6420b5639c9ec2fdd908ed3",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "9d138467c8ef353a3b1ebcb73529fdf838a444b6d9867db31b76051feeac6595",
+            "camera_edges": 16,
+            "fit": {
+              "score": 1.2308754920959473,
+              "rival_margin": 0.32525157928466797
+            },
+            "validation": {
+              "score": 1.157309889793396,
+              "rival_margin": 0.2541922926902771
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "e7f7c4bd9e0fd5c18fad9c71549e440c7fc9ab9f8a2eb6648803e0a5ab8e386d",
+            "camera_edges": 19,
+            "fit": {
+              "score": 0.832014799118042,
+              "rival_margin": 0.25633853673934937
+            },
+            "validation": {
+              "score": 0.6524495482444763,
+              "rival_margin": 0.1451256275177002
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223685093,
+        "witness_center_distance_m": 0.003789123403512619
+      }
+    },
+    {
+      "frame": 130,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 130,
+        "credit": 0.5537139768733922,
+        "add_mm": 44.62860231266078,
+        "center_mm": 43.72207769557836,
+        "lateral_center_mm": 40.286313684055024,
+        "absolute_depth_center_mm": 16.98920268194216,
+        "signed_depth_center_mm": -16.98920268194216,
+        "angle_deg": 17.043143794428136,
+        "rotation_displacement_mm": 10.758560047536676,
+        "center_error_step_mm": 3.4002110692870406,
+        "rotation_error_step_deg": 1.9187458124390335
+      },
+      "trial": {
+        "frame": 130,
+        "credit": 0.8800639254961133,
+        "add_mm": 11.993607450388662,
+        "center_mm": 11.944460547222864,
+        "lateral_center_mm": 11.897799442063443,
+        "absolute_depth_center_mm": 1.0547540948478866,
+        "signed_depth_center_mm": -1.0547540948478866,
+        "angle_deg": 2.2998851686077635,
+        "rotation_displacement_mm": 1.4328407611235656,
+        "center_error_step_mm": 4.471552894719298,
+        "rotation_error_step_deg": 0.8194002306225925
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "9dd4c89c70b3e4f55b60accc217cddbbab2f11e2ca3c7c7dfdda993e9aef5767",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "78a8d8f093a9dbf95e8af4c6ee1be00697f11dd11261bef65ac05d29062f16d2",
+            "camera_edges": 16,
+            "fit": {
+              "score": 1.1442110538482666,
+              "rival_margin": 0.21561050415039062
+            },
+            "validation": {
+              "score": 1.1014324426651,
+              "rival_margin": 0.2600429654121399
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "0e1802e955d08e8660501b34ca8764899f08b5c571913b50816ec7043ad57cfe",
+            "camera_edges": 19,
+            "fit": {
+              "score": 0.7335202693939209,
+              "rival_margin": 0.172113299369812
+            },
+            "validation": {
+              "score": 0.6350672245025635,
+              "rival_margin": 0.1247360110282898
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223685093,
+        "witness_center_distance_m": 0.003804452957235308
+      }
+    },
+    {
+      "frame": 132,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 132,
+        "credit": 0.5622501940252956,
+        "add_mm": 43.77498059747044,
+        "center_mm": 42.58692412185595,
+        "lateral_center_mm": 40.17784734616156,
+        "absolute_depth_center_mm": 14.120435148721683,
+        "signed_depth_center_mm": -14.120435148721683,
+        "angle_deg": 19.05270107603295,
+        "rotation_displacement_mm": 12.014836867511962,
+        "center_error_step_mm": 3.3839572721718874,
+        "rotation_error_step_deg": 2.6770171448714732
+      },
+      "trial": {
+        "frame": 132,
+        "credit": 0.8826412114173103,
+        "add_mm": 11.735878858268968,
+        "center_mm": 11.591426577174838,
+        "lateral_center_mm": 10.826558806231688,
+        "absolute_depth_center_mm": 4.140868810919052,
+        "signed_depth_center_mm": 4.140868810919052,
+        "angle_deg": 3.7396988232060306,
+        "rotation_displacement_mm": 2.3458699205433278,
+        "center_error_step_mm": 43.917793756314914,
+        "rotation_error_step_deg": 15.238763010340277
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "3be857cc07af725200d56418b011944a07589d9a11b3410170d5719e4fc32a74",
+        "witnesses": [
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "da244bde63f30dcb1a0a5269666bd16e9dd1b4445e87588871d197a214ef6f3b",
+            "camera_edges": 19,
+            "fit": {
+              "score": 0.6525659561157227,
+              "rival_margin": 0.19766581058502197
+            },
+            "validation": {
+              "score": 0.6856371760368347,
+              "rival_margin": 0.21502915024757385
+            }
+          },
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "8a8057b122b3acd83ce931ff0e2e0edd5bf0e562b761a2f248e7d60269fbc13a",
+            "camera_edges": 16,
+            "fit": {
+              "score": 1.0794639587402344,
+              "rival_margin": 0.19059598445892334
+            },
+            "validation": {
+              "score": 1.1343721151351929,
+              "rival_margin": 0.3222852349281311
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223655197,
+        "witness_center_distance_m": 0.003868740375080218
+      }
+    },
+    {
+      "frame": 133,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 133,
+        "credit": 0.56231099582558,
+        "add_mm": 43.768900417442005,
+        "center_mm": 42.816695350479115,
+        "lateral_center_mm": 39.298682145920395,
+        "absolute_depth_center_mm": 16.996557955352486,
+        "signed_depth_center_mm": -16.996557955352486,
+        "angle_deg": 17.915992824278565,
+        "rotation_displacement_mm": 11.328231119217662,
+        "center_error_step_mm": 4.179267492178185,
+        "rotation_error_step_deg": 2.7981270244439007
+      },
+      "trial": {
+        "frame": 133,
+        "credit": 0.8682155851172045,
+        "add_mm": 13.178441488279548,
+        "center_mm": 13.127728564905851,
+        "lateral_center_mm": 13.056496384117857,
+        "absolute_depth_center_mm": 1.3657084042219152,
+        "signed_depth_center_mm": 1.3657084042219152,
+        "angle_deg": 2.5517250106760585,
+        "rotation_displacement_mm": 1.5674477561493736,
+        "center_error_step_mm": 3.336159488019274,
+        "rotation_error_step_deg": 1.9213352157815353
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "03c72318d802233806a00fe39e8e19181a2cb9def59d55368d8c106610a089ed",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "ff30f92c46d3db0a7a7c5ce8dbfe0eafa044e2a58976ff495ede1bb192033a17",
+            "camera_edges": 17,
+            "fit": {
+              "score": 1.1177310943603516,
+              "rival_margin": 0.21099549531936646
+            },
+            "validation": {
+              "score": 1.0554702281951904,
+              "rival_margin": 0.28767597675323486
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "6440eac91377c59d0eeeb66b72774ddf985a03fda37b5d818074d11f17a53b63",
+            "camera_edges": 20,
+            "fit": {
+              "score": 0.6816518902778625,
+              "rival_margin": 0.11179876327514648
+            },
+            "validation": {
+              "score": 0.6193334460258484,
+              "rival_margin": 0.12244325876235962
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223681356,
+        "witness_center_distance_m": 0.003815121274649514
+      }
+    },
+    {
+      "frame": 134,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 134,
+        "credit": 0.5639133628314081,
+        "add_mm": 43.60866371685918,
+        "center_mm": 42.38353552489753,
+        "lateral_center_mm": 38.84826310309631,
+        "absolute_depth_center_mm": 16.946283883579262,
+        "signed_depth_center_mm": -16.946283883579262,
+        "angle_deg": 19.775668850585426,
+        "rotation_displacement_mm": 12.525151712179923,
+        "center_error_step_mm": 1.465705777727093,
+        "rotation_error_step_deg": 2.411318751111137
+      },
+      "trial": {
+        "frame": 134,
+        "credit": 0.8844574979966469,
+        "add_mm": 11.554250200335309,
+        "center_mm": 11.494703230462866,
+        "lateral_center_mm": 11.186932691209432,
+        "absolute_depth_center_mm": 2.6421088771591457,
+        "signed_depth_center_mm": 2.6421088771591457,
+        "angle_deg": 2.5938958137343193,
+        "rotation_displacement_mm": 1.594504314256803,
+        "center_error_step_mm": 2.434353000960427,
+        "rotation_error_step_deg": 0.18513027621020922
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "bbc557a9376d39c8604c25a0417439a6e09297a0da4cec98b112768909667de8",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "7c78e0df8841a5bc8cd9b602d7fc69ed5bd620025e15ebfd8e411a3ed2dbe474",
+            "camera_edges": 16,
+            "fit": {
+              "score": 1.0288469791412354,
+              "rival_margin": 0.22364574670791626
+            },
+            "validation": {
+              "score": 1.1220122575759888,
+              "rival_margin": 0.30961084365844727
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "8b96ccdd7d02e599f4824fa1cdd49be56181e493091c343acc185364d620cead",
+            "camera_edges": 19,
+            "fit": {
+              "score": 0.6232188940048218,
+              "rival_margin": 0.20380058884620667
+            },
+            "validation": {
+              "score": 0.6367354393005371,
+              "rival_margin": 0.28191882371902466
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223685093,
+        "witness_center_distance_m": 0.0038397164152690665
+      }
+    },
+    {
+      "frame": 136,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 136,
+        "credit": 0.5629194159431294,
+        "add_mm": 43.708058405687055,
+        "center_mm": 42.388428955986306,
+        "lateral_center_mm": 38.18544386031419,
+        "absolute_depth_center_mm": 18.402466860382926,
+        "signed_depth_center_mm": -18.402466860382926,
+        "angle_deg": 20.940793420576817,
+        "rotation_displacement_mm": 13.22453951966594,
+        "center_error_step_mm": 2.1839202088441603,
+        "rotation_error_step_deg": 0.9829219835048963
+      },
+      "trial": {
+        "frame": 136,
+        "credit": 0.8886354026345519,
+        "add_mm": 11.136459736544813,
+        "center_mm": 11.061720822947908,
+        "lateral_center_mm": 11.060618303631637,
+        "absolute_depth_center_mm": 0.15617396136424938,
+        "signed_depth_center_mm": -0.15617396136424938,
+        "angle_deg": 2.767663528463619,
+        "rotation_displacement_mm": 1.7001341410307842,
+        "center_error_step_mm": 42.28118707847633,
+        "rotation_error_step_deg": 18.848165785899667
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "7fc25685be576524d8d224e7d240907b754b120fd3891d8293bae898d5795ea7",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "4d9d87994923d155e0fce07919cc0ddd15dd0d00f80904a3368ddb8b9119205c",
+            "camera_edges": 16,
+            "fit": {
+              "score": 1.084203839302063,
+              "rival_margin": 0.21101510524749756
+            },
+            "validation": {
+              "score": 1.1368803977966309,
+              "rival_margin": 0.34261447191238403
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "9a2b3ec0a2a2337b129f87be26ef37988383bbd7f7734077290a40b250bfe707",
+            "camera_edges": 19,
+            "fit": {
+              "score": 0.7128534913063049,
+              "rival_margin": 0.20507484674453735
+            },
+            "validation": {
+              "score": 0.6863343119621277,
+              "rival_margin": 0.1966533660888672
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223681356,
+        "witness_center_distance_m": 0.0037952136505047702
+      }
+    },
+    {
+      "frame": 137,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 137,
+        "credit": 0.5635510084791674,
+        "add_mm": 43.64489915208326,
+        "center_mm": 42.4430481878348,
+        "lateral_center_mm": 39.11958196172231,
+        "absolute_depth_center_mm": 16.464223231448138,
+        "signed_depth_center_mm": -16.464223231448138,
+        "angle_deg": 19.775983321353454,
+        "rotation_displacement_mm": 12.51121880066065,
+        "center_error_step_mm": 1.9410611323620954,
+        "rotation_error_step_deg": 1.2824709074984657
+      },
+      "trial": {
+        "frame": 137,
+        "credit": 0.8925879153621387,
+        "add_mm": 10.741208463786135,
+        "center_mm": 10.67004961164851,
+        "lateral_center_mm": 10.653530837555541,
+        "absolute_depth_center_mm": 0.5934976059712247,
+        "signed_depth_center_mm": 0.5934976059712247,
+        "angle_deg": 2.6814915881021397,
+        "rotation_displacement_mm": 1.6469413096299341,
+        "center_error_step_mm": 0.9215420873082419,
+        "rotation_error_step_deg": 0.0905694117879176
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "86711a379ebfa12d5e3ea146889dcaf019379335729c1d629a3242f50eb14efb",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "ba277d5114e83bd4d55020ff8c560a1cb63a6da7df34efc075272dddbe817acd",
+            "camera_edges": 17,
+            "fit": {
+              "score": 1.0861393213272095,
+              "rival_margin": 0.2472836971282959
+            },
+            "validation": {
+              "score": 1.1767851114273071,
+              "rival_margin": 0.21512913703918457
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "f07ec56b83ce1a8db319b2a75da096d86f68eb8b2cf132d41992728486cb2eed",
+            "camera_edges": 20,
+            "fit": {
+              "score": 0.698588490486145,
+              "rival_margin": 0.10468465089797974
+            },
+            "validation": {
+              "score": 0.7497566342353821,
+              "rival_margin": 0.09194272756576538
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223685093,
+        "witness_center_distance_m": 0.003776771130276337
+      }
+    },
+    {
+      "frame": 138,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 138,
+        "credit": 0.562604461530343,
+        "add_mm": 43.73955384696569,
+        "center_mm": 42.619295136089704,
+        "lateral_center_mm": 39.07824543747183,
+        "absolute_depth_center_mm": 17.008675769319378,
+        "signed_depth_center_mm": -17.008675769319378,
+        "angle_deg": 19.442392939565202,
+        "rotation_displacement_mm": 12.285454860490118,
+        "center_error_step_mm": 2.1247217778853265,
+        "rotation_error_step_deg": 0.8311170124157474
+      },
+      "trial": {
+        "frame": 138,
+        "credit": 0.8721145734549559,
+        "add_mm": 12.788542654504413,
+        "center_mm": 12.736003290781571,
+        "lateral_center_mm": 12.735293382697112,
+        "absolute_depth_center_mm": 0.13447036636507684,
+        "signed_depth_center_mm": 0.13447036636507684,
+        "angle_deg": 2.51339990816299,
+        "rotation_displacement_mm": 1.5470568076295723,
+        "center_error_step_mm": 2.1756833746021624,
+        "rotation_error_step_deg": 0.2523049723923954
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "72bec25300d3a3035dd90494fa593e930e14487f7fecdbc3ec42bd94cb15e1f3",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "6ec9739ef7ea6aeadc6bb177a285d605ad74f64416981c4b838698b4ce148ebf",
+            "camera_edges": 17,
+            "fit": {
+              "score": 1.1479586362838745,
+              "rival_margin": 0.2859816551208496
+            },
+            "validation": {
+              "score": 1.1071147918701172,
+              "rival_margin": 0.21321356296539307
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "47d3e4b3b272f590a766620fac04995ab336bfc2cbeb34f27e83746d680f86f4",
+            "camera_edges": 20,
+            "fit": {
+              "score": 0.7341844439506531,
+              "rival_margin": 0.08715808391571045
+            },
+            "validation": {
+              "score": 0.6661586165428162,
+              "rival_margin": 0.06283038854598999
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223681356,
+        "witness_center_distance_m": 0.0037497374473282807
+      }
+    },
+    {
+      "frame": 139,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 139,
+        "credit": 0.5523046398633664,
+        "add_mm": 44.76953601366336,
+        "center_mm": 43.32308312449183,
+        "lateral_center_mm": 40.34186577789472,
+        "absolute_depth_center_mm": 15.793143986235208,
+        "signed_depth_center_mm": -15.793143986235208,
+        "angle_deg": 21.882186543724643,
+        "rotation_displacement_mm": 13.782073244515724,
+        "center_error_step_mm": 1.5151865367100001,
+        "rotation_error_step_deg": 3.1988565062984993
+      },
+      "trial": {
+        "frame": 139,
+        "credit": 0.8862033123095524,
+        "add_mm": 11.379668769044756,
+        "center_mm": 11.323780255677223,
+        "lateral_center_mm": 11.256663908354092,
+        "absolute_depth_center_mm": 1.2310633343673905,
+        "signed_depth_center_mm": 1.2310633343673905,
+        "angle_deg": 2.429674376117784,
+        "rotation_displacement_mm": 1.5053418615632006,
+        "center_error_step_mm": 2.516314738548659,
+        "rotation_error_step_deg": 0.4114095043790031
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "7bafc7091eef79c2e45c2675394156751289f0dd9f1e16052d472823b930ed49",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "fef8389567c761b6952cf76d1ee6febdd6c868bc11a9141a1a785f91d672566d",
+            "camera_edges": 16,
+            "fit": {
+              "score": 1.1573846340179443,
+              "rival_margin": 0.20403528213500977
+            },
+            "validation": {
+              "score": 1.185764193534851,
+              "rival_margin": 0.20915371179580688
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "c0fd801907d6dba2c51425b68b3d28cd93eb8ad6ead91b5b639b89ffaa540ae2",
+            "camera_edges": 19,
+            "fit": {
+              "score": 0.7409128546714783,
+              "rival_margin": 0.16592508554458618
+            },
+            "validation": {
+              "score": 0.8284857869148254,
+              "rival_margin": 0.17253029346466064
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9832151833483536,
+        "witness_center_distance_m": 0.003807089108083112
+      }
+    },
+    {
+      "frame": 140,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 140,
+        "credit": 0.5360037069845065,
+        "add_mm": 46.39962930154935,
+        "center_mm": 44.929070419457744,
+        "lateral_center_mm": 44.00511564542938,
+        "absolute_depth_center_mm": 9.064831260921427,
+        "signed_depth_center_mm": -9.064831260921427,
+        "angle_deg": 21.60479452856776,
+        "rotation_displacement_mm": 13.60274879546937,
+        "center_error_step_mm": 8.868870704731643,
+        "rotation_error_step_deg": 1.037687115814938
+      },
+      "trial": {
+        "frame": 140,
+        "credit": 0.862064168794733,
+        "add_mm": 13.79358312052669,
+        "center_mm": 13.729468067099294,
+        "lateral_center_mm": 10.67324828629937,
+        "absolute_depth_center_mm": 8.635975012962161,
+        "signed_depth_center_mm": 8.635975012962161,
+        "angle_deg": 2.673288550189146,
+        "rotation_displacement_mm": 1.6428043548697633,
+        "center_error_step_mm": 10.008484738781807,
+        "rotation_error_step_deg": 0.5875935703067867
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "e1a0f18447c24cc843e912319bce4da8835ed85a04362ab3d1894312e4aaf037",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "018005abb04eec306d8a3781d39724de34b5d3cf8ed5b9bc8412d9badba61c0e",
+            "camera_edges": 17,
+            "fit": {
+              "score": 1.0266138315200806,
+              "rival_margin": 0.19279414415359497
+            },
+            "validation": {
+              "score": 1.0275812149047852,
+              "rival_margin": 0.32259654998779297
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "3f0ac1f57195358969717b0fa4de9f73eeb9c54204cbe81b9cf25734a89fd294",
+            "camera_edges": 20,
+            "fit": {
+              "score": 0.6329400539398193,
+              "rival_margin": 0.10167324542999268
+            },
+            "validation": {
+              "score": 0.5540416240692139,
+              "rival_margin": 0.14437025785446167
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223677619,
+        "witness_center_distance_m": 0.003725303800671692
+      }
+    },
+    {
+      "frame": 141,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 141,
+        "credit": 0.5555438998419724,
+        "add_mm": 44.445610015802764,
+        "center_mm": 43.094584452111825,
+        "lateral_center_mm": 34.6519757738751,
+        "absolute_depth_center_mm": 25.619987979446257,
+        "signed_depth_center_mm": -25.619987979446257,
+        "angle_deg": 21.965168932858905,
+        "rotation_displacement_mm": 13.826243806006351,
+        "center_error_step_mm": 22.711231118728595,
+        "rotation_error_step_deg": 0.7094654450356523
+      },
+      "trial": {
+        "frame": 141,
+        "credit": 0.7985166577621561,
+        "add_mm": 20.1483342237844,
+        "center_mm": 20.088072973629984,
+        "lateral_center_mm": 17.74990802067026,
+        "absolute_depth_center_mm": 9.405925847657365,
+        "signed_depth_center_mm": -9.405925847657365,
+        "angle_deg": 2.863282541999709,
+        "rotation_displacement_mm": 1.7580188501006948,
+        "center_error_step_mm": 23.71658520037746,
+        "rotation_error_step_deg": 0.21888879911798564
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "bc27fee00ad1bbab8128d2b43ed18d34cccf911399b89fe513046e5a2d3f7007",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "4231f5a7831e47db817b8e252d3b2f9734ce89f2e11cecda64c1b084a6147915",
+            "camera_edges": 18,
+            "fit": {
+              "score": 1.3515979051589966,
+              "rival_margin": 0.29754483699798584
+            },
+            "validation": {
+              "score": 1.3852683305740356,
+              "rival_margin": 0.2565033435821533
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "384e11a267fb967ba7667585281fce0009ca71909250dc3ace66d322e951d125",
+            "camera_edges": 21,
+            "fit": {
+              "score": 0.9451032280921936,
+              "rival_margin": 0.17908382415771484
+            },
+            "validation": {
+              "score": 0.9082306027412415,
+              "rival_margin": 0.18593931198120117
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223685093,
+        "witness_center_distance_m": 0.003740026197160273
+      }
+    },
+    {
+      "frame": 142,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 142,
+        "credit": 0.5755405451579615,
+        "add_mm": 42.44594548420385,
+        "center_mm": 40.88063894335799,
+        "lateral_center_mm": 36.60360395705982,
+        "absolute_depth_center_mm": 18.204472466180196,
+        "signed_depth_center_mm": -18.204472466180196,
+        "angle_deg": 22.380726303337585,
+        "rotation_displacement_mm": 14.094751308382362,
+        "center_error_step_mm": 10.36147895147937,
+        "rotation_error_step_deg": 2.0105532587102055
+      },
+      "trial": {
+        "frame": 142,
+        "credit": 0.8918378193395031,
+        "add_mm": 10.816218066049688,
+        "center_mm": 10.736399825858918,
+        "lateral_center_mm": 10.480695450167318,
+        "absolute_depth_center_mm": 2.329228220150501,
+        "signed_depth_center_mm": -2.329228220150501,
+        "angle_deg": 2.537469165872079,
+        "rotation_displacement_mm": 1.5781304175162738,
+        "center_error_step_mm": 10.185344463634184,
+        "rotation_error_step_deg": 0.827203056984943
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "e4336776a2f4481f6feff7b0c6c07fdd5cbecb1940a51b7e95f39bd5043fe413",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "57a1d56d7ca17b9daeff8e80e1bde5f78ba82d83a48a5ea40b44fa883c897474",
+            "camera_edges": 18,
+            "fit": {
+              "score": 1.4727134704589844,
+              "rival_margin": 0.33004069328308105
+            },
+            "validation": {
+              "score": 1.4567897319793701,
+              "rival_margin": 0.27648234367370605
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "21d5022d1edfcb643a722c37573df3f312cc9d627c8280721b84375ff2742f9e",
+            "camera_edges": 21,
+            "fit": {
+              "score": 0.9616314172744751,
+              "rival_margin": 0.0657396912574768
+            },
+            "validation": {
+              "score": 0.9548416137695312,
+              "rival_margin": 0.11663687229156494
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223681356,
+        "witness_center_distance_m": 0.0034883086025744984
+      }
+    },
+    {
+      "frame": 144,
+      "method": "primary_challenged_by_two_measured_surfaces",
+      "change": "altered",
+      "parent": {
+        "frame": 144,
+        "credit": 0.5486671728848775,
+        "add_mm": 45.13328271151225,
+        "center_mm": 43.46507198755684,
+        "lateral_center_mm": 38.45613537439518,
+        "absolute_depth_center_mm": 20.256804657933813,
+        "signed_depth_center_mm": -20.256804657933813,
+        "angle_deg": 23.408723750062965,
+        "rotation_displacement_mm": 14.757090538810013,
+        "center_error_step_mm": 3.456108263019509,
+        "rotation_error_step_deg": 1.8065208830988748
+      },
+      "trial": {
+        "frame": 144,
+        "credit": 0.895475782158135,
+        "add_mm": 10.452421784186507,
+        "center_mm": 10.339385745563703,
+        "lateral_center_mm": 9.636383108633392,
+        "absolute_depth_center_mm": 3.747401523617515,
+        "signed_depth_center_mm": -3.747401523617515,
+        "angle_deg": 2.8717318905022977,
+        "rotation_displacement_mm": 1.767761404850861,
+        "center_error_step_mm": 40.88905966450934,
+        "rotation_error_step_deg": 23.310559030026607
+      },
+      "evidence": {
+        "method": "primary_challenged_by_two_measured_surfaces",
+        "target_hash": "f5362646720524d473cc055c32001d93bf8e2fe7d9708877649ed3810b2fad07",
+        "witnesses": [
+          {
+            "source_frame_index": 32,
+            "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+            "path_sha256": "f5a331801af291d258b29f7d74d6c2287b1a64e39f81053a947f3ea3b3c21f67",
+            "camera_edges": 18,
+            "fit": {
+              "score": 1.409192681312561,
+              "rival_margin": 0.3583230972290039
+            },
+            "validation": {
+              "score": 1.475172758102417,
+              "rival_margin": 0.34275269508361816
+            }
+          },
+          {
+            "source_frame_index": 8,
+            "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+            "path_sha256": "f2f0f304ccdec157b589749495632efb92cc4fb6591a5c05296dcacd905f211b",
+            "camera_edges": 21,
+            "fit": {
+              "score": 0.9521918892860413,
+              "rival_margin": 0.0748903751373291
+            },
+            "validation": {
+              "score": 0.9880972504615784,
+              "rival_margin": 0.14214640855789185
+            }
+          }
+        ],
+        "witness_angle_deg": 1.9508584223681356,
+        "witness_center_distance_m": 0.002436813912211272
+      }
+    },
+    {
+      "frame": 164,
+      "method": "continuous_camera_path_verified_by_measured_target_surface",
+      "change": "added",
+      "parent": {
+        "frame": 164,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 164,
+        "credit": 0.8676882677166997,
+        "add_mm": 13.231173228330029,
+        "center_mm": 12.987839054148566,
+        "lateral_center_mm": 12.548008508321077,
+        "absolute_depth_center_mm": 3.351334923812973,
+        "signed_depth_center_mm": 3.351334923812973,
+        "angle_deg": 4.677669043993967,
+        "rotation_displacement_mm": 2.923926741603636,
+        "center_error_step_mm": null,
+        "rotation_error_step_deg": null
+      },
+      "evidence": {
+        "method": "continuous_camera_path_verified_by_measured_target_surface",
+        "source_frame_index": 8,
+        "source_hash": "72309c61d771f7a40f184606f67c4c1bc8e9448ac39b1c1487617183ff649203",
+        "target_hash": "daf4fbf1c769f34c7db27fae0260d74f394b24bfcf978586d131208daf1dafe5",
+        "root_frame_index": 8,
+        "camera_edges": 23,
+        "path_sha256": "f4e7fe7a4b406c6f00e3769e67a015f7177094c3c4b96808994aa2743e8148c8",
+        "fit": {
+          "score": 0.6550893783569336,
+          "rival_margin": 0.27364397048950195
+        },
+        "validation": {
+          "score": 0.7099135518074036,
+          "rival_margin": 0.4556538462638855
+        }
+      }
+    },
+    {
+      "frame": 165,
+      "method": "continuous_camera_path_verified_by_measured_target_surface",
+      "change": "added",
+      "parent": {
+        "frame": 165,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 165,
+        "credit": 0.8740874968282706,
+        "add_mm": 12.591250317172946,
+        "center_mm": 12.48847924343289,
+        "lateral_center_mm": 12.085383700566924,
+        "absolute_depth_center_mm": 3.1473186403231326,
+        "signed_depth_center_mm": 3.1473186403231326,
+        "angle_deg": 3.290974007429563,
+        "rotation_displacement_mm": 2.021161442980064,
+        "center_error_step_mm": 2.9605310673601983,
+        "rotation_error_step_deg": 2.2954204115827084
+      },
+      "evidence": {
+        "method": "continuous_camera_path_verified_by_measured_target_surface",
+        "source_frame_index": 40,
+        "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+        "target_hash": "b932a3fd380cb96da1cec96f5c1de3c54c968f626db08755d49fcebb802c3a42",
+        "root_frame_index": 40,
+        "camera_edges": 19,
+        "path_sha256": "f92106cb974803bc532140c678459c06e6012cfbe7a56bb98a91db9433937504",
+        "fit": {
+          "score": 0.5321317911148071,
+          "rival_margin": 0.1085018515586853
+        },
+        "validation": {
+          "score": 0.6069550514221191,
+          "rival_margin": 0.14746031165122986
+        }
+      }
+    },
+    {
+      "frame": 166,
+      "method": "continuous_camera_path_verified_by_measured_target_surface",
+      "change": "altered",
+      "parent": {
+        "frame": 166,
+        "credit": 0.5728943331886492,
+        "add_mm": 42.71056668113508,
+        "center_mm": 40.99203819589891,
+        "lateral_center_mm": 32.87457390686782,
+        "absolute_depth_center_mm": 24.48692683649625,
+        "signed_depth_center_mm": -24.48692683649625,
+        "angle_deg": 23.047484004261673,
+        "rotation_displacement_mm": 14.516286016301349,
+        "center_error_step_mm": null,
+        "rotation_error_step_deg": null
+      },
+      "trial": {
+        "frame": 166,
+        "credit": 0.9023693587353021,
+        "add_mm": 9.763064126469787,
+        "center_mm": 9.614813810076285,
+        "lateral_center_mm": 9.018403824870415,
+        "absolute_depth_center_mm": 3.333622212248455,
+        "signed_depth_center_mm": 3.333622212248455,
+        "angle_deg": 3.5020485192759665,
+        "rotation_displacement_mm": 2.1551139639165906,
+        "center_error_step_mm": 2.971138316057747,
+        "rotation_error_step_deg": 0.7195171849691581
+      },
+      "evidence": {
+        "method": "continuous_camera_path_verified_by_measured_target_surface",
+        "source_frame_index": 32,
+        "source_hash": "ce73837d404ef279800a4621d367aa32cb01985bc8232bed6bdffa03b04efbd8",
+        "target_hash": "b772c3e6cc91425b1f909cc77e8607e49f9f638dd5a01da98c3cbbf904db5ff6",
+        "root_frame_index": 32,
+        "camera_edges": 21,
+        "path_sha256": "920104f3eaa12510f7ada375b11e2e6b3aeca99d8ecd590a817e163e2b61a341",
+        "fit": {
+          "score": 0.9121630191802979,
+          "rival_margin": 0.1863945722579956
+        },
+        "validation": {
+          "score": 1.0983343124389648,
+          "rival_margin": 0.2505013346672058
+        }
+      }
+    },
+    {
+      "frame": 167,
+      "method": "continuous_camera_path_verified_by_measured_target_surface",
+      "change": "added",
+      "parent": {
+        "frame": 167,
+        "credit": 0.0
+      },
+      "trial": {
+        "frame": 167,
+        "credit": 0.9269302245184093,
+        "add_mm": 7.3069775481590655,
+        "center_mm": 7.107788797045008,
+        "lateral_center_mm": 6.935564998056054,
+        "absolute_depth_center_mm": 1.5551847932442775,
+        "signed_depth_center_mm": 1.5551847932442775,
+        "angle_deg": 3.2800081413490934,
+        "rotation_displacement_mm": 2.020189314225595,
+        "center_error_step_mm": 2.9605950935480068,
+        "rotation_error_step_deg": 0.9801001156279825
+      },
+      "evidence": {
+        "method": "continuous_camera_path_verified_by_measured_target_surface",
+        "source_frame_index": 40,
+        "source_hash": "cd4a63a9953615292988abb0dfe2d4ef85ebb89e06f7bc47897ea406fd930349",
+        "target_hash": "c54827357b731f9e07ab09a3d284cde98cd537cd22659c19e106e692fe6fc409",
+        "root_frame_index": 40,
+        "camera_edges": 20,
+        "path_sha256": "e756fe1d0d64255bd485bda0e808c80677fce7838d379953e0964e5506397d42",
+        "fit": {
+          "score": 1.154762864112854,
+          "rival_margin": 0.265113890171051
+        },
+        "validation": {
+          "score": 1.0805028676986694,
+          "rival_margin": 0.20965856313705444
+        }
+      }
+    }
+  ]
+}

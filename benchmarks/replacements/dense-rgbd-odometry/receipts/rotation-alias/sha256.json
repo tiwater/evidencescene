@@ -1,0 +1,14 @@
+{
+  "b7c81c7-clean.json.gz": "11d5f21216c912b195b8d44235a5588f0d60fa65821b4e61aacb154bf05fa97b",
+  "3bf17bd-clean.json.gz": "f089b0a6513fff46f947346804e0e65a72da115169cc73b057e76dfdc179782b",
+  "3bf17bd-noisy.json.gz": "38c9de5fbae5cde40c258bade1b10133229cec487edcb804c17f45e35a8d7595",
+  "80183ca-clean.json.gz": "5e1bfb1e72bda392a250fe7b45293ff82e89d776b97aa94fbc659db6586376fc",
+  "80183ca-noisy.json.gz": "4abd4f94488eeabcee82f13192ee114eb08da5d7b725e2c28ddb6fd0bee1b3fd",
+  "68317de-noisy.json.gz": "e336190c563c14e91a2d26f23c545f99d984cadb1bcee0685ba332253957f147",
+  "a3402c8-clean.json.gz": "5e1bfb1e72bda392a250fe7b45293ff82e89d776b97aa94fbc659db6586376fc",
+  "a3402c8-noisy.json.gz": "e336190c563c14e91a2d26f23c545f99d984cadb1bcee0685ba332253957f147",
+  "a3402c8-tilted.json.gz": "9d264a5ac6699a277176401cb23ad1d3d74cd228cfcda6dad7b70d855e9d93be",
+  "3bf17bd-ycb.json.gz": "b860c638a1d147fc1cf9e2b5b823c523f496d3d72fce7b63f7f3e24ffd53868b",
+  "80183ca-ycb.json.gz": "963ba2362c7e43c1169852c2311aa60202ca6b8a90e0cedd5a386c5cba867157",
+  "a3402c8-ycb.json.gz": "6552b2aee156df9ab90fccfaafbeb5021ffa834d3a81af4832f1f48d19e71715"
+}

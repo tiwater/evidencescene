@@ -1,0 +1,262 @@
+{
+  "20200813_154808-836212060125-17/fill_and_correct": [
+    {
+      "error_deg": 94.21512570059156,
+      "frame": 33,
+      "transitions": [
+        {
+          "line": 314,
+          "statement": "pose, temporal_evidence = fallback",
+          "pose_sha256": "97bc8ffa228e7647ea3f6101039731bbee370c7d0dc6b453259b856c204ac163"
+        }
+      ],
+      "reported_method": "hand_motion_with_bidirectional_measured_shape_consensus"
+    }
+  ],
+  "20200813_154808-836212060125-17/fill_missing_only": [
+    {
+      "error_deg": 91.33303314493602,
+      "frame": 32,
+      "transitions": [
+        {
+          "line": 314,
+          "statement": "pose, temporal_evidence = fallback",
+          "pose_sha256": "973df67472996b2d8e653f4f5650fa84635ad3b0bc2954fe32aeb4cd21672bc2"
+        }
+      ],
+      "reported_method": "hand_motion_with_bidirectional_measured_shape_consensus"
+    },
+    {
+      "error_deg": 100.77403328050502,
+      "frame": 33,
+      "transitions": [
+        {
+          "line": 314,
+          "statement": "pose, temporal_evidence = fallback",
+          "pose_sha256": "1a2ed3ba6bc5836d588833178116240e26691bed2f0ea2f5e341f46cbd4a24b0"
+        }
+      ],
+      "reported_method": "hand_motion_with_bidirectional_measured_shape_consensus"
+    },
+    {
+      "error_deg": 95.72425847587833,
+      "frame": 34,
+      "transitions": [
+        {
+          "line": 314,
+          "statement": "pose, temporal_evidence = fallback",
+          "pose_sha256": "1de4da79af80de7d48bd79a893fe8c4ffb02deb2822ddf45fb8e794164b4e40b"
+        }
+      ],
+      "reported_method": "hand_motion_with_bidirectional_measured_shape_consensus"
+    }
+  ],
+  "20200813_154808-932122061900-17/remove_discrepant": [
+    {
+      "error_deg": 95.09547300378776,
+      "frame": 33,
+      "transitions": [
+        {
+          "line": 314,
+          "statement": "pose, temporal_evidence = fallback",
+          "pose_sha256": "1484911234c019d5f635ea70f7cfc15bd59393ec28bc4ea05e766070a54c963e"
+        }
+      ],
+      "reported_method": "hand_motion_with_bidirectional_measured_shape_consensus"
+    },
+    {
+      "error_deg": 90.00632961157336,
+      "frame": 34,
+      "transitions": [
+        {
+          "line": 314,
+          "statement": "pose, temporal_evidence = fallback",
+          "pose_sha256": "e6bb6572e206c0214323200e94bf0311fcf83792e4547a77c8d07bda90d38e59"
+        }
+      ],
+      "reported_method": "verified_material_link_to_grasp_pose"
+    }
+  ],
+  "20200813_154335-932122062010-15/fill_missing_only": [
+    {
+      "error_deg": 116.99598764585593,
+      "frame": 57,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "43bf2fe95a739be1fb3c9f2036739d375f976f5a672ec5c7bcb0a355ba3d0752"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 115.72550960059043,
+      "frame": 58,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "2fe9d3a0aee18dc93c202baf16b66ab00c8ed4e94c33ba3febbf25093c93a859"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 114.53801108905525,
+      "frame": 59,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "96486d16f12f531dd6e2d36609069b092be707b6f594e53ca14a7a59d539f94f"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 112.9643553677604,
+      "frame": 60,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "f79788b60d9796232e132149dc34bfe62afd8f3dbc687fff5e590bd30dd57985"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 108.90731036232455,
+      "frame": 61,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "edb79688b804b97b7072bd966aac3005714872aecf5cfc1fec1a14440edb485f"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 107.1029951722985,
+      "frame": 62,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "8e6122828640388178b02bb1ff5a3b5a8af53d3b40b276f884327089f79257cf"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 107.1545001432454,
+      "frame": 63,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "eff77178f0ef28f1cbd4aa696fb2e52b52e5a4eeb39c49dd8d1f7785f8850a06"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 105.92136951142864,
+      "frame": 64,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "b24bc6ec7f09af47ce15b9d07b7a3a669560d53b14374f913fa9c4e19a84b5b1"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 105.68226114802975,
+      "frame": 65,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "7c3e4b9143ed76acd68dd2460db4c5d005e4a1dfc36b43f0ffd4369802768a5f"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 106.83133034042959,
+      "frame": 66,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "e9b0e150c8d896ef9aa5a04b856d619d560632bb5740ef2ee5149749bde6ee7b"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 106.72110277770294,
+      "frame": 67,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "191fa3af978cfd7ad67d8932c19c5478460ce6c43d0a383c023417eba06f56f0"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 105.9604636760841,
+      "frame": 68,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "7f751343cabcb44c27bc63b272f19dcdbda00f0fa5571ddc0d12f6bdf03f7f7f"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 106.846548625379,
+      "frame": 69,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "1fd3bccf2dc5cc1f635916f33fdc900362672943aaba5e54f7d5d453bd3cf84f"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 107.42649815516883,
+      "frame": 70,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "929e14f1538359eb72e804e7969926e9d84779906bbcf0dbc93e6074aaa9bcce"
+        }
+      ],
+      "reported_method": null
+    },
+    {
+      "error_deg": 107.13606883972322,
+      "frame": 71,
+      "transitions": [
+        {
+          "line": 187,
+          "statement": "pose = self._tracker.update_rgbd(frame.color_rgb, depth, frame.mask, frame.intrinsics,",
+          "pose_sha256": "67bd9032fca941a1a953b230e04bad92843ade573f13d5384739aefbbfda2a2f"
+        }
+      ],
+      "reported_method": null
+    }
+  ]
+}

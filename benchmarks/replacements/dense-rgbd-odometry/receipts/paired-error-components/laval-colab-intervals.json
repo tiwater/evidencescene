@@ -1,0 +1,92 @@
+{
+  "clock-hard": {
+    "1": {
+      "paired_intervals": 202,
+      "median_rotation_error_deg": {
+        "edge-cuda": 1.7367767870892612,
+        "bundletrack": 1.3609759522755587
+      }
+    },
+    "5": {
+      "paired_intervals": 198,
+      "median_rotation_error_deg": {
+        "edge-cuda": 3.3403426458768783,
+        "bundletrack": 2.663224614833582
+      }
+    },
+    "20": {
+      "paired_intervals": 183,
+      "median_rotation_error_deg": {
+        "edge-cuda": 5.8144284672226485,
+        "bundletrack": 5.115957068420106
+      }
+    },
+    "50": {
+      "paired_intervals": 153,
+      "median_rotation_error_deg": {
+        "edge-cuda": 8.74506677251728,
+        "bundletrack": 4.857290239934627
+      }
+    }
+  },
+  "clock-full": {
+    "1": {
+      "paired_intervals": 192,
+      "median_rotation_error_deg": {
+        "edge-cuda": 1.3601757512384662,
+        "bundletrack": 1.421893498322542
+      }
+    },
+    "5": {
+      "paired_intervals": 189,
+      "median_rotation_error_deg": {
+        "edge-cuda": 2.5511554759360697,
+        "bundletrack": 2.5045693134543994
+      }
+    },
+    "20": {
+      "paired_intervals": 173,
+      "median_rotation_error_deg": {
+        "edge-cuda": 4.506269282533295,
+        "bundletrack": 3.7209680796634577
+      }
+    },
+    "50": {
+      "paired_intervals": 144,
+      "median_rotation_error_deg": {
+        "edge-cuda": 5.0086598004243985,
+        "bundletrack": 3.5751800374596403
+      }
+    }
+  },
+  "cookiejar": {
+    "1": {
+      "paired_intervals": 295,
+      "median_rotation_error_deg": {
+        "edge-cuda": 0.5309102589151528,
+        "bundletrack": 0.6151564624009594
+      }
+    },
+    "5": {
+      "paired_intervals": 291,
+      "median_rotation_error_deg": {
+        "edge-cuda": 1.7426694894496297,
+        "bundletrack": 1.7876946533412947
+      }
+    },
+    "20": {
+      "paired_intervals": 276,
+      "median_rotation_error_deg": {
+        "edge-cuda": 5.285001008552898,
+        "bundletrack": 7.1234390976204285
+      }
+    },
+    "50": {
+      "paired_intervals": 246,
+      "median_rotation_error_deg": {
+        "edge-cuda": 14.304920207931456,
+        "bundletrack": 16.565840387389386
+      }
+    }
+  }
+}

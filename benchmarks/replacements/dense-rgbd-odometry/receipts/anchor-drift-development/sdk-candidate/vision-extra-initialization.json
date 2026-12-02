@@ -1,0 +1,24 @@
+{
+  "transformers": "4.49.0",
+  "torch": "2.13.0",
+  "evidence": {
+    "source": "pretrained_metric_depth_prior_checked_by_range_patches",
+    "range_calibration": {
+      "measured_range_patches": 4,
+      "consistent_range_patches": 3,
+      "max_left_out_abs_log_error": 0.013269659934365352,
+      "direct_scale": 0.4485305415939962,
+      "reflected_scale": 0.5030799486705263
+    },
+    "model": "Depth-Anything-V2-Metric-Indoor-Small-hf",
+    "model_artifact_sha256": {
+      "model.safetensors": "e990eb82fbf11b05b7813261196a2b841bdcf5a05f64396724a8987fa90504a3",
+      "config.json": "0b1d9fc591693d16b864249a9cfcf5264c8c00be999c1643fa1c64dc105d55f8",
+      "preprocessor_config.json": "533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063"
+    },
+    "flip_log_depth_difference_p90": 0.016358927427216906,
+    "measured_foreground_pixels": 0,
+    "missing_pixels_filled": 6281,
+    "requires_measured_pose_link": true
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "scene": "004_005_008_025_037",
+  "object": "037_scissors",
+  "checksums": {
+    "parent": "742e6acd5ab738792a5652c2b0a94fa64891da4e1928ace6933909acd37a41d1",
+    "trial": "673013054b9191b24615af7aa29810795bc8366a390f563cd56f143f5e0b18fe"
+  },
+  "native_sha256": "8d387c786546e124246ca7ce73ef63a60f8e7ead5ec0eb311b3a99034ac01c6f",
+  "scoring_mesh": "3f714d43120f205f399687ed081878be6fd7651bad3bfbef2047ef37687aa535",
+  "scores": {
+    "parent": {
+      "primary": {
+        "control": {
+          "auc": 0.8048666868162316,
+          "denominator": 168,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7778464003492589,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 154,
+        "candidate": 168
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8048666868162316,
+          "denominator": 168,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7778464003492589,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    },
+    "trial": {
+      "primary": {
+        "control": {
+          "auc": 0.8048666868162316,
+          "denominator": 168,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7778464003492589,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "shared_anchor": 0,
+      "raw_postinitial": {
+        "control": 154,
+        "candidate": 168
+      },
+      "status": "scored",
+      "common": {
+        "control": {
+          "auc": 0.8048666868162316,
+          "denominator": 168,
+          "published": 154,
+          "over90": 0
+        },
+        "candidate": {
+          "auc": 0.7778464003492589,
+          "denominator": 168,
+          "published": 168,
+          "over90": 0
+        }
+      },
+      "omitted_labeled_frames": 0
+    }
+  },
+  "changes": []
+}

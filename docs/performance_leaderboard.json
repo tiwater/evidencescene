@@ -1,58 +1,59 @@
 {
   "schema": "evidencescene.performance-dashboard.v1",
-  "updated": "2026-11-26",
+  "updated": "2026-11-27",
   "kernel": {
     "protocol": "kernel-v1",
-    "baseline": "04a1b6b",
-    "candidate": "v2.8.0",
-    "candidate_label": "v2.8.0 (C11/AVX-512)",
-    "geomean_speedup": 191.31,
-    "output_parity": "6/7 bit-identical; aperture <= 1.6e-16 (1 ULP)",
-    "notes": "Synthetic kernel microbenchmarks on AMD Ryzen 7 9800X3D (portable runtime AVX-512 dispatch); not recorded-session endpoint latency. Warm medians comparing baseline 04a1b6b against v2.8.0.",
+    "baseline": "v2.8",
+    "candidate": "v3",
+    "candidate_label": "Shared-state runtime",
+    "geomean_speedup": 1.0088703001879167,
+    "output_parity": "7/7 identical",
+    "notes": "Matched synthetic workloads on the same Colab Intel Xeon CPU at 2.00 GHz. The aggregate latency ratio was close to parity.",
     "rows": [
       {
         "case": "surface_snapshot_60k_budget_1500",
-        "baseline_ms": 20.478,
-        "candidate_ms": 0.0047,
-        "speedup": 4357.02
+        "baseline_ms": 0.0111,
+        "candidate_ms": 0.0103,
+        "speedup": 1.0776699029126213
       },
       {
         "case": "surface_update_60k_points",
-        "baseline_ms": 72.995,
-        "candidate_ms": 0.3337,
-        "speedup": 218.74
+        "baseline_ms": 1.13,
+        "candidate_ms": 1.0878,
+        "speedup": 1.0387938959367529
       },
       {
         "case": "voxel_centroids_60k_points",
-        "baseline_ms": 10.329,
-        "candidate_ms": 0.3500,
-        "speedup": 29.51
+        "baseline_ms": 1.4573,
+        "candidate_ms": 1.4095,
+        "speedup": 1.0339127350124158
       },
       {
         "case": "rle_box_centroid_480x640",
-        "baseline_ms": 0.092,
-        "candidate_ms": 0.0024,
-        "speedup": 38.33
+        "baseline_ms": 0.0065,
+        "candidate_ms": 0.0074,
+        "speedup": 0.8783783783783783
       },
       {
         "case": "surface_selection_60k_budget_1500",
-        "baseline_ms": 15.517,
-        "candidate_ms": 0.0993,
-        "speedup": 156.26
+        "baseline_ms": 0.5485,
+        "candidate_ms": 0.547,
+        "speedup": 1.002742230347349
       },
       {
         "case": "circle_consensus_400_points_256_hypotheses",
-        "baseline_ms": 4.453,
-        "candidate_ms": 0.0292,
-        "speedup": 152.50
+        "baseline_ms": 0.1615,
+        "candidate_ms": 0.158,
+        "speedup": 1.0221518987341773
       },
       {
         "case": "circular_aperture_fit_400_points",
-        "baseline_ms": 4.348,
-        "candidate_ms": 0.0255,
-        "speedup": 170.51
+        "baseline_ms": 0.1273,
+        "candidate_ms": 0.1247,
+        "speedup": 1.0208500400962308
       }
-    ]
+    ],
+    "baseline_label": "Reconstruction baseline"
   },
   "external_snapshot": {
     "date": "2026-11-06",
@@ -89,73 +90,95 @@
       ]
     },
     "reference": {
-      "note": "Published or historical numbers from different inputs, scopes and protocols. They are context, not a ranking, and must not be compared numerically to the controlled group.",
+      "note": "Each row reports a separate archived experiment. The controlled Bleach timing above has no matched run for BundleSDF, MonoGS, SplaTAM, MASt3R, CUT3R or nvblox.",
       "rows": [
         {
           "system": "EvidenceScene",
-          "scope": "Warm HTTP endpoint; 40-frame configured pouring sequence",
+          "scope": "Warm HTTP endpoint on the pouring sequence, 78 warm requests per condition",
           "latency_text": "127.80 / 153.40 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper Table IX",
+          "source": "Paper, runtime optimization ablation",
           "source_url": "assets/papers/evidencescene.pdf"
         },
         {
-          "system": "BundleTrack (upstream)",
-          "scope": "Tracking stage; Laval Clock/Jar",
-          "latency_text": "98.4 / 118.1\u2013122.9 ms (p50 / p95)",
+          "system": "Corrected BundleTrack with LoFTR",
+          "scope": "Live FP32 matcher harness on Laval Clock and Cookiejar",
+          "latency_text": "98.4 / 118.1–122.9 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper matcher-shadow table",
+          "source": "Paper, matcher shadow evaluation",
           "source_url": "assets/papers/evidencescene.pdf"
         },
         {
-          "system": "Point2Pose",
-          "scope": "Private two-object worker round trip; 552 frames",
-          "latency_text": "142.97 / 175.96 ms (p50 / p95)",
-          "hardware": "RTX 5090 workstation",
-          "source": "paper worker-timing table",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "BundleSDF",
-          "scope": "Neural SDF tracking/reconstruction; chest/head observations",
-          "latency_text": "97 ms (10.3 fps)",
+          "system": "EvidenceScene composed native",
+          "scope": "Timed track_registered call on Clock full, 200 timed samples after 5 warm-up frames",
+          "latency_text": "119.485 / 132.152 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper Appendix A (Table VI)",
-          "source_url": "assets/papers/evidencescene.pdf"
+          "source": "Laval scorecard in results ZIP",
+          "source_url": "benchmarks/v3-results.zip"
         },
         {
-          "system": "FoundationPose (CVPR 2024)",
-          "scope": "Pose initialization/tracking; CAD or reference views (no Schur gate / surfel lineage)",
-          "latency_text": "65\u2013120 ms",
+          "system": "FoundationPose",
+          "scope": "CAD-assisted track_one with CUDA synchronization on Clock full, 200 timed samples after 5 warm-up frames",
+          "latency_text": "12.866 / 31.610 ms (p50 / p95)",
           "hardware": "RTX 5090",
-          "source": "paper Appendix A (Table VI)",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "MonoGS / SplaTAM (CVPR 2024 3DGS-SLAM)",
-          "scope": "Online 3D Gaussian Splatting tracking + keyframe optimization (non-revisable SGD)",
-          "latency_text": "110\u2013350 ms / keyframe",
-          "hardware": "RTX 4090 / 5090 class",
-          "source": "CVPR 2024 published protocol",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "MASt3R / CUT3R (ECCV 2024 / 2025)",
-          "scope": "Feedforward 3D pointmap regression (unconstrained rank / scale ambiguity)",
-          "latency_text": "70\u2013180 ms",
-          "hardware": "RTX 4090 / 5090 class",
-          "source": "published feedforward protocol",
-          "source_url": "assets/papers/evidencescene.pdf"
-        },
-        {
-          "system": "nvblox (ICRA 2024)",
-          "scope": "Static TSDF/ESDF integration (no per-keyframe pose-revision retraction)",
-          "latency_text": "8\u201325 ms (static grid only)",
-          "hardware": "NVIDIA GPU",
-          "source": "ICRA 2024 published protocol",
-          "source_url": "assets/papers/evidencescene.pdf"
+          "source": "Laval scorecard in results ZIP",
+          "source_url": "benchmarks/v3-results.zip"
         }
       ]
     }
+  },
+  "historical_kernel": {
+    "protocol": "kernel-v1",
+    "baseline": "04a1b6b",
+    "candidate": "v2.8.0",
+    "candidate_label": "Native C11/AVX-512",
+    "geomean_speedup": 171.59,
+    "output_parity": "6/7 bit-identical; aperture <= 1.6e-16 (1 ULP)",
+    "notes": "Warm synthetic CPU measurements on AMD Ryzen 7 9800X3D. The optimized implementation uses runtime AVX-512 dispatch.",
+    "rows": [
+      {
+        "case": "surface_snapshot_60k_budget_1500",
+        "baseline_ms": 20.478,
+        "candidate_ms": 0.0047,
+        "speedup": 4357.02
+      },
+      {
+        "case": "surface_update_60k_points",
+        "baseline_ms": 72.995,
+        "candidate_ms": 0.3337,
+        "speedup": 218.74
+      },
+      {
+        "case": "voxel_centroids_60k_points",
+        "baseline_ms": 10.329,
+        "candidate_ms": 0.35,
+        "speedup": 29.51
+      },
+      {
+        "case": "rle_box_centroid_480x640",
+        "baseline_ms": 0.092,
+        "candidate_ms": 0.0024,
+        "speedup": 38.33
+      },
+      {
+        "case": "surface_selection_60k_budget_1500",
+        "baseline_ms": 15.517,
+        "candidate_ms": 0.0993,
+        "speedup": 156.26
+      },
+      {
+        "case": "circle_consensus_400_points_256_hypotheses",
+        "baseline_ms": 4.453,
+        "candidate_ms": 0.0292,
+        "speedup": 152.5
+      },
+      {
+        "case": "circular_aperture_fit_400_points",
+        "baseline_ms": 4.348,
+        "candidate_ms": 0.0255,
+        "speedup": 170.51
+      }
+    ],
+    "baseline_label": "Pre-optimization baseline"
   }
 }

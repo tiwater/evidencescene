@@ -1,0 +1,171 @@
+{
+  "candidate_revision": "2da2880a56880eae734f71d6b8c23313ae7b2554",
+  "weights_sha256": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27",
+  "comparison": "Inspected development tracks. Candidate on RTX 5090. Native and parent raw archives in matched-t4-sparse-origin. No timing comparison across devices.",
+  "rows": [
+    {
+      "session": "20200813_155058",
+      "camera": "840412060917",
+      "target": 18,
+      "parent": {
+        "auc": 0.32463278213173186,
+        "denominator": 75,
+        "published": 25,
+        "over90": 0,
+        "sha256": "737a66039615f90b48e18bb81f62cf8b6588c1ac6c75e6bee0c25d6eab51d344",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "native": {
+        "auc": 0.6365467936110366,
+        "denominator": 75,
+        "published": 68,
+        "over90": 34,
+        "sha256": "d631bd78332e09493ab80df4d4b3d4eac94e3632f2cecd9475fad429c4a01020",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "experimental": {
+        "auc": 0.41018309187462676,
+        "denominator": 75,
+        "published": 33,
+        "over90": 0,
+        "sha256": "3105127da6e0fc173f74661cd3016127feb14629d4ee4d9ba497637e4c931da1",
+        "gpu": {
+          "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+          "name": "NVIDIA GeForce RTX 5090",
+          "driver": "580.126.09"
+        }
+      }
+    },
+    {
+      "session": "20200813_155058",
+      "camera": "932122061900",
+      "target": 18,
+      "parent": {
+        "auc": 0.34085757789463067,
+        "denominator": 75,
+        "published": 26,
+        "over90": 0,
+        "sha256": "c7379e25c56e30f929498031dc1004b26a40761da59a7d994e34fd6f1abcb758",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "native": {
+        "auc": 0.7830938046938181,
+        "denominator": 75,
+        "published": 72,
+        "over90": 31,
+        "sha256": "7a61a7beac99af5207a64c83248ba3a10e516d4382215220c37bc7bff03a103a",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "experimental": {
+        "auc": 0.35257774110602474,
+        "denominator": 75,
+        "published": 27,
+        "over90": 0,
+        "sha256": "ec52849ca0a33df74558b01949b0266f1741a6ff882d3ec1ebae90753ad10519",
+        "gpu": {
+          "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+          "name": "NVIDIA GeForce RTX 5090",
+          "driver": "580.126.09"
+        }
+      }
+    },
+    {
+      "session": "20200813_155356",
+      "camera": "840412060917",
+      "target": 20,
+      "parent": {
+        "auc": 0.34845423916190366,
+        "denominator": 69,
+        "published": 29,
+        "over90": 0,
+        "sha256": "ded6db5706c01f19aec03e25ed0cde92147ab6f16f86717e3ab1421866cdb00f",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "native": {
+        "auc": 0.42204009632196354,
+        "denominator": 69,
+        "published": 64,
+        "over90": 0,
+        "sha256": "c47afaa851b2e4a34ef73e12d3f9dfdcaf97c3339ac39c92e4713ff63693f7bc",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "experimental": {
+        "auc": 0.42586837553430534,
+        "denominator": 69,
+        "published": 37,
+        "over90": 0,
+        "sha256": "2d02d2179f87823c19893bd53160873ed661734e3e109ffd12a04e91d6ce0241",
+        "gpu": {
+          "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+          "name": "NVIDIA GeForce RTX 5090",
+          "driver": "580.126.09"
+        }
+      }
+    },
+    {
+      "session": "20200813_155356",
+      "camera": "932122061900",
+      "target": 20,
+      "parent": {
+        "auc": 0.49921552174789036,
+        "denominator": 69,
+        "published": 39,
+        "over90": 0,
+        "sha256": "350267637ff0564e4198a3606a9bc23e30eed0a97744d740eaf10aedad591201",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "native": {
+        "auc": 0.5003432250191999,
+        "denominator": 69,
+        "published": 63,
+        "over90": 0,
+        "sha256": "ab1968fe167999c8d2849666d4837e41e0755d051695c577faeaeb1c9b8fb8cd",
+        "gpu": {
+          "uuid": "GPU-5630af2e-206d-b407-93ad-ed3b7c203638",
+          "name": "Tesla T4",
+          "driver": "580.82.07"
+        }
+      },
+      "experimental": {
+        "auc": 0.6611087049164454,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0,
+        "sha256": "bc9ab09745ac75557c5b0b9c5fb45b2783ed887df2ef7a4647701fcd023ca949",
+        "gpu": {
+          "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+          "name": "NVIDIA GeForce RTX 5090",
+          "driver": "580.126.09"
+        }
+      }
+    }
+  ]
+}

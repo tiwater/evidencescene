@@ -134,6 +134,12 @@ code {
   margin-bottom: 0.9rem;
 }
 
+.hero-description {
+  max-width: 65ch;
+  margin: 0 auto 1rem;
+  color: var(--text-muted);
+}
+
 .authors-block {
   margin-bottom: 1.1rem;
 }
@@ -917,3 +923,9 @@ details.supp-details summary {
 .math sub {
   bottom: -0.22em;
 }
+
+.state-figures { max-width: 52rem; margin: 1.5rem auto; }
+.state-figures figure { margin: 1.25rem 0; }
+.state-figures img { display: block; width: 100%; height: auto; }
+.state-figures figcaption { color: var(--text-secondary); font-size: .9rem; margin: .5rem 0 1rem; }
+.state-figures summary { cursor: pointer; font-weight: 600; padding: .6rem 0; }

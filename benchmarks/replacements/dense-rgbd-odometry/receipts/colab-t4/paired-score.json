@@ -1,0 +1,71 @@
+{
+  "candidate": {
+    "resource": {
+      "frames": 663,
+      "update_p50_ms": 59.52811050008222,
+      "update_p95_ms": 130.63281335006414,
+      "process_peak_rss_kib": 152308,
+      "sampled_gpu_peak_mib": 0,
+      "gpu_samples": 208,
+      "device_before_mib": 0,
+      "sampled_device_peak_mib": 3,
+      "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+      "input_sequence": "bleach0",
+      "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "poses_sha256": "5d2f2da1c1ef45ac797e2a4b9458e338ecbd4ab374e0bf9083a4c625314d7f9a"
+    },
+    "trajectory": {
+      "auc": 0.8045118177288069,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0
+    },
+    "model_digest": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+  },
+  "edge": {
+    "resource": {
+      "frames": 663,
+      "update_p50_ms": 57.5517245000583,
+      "update_p95_ms": 110.79668310005673,
+      "process_peak_rss_kib": 151620,
+      "sampled_gpu_peak_mib": 0,
+      "gpu_samples": 171,
+      "device_before_mib": 0,
+      "sampled_device_peak_mib": 0,
+      "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+      "input_sequence": "bleach0",
+      "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "poses_sha256": "13c70e43cdc8f85d3f0f04c1d744af0d8fd4ca5b9002ba4bdbafe2a0423d7918"
+    },
+    "trajectory": {
+      "auc": 0.8361819410618343,
+      "published": 658,
+      "denominator": 662,
+      "over90": 0
+    },
+    "model_digest": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+  },
+  "bundletrack": {
+    "resource": {
+      "frames": 663,
+      "update_p50_ms": 230.6125,
+      "update_p95_ms": 284.27484999999996,
+      "process_peak_rss_kib": 2754532,
+      "sampled_gpu_peak_mib": 3446,
+      "gpu_samples": 540,
+      "device_before_mib": 0,
+      "sampled_device_peak_mib": 3449,
+      "gpu": "Tesla T4, 580.82.07, 15360 MiB",
+      "input_sequence": "bleach0",
+      "host_cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "poses_sha256": "a748b33ddac4b8e97e86a55b64916d36b1eebd840a40910bf0709504f2b954b7"
+    },
+    "trajectory": {
+      "auc": 0.7150402657408347,
+      "published": 655,
+      "denominator": 662,
+      "over90": 0
+    },
+    "model_digest": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+  }
+}

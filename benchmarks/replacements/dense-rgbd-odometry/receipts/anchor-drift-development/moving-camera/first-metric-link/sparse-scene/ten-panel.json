@@ -1,0 +1,263 @@
+{
+  "control": "fe78c52958210f8166fc398206be17f5f2c7f3d7",
+  "candidate": "27ad8b9553cde54f359dabccc8561c005a982b7d",
+  "comparison": "opened development SDKs; no native worker in this pair",
+  "per_scene": [
+    {
+      "scene": "003_009_036_040_052_061",
+      "control": {
+        "denominator": 927,
+        "published": 862,
+        "over90": 0,
+        "mean_object_auc": 0.8724877599792631
+      },
+      "candidate": {
+        "denominator": 927,
+        "published": 874,
+        "over90": 0,
+        "mean_object_auc": 0.8839595135968902
+      }
+    },
+    {
+      "scene": "003_011_019_021_051",
+      "control": {
+        "denominator": 810,
+        "published": 785,
+        "over90": 0,
+        "mean_object_auc": 0.8237838459098151
+      },
+      "candidate": {
+        "denominator": 810,
+        "published": 785,
+        "over90": 0,
+        "mean_object_auc": 0.8237838459098151
+      }
+    },
+    {
+      "scene": "004_005_008_025_037",
+      "control": {
+        "denominator": 840,
+        "published": 840,
+        "over90": 0,
+        "mean_object_auc": 0.8855167235169012
+      },
+      "candidate": {
+        "denominator": 840,
+        "published": 840,
+        "over90": 0,
+        "mean_object_auc": 0.8855167235169012
+      }
+    },
+    {
+      "scene": "004_007_009_036_037_040_061",
+      "control": {
+        "denominator": 1059,
+        "published": 991,
+        "over90": 0,
+        "mean_object_auc": 0.8305737283324038
+      },
+      "candidate": {
+        "denominator": 1059,
+        "published": 1004,
+        "over90": 0,
+        "mean_object_auc": 0.8336757487710926
+      }
+    },
+    {
+      "scene": "004_007_024_037_040_052",
+      "control": {
+        "denominator": 995,
+        "published": 935,
+        "over90": 0,
+        "mean_object_auc": 0.7993053138094565
+      },
+      "candidate": {
+        "denominator": 995,
+        "published": 942,
+        "over90": 0,
+        "mean_object_auc": 0.8054970021834077
+      }
+    },
+    {
+      "scene": "005_007_010_019_051",
+      "control": {
+        "denominator": 835,
+        "published": 570,
+        "over90": 0,
+        "mean_object_auc": 0.4848522116758545
+      },
+      "candidate": {
+        "denominator": 835,
+        "published": 580,
+        "over90": 0,
+        "mean_object_auc": 0.49404025643552946
+      }
+    },
+    {
+      "scene": "005_008_019_025_036_051",
+      "control": {
+        "denominator": 1098,
+        "published": 1037,
+        "over90": 0,
+        "mean_object_auc": 0.7024733757730887
+      },
+      "candidate": {
+        "denominator": 1098,
+        "published": 1046,
+        "over90": 0,
+        "mean_object_auc": 0.7088216844440552
+      }
+    },
+    {
+      "scene": "005_011_019_024_035_052",
+      "control": {
+        "denominator": 984,
+        "published": 956,
+        "over90": 0,
+        "mean_object_auc": 0.8066863650571673
+      },
+      "candidate": {
+        "denominator": 984,
+        "published": 957,
+        "over90": 0,
+        "mean_object_auc": 0.8071663550265128
+      }
+    },
+    {
+      "scene": "005_011_021_025_035_036_040_061",
+      "control": {
+        "denominator": 1241,
+        "published": 1073,
+        "over90": 0,
+        "mean_object_auc": 0.7725946314104926
+      },
+      "candidate": {
+        "denominator": 1241,
+        "published": 1086,
+        "over90": 0,
+        "mean_object_auc": 0.781138985194586
+      }
+    },
+    {
+      "scene": "006_008_011_021_035_037_052",
+      "control": {
+        "denominator": 1294,
+        "published": 664,
+        "over90": 0,
+        "mean_object_auc": 0.42850960417807193
+      },
+      "candidate": {
+        "denominator": 1294,
+        "published": 686,
+        "over90": 0,
+        "mean_object_auc": 0.44171900372347667
+      }
+    }
+  ],
+  "aggregate": {
+    "per_recording": [
+      {
+        "cluster": "003_009_036_040_052_061",
+        "recording": "003_009_036_040_052_061",
+        "paired_auc_gain": 0.01147175361762709,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "003_011_019_021_051",
+        "recording": "003_011_019_021_051",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_005_008_025_037",
+        "recording": "004_005_008_025_037",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "004_007_009_036_037_040_061",
+        "recording": "004_007_009_036_037_040_061",
+        "paired_auc_gain": 0.0031020204386886796,
+        "scored_camera_object_tracks": 7
+      },
+      {
+        "cluster": "004_007_024_037_040_052",
+        "recording": "004_007_024_037_040_052",
+        "paired_auc_gain": 0.006191688373951269,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_007_010_019_051",
+        "recording": "005_007_010_019_051",
+        "paired_auc_gain": 0.009188044759674918,
+        "scored_camera_object_tracks": 5
+      },
+      {
+        "cluster": "005_008_019_025_036_051",
+        "recording": "005_008_019_025_036_051",
+        "paired_auc_gain": 0.006348308670966529,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_011_019_024_035_052",
+        "recording": "005_011_019_024_035_052",
+        "paired_auc_gain": 0.00047998996934550675,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "005_011_021_025_035_036_040_061",
+        "recording": "005_011_021_025_035_036_040_061",
+        "paired_auc_gain": 0.00854435378409344,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "006_008_011_021_035_037_052",
+        "recording": "006_008_011_021_035_037_052",
+        "paired_auc_gain": 0.013209399545404784,
+        "scored_camera_object_tracks": 7
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "candidate": {
+        "labeled": 10083,
+        "published": 8800,
+        "over90": 0,
+        "coverage": 0.8727561241693941,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      },
+      "control": {
+        "labeled": 10083,
+        "published": 8713,
+        "over90": 0,
+        "coverage": 0.864127739759992,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "recording_mean_paired_auc_gain": 0.005853555915975222,
+    "worst_recording": {
+      "cluster": "003_011_019_021_051",
+      "recording": "003_011_019_021_051",
+      "paired_auc_gain": 0.0,
+      "scored_camera_object_tracks": 5
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.003033756856103665,
+      0.008699829281653164
+    ],
+    "leave_one_cluster_out": {
+      "003_009_036_040_052_061": 0.005229311726902792,
+      "003_011_019_021_051": 0.006503951017750246,
+      "004_005_008_025_037": 0.006503951017750246,
+      "004_007_009_036_037_040_061": 0.00615928208011817,
+      "004_007_024_037_040_052": 0.005815985642866772,
+      "005_007_010_019_051": 0.0054830571555641435,
+      "005_008_019_025_036_051": 0.005798583387642854,
+      "005_011_019_024_035_052": 0.006450618798934079,
+      "005_011_021_025_035_036_040_061": 0.005554578375073197,
+      "006_008_011_021_035_037_052": 0.005036239957149714
+    }
+  }
+}

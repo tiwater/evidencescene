@@ -1,0 +1,329 @@
+[
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "002_master_chef_can",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "bc137a19d0d9f59d34118eed1dda20a0b87a816ac459d6b877e361f9a74a8e5e",
+    "candidate_sha256": "bc137a19d0d9f59d34118eed1dda20a0b87a816ac459d6b877e361f9a74a8e5e",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "003_cracker_box",
+    "first_visible": 0,
+    "frames": 160,
+    "control_sha256": "2ae6870b0f99bd6bfc1d425e7dac318c10eeea6742871cee3497a883d4e9f507",
+    "candidate_sha256": "97b9ef91f4734d487b453848c48cee02175398742c99478e9c5d6da0cdd6b9d4",
+    "model_sha256": "266ab66c4a383fd5b0a239abe7223d7102d07102a7d5f4cb5d148c2cef8e3333",
+    "initial_mask_pixels": 18812,
+    "initial_positive_depth_pixels": 62,
+    "missing_reference": 0,
+    "recovered": [],
+    "existing_pose_changes": 92,
+    "control": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 92,
+      "denominator": 159,
+      "published": 92,
+      "over90": 0,
+      "auc": 0.003028299146178953
+    },
+    "candidate": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 152,
+      "denominator": 159,
+      "published": 152,
+      "over90": 0,
+      "auc": 0.9151705208485029
+    }
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "004_sugar_box",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "5940c6c8eb8a5669d848ef0224561e46ce9b2b82bcc3f04430a98f927048525d",
+    "candidate_sha256": "5940c6c8eb8a5669d848ef0224561e46ce9b2b82bcc3f04430a98f927048525d",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "005_tomato_soup_can",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "f336f4a91a71df7e466cad01257b247f31aec4c6ac0525745aafa8013191d911",
+    "candidate_sha256": "f336f4a91a71df7e466cad01257b247f31aec4c6ac0525745aafa8013191d911",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "006_mustard_bottle",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "e7406359d4bae1b48cd5a449ca6ff2c41d927b9d2b69628941166463237a3a1a",
+    "candidate_sha256": "e7406359d4bae1b48cd5a449ca6ff2c41d927b9d2b69628941166463237a3a1a",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "007_tuna_fish_can",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "36d5ba92e73811a045d2daeff98fe2ffac85761e74a6dd07b66701dd8b1add46",
+    "candidate_sha256": "36d5ba92e73811a045d2daeff98fe2ffac85761e74a6dd07b66701dd8b1add46",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "008_pudding_box",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "6b9456d86efb66a9157a12b6a47468428c5c8d0aecbe9973f7fd672170a2e95c",
+    "candidate_sha256": "6b9456d86efb66a9157a12b6a47468428c5c8d0aecbe9973f7fd672170a2e95c",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "009_gelatin_box",
+    "first_visible": 0,
+    "frames": 160,
+    "control_sha256": "71a7975098facf1811bef267ee1696aae771d10fe0a6aab48b347655a935de96",
+    "candidate_sha256": "f4fc05d079f00504b8ad96c74a93b3e40fde4cbcbfde94047d1f58e81b3e7f3e",
+    "model_sha256": "f7925abc76d36e6d393dc685b10310a338cfe44e7fcbcd7389c4c53c3390b564",
+    "initial_mask_pixels": 3647,
+    "initial_positive_depth_pixels": 16,
+    "missing_reference": 0,
+    "recovered": [],
+    "existing_pose_changes": 159,
+    "control": {
+      "initialized": false,
+      "first_returned": 1,
+      "raw_postinitial_returns": 159,
+      "denominator": 159,
+      "published": 0,
+      "over90": 0,
+      "auc": 0.0
+    },
+    "candidate": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 159,
+      "denominator": 159,
+      "published": 159,
+      "over90": 0,
+      "auc": 0.9511940696139973
+    }
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "010_potted_meat_can",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "95061b5ab61d71ae07b01a3c48362dacfb58883e1d6bace17a3a8ed2b29dd3b1",
+    "candidate_sha256": "95061b5ab61d71ae07b01a3c48362dacfb58883e1d6bace17a3a8ed2b29dd3b1",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "011_banana",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "362e100eb1d1feaf32d100f0624200983c968f4fac1e0869dd61b263a1f6d5a8",
+    "candidate_sha256": "362e100eb1d1feaf32d100f0624200983c968f4fac1e0869dd61b263a1f6d5a8",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "019_pitcher_base",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "5edcee21393d64c9e17139e673926d2fd2cdfcb51a2d3de4f594a858e704c282",
+    "candidate_sha256": "5edcee21393d64c9e17139e673926d2fd2cdfcb51a2d3de4f594a858e704c282",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "021_bleach_cleanser",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "8c4a72eec3bee8da902fa5ac74d8194ea4e8fe48ada06eda4147050bc144d404",
+    "candidate_sha256": "8c4a72eec3bee8da902fa5ac74d8194ea4e8fe48ada06eda4147050bc144d404",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "024_bowl",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "12d7f1e891ef756a4b22fca8c82454817fe6741acc261aff0da3006e94927115",
+    "candidate_sha256": "12d7f1e891ef756a4b22fca8c82454817fe6741acc261aff0da3006e94927115",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "025_mug",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "c4fb0f5cee927ccd88c5a25899a8462eef9b44ef64c0abfcc28bce2c8b03ea49",
+    "candidate_sha256": "c4fb0f5cee927ccd88c5a25899a8462eef9b44ef64c0abfcc28bce2c8b03ea49",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "035_power_drill",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "88cacd720dd360a7ee843a43150281ee9680c1242304f74f7bd37a2566fa2a83",
+    "candidate_sha256": "88cacd720dd360a7ee843a43150281ee9680c1242304f74f7bd37a2566fa2a83",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "036_wood_block",
+    "first_visible": 0,
+    "frames": 160,
+    "control_sha256": "fffd9cf645752f8499c6976e3299587417a2c4af87e743cb578207b973fb3cfc",
+    "candidate_sha256": "181748a4ff8643a2ae26d5bd930b4211ab014f7a1997e61d706a6fb61f99df62",
+    "model_sha256": "f43514e1c993181d9922fbb024082574e4634f2112ffd535394bb5bccd4be9f8",
+    "initial_mask_pixels": 10294,
+    "initial_positive_depth_pixels": 38,
+    "missing_reference": 0,
+    "recovered": [],
+    "existing_pose_changes": 159,
+    "control": {
+      "initialized": false,
+      "first_returned": 1,
+      "raw_postinitial_returns": 159,
+      "denominator": 159,
+      "published": 0,
+      "over90": 0,
+      "auc": 0.0
+    },
+    "candidate": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 159,
+      "denominator": 159,
+      "published": 159,
+      "over90": 0,
+      "auc": 0.9124385726611224
+    }
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "037_scissors",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "46f2f514062f9fdd0c1ff8f0d66b0c22140ebf2c8acd2690448f2bee62a32a45",
+    "candidate_sha256": "46f2f514062f9fdd0c1ff8f0d66b0c22140ebf2c8acd2690448f2bee62a32a45",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "040_large_marker",
+    "first_visible": 0,
+    "frames": 160,
+    "control_sha256": "929d93387e0660b9ec9f53496012b7ab202273f8b79212f783e39b7d1db33c65",
+    "candidate_sha256": "929d93387e0660b9ec9f53496012b7ab202273f8b79212f783e39b7d1db33c65",
+    "model_sha256": "aba8dc0072f476b583b4234af7b781c13faa6dd977f541522f02a327d4002132",
+    "initial_mask_pixels": 1093,
+    "initial_positive_depth_pixels": 217,
+    "missing_reference": 16,
+    "recovered": [],
+    "existing_pose_changes": 0,
+    "control": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 0,
+      "denominator": 143,
+      "published": 0,
+      "over90": 0,
+      "auc": 0.0
+    },
+    "candidate": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 0,
+      "denominator": 143,
+      "published": 0,
+      "over90": 0,
+      "auc": 0.0
+    }
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "051_large_clamp",
+    "first_visible": null,
+    "frames": 160,
+    "control_sha256": "9fad6abf5f438ebfd5701ba356c281fb6762b34aa3977f53a7b949c9bc6d3db2",
+    "candidate_sha256": "9fad6abf5f438ebfd5701ba356c281fb6762b34aa3977f53a7b949c9bc6d3db2",
+    "status": "never_visible"
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "052_extra_large_clamp",
+    "first_visible": 0,
+    "frames": 160,
+    "control_sha256": "810bb40d466eec1491e24fde2daa475bbc1bc2fcb921799e42893b3f2d2f2c54",
+    "candidate_sha256": "f9462d438dd302349d84677e41f44fed9c79be1a3eaf1f4143c9bea4274e97ef",
+    "model_sha256": "15d111e07b79112212b0909e7faa7126d509e5be3c681000803f6c23305c639b",
+    "initial_mask_pixels": 3996,
+    "initial_positive_depth_pixels": 12,
+    "missing_reference": 0,
+    "recovered": [],
+    "existing_pose_changes": 98,
+    "control": {
+      "initialized": false,
+      "first_returned": 1,
+      "raw_postinitial_returns": 98,
+      "denominator": 159,
+      "published": 0,
+      "over90": 0,
+      "auc": 0.0
+    },
+    "candidate": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 0,
+      "denominator": 159,
+      "published": 0,
+      "over90": 0,
+      "auc": 0.0
+    }
+  },
+  {
+    "scene": "003_009_036_040_052_061",
+    "object": "061_foam_brick",
+    "first_visible": 0,
+    "frames": 160,
+    "control_sha256": "2fb7b58829e4b9559053ba2a562455e1258bcbc14ac5ba13b212c16a0746e880",
+    "candidate_sha256": "5b78b04e9ba99597327934b57fba47e4577434b9c97191f08ed89f6cb2f980fa",
+    "model_sha256": "7dd2605578fdbb7a6f59bccefa443cd4ea9d8e7e48b550b2da808986755d87ec",
+    "initial_mask_pixels": 3302,
+    "initial_positive_depth_pixels": 3,
+    "missing_reference": 11,
+    "recovered": [],
+    "existing_pose_changes": 143,
+    "control": {
+      "initialized": false,
+      "first_returned": 1,
+      "raw_postinitial_returns": 143,
+      "denominator": 148,
+      "published": 0,
+      "over90": 0,
+      "auc": 0.0
+    },
+    "candidate": {
+      "initialized": true,
+      "first_returned": 0,
+      "raw_postinitial_returns": 144,
+      "denominator": 148,
+      "published": 144,
+      "over90": 0,
+      "auc": 0.9132444442888836
+    }
+  }
+]

@@ -1,0 +1,24 @@
+{
+  "sequence": "bleach0",
+  "masks": "reference",
+  "candidate": {
+    "auc": 0.8432291186905794,
+    "published": 658,
+    "denominator": 662,
+    "over90": 0,
+    "update_p50_ms": 7.753123998554656,
+    "update_p95_ms": 53.479584050728576
+  },
+  "bundletrack": {
+    "auc": 0.7032737307726514,
+    "published": 655,
+    "denominator": 662,
+    "over90": 0,
+    "update_p50_ms": 45.3145,
+    "update_p95_ms": 67.98895
+  },
+  "update_process_peak_rss_kib": 745876,
+  "decoded_inputs_sha256": "b41844c3e830812c96e0ef95fa6c5653befd4709f0443b4196484bdb5d259d33",
+  "baseline_sha256": "c836db4e51b52c72dfcec5f582ca07d59c618449604a145fe54a1042c4b1c67c",
+  "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+}

@@ -1,0 +1,138 @@
+{
+  "reference": {
+    "cpu": {
+      "mean_auc": 0.878953107404007,
+      "published": 7402,
+      "denominator": 7440,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 19.845685004838742,
+      "median_sequence_update_p95_ms": 34.660855253605405
+    },
+    "cuda": {
+      "mean_auc": 0.8863647958690587,
+      "published": 7402,
+      "denominator": 7440,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 9.652622502471786,
+      "median_sequence_update_p95_ms": 21.931292500084965
+    },
+    "archived_bundletrack_cuda": {
+      "mean_auc": 0.8555434459696104,
+      "published": 7364,
+      "denominator": 7440,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 50.0285,
+      "median_sequence_update_p95_ms": 70.02625
+    },
+    "cuda_wins_vs_bundletrack": 7,
+    "object_cluster_interval": [
+      0.013128642536786472,
+      0.05085337092652553
+    ],
+    "cuda_minus_cpu_auc": {
+      "cracker_box_reorient": 0.0001771047743687193,
+      "cracker_box_yalehand0": 0.0004525013498273278,
+      "mustard0": 0.0001839767670923642,
+      "mustard_easy_00_02": 2.3200135750633955e-05,
+      "bleach0": 1.3950900410453215e-06,
+      "bleach_hard_00_03_chaitanya": 0.06088569726589199,
+      "sugar_box1": 0.006254819494775576,
+      "sugar_box_yalehand0": -1.2130031264656616e-05,
+      "tomato_soup_can_yalehand0": -0.0012613686610163377
+    },
+    "largest_absolute_auc_change": 0.06088569726589199,
+    "mean_auc_change": 0.007411688465051852
+  },
+  "generated": {
+    "cpu": {
+      "mean_auc": 0.8918507626136558,
+      "published": 7408,
+      "denominator": 7440,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 19.151858999975957,
+      "median_sequence_update_p95_ms": 33.59781475228374
+    },
+    "cuda": {
+      "mean_auc": 0.8917967453948871,
+      "published": 7408,
+      "denominator": 7440,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 9.387165504449513,
+      "median_sequence_update_p95_ms": 20.80745001148898
+    },
+    "archived_bundletrack_cuda": {
+      "mean_auc": 0.8681989135559561,
+      "published": 7366,
+      "denominator": 7440,
+      "over90": 1,
+      "median_sequence_update_p50_ms": 56.538,
+      "median_sequence_update_p95_ms": 79.593
+    },
+    "cuda_wins_vs_bundletrack": 8,
+    "object_cluster_interval": [
+      -0.0008893913261160481,
+      0.04309804522568091
+    ],
+    "cuda_minus_cpu_auc": {
+      "cracker_box_reorient": -0.00011841022879133245,
+      "cracker_box_yalehand0": 4.5468498255818446e-05,
+      "mustard0": 2.5831181007296422e-05,
+      "mustard_easy_00_02": 1.2435338399341411e-05,
+      "bleach0": -0.0002030527192741216,
+      "bleach_hard_00_03_chaitanya": 5.940977543439363e-05,
+      "sugar_box1": 0.00018592130567596232,
+      "sugar_box_yalehand0": -0.0004937633388483187,
+      "tomato_soup_can_yalehand0": 5.219223053742894e-09
+    },
+    "largest_absolute_auc_change": 0.0004937633388483187,
+    "mean_auc_change": -5.401721876865631e-05
+  },
+  "laval": {
+    "archived_sdk_cpu": {
+      "mean_auc": 0.8747959142844084,
+      "published": 701,
+      "denominator": 701,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 77.25163149734726,
+      "median_sequence_update_p95_ms": 106.59039099555231
+    },
+    "cuda": {
+      "mean_auc": 0.87467542498797,
+      "published": 701,
+      "denominator": 701,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 40.39052050211467,
+      "median_sequence_update_p95_ms": 49.83489230289706
+    },
+    "archived_bundletrack_cuda": {
+      "mean_auc": 0.8741435927177622,
+      "published": 695,
+      "denominator": 701,
+      "over90": 0,
+      "median_sequence_update_p50_ms": 119.3535,
+      "median_sequence_update_p95_ms": 133.0751
+    },
+    "cuda_wins_vs_bundletrack": 2
+  },
+  "dex": {
+    "archived_sdk_cpu": {
+      "mean_auc": 0.9724832322625275,
+      "published": 219,
+      "denominator": 219,
+      "over90": 0
+    },
+    "cuda": {
+      "mean_auc": 0.9724834060928568,
+      "published": 219,
+      "denominator": 219,
+      "over90": 0
+    },
+    "archived_bundletrack_cuda": {
+      "mean_auc": 0.9246163670114802,
+      "published": 214,
+      "denominator": 219,
+      "over90": 0
+    },
+    "cuda_wins_vs_bundletrack": 2
+  }
+}

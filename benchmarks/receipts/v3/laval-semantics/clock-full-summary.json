@@ -1,0 +1,39 @@
+{
+  "action": "clock-full",
+  "query": "clock",
+  "frames": 205,
+  "model": "microsoft/Florence-2-base-ft",
+  "model_revision": "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e",
+  "receipt_sha256": "688278e62a799b5728660d257c934c39e757687fa27fcc42f45357926daf8d69",
+  "full_image_owner_label": {
+    "unknown": 153,
+    "other_label": 52
+  },
+  "policy_answers": {
+    "disabled": {
+      "empty": 205
+    },
+    "passive": {
+      "empty": 205
+    },
+    "conditional": {
+      "localized": 115,
+      "incorrect_single_box": 90
+    }
+  },
+  "conditional_box_mask_agreement_at_0.5": {
+    "both": 114,
+    "neither": 60,
+    "box_only": 30,
+    "mask_only": 1
+  },
+  "phrase_requests": 205,
+  "first_queryable_s": 6.787574758000119,
+  "load_s": 0.48476033699989785,
+  "peak_rss_kib": 2289828,
+  "update_ms": {
+    "50": 7807.837940999889,
+    "95": 8675.677231398004,
+    "99": 9471.383895241306
+  }
+}

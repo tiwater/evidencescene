@@ -1,0 +1,162 @@
+{
+  "stream": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+  "revision": "d04f2cd5cdabc6102f67acdf908e414a6e910ea8",
+  "sha256": "5ed0e002b4f9adec83833f60f39cc56ab0a3ab9c57b9d2bcab672858a60ca060",
+  "metrics": {
+    "continuous": {
+      "auc": 0.35887774232336583,
+      "denominator": 71,
+      "published": 40,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "challenger": {
+      "auc": 0.3513131486293579,
+      "denominator": 71,
+      "published": 40,
+      "over90": 0,
+      "severe_rotations": []
+    },
+    "verified": {
+      "auc": 0.3513131486293579,
+      "denominator": 71,
+      "published": 40,
+      "over90": 0,
+      "severe_rotations": []
+    }
+  },
+  "native": {
+    "auc": 0.6938515989706843,
+    "published": 67,
+    "denominator": 71,
+    "over90": 3
+  },
+  "changed_frames": [
+    {
+      "frame": 67,
+      "continuous": {
+        "frame": 67,
+        "credit": 0.38680321046684074,
+        "add_mm": 61.31967895331593,
+        "angle_deg": 21.38108520303214,
+        "center_mm": 58.5512450310237,
+        "lateral_center_mm": 56.95424109513118,
+        "signed_depth_center_mm": -13.581705193408085
+      },
+      "challenger": {
+        "frame": 67,
+        "credit": 0.2608879172709688,
+        "add_mm": 73.91120827290312,
+        "angle_deg": 21.889882320344128,
+        "center_mm": 71.54237984568668,
+        "lateral_center_mm": 68.11401632615295,
+        "signed_depth_center_mm": -21.881336657185354
+      },
+      "verified": {
+        "frame": 67,
+        "credit": 0.2608879172709688,
+        "add_mm": 73.91120827290312,
+        "angle_deg": 21.889882320344128,
+        "center_mm": 71.54237984568668,
+        "lateral_center_mm": 68.11401632615295,
+        "signed_depth_center_mm": -21.881336657185354
+      }
+    },
+    {
+      "frame": 68,
+      "continuous": {
+        "frame": 68,
+        "credit": 0.3820609209930723,
+        "add_mm": 61.793907900692766,
+        "angle_deg": 21.28239199640678,
+        "center_mm": 59.0675457386075,
+        "lateral_center_mm": 57.308069036827604,
+        "signed_depth_center_mm": -14.309443834499284
+      },
+      "challenger": {
+        "frame": 68,
+        "credit": 0.25545429749356285,
+        "add_mm": 74.45457025064371,
+        "angle_deg": 21.78408511239993,
+        "center_mm": 72.12097733968929,
+        "lateral_center_mm": 68.43891567868498,
+        "signed_depth_center_mm": -22.74972951834426
+      },
+      "verified": {
+        "frame": 68,
+        "credit": 0.25545429749356285,
+        "add_mm": 74.45457025064371,
+        "angle_deg": 21.78408511239993,
+        "center_mm": 72.12097733968929,
+        "lateral_center_mm": 68.43891567868498,
+        "signed_depth_center_mm": -22.74972951834426
+      }
+    },
+    {
+      "frame": 69,
+      "continuous": {
+        "frame": 69,
+        "credit": 0.3919742009262168,
+        "add_mm": 60.80257990737832,
+        "angle_deg": 21.371161303551226,
+        "center_mm": 58.00293141913929,
+        "lateral_center_mm": 54.30743019915191,
+        "signed_depth_center_mm": -20.372606077220915
+      },
+      "challenger": {
+        "frame": 69,
+        "credit": 0.24947400745782944,
+        "add_mm": 75.05259925421706,
+        "angle_deg": 21.781175950506167,
+        "center_mm": 72.72186070416089,
+        "lateral_center_mm": 68.66349338814764,
+        "signed_depth_center_mm": -23.953991316922206
+      },
+      "verified": {
+        "frame": 69,
+        "credit": 0.24947400745782944,
+        "add_mm": 75.05259925421706,
+        "angle_deg": 21.781175950506167,
+        "center_mm": 72.72186070416089,
+        "lateral_center_mm": 68.66349338814764,
+        "signed_depth_center_mm": -23.953991316922206
+      }
+    },
+    {
+      "frame": 70,
+      "continuous": {
+        "frame": 70,
+        "credit": 0.3877522416446906,
+        "add_mm": 61.22477583553095,
+        "angle_deg": 21.3131196170938,
+        "center_mm": 58.46176205959351,
+        "lateral_center_mm": 54.60138192818623,
+        "signed_depth_center_mm": -20.89178581751369
+      },
+      "challenger": {
+        "frame": 70,
+        "credit": 0.2456881995338973,
+        "add_mm": 75.43118004661027,
+        "angle_deg": 21.72525299230664,
+        "center_mm": 73.12505177868606,
+        "lateral_center_mm": 69.0331362915936,
+        "signed_depth_center_mm": -24.118442971754607
+      },
+      "verified": {
+        "frame": 70,
+        "credit": 0.2456881995338973,
+        "add_mm": 75.43118004661027,
+        "angle_deg": 21.72525299230664,
+        "center_mm": 73.12505177868606,
+        "lateral_center_mm": 69.0331362915936,
+        "signed_depth_center_mm": -24.118442971754607
+      }
+    }
+  ],
+  "kept_corrections": [
+    67,
+    68,
+    69,
+    70
+  ]
+}

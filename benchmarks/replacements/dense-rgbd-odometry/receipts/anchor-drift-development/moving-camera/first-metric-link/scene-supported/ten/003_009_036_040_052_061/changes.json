@@ -1,0 +1,34 @@
+{
+  "003_009_036_040_052_061": {
+    "visible": 6,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 927,
+        "published": 862,
+        "over90": 0,
+        "mean_object_auc": 0.8724877599792631
+      },
+      "candidate": {
+        "denominator": 927,
+        "published": 863,
+        "over90": 0,
+        "mean_object_auc": 0.8734717134781137
+      }
+    },
+    "frames": {
+      "identical": 868,
+      "both_missing": 2491,
+      "changed": 0,
+      "added": 1,
+      "removed": 0
+    },
+    "differences": [
+      [
+        "052_extra_large_clamp",
+        2,
+        "added"
+      ]
+    ]
+  }
+}

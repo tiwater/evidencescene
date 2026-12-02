@@ -15,18 +15,18 @@ from evidencescene.runtime.request_evidence_deduplication import (
 )
 from evidencescene.surface.causal_object_surface import CausalObjectSurface
 from evidencescene.surface.object_surface_fusion import RevisableSurfelMap
+from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
 from evidencescene.tracking.object_centric_observation_session import (
     ObjectCentricObservationSession,
 )
-from evidencescene.tracking.pinned_bundletrack_runner import PinnedBundleTrackSession
 
 
 def test_package_exports_and_version() -> None:
-    assert evidencescene.__version__ == "2.8.0"
+    assert evidencescene.__version__ == "3.1.0"
     assert CausalObjectSurface is not None
     assert RevisableSurfelMap is not None
     assert ObjectCentricObservationSession is not None
-    assert PinnedBundleTrackSession is not None
+    assert MultiviewRgbdBackend is not None
     assert RequestDeduplicationStats is not None
 
 

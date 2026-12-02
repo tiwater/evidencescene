@@ -1,0 +1,338 @@
+{
+  "revisions": {
+    "control": "e88bf9c3c53f05f0616bd989955d21f869aa37ea",
+    "candidate": "57bc2a3ae57cea0be248e7a5d92e8c7cc8db3023"
+  },
+  "gpu": {
+    "uuid": "GPU-ec0ca9d5-fc6d-26d7-4f90-bda7759ba8e2",
+    "name": "NVIDIA GeForce RTX 5090",
+    "driver": "580.126.09"
+  },
+  "boot": "d2b0262184265e1a49e853f56fa277383a52ac039fe172b96ad8927eb164a0a3",
+  "streams": {
+    "20200813_154808-932122061900-17": {
+      "packet_sha256": "58f6ba41b3b2b6c79944c9c5ee9df917d82ea2a4bbed828ccc05d6f10f736fca",
+      "decoded_inputs_sha256": "c890804caa7408bee6b30cd6ad81a7d5e636c8b2490ac921463309617bb74ab5",
+      "frames": 72,
+      "first_measured_frame": 0,
+      "published": 72,
+      "pose_float64_and_abstention_sha256": "94871734833dcc80e98871f446da3d25683791a8bc3a461eb60430d629cef7aa",
+      "trials": {
+        "control-1": {
+          "raw_sha256": "3e986cd4873905e61712bdcd1f7f9e6154909d6f998e4db887bc3e458d99e9c1",
+          "stream_seconds": 25.48655604600208,
+          "steady_p50_p95_ms": [
+            421.62761399231385,
+            598.3167625017813
+          ],
+          "cold_to_first_output_s": 1.055027385998983,
+          "peak_rss_kib": 1877120,
+          "sampled_gpu_peak_mib": 787
+        },
+        "candidate-1": {
+          "raw_sha256": "40348deb2c757822c99a2db91f189f6bf40f1ee4d53fa71ada05fe40c1345bf4",
+          "stream_seconds": 27.34298625100928,
+          "steady_p50_p95_ms": [
+            494.82769799942616,
+            598.5446614940884
+          ],
+          "cold_to_first_output_s": 1.096555887008435,
+          "peak_rss_kib": 1877632,
+          "sampled_gpu_peak_mib": 787
+        },
+        "candidate-2": {
+          "raw_sha256": "6ce1f7d7b527a8423417a3ec629f22fffd39fff903f3837e7888feb8ef25e098",
+          "stream_seconds": 22.258669737013406,
+          "steady_p50_p95_ms": [
+            381.55698699119966,
+            490.67825749807525
+          ],
+          "cold_to_first_output_s": 0.71839492500294,
+          "peak_rss_kib": 1878640,
+          "sampled_gpu_peak_mib": 787
+        },
+        "control-2": {
+          "raw_sha256": "78cf7455d72c45c4f740f02824e61e27c096422741aae4ebaea8062158e483ea",
+          "stream_seconds": 24.10273612300807,
+          "steady_p50_p95_ms": [
+            404.9734919972252,
+            564.7026109945728
+          ],
+          "cold_to_first_output_s": 1.1292128549976042,
+          "peak_rss_kib": 1877592,
+          "sampled_gpu_peak_mib": 787
+        }
+      }
+    },
+    "20200813_154808-836212060125-17": {
+      "packet_sha256": "d677c9041c5b21cd8321516060f1407009551504b6abb63286928e7c25299ea7",
+      "decoded_inputs_sha256": "b47310bca1a1a80ceebf7436295f8183963a26f97786a27fb494885165bf7862",
+      "frames": 72,
+      "first_measured_frame": 0,
+      "published": 39,
+      "pose_float64_and_abstention_sha256": "d97e5af1b761d854c94769bcc91aefe40f8b1442959710186a3301eda6cd984e",
+      "trials": {
+        "control-1": {
+          "raw_sha256": "96cbdba25678ab4ca8819d075aa1d6c07683fff84f43b2f4f25fe74c91e5bc32",
+          "stream_seconds": 16.229068925997126,
+          "steady_p50_p95_ms": [
+            225.4817179928068,
+            317.02228599897353
+          ],
+          "cold_to_first_output_s": 1.1953641059953952,
+          "peak_rss_kib": 1124476,
+          "sampled_gpu_peak_mib": 615
+        },
+        "candidate-1": {
+          "raw_sha256": "e6bb33c06955225abccb166198e86303ba5a2270726bbef963de46f723961840",
+          "stream_seconds": 14.746939243006636,
+          "steady_p50_p95_ms": [
+            193.28248700185213,
+            317.7742714979104
+          ],
+          "cold_to_first_output_s": 1.1117954299988924,
+          "peak_rss_kib": 1124164,
+          "sampled_gpu_peak_mib": 615
+        },
+        "candidate-2": {
+          "raw_sha256": "9f44736170301e81a1ca98cee9e37b7c0d7bf1632bfac504c7e796db7c96c973",
+          "stream_seconds": 15.452978811998037,
+          "steady_p50_p95_ms": [
+            216.21215200866573,
+            314.7484555011033
+          ],
+          "cold_to_first_output_s": 1.1642051329981769,
+          "peak_rss_kib": 1126200,
+          "sampled_gpu_peak_mib": 615
+        },
+        "control-2": {
+          "raw_sha256": "3998d05c69968cb095d4409dbdf67a0fc16cec8edcd371b5f9cf0b4c628c3669",
+          "stream_seconds": 15.68392116999894,
+          "steady_p50_p95_ms": [
+            218.70255899557378,
+            345.634176992462
+          ],
+          "cold_to_first_output_s": 1.047309982997831,
+          "peak_rss_kib": 1122416,
+          "sampled_gpu_peak_mib": 615
+        }
+      }
+    },
+    "20200709_145837-836212060125-11": {
+      "packet_sha256": "ea8bd0fc1037a2396e5eafc4cf96843296163dc61f0e5bf83922e85040ecae7a",
+      "decoded_inputs_sha256": "b1b44ceeecb9f6abbbc01654e588459253802bebeb2dac7471d21718822ce952",
+      "frames": 74,
+      "first_measured_frame": 0,
+      "published": 74,
+      "pose_float64_and_abstention_sha256": "2814be3284f41483f651a5cd1d6debf519b02075d5d74a5cbb5ed4fc078ae8db",
+      "trials": {
+        "control-1": {
+          "raw_sha256": "757ba817f09085cd83f83f4c8bc58e0e7ed3ef7621d2d402a06550e5c8633f71",
+          "stream_seconds": 7.493417066012626,
+          "steady_p50_p95_ms": [
+            73.32003400370013,
+            159.2260187928332
+          ],
+          "cold_to_first_output_s": 1.0737668600049801,
+          "peak_rss_kib": 1103956,
+          "sampled_gpu_peak_mib": 614
+        },
+        "candidate-1": {
+          "raw_sha256": "ba253ad77f2ba063f8e733deb1bf4b896c98413aaf5d0dd113b69c1145bf373c",
+          "stream_seconds": 7.604996156995185,
+          "steady_p50_p95_ms": [
+            73.65865400061011,
+            162.24751839472444
+          ],
+          "cold_to_first_output_s": 1.164963525996427,
+          "peak_rss_kib": 1103248,
+          "sampled_gpu_peak_mib": 614
+        },
+        "candidate-2": {
+          "raw_sha256": "1347ff8910b54956e3c4db6c10ec2fa04e2e9284f4336dfafe36d084c8919da4",
+          "stream_seconds": 7.617770102995564,
+          "steady_p50_p95_ms": [
+            74.18631200562231,
+            166.33796179376074
+          ],
+          "cold_to_first_output_s": 1.2730936379957711,
+          "peak_rss_kib": 1103388,
+          "sampled_gpu_peak_mib": 614
+        },
+        "control-2": {
+          "raw_sha256": "1e4ecd5f2961796642878c59b76d341217d483779824e71c77014550405e80f3",
+          "stream_seconds": 7.330191098008072,
+          "steady_p50_p95_ms": [
+            71.155659010401,
+            156.40590360271742
+          ],
+          "cold_to_first_output_s": 1.047144873009529,
+          "peak_rss_kib": 1103544,
+          "sampled_gpu_peak_mib": 614
+        }
+      }
+    },
+    "20200813_154335-932122062010-15": {
+      "packet_sha256": "44a3b57e300bd3a855c7f485b95663ecd9dd4644affa07061142cc4a720058ef",
+      "decoded_inputs_sha256": "d1b9d7536c773a9ae9118e4ed92e6caef1b53211e447284c584288f97f531f78",
+      "frames": 72,
+      "first_measured_frame": 0,
+      "published": 55,
+      "pose_float64_and_abstention_sha256": "366aff79dbb555b6491f0fd936e894320498c629dcfcf785f963fdc1cd538b0b",
+      "trials": {
+        "control-1": {
+          "raw_sha256": "2662c4cbb0e6210ea048af768047897d5a9df53e07cf63a8cbf4356765ed3d5f",
+          "stream_seconds": 10.414816955992137,
+          "steady_p50_p95_ms": [
+            60.98267300694715,
+            261.58321099501336
+          ],
+          "cold_to_first_output_s": 1.0708416819979902,
+          "peak_rss_kib": 1871188,
+          "sampled_gpu_peak_mib": 795
+        },
+        "candidate-1": {
+          "raw_sha256": "0115555715f01e552742d22a29636f4e709446b16a868427c44d26e74d9e00a6",
+          "stream_seconds": 10.617065388010815,
+          "steady_p50_p95_ms": [
+            63.55659899418242,
+            243.66586649557576
+          ],
+          "cold_to_first_output_s": 1.1093253970029764,
+          "peak_rss_kib": 1874356,
+          "sampled_gpu_peak_mib": 795
+        },
+        "candidate-2": {
+          "raw_sha256": "6dd36a677764616db8a05dc2b9311ff6942617b18e90815c141ff033f604fdc9",
+          "stream_seconds": 10.508879237997462,
+          "steady_p50_p95_ms": [
+            60.43725900235586,
+            257.7549874986289
+          ],
+          "cold_to_first_output_s": 1.0692404120054562,
+          "peak_rss_kib": 1872880,
+          "sampled_gpu_peak_mib": 795
+        },
+        "control-2": {
+          "raw_sha256": "0fb05a53b0f9468a7ced7a56692d708d0f302cba3fa97f9913f85bae75c584aa",
+          "stream_seconds": 10.401434778003022,
+          "steady_p50_p95_ms": [
+            63.55263199657202,
+            245.86809350148542
+          ],
+          "cold_to_first_output_s": 1.0636396430054447,
+          "peak_rss_kib": 1874936,
+          "sampled_gpu_peak_mib": 795
+        }
+      }
+    },
+    "004_007_024_037_040_052/040_large_marker": {
+      "packet_sha256": null,
+      "decoded_inputs_sha256": "928f777586a2b63535b61796ecc89fdf6ff35493fa6c9fd190e243c0397f2e35",
+      "frames": 172,
+      "first_measured_frame": 0,
+      "published": 149,
+      "pose_float64_and_abstention_sha256": "f765fe408f03ee6a57b882cd55ed06c66ce38922e4d906a57dde866466de9b25",
+      "trials": {
+        "control-1": {
+          "raw_sha256": "f6fe56ca2ab44adde2632682c681f8b383d1a087d7caf8e54125053a9fed301a",
+          "stream_seconds": 16.749848538005608,
+          "steady_p50_p95_ms": [
+            91.61054900323506,
+            192.5597875015228
+          ],
+          "cold_to_first_output_s": 1.0478529440006241,
+          "peak_rss_kib": 1119400,
+          "sampled_gpu_peak_mib": 636
+        },
+        "candidate-1": {
+          "raw_sha256": "24ad85e9a05a606ef62e1e74e05285bb8e9cb7d8c3d855740a9389df53485d45",
+          "stream_seconds": 15.792939234001096,
+          "steady_p50_p95_ms": [
+            77.96236999274697,
+            194.5039115016698
+          ],
+          "cold_to_first_output_s": 1.075405833995319,
+          "peak_rss_kib": 1123752,
+          "sampled_gpu_peak_mib": 634
+        },
+        "candidate-2": {
+          "raw_sha256": "3f835fbd0ba57c83d03dd5144d21320af64b4256f59d2b3928f621ee8495cebe",
+          "stream_seconds": 22.47912814099982,
+          "steady_p50_p95_ms": [
+            102.16601699357852,
+            219.65771250688704
+          ],
+          "cold_to_first_output_s": 1.1819867989979684,
+          "peak_rss_kib": 1118992,
+          "sampled_gpu_peak_mib": 636
+        },
+        "control-2": {
+          "raw_sha256": "db9007d98df8c697073aafbc6dc9d4233692029a6c1fec221877678aa323ef4e",
+          "stream_seconds": 21.60482246200263,
+          "steady_p50_p95_ms": [
+            98.90285298752133,
+            195.72247650648933
+          ],
+          "cold_to_first_output_s": 1.1601040579989785,
+          "peak_rss_kib": 1122728,
+          "sampled_gpu_peak_mib": 636
+        }
+      }
+    },
+    "004_007_024_037_040_052/004_sugar_box": {
+      "packet_sha256": null,
+      "decoded_inputs_sha256": "9b77a383a2bb463bcd24eadcc9b1ce7afa4a3edd0aed3e75b8190ee51cd635ec",
+      "frames": 172,
+      "first_measured_frame": 0,
+      "published": 172,
+      "pose_float64_and_abstention_sha256": "f1cc5d1ea31e4dd1acfa7514c2687566e618a5e02a5f21a99085a066d79ba23c",
+      "trials": {
+        "control-1": {
+          "raw_sha256": "243fc8b7e0860c0d94504a1162ed7c04ccbfc7162e685675f46a5155b8d18558",
+          "stream_seconds": 21.642310516996076,
+          "steady_p50_p95_ms": [
+            99.32922100415453,
+            203.45434350019787
+          ],
+          "cold_to_first_output_s": 1.1512806609971449,
+          "peak_rss_kib": 1131328,
+          "sampled_gpu_peak_mib": 668
+        },
+        "candidate-1": {
+          "raw_sha256": "60e1348419371a1f8fe6695342d3ed7bab1e168cfef28f55b27237bba1159d4e",
+          "stream_seconds": 23.250838483989355,
+          "steady_p50_p95_ms": [
+            106.86921399610583,
+            220.09926350438036
+          ],
+          "cold_to_first_output_s": 1.2163327669986757,
+          "peak_rss_kib": 1131356,
+          "sampled_gpu_peak_mib": 666
+        },
+        "candidate-2": {
+          "raw_sha256": "5b5a3567c942fa938dbc0389ece4ddb2cf5c392ccf2e12c44cba6d240d221c95",
+          "stream_seconds": 23.70495246599603,
+          "steady_p50_p95_ms": [
+            110.51440199662466,
+            218.24462249787757
+          ],
+          "cold_to_first_output_s": 1.1820338479883503,
+          "peak_rss_kib": 1132600,
+          "sampled_gpu_peak_mib": 668
+        },
+        "control-2": {
+          "raw_sha256": "6c57e2589f623838fafe43e10d1f5bd099a850429021ff714905d9d0e7bf175f",
+          "stream_seconds": 22.86756273699575,
+          "steady_p50_p95_ms": [
+            106.95845801092219,
+            214.9335770009202
+          ],
+          "cold_to_first_output_s": 1.2279181399935624,
+          "peak_rss_kib": 1138648,
+          "sampled_gpu_peak_mib": 668
+        }
+      }
+    }
+  }
+}

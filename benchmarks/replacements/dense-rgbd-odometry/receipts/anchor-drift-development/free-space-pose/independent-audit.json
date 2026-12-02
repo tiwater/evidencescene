@@ -1,0 +1,394 @@
+{
+  "clock-hard": {
+    "candidate": {
+      "auc": 0.8823844530033146,
+      "denominator": 202,
+      "published": 202,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8958102926759265,
+      "denominator": 202,
+      "published": 202,
+      "over90": 0
+    }
+  },
+  "clock-full": {
+    "candidate": {
+      "auc": 0.9077748322881012,
+      "denominator": 204,
+      "published": 204,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9133487233804335,
+      "denominator": 204,
+      "published": 198,
+      "over90": 0
+    }
+  },
+  "cookiejar": {
+    "candidate": {
+      "auc": 0.6603532653520018,
+      "denominator": 295,
+      "published": 295,
+      "over90": 54
+    },
+    "bundletrack": {
+      "auc": 0.8132717620969273,
+      "denominator": 295,
+      "published": 295,
+      "over90": 0
+    }
+  },
+  "ycb/bleach0/generated": {
+    "candidate": {
+      "auc": 0.829737343998406,
+      "denominator": 662,
+      "published": 660,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.7834374837306282,
+      "denominator": 662,
+      "published": 658,
+      "over90": 1
+    }
+  },
+  "ycb/bleach0/reference": {
+    "candidate": {
+      "auc": 0.8236531520038325,
+      "denominator": 662,
+      "published": 658,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.7032737307726524,
+      "denominator": 662,
+      "published": 655,
+      "over90": 0
+    }
+  },
+  "ycb/bleach_hard_00_03_chaitanya/generated": {
+    "candidate": {
+      "auc": 0.9030873411745702,
+      "denominator": 440,
+      "published": 440,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8635491520315334,
+      "denominator": 440,
+      "published": 438,
+      "over90": 0
+    }
+  },
+  "ycb/bleach_hard_00_03_chaitanya/reference": {
+    "candidate": {
+      "auc": 0.9124593708083265,
+      "denominator": 440,
+      "published": 440,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8906657282012441,
+      "denominator": 440,
+      "published": 438,
+      "over90": 0
+    }
+  },
+  "ycb/cracker_box_reorient/generated": {
+    "candidate": {
+      "auc": 0.9187961280447419,
+      "denominator": 374,
+      "published": 374,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9017246657703026,
+      "denominator": 374,
+      "published": 373,
+      "over90": 0
+    }
+  },
+  "ycb/cracker_box_reorient/reference": {
+    "candidate": {
+      "auc": 0.9130877755791945,
+      "denominator": 374,
+      "published": 374,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9390105972423294,
+      "denominator": 374,
+      "published": 373,
+      "over90": 0
+    }
+  },
+  "ycb/cracker_box_yalehand0/generated": {
+    "candidate": {
+      "auc": 0.8578304489165971,
+      "denominator": 1326,
+      "published": 1296,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8160584557299821,
+      "denominator": 1326,
+      "published": 1265,
+      "over90": 0
+    }
+  },
+  "ycb/cracker_box_yalehand0/reference": {
+    "candidate": {
+      "auc": 0.7816161527000183,
+      "denominator": 1326,
+      "published": 1295,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.7616704517783076,
+      "denominator": 1326,
+      "published": 1266,
+      "over90": 0
+    }
+  },
+  "ycb/mustard0/generated": {
+    "candidate": {
+      "auc": 0.9344966664470541,
+      "denominator": 736,
+      "published": 736,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9237537754020372,
+      "denominator": 736,
+      "published": 736,
+      "over90": 0
+    }
+  },
+  "ycb/mustard0/reference": {
+    "candidate": {
+      "auc": 0.9302778670112396,
+      "denominator": 736,
+      "published": 736,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.914724170244901,
+      "denominator": 736,
+      "published": 736,
+      "over90": 0
+    }
+  },
+  "ycb/mustard_easy_00_02/generated": {
+    "candidate": {
+      "auc": 0.9238060211843748,
+      "denominator": 688,
+      "published": 688,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9060945582648292,
+      "denominator": 688,
+      "published": 685,
+      "over90": 0
+    }
+  },
+  "ycb/mustard_easy_00_02/reference": {
+    "candidate": {
+      "auc": 0.9277402425531803,
+      "denominator": 688,
+      "published": 688,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9085654636057023,
+      "denominator": 688,
+      "published": 687,
+      "over90": 0
+    }
+  },
+  "ycb/sugar_box1/generated": {
+    "candidate": {
+      "auc": 0.9322192784188329,
+      "denominator": 906,
+      "published": 906,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9039873865514345,
+      "denominator": 906,
+      "published": 904,
+      "over90": 0
+    }
+  },
+  "ycb/sugar_box1/reference": {
+    "candidate": {
+      "auc": 0.9182872654261617,
+      "denominator": 906,
+      "published": 905,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8699898625306215,
+      "denominator": 906,
+      "published": 902,
+      "over90": 0
+    }
+  },
+  "ycb/sugar_box_yalehand0/generated": {
+    "candidate": {
+      "auc": 0.8614823215203408,
+      "denominator": 1001,
+      "published": 1001,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8292228480087346,
+      "denominator": 1001,
+      "published": 1000,
+      "over90": 0
+    }
+  },
+  "ycb/sugar_box_yalehand0/reference": {
+    "candidate": {
+      "auc": 0.8442815926226444,
+      "denominator": 1001,
+      "published": 999,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8448653717348115,
+      "denominator": 1001,
+      "published": 1000,
+      "over90": 0
+    }
+  },
+  "ycb/tomato_soup_can_yalehand0/generated": {
+    "candidate": {
+      "auc": 0.8687335725533093,
+      "denominator": 1307,
+      "published": 1307,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8859618965141189,
+      "denominator": 1307,
+      "published": 1307,
+      "over90": 0
+    }
+  },
+  "ycb/tomato_soup_can_yalehand0/reference": {
+    "candidate": {
+      "auc": 0.8723244009020912,
+      "denominator": 1307,
+      "published": 1307,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8671256376159256,
+      "denominator": 1307,
+      "published": 1307,
+      "over90": 0
+    }
+  },
+  "dex/002_master_chef_can": {
+    "candidate": {
+      "auc": 0.9907151339422835,
+      "denominator": 73,
+      "published": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9863602267578462,
+      "denominator": 73,
+      "published": 73,
+      "over90": 0
+    }
+  },
+  "dex/024_bowl": {
+    "candidate": {
+      "auc": 0.9502036347517394,
+      "denominator": 73,
+      "published": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.9314580491108304,
+      "denominator": 73,
+      "published": 73,
+      "over90": 0
+    }
+  },
+  "dex/035_power_drill": {
+    "candidate": {
+      "auc": 0.9903021844272698,
+      "denominator": 73,
+      "published": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8560308251657629,
+      "denominator": 73,
+      "published": 68,
+      "over90": 0
+    }
+  },
+  "mug": {
+    "candidate": {
+      "auc": 0.9191202841253073,
+      "denominator": 73,
+      "published": 73,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8273434207818782,
+      "denominator": 73,
+      "published": 68,
+      "over90": 0
+    }
+  },
+  "ycbm/024_bowl": {
+    "candidate": {
+      "auc": 0.8570473025412632,
+      "denominator": 169,
+      "published": 169,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.710269631561763,
+      "denominator": 169,
+      "published": 156,
+      "over90": 0
+    }
+  },
+  "ycbm/036_wood_block": {
+    "candidate": {
+      "auc": 0.9021955034894567,
+      "denominator": 169,
+      "published": 169,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.8154968035459224,
+      "denominator": 169,
+      "published": 154,
+      "over90": 0
+    }
+  },
+  "ycbm/003_cracker_box": {
+    "candidate": {
+      "auc": 0.9481206291532116,
+      "denominator": 169,
+      "published": 169,
+      "over90": 0
+    },
+    "bundletrack": {
+      "auc": 0.893682834052931,
+      "denominator": 169,
+      "published": 159,
+      "over90": 0
+    }
+  }
+}

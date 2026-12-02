@@ -1,0 +1,24 @@
+{
+  "sequence": "bleach_hard_00_03_chaitanya",
+  "masks": "reference",
+  "candidate": {
+    "auc": 0.829639081525333,
+    "published": 440,
+    "denominator": 440,
+    "over90": 0,
+    "update_p50_ms": 8.419584002695046,
+    "update_p95_ms": 18.71160284645157
+  },
+  "bundletrack": {
+    "auc": 0.8906657282012445,
+    "published": 438,
+    "denominator": 440,
+    "over90": 0,
+    "update_p50_ms": 52.2515,
+    "update_p95_ms": 72.09289999999999
+  },
+  "update_process_peak_rss_kib": 438680,
+  "decoded_inputs_sha256": "17cd92537346df3255f11389df0f461980203780baaaa1f2a8f29614d60f76fa",
+  "baseline_sha256": "2f7b975ed55b92cb4f8c2ddddfae376c4ebf9f8b526a4f65c43a63ba96199296",
+  "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15"
+}

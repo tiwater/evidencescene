@@ -1,0 +1,669 @@
+[
+  {
+    "subject": "20200709-subject-01",
+    "session": "20200709_144854",
+    "camera": "841412060263",
+    "target": 7,
+    "frame": 18,
+    "grasped": false,
+    "age": 2,
+    "mask": 1052,
+    "measured": 1052,
+    "native": {
+      "add_mm": 5.272806001911159,
+      "auc_credit": 0.9472719399808884,
+      "centroid_mm": 4.887368182350134,
+      "rotation_deg": 5.663222999771049
+    },
+    "last_sdk": {
+      "add_mm": 0.7960989653041208,
+      "auc_credit": 0.9920390103469587,
+      "centroid_mm": 0.7272584131780658,
+      "rotation_deg": 0.5999498180697799
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_154304",
+    "camera": "932122062010",
+    "target": 15,
+    "frame": 35,
+    "grasped": true,
+    "age": 1,
+    "mask": 1377,
+    "measured": 1362,
+    "native": {
+      "add_mm": 24.199381638475938,
+      "auc_credit": 0.7580061836152406,
+      "centroid_mm": 23.33622227271703,
+      "rotation_deg": 5.779434146371211
+    },
+    "last_sdk": {
+      "add_mm": 35.893529930807915,
+      "auc_credit": 0.6410647006919208,
+      "centroid_mm": 24.23169420073199,
+      "rotation_deg": 26.617025374973757
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_154304",
+    "camera": "932122062010",
+    "target": 15,
+    "frame": 37,
+    "grasped": true,
+    "age": 1,
+    "mask": 2497,
+    "measured": 2430,
+    "native": {
+      "add_mm": 27.223363301070172,
+      "auc_credit": 0.7277663669892982,
+      "centroid_mm": 24.00327595371937,
+      "rotation_deg": 14.255393947096989
+    },
+    "last_sdk": {
+      "add_mm": 45.60640240119921,
+      "auc_credit": 0.5439359759880079,
+      "centroid_mm": 23.122670794776017,
+      "rotation_deg": 43.61697152606516
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 47,
+    "grasped": true,
+    "age": 7,
+    "mask": 2819,
+    "measured": 2065,
+    "native": {
+      "add_mm": 118.18295220314987,
+      "auc_credit": 0.0,
+      "centroid_mm": 106.02637577905533,
+      "rotation_deg": 79.29045861506779
+    },
+    "last_sdk": {
+      "add_mm": 93.2634234854091,
+      "auc_credit": 0.06736576514590897,
+      "centroid_mm": 75.72915654140378,
+      "rotation_deg": 86.03040755897237
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 48,
+    "grasped": true,
+    "age": 8,
+    "mask": 2888,
+    "measured": 2288,
+    "native": {
+      "add_mm": 118.54768669079091,
+      "auc_credit": 0.0,
+      "centroid_mm": 106.4368656784827,
+      "rotation_deg": 79.48234546999541
+    },
+    "last_sdk": {
+      "add_mm": 103.53523689897688,
+      "auc_credit": 0.0,
+      "centroid_mm": 86.7080525367663,
+      "rotation_deg": 89.80467935505628
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 49,
+    "grasped": true,
+    "age": 9,
+    "mask": 2773,
+    "measured": 2362,
+    "native": {
+      "add_mm": 118.56089113952079,
+      "auc_credit": 0.0,
+      "centroid_mm": 105.92779936693954,
+      "rotation_deg": 80.87966630640956
+    },
+    "last_sdk": {
+      "add_mm": 107.61581530294349,
+      "auc_credit": 0.0,
+      "centroid_mm": 90.66483630993555,
+      "rotation_deg": 91.84039099644494
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 50,
+    "grasped": true,
+    "age": 10,
+    "mask": 2690,
+    "measured": 2433,
+    "native": {
+      "add_mm": 118.15300727339894,
+      "auc_credit": 0.0,
+      "centroid_mm": 107.2722750438793,
+      "rotation_deg": 76.11408673742733
+    },
+    "last_sdk": {
+      "add_mm": 117.23146656034375,
+      "auc_credit": 0.0,
+      "centroid_mm": 102.12293749965039,
+      "rotation_deg": 90.31153246751981
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 51,
+    "grasped": true,
+    "age": 11,
+    "mask": 2589,
+    "measured": 2347,
+    "native": {
+      "add_mm": 116.50934783357293,
+      "auc_credit": 0.0,
+      "centroid_mm": 105.89817544823792,
+      "rotation_deg": 74.49168416607607
+    },
+    "last_sdk": {
+      "add_mm": 122.14606613553245,
+      "auc_credit": 0.0,
+      "centroid_mm": 107.28347753222631,
+      "rotation_deg": 91.66198388147784
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 52,
+    "grasped": true,
+    "age": 12,
+    "mask": 2518,
+    "measured": 2295,
+    "native": {
+      "add_mm": 115.90314515201669,
+      "auc_credit": 0.0,
+      "centroid_mm": 105.46655376959015,
+      "rotation_deg": 73.49680859253442
+    },
+    "last_sdk": {
+      "add_mm": 125.79976914849647,
+      "auc_credit": 0.0,
+      "centroid_mm": 111.15597152414834,
+      "rotation_deg": 92.67920994814794
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 53,
+    "grasped": true,
+    "age": 13,
+    "mask": 2330,
+    "measured": 2133,
+    "native": {
+      "add_mm": 113.46647091818001,
+      "auc_credit": 0.0,
+      "centroid_mm": 103.00671733309942,
+      "rotation_deg": 73.04572638949293
+    },
+    "last_sdk": {
+      "add_mm": 128.25706408007284,
+      "auc_credit": 0.0,
+      "centroid_mm": 113.97408277990658,
+      "rotation_deg": 93.27289070206027
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 54,
+    "grasped": true,
+    "age": 14,
+    "mask": 2281,
+    "measured": 2116,
+    "native": {
+      "add_mm": 113.9650920017193,
+      "auc_credit": 0.0,
+      "centroid_mm": 103.30742199873937,
+      "rotation_deg": 73.59124700024198
+    },
+    "last_sdk": {
+      "add_mm": 132.08916761507683,
+      "auc_credit": 0.0,
+      "centroid_mm": 117.84172371124845,
+      "rotation_deg": 95.23145702839466
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 55,
+    "grasped": true,
+    "age": 15,
+    "mask": 2212,
+    "measured": 2056,
+    "native": {
+      "add_mm": 114.02848674568835,
+      "auc_credit": 0.0,
+      "centroid_mm": 103.37519289288728,
+      "rotation_deg": 73.8071768889837
+    },
+    "last_sdk": {
+      "add_mm": 135.41812828863027,
+      "auc_credit": 0.0,
+      "centroid_mm": 121.49519674215439,
+      "rotation_deg": 95.85795226847297
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 56,
+    "grasped": true,
+    "age": 16,
+    "mask": 2093,
+    "measured": 1930,
+    "native": {
+      "add_mm": 111.43495965077302,
+      "auc_credit": 0.0,
+      "centroid_mm": 100.93671535442512,
+      "rotation_deg": 72.43817359154387
+    },
+    "last_sdk": {
+      "add_mm": 138.2681960181011,
+      "auc_credit": 0.0,
+      "centroid_mm": 124.74176565351078,
+      "rotation_deg": 96.21771053400752
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 57,
+    "grasped": true,
+    "age": 17,
+    "mask": 1879,
+    "measured": 1769,
+    "native": {
+      "add_mm": 110.95880299916355,
+      "auc_credit": 0.0,
+      "centroid_mm": 100.66153578058154,
+      "rotation_deg": 71.08035511620035
+    },
+    "last_sdk": {
+      "add_mm": 139.85557188889086,
+      "auc_credit": 0.0,
+      "centroid_mm": 126.65606437882174,
+      "rotation_deg": 95.88645582784554
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 58,
+    "grasped": true,
+    "age": 18,
+    "mask": 1854,
+    "measured": 1762,
+    "native": {
+      "add_mm": 111.3993216587998,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.10865747035076,
+      "rotation_deg": 71.22173362456604
+    },
+    "last_sdk": {
+      "add_mm": 143.372841771068,
+      "auc_credit": 0.0,
+      "centroid_mm": 130.35918809693965,
+      "rotation_deg": 97.23026995121366
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 59,
+    "grasped": true,
+    "age": 19,
+    "mask": 1813,
+    "measured": 1700,
+    "native": {
+      "add_mm": 110.92374206913203,
+      "auc_credit": 0.0,
+      "centroid_mm": 100.67730313436137,
+      "rotation_deg": 71.05454513714533
+    },
+    "last_sdk": {
+      "add_mm": 147.13068394392258,
+      "auc_credit": 0.0,
+      "centroid_mm": 134.3706702128849,
+      "rotation_deg": 98.16090431287446
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 60,
+    "grasped": true,
+    "age": 20,
+    "mask": 1784,
+    "measured": 1660,
+    "native": {
+      "add_mm": 111.5587553547936,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.1158406036927,
+      "rotation_deg": 71.98843904739692
+    },
+    "last_sdk": {
+      "add_mm": 149.09305401961413,
+      "auc_credit": 0.0,
+      "centroid_mm": 136.57107992960513,
+      "rotation_deg": 98.53665452928112
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 61,
+    "grasped": true,
+    "age": 21,
+    "mask": 1773,
+    "measured": 1668,
+    "native": {
+      "add_mm": 111.1229872080324,
+      "auc_credit": 0.0,
+      "centroid_mm": 100.37984157341516,
+      "rotation_deg": 73.14350480436408
+    },
+    "last_sdk": {
+      "add_mm": 151.15474029263282,
+      "auc_credit": 0.0,
+      "centroid_mm": 138.76058571628315,
+      "rotation_deg": 98.977928841107
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 62,
+    "grasped": true,
+    "age": 22,
+    "mask": 1805,
+    "measured": 1693,
+    "native": {
+      "add_mm": 112.68791911489924,
+      "auc_credit": 0.0,
+      "centroid_mm": 102.11564289949467,
+      "rotation_deg": 73.52873976221717
+    },
+    "last_sdk": {
+      "add_mm": 154.10749684537163,
+      "auc_credit": 0.0,
+      "centroid_mm": 142.2554897863226,
+      "rotation_deg": 98.0987485404127
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 63,
+    "grasped": true,
+    "age": 23,
+    "mask": 1868,
+    "measured": 1699,
+    "native": {
+      "add_mm": 112.50894510867276,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.67492109006007,
+      "rotation_deg": 74.36160571048269
+    },
+    "last_sdk": {
+      "add_mm": 155.6967292200633,
+      "auc_credit": 0.0,
+      "centroid_mm": 143.8778207903039,
+      "rotation_deg": 99.38651476170286
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 64,
+    "grasped": true,
+    "age": 24,
+    "mask": 1869,
+    "measured": 1707,
+    "native": {
+      "add_mm": 111.36699710873427,
+      "auc_credit": 0.0,
+      "centroid_mm": 100.51098258866459,
+      "rotation_deg": 73.77311774041914
+    },
+    "last_sdk": {
+      "add_mm": 156.0760067645883,
+      "auc_credit": 0.0,
+      "centroid_mm": 144.35539309143292,
+      "rotation_deg": 98.90346350593076
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 65,
+    "grasped": true,
+    "age": 25,
+    "mask": 1905,
+    "measured": 1739,
+    "native": {
+      "add_mm": 112.75101216663744,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.63444633381964,
+      "rotation_deg": 75.53037115977882
+    },
+    "last_sdk": {
+      "add_mm": 157.19285726547454,
+      "auc_credit": 0.0,
+      "centroid_mm": 145.56142212028047,
+      "rotation_deg": 99.45123581710672
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 66,
+    "grasped": true,
+    "age": 26,
+    "mask": 1860,
+    "measured": 1755,
+    "native": {
+      "add_mm": 112.2680927186839,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.34984700082282,
+      "rotation_deg": 74.06813089915714
+    },
+    "last_sdk": {
+      "add_mm": 156.86897679861448,
+      "auc_credit": 0.0,
+      "centroid_mm": 145.23938065508497,
+      "rotation_deg": 98.71397348008445
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 67,
+    "grasped": true,
+    "age": 27,
+    "mask": 1888,
+    "measured": 1738,
+    "native": {
+      "add_mm": 112.3897669637939,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.35387047556982,
+      "rotation_deg": 74.96257114181701
+    },
+    "last_sdk": {
+      "add_mm": 157.43812215488398,
+      "auc_credit": 0.0,
+      "centroid_mm": 145.7211659501251,
+      "rotation_deg": 99.62091703727766
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 68,
+    "grasped": true,
+    "age": 28,
+    "mask": 1919,
+    "measured": 1715,
+    "native": {
+      "add_mm": 113.4589572527221,
+      "auc_credit": 0.0,
+      "centroid_mm": 102.53413421920497,
+      "rotation_deg": 74.70394089543473
+    },
+    "last_sdk": {
+      "add_mm": 157.8730048979001,
+      "auc_credit": 0.0,
+      "centroid_mm": 146.1684981138531,
+      "rotation_deg": 99.38523882036648
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 69,
+    "grasped": true,
+    "age": 29,
+    "mask": 1911,
+    "measured": 1747,
+    "native": {
+      "add_mm": 112.64717802741956,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.71293632000841,
+      "rotation_deg": 74.25168374551677
+    },
+    "last_sdk": {
+      "add_mm": 157.96903218945008,
+      "auc_credit": 0.0,
+      "centroid_mm": 146.19449035620855,
+      "rotation_deg": 99.33885169881411
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 70,
+    "grasped": true,
+    "age": 30,
+    "mask": 1901,
+    "measured": 1761,
+    "native": {
+      "add_mm": 110.74144563806912,
+      "auc_credit": 0.0,
+      "centroid_mm": 99.71401258923838,
+      "rotation_deg": 74.3760165996669
+    },
+    "last_sdk": {
+      "add_mm": 158.16240631696846,
+      "auc_credit": 0.0,
+      "centroid_mm": 146.43539062681316,
+      "rotation_deg": 99.45193680336143
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "841412060263",
+    "target": 20,
+    "frame": 71,
+    "grasped": true,
+    "age": 31,
+    "mask": 1961,
+    "measured": 1776,
+    "native": {
+      "add_mm": 112.27064097075014,
+      "auc_credit": 0.0,
+      "centroid_mm": 101.04259815032673,
+      "rotation_deg": 75.63514230320511
+    },
+    "last_sdk": {
+      "add_mm": 158.39367239577703,
+      "auc_credit": 0.0,
+      "centroid_mm": 146.52696483416688,
+      "rotation_deg": 100.62382351176817
+    }
+  },
+  {
+    "subject": "20200813-subject-02",
+    "session": "20200813_155633",
+    "camera": "932122062010",
+    "target": 14,
+    "frame": 40,
+    "grasped": false,
+    "age": 1,
+    "mask": 737,
+    "measured": 673,
+    "native": {
+      "add_mm": 18.880806556711768,
+      "auc_credit": 0.8111919344328824,
+      "centroid_mm": 8.465278991611175,
+      "rotation_deg": 27.045804039052122
+    },
+    "last_sdk": {
+      "add_mm": 1.4070916626265724,
+      "auc_credit": 0.9859290833737343,
+      "centroid_mm": 0.8448981134545349,
+      "rotation_deg": 1.8048140564587707
+    }
+  }
+]

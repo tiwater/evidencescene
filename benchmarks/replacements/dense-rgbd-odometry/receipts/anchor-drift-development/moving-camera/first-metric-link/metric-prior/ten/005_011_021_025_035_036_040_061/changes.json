@@ -1,0 +1,28 @@
+{
+  "005_011_021_025_035_036_040_061": {
+    "visible": 8,
+    "slots": 21,
+    "metrics": {
+      "control": {
+        "denominator": 1241,
+        "published": 1073,
+        "over90": 0,
+        "mean_object_auc": 0.7725946314104926
+      },
+      "candidate": {
+        "denominator": 1241,
+        "published": 1073,
+        "over90": 0,
+        "mean_object_auc": 0.7725946314104926
+      }
+    },
+    "frames": {
+      "identical": 1081,
+      "both_missing": 2258,
+      "changed": 0,
+      "added": 0,
+      "removed": 0
+    },
+    "differences": []
+  }
+}

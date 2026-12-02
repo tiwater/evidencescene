@@ -1,0 +1,836 @@
+{
+  "rows": [
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "839512060362",
+      "target": 1,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9742366609167094,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "5f6a67f3e272ac887c00817c95f953fac8b9b0fc70f57d35909fe25588a03382"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "839512060362",
+      "target": 4,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.996827371687748,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "606cccf34f0549024a29b7a2c39acf4ab47141ea4938840a1e345ff19b576f16"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "839512060362",
+      "target": 8,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9944798642335733,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "82a90e57a6722b5f1995509176d7a4264323f1c4f1f4c25a8fa6c6f7aaf3ed63"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "839512060362",
+      "target": 14,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0,
+        "trajectory_sha256": "c1eaca2d37aaa423d7d8f84d8257d8bc2fb77156e2a75176526a8a4ba2d3e1ff"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 0
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 0
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "839512060362",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9947655101657512,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "842b6458199fdc851d2f2093ae36440308b486c6d2ebe9288d031a6192692d28"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "932122062010",
+      "target": 1,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9799891311173214,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "28f8f04ac24466e175f6263c06a636bc2e06c08a40a6fec6bd377079e25da89c"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "932122062010",
+      "target": 4,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9953941508619377,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "546ff02d1a0c77697be2baeb518da864cc5400447938c3b7583f67a8b0ff4c45"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "932122062010",
+      "target": 8,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9975203528018943,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "c3a0d8c611661c1bd23fa2d0fe9922af2189f1791893f32be6109ca4f379a8ce"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "932122062010",
+      "target": 14,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9949627040559794,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "2f1985489778e2c2490a718fbb5a0da763299910c1dd670e031a75ec2bc4ab2b"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_142123",
+      "camera": "932122062010",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9978624762868153,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "trajectory_sha256": "65ffbb4cc6a8ca668b772597a3481bc8e8d05e5909123cedad3575ba38db20ee"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 73
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 74
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "839512060362",
+      "target": 1,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9956450817091357,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "82fa7bcb5e4f66d525283901fe197ddbafa916a9736e0170fb567745ed01804d"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "839512060362",
+      "target": 8,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9937892245874446,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "77dab04d7f9943a605328de059178627da765ca7d221fd421a0d5c2fc2a04015"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "839512060362",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9897172697461113,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "3e94468566effabefa8c7b48bb5a9a71c994930f7eda19d78b847bb2b33a8735"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "839512060362",
+      "target": 15,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9540752715597657,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "cf7cd354f232a73023cfb1872973958eb7ebf2fe5b9be0aa5b6650ce4c898787"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "932122062010",
+      "target": 1,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9953295107585977,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "1a81d0c96ed97aafc85168921d74a7182a77aff9a3aed882c9e6479107fe3ba4"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "932122062010",
+      "target": 8,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.996256614011261,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "f50d0d4e184b62b5a70c55dfff9e4506eb1a2a7dfcfb8e038d403b5ff6775864"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "932122062010",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9918528211443325,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "e7577d7e0e6cf588baf836a1541538d8150f068616742f5823d4dd66f6bccc78"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_151502",
+      "camera": "932122062010",
+      "target": 15,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.9541773902862762,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "11518a179d1ed7be2e7960907d9995b551e9ddb26514a77373e839fe3dc4deca"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "839512060362",
+      "target": 4,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.8372570924234707,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "54a28d5ef9ca5bc1ce51af14127e71575e4ae3f325cbef43b4d0a14560b1f782"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 1,
+          "removed": 0,
+          "revised": 71
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "839512060362",
+      "target": 6,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9925401574943093,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "38f684848ee322039bcdbda2fd736af3d1226b747b69db32d04db5d834554d94"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "839512060362",
+      "target": 10,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9929831589682611,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "df4a8380e7fae5f97f15851c3d7958d047d82f8d474a454e8746fa2500fda735"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "839512060362",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9913888227273847,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "1aec4f3390b7cac74df5c6fb9f64c2c7724b29be1ef137dd54b1c6be02407300"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "932122062010",
+      "target": 4,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.8228727819700078,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "9a4d505a193478f512aee61bd5499908958f54cbe6e34151cff4b0bcce59ceba"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 2,
+          "removed": 0,
+          "revised": 70
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "932122062010",
+      "target": 6,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9967626574437461,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "053f1ac6f73063696cfc73d4a52d29fb6019a81b14d1ec089d251e6bf2779325"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "932122062010",
+      "target": 10,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.989281594056864,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "bd76d60df5a3a249c605876065e8dd24ce35daf11f4e684ca7e7067d36d34275"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_150346",
+      "camera": "932122062010",
+      "target": 11,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9893781124329228,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "1f8b21e3f4818c07e256a4a3eb2eb8085ad73a91c21c9e294e80d20b5fb2d841"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154335",
+      "camera": "839512060362",
+      "target": 2,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.983111055171473,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "68bdd7416b7996a81e938724f65b0fdef6ab15ebdc7f3da4c22dcabfc5fc370b"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 70
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154335",
+      "camera": "839512060362",
+      "target": 15,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.8553642265241589,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "b5c0999cc337a64a09470f935ea2d8c26d3a49bd8585b14c542d802ee10c13db"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 5,
+          "removed": 0,
+          "revised": 67
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154335",
+      "camera": "839512060362",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9923573272825501,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "ccecaa8f019d58fe365554e6743f9db82c2a5614e4e5f87a7cec63edfa2948ad"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 70
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154335",
+      "camera": "932122062010",
+      "target": 2,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9973865273368115,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "3cf8d7a719c6a36ded6bb93e0f68a9eec46bee07a58f5450c6db02f2bcdf4c00"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154335",
+      "camera": "932122062010",
+      "target": 15,
+      "grasped": true,
+      "candidate": {
+        "auc": 0.651273544030735,
+        "denominator": 71,
+        "published": 54,
+        "over90": 0,
+        "trajectory_sha256": "ffc050a532cca42907daecf7f9edb78c2f66148612d72fa49bad20ea33d5a9d0"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 54
+        },
+        "bundletrack": {
+          "added": 3,
+          "removed": 17,
+          "revised": 52
+        }
+      }
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154335",
+      "camera": "932122062010",
+      "target": 16,
+      "grasped": false,
+      "candidate": {
+        "auc": 0.9934604696951046,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "trajectory_sha256": "99c0c25d4436a9ec58c4fb1faa065300d7740d2e69890efad963286d7e19279f"
+      },
+      "raw_changes": {
+        "sdk-cuda": {
+          "added": 0,
+          "removed": 0,
+          "revised": 71
+        },
+        "bundletrack": {
+          "added": 0,
+          "removed": 0,
+          "revised": 72
+        }
+      }
+    }
+  ]
+}

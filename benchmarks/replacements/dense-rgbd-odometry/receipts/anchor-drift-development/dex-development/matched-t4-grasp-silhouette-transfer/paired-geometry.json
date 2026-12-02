@@ -1,0 +1,1826 @@
+{
+  "summaries": {
+    "all": {
+      "frames": {
+        "both": 2228,
+        "sdk_only": 9,
+        "native_only": 59,
+        "neither": 4
+      },
+      "recording_weighted_auc_difference": {
+        "both": 0.01213053778605938,
+        "sdk_only": 0.002836999070094292,
+        "native_only": -0.012884592463861125,
+        "neither": 0.0
+      },
+      "pooled_centroid_errors": {
+        "sdk-cuda": {
+          "published": 2237,
+          "centroid_over100mm": 0,
+          "over100mm_per_published": 0.0
+        },
+        "bundletrack": {
+          "published": 2287,
+          "centroid_over100mm": 0,
+          "over100mm_per_published": 0.0
+        }
+      }
+    },
+    "grasped": {
+      "frames": {
+        "both": 515,
+        "sdk_only": 8,
+        "native_only": 49,
+        "neither": 4
+      },
+      "recording_weighted_auc_difference": {
+        "both": 0.03984391303407042,
+        "sdk_only": 0.011359885959448049,
+        "native_only": -0.05591382268482546,
+        "neither": 0.0
+      },
+      "pooled_centroid_errors": {
+        "sdk-cuda": {
+          "published": 523,
+          "centroid_over100mm": 0,
+          "over100mm_per_published": 0.0
+        },
+        "bundletrack": {
+          "published": 564,
+          "centroid_over100mm": 0,
+          "over100mm_per_published": 0.0
+        }
+      }
+    }
+  },
+  "tracks": [
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "836212060125",
+      "target": 1,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0060985851534041124,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.1769763007788909,
+            "median_centroid_mm": 0.10443475794393878,
+            "median_rotation_deg": 0.14467332136255556,
+            "median_longest_axis_deg": 0.11906423385109816
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.1426074883822994,
+            "median_centroid_mm": 0.3760719579060041,
+            "median_rotation_deg": 0.6718643934202333,
+            "median_longest_axis_deg": 0.10626176410419357
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 3.392462955151679
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "836212060125",
+      "target": 11,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.000978149554481278,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 4.119567135661988,
+            "median_centroid_mm": 2.868125135041969,
+            "median_rotation_deg": 3.3708521121106525,
+            "median_longest_axis_deg": 2.044629805623166
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 4.02458464013351,
+            "median_centroid_mm": 2.2215422349480365,
+            "median_rotation_deg": 4.216543458993198,
+            "median_longest_axis_deg": 1.8417330570545458
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 2.4829144580720777
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "836212060125",
+      "target": 12,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0006681598390670951,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.5605517164840635,
+            "median_centroid_mm": 0.3308170507256136,
+            "median_rotation_deg": 0.2752712613610437,
+            "median_longest_axis_deg": 0.13327327969812372
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.6257333285021627,
+            "median_centroid_mm": 0.31875754764564795,
+            "median_rotation_deg": 0.6108601159049762,
+            "median_longest_axis_deg": 0.07922164951268695
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 6.960265909165816
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "836212060125",
+      "target": 13,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.00427128590488568,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 3.7620811085686827,
+            "median_centroid_mm": 2.347863952357461,
+            "median_rotation_deg": 2.5679361709548907,
+            "median_longest_axis_deg": 2.486100069624322
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 4.6309607569194435,
+            "median_centroid_mm": 3.0566550248103623,
+            "median_rotation_deg": 3.2538854081981885,
+            "median_longest_axis_deg": 3.2028448714390922
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.0296937601383498
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "932122061900",
+      "target": 1,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0009707325710441861,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.4869869337726031,
+            "median_centroid_mm": 0.28628528797262454,
+            "median_rotation_deg": 0.32232229887792546,
+            "median_longest_axis_deg": 0.13386908653793592
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.7283064121046458,
+            "median_centroid_mm": 0.4238202120043193,
+            "median_rotation_deg": 0.2603746470700484,
+            "median_longest_axis_deg": 0.17926531187272587
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 3.392462955151679
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "932122061900",
+      "target": 11,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.01262633170069205,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 12.873506593507113,
+            "median_centroid_mm": 3.192869907822947,
+            "median_rotation_deg": 2.154124866999639,
+            "median_longest_axis_deg": 1.398216884138853
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 14.270988189883301,
+            "median_centroid_mm": 4.023203655650213,
+            "median_rotation_deg": 3.096949366659998,
+            "median_longest_axis_deg": 1.849965050475781
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 2.4829144580720777
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "932122061900",
+      "target": 12,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.00029014479590638853,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.1324161322800332,
+            "median_centroid_mm": 0.0949129456116361,
+            "median_rotation_deg": 0.14101691146522585,
+            "median_longest_axis_deg": 0.10373172823053291
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.19191272316171604,
+            "median_centroid_mm": 0.11594294890610027,
+            "median_rotation_deg": 0.15541277373876133,
+            "median_longest_axis_deg": 0.12414440049189637
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 6.960265909165816
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_145837",
+      "camera": "932122061900",
+      "target": 13,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.00014980399588382376,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.7136191034515456,
+            "median_centroid_mm": 0.3332605960406827,
+            "median_rotation_deg": 0.37975952688204817,
+            "median_longest_axis_deg": 0.3251178789701916
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.7832906631707857,
+            "median_centroid_mm": 0.34737637923803444,
+            "median_rotation_deg": 0.3540580113411446,
+            "median_longest_axis_deg": 0.21091381191967148
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.0296937601383498
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152541",
+      "camera": "836212060125",
+      "target": 6,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.00522927704790066,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.8756029036490158,
+            "median_centroid_mm": 0.7296625584714301,
+            "median_rotation_deg": 0.8840759938923993,
+            "median_longest_axis_deg": 0.5388485439950937
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 3.6625684537004974,
+            "median_centroid_mm": 0.8902349175538955,
+            "median_rotation_deg": 0.6845984818643152,
+            "median_longest_axis_deg": 0.48025056959647255
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.0801189823160908
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152541",
+      "camera": "836212060125",
+      "target": 18,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.00549191189106335,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 8.253707655381122,
+            "median_centroid_mm": 1.322335101054547,
+            "median_rotation_deg": 3.249527892739849,
+            "median_longest_axis_deg": 0.6496398552599004
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 9.435770052052066,
+            "median_centroid_mm": 0.8806011069596962,
+            "median_rotation_deg": 2.81564586168834,
+            "median_longest_axis_deg": 0.6736652650656454
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 32.34602955803589
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152541",
+      "camera": "836212060125",
+      "target": 20,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0009458504476557161,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.5704708731958796,
+            "median_centroid_mm": 0.9197312599558383,
+            "median_rotation_deg": 0.7284360904454159,
+            "median_longest_axis_deg": 0.5994728011163325
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.2027808731920586,
+            "median_centroid_mm": 0.5247918938788507,
+            "median_rotation_deg": 0.9039402045381736,
+            "median_longest_axis_deg": 0.8781338396793995
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.7221055527350617
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152541",
+      "camera": "932122061900",
+      "target": 6,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0005581748357937899,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.5602216974563009,
+            "median_centroid_mm": 0.23327083932693107,
+            "median_rotation_deg": 0.3253761936741397,
+            "median_longest_axis_deg": 0.21218765085994723
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.5138363782580738,
+            "median_centroid_mm": 0.19413118928597015,
+            "median_rotation_deg": 0.5682192728316114,
+            "median_longest_axis_deg": 0.40651565948204216
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.0801189823160908
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152541",
+      "camera": "932122061900",
+      "target": 18,
+      "grasp_target": true,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0023999668486227588,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 10.849025321487156,
+            "median_centroid_mm": 1.4480281656642988,
+            "median_rotation_deg": 2.8039536648962438,
+            "median_longest_axis_deg": 1.0557397246253997
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 9.65314463449626,
+            "median_centroid_mm": 1.600037809192779,
+            "median_rotation_deg": 3.6126328429837162,
+            "median_longest_axis_deg": 1.315610746858507
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 32.34602955803589
+    },
+    {
+      "subject": "20200709-subject-01",
+      "session": "20200709_152541",
+      "camera": "932122061900",
+      "target": 20,
+      "grasp_target": false,
+      "frames": {
+        "both": 73,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.002358454514031605,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.1509831206819647,
+            "median_centroid_mm": 0.7885291976797612,
+            "median_rotation_deg": 0.4103868398423506,
+            "median_longest_axis_deg": 0.24022992875286328
+          },
+          "bundletrack": {
+            "count": 73,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.7575560632184193,
+            "median_centroid_mm": 0.41633188664944715,
+            "median_rotation_deg": 0.5512751331572402,
+            "median_longest_axis_deg": 0.3166228677588646
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.7221055527350617
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "836212060125",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.002601188124523812,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.1570562505678583,
+            "median_centroid_mm": 0.5921858335776274,
+            "median_rotation_deg": 0.8729022578968121,
+            "median_longest_axis_deg": 0.8648826271463248
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.5507694007873551,
+            "median_centroid_mm": 0.8296509339198496,
+            "median_rotation_deg": 1.2404536948521816,
+            "median_longest_axis_deg": 1.2307533511447004
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 3.140710977729957
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "836212060125",
+      "target": 8,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0036007021095992853,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.9191177478088572,
+            "median_centroid_mm": 0.9880860941201446,
+            "median_rotation_deg": 1.3374817677444526,
+            "median_longest_axis_deg": 1.2301871263035657
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 2.187384568607083,
+            "median_centroid_mm": 0.5225712354776113,
+            "median_rotation_deg": 0.3068350378005279,
+            "median_longest_axis_deg": 0.2410576576227225
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.5194835016589152
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "836212060125",
+      "target": 10,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.06374394573487918,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 13.760508220049815,
+            "median_centroid_mm": 1.9382027546313019,
+            "median_rotation_deg": 1.2419096849458384,
+            "median_longest_axis_deg": 1.1510860985669102
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 27.62166427829625,
+            "median_centroid_mm": 2.417775319170641,
+            "median_rotation_deg": 1.6327461307888786,
+            "median_longest_axis_deg": 1.5745335353515364
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 10.034647188205739
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "836212060125",
+      "target": 11,
+      "grasp_target": true,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0164438668324971,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 10.368773817966172,
+            "median_centroid_mm": 2.029562337303668,
+            "median_rotation_deg": 1.9422647365946344,
+            "median_longest_axis_deg": 0.6863081367548715
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 11.739771957460114,
+            "median_centroid_mm": 2.750778934019698,
+            "median_rotation_deg": 1.677505884394003,
+            "median_longest_axis_deg": 1.3058630429155664
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 2.4829144580720777
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "932122061900",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0007036354446184889,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.8777410500059637,
+            "median_centroid_mm": 0.9257375250061687,
+            "median_rotation_deg": 1.5036791561787652,
+            "median_longest_axis_deg": 1.1347292896341912
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.682363395490571,
+            "median_centroid_mm": 0.8843300319431938,
+            "median_rotation_deg": 1.506677220993355,
+            "median_longest_axis_deg": 1.1908574591586865
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 3.140710977729957
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "932122061900",
+      "target": 8,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.00019268323567811496,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.4560969193951463,
+            "median_centroid_mm": 0.2386707462478222,
+            "median_rotation_deg": 0.6400057371345624,
+            "median_longest_axis_deg": 0.40345905989726355
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.41479818314549516,
+            "median_centroid_mm": 0.21847569042168777,
+            "median_rotation_deg": 0.701359106987328,
+            "median_longest_axis_deg": 0.44721374042286466
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.5194835016589152
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "932122061900",
+      "target": 10,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0022681926752444737,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.1250445224772578,
+            "median_centroid_mm": 0.6351738249450327,
+            "median_rotation_deg": 0.734389162658031,
+            "median_longest_axis_deg": 0.6972948605860034
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.7310997953074589,
+            "median_centroid_mm": 0.3262723232565769,
+            "median_rotation_deg": 0.8468722418222941,
+            "median_longest_axis_deg": 0.5045045357612553
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 10.034647188205739
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_153152",
+      "camera": "932122061900",
+      "target": 11,
+      "grasp_target": true,
+      "frames": {
+        "both": 67,
+        "sdk_only": 4,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.03581541986999858,
+        "sdk_only": 0.044750198650527206,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 67,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 23.2354520302099,
+            "median_centroid_mm": 1.666556597908043,
+            "median_rotation_deg": 1.3413526811619778,
+            "median_longest_axis_deg": 0.4392173953753381
+          },
+          "bundletrack": {
+            "count": 67,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 31.63146979553172,
+            "median_centroid_mm": 2.551677956775069,
+            "median_rotation_deg": 2.2746219431605854,
+            "median_longest_axis_deg": 1.0641698509900377
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": {
+            "count": 4,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 26.28202727968527,
+            "median_centroid_mm": 19.371499901413586,
+            "median_rotation_deg": 4.19200636667344,
+            "median_longest_axis_deg": 3.7295108665498278
+          },
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 2.4829144580720777
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "836212060125",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0009056629599915045,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.21420310665627096,
+            "median_centroid_mm": 0.12769245251591335,
+            "median_rotation_deg": 0.1875093398285606,
+            "median_longest_axis_deg": 0.11689947633006124
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.47712345179663906,
+            "median_centroid_mm": 0.16545028880672094,
+            "median_rotation_deg": 0.24175727230162267,
+            "median_longest_axis_deg": 0.1520086415257942
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 3.140710977729957
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "836212060125",
+      "target": 5,
+      "grasp_target": false,
+      "frames": {
+        "both": 60,
+        "sdk_only": 1,
+        "native_only": 10,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.05765353895888984,
+        "sdk_only": 0.011413325465555511,
+        "native_only": -0.0680731170758413,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 60,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 26.175145638352856,
+            "median_centroid_mm": 1.5275751663372086,
+            "median_rotation_deg": 1.1709961801019213,
+            "median_longest_axis_deg": 0.9865081631430572
+          },
+          "bundletrack": {
+            "count": 60,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 41.781827063141705,
+            "median_centroid_mm": 7.340957072484873,
+            "median_rotation_deg": 6.336500058095492,
+            "median_longest_axis_deg": 5.324544018422003
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": {
+            "count": 1,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 17.74603652537831,
+            "median_centroid_mm": 17.74603652537831,
+            "median_rotation_deg": 11.392860197302477,
+            "median_longest_axis_deg": 11.34905092997653
+          },
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": {
+            "count": 10,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 62.57381138349975,
+            "median_centroid_mm": 53.43163628240639,
+            "median_rotation_deg": 14.135484121350164,
+            "median_longest_axis_deg": 10.679087647992223
+          }
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 4.224697647056401
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "836212060125",
+      "target": 8,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.00020425425590431256,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.06235436744944,
+            "median_centroid_mm": 0.473022146367583,
+            "median_rotation_deg": 0.20534045783882696,
+            "median_longest_axis_deg": 0.17569917632953386
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 1.0201824672578195,
+            "median_centroid_mm": 0.4266870631758326,
+            "median_rotation_deg": 0.18735161097280362,
+            "median_longest_axis_deg": 0.13696479356940305
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.5194835016589152
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "836212060125",
+      "target": 14,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0023959171868185303,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.996978122375116,
+            "median_centroid_mm": 0.5659428235383991,
+            "median_rotation_deg": 1.11686729288486,
+            "median_longest_axis_deg": 1.0084918288381208
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.9226100493785536,
+            "median_centroid_mm": 0.5592009690641642,
+            "median_rotation_deg": 0.624491522534801,
+            "median_longest_axis_deg": 0.4944816896175468
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.094617571531693
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "836212060125",
+      "target": 17,
+      "grasp_target": true,
+      "frames": {
+        "both": 18,
+        "sdk_only": 0,
+        "native_only": 49,
+        "neither": 4
+      },
+      "auc_difference": {
+        "both": -0.0020496105159072235,
+        "sdk_only": 0.0,
+        "native_only": -0.4473105814786037,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 18,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 5.451612063170048,
+            "median_centroid_mm": 3.153091007221212,
+            "median_rotation_deg": 1.3042978572635362,
+            "median_longest_axis_deg": 0.9313083286772805
+          },
+          "bundletrack": {
+            "count": 18,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 3.9085641300853387,
+            "median_centroid_mm": 2.4145511409277587,
+            "median_rotation_deg": 1.2145505297253782,
+            "median_longest_axis_deg": 0.7152353093937829
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": {
+            "count": 49,
+            "over90": 3,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 32.08048337410476,
+            "median_centroid_mm": 30.275762264900777,
+            "median_rotation_deg": 81.23556575372629,
+            "median_longest_axis_deg": 5.100519064826844
+          }
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 5.955059303341181
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "932122061900",
+      "target": 4,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0036472957879369883,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.5030661047509698,
+            "median_centroid_mm": 0.27728880157917696,
+            "median_rotation_deg": 0.6188028321370636,
+            "median_longest_axis_deg": 0.5521326391664612
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.5332752216900747,
+            "median_centroid_mm": 0.20821274860413427,
+            "median_rotation_deg": 1.1993885241448514,
+            "median_longest_axis_deg": 1.0708615161548
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 3.140710977729957
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "932122061900",
+      "target": 5,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.0005110104220791278,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.33734032412371917,
+            "median_centroid_mm": 0.20745727407250814,
+            "median_rotation_deg": 0.5082867625867908,
+            "median_longest_axis_deg": 0.15672116838963676
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.34165818772599366,
+            "median_centroid_mm": 0.19604648580284392,
+            "median_rotation_deg": 0.3083712191326539,
+            "median_longest_axis_deg": 0.20392702749193867
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 4.224697647056401
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "932122061900",
+      "target": 8,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": -0.00014221586319085322,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.3437319793301744,
+            "median_centroid_mm": 0.1788953818502017,
+            "median_rotation_deg": 0.443292382565036,
+            "median_longest_axis_deg": 0.2198800262523571
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.2755706585394714,
+            "median_centroid_mm": 0.14833883303485523,
+            "median_rotation_deg": 0.4862256740657946,
+            "median_longest_axis_deg": 0.2614211909713343
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.5194835016589152
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "932122061900",
+      "target": 14,
+      "grasp_target": false,
+      "frames": {
+        "both": 71,
+        "sdk_only": 0,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.0025199253510354014,
+        "sdk_only": 0.0,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.7074795741391278,
+            "median_centroid_mm": 0.4210804772829014,
+            "median_rotation_deg": 0.5407121239161158,
+            "median_longest_axis_deg": 0.4849843086159309
+          },
+          "bundletrack": {
+            "count": 71,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 0.8612607023223333,
+            "median_centroid_mm": 0.4660143774165797,
+            "median_rotation_deg": 0.9762749927326001,
+            "median_longest_axis_deg": 0.7932417502714662
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 1.094617571531693
+    },
+    {
+      "subject": "20200813-subject-02",
+      "session": "20200813_154808",
+      "camera": "932122061900",
+      "target": 17,
+      "grasp_target": true,
+      "frames": {
+        "both": 67,
+        "sdk_only": 4,
+        "native_only": 0,
+        "neither": 0
+      },
+      "auc_difference": {
+        "both": 0.26478532467945026,
+        "sdk_only": 0.04612888902505718,
+        "native_only": 0.0,
+        "neither": 0.0
+      },
+      "geometry": {
+        "both": {
+          "sdk-cuda": {
+            "count": 67,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 27.00041196888144,
+            "median_centroid_mm": 10.38161664360625,
+            "median_rotation_deg": 5.157502593583447,
+            "median_longest_axis_deg": 1.9854764861835128
+          },
+          "bundletrack": {
+            "count": 67,
+            "over90": 25,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 58.69890960417248,
+            "median_centroid_mm": 28.295732645457157,
+            "median_rotation_deg": 17.73492807787206,
+            "median_longest_axis_deg": 7.45827521250278
+          }
+        },
+        "sdk_only": {
+          "sdk-cuda": {
+            "count": 4,
+            "over90": 0,
+            "centroid_over100mm": 0,
+            "p95_centroid_mm": 22.115342013956084,
+            "median_centroid_mm": 15.833806107656912,
+            "median_rotation_deg": 14.776845981472032,
+            "median_longest_axis_deg": 8.844403393760945
+          },
+          "bundletrack": null
+        },
+        "native_only": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        },
+        "neither": {
+          "sdk-cuda": null,
+          "bundletrack": null
+        }
+      },
+      "longest_to_second_mesh_variance": 5.955059303341181
+    }
+  ]
+}

@@ -285,6 +285,15 @@ class TestFactorGraphObservabilityGates:
 class TestPoseAndSurfaceMetrics:
     """Tests for 6D pose (ADD, ADD-S, AUC, spread) and 3D surface metrics."""
 
+    @pytest.mark.parametrize("angle", [0.0, 1e-9, np.pi - 1e-9, np.pi])
+    def test_rotation_error_near_identity_and_half_turn(self, angle):
+        c, s = np.cos(angle), np.sin(angle)
+        pose = np.eye(4)
+        pose[:2, :2] = [[c, -s], [s, c]]
+        assert compute_geodesic_rotation_error_deg(pose, pose) == 0.0
+        measured = compute_geodesic_rotation_error_deg(pose, np.eye(4))
+        assert measured == pytest.approx(np.degrees(angle), abs=1e-12, rel=0)
+
     def test_pose_metrics_and_gauge_alignment(self) -> None:
         pts = np.array(
             [
@@ -685,3 +694,50 @@ class TestSchurSubspaceRegularization:
                 candidate_pose=T_cand,
                 prior_pose=T_prior,
             )
+
+
+def test_adds_query_batches_bound_memory_and_preserve_missing_frame_slots(monkeypatch):
+    from evidencescene.metrics import pose_metrics
+
+    rng = np.random.default_rng(19)
+    points = rng.normal(size=(17, 3))
+    truth = [np.eye(4) for _ in range(8)]
+    estimates = [p.copy() for p in truth]
+    for index, pose in enumerate(estimates):
+        pose[0, 3] = index * .002
+    estimates[4] = None
+    reference = pose_metrics.per_frame_auc_contributions(estimates, truth, points)
+    query_sizes = []
+    original_tree = pose_metrics.cKDTree
+
+    class RecordingTree:
+        def __init__(self, model):
+            self.tree = original_tree(model)
+
+        def query(self, query, k):
+            query_sizes.append(len(query))
+            return self.tree.query(query, k=k)
+
+    monkeypatch.setattr(pose_metrics, "_ADDS_BATCH_POINTS", 2 * len(points))
+    monkeypatch.setattr(pose_metrics, "NATIVE", None)
+    monkeypatch.setattr(pose_metrics, "cKDTree", RecordingTree)
+    actual = pose_metrics.per_frame_auc_contributions(estimates, truth, points)
+    np.testing.assert_allclose(actual, reference, atol=1e-14, rtol=0)
+    assert query_sizes == [34, 34, 34]
+
+
+def test_task_observability_respects_coupled_null_direction_and_row_units():
+    from evidencescene.observability.factor_graph_observability import evaluate_schur_observability_gate
+    from evidencescene.observability.task_observability import evaluate_task_observability
+
+    # Rotation about a coupled x/y axis is unobservable; orthogonal rotation
+    # and all three translations still have support in this linearization.
+    missing = np.array([1., 1., 0., 0., 0., 0.]) / np.sqrt(2)
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6) - np.outer(missing, missing),
+                                             candidate_pose_index=0)
+    assert not gate.admitted
+    direction = np.array([1., -1., 0., 0., 0., 0.])
+    result = evaluate_task_observability(gate, [direction * 1e200, missing * 1e-200, np.zeros(6)])
+    assert result.pose_rank == 5
+    assert result.status_by_row == ("observable", "unobservable", "unknown")
+    np.testing.assert_allclose(result.null_fraction_by_row[:2], [0, 1], atol=1e-12)

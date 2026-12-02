@@ -1,0 +1,31 @@
+{
+  "short_edge": true,
+  "older_view": true,
+  "checked": 37,
+  "corrected": 37,
+  "sequence": "bleach_hard_00_03_chaitanya",
+  "score": {
+    "total_frames": 441,
+    "denominator_excluding_initial": 440,
+    "available_post_initial_count": 439,
+    "candidate_duty_cycle": 0.9977272727272727,
+    "mean_add_m": 0.04095237837840413,
+    "mean_adds_m": 0.022321515774683068,
+    "mean_translation_error_m": 0.031109968431917077,
+    "mean_rotation_error_deg": 29.329096643080813,
+    "add_le_10mm_count": 37,
+    "adds_le_10mm_count": 169,
+    "strict_10mm_10deg_count": 43,
+    "add_recall_fraction": 0.08409090909090909,
+    "adds_recall_fraction": 0.3840909090909091,
+    "strict_recall_fraction": 0.09772727272727273,
+    "add_recall_auc_0_to_100mm": 0.6051299743143476,
+    "recall_auc_0_to_100mm": 0.7750194221571395,
+    "threshold_m": 0.01,
+    "strict_rotation_deg": 10.0,
+    "auc_max_threshold_m": 0.1
+  },
+  "window_published": 40,
+  "window_over_90": 0,
+  "p50_ms": 1.638609501242172
+}

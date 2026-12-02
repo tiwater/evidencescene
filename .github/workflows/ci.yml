@@ -39,3 +39,20 @@ jobs:
         run: |
           python -m build
           ls -lh dist/
+      - name: Run the installed dual-interface demo in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/scene-wheel"
+          "$RUNNER_TEMP/scene-wheel/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          scene-wheel/bin/evidencescene scene-demo demo-output
+          scene-wheel/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+          directory = Path("demo-output")
+          query = json.loads((directory / "query.json").read_text())
+          with (directory / "surface.ply").open() as mesh:
+              metadata = json.loads(next(line[8:] for line in mesh if line.startswith("comment ")))
+          assert metadata["cursor"] == query["cursor"]
+          assert metadata["geometry_ref"] == query["geometry_ref"]
+          assert query["vertex_count"] > 0 and query["triangle_count"] > 0
+          PY

@@ -1,0 +1,38 @@
+{
+  "frames": 74,
+  "wall_s": 1.235081895999997,
+  "process_cpu_s": 1.2398301680000001,
+  "frames_per_second": 59.91505521994971,
+  "decode_to_publish_p95_ms": 21.422224149999995,
+  "render": {
+    "received": 74,
+    "last_frame": 74,
+    "decode_to_read_p95_ms": 21.706499749999995
+  },
+  "machine": {
+    "received": 74,
+    "last_frame": 74,
+    "decode_to_read_p95_ms": 21.530118399999996
+  },
+  "process_peak_rss_kib_linux": 150064,
+  "cycles": [
+    {
+      "cycle": 1,
+      "rss_kib": 138332,
+      "writer_p95_ms": 24.7225926
+    },
+    {
+      "cycle": 2,
+      "rss_kib": 150192,
+      "writer_p95_ms": 19.553257199999997
+    }
+  ],
+  "final_mesh_sha256": {
+    "vertices_m": "4982919203ac5531bd0ea9e7c4725082e03265e68a17d557687bb2e59c80ca54",
+    "triangles": "99ec18f401ac56e1ce2e2f6123b53416c83a46a2e4e6e9837651f5a643eee394",
+    "colors_rgb_u8": "ad75d29f9aacf426b129f8a704739fbd57d2eeeaea880254d97e703c5651bb28"
+  },
+  "final_mesh_and_evidence_match": true,
+  "publication_api": "SceneStore.publish_surface",
+  "last_scene_revision": 74
+}

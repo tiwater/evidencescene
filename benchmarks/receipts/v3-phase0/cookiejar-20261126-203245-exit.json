@@ -1,0 +1,23 @@
+{
+  "Result": "signal",
+  "ExecMainExitTimestamp": "Thu 2026-11-26 20:32:45 CST",
+  "ExecMainPID": "11868",
+  "ExecMainStatus": "9",
+  "MemoryHigh": "10200547328",
+  "MemoryMax": "10737418240",
+  "ActiveState": "failed",
+  "unit": "es-v3-cookiejar-phase0.service",
+  "termination_message": "es-v3-cookiejar-phase0.service: systemd-oomd killed 13 process(es) in this unit.",
+  "source_log": ".venv/replay/laval/cookiejar-recovery.log",
+  "log_sha256": "7149252963c7baabf713af3869f878518393da0f5fa10364a5055afd60709de5",
+  "invocations": [
+    "[Laval-2x2] Running cookiejar (Gate OFF)..."
+  ],
+  "last_complete_frame": 200,
+  "last_frontend_frame": 201,
+  "missing_outputs": [
+    ".venv/replay/laval/laval-2x2-poses/cookiejar/poses.json",
+    ".venv/replay/laval/laval-2x2-poses/cookiejar/metrics.json",
+    ".venv/replay/laval/laval_unified_2x2_raw.json"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "revision": "889d891fca502eeb46653b5f86539473137933fc",
+  "checkout": "isolated Git archive",
+  "native_extension": "built in place",
+  "profile": "optional learned models unset",
+  "test_command": "python -m pytest tests -q",
+  "passed": 210,
+  "warnings": 2,
+  "elapsed_seconds": 12.29,
+  "test_log_sha256": "3558ce5d864cae05d2835bacc97f297f27ec332934200ec34fc7f4603e534f73"
+}

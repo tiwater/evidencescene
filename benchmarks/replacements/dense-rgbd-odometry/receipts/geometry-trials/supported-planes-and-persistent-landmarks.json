@@ -1,0 +1,482 @@
+{
+  "persistent-landmarks-cpu": {
+    "generated": {
+      "delta_vs_default": 0.0014124717099226593,
+      "mean_auc": 0.8932632343235782,
+      "sequences": {
+        "bleach0": {
+          "auc": 0.8705937138783237,
+          "delta_vs_bundletrack": 0.08715623014769558,
+          "delta_vs_default": 0.0017622698873598353,
+          "denominator": 662,
+          "over90": 0,
+          "published": 660
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "auc": 0.8940204452173529,
+          "delta_vs_bundletrack": 0.030471293185820647,
+          "delta_vs_default": -0.0010362633678712152,
+          "denominator": 440,
+          "over90": 0,
+          "published": 440
+        },
+        "cracker_box_reorient": {
+          "auc": 0.9356388359626593,
+          "delta_vs_bundletrack": 0.03391417019235665,
+          "delta_vs_default": 0.00012347362687858965,
+          "denominator": 374,
+          "over90": 0,
+          "published": 374
+        },
+        "cracker_box_yalehand0": {
+          "auc": 0.8404105957086236,
+          "delta_vs_bundletrack": 0.024352139978642384,
+          "delta_vs_default": 0.0017955863399622407,
+          "denominator": 1326,
+          "over90": 0,
+          "published": 1296
+        },
+        "mustard0": {
+          "auc": 0.9302804632628225,
+          "delta_vs_bundletrack": 0.006526687860783809,
+          "delta_vs_default": -4.296518070412425e-05,
+          "denominator": 736,
+          "over90": 0,
+          "published": 736
+        },
+        "mustard_easy_00_02": {
+          "auc": 0.9295167671532054,
+          "delta_vs_bundletrack": 0.02342220888837454,
+          "delta_vs_default": 0.00028777124588474923,
+          "denominator": 688,
+          "over90": 0,
+          "published": 688
+        },
+        "sugar_box1": {
+          "auc": 0.9060528299666506,
+          "delta_vs_bundletrack": 0.0020654434152147516,
+          "delta_vs_default": 0.0016000976105519094,
+          "denominator": 906,
+          "over90": 0,
+          "published": 906
+        },
+        "sugar_box_yalehand0": {
+          "auc": 0.8692176691671494,
+          "delta_vs_bundletrack": 0.03999482115841435,
+          "delta_vs_default": -0.00020109039321791755,
+          "denominator": 1001,
+          "over90": 0,
+          "published": 1001
+        },
+        "tomato_soup_can_yalehand0": {
+          "auc": 0.8636377885954177,
+          "delta_vs_bundletrack": -0.022324107918702984,
+          "delta_vs_default": 0.008423365620459866,
+          "denominator": 1307,
+          "over90": 0,
+          "published": 1307
+        }
+      },
+      "wins_vs_bundletrack": 8
+    },
+    "reference": {
+      "delta_vs_default": 0.004439437805407971,
+      "mean_auc": 0.8833925452094148,
+      "sequences": {
+        "bleach0": {
+          "auc": 0.8433299900418362,
+          "delta_vs_bundletrack": 0.14005625926918475,
+          "delta_vs_default": 0.007148048980001764,
+          "denominator": 662,
+          "over90": 0,
+          "published": 658
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "auc": 0.8578001540979944,
+          "delta_vs_bundletrack": -0.032865574103250084,
+          "delta_vs_default": 0.028861906239156743,
+          "denominator": 440,
+          "over90": 0,
+          "published": 440
+        },
+        "cracker_box_reorient": {
+          "auc": 0.9298182879151907,
+          "delta_vs_bundletrack": -0.009192309327138548,
+          "delta_vs_default": 0.0005052469368933554,
+          "denominator": 374,
+          "over90": 0,
+          "published": 374
+        },
+        "cracker_box_yalehand0": {
+          "auc": 0.8407852903999707,
+          "delta_vs_bundletrack": 0.07911483862166191,
+          "delta_vs_default": 0.002253732418833976,
+          "denominator": 1326,
+          "over90": 0,
+          "published": 1296
+        },
+        "mustard0": {
+          "auc": 0.9284301059816734,
+          "delta_vs_bundletrack": 0.013705935736772368,
+          "delta_vs_default": 0.00037639413271639555,
+          "denominator": 736,
+          "over90": 0,
+          "published": 736
+        },
+        "mustard_easy_00_02": {
+          "auc": 0.9451500642326585,
+          "delta_vs_bundletrack": 0.0365846006269569,
+          "delta_vs_default": 8.811796947982842e-05,
+          "denominator": 688,
+          "over90": 0,
+          "published": 688
+        },
+        "sugar_box1": {
+          "auc": 0.8813557070070543,
+          "delta_vs_bundletrack": 0.011365844476432962,
+          "delta_vs_default": 0.007762601277051084,
+          "denominator": 906,
+          "over90": 0,
+          "published": 905
+        },
+        "sugar_box_yalehand0": {
+          "auc": 0.8548450125808533,
+          "delta_vs_bundletrack": 0.009979640846042859,
+          "delta_vs_default": -0.002360645803983874,
+          "denominator": 1001,
+          "over90": 0,
+          "published": 999
+        },
+        "tomato_soup_can_yalehand0": {
+          "auc": 0.8690182946275021,
+          "delta_vs_bundletrack": 0.001892657011577148,
+          "delta_vs_default": -0.004680461901477528,
+          "denominator": 1307,
+          "over90": 0,
+          "published": 1307
+        }
+      },
+      "wins_vs_bundletrack": 7
+    }
+  },
+  "persistent-landmarks-cuda": {
+    "generated": {
+      "delta_vs_default": -0.0016439280530248111,
+      "mean_auc": 0.890152817341862,
+      "sequences": {
+        "bleach0": {
+          "auc": 0.8466182129631725,
+          "delta_vs_bundletrack": 0.06318072923254436,
+          "delta_vs_default": -0.02201017830851726,
+          "denominator": 662,
+          "over90": 0,
+          "published": 660
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "auc": 0.8940728107815246,
+          "delta_vs_bundletrack": 0.0305236587499923,
+          "delta_vs_default": -0.0010433075791339563,
+          "denominator": 440,
+          "over90": 0,
+          "published": 440
+        },
+        "cracker_box_reorient": {
+          "auc": 0.935733007709672,
+          "delta_vs_bundletrack": 0.03400834193936941,
+          "delta_vs_default": 0.0003360556026826833,
+          "denominator": 374,
+          "over90": 0,
+          "published": 374
+        },
+        "cracker_box_yalehand0": {
+          "auc": 0.840587852567132,
+          "delta_vs_bundletrack": 0.02452939683715072,
+          "delta_vs_default": 0.0019273747002147568,
+          "denominator": 1326,
+          "over90": 0,
+          "published": 1296
+        },
+        "mustard0": {
+          "auc": 0.9303928643014601,
+          "delta_vs_bundletrack": 0.00663908889942133,
+          "delta_vs_default": 4.360467692610115e-05,
+          "denominator": 736,
+          "over90": 0,
+          "published": 736
+        },
+        "mustard_easy_00_02": {
+          "auc": 0.9295180630850288,
+          "delta_vs_bundletrack": 0.02342350482019795,
+          "delta_vs_default": 0.0002766318393088163,
+          "denominator": 688,
+          "over90": 0,
+          "published": 688
+        },
+        "sugar_box1": {
+          "auc": 0.9037515951000296,
+          "delta_vs_bundletrack": -0.00023579145140628643,
+          "delta_vs_default": -0.000887058561745091,
+          "denominator": 906,
+          "over90": 0,
+          "published": 906
+        },
+        "sugar_box_yalehand0": {
+          "auc": 0.8688777654894938,
+          "delta_vs_bundletrack": 0.03965491748075878,
+          "delta_vs_default": -4.723073202517192e-05,
+          "denominator": 1001,
+          "over90": 0,
+          "published": 1001
+        },
+        "tomato_soup_can_yalehand0": {
+          "auc": 0.8618231840792467,
+          "delta_vs_bundletrack": -0.024138712434873977,
+          "delta_vs_default": 0.00660875588506582,
+          "denominator": 1307,
+          "over90": 0,
+          "published": 1307
+        }
+      },
+      "wins_vs_bundletrack": 7
+    },
+    "reference": {
+      "delta_vs_default": 0.001377205177923403,
+      "mean_auc": 0.8877420010469821,
+      "sequences": {
+        "bleach0": {
+          "auc": 0.8421421735128864,
+          "delta_vs_bundletrack": 0.13886844274023502,
+          "delta_vs_default": 0.0059588373610109935,
+          "denominator": 662,
+          "over90": 0,
+          "published": 658
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "auc": 0.8961202974597409,
+          "delta_vs_bundletrack": 0.005454569258496411,
+          "delta_vs_default": 0.006296352335011246,
+          "denominator": 440,
+          "over90": 0,
+          "published": 440
+        },
+        "cracker_box_reorient": {
+          "auc": 0.9297665253713691,
+          "delta_vs_bundletrack": -0.009244071870960213,
+          "delta_vs_default": 0.000276379618702971,
+          "denominator": 374,
+          "over90": 0,
+          "published": 374
+        },
+        "cracker_box_yalehand0": {
+          "auc": 0.8408225953700624,
+          "delta_vs_bundletrack": 0.0791521435917536,
+          "delta_vs_default": 0.0018385360390983374,
+          "denominator": 1326,
+          "over90": 0,
+          "published": 1296
+        },
+        "mustard0": {
+          "auc": 0.9284304128668761,
+          "delta_vs_bundletrack": 0.013706242621975062,
+          "delta_vs_default": 0.00019272425082672573,
+          "denominator": 736,
+          "over90": 0,
+          "published": 736
+        },
+        "mustard_easy_00_02": {
+          "auc": 0.9450569441308883,
+          "delta_vs_bundletrack": 0.03649148052518669,
+          "delta_vs_default": -2.8202268041011003e-05,
+          "denominator": 688,
+          "over90": 0,
+          "published": 688
+        },
+        "sugar_box1": {
+          "auc": 0.8796285683538209,
+          "delta_vs_bundletrack": 0.009638705823199478,
+          "delta_vs_default": -0.0002193568709579763,
+          "denominator": 906,
+          "over90": 0,
+          "published": 905
+        },
+        "sugar_box_yalehand0": {
+          "auc": 0.8552951453844424,
+          "delta_vs_bundletrack": 0.010429773649631935,
+          "delta_vs_default": -0.0018983829691301413,
+          "denominator": 1001,
+          "over90": 0,
+          "published": 999
+        },
+        "tomato_soup_can_yalehand0": {
+          "auc": 0.8724153469727528,
+          "delta_vs_bundletrack": 0.005289709356827821,
+          "delta_vs_default": -2.2040895210517775e-05,
+          "denominator": 1307,
+          "over90": 0,
+          "published": 1307
+        }
+      },
+      "wins_vs_bundletrack": 8
+    }
+  },
+  "verified-flow-planes": {
+    "generated": {
+      "delta_vs_default": -0.0045903490165009175,
+      "mean_auc": 0.8872063963783862,
+      "sequences": {
+        "bleach0": {
+          "auc": 0.841344020515844,
+          "delta_vs_bundletrack": 0.057906536785215845,
+          "delta_vs_default": -0.027284370755845777,
+          "denominator": 662,
+          "over90": 0,
+          "published": 660
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "auc": 0.888973847460057,
+          "delta_vs_bundletrack": 0.02542469542852477,
+          "delta_vs_default": -0.0061422709006014875,
+          "denominator": 440,
+          "over90": 0,
+          "published": 440
+        },
+        "cracker_box_reorient": {
+          "auc": 0.9353969521069894,
+          "delta_vs_bundletrack": 0.03367228633668673,
+          "delta_vs_default": 0.0,
+          "denominator": 374,
+          "over90": 0,
+          "published": 374
+        },
+        "cracker_box_yalehand0": {
+          "auc": 0.8386294475491965,
+          "delta_vs_bundletrack": 0.02257099181921529,
+          "delta_vs_default": -3.103031772067055e-05,
+          "denominator": 1326,
+          "over90": 0,
+          "published": 1296
+        },
+        "mustard0": {
+          "auc": 0.9283919346365627,
+          "delta_vs_bundletrack": 0.004638159234523931,
+          "delta_vs_default": -0.0019573249879712984,
+          "denominator": 736,
+          "over90": 0,
+          "published": 736
+        },
+        "mustard_easy_00_02": {
+          "auc": 0.9275045935488688,
+          "delta_vs_bundletrack": 0.021410035284037954,
+          "delta_vs_default": -0.001736837696851179,
+          "denominator": 688,
+          "over90": 0,
+          "published": 688
+        },
+        "sugar_box1": {
+          "auc": 0.8949619150194296,
+          "delta_vs_bundletrack": -0.00902547153200628,
+          "delta_vs_default": -0.009676738642345084,
+          "denominator": 906,
+          "over90": 0,
+          "published": 906
+        },
+        "sugar_box_yalehand0": {
+          "auc": 0.8734914496252094,
+          "delta_vs_bundletrack": 0.04426860161647439,
+          "delta_vs_default": 0.00456645340369044,
+          "denominator": 1001,
+          "over90": 0,
+          "published": 1001
+        },
+        "tomato_soup_can_yalehand0": {
+          "auc": 0.8561634069433177,
+          "delta_vs_bundletrack": -0.029798489570803,
+          "delta_vs_default": 0.0009489787491367974,
+          "denominator": 1307,
+          "over90": 0,
+          "published": 1307
+        }
+      },
+      "wins_vs_bundletrack": 7
+    },
+    "reference": {
+      "delta_vs_default": 0.004054634655720658,
+      "mean_auc": 0.8904194305247793,
+      "sequences": {
+        "bleach0": {
+          "auc": 0.852545866818737,
+          "delta_vs_bundletrack": 0.14927213604608558,
+          "delta_vs_default": 0.016362530666861552,
+          "denominator": 662,
+          "over90": 0,
+          "published": 658
+        },
+        "bleach_hard_00_03_chaitanya": {
+          "auc": 0.8920210238352777,
+          "delta_vs_bundletrack": 0.001355295634033249,
+          "delta_vs_default": 0.002197078710548084,
+          "denominator": 440,
+          "over90": 0,
+          "published": 440
+        },
+        "cracker_box_reorient": {
+          "auc": 0.9294772883206222,
+          "delta_vs_bundletrack": -0.009533308921707118,
+          "delta_vs_default": -1.2857432043933414e-05,
+          "denominator": 374,
+          "over90": 0,
+          "published": 374
+        },
+        "cracker_box_yalehand0": {
+          "auc": 0.8453566229010013,
+          "delta_vs_bundletrack": 0.0836861711226925,
+          "delta_vs_default": 0.006372563570037237,
+          "denominator": 1326,
+          "over90": 0,
+          "published": 1295
+        },
+        "mustard0": {
+          "auc": 0.9338913172546941,
+          "delta_vs_bundletrack": 0.01916714700979305,
+          "delta_vs_default": 0.005653628638644714,
+          "denominator": 736,
+          "over90": 0,
+          "published": 736
+        },
+        "mustard_easy_00_02": {
+          "auc": 0.9430442824309968,
+          "delta_vs_bundletrack": 0.03447881882529524,
+          "delta_vs_default": -0.0020408639679324603,
+          "denominator": 688,
+          "over90": 0,
+          "published": 688
+        },
+        "sugar_box1": {
+          "auc": 0.8812934701782581,
+          "delta_vs_bundletrack": 0.011303607647636715,
+          "delta_vs_default": 0.0014455449534792608,
+          "denominator": 906,
+          "over90": 0,
+          "published": 905
+        },
+        "sugar_box_yalehand0": {
+          "auc": 0.8633827789456074,
+          "delta_vs_bundletrack": 0.018517407210796977,
+          "delta_vs_default": 0.006189250592034901,
+          "denominator": 1001,
+          "over90": 0,
+          "published": 999
+        },
+        "tomato_soup_can_yalehand0": {
+          "auc": 0.8727622240378199,
+          "delta_vs_bundletrack": 0.005636586421894907,
+          "delta_vs_default": 0.00032483616985656827,
+          "denominator": 1307,
+          "over90": 0,
+          "published": 1307
+        }
+      },
+      "wins_vs_bundletrack": 8
+    }
+  }
+}

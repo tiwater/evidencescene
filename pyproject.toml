@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evidencescene"
-version = "2.8.0"
+version = "3.1.0"
 description = "EvidenceScene: Observability-Conditioned 3D Scene Reconstruction for Robot Manipulation"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,7 +18,7 @@ keywords = [
     "3D-surface-reconstruction",
     "teleoperation",
     "factor-graph-observability",
-    "BundleTrack",
+    "multiview-rgbd-tracking",
     "revisable-surfel-map",
     "SAM2",
     "RGB-D",
@@ -27,23 +27,31 @@ keywords = [
 dependencies = [
     "numpy>=1.26.0",
     "scipy>=1.11.0",
+    "opencv-python-headless>=4.8.0",
+    "pillow>=10.0.0",
 ]
 
 [project.optional-dependencies]
+cuda12 = ["cupy-cuda12x>=13"]
+vision = [
+    "torch>=2.1",
+    "torchvision",
+    "transformers==4.49.0",
+    "einops",
+    "timm",
+]
 dev = [
     "setuptools>=68",
     "pytest>=8.0.0",
-    "opencv-python-headless>=4.8.0",
-    "pillow>=10.0.0",
 ]
 test = [
     "pytest>=8.0.0",
-    "opencv-python-headless>=4.8.0",
-    "pillow>=10.0.0",
 ]
 
 [project.scripts]
 evidencescene = "evidencescene.cli:main"
+evidencescene-explore = "evidencescene.explore_rgb:main"
+evidencescene-explore-sequence = "evidencescene.explore_sequence:main"
 
 [project.urls]
 Homepage = "https://tiwater.github.io/evidencescene/"

@@ -2,7 +2,10 @@
 
 **Release Date:** 2026-11-26
 
-`evidencescene v2.8.0` completes full runtime AVX-512/AVX2 SIMD dispatch across all native kernels, adds native multi-view per-voxel RGB fusion to `RevisableSurfelMap`, introduces C11 single-pass 2D height-grid foreground clustering (`cluster_height_grid_2d`) and azimuthal outer-rim extraction (`extract_rim_annulus_points`), enables zero-copy masked planar integration (`retain_camera_points=False`), and refreshes the public `kernel-v1` benchmark leaderboard (**`191.31x` geometric-mean speed-up** over baseline `04a1b6b`).
+**Correction (2026-11-28).** The seven published per-workload speedups below have a geometric mean of **171.59×**. The original release reported 191.31×. This correction recomputes the aggregate from the published rows. It covers synthetic CPU kernels.
+
+
+`evidencescene v2.8.0` completes full runtime AVX-512/AVX2 SIMD dispatch across all native kernels, adds native multi-view per-voxel RGB fusion to `RevisableSurfelMap`, introduces C11 single-pass 2D height-grid foreground clustering (`cluster_height_grid_2d`) and azimuthal outer-rim extraction (`extract_rim_annulus_points`), enables zero-copy masked planar integration (`retain_camera_points=False`), and refreshes the public `kernel-v1` benchmark leaderboard (**`171.59x` geometric-mean speed-up** over baseline `04a1b6b`).
 
 ## What's New
 
@@ -37,7 +40,7 @@
 | `surface_selection_60k_budget_1500` | `15.517` | **`0.0993`** | **`156.26x`** |
 | `circle_consensus_400_points_256_hypotheses` | `4.453` | **`0.0292`** | **`152.50x`** |
 | `circular_aperture_fit_400_points` | `4.348` | **`0.0255`** | **`170.51x`** |
-| **Geometric Mean (`kernel-v1`)** | — | — | **`191.31x`** |
+| **Geometric Mean (`kernel-v1`)** | — | — | **`171.59x`** |
 
 ## Verification
 - C11 extension builds with `0` warnings under `-Wall -O3 -std=c11 -fno-fast-math -ffp-contract=off`.

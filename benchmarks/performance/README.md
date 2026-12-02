@@ -82,7 +82,7 @@ speed-up** across the seven workloads, with **all output digests identical**.
 
 ## Historical development results (unversioned candidate)
 
-Historical measurements on the same host, Python 3.10.12, NumPy 1.21.5, warm process. The candidate SHA is not recorded in this table, so these values must not be attributed to HEAD.
+Historical measurements on the same host, Python 3.10.12, NumPy 1.21.5, warm process. The candidate SHA is not recorded in this table, so these values must not be attributed to HEAD. For dated v3 baseline measurements, see [Phase 0](../../docs/benchmarks/v3-baseline.md).
 
 | Case | Baseline (`04a1b6b`) | Previous (`6c0e8f4`) | Historical candidate (SHA not recorded here) | Speed-up (vs `04a1b6b`) |
 | --- | ---: | ---: | ---: | ---: |

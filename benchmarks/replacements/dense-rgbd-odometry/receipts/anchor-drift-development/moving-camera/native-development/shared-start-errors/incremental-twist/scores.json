@@ -1,0 +1,106 @@
+{
+  "1": {
+    "0": {
+      "eligible": 862,
+      "measured": 779,
+      "mean_absolute_error_deg": 1.0607439144793704,
+      "zero_mean_absolute_error_deg": 0.862435335700048,
+      "improved": 321,
+      "worsened": 458
+    },
+    "5": {
+      "eligible": 23,
+      "measured": 17,
+      "mean_absolute_error_deg": 6.312943044461163,
+      "zero_mean_absolute_error_deg": 9.054582736964294,
+      "improved": 14,
+      "worsened": 3
+    },
+    "15": {
+      "eligible": 4,
+      "measured": 3,
+      "mean_absolute_error_deg": 13.857017599807847,
+      "zero_mean_absolute_error_deg": 18.629377436826427,
+      "improved": 3,
+      "worsened": 0
+    }
+  },
+  "2": {
+    "0": {
+      "eligible": 850,
+      "measured": 710,
+      "mean_absolute_error_deg": 1.4191108429625616,
+      "zero_mean_absolute_error_deg": 1.1528823351822386,
+      "improved": 281,
+      "worsened": 429
+    },
+    "5": {
+      "eligible": 46,
+      "measured": 25,
+      "mean_absolute_error_deg": 7.926996178918489,
+      "zero_mean_absolute_error_deg": 9.676635417628065,
+      "improved": 20,
+      "worsened": 5
+    },
+    "15": {
+      "eligible": 8,
+      "measured": 3,
+      "mean_absolute_error_deg": 21.887764957350935,
+      "zero_mean_absolute_error_deg": 25.71801559880664,
+      "improved": 3,
+      "worsened": 0
+    }
+  },
+  "4": {
+    "0": {
+      "eligible": 826,
+      "measured": 578,
+      "mean_absolute_error_deg": 1.7143791011294187,
+      "zero_mean_absolute_error_deg": 1.3597336320518312,
+      "improved": 233,
+      "worsened": 345
+    },
+    "5": {
+      "eligible": 85,
+      "measured": 25,
+      "mean_absolute_error_deg": 9.876993535421967,
+      "zero_mean_absolute_error_deg": 11.908959847098721,
+      "improved": 20,
+      "worsened": 5
+    },
+    "15": {
+      "eligible": 16,
+      "measured": 4,
+      "mean_absolute_error_deg": 31.894200800684445,
+      "zero_mean_absolute_error_deg": 38.58467598243858,
+      "improved": 4,
+      "worsened": 0
+    }
+  },
+  "8": {
+    "0": {
+      "eligible": 778,
+      "measured": 424,
+      "mean_absolute_error_deg": 2.1050606735034214,
+      "zero_mean_absolute_error_deg": 1.6828589620576802,
+      "improved": 175,
+      "worsened": 249
+    },
+    "5": {
+      "eligible": 126,
+      "measured": 26,
+      "mean_absolute_error_deg": 10.621709347423526,
+      "zero_mean_absolute_error_deg": 11.687676667575916,
+      "improved": 17,
+      "worsened": 9
+    },
+    "15": {
+      "eligible": 30,
+      "measured": 2,
+      "mean_absolute_error_deg": 63.9158824760439,
+      "zero_mean_absolute_error_deg": 77.24179008324849,
+      "improved": 2,
+      "worsened": 0
+    }
+  }
+}

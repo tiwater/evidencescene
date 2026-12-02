@@ -1,0 +1,252 @@
+{
+  "backend": "trax-mujoco-so101",
+  "selection_input": "scripted",
+  "source_cameras": [
+    "front_top",
+    "wrist"
+  ],
+  "cloud_sha256": "181a5e2286b27f301aca4619c53dec0dd602475c1bf67d41b36880d0b82b260a",
+  "table_points": 3351,
+  "selections": [
+    {
+      "source_cursor": {
+        "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+        "epoch": 0,
+        "revision": 1
+      },
+      "committed_cursor": {
+        "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+        "epoch": 0,
+        "revision": 2
+      },
+      "entity_id": "fixed_tabletop",
+      "geometry": {
+        "owner_id": "sim-rgbd",
+        "owner_epoch": 0,
+        "owner_version": 1
+      },
+      "point_index": 2419,
+      "entity_point_m": [
+        0.3375,
+        -0.0859,
+        1.0018
+      ],
+      "support": 1,
+      "observation_ids": [
+        "181a5e2286b27f301aca4619c53dec0dd602475c1bf67d41b36880d0b82b260a"
+      ],
+      "reviewer_id": "scripted_operator",
+      "reason": "inspect alternate tabletop location"
+    },
+    {
+      "source_cursor": {
+        "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+        "epoch": 0,
+        "revision": 2
+      },
+      "committed_cursor": {
+        "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+        "epoch": 0,
+        "revision": 3
+      },
+      "entity_id": "fixed_tabletop",
+      "geometry": {
+        "owner_id": "sim-rgbd",
+        "owner_epoch": 0,
+        "owner_version": 1
+      },
+      "point_index": 2428,
+      "entity_point_m": [
+        0.3375,
+        0.095,
+        1.0018
+      ],
+      "support": 1,
+      "observation_ids": [
+        "181a5e2286b27f301aca4619c53dec0dd602475c1bf67d41b36880d0b82b260a"
+      ],
+      "reviewer_id": "scripted_operator",
+      "reason": "inspect alternate tabletop location"
+    }
+  ],
+  "attempts": [
+    {
+      "target": {
+        "entity_id": "fixed_tabletop",
+        "entity_point_m": [
+          0.3375,
+          -0.0859,
+          1.0018
+        ],
+        "frame_id": "sim_world",
+        "planned_cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 2
+        },
+        "cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 2
+        },
+        "pose_revision": 1,
+        "reason": "same_pose_revision",
+        "requirement_status": "satisfied",
+        "scene_point_m": [
+          0.3375,
+          -0.0859,
+          1.0018
+        ],
+        "selection_cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 2
+        },
+        "decision": "target_available",
+        "missing_evidence": []
+      },
+      "dispatched": true,
+      "check_time_ns": 72000000,
+      "start_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "command_m": [
+        0.3375,
+        -0.0859,
+        1.0718
+      ],
+      "feedback": {
+        "ok": true,
+        "status": "done",
+        "requested_xyz_m": [
+          0.3375,
+          -0.0859,
+          1.0718
+        ],
+        "ee_pos_m": [
+          0.3379,
+          -0.088,
+          1.0705
+        ],
+        "tracking_error_mm": 2.52,
+        "grasped_object_id": null
+      },
+      "measured_end_m": [
+        0.3379,
+        -0.088,
+        1.0705
+      ],
+      "error_m": 0.002501999200639387,
+      "within_15mm": true
+    },
+    {
+      "target": {
+        "entity_id": "fixed_tabletop",
+        "entity_point_m": [
+          0.3375,
+          -0.0859,
+          1.0018
+        ],
+        "frame_id": "sim_world",
+        "planned_cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 2
+        },
+        "cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 3
+        },
+        "pose_revision": 1,
+        "reason": "surface_selection_changed",
+        "requirement_status": "unknown",
+        "scene_point_m": null,
+        "selection_cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 2
+        },
+        "decision": "invalidate_plan",
+        "missing_evidence": [
+          "surface_selection_changed"
+        ]
+      },
+      "dispatched": false,
+      "check_time_ns": 392000000
+    },
+    {
+      "target": {
+        "entity_id": "fixed_tabletop",
+        "entity_point_m": [
+          0.3375,
+          0.095,
+          1.0018
+        ],
+        "frame_id": "sim_world",
+        "planned_cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 3
+        },
+        "cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 3
+        },
+        "pose_revision": 1,
+        "reason": "same_pose_revision",
+        "requirement_status": "satisfied",
+        "scene_point_m": [
+          0.3375,
+          0.095,
+          1.0018
+        ],
+        "selection_cursor": {
+          "scene_id": "7e21dff5-d596-465a-889c-33e48a90a2d9",
+          "epoch": 0,
+          "revision": 3
+        },
+        "decision": "target_available",
+        "missing_evidence": []
+      },
+      "dispatched": true,
+      "check_time_ns": 392000000,
+      "start_m": [
+        0.3379,
+        -0.088,
+        1.0705
+      ],
+      "command_m": [
+        0.3375,
+        0.095,
+        1.0718
+      ],
+      "feedback": {
+        "ok": true,
+        "status": "done",
+        "requested_xyz_m": [
+          0.3375,
+          0.095,
+          1.0718
+        ],
+        "ee_pos_m": [
+          0.3377,
+          0.0903,
+          1.0632
+        ],
+        "tracking_error_mm": 9.85,
+        "grasped_object_id": null
+      },
+      "measured_end_m": [
+        0.3377,
+        0.0903,
+        1.0632
+      ],
+      "error_m": 0.009802550688468933,
+      "within_15mm": true
+    }
+  ]
+}

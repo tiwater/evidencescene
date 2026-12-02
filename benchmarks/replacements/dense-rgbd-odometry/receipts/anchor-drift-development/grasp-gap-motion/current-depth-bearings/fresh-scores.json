@@ -1,0 +1,5797 @@
+{
+  "stages": {
+    "few_reference_views": 619,
+    "few_current_ranges": 17,
+    "few_shared_views": 180
+  },
+  "rows": [
+    {
+      "name": "20200709-subject-01/20200709_145132/836212060125/2.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9986940232075228,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9979296040269007,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9986940232075228,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/836212060125/9.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9637152420302427,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9504637584200183,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9637152420302427,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/836212060125/10.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9918382651129173,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9884736243023928,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9918382651129173,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/836212060125/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/836212060125/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9888528584899523,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9834102239971307,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9888528584899523,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/932122060857/2.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9907375936256065,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9891929279022625,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9907375936256065,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/932122060857/9.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9385145096579647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9166156662993945,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9385145096579647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/932122060857/10.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9330140178414877,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9325281454771094,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9330140178414877,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/932122060857/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9962455784981945,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9974468627867012,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9962455784981945,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145132/932122060857/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145132",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9975154340372963,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9958525409004153,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9975154340372963,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150654/836212060125/13.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9408956155344297,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9105389655908092,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9408956155344297,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150654/836212060125/15.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.7866109127925186,
+        "denominator": 71,
+        "published": 63,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8680991038573208,
+        "published": 69,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.7866109127925186,
+        "denominator": 71,
+        "published": 63,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150654/836212060125/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9914122176248324,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9860440154053584,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9914122176248324,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150654/932122060857/13.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.865238080875472,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8467179311941033,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.865238080875472,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150654/932122060857/15.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9969337834634787,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9966757740967214,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9969337834634787,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150654/932122060857/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150654",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.39496095811758264,
+        "denominator": 71,
+        "published": 37,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.3161042845011709,
+        "published": 64,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.39496095811758264,
+        "denominator": 71,
+        "published": 37,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/836212060125/6.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.7936148404420428,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.6921633753358335,
+        "published": 63,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.7936148404420428,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/836212060125/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9923147178363958,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9843005551019361,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9923147178363958,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/836212060125/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.993484527729969,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9889355673749014,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.993484527729969,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/836212060125/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9805623993441568,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9880417899000701,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9805623993441568,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/932122060857/6.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8661273314397475,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.6219548870198296,
+        "published": 63,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8661273314397475,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/932122060857/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9924061386171366,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9710457770373233,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9924061386171366,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/932122060857/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9950914145573856,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9905525028321095,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9950914145573856,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150911/932122060857/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150911",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9945050545587579,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9940383480166026,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9945050545587579,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155922/836212060125/1.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9982009766686357,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9937993774067974,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9982009766686357,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155922/836212060125/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9765227424884207,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9856430004766183,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9765227424884207,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155922/836212060125/21.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8822932038949286,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.7408443127534576,
+        "published": 69,
+        "denominator": 71,
+        "over90": 15
+      },
+      "candidate": {
+        "auc": 0.8822932038949286,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155922/932122060857/1.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155922/932122060857/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9936567923145639,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9918354213551533,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9936567923145639,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155922/932122060857/21.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155922",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8843633824405324,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8582680902896397,
+        "published": 69,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8843633824405324,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/839512060362/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9979987902257762,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9976775205648679,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9979987902257762,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/839512060362/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9625469096348238,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9658085001372361,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9625469096348238,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/839512060362/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9972123450462311,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9958054118308702,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9972123450462311,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/839512060362/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9650408639014765,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9778724113135905,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9650408639014765,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/839512060362/21.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.993777101702091,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9945010226471109,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.993777101702091,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/932122060861/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9966246340274135,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9955217066046957,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9966246340274135,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/932122060861/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.95305082756873,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9500524756777473,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.95305082756873,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/932122060861/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/932122060861/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9858830793399103,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9711985933876669,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9858830793399103,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_150326/932122060861/21.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150326",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/839512060362/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9973359389884562,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9973821718805684,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9973359389884562,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/839512060362/7.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9853865162424414,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9914430372914532,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9853865162424414,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/839512060362/14.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9974268574880488,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.996789781073253,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9974268574880488,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/839512060362/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8905090932807622,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.894105914679192,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8905090932807622,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/839512060362/21.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9386383325573664,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.919818922047514,
+        "published": 66,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9386383325573664,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/932122060861/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 67,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 67,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/932122060861/7.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9956146554226545,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.992840867497874,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9956146554226545,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/932122060861/14.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9924640702763228,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9867049175650975,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9924640702763228,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/932122060861/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9867357608494169,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9861039285507062,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9867357608494169,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_153322/932122060861/21.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_153322",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9340355585991884,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.898027614085489,
+        "published": 67,
+        "denominator": 67,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9340355585991884,
+        "denominator": 67,
+        "published": 67,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/839512060362/2.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9981313579251265,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9945663889050953,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9981313579251265,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/839512060362/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.856996636182491,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8165354144433883,
+        "published": 67,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.856996636182491,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/839512060362/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9979717533254588,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.997640784286356,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9979717533254588,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/839512060362/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9944929858911774,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9935968664933231,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9944929858911774,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/839512060362/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9990733887066497,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9990733887066497,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/932122060861/2.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9875838976890364,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9884147017916625,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9875838976890364,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/932122060861/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9209352706898382,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8298923016261566,
+        "published": 67,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9209352706898382,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/932122060861/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/932122060861/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.992649584298984,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9914234492228318,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.992649584298984,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_151204/932122060861/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151204",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9929534646601077,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9914024297711832,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9929534646601077,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/839512060362/1.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.998113819290002,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9971910057029455,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.998113819290002,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/839512060362/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9886284050905314,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9851299779552056,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9886284050905314,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/839512060362/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9216631747968669,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9489348690714835,
+        "published": 72,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9216631747968669,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/839512060362/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.6886759385618723,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.7780636933818289,
+        "published": 71,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.6886759385618723,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/932122060861/1.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/932122060861/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8683613427617686,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8734380177175711,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8683613427617686,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/932122060861/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.995706910976569,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9955448671708023,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.995706910976569,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154029/932122060861/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154029",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.7991041158474723,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.7747789218570106,
+        "published": 70,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.7991041158474723,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/840412060917/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9974255320589999,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9972596736136106,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9974255320589999,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/840412060917/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9953969226745943,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9940226501219926,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9953969226745943,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/840412060917/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9955787237931981,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9962084047123547,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9955787237931981,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/840412060917/17.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9610231430604766,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9610462934817646,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9610231430604766,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/840412060917/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9940396603094719,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9922099759594439,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9940396603094719,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/932122061900/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.994517909564418,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9959139677629434,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.994517909564418,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/932122061900/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9969657672121193,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9950592664111036,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9969657672121193,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/932122061900/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.998383674016934,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9966862029858902,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.998383674016934,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/932122061900/17.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9112043107701181,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9130982242248037,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9112043107701181,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152056/932122061900/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152056",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9936606605039817,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9882487177746863,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9936606605039817,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/840412060917/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9961061215994647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9961751694087554,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9961061215994647,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/840412060917/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9953382507415174,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9951124396536964,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9953382507415174,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/840412060917/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9909986860400662,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9795001988468957,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9909986860400662,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/840412060917/17.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9446423057784021,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.927236819059682,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9446423057784021,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/840412060917/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9932601159503548,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9864159482761545,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9932601159503548,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/932122061900/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9982783212897177,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9974903852677719,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9982783212897177,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/932122061900/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9935269127081812,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9926792987947258,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9935269127081812,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/932122061900/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9884050198512196,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9867652126406187,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9884050198512196,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/932122061900/17.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9101450444449112,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9104467697140015,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9101450444449112,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152240/932122061900/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152240",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9839581314282358,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9794129141543021,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9839581314282358,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155058/840412060917/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9950238545112838,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9941209274476489,
+        "published": 75,
+        "denominator": 75,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9950238545112838,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155058/840412060917/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9919021444883694,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9918640504986179,
+        "published": 75,
+        "denominator": 75,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9919021444883694,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155058/840412060917/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.6191056148622547,
+        "denominator": 75,
+        "published": 56,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.6365467936110369,
+        "published": 68,
+        "denominator": 75,
+        "over90": 34
+      },
+      "candidate": {
+        "auc": 0.6191056148622547,
+        "denominator": 75,
+        "published": 56,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155058/932122061900/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9966863689820169,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9957829902884223,
+        "published": 75,
+        "denominator": 75,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9966863689820169,
+        "denominator": 75,
+        "published": 75,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155058/932122061900/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.912950062175185,
+        "denominator": 75,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9566666369990677,
+        "published": 75,
+        "denominator": 75,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.912950062175185,
+        "denominator": 75,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155058/932122061900/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155058",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.7078304574972885,
+        "denominator": 75,
+        "published": 64,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.783093804693818,
+        "published": 72,
+        "denominator": 75,
+        "over90": 31
+      },
+      "candidate": {
+        "auc": 0.7078304574972885,
+        "denominator": 75,
+        "published": 64,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/840412060917/2.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9979135677792248,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9979228067931177,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9979135677792248,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/840412060917/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.993454327736304,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9955749745702636,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.993454327736304,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/840412060917/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9967427577200787,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9972114910851839,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9967427577200787,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/840412060917/20.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.5860323050961477,
+        "denominator": 69,
+        "published": 65,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.42204009632196365,
+        "published": 64,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.5860323050961477,
+        "denominator": 69,
+        "published": 65,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/840412060917/21.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9882965590005255,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9875638640305364,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9882965590005255,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/932122061900/2.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9982114837160418,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9967042347970871,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9982114837160418,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/932122061900/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9976158249760656,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9967116595247562,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9976158249760656,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/932122061900/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9952600082350951,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9952812067216216,
+        "published": 69,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9952600082350951,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/932122061900/20.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.661108704916447,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.5003432250191999,
+        "published": 63,
+        "denominator": 69,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.661108704916447,
+        "denominator": 69,
+        "published": 69,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155356/932122061900/21.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155356",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.796472817168053,
+        "denominator": 69,
+        "published": 57,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.399654916028152,
+        "published": 62,
+        "denominator": 69,
+        "over90": 22
+      },
+      "candidate": {
+        "auc": 0.796472817168053,
+        "denominator": 69,
+        "published": 57,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/841412060263/2.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9516095244146661,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9363212997221048,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9516095244146661,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/841412060263/3.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9920814587938837,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9865922957464853,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9920814587938837,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/841412060263/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9943822891187828,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9938242695173669,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9943822891187828,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/841412060263/21.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.48451209938912915,
+        "denominator": 71,
+        "published": 35,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.4780663226549337,
+        "published": 35,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.48451209938912915,
+        "denominator": 71,
+        "published": 35,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/932122062010/2.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9340860162160033,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9286544773324374,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9340860162160033,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/932122062010/3.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9982282761138527,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9978276983562598,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9982282761138527,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/932122062010/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9972738159595331,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9970800303717263,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9972738159595331,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142446/932122062010/21.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142446",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.989390841164463,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9893033476744318,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.989390841164463,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/841412060263/7.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9738379839053665,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9208623320597805,
+        "published": 70,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9738379839053665,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/841412060263/9.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9212753156259952,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8881336592063784,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9212753156259952,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/841412060263/17.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9940624602686818,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9961754778915917,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9940624602686818,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/841412060263/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9898491909128794,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9931548284114142,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9898491909128794,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/932122062010/7.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9802856287093707,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.989265703851805,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9802856287093707,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/932122062010/9.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9586563092307908,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9599520300748396,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9586563092307908,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/932122062010/17.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9941432835526546,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.996300291416287,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9941432835526546,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_144854/932122062010/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_144854",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9914099479392728,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9909431170899328,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9914099479392728,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/841412060263/3.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9956724420735009,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9912384042947477,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9956724420735009,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/841412060263/15.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8590212997146498,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8942405244252376,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8590212997146498,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/841412060263/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9951919737816194,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9951951680360793,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9951919737816194,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/841412060263/21.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9555728670546813,
+        "denominator": 73,
+        "published": 70,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9555728670546813,
+        "denominator": 73,
+        "published": 70,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/932122062010/3.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9969556915437808,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9970616707493971,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9969556915437808,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/932122062010/15.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.5755366892248089,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.7240931852834392,
+        "published": 72,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.5755366892248089,
+        "denominator": 73,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/932122062010/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9981190898128641,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9974332313061084,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9981190898128641,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154304/932122062010/21.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154304",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9950886956278453,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9923888707397512,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9950886956278453,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/841412060263/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9947462264011255,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9254141963268914,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9947462264011255,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/841412060263/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9951316061712229,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9942838832853124,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9951316061712229,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/841412060263/13.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.964219451653191,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9659487877513916,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.964219451653191,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/841412060263/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.973661641585026,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.967788424654528,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.973661641585026,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/841412060263/20.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.4940978667350393,
+        "denominator": 71,
+        "published": 40,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.4902894101134603,
+        "published": 63,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.4940978667350393,
+        "denominator": 71,
+        "published": 40,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/932122062010/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9895515440958186,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9863942477693323,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9895515440958186,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/932122062010/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9949652529308831,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9918771518816317,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9949652529308831,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/932122062010/13.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9935475544495903,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9949682232553521,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9935475544495903,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/932122062010/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9096676069615321,
+        "denominator": 71,
+        "published": 65,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.5559709676699106,
+        "published": 66,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9096676069615321,
+        "denominator": 71,
+        "published": 65,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_155633/932122062010/20.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_155633",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.7819554340411694,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.6655576500051293,
+        "published": 66,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.7819554340411694,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/836212060125/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9981884251126778,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9920898399592739,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9981884251126778,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/836212060125/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9468879239824955,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9478660735369767,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9468879239824955,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/836212060125/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9957279602081183,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9950598003690508,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9957279602081183,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/836212060125/13.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9695725136375819,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9653012277326957,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9695725136375819,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/932122061900/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9958849195542391,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9949141869831952,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9958849195542391,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/932122061900/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9470266391030732,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9344003074023797,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9470266391030732,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/932122061900/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.998185955514907,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9978958107190006,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.998185955514907,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_145837/932122061900/13.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145837",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9949828583011956,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9951326622970798,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9949828583011956,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152541/836212060125/6.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9894066629370903,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9841773858891902,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9894066629370903,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152541/836212060125/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9615705815693967,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9670624934604594,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9615705815693967,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152541/836212060125/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9880069522671817,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9889528027148372,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9880069522671817,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152541/932122061900/6.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9969819788624074,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9964238040275316,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9969819788624074,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152541/932122061900/18.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9549189835405976,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.957318950389218,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9549189835405976,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_152541/932122061900/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_152541",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9916055891664097,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9939640436804416,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9916055891664097,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/836212060125/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9918880319125042,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9892868437879808,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9918880319125042,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/836212060125/8.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9881965701352853,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9917972722448847,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9881965701352853,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/836212060125/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9351427805730196,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8713988348381411,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9351427805730196,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/836212060125/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9475998540885294,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9311559872560328,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9475998540885294,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/932122061900/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9863226768488499,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9870263122934694,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9863226768488499,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/932122061900/8.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9961136846379327,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9959210014022547,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9961136846379327,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/932122061900/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.99093985117708,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9932080438523245,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.99093985117708,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_153152/932122061900/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_153152",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8990268149363082,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8184611964157819,
+        "published": 67,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8990268149363082,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/836212060125/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.998205747725888,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.997300084765897,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.998205747725888,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/836212060125/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8104508159950031,
+        "denominator": 71,
+        "published": 61,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8094570686463692,
+        "published": 70,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8104508159950031,
+        "denominator": 71,
+        "published": 61,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/836212060125/8.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9944130742141458,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9946173284700499,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9944130742141458,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/836212060125/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9910005866866203,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9933965038734386,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9910005866866203,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/836212060125/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.34051165651650384,
+        "denominator": 71,
+        "published": 38,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.6938515989706843,
+        "published": 67,
+        "denominator": 71,
+        "over90": 3
+      },
+      "candidate": {
+        "auc": 0.34051165651650384,
+        "denominator": 71,
+        "published": 38,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/932122061900/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9952360341953173,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9915887384073797,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9952360341953173,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/932122061900/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9962885967851429,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9967996072072217,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9962885967851429,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/932122061900/8.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.996969995978053,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9971122118412438,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.996969995978053,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/932122061900/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9941716204040421,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9916516950530071,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9941716204040421,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154808/932122061900/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154808",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8749976337212699,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.5788495168436656,
+        "published": 67,
+        "denominator": 71,
+        "over90": 25
+      },
+      "candidate": {
+        "auc": 0.8749976337212699,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/839512060362/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9742366609167094,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9734304725272092,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9742366609167094,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/839512060362/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.996827371687748,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9971641912334638,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.996827371687748,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/839512060362/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9944798642335733,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9904783085856508,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9944798642335733,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/839512060362/14.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.0,
+        "published": 0,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/839512060362/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9947655101657512,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9966015197375087,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9947655101657512,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/932122062010/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9799891311173214,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9783426423357386,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9799891311173214,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/932122062010/4.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9953941508619377,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9936544250988093,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9953941508619377,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/932122062010/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9975203528018943,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9969962496799737,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9975203528018943,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/932122062010/14.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9949627040559794,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9938200460806071,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9949627040559794,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_142123/932122062010/16.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_142123",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9978624762868153,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9942637863087389,
+        "published": 73,
+        "denominator": 73,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9978624762868153,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/839512060362/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9956450817091357,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9908672333175151,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9956450817091357,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/839512060362/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9937892245874446,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9962142163491038,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9937892245874446,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/839512060362/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9897172697461113,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.986813431937822,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9897172697461113,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/839512060362/15.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9540752715597657,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9474055628132767,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9540752715597657,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/932122062010/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9953295107585977,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9949278716558724,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9953295107585977,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/932122062010/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.996256614011261,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9964139755856284,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.996256614011261,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/932122062010/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9918528211443325,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.992580534521271,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9918528211443325,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200709-subject-01/20200709_151502/932122062010/15.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_151502",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9541773902862762,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9478300739915261,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9541773902862762,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/839512060362/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8372570924234707,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8722157302946827,
+        "published": 70,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8372570924234707,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/839512060362/6.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9925401574943093,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9892977400542077,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9925401574943093,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/839512060362/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9929831589682611,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9923205973953408,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9929831589682611,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/839512060362/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9913888227273847,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9948345564303552,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9913888227273847,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/932122062010/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8228727819700078,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.8153463323936232,
+        "published": 69,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8228727819700078,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/932122062010/6.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9967626574437461,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.995648006292111,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9967626574437461,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/932122062010/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.989281594056864,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9908441471293743,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.989281594056864,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_150346/932122062010/11.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_150346",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9893781124329228,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9741648396715806,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9893781124329228,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154335/839512060362/2.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.983111055171473,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9560333510338832,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.983111055171473,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154335/839512060362/15.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.8553642265241589,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.7825477662134103,
+        "published": 66,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.8553642265241589,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154335/839512060362/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9923573272825501,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.996776145607312,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9923573272825501,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154335/932122062010/2.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9973865273368115,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.9965047706107485,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9973865273368115,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154335/932122062010/15.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "grasped": true,
+      "additions": [],
+      "sdk": {
+        "auc": 0.651273544030735,
+        "denominator": 71,
+        "published": 54,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.6295271442739644,
+        "published": 68,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.651273544030735,
+        "denominator": 71,
+        "published": 54,
+        "over90": 0
+      }
+    },
+    {
+      "name": "20200813-subject-02/20200813_154335/932122062010/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_154335",
+      "grasped": false,
+      "additions": [],
+      "sdk": {
+        "auc": 0.9934604696951046,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      },
+      "native": {
+        "auc": 0.98785759751438,
+        "published": 71,
+        "denominator": 71,
+        "over90": 0
+      },
+      "candidate": {
+        "auc": 0.9934604696951046,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0
+      }
+    }
+  ],
+  "results": {
+    "all": {
+      "sdk": {
+        "per_recording": [
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142123",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142446",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_144854",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145132",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145837",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150326",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150654",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_151502",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152056",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152240",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152541",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_153322",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150346",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150911",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_151204",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_153152",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154029",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154304",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154335",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154808",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155058",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155356",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155633",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155922",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 6
+          }
+        ],
+        "recordings_without_scorable_reference": [],
+        "frame_counts_and_rates": {
+          "native": {
+            "labeled": 14450,
+            "published": 13642,
+            "over90": 0,
+            "coverage": 0.944083044982699,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          },
+          "candidate": {
+            "labeled": 14450,
+            "published": 13642,
+            "over90": 0,
+            "coverage": 0.944083044982699,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          }
+        },
+        "passes_accuracy_and_reliability_gates": false,
+        "recording_mean_paired_auc_gain": 0.0,
+        "worst_recording": {
+          "cluster": "20200709-subject-01",
+          "recording": "20200709_142123",
+          "paired_auc_gain": 0.0,
+          "scored_camera_object_tracks": 10
+        },
+        "paired_cluster_bootstrap_95pct": [
+          0.0,
+          0.0
+        ],
+        "leave_one_cluster_out": {
+          "20200709-subject-01": 0.0,
+          "20200813-subject-02": 0.0
+        }
+      },
+      "native": {
+        "per_recording": [
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142123",
+            "paired_auc_gain": 0.0011286580540030068,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142446",
+            "paired_auc_gain": 0.004236822474320945,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_144854",
+            "paired_auc_gain": 0.008591585017872827,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145132",
+            "paired_auc_gain": 0.004721416838885928,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145837",
+            "paired_auc_gain": 0.0029746608018294957,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150326",
+            "paired_auc_gain": 0.00036969092826668606,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150654",
+            "paired_auc_gain": 0.008645248960471705,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_151502",
+            "paired_auc_gain": 0.002223785453863633,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152056",
+            "paired_auc_gain": 0.0008442926915718241,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152240",
+            "paired_auc_gain": 0.004342375401546672,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152541",
+            "paired_auc_gain": -0.0009014553030990968,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_153322",
+            "paired_auc_gain": 0.005492962903351028,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150346",
+            "paired_auc_gain": -0.0015259465180386261,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150911",
+            "paired_auc_gain": 0.047134202738373224,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_151204",
+            "paired_auc_gain": 0.1137316002828873,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_153152",
+            "paired_auc_gain": 0.019621846527329942,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154029",
+            "paired_auc_gain": -0.01160345569147063,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154304",
+            "paired_auc_gain": 0.09743846174987374,
+            "scored_camera_object_tracks": 8
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154335",
+            "paired_auc_gain": 0.020617729131189144,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154808",
+            "paired_auc_gain": -0.005237859185697069,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155058",
+            "paired_auc_gain": -0.022429450170368903,
+            "scored_camera_object_tracks": 6
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155356",
+            "paired_auc_gain": 0.07220998814521011,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155633",
+            "paired_auc_gain": 0.05530512423116587,
+            "scored_camera_object_tracks": 10
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155922",
+            "paired_auc_gain": 0.027441149254235835,
+            "scored_camera_object_tracks": 6
+          }
+        ],
+        "recordings_without_scorable_reference": [],
+        "frame_counts_and_rates": {
+          "native": {
+            "labeled": 14450,
+            "published": 13584,
+            "over90": 130,
+            "coverage": 0.9400692041522491,
+            "severe_per_labeled": 0.008996539792387544,
+            "severe_per_published": 0.009570082449941108
+          },
+          "candidate": {
+            "labeled": 14450,
+            "published": 13642,
+            "over90": 0,
+            "coverage": 0.944083044982699,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          }
+        },
+        "passes_accuracy_and_reliability_gates": true,
+        "recording_mean_paired_auc_gain": 0.018973893113232273,
+        "worst_recording": {
+          "cluster": "20200813-subject-02",
+          "recording": "20200813_155058",
+          "paired_auc_gain": -0.022429450170368903,
+          "scored_camera_object_tracks": 6
+        },
+        "paired_cluster_bootstrap_95pct": [
+          0.003555837018573721,
+          0.03439194920789083
+        ],
+        "leave_one_cluster_out": {
+          "20200709-subject-01": 0.03439194920789083,
+          "20200813-subject-02": 0.003555837018573723
+        }
+      }
+    },
+    "grasped": {
+      "sdk": {
+        "per_recording": [
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142123",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142446",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_144854",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145132",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145837",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150326",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150654",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_151502",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152056",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152240",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152541",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_153322",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150346",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150911",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_151204",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_153152",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154029",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154304",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154335",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154808",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155058",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155356",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155633",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155922",
+            "paired_auc_gain": 0.0,
+            "scored_camera_object_tracks": 2
+          }
+        ],
+        "recordings_without_scorable_reference": [],
+        "frame_counts_and_rates": {
+          "native": {
+            "labeled": 3436,
+            "published": 3318,
+            "over90": 0,
+            "coverage": 0.9656577415599534,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          },
+          "candidate": {
+            "labeled": 3436,
+            "published": 3318,
+            "over90": 0,
+            "coverage": 0.9656577415599534,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          }
+        },
+        "passes_accuracy_and_reliability_gates": false,
+        "recording_mean_paired_auc_gain": 0.0,
+        "worst_recording": {
+          "cluster": "20200709-subject-01",
+          "recording": "20200709_142123",
+          "paired_auc_gain": 0.0,
+          "scored_camera_object_tracks": 2
+        },
+        "paired_cluster_bootstrap_95pct": [
+          0.0,
+          0.0
+        ],
+        "leave_one_cluster_out": {
+          "20200709-subject-01": 0.0,
+          "20200813-subject-02": 0.0
+        }
+      },
+      "native": {
+        "per_recording": [
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142123",
+            "paired_auc_gain": 0.0012263385855414977,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_142446",
+            "paired_auc_gain": 0.010359881788063574,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_144854",
+            "paired_auc_gain": 0.01592296778778396,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145132",
+            "paired_auc_gain": 0.017575163484397305,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_145837",
+            "paired_auc_gain": 0.0058240910731061635,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150326",
+            "paired_auc_gain": -0.00013161930571475855,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_150654",
+            "paired_auc_gain": 0.024438399812494627,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_151502",
+            "paired_auc_gain": 0.006508512520619569,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152056",
+            "paired_auc_gain": -0.000958531937986784,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152240",
+            "paired_auc_gain": 0.008551880724814886,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_152541",
+            "paired_auc_gain": -0.003945939369841556,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200709-subject-01",
+            "recording": "20200709_153322",
+            "paired_auc_gain": 0.02741367751177587,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150346",
+            "paired_auc_gain": -0.013716094147413704,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_150911",
+            "paired_auc_gain": 0.1728119547630636,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_151204",
+            "paired_auc_gain": 0.06575209540139215,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_153152",
+            "paired_auc_gain": 0.0485047426765115,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154029",
+            "paired_auc_gain": -0.032531280414747454,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154304",
+            "paired_auc_gain": -0.09188786038460905,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154335",
+            "paired_auc_gain": 0.04728143003375962,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_154808",
+            "paired_auc_gain": -0.028595912788288047,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155058",
+            "paired_auc_gain": -0.04635226297265588,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155356",
+            "paired_auc_gain": 0.16237884433571556,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155633",
+            "paired_auc_gain": 0.060103120328809545,
+            "scored_camera_object_tracks": 2
+          },
+          {
+            "cluster": "20200813-subject-02",
+            "recording": "20200813_155922",
+            "paired_auc_gain": 0.08377209164618182,
+            "scored_camera_object_tracks": 2
+          }
+        ],
+        "recordings_without_scorable_reference": [],
+        "frame_counts_and_rates": {
+          "native": {
+            "labeled": 3436,
+            "published": 3348,
+            "over90": 108,
+            "coverage": 0.9743888242142026,
+            "severe_per_labeled": 0.03143189755529686,
+            "severe_per_published": 0.03225806451612903
+          },
+          "candidate": {
+            "labeled": 3436,
+            "published": 3318,
+            "over90": 0,
+            "coverage": 0.9656577415599534,
+            "severe_per_labeled": 0.0,
+            "severe_per_published": 0.0
+          }
+        },
+        "passes_accuracy_and_reliability_gates": false,
+        "recording_mean_paired_auc_gain": 0.022512737131365583,
+        "worst_recording": {
+          "cluster": "20200813-subject-02",
+          "recording": "20200813_154304",
+          "paired_auc_gain": -0.09188786038460905,
+          "scored_camera_object_tracks": 2
+        },
+        "paired_cluster_bootstrap_95pct": [
+          0.009398735222921195,
+          0.03562673903980997
+        ],
+        "leave_one_cluster_out": {
+          "20200709-subject-01": 0.035626739039809965,
+          "20200813-subject-02": 0.009398735222921192
+        }
+      }
+    }
+  }
+}

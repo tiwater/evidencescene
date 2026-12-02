@@ -1,0 +1,1530 @@
+{
+  "sdk": "bb7fa69fdc479ff1b7d9d1a653aae9e45c0541c5",
+  "alternate": "74e877a89acd4a8c0f0786b291bf281ee347a36c",
+  "tracking_harness_sha256": "1a1e1f825bb15dec94145c8c23a6ead483535b349ca53ecc2e535501d1244a90",
+  "native_identities": {
+    "bundletrack": {
+      "build_binaries": {
+        "libBundleTrack.so": "2c8e277cbd9949d5d2a76d18ad971514bfdd08c6275a679ade0c2dbcfe188d39",
+        "libMY_CUDA_LIB.so": "62c73d381b0fb24c58bf75243b545cdf3fcfb92566cf03fb03d12d8055bd0a85",
+        "my_cpp.cpython-312-x86_64-linux-gnu.so": "a61112762c360e0d361108cad686173721fae213824671d7c76a8a4679992ba5"
+      },
+      "checkpoint_sha256": "21f5bec5968178e8bc8b7633441836fe5de4f47d861dd2cd7dc38e271b0479ec",
+      "dependency_manifest_sha256": "99aad18d91b3632a7205b54f50d987d78c45ac5f4021b2f77a4464fa423c28ed",
+      "source_diff_sha256": "66d8d21160c098d253ae19c9cf42a288c3da9f349b4d785c02586278341aee71",
+      "source_revision": "ffa67d425240b5b76d2e387a7dd3d3735a7cf1a1",
+      "tracking_config": {
+        "SPDLOG": 1,
+        "USE_GRAY": true,
+        "bundle": {
+          "depth_association_radius": 5,
+          "feature_edge_dist_thres": 0.01,
+          "feature_edge_normal_thres": 30,
+          "icp_pose_rot_thres": 60,
+          "image_downscale": [
+            4
+          ],
+          "max_BA_frames": 4,
+          "max_optimized_feature_loss": 0.03,
+          "min_fm_edges_newframe": 15,
+          "non_neighbor_max_rot": 90,
+          "non_neighbor_min_visible": 0.1,
+          "num_iter_inner": 5,
+          "num_iter_outter": 7,
+          "robust_delta": 0.005,
+          "subset_selection_method": "normal_orientation_nearest",
+          "w_fm": 1,
+          "w_p2p": 1,
+          "w_pm": 0,
+          "w_rpi": 0,
+          "w_sdf": 0,
+          "window_size": 5
+        },
+        "data_dir": "/mnt/9a72c439-d0a7-45e8-8d20-d7a235d02763/DATASET/HO3D_v3/evaluation/SM1",
+        "depth_processing": {
+          "bilateral_filter": {
+            "radius": 2,
+            "sigma_D": 2,
+            "sigma_R": 100000
+          },
+          "denoise_cloud": false,
+          "edge_normal_thres": 10,
+          "erode": {
+            "diff": 0.001,
+            "radius": 1,
+            "ratio": 0.8
+          },
+          "outlier_removal": {
+            "num": 30,
+            "std_mul": 3
+          },
+          "percentile": 95,
+          "zfar": 2.0
+        },
+        "erode_mask": 3,
+        "feature_corres": {
+          "map_points": true,
+          "max_dist_neighbor": 0.1,
+          "max_dist_no_neighbor": 0.01,
+          "max_normal_neighbor": 30,
+          "max_normal_no_neighbor": 20,
+          "max_view_normal_angle": 180,
+          "min_match_with_ref": 5,
+          "mutual": true,
+          "rematch_after_nerf": false,
+          "resize": 320,
+          "suppression_patch_size": 5
+        },
+        "init_pose_dir": "",
+        "keyframe": {
+          "min_feat_num": 0,
+          "min_interval": 3,
+          "min_rot": 5,
+          "min_trans": 0,
+          "min_visible": 1
+        },
+        "model_dir": "",
+        "model_name": "textured_simple",
+        "nerf_port": "9999",
+        "p2p": {
+          "max_dist": 0.02,
+          "max_normal_angle": 45,
+          "projective": false
+        },
+        "port": "5555",
+        "ransac": {
+          "desired_succ_rate": 0.99,
+          "epipolar_thres": 1,
+          "inlier_dist": 0.01,
+          "inlier_normal_angle": 20,
+          "max_iter": 2000,
+          "max_rot_deg_neighbor": 30,
+          "max_rot_no_neighbor": 10,
+          "max_trans_neighbor": 0.02,
+          "max_trans_no_neighbor": 0.01,
+          "min_match_after_ransac": 5,
+          "num_sample": 3
+        },
+        "sdf_edge": {
+          "max_dist": 0.02
+        },
+        "seg_port": "1111",
+        "segmentation": {
+          "ob_scales": [
+            0.3,
+            0.3,
+            0.3
+          ],
+          "tolerance": 0.03
+        },
+        "shape": {
+          "max_weight": 100,
+          "res": 0.005,
+          "truncate_dist": 0.005,
+          "xrange": [
+            -0.2,
+            0.2
+          ],
+          "yrange": [
+            -0.2,
+            0.2
+          ],
+          "zrange": [
+            -0.2,
+            0.2
+          ]
+        },
+        "sift": {
+          "contrastThreshold": 0.01,
+          "edgeThreshold": 50,
+          "max_match_per_query": 5,
+          "nOctaveLayers": 3,
+          "scales": [
+            2,
+            4,
+            8
+          ],
+          "sigma": 1.6
+        },
+        "visible_angle": 70
+      }
+    },
+    "bundletrack-online": {
+      "build_binaries": {
+        "libBundleTrack.so": "2c8e277cbd9949d5d2a76d18ad971514bfdd08c6275a679ade0c2dbcfe188d39",
+        "libMY_CUDA_LIB.so": "62c73d381b0fb24c58bf75243b545cdf3fcfb92566cf03fb03d12d8055bd0a85",
+        "my_cpp.cpython-312-x86_64-linux-gnu.so": "a61112762c360e0d361108cad686173721fae213824671d7c76a8a4679992ba5"
+      },
+      "checkpoint_sha256": "21f5bec5968178e8bc8b7633441836fe5de4f47d861dd2cd7dc38e271b0479ec",
+      "dependency_manifest_sha256": "99aad18d91b3632a7205b54f50d987d78c45ac5f4021b2f77a4464fa423c28ed",
+      "source_diff_sha256": "66d8d21160c098d253ae19c9cf42a288c3da9f349b4d785c02586278341aee71",
+      "source_revision": "ffa67d425240b5b76d2e387a7dd3d3735a7cf1a1",
+      "tracking_config": {
+        "SPDLOG": 0,
+        "USE_GRAY": true,
+        "bundle": {
+          "depth_association_radius": 5,
+          "feature_edge_dist_thres": 0.01,
+          "feature_edge_normal_thres": 30,
+          "icp_pose_rot_thres": 60,
+          "image_downscale": [
+            4
+          ],
+          "max_BA_frames": 4,
+          "max_optimized_feature_loss": 0.03,
+          "min_fm_edges_newframe": 15,
+          "non_neighbor_max_rot": 90,
+          "non_neighbor_min_visible": 0.1,
+          "num_iter_inner": 5,
+          "num_iter_outter": 7,
+          "robust_delta": 0.005,
+          "subset_selection_method": "normal_orientation_nearest",
+          "w_fm": 1,
+          "w_p2p": 1,
+          "w_pm": 0,
+          "w_rpi": 0,
+          "w_sdf": 0,
+          "window_size": 3
+        },
+        "data_dir": "/mnt/9a72c439-d0a7-45e8-8d20-d7a235d02763/DATASET/HO3D_v3/evaluation/SM1",
+        "depth_processing": {
+          "bilateral_filter": {
+            "radius": 2,
+            "sigma_D": 2,
+            "sigma_R": 100000
+          },
+          "denoise_cloud": false,
+          "edge_normal_thres": 10,
+          "erode": {
+            "diff": 0.001,
+            "radius": 1,
+            "ratio": 0.8
+          },
+          "outlier_removal": {
+            "num": 30,
+            "std_mul": 3
+          },
+          "percentile": 95,
+          "zfar": 2.0
+        },
+        "erode_mask": 3,
+        "feature_corres": {
+          "map_points": true,
+          "max_dist_neighbor": 0.1,
+          "max_dist_no_neighbor": 0.01,
+          "max_normal_neighbor": 30,
+          "max_normal_no_neighbor": 20,
+          "max_view_normal_angle": 180,
+          "min_match_with_ref": 5,
+          "mutual": true,
+          "rematch_after_nerf": false,
+          "resize": 320,
+          "suppression_patch_size": 5
+        },
+        "init_pose_dir": "",
+        "keyframe": {
+          "min_feat_num": 0,
+          "min_interval": 4,
+          "min_rot": 5,
+          "min_trans": 0,
+          "min_visible": 1
+        },
+        "model_dir": "",
+        "model_name": "textured_simple",
+        "nerf_port": "9999",
+        "p2p": {
+          "max_dist": 0.02,
+          "max_normal_angle": 45,
+          "projective": false
+        },
+        "port": "5555",
+        "ransac": {
+          "desired_succ_rate": 0.99,
+          "epipolar_thres": 1,
+          "inlier_dist": 0.01,
+          "inlier_normal_angle": 20,
+          "max_iter": 2000,
+          "max_rot_deg_neighbor": 30,
+          "max_rot_no_neighbor": 10,
+          "max_trans_neighbor": 0.02,
+          "max_trans_no_neighbor": 0.01,
+          "min_match_after_ransac": 5,
+          "num_sample": 3
+        },
+        "sdf_edge": {
+          "max_dist": 0.02
+        },
+        "seg_port": "1111",
+        "segmentation": {
+          "ob_scales": [
+            0.3,
+            0.3,
+            0.3
+          ],
+          "tolerance": 0.03
+        },
+        "shape": {
+          "max_weight": 100,
+          "res": 0.005,
+          "truncate_dist": 0.005,
+          "xrange": [
+            -0.2,
+            0.2
+          ],
+          "yrange": [
+            -0.2,
+            0.2
+          ],
+          "zrange": [
+            -0.2,
+            0.2
+          ]
+        },
+        "sift": {
+          "contrastThreshold": 0.01,
+          "edgeThreshold": 50,
+          "max_match_per_query": 5,
+          "nOctaveLayers": 3,
+          "scales": [
+            2,
+            4,
+            8
+          ],
+          "sigma": 1.6
+        },
+        "visible_angle": 70
+      }
+    }
+  },
+  "tracks": [
+    {
+      "scene": "003_004_024_025_061",
+      "object": "002_master_chef_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "003_cracker_box",
+      "first": 0,
+      "input_sha256": "bb06f1d04a46a7b12761c6f7251a114af32ccb479f2438b08b817856e8c26a88",
+      "frames": 171,
+      "order": [
+        "bundletrack-online",
+        "handoff",
+        "bundletrack"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_004_024_025_061/003_cracker_box.json.gz",
+          "sha256": "6ce095720d418272ae45a1be0f70f567ce6771ee907a24f67b5d504b2e7de7b7"
+        },
+        "handoff": {
+          "member": "handoff/003_004_024_025_061/003_cracker_box.json.gz",
+          "sha256": "d7bed4f7aac069dfe15722c4a1f4b1a4b4c1308d99fe5fbc25a2036af38281f0"
+        },
+        "bundletrack": {
+          "member": "bundletrack/003_004_024_025_061/003_cracker_box.json.gz",
+          "sha256": "083e075602ba25fa383dd23e3d07b469db9c50e1983c1cf26ca6439cac857767"
+        }
+      }
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "004_sugar_box",
+      "first": 0,
+      "input_sha256": "d6bc79d45ffee5ef53434adc68e4df13cacd34a969cd60bb5a372802969c77fc",
+      "frames": 171,
+      "order": [
+        "bundletrack",
+        "handoff",
+        "bundletrack-online"
+      ],
+      "returns": {
+        "bundletrack": {
+          "member": "bundletrack/003_004_024_025_061/004_sugar_box.json.gz",
+          "sha256": "1e775b1129b72b7177a62d5e74a61883cd65d1e65ddc51ffb1f5d3a2f707b2f6"
+        },
+        "handoff": {
+          "member": "handoff/003_004_024_025_061/004_sugar_box.json.gz",
+          "sha256": "0ac106b5a39a5074bab1a2dd6ae3a012ac7e7aa6855bc55ac6ffbc7490fecac9"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_004_024_025_061/004_sugar_box.json.gz",
+          "sha256": "ccd73d9ce7747a54a114fd16fdc994b29446ef3c5fa9d9bd5026571d870c788f"
+        }
+      }
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "005_tomato_soup_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "006_mustard_bottle",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "007_tuna_fish_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "008_pudding_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "009_gelatin_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "010_potted_meat_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "011_banana",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "019_pitcher_base",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "021_bleach_cleanser",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "024_bowl",
+      "first": 0,
+      "input_sha256": "e7b2b9f6ffc942c23075116947da2328d6f85b34e9790c6ffdc7a1185700fdf8",
+      "frames": 171,
+      "order": [
+        "bundletrack-online",
+        "bundletrack",
+        "handoff"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_004_024_025_061/024_bowl.json.gz",
+          "sha256": "d5065dcbd146dd701f6e5d9ef000ba63a65b3e47e72ce798d967bdf0d411d0c1"
+        },
+        "bundletrack": {
+          "member": "bundletrack/003_004_024_025_061/024_bowl.json.gz",
+          "sha256": "2468ff3211714c710382cbfa29b652c065138795548a15fce21c1a589466e3d7"
+        },
+        "handoff": {
+          "member": "handoff/003_004_024_025_061/024_bowl.json.gz",
+          "sha256": "3ba4f81a906a50693fd10f1dec32d1ed231b8187ef2971c184bbd4fd65a38d7d"
+        }
+      }
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "025_mug",
+      "first": 0,
+      "input_sha256": "d598b70fba2dce70838d9ac0ce4103ceb7f2738e7708ad0e6994f97e8bc7f91f",
+      "frames": 171,
+      "order": [
+        "bundletrack",
+        "bundletrack-online",
+        "handoff"
+      ],
+      "returns": {
+        "bundletrack": {
+          "member": "bundletrack/003_004_024_025_061/025_mug.json.gz",
+          "sha256": "86ff6ae786e4a4daae976dc06ab75021d3817ca1cba251efbeb9631b8b89bafb"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_004_024_025_061/025_mug.json.gz",
+          "sha256": "87c643c77c2fd54399b43267d4e4ca309d22ebcbba87d6bf97faf63df7571d6b"
+        },
+        "handoff": {
+          "member": "handoff/003_004_024_025_061/025_mug.json.gz",
+          "sha256": "52858be9f860c504d26aa7cf08ca576962e0b8b60f63f494d12962a1e91461bd"
+        }
+      }
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "035_power_drill",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "036_wood_block",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "037_scissors",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "040_large_marker",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "051_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "052_extra_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "003_004_024_025_061",
+      "object": "061_foam_brick",
+      "first": 0,
+      "input_sha256": "f88619c8d338f0ff41258b30058a8b2b1b4915687236b9be1ce43bccafc0251a",
+      "frames": 171,
+      "order": [
+        "bundletrack",
+        "bundletrack-online",
+        "handoff"
+      ],
+      "returns": {
+        "bundletrack": {
+          "member": "bundletrack/003_004_024_025_061/061_foam_brick.json.gz",
+          "sha256": "83a06456377a86d410eca5316c882d00496f744f9014115aedba4cd8d57d0808"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_004_024_025_061/061_foam_brick.json.gz",
+          "sha256": "5c1006dd56ec7ab7f6b52f10db54103e99feb43618e174260409afb9c0a55e0e"
+        },
+        "handoff": {
+          "member": "handoff/003_004_024_025_061/061_foam_brick.json.gz",
+          "sha256": "1d66f3b472c6292aa1bb74dc832c845bc42a7c84e68e6fbc44ace885a3457f57"
+        }
+      }
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "002_master_chef_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "003_cracker_box",
+      "first": 0,
+      "input_sha256": "908438958fcdbf7c01a75bb38e5342f8c9fb2ac95e44c5354f0f75fb838e0bfb",
+      "frames": 165,
+      "order": [
+        "handoff",
+        "bundletrack",
+        "bundletrack-online"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/003_005_010_037_061/003_cracker_box.json.gz",
+          "sha256": "3c1e10a534b64597a9899849a2c60e9e8b61dc7eb32cd27bba1ed80352de52d5"
+        },
+        "bundletrack": {
+          "member": "bundletrack/003_005_010_037_061/003_cracker_box.json.gz",
+          "sha256": "82b3d7e3ad52fd46cf61f9e19a42b81d695eb921016a12240fcb5b4ac0d2197a"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_005_010_037_061/003_cracker_box.json.gz",
+          "sha256": "260785e7cccfccd6ca7601b2f65d19a02c56c811ceabd07ff37fc16f7dc1e0fb"
+        }
+      }
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "004_sugar_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "005_tomato_soup_can",
+      "first": 0,
+      "input_sha256": "a068756070ca7dabffe718685c1f07f33d35feaec2b54fa4b20039015142247e",
+      "frames": 165,
+      "order": [
+        "bundletrack",
+        "handoff",
+        "bundletrack-online"
+      ],
+      "returns": {
+        "bundletrack": {
+          "member": "bundletrack/003_005_010_037_061/005_tomato_soup_can.json.gz",
+          "sha256": "8362d589b272bfcd15b51266d5cebae5c402d9354e13eec44de956e60ea663bf"
+        },
+        "handoff": {
+          "member": "handoff/003_005_010_037_061/005_tomato_soup_can.json.gz",
+          "sha256": "5471905995e21c666f32a377f04a3b42b173a0c9c0b9f4d89aa1f056a27d4b6b"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_005_010_037_061/005_tomato_soup_can.json.gz",
+          "sha256": "2ba2f20b1f2998574c129ef7ff35af714ddd48af84d39eb57173d3d6da290eb5"
+        }
+      }
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "006_mustard_bottle",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "007_tuna_fish_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "008_pudding_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "009_gelatin_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "010_potted_meat_can",
+      "first": 0,
+      "input_sha256": "486f6461ef7f1d074d8656d7feb52fa502faca7fadf673008e644928e86534f0",
+      "frames": 165,
+      "order": [
+        "handoff",
+        "bundletrack-online",
+        "bundletrack"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/003_005_010_037_061/010_potted_meat_can.json.gz",
+          "sha256": "023bf2f37cb42ae453517b62f2d96e9ad00d54a00b6833e918ae12915341e6f9"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_005_010_037_061/010_potted_meat_can.json.gz",
+          "sha256": "f01b5c74019fb5e3b6cc690089e0173615bb74d8a80a3753ac983e7d4f097368"
+        },
+        "bundletrack": {
+          "member": "bundletrack/003_005_010_037_061/010_potted_meat_can.json.gz",
+          "sha256": "129ffcabcb203e16e517dc5d7828401bc28fc35c33357f538d9d7b9bf28d313e"
+        }
+      }
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "011_banana",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "019_pitcher_base",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "021_bleach_cleanser",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "024_bowl",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "025_mug",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "035_power_drill",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "036_wood_block",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "037_scissors",
+      "first": 0,
+      "input_sha256": "c830193398fda2d31c22675326dc8f1753311dc8a3608b1acf77b72b355cdfc3",
+      "frames": 165,
+      "order": [
+        "handoff",
+        "bundletrack-online",
+        "bundletrack"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/003_005_010_037_061/037_scissors.json.gz",
+          "sha256": "e8fa671150f67febb9aa36ba9a1d1042a225e9f0ea904ff106fa9d3e46374a14"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_005_010_037_061/037_scissors.json.gz",
+          "sha256": "2e9938c2e8773c7c7c4cf1c6806e6f3fcdb1d895ef8c19efb6d4c005280a7d11"
+        },
+        "bundletrack": {
+          "member": "bundletrack/003_005_010_037_061/037_scissors.json.gz",
+          "sha256": "e2f5b6975f5dcf7d0b2469fe755a2e5f71e971825bdb28f94ec88b23c593f7af"
+        }
+      }
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "040_large_marker",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "051_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "052_extra_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 165
+    },
+    {
+      "scene": "003_005_010_037_061",
+      "object": "061_foam_brick",
+      "first": 0,
+      "input_sha256": "bc296f16f34a48c927a8b34c5c95b93f7c912789dff82719cb2c0eb2d6c86fee",
+      "frames": 165,
+      "order": [
+        "handoff",
+        "bundletrack",
+        "bundletrack-online"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/003_005_010_037_061/061_foam_brick.json.gz",
+          "sha256": "86d9a7765758cfbf7cc1a651e375716de629b39b7a0ec30db8ecbd61f85e6a29"
+        },
+        "bundletrack": {
+          "member": "bundletrack/003_005_010_037_061/061_foam_brick.json.gz",
+          "sha256": "0771332d1bf7e83678a9d03e8e956c1137acfad20cbfa74b2f48959be3884dcd"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/003_005_010_037_061/061_foam_brick.json.gz",
+          "sha256": "14b035967c4898ed926d18f47b810ed70567ac9d9a536f0ec87e5675b723ffbd"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "002_master_chef_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "003_cracker_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "004_sugar_box",
+      "first": 0,
+      "input_sha256": "da3468f21edb730e55e7a5b4f79353a398656b74f598ea59fd3e8c552d518958",
+      "frames": 168,
+      "order": [
+        "bundletrack-online",
+        "bundletrack",
+        "handoff"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_021_024_036/004_sugar_box.json.gz",
+          "sha256": "c60a09b4c0f20e9cfb6647b6e39e7f69a37329e19be14e12975d23d321227c6b"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_021_024_036/004_sugar_box.json.gz",
+          "sha256": "bdb367a314753690f026c904758c0aac5ffc1891885aae65dea7af19064020ab"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_021_024_036/004_sugar_box.json.gz",
+          "sha256": "a370ffc9672405c5f67038754ff4eab4e882abccd2d2af2aa3183d5c38556622"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "005_tomato_soup_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "006_mustard_bottle",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "007_tuna_fish_can",
+      "first": 0,
+      "input_sha256": "fc17c9fac2f0dba115a832fbde8056b5491451ffd8ba32437b932c3598c18d58",
+      "frames": 168,
+      "order": [
+        "bundletrack-online",
+        "handoff",
+        "bundletrack"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_021_024_036/007_tuna_fish_can.json.gz",
+          "sha256": "9b5ea19d48c5bd93bcf1b8d3a904544dc89fd20ec2a94b6ff7fa09f2c8a4aaf8"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_021_024_036/007_tuna_fish_can.json.gz",
+          "sha256": "081b5891337f3478330d43c5c8923d5e17b5307958a658b7bc214f0bb8e1e5bc"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_021_024_036/007_tuna_fish_can.json.gz",
+          "sha256": "7a96fa73f74874da0c2a3e9b675874de4c187ade23c8349b619fccad79e5bc96"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "008_pudding_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "009_gelatin_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "010_potted_meat_can",
+      "first": 0,
+      "input_sha256": "a60ce36da5beafad446cd4b276750ddf8ef671b7f26115b5b0259b53b300da95",
+      "frames": 168,
+      "order": [
+        "bundletrack-online",
+        "handoff",
+        "bundletrack"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_021_024_036/010_potted_meat_can.json.gz",
+          "sha256": "61886bbdf76907660d9d3a55490ff1f837b9d4ee0f2163fe4beecf676d11dfd5"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_021_024_036/010_potted_meat_can.json.gz",
+          "sha256": "23f292b521df8fc937dea3a23ccced0822c54f21b3b0bf3ec0cc8ea93b72c0eb"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_021_024_036/010_potted_meat_can.json.gz",
+          "sha256": "225dad2cafcd951dfaa3ae931d4619939117d0d4a613adaab01c205efdb6e595"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "011_banana",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "019_pitcher_base",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "021_bleach_cleanser",
+      "first": 0,
+      "input_sha256": "d954c6a2fac59833d2d9ff20bd8e28b8899a4711205b91cf1c27dbeaec60ef4a",
+      "frames": 168,
+      "order": [
+        "bundletrack",
+        "bundletrack-online",
+        "handoff"
+      ],
+      "returns": {
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_021_024_036/021_bleach_cleanser.json.gz",
+          "sha256": "67012c9d85e8b08b240b985ce73ec5f0b6c98fa40b537bb53b117eb4bdc47c55"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_021_024_036/021_bleach_cleanser.json.gz",
+          "sha256": "0ba8c45f642ea56f399b395a180104545d4268a29e81177ba916ac05c8479cbb"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_021_024_036/021_bleach_cleanser.json.gz",
+          "sha256": "c63e375245a5cc0d0201ecf0a362e1b2a4a9f4b16436f60fe5512c4591d9fbbb"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "024_bowl",
+      "first": 0,
+      "input_sha256": "9cc2d7e9cedba6a1c44120eacbdfa06cf1f5be75a7e129067ed03c3b2764c9a8",
+      "frames": 168,
+      "order": [
+        "handoff",
+        "bundletrack-online",
+        "bundletrack"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/004_007_010_021_024_036/024_bowl.json.gz",
+          "sha256": "2c70817768e92377353d6a87e719eb9ee0af2fc1555bc9f3b925fbeb779c7ed9"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_021_024_036/024_bowl.json.gz",
+          "sha256": "c711d4e04ae06b65daae80e940f6067ee97e32e106aa7426192f27a89d233f54"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_021_024_036/024_bowl.json.gz",
+          "sha256": "45ef997933f725c2d4ded3f3974cd4d8600b3fd2b09f44ed99ad4c6000c77c26"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "025_mug",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "035_power_drill",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "036_wood_block",
+      "first": 0,
+      "input_sha256": "08939762ec418fedcb7a0264db571620079799f9a37e4beb239a213feca97793",
+      "frames": 168,
+      "order": [
+        "bundletrack-online",
+        "handoff",
+        "bundletrack"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_021_024_036/036_wood_block.json.gz",
+          "sha256": "f7992a50887d2c5ff5315dea84b8cd1f911b8ebd198de3fc9155105d1a533bb8"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_021_024_036/036_wood_block.json.gz",
+          "sha256": "e0a262a96494e8fc7f6a26b23bedb67cd3f159f633cffe37595524bf386a019e"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_021_024_036/036_wood_block.json.gz",
+          "sha256": "817e45ef42aa6a72dd872697094d4a8afa75919a22868462efa5c1e5098e4ff8"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "037_scissors",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "040_large_marker",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "051_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "052_extra_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_021_024_036",
+      "object": "061_foam_brick",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 168
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "002_master_chef_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "003_cracker_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "004_sugar_box",
+      "first": 0,
+      "input_sha256": "d3a59b833c08dc16d6a0a0c437ef25e6b13c22f979b0f66fa8e8465a0eed9e5a",
+      "frames": 167,
+      "order": [
+        "bundletrack-online",
+        "handoff",
+        "bundletrack"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_025_051/004_sugar_box.json.gz",
+          "sha256": "5a3ca71b78c0c5c0a7852da834a7670717f161d522c431d9fcf25c52381c9038"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_025_051/004_sugar_box.json.gz",
+          "sha256": "3630387cb75ea5c5605a3677ba401079639b81135935b0871101975410e95b6c"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_025_051/004_sugar_box.json.gz",
+          "sha256": "31250a15a920e53ab1575c52f0627661b3612a90f628f1a0d0f78f09ba1702d2"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "005_tomato_soup_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "006_mustard_bottle",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "007_tuna_fish_can",
+      "first": 0,
+      "input_sha256": "0d56ef2f1e8f201dabeca67581617ce25c10e3bc3876b2aed8736baf207c34bb",
+      "frames": 167,
+      "order": [
+        "bundletrack",
+        "handoff",
+        "bundletrack-online"
+      ],
+      "returns": {
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_025_051/007_tuna_fish_can.json.gz",
+          "sha256": "ff749857457e90e24fa63484138929dad94ebec925f2935248be4f18d2a2775a"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_025_051/007_tuna_fish_can.json.gz",
+          "sha256": "44746a648d4224248dcab5f950bca19e1b3b3de5b8813acc66e55d4e7969b646"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_025_051/007_tuna_fish_can.json.gz",
+          "sha256": "cad20cbfa2352b8d56c08747b76e234169b87881729f93b4a6dad7408d3be8de"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "008_pudding_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "009_gelatin_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "010_potted_meat_can",
+      "first": 0,
+      "input_sha256": "df0ad91f3a9f3f0e5d1b48b5042573c00cbf189b0ad1b50e554fe33402a1afa0",
+      "frames": 167,
+      "order": [
+        "handoff",
+        "bundletrack-online",
+        "bundletrack"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/004_007_010_025_051/010_potted_meat_can.json.gz",
+          "sha256": "480ccc3bc8d76a89a4ca0f9a105768c92db62dfc9f684cc4bf70742043a9c5a4"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_025_051/010_potted_meat_can.json.gz",
+          "sha256": "ce5eeca05a9ad98984480d4f9f9a495fe4ea1463527177a4e3e4f456444f501a"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_025_051/010_potted_meat_can.json.gz",
+          "sha256": "25bf22673eb999f2f4794c3897f206c00e9596037c70aeb49cc924612fa6bf19"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "011_banana",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "019_pitcher_base",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "021_bleach_cleanser",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "024_bowl",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "025_mug",
+      "first": 0,
+      "input_sha256": "e96836f1bb0ef1db8b518ad3cc3092cc2d853865f00df78208b32d28a65a5dee",
+      "frames": 167,
+      "order": [
+        "bundletrack-online",
+        "bundletrack",
+        "handoff"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_025_051/025_mug.json.gz",
+          "sha256": "caf5c64c785b958b754a586df84740ba6e8e5d64e5c07baaaff3f390bdd5912e"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_025_051/025_mug.json.gz",
+          "sha256": "9522ac77b146f23da62f5b6b48e0ec95d0b62b08cfa993590cb752e11f06a110"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_025_051/025_mug.json.gz",
+          "sha256": "d40fecb4d749f36207acefd78486f15d2d3272d1af8281fd1adcb06809c74337"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "035_power_drill",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "036_wood_block",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "037_scissors",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "040_large_marker",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "051_large_clamp",
+      "first": 0,
+      "input_sha256": "6b889c34d019b4c4d4bdfce4e52d6bbd2327a789aa8807d256f4a08d8020299f",
+      "frames": 167,
+      "order": [
+        "bundletrack-online",
+        "bundletrack",
+        "handoff"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/004_007_010_025_051/051_large_clamp.json.gz",
+          "sha256": "b73f1ba9847e667a9921fb297c65502205ab5cdc1d25a8318e0aa3a9419f82ec"
+        },
+        "bundletrack": {
+          "member": "bundletrack/004_007_010_025_051/051_large_clamp.json.gz",
+          "sha256": "2cf74d8af747ad545d345bcd0e87508ee6c9f3678efbf7f09b6587380796ccdb"
+        },
+        "handoff": {
+          "member": "handoff/004_007_010_025_051/051_large_clamp.json.gz",
+          "sha256": "2c81c2f8ec0e4e2bab72c6ccf6e4420ee7c7cf4911917755becb94a73e4e3f8f"
+        }
+      }
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "052_extra_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "004_007_010_025_051",
+      "object": "061_foam_brick",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 167
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "002_master_chef_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "003_cracker_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "004_sugar_box",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "005_tomato_soup_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "006_mustard_bottle",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "007_tuna_fish_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "008_pudding_box",
+      "first": 0,
+      "input_sha256": "597595938fc1d01e6bc40612a764859b6bd6e28eace06eb742a9765258a6bb93",
+      "frames": 171,
+      "order": [
+        "handoff",
+        "bundletrack-online",
+        "bundletrack"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/008_009_025_036_051/008_pudding_box.json.gz",
+          "sha256": "5b11744fee6ef0277c9f4b58180debc59eb29a70e0c7d61dfb7205d78edb7c07"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/008_009_025_036_051/008_pudding_box.json.gz",
+          "sha256": "19dbc86d2beda5622bc0208c4170594f4f23df2ebe8fbbdfd34de7fde631c819"
+        },
+        "bundletrack": {
+          "member": "bundletrack/008_009_025_036_051/008_pudding_box.json.gz",
+          "sha256": "3031c335aed53c74724ef5ee812d4378b822dad8acfea9708ec76b2fbd0bfe01"
+        }
+      }
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "009_gelatin_box",
+      "first": 0,
+      "input_sha256": "7acba1c7101d2e33dc8f9983d2a29853b174fa043e20c09be482710859c27222",
+      "frames": 171,
+      "order": [
+        "handoff",
+        "bundletrack-online",
+        "bundletrack"
+      ],
+      "returns": {
+        "handoff": {
+          "member": "handoff/008_009_025_036_051/009_gelatin_box.json.gz",
+          "sha256": "c9ab4bf1e452bbfda3733c464ede6f98279fb4da714b5c929adcb47703ed935e"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/008_009_025_036_051/009_gelatin_box.json.gz",
+          "sha256": "7cc55c035a8f304fa3347d31ecc0afed412eee098a734d2164b0b7aa1793d60c"
+        },
+        "bundletrack": {
+          "member": "bundletrack/008_009_025_036_051/009_gelatin_box.json.gz",
+          "sha256": "3b67cdee0e4dbae3bffce69d7db9ee766ebf72187b072a71570c57f5a0718082"
+        }
+      }
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "010_potted_meat_can",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "011_banana",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "019_pitcher_base",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "021_bleach_cleanser",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "024_bowl",
+      "first": 0,
+      "input_sha256": "383641f1d7697949be58da0b03c544b24c492883cea2fa96a9919f0451d065d3",
+      "frames": 171,
+      "order": [
+        "bundletrack-online",
+        "handoff",
+        "bundletrack"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/008_009_025_036_051/024_bowl.json.gz",
+          "sha256": "0b2ea12e2e307e6b002d43e10ee47de154538231bae583417ae4f3a7832e7dee"
+        },
+        "handoff": {
+          "member": "handoff/008_009_025_036_051/024_bowl.json.gz",
+          "sha256": "efe320dd5ff607bab6e9b4f8c12a9494845f4ef417a66a1644bf98617e0db24c"
+        },
+        "bundletrack": {
+          "member": "bundletrack/008_009_025_036_051/024_bowl.json.gz",
+          "sha256": "c3177cf1ce2c3aa80371c0a1c36b8fd93e763e26bbea47c08eafdcbbf8be8898"
+        }
+      }
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "025_mug",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "035_power_drill",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "036_wood_block",
+      "first": 0,
+      "input_sha256": "98d832aef8aa8683b7e4d46ebb11af7687e033749fc3b75128b1197517b9fef5",
+      "frames": 171,
+      "order": [
+        "bundletrack-online",
+        "handoff",
+        "bundletrack"
+      ],
+      "returns": {
+        "bundletrack-online": {
+          "member": "bundletrack-online/008_009_025_036_051/036_wood_block.json.gz",
+          "sha256": "6d96ecbcfec3246d58cff80a8724795772630d1ea0c9cb1332e4a707c299ce0f"
+        },
+        "handoff": {
+          "member": "handoff/008_009_025_036_051/036_wood_block.json.gz",
+          "sha256": "2dae3dba1ed739bbb782238e024fa81c794c2b4fb0df390b83a5aed5a1b99e8f"
+        },
+        "bundletrack": {
+          "member": "bundletrack/008_009_025_036_051/036_wood_block.json.gz",
+          "sha256": "566ee512ce13fbc12edb727224fecae3b966aeaa4da77209c0e181b237a4d2ff"
+        }
+      }
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "037_scissors",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "040_large_marker",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "051_large_clamp",
+      "first": 0,
+      "input_sha256": "1d40c3409bf130e5a16e75ae2c3920017e62b22a6708f98c41beee8200c42bfb",
+      "frames": 171,
+      "order": [
+        "bundletrack",
+        "handoff",
+        "bundletrack-online"
+      ],
+      "returns": {
+        "bundletrack": {
+          "member": "bundletrack/008_009_025_036_051/051_large_clamp.json.gz",
+          "sha256": "1c6fbddbf02be34e4f3f6d2582c75e6442ca794f693366e1f8ec8cba3b53c2d5"
+        },
+        "handoff": {
+          "member": "handoff/008_009_025_036_051/051_large_clamp.json.gz",
+          "sha256": "de8063abded039a10fb80a947bd0d38be84dc915b1776d4c7f91755564e383bb"
+        },
+        "bundletrack-online": {
+          "member": "bundletrack-online/008_009_025_036_051/051_large_clamp.json.gz",
+          "sha256": "da79b115b0f781abf6e0018505e0eac4b78d01ed21c9bde3debc94faea6c36cc"
+        }
+      }
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "052_extra_large_clamp",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    },
+    {
+      "scene": "008_009_025_036_051",
+      "object": "061_foam_brick",
+      "first": null,
+      "input_sha256": "dd478cdb1ed6c0e02362ad209fc2ff8ef61b36d9b0636aba7c2e0164a1f7e1fb",
+      "frames": 171
+    }
+  ]
+}

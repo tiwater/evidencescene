@@ -10,32 +10,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../assets/css/style.css" />
   <style>
-    .bench-subnav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      justify-content: center;
-      margin: 1.25rem 0 0.5rem;
-    }
-    .bench-subnav a {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      padding: 0.42rem 0.85rem;
-      border-radius: 999px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      text-decoration: none;
-      color: #1e293b;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      transition: all 0.15s ease;
-    }
-    .bench-subnav a:hover {
-      background: #0f172a;
-      color: #ffffff;
-      border-color: #0f172a;
-    }
     .source-tag {
       display: inline-block;
       font-family: "JetBrains Mono", monospace;
@@ -131,60 +105,116 @@
       overflow-x: auto;
     }
   </style>
+  <link rel="stylesheet" href="../assets/css/benchmark.css">
 </head>
 <body>
 
-  <!-- Sticky Top Navigation -->
-  <nav class="top-nav">
-    <div class="nav-container">
-      <a href="../" class="nav-brand">EvidenceScene <span style="font-weight:400;color:#64748b;font-size:0.86rem;">/ Benchmarks</span></a>
-      <ul class="nav-links">
-        <li><a href="../">← Home</a></li>
-        <li><a href="#public-pose">6D Pose</a></li>
-        <li><a href="#surface-ablation">3D Surface</a></li>
-        <li><a href="#runtime-overlap">Runtime</a></li>
-        <li><a href="#calibration-pouring">Calibration</a></li>
-        <li><a href="#framework-audit">32 Frameworks</a></li>
-        <li><a href="#kernel-competitor">Kernels</a></li>
-        <li><a href="../demo/">Demo</a></li>
-        <li><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">Paper</a></li>
-      </ul>
+  <a class="skip-bench" href="#find-experiment">Skip to experiment index</a>
+  <nav class="top-nav" aria-label="Project">
+    <div class="nav-container"><a href="../" class="nav-brand">EvidenceScene</a>
+      <ul class="nav-links"><li><a href="#find-experiment">Experiments</a></li>
+        <li><a href="../demo/">Demo</a></li><li><a href="../assets/papers/evidencescene.pdf">Paper</a></li></ul>
     </div>
   </nav>
-
-  <!-- Header -->
-  <header class="hero" style="padding-bottom:1.5rem;">
-    <div class="hero-container">
-      <h1 class="hero-title" style="font-size:2.15rem;">
-        EvidenceScene Benchmark &amp; Reproducibility Suite
-      </h1>
-      <p style="max-width:820px;margin:0.65rem auto 0;color:#475569;font-size:1rem;line-height:1.6;">
-        Complete experimental protocols, per-sequence evaluation tables, factorial mechanism ablations (<code>F+G+R+M+S</code>),
-        32-framework empirical audit on NVIDIA RTX 5090, SHA-256 verification receipts, and CLI reproduction commands
-        backing the summary claims on the <a href="../" style="color:#2563eb;font-weight:600;">EvidenceScene Project Page</a>.
-      </p>
-
-      <div class="bench-subnav">
-        <a href="#public-pose">6D Pose</a>
-        <a href="#surface-ablation">3D Surface</a>
-        <a href="#runtime-overlap">Runtime</a>
-        <a href="#calibration-pouring">Calibration</a>
-        <a href="#framework-audit">32 Frameworks</a>
-        <a href="#kernel-competitor">Kernels</a>
-        <a href="#reproduce">Reproduce</a>
-      </div>
+  <main>
+  <header class="bench-overview">
+    <div class="bench-intro"><p class="bench-kicker">EvidenceScene / Experimental evaluation</p>
+      <h1>Benchmark <br>results</h1>
+      <p>Measurements of object pose, reconstruction, semantic queries and the cost of serving two readers from one spatial state.</p>
+      <div class="bench-actions"><a href="../benchmarks/v3-results.zip" download>Download benchmark evidence <small>ZIP ↓</small></a>
+      <a href="../benchmarks/v3-baseline.md">Evaluation protocol</a></div>
     </div>
+    <figure><a href="../assets/figures/fig_v3_shared_publication.png" aria-label="Open the full-size paired publication figure"><img src="../assets/figures/fig_v3_shared_publication.png" alt="Paired local CPU measurements of shared versus duplicated reconstruction, including process CPU time and latency until both readers finish."></a>
+    <figcaption><strong>Shared-state publication.</strong> Each line joins matched local CPU runs on the same 37 tabletop frames. Diamonds mark medians.</figcaption></figure>
   </header>
-
+  <section class="bench-summary" aria-labelledby="v3-measurements">
+    <h2 id="v3-measurements">Selected measurements</h2>
+    <div class="table-wrapper" tabindex="0" role="region" aria-label="Selected measurements, scrollable">
+    <table class="benchmark-table"><thead><tr><th scope="col">Experiment</th><th scope="col">Protocol</th><th scope="col">Measured outcome</th></tr></thead><tbody>
+      <tr><th scope="row">Dual-reader reconstruction</th><td>Colab Xeon · four paired tabletop runs</td><td><b>0.652 / 1.408 CPU s</b> median, shared / duplicated. Reader outputs matched.</td></tr>
+      <tr><th scope="row">Semantic inventory</th><td>COCO128 · 128 images × 80 category queries · Florence-2 FP32</td><td><b>282 / 362</b> annotated image–category pairs retrieved. Annotations supported 282 of 304 positive answers.</td></tr>
+      <tr><th scope="row"><a href="../architecture/figures/cookiejar-gates.svg">Point2Pose gate replay</a></th><td>Colab CPU · Laval Cookiejar · 295 post-initial frames</td><td><b>59 / 74</b> strict Vicon successes with the gate off / on, each out of 295.</td></tr>
+      <tr><th scope="row">Streaming pose</th><td>Laval Cookiejar · CPU · post-initial poses scored against Vicon</td><td><b>31 / 295</b> within both 10 mm and 10°. The Colab CPU replay reproduced this count. An eight-frame reference scored 24 / 295.</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="bench-directory" id="find-experiment" aria-labelledby="directory-title">
+    <div class="directory-head"><h2 id="directory-title">Experiment index</h2>
+      <label hidden id="bench-search-label">Find an experiment <input type="search" id="bench-search" placeholder="Dataset, method or metric"></label></div>
+    <ul id="experiment-list"><li><a href="#public-pose">Object pose</a><small>YCBInEOAT · Laval · ADD / ADD-S · Vicon · Point2Pose · FoundationPose</small></li>
+<li><a href="#surface-ablation">Surface reconstruction</a><small>Depth fusion · geometry · surface selection · ablations</small></li>
+<li><a href="#runtime-overlap">Runtime &amp; matching</a><small>Counterbalanced latency · GPU overlap · BundleTrack</small></li>
+<li><a href="#calibration-pouring">Calibration &amp; manipulation</a><small>Four-camera closure · held-out frames · pouring telemetry</small></li>
+<li><a href="#framework-audit">Framework audit</a><small>32 perception frameworks · integration verdicts</small></li>
+<li><a href="#kernel-competitor">Kernel performance</a><small>Seven workloads · native kernels · competitor snapshot</small></li>
+<li><a href="#reproduce">Reproduction</a><small>Commands · environment · SHA-256 receipts</small></li>
+</ul>
+    <p id="search-status" role="status" aria-live="polite"></p>
+  </section>
   <!-- Section 1: Public 6-DoF Pose Benchmarks & Factorial Ablations -->
   <section id="public-pose" class="section">
     <div class="container">
       <div class="section-header">
         <h2 class="section-title">1. Public 6-DoF Pose Benchmarks &amp; Factorial Graph Ablations</h2>
         <p class="section-subtitle">
-          Source tables for YCBInEOAT (<code>4,520</code> frames across 6 sequences) and Laval Vicon motion capture (<code>Clock-hard</code>, <code>Clock-full</code>, <code>Cookiejar</code>)
+          YCBInEOAT results cover the historical six-sequence evaluation and the nine-sequence suite (7,440 post-initial frames). Laval Vicon results cover (<code>Clock-hard</code>, <code>Clock-full</code>, <code>Cookiejar</code>)
         </p>
       </div>
+
+      <h3 id="cpu-pose">Pose tracking from retained RGB-D views</h3>
+      <p>On the same nine YCBInEOAT sequences and cached SAM 2 masks, the default edge-refined tracker on CPU returns 7,408 of 7,440 poses. The pinned BundleTrack backend returns 7,366. Rotation error exceeds 90° on zero and one returned poses, respectively.</p>
+      <figure>
+        <img src="../assets/figures/paired_cpu_tracking.png" alt="Per-sequence CPU tracking gains and losses, with rotation error trajectories on the tomato can" style="width:100%;max-width:920px;height:auto">
+        <figcaption>Failure-inclusive ADD AUC to 100 mm improves on eight of nine predicted-mask sequences. Tomato still favors BundleTrack. Each point compares one complete recording under one mask condition.</figcaption>
+      </figure>
+      <div class="table-wrapper"><table class="benchmark-table">
+        <thead><tr><th>Evaluation</th><th>Edge-refined CPU</th><th>Paired BundleTrack</th></tr></thead>
+        <tbody>
+          <tr><td>YCBInEOAT · reference masks</td><td>0.8790</td><td>0.8555</td></tr>
+          <tr><td>YCBInEOAT · SAM 2 masks</td><td>0.8919</td><td>0.8682</td></tr>
+          <tr><td>Laval · three Vicon trajectories</td><td>0.8748</td><td>0.8741</td></tr>
+          <tr><td>DexYCB · three objects in one action</td><td>0.9725</td><td>0.9246</td></tr>
+        </tbody>
+      </table></div>
+      <p class="caption">Scores average complete sequences equally. YCB and Laval informed development. DexYCB used a frozen candidate and archived single-object BundleTrack trajectories. We subsequently inspected these tracks during development. Clock-hard remains the largest Laval deficit at 0.8398 against 0.8958.</p>
+
+      <h3>Same-host CPU and CUDA tracking comparison</h3>
+      <p>On the nine YCBInEOAT development recordings with reference masks, the CUDA SDK scored higher than BundleTrack on 7 and lower on 2. BundleTrack led on cracker-box reorientation (0.9384 versus 0.9295) and the hard bleach recording (0.8922 versus 0.8898). The descriptive 95% percentile interval for the mean paired AUC difference, resampling the five object identities, was [0.0145, 0.0564]. All three backends replayed identical inputs in isolated processes on one private Tesla T4. Each recording receives equal weight in the mean ADD AUC. Missing estimates contribute zero across 7,440 post-initial frames. Timing uses the 7,412 post-initial frames on which all three backends ran an update. Each time column gives the median of nine recording-level quantiles. Measurements exclude image decoding and mask generation.</p>
+      <div class="table-wrapper"><table class="benchmark-table"><caption>Reference masks on one Tesla T4</caption>
+<thead><tr><th scope="col">Implementation</th><th scope="col">Mean ADD AUC</th><th scope="col">Poses</th><th scope="col">Rotation &gt;90°</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th><th scope="col">Peak RSS (MiB)</th><th scope="col">Sampled GPU (MiB)</th></tr></thead>
+<tbody>
+<tr><th scope="row">EvidenceScene CPU</th><td>0.8790</td><td>7402</td><td>0</td><td>72.94</td><td>147.64</td><td>155</td><td>0</td></tr>
+<tr><th scope="row">EvidenceScene CUDA</th><td>0.8864</td><td>7402</td><td>0</td><td>34.91</td><td>81.34</td><td>454</td><td>120</td></tr>
+<tr><th scope="row">BundleTrack CUDA</th><td>0.8499</td><td>7364</td><td>0</td><td>242.64</td><td>308.44</td><td>3298</td><td>5710</td></tr>
+</tbody></table></div>
+      <p><a href="../assets/benchmarks/colab-reference-trajectories.zip" download>Download the 27 trajectories, per-recording scores and environment manifest</a>.</p>
+      <figure>
+        <img src="../assets/figures/t4_mask_pair.png" alt="Depth crops and per-frame ADD for SDK and BundleTrack under each mask condition" style="width:100%;max-width:920px;height:auto">
+        <figcaption>Cracker-box reorientation on one Tesla T4. Four equally spaced depth crops show the reference mask (solid blue) and SAM 2 mask (dashed magenta). Grayscale is scaled within each crop. Curves show corresponding-vertex ADD after frame-zero alignment, with gaps for missing estimates. BundleTrack had higher AUC with reference masks (0.9384 versus 0.9295) and lower AUC with shared SAM 2 masks (0.9033 versus 0.9354). Each curve is one replay.</figcaption>
+      </figure>
+      <p>Across three T4 runs of bleach0, BundleTrack returned poses on the same 655 post-initial frames and scored 0.69960–0.71928 ADD AUC. After frame-zero alignment, the largest between-run translation and rotation differences were 4.64 mm and 4.49°. The SDK reproduced all 663 frame outputs within each backend across three CPU runs and two CUDA runs.</p>
+      <p>One CUDA tracker processed 8,976 consecutive updates on an RTX 5090 while streaming poses to disk. Twelve forward and reverse sweeps revisited one real recording. In the last eleven sweeps the maximum retained pose snapshot contained 29 rows. At sweep boundaries process RSS ranged from 425.4 to 426.7 MiB and GPU allocation was 512 MiB. The CuPy pool limit was 96 MiB. New viewpoints and between-sample peaks are outside this measurement.</p>
+
+      <p>With the same tracker and the same 663 bleach0 frames, moving depth processing, descriptor matching and registration to an RTX 5090 cut median update time from 12.98 to 8.21 ms. The 95th percentile fell from 21.62 to 18.35 ms. Both returned 658 of 662 poses and scored 0.83618 ADD AUC. Sampled process GPU memory peaked at 514 MiB.</p>
+
+      <p>In a later same-host SDK replay, limiting corner detection and GPU transfers to the rows or regions needed by the current mask reduced median CUDA update time from 38.13 to 27.65 ms on Clock-hard and from 7.98 to 6.52 ms on bleach0. The corresponding 95th percentiles were 49.58 to 38.99 ms and 17.26 to 17.01 ms. Each value summarizes two fresh runs per implementation on the shared RTX 5090. The two recordings produced identical before-and-after trajectories.</p>
+
+      <div class="table-wrapper"><table class="benchmark-table">
+        <caption>GPU tracking across nine YCBInEOAT sequences on the RTX 5090. Both backends received the same masks. BundleTrack uses archived trajectories from this host. Latency is the median of the nine sequence medians.</caption>
+        <thead><tr><th scope="col">Mask source</th><th scope="col">CUDA SDK ADD AUC</th><th scope="col">BundleTrack CUDA ADD AUC</th><th scope="col">CUDA SDK p50</th><th scope="col">BundleTrack CUDA p50</th></tr></thead>
+        <tbody><tr><th scope="row">Reference</th><td>0.8864</td><td>0.8555</td><td>9.65 ms</td><td>50.03 ms</td></tr>
+        <tr><th scope="row">Shared SAM 2</th><td>0.8918</td><td>0.8682</td><td>9.39 ms</td><td>56.54 ms</td></tr></tbody>
+      </table></div>
+
+      <p>On the three 1080p Laval sequences, CUDA returned all 701 post-initial poses and averaged .8747 ADD AUC against .8741 for archived BundleTrack. Clock-hard favored BundleTrack (.8436/.8958) and Cookiejar favored the CUDA SDK (.8639/.8133). On the three DexYCB objects from one 74-frame action the means were .9725/.9246.</p>
+
+      <p>In a separate DexYCB grasp by a second subject, the default CUDA tracker returned 73/73 mug poses and scored 0.9159 ADD AUC. Archived BundleTrack returned 68/73 and scored 0.8273.</p>
+
+      <p>Across 28 paired conditions (18 YCB sequence/mask combinations, three Laval trajectories, four DexYCB object tracks and three YCB-M tracks), the CUDA SDK led BundleTrack on failure-inclusive ADD AUC in 23 and trailed in five. Pose availability was higher in 19, equal in eight and lower in one. On reference-mask sugar-box YaleHand the SDK missed frames 963 and 964 while BundleTrack missed frame 965 (zero-based). The count of published rotation errors above 90 degrees was lower in one condition and equal in 27. Some conditions share recordings, objects or fitted annotations. These sequences have been inspected during development. The counts describe this benchmark suite.</p>
+      <p>On the three preregistered validation scenes, 16 object tracks became visible. Three initialized at first visibility. In 12 of the other 13 tracks the first mask contained no positive depth. The frozen default returned 2,009 poses after first visibility and the recovery candidate returned 2,020 across all post-initial frames, including frames lacking reference. Only 164 of 2,633 annotated post-initial target frames per arm could be scored in the required initial gauge. All 11 additional returns occurred on tracks without that initial gauge. The experiment provides no measured gain in accuracy or scored coverage from the additional returns. It compares two EvidenceScene implementations. The nine reserved test scene groups remain unopened for scoring.</p>
+      <p>An experimental sparse-depth filter raised the development count from 23 to 24 of 28 conditions ahead of archived BundleTrack. On two additional scenes selected before replay, both the default and the filter had 336 scorable poses in 1,466 annotated frames and scored 0.20938 failure-inclusive ADD AUC. Across five targets in one scene, neither implementation established the required first-visible gauge.</p>
+      <p>In a procedural wrong-lock test, a disk with mostly repeated texture and a small asymmetric color or depth cue turned by 180°. The optional appearance/depth check supported all nine incorrect default poses across three seeds and three cue conditions. Each rotation error exceeded 179.99°. A separate multiple-hypothesis experiment still returned three severe errors among 44 selected poses on 45 noisy asymmetric trials.</p>
+      <p>Two cameras viewing the same DexYCB bowl grasp both favored BundleTrack. With the same textured mesh, the CUDA SDK and BundleTrack scored 0.9371/0.9499 and 0.9288/0.9334. Each returned all 73 post-initial poses in both views. The two camera references share the same multiview fit.</p>
+      <p>On three YCB-M object tracks from two scenes recorded with a moving camera, the default CUDA tracker returned 507/507 post-initial poses and scored 0.9013 mean ADD AUC. Archived BundleTrack returned 469/507 and scored 0.8065. Both backends used the same frame-one starts, rendered masks and fitted annotations.</p>
 
       <!-- 1A: YCBInEOAT -->
       <h3>1A. YCBInEOAT Per-Sequence Evaluation: Reference Masks vs. Autonomous SAM 2 Masks <span class="source-tag">benchmarks/sequence-summary.json</span></h3>
@@ -295,10 +325,10 @@
               <th>Ref ADD-S / ADD (P2P)</th>
               <th>Ref ADD-S / ADD (<strong>ES Ours</strong>)</th>
               <th>Ref ADD-S / ADD (FP CAD*)</th>
-              <th>Ref ≤ 10 mm (P2P / <strong>ES</strong>)</th>
+              <th>Ref ADD-S ≤ 10 mm (P2P / <strong>ES</strong>)</th>
               <th>SAM 2 Auto ADD-S / ADD (P2P)</th>
               <th>SAM 2 Auto ADD-S / ADD (<strong>ES Ours</strong>)</th>
-              <th>Auto ≤ 10 mm (P2P / <strong>ES</strong>)</th>
+              <th>Auto ADD-S ≤ 10 mm (P2P / <strong>ES</strong>)</th>
               <th>Ref Surf <span class="math"><i>P</i><sub>10</sub>/<i>C</i><sub>10</sub></span> (<span class="math"><i>F</i><sub>95</sub></span>) / Lat. <span class="math"><i>p</i><sub>50</sub></span> (P2P vs. <strong>ES</strong>)</th>
             </tr>
           </thead>
@@ -1432,13 +1462,13 @@
             <tr data-family="track6d">
               <td>18</td><td>6-DoF Track</td><td><strong>BundleSDF (Neural SDF)</strong></td>
               <td>768 / 768 chest/head obs.; Bleach-hard <span class="math"><i>P</i><sub>10</sub> / <i>C</i><sub>10</sub> = 58.8% / 63.9%</span> at Frame 438</td>
-              <td>97 ms (10.3 fps)</td>
+              <td>Timing unverified for this replay</td>
               <td><span class="verdict-badge verdict-retained">Retained: Offline SDF verifier</span></td>
             </tr>
             <tr data-family="track6d">
               <td>19</td><td>6-DoF Track</td><td><strong>FoundationPose &amp; Any6D</strong></td>
               <td>Single-anchor / few-view novel-object 6-DoF pose initialization</td>
-              <td>65–120 ms</td>
+              <td>Initialization timing unverified</td>
               <td><span class="verdict-badge verdict-retained">Candidate: Relocalization</span></td>
             </tr>
             <tr data-family="track6d">
@@ -1529,34 +1559,40 @@
   <section id="kernel-competitor" class="section section-alt">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title">6. Kernel Performance (<code>kernel-v1</code>) &amp; Controlled Competitor Snapshot</h2>
+        <h2 class="section-title">6. Kernel Performance &amp; Controlled Competitor Snapshot</h2>
         <p class="section-subtitle">
           Auto-synced from <code>docs/performance_leaderboard.json</code> via <code>tools/render_performance_leaderboard.py</code>
         </p>
       </div>
 
       <!-- BENCHMARK_LEADERBOARD_START -->
-<div class="claim-callout"><strong>Scope:</strong> the kernel table tracks EvidenceScene's own regression. The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. Last updated: 2026-11-26.</div>
+<div class="claim-callout"><strong>Scope:</strong> the kernel table reports individual CPU operations. The competitor table is a dated, manually produced snapshot — not a CI job, package dependency or maintained leaderboard. Last updated: 2026-11-27.</div>
 
-      <h3>EvidenceScene kernel performance (<code>kernel-v1</code>)</h3>
+      <h3>EvidenceScene kernel performance on Colab</h3>
+      <p>Per-call latency for seven synthetic CPU workloads on a single Intel Xeon at 2.00 GHz.</p>
+      <div class="table-wrapper"><table class="benchmark-table">
+        <thead><tr><th>Workload</th><th>Median (ms)</th><th>p95 (ms)</th><th>Timed calls</th></tr></thead>
+        <tbody><tr><td><code>surface_snapshot_60k_budget_1500</code></td><td>0.010</td><td>0.018</td><td>20</td></tr><tr><td><code>surface_update_60k_points</code></td><td>1.088</td><td>1.403</td><td>8</td></tr><tr><td><code>voxel_centroids_60k_points</code></td><td>1.409</td><td>1.532</td><td>20</td></tr><tr><td><code>rle_box_centroid_480x640</code></td><td>0.0074</td><td>0.0083</td><td>30</td></tr><tr><td><code>surface_selection_60k_budget_1500</code></td><td>0.547</td><td>0.640</td><td>20</td></tr><tr><td><code>circle_consensus_400_points_256_hypotheses</code></td><td>0.158</td><td>0.186</td><td>50</td></tr><tr><td><code>circular_aperture_fit_400_points</code></td><td>0.125</td><td>0.147</td><td>30</td></tr></tbody>
+      </table></div>
+    <details><summary>Historical native-kernel optimization on Ryzen</summary>
+      <h3>Native-kernel optimization</h3>
       <p class="caption" style="margin-top:0.35rem;">
-        Baseline <code>04a1b6b</code> → candidate <code>v2.8.0 (C11/AVX-512)</code>
-        (<code>v2.8.0</code>). Median latency in milliseconds; higher speed-up is better.
+        Median latency per workload. Speed-up is baseline latency divided by candidate latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>Workload</th><th>Baseline (ms)</th><th>Current (ms)</th><th>Speed-up</th>
+            <th>Workload</th><th>Pre-optimization baseline (ms)</th><th>Native C11/AVX-512 (ms)</th><th>Speed-up</th>
           </tr></thead>
           <tbody><tr><td><code>surface_snapshot_60k_budget_1500</code></td><td>20.478</td><td><strong>0.0047</strong></td><td>4357.02x</td></tr><tr><td><code>surface_update_60k_points</code></td><td>72.995</td><td><strong>0.334</strong></td><td>218.74x</td></tr><tr><td><code>voxel_centroids_60k_points</code></td><td>10.329</td><td><strong>0.350</strong></td><td>29.51x</td></tr><tr><td><code>rle_box_centroid_480x640</code></td><td>0.092</td><td><strong>0.0024</strong></td><td>38.33x</td></tr><tr><td><code>surface_selection_60k_budget_1500</code></td><td>15.517</td><td><strong>0.099</strong></td><td>156.26x</td></tr><tr><td><code>circle_consensus_400_points_256_hypotheses</code></td><td>4.453</td><td><strong>0.029</strong></td><td>152.50x</td></tr><tr><td><code>circular_aperture_fit_400_points</code></td><td>4.348</td><td><strong>0.025</strong></td><td>170.51x</td></tr></tbody>
         </table>
       </div>
       <p class="caption">
-        Geometric-mean speed-up: <strong>191.31x</strong>;
+        Geometric-mean speed-up: <strong>171.59x</strong>;
         output digests: <strong>6/7 bit-identical; aperture &lt;= 1.6e-16 (1 ULP)</strong>.
-        Synthetic kernel microbenchmarks on AMD Ryzen 7 9800X3D (portable runtime AVX-512 dispatch); not recorded-session endpoint latency. Warm medians comparing baseline 04a1b6b against v2.8.0.
+        Warm synthetic CPU measurements on AMD Ryzen 7 9800X3D. The optimized implementation uses runtime AVX-512 dispatch.
       </p>
-
+</details>
       <h3 style="margin-top:2rem;">External competitor snapshot (2026-11-06)</h3>
       <p class="caption" style="margin-top:0.35rem;">
         <a href="https://github.com/tiwater/evidencescene/blob/main/benchmarks/competitors/2026-11-06-ycb/README.md" target="_blank" rel="noopener">Snapshot protocol and commands</a>. Competitor comparisons are manually produced, dated snapshots. They are not run by CI, not package dependencies and not a maintained leaderboard.
@@ -1566,26 +1602,27 @@
       <p class="caption" style="margin-top:0.25rem;">
         Protocol <code>ycbineoat_bleach0_refmask_40f_v1</code> · input SHA-256
         <code>39ae471e99f341be…</code><br>
-        NVIDIA RTX 5090 32 GB / AMD Ryzen 7 9800X3D · Python 3.12.13 / PyTorch 2.8.0+cu128 / CUDA 12.9
+        NVIDIA RTX 5090 32 GB / AMD Ryzen 7 9800X3D · Python 3.12.13 / PyTorch 2.8.0+cu128 / CUDA 12.9<br>
+        Three runs with five warm-up frames each. Rates are reciprocals of median call latency.
       </p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
-            <th>System</th><th>Scope</th><th>p50 (ms)</th><th>p95 (ms)</th><th>Throughput (fps)</th><th>Peak RSS (MB)</th><th>Frames</th>
+            <th>System</th><th>Scope</th><th>p50 (ms)</th><th>p95 (ms)</th><th>1 / median latency (frames/s)</th><th>Peak RSS (MB)</th><th>Frames</th>
           </tr></thead>
-          <tbody><tr class="highlight-row"><td><strong>EvidenceScene native pose branch</strong><br><code>BundleTrack backend + deterministic patches</code></td><td>Pose tracking only; surface integration disabled</td><td><strong>30.23</strong></td><td>33.05</td><td>33.1</td><td>2544.8</td><td>40 / 40 candidates</td></tr><tr><td><strong>Point2Pose</strong><br><code>reference masks; segmenter disabled</code></td><td>Frontend + local/global graph; SDF global rebuild disabled</td><td><strong>41.60</strong></td><td>42.46</td><td>24.0</td><td>2219.9</td><td>40 / 40 non-lost</td></tr></tbody>
+          <tbody><tr class="highlight-row"><td><strong>EvidenceScene native pose branch</strong><br><code>BundleTrack backend + deterministic patches</code></td><td>Pose tracking only; surface integration disabled</td><td><strong>30.235</strong></td><td>33.049</td><td>33.1</td><td>2544.8</td><td>40 / 40 candidates</td></tr><tr><td><strong>Point2Pose</strong><br><code>reference masks; segmenter disabled</code></td><td>Frontend + local/global graph; SDF global rebuild disabled</td><td><strong>41.601</strong></td><td>42.456</td><td>24.0</td><td>2219.9</td><td>40 / 40 non-lost</td></tr></tbody>
         </table>
       </div>
 
       
       <h4 style="margin-top:1.5rem;">Reference context (not directly comparable)</h4>
-      <p class="caption" style="margin-top:0.25rem;">Published or historical numbers from different inputs, scopes and protocols. They are context, not a ranking, and must not be compared numerically to the controlled group.</p>
+      <p class="caption" style="margin-top:0.25rem;">Each row reports a separate archived experiment. The controlled Bleach timing above has no matched run for BundleSDF, MonoGS, SplaTAM, MASt3R, CUT3R or nvblox.</p>
       <div class="table-wrapper">
         <table class="benchmark-table">
           <thead><tr>
             <th>System</th><th>Scope / protocol</th><th>Reported latency</th><th>Hardware</th><th>Source</th>
           </tr></thead>
-          <tbody><tr><td><strong>EvidenceScene</strong></td><td>Warm HTTP endpoint; 40-frame configured pouring sequence</td><td>127.80 / 153.40 ms (p50 / p95)</td><td>RTX 5090</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">paper Table IX</a></td></tr><tr><td><strong>BundleTrack (upstream)</strong></td><td>Tracking stage; Laval Clock/Jar</td><td>98.4 / 118.1–122.9 ms (p50 / p95)</td><td>RTX 5090</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">paper matcher-shadow table</a></td></tr><tr><td><strong>Point2Pose</strong></td><td>Private two-object worker round trip; 552 frames</td><td>142.97 / 175.96 ms (p50 / p95)</td><td>RTX 5090 workstation</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">paper worker-timing table</a></td></tr><tr><td><strong>BundleSDF</strong></td><td>Neural SDF tracking/reconstruction; chest/head observations</td><td>97 ms (10.3 fps)</td><td>RTX 5090</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">paper Appendix A (Table VI)</a></td></tr><tr><td><strong>FoundationPose (CVPR 2024)</strong></td><td>Pose initialization/tracking; CAD or reference views (no Schur gate / surfel lineage)</td><td>65–120 ms</td><td>RTX 5090</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">paper Appendix A (Table VI)</a></td></tr><tr><td><strong>MonoGS / SplaTAM (CVPR 2024 3DGS-SLAM)</strong></td><td>Online 3D Gaussian Splatting tracking + keyframe optimization (non-revisable SGD)</td><td>110–350 ms / keyframe</td><td>RTX 4090 / 5090 class</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">CVPR 2024 published protocol</a></td></tr><tr><td><strong>MASt3R / CUT3R (ECCV 2024 / 2025)</strong></td><td>Feedforward 3D pointmap regression (unconstrained rank / scale ambiguity)</td><td>70–180 ms</td><td>RTX 4090 / 5090 class</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">published feedforward protocol</a></td></tr><tr><td><strong>nvblox (ICRA 2024)</strong></td><td>Static TSDF/ESDF integration (no per-keyframe pose-revision retraction)</td><td>8–25 ms (static grid only)</td><td>NVIDIA GPU</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">ICRA 2024 published protocol</a></td></tr></tbody>
+          <tbody><tr><td><strong>EvidenceScene</strong></td><td>Warm HTTP endpoint on the pouring sequence, 78 warm requests per condition</td><td>127.80 / 153.40 ms (p50 / p95)</td><td>RTX 5090</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">Paper, runtime optimization ablation</a></td></tr><tr><td><strong>Corrected BundleTrack with LoFTR</strong></td><td>Live FP32 matcher harness on Laval Clock and Cookiejar</td><td>98.4 / 118.1–122.9 ms (p50 / p95)</td><td>RTX 5090</td><td><a href="../assets/papers/evidencescene.pdf" target="_blank" rel="noopener">Paper, matcher shadow evaluation</a></td></tr><tr><td><strong>EvidenceScene composed native</strong></td><td>Timed track_registered call on Clock full, 200 timed samples after 5 warm-up frames</td><td>119.485 / 132.152 ms (p50 / p95)</td><td>RTX 5090</td><td><a href="../benchmarks/v3-results.zip" target="_blank" rel="noopener">Laval scorecard in results ZIP</a></td></tr><tr><td><strong>FoundationPose</strong></td><td>CAD-assisted track_one with CUDA synchronization on Clock full, 200 timed samples after 5 warm-up frames</td><td>12.866 / 31.610 ms (p50 / p95)</td><td>RTX 5090</td><td><a href="../benchmarks/v3-results.zip" target="_blank" rel="noopener">Laval scorecard in results ZIP</a></td></tr></tbody>
         </table>
       </div>
 
@@ -1645,7 +1682,7 @@
       <div class="repro-grid">
         <div class="repro-card">
           <h4>1. Run Full Contract &amp; Ablation Test Suite</h4>
-          <p class="caption">Verifies all 84 unit, architecture DAG, ablation, and dashboard contract tests:</p>
+          <p class="caption">Runs the unit, architecture, ablation and dashboard contract tests in the checkout.</p>
           <pre>python3 -m pytest tests/ -v</pre>
         </div>
         <div class="repro-card">
@@ -1667,6 +1704,7 @@
     </div>
   </section>
 
+  </main>
   <!-- Footer -->
   <footer class="footer">
     <div class="container">
@@ -1681,6 +1719,7 @@
     </div>
   </footer>
 
+  <script src="../assets/js/benchmark.js"></script>
   <script>
     (function () {
       const bar = document.getElementById("framework-filter-bar");
@@ -1689,9 +1728,13 @@
       const chips = Array.from(bar.querySelectorAll(".filter-chip"));
       const rows = Array.from(table.querySelectorAll("tbody tr[data-family]"));
       chips.forEach((chip) => {
+        chip.setAttribute("aria-pressed", String(chip.classList.contains("is-active")));
         chip.addEventListener("click", () => {
           const family = chip.getAttribute("data-family");
-          chips.forEach((c) => c.classList.toggle("is-active", c === chip));
+          chips.forEach((c) => {
+            c.classList.toggle("is-active", c === chip);
+            c.setAttribute("aria-pressed", String(c === chip));
+          });
           rows.forEach((row) => {
             const match = family === "all" || row.getAttribute("data-family") === family;
             row.style.display = match ? "" : "none";

@@ -1,0 +1,161 @@
+{
+  "counts": {
+    "auc": {
+      "ahead": 23,
+      "tied": 0,
+      "behind": 5
+    },
+    "published": {
+      "ahead": 19,
+      "tied": 8,
+      "behind": 1
+    },
+    "over90": {
+      "ahead": 1,
+      "tied": 27,
+      "behind": 0
+    }
+  },
+  "sdk_minus_bundletrack": {
+    "sdk-cuda-edges/reference/bleach0/score.json": {
+      "auc": 0.13290960537922403,
+      "published": 3,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/bleach_hard_00_03_chaitanya/score.json": {
+      "auc": -0.0008417830765148349,
+      "published": 2,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/cracker_box_reorient/score.json": {
+      "auc": -0.009520451489663184,
+      "published": 1,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/cracker_box_yalehand0/score.json": {
+      "auc": 0.07731360755265526,
+      "published": 29,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/mustard0/score.json": {
+      "auc": 0.013513518371148336,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/mustard_easy_00_02/score.json": {
+      "auc": 0.036519682793227703,
+      "published": 1,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/sugar_box1/score.json": {
+      "auc": 0.009858062694157455,
+      "published": 3,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/sugar_box_yalehand0/score.json": {
+      "auc": 0.012328156618762076,
+      "published": -1,
+      "over90": 0
+    },
+    "sdk-cuda-edges/reference/tomato_soup_can_yalehand0/score.json": {
+      "auc": 0.005311750252038339,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/bleach0/score.json": {
+      "auc": 0.08519090754106162,
+      "published": 2,
+      "over90": -1
+    },
+    "sdk-cuda-edges/generated/bleach_hard_00_03_chaitanya/score.json": {
+      "auc": 0.031566966329126256,
+      "published": 2,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/cracker_box_reorient/score.json": {
+      "auc": 0.03367228633668673,
+      "published": 1,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/cracker_box_yalehand0/score.json": {
+      "auc": 0.022602022136935962,
+      "published": 31,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/mustard0/score.json": {
+      "auc": 0.006595484222495229,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/mustard_easy_00_02/score.json": {
+      "auc": 0.023146872980889133,
+      "published": 3,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/sugar_box1/score.json": {
+      "auc": 0.0006512671103388046,
+      "published": 2,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/sugar_box_yalehand0/score.json": {
+      "auc": 0.03970214821278395,
+      "published": 1,
+      "over90": 0
+    },
+    "sdk-cuda-edges/generated/tomato_soup_can_yalehand0/score.json": {
+      "auc": -0.030747468319939797,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/laval/clock-full/score.json": {
+      "auc": 0.0031554937488893486,
+      "published": 6,
+      "over90": 0
+    },
+    "sdk-cuda-edges/laval/clock-hard/score.json": {
+      "auc": -0.05219202538464207,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/laval/cookiejar/score.json": {
+      "auc": 0.05063202844637604,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/dex/002_master_chef_can/score.json": {
+      "auc": 0.007915574529696157,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/dex/024_bowl/score.json": {
+      "auc": -0.0024092426494730645,
+      "published": 0,
+      "over90": 0
+    },
+    "sdk-cuda-edges/dex/035_power_drill/score.json": {
+      "auc": 0.13809478536390685,
+      "published": 5,
+      "over90": 0
+    },
+    "sdk-cuda-subject02-mug/score.json": {
+      "auc": 0.0885997494976749,
+      "published": 5,
+      "over90": 0
+    },
+    "ycbm-default/cuda/003_cracker_box/score.json": {
+      "auc": 0.05847604075682755,
+      "published": 10,
+      "over90": 0
+    },
+    "ycbm-default/cuda/024_bowl/score.json": {
+      "auc": 0.14036741290519272,
+      "published": 13,
+      "over90": 0
+    },
+    "ycbm-default/cuda/036_wood_block/score.json": {
+      "auc": 0.08566248098474294,
+      "published": 15,
+      "over90": 0
+    }
+  }
+}

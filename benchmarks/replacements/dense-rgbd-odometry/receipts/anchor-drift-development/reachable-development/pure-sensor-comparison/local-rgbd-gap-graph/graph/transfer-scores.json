@@ -1,0 +1,1295 @@
+{
+  "public_sha256": "4df12d098d72155f7a5365ea886381c98004ebcf7f0d3cf58809d5bc6ff8f1cc",
+  "summary": {
+    "per_recording": [
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_143340",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_145915",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150449",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 6
+      },
+      {
+        "cluster": "20200709-subject-01",
+        "recording": "20200709_150524",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_145532",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_151117",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_152028",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 10
+      },
+      {
+        "cluster": "20200813-subject-02",
+        "recording": "20200813_152326",
+        "paired_auc_gain": 0.0,
+        "scored_camera_object_tracks": 8
+      }
+    ],
+    "recordings_without_scorable_reference": [],
+    "frame_counts_and_rates": {
+      "native": {
+        "labeled": 4300,
+        "published": 3943,
+        "over90": 0,
+        "coverage": 0.9169767441860465,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      },
+      "candidate": {
+        "labeled": 4300,
+        "published": 3943,
+        "over90": 0,
+        "coverage": 0.9169767441860465,
+        "severe_per_labeled": 0.0,
+        "severe_per_published": 0.0
+      }
+    },
+    "passes_accuracy_and_reliability_gates": false,
+    "recording_mean_paired_auc_gain": 0.0,
+    "worst_recording": {
+      "cluster": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "paired_auc_gain": 0.0,
+      "scored_camera_object_tracks": 6
+    },
+    "paired_cluster_bootstrap_95pct": [
+      0.0,
+      0.0
+    ],
+    "leave_one_cluster_out": {
+      "20200709-subject-01": 0.0,
+      "20200813-subject-02": 0.0
+    }
+  },
+  "decisions": {
+    "abstain": 360
+  },
+  "tracks": [
+    {
+      "stream": "20200709-subject-01/20200709_150449/840412060917/7.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150449",
+      "before": {
+        "auc": 0.6307539628539415,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.6307539628539415,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150449/840412060917/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150449",
+      "before": {
+        "auc": 0.9941635142609135,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9941635142609135,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150449/840412060917/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150449",
+      "before": {
+        "auc": 0.9607870596657035,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9607870596657035,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150449/932122060861/7.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150449",
+      "before": {
+        "auc": 0.7782052897799754,
+        "denominator": 73,
+        "published": 58,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.7782052897799754,
+        "denominator": 73,
+        "published": 58,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150449/932122060861/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150449",
+      "before": {
+        "auc": 0.9963572613649242,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9963572613649242,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150449/932122060861/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150449",
+      "before": {
+        "auc": 0.9607114061426899,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9607114061426899,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/840412060917/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.992955485662157,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.992955485662157,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/840412060917/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.9984659033122831,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9984659033122831,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/840412060917/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.9671500706706361,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9671500706706361,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/840412060917/13.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.9203065799394404,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9203065799394404,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/932122060861/1.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.9976104522780125,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9976104522780125,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/932122060861/8.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/932122060861/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.9535075251604546,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9535075251604546,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_150524/932122060861/13.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_150524",
+      "before": {
+        "auc": 0.9817086237426036,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9817086237426036,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/840412060917/1.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.6146764792471715,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.6146764792471715,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/840412060917/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.9984353296328653,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9984353296328653,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/840412060917/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.9910615970459651,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9910615970459651,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/840412060917/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.9054461915957919,
+        "denominator": 73,
+        "published": 67,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9054461915957919,
+        "denominator": 73,
+        "published": 67,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/932122060861/1.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.3081529544330848,
+        "denominator": 73,
+        "published": 24,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.3081529544330848,
+        "denominator": 73,
+        "published": 24,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/932122060861/7.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.0,
+        "denominator": 73,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/932122060861/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.9795776186994503,
+        "denominator": 73,
+        "published": 72,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9795776186994503,
+        "denominator": 73,
+        "published": 72,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_145532/932122060861/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_145532",
+      "before": {
+        "auc": 0.4214166783397971,
+        "denominator": 73,
+        "published": 31,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.4214166783397971,
+        "denominator": 73,
+        "published": 31,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/840412060917/3.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.9985027615873999,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9985027615873999,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/840412060917/6.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.698876983288542,
+        "denominator": 71,
+        "published": 56,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.698876983288542,
+        "denominator": 71,
+        "published": 56,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/840412060917/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.998177728707883,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.998177728707883,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/840412060917/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.995687494502131,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.995687494502131,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/932122060861/3.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.9972056019871397,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9972056019871397,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/932122060861/6.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.8579797375472149,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.8579797375472149,
+        "denominator": 71,
+        "published": 70,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/932122060861/14.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.9944412499146326,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9944412499146326,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_151117/932122060861/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_151117",
+      "before": {
+        "auc": 0.9905021587881132,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9905021587881132,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/836212060125/2.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "before": {
+        "auc": 0.9972038391736479,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9972038391736479,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/836212060125/5.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "before": {
+        "auc": 0.8879484516490725,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.8879484516490725,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/836212060125/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "before": {
+        "auc": 0.9373784639132031,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9373784639132031,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/932122060857/2.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "before": {
+        "auc": 0.9840898200094883,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9840898200094883,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/932122060857/5.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "before": {
+        "auc": 0.8914036139484499,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.8914036139484499,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_143340/932122060857/20.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_143340",
+      "before": {
+        "auc": 0.9346350354193385,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9346350354193385,
+        "denominator": 73,
+        "published": 73,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/836212060125/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145915",
+      "before": {
+        "auc": 0.9271021214320836,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9271021214320836,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/836212060125/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145915",
+      "before": {
+        "auc": 0.9306128993621835,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9306128993621835,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/836212060125/15.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145915",
+      "before": {
+        "auc": 0.9976233197035798,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9976233197035798,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/932122060857/11.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145915",
+      "before": {
+        "auc": 0.912428978531083,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.912428978531083,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/932122060857/12.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145915",
+      "before": {
+        "auc": 0.9835843304083622,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9835843304083622,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200709-subject-01/20200709_145915/932122060857/15.json.gz",
+      "subject": "20200709-subject-01",
+      "recording": "20200709_145915",
+      "before": {
+        "auc": 0.9399235676941348,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9399235676941348,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.9990423855298514,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9990423855298514,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/8.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.81700336621956,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.81700336621956,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.0,
+        "denominator": 71,
+        "published": 0,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/15.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.9872069264745026,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9872069264745026,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/836212060125/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.9988364556293574,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9988364556293574,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/4.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.9985076764490896,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9985076764490896,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/8.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.9598232289979812,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9598232289979812,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/10.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.9798854876824825,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9798854876824825,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/15.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.9782943429717992,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9782943429717992,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152028/932122060857/16.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152028",
+      "before": {
+        "auc": 0.5850531039745814,
+        "denominator": 71,
+        "published": 62,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.5850531039745814,
+        "denominator": 71,
+        "published": 62,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.9898422022769825,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9898422022769825,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.9439981640908702,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9439981640908702,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.9937834755606564,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9937834755606564,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/836212060125/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.9962891103898441,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9962891103898441,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/5.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.9803281512956367,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9803281512956367,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/9.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.8902815119581937,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.8902815119581937,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/17.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.9216021572113194,
+        "denominator": 71,
+        "published": 67,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9216021572113194,
+        "denominator": 71,
+        "published": 67,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    },
+    {
+      "stream": "20200813-subject-02/20200813_152326/932122060857/18.json.gz",
+      "subject": "20200813-subject-02",
+      "recording": "20200813_152326",
+      "before": {
+        "auc": 0.9529284801972338,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "after": {
+        "auc": 0.9529284801972338,
+        "denominator": 71,
+        "published": 71,
+        "over90": 0,
+        "severe_rotations": []
+      },
+      "added": []
+    }
+  ]
+}
