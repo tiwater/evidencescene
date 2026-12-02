@@ -18,7 +18,7 @@ keywords = [
     "3D-surface-reconstruction",
     "teleoperation",
     "factor-graph-observability",
-    "BundleTrack",
+    "multiview-rgbd-tracking",
     "revisable-surfel-map",
     "SAM2",
     "RGB-D",

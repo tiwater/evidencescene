@@ -4,6 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+pytest.importorskip("trimesh")
+
 sys.path.insert(
     0,
     str(

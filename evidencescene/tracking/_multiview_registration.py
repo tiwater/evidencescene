@@ -806,6 +806,7 @@ class PatchKeyframes(LandmarkViews):
         self.bank = []
         self.recent_match = None
         self._last_crop = None
+        self._raw_color = None
         self._native_bank = {}
         self.sift = cv2.SIFT_create(nfeatures=400, contrastThreshold=0.006)
         self.bf = cv2.BFMatcher()
@@ -885,6 +886,7 @@ class PatchKeyframes(LandmarkViews):
 
     def update_rgbd(self, rgb, depth_mm, mask, intrinsics):
         self.frame_index += 1
+        self._raw_color = rgb
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         self._last_gray = gray
         if (
@@ -906,6 +908,7 @@ class PatchKeyframes(LandmarkViews):
         finally:
             self._raw_frame = None
             self._raw_rgb = None
+            self._raw_color = None
 
     @staticmethod
     def _native_rgbd_score(candidate, nat_dense, gray, mask, depth, k):

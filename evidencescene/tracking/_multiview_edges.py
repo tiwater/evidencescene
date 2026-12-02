@@ -130,7 +130,19 @@ class EdgeKeyframes(PatchKeyframes):
     def __init__(self):
         super().__init__()
         self.edges = []
+        self.volume = None
         self.refine_edges = refine_edge_pose
+
+    def _color_crop(self, k, intrinsics, shape):
+        if self._raw_color is None:
+            return None
+        transform_2x3 = (k @ np.linalg.inv(intrinsics))[:2]
+        return cv2.warpAffine(
+            self._raw_color,
+            transform_2x3,
+            (shape[1], shape[0]),
+            flags=cv2.INTER_CUBIC,
+        )
 
     def track_observation(self, gray, mask, depth, intrinsics):
         previous = self.pose.copy()
@@ -153,6 +165,11 @@ class EdgeKeyframes(PatchKeyframes):
                 self.edges = [(pose, edge_pts, edge_kind, self.frame_index - 1)]
             else:
                 self.edges = []
+            if self.volume is not None:
+                self.volume.reset()
+                crop = self._color_crop(k, intrinsics, gray.shape)
+                if crop is not None:
+                    self.volume.refine(pose, crop, mask, depth, k)
             self.pose, self.velocity = pose, pose @ np.linalg.inv(previous)
             return pose
         views = sorted(self.edges, key=lambda v: distance(v[0], pose))
@@ -166,6 +183,10 @@ class EdgeKeyframes(PatchKeyframes):
             if self._frame_sparse_inliers is not None
             else self.refine_edges(pose, selected, obs, k)
         )
+        if self.volume is not None and not self._sparse_init_forced:
+            crop = self._color_crop(k, intrinsics, gray.shape)
+            if crop is not None:
+                new = self.volume.refine(new, crop, mask, depth, k)
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)

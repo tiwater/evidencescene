@@ -30,8 +30,16 @@ class MultiviewRgbdBackend:
     the bounded reference set.
     """
 
-    def __init__(self, *, edge_refinement=True, verify_pose=False, device="auto"):
+    def __init__(
+        self,
+        *,
+        edge_refinement=True,
+        volumetric_anchor=True,
+        verify_pose=False,
+        device="auto",
+    ):
         self._edge_refinement = bool(edge_refinement)
+        self._volumetric_anchor = bool(volumetric_anchor)
         if device == "auto":
             from ._multiview_cuda import cuda_available
 
@@ -76,6 +84,10 @@ class MultiviewRgbdBackend:
             from ._multiview_edges import EdgeKeyframes
 
             tracker = EdgeKeyframes()
+            if self._volumetric_anchor:
+                from ._volumetric_anchor import VolumetricAnchor
+
+                tracker.volume = VolumetricAnchor(accelerator=self._accelerator)
         else:
             tracker = PatchKeyframes()
         if self._accelerator is not None:
@@ -86,6 +98,12 @@ class MultiviewRgbdBackend:
             if self._edge_refinement:
                 tracker.refine_edges = self._accelerator.edges
         return tracker
+
+    @staticmethod
+    def _close_tracker(tracker):
+        if tracker is not None and getattr(tracker, "volume", None) is not None:
+            tracker.volume.close()
+            tracker.volume = None
 
     def _start_measured_map(self, frame, link_pose, *, frame_index=None):
         was_moved = (
@@ -107,6 +125,7 @@ class MultiviewRgbdBackend:
         ):
             if self._grasp_controller is not None:
                 self._grasp_controller.close()
+            self._close_tracker(self._tracker)
             new_ctrl = PureSensorGraspController(replacement, self._accelerator)
             new_ctrl.sync_after_reseed(
                 frame.color_rgb,
@@ -122,6 +141,7 @@ class MultiviewRgbdBackend:
             self._awaits_scene_link = False
             self._scene_gauge = None
             return seeded
+        self._close_tracker(replacement)
         return None
 
     def _materialize_scene_link(self, ref_entry, *, require_bg_depth=True):
@@ -605,6 +625,7 @@ class MultiviewRgbdBackend:
         if getattr(self, "_grasp_controller", None) is not None:
             self._grasp_controller.close()
         self._grasp_controller = None
+        self._close_tracker(self._tracker)
         self._tracker = None
         self._witness = None
         if self._accelerator is not None:

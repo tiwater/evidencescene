@@ -96,7 +96,7 @@ No host-application, simulation, or browser dependency is required. See
 
 **EvidenceScene** is an observability-conditioned 6-DoF object pose tracking and revisable 3D surface reconstruction framework for RGB-D robot manipulation:
 
-1. **Deterministic $\mathrm{SE}(3)$ Pose Graph (`native/bundletrack/`, `evidencescene.tracking`):** Race-free lexicographic CUDA RANSAC reduction, analytical orthonormal $\mathrm{SE}(3)$ cache inversion, and contiguous non-optimized frame retirement eliminate run-to-run trajectory spread (`18.4 mm / 4.72°` $\rightarrow$ **`0.00 mm / 0.00°`**) while cutting GPU/host RSS by **`0.93–1.99 GiB`**.
+1. **Pure-Sensor Multiview RGB-D Pose Tracking (`evidencescene.tracking`):** Apache-2.0 CPU/CUDA tracker (`MultiviewRgbdBackend`) combining coupled 3D surface-normal ICP, sparse optical-flow landmarks, edge refinement, bounded 72³ Lab+TSDF volumetric anchoring, sparse Frame-0 initialization bridging, background scene-motion linking, grasp reacquisition, and optional revision-aware measured gap recovery with zero external neural checkpoints required in the default path.
 2. **Schur-Complement Factor-Graph Observability (`evidencescene.observability`):** Causal admission gates ($F + G + R + M$) evaluate marginal pose conditioning via the Schur complement before committing keyframes, paired with subspace-projected Schur observability regularization (`project_schur_observable_subspace`) to clamp unobservable DoFs on symmetric or partially observed objects to the prior while updating observable DoFs cleanly.
 3. **Lineage-Indexed Revisable Surfel Map & 2D Grid Primitives (`evidencescene.surface`):** Binds every fused 3D surfel to its originating keyframe lineage (`RevisableSurfelMap`, with native multi-view per-voxel RGB fusion), executing atomic surface-history rebuilds ($S$) when historical poses are revised, applying a two-stage `support10/coarse12mm` selector that raises 10-view surface corroboration ($C_{10}$) from `40.57%` to **`85.10%`** (`+44.53 pp`), and providing C11/AVX-512 primitives for 2D air-gap height-grid clustering (`cluster_height_grid_2d`), bounded incremental streaming (`BoundedVoxelSlotGrid`), and persistent single/multi-plane surface reconstruction (`PersistentPlanarSurfaceReconstructor`, `PersistentMultiPlaneSurfaceReconstructor`, `ESTM` binary mesh codec).
 4. **Portable C11/SIMD Acceleration & $O(\text{runs})$ RLE Algebra (`evidencescene._native`, `evidencescene.runtime`):** Portable runtime x86_64 SIMD dispatch (`AVX-512` / `AVX2` / scalar via `simd_isa()`) delivers a **`171.59x` geometric-mean speed-up** across the `kernel-v1` microbenchmark suite over baseline `04a1b6b`, overlaps CPU registration and hash preparation inside the SAM 2 GPU propagation window, and computes mask geometry directly on run-length intervals in $O(R)$ time, cutting exclusive host wrapper overhead by **`72.9%`** with deterministic parity.
@@ -211,11 +211,9 @@ make paper                # Compile unified arXiv preprint PDF (papers/evidences
 make leaderboard          # Regenerate docs/index.html performance tables from docs/performance_leaderboard.json
 ```
 
-For registered RGB-D tracking, `ObjectCentricObservationSession(masks=masks)` creates an edge-refined `MultiviewRgbdBackend` for each session. With the CUDA 12 extra installed (`pip install 'evidencescene[cuda12]'`) it uses CUDA when available and otherwise runs on CPU. For a direct stream of registered observations, instantiate `MultiviewRgbdBackend()` and call `track_registered(frame)`. To select pinned BundleTrack, pass its opened runtime as `poses=runtime`.
+For registered RGB-D tracking, `ObjectCentricObservationSession(masks=masks)` creates an edge- and volume-refined `MultiviewRgbdBackend` for each session. With the CUDA 12 extra installed (`pip install 'evidencescene[cuda12]'`) it uses CUDA when available and otherwise runs on CPU. For a direct stream of registered observations, instantiate `MultiviewRgbdBackend()` and call `track_registered(frame)`.
 
 The default backend reports `tracking_gauge_reference` on each result and retained snapshot. It is null until a pose can be initialized. Once established, it identifies the observation defining the camera-local coordinates by backend frame ID, sensor timestamps and input evidence hash. When the first observation lacks usable depth, initialization can occur later.
-
-To apply the deterministic C++/CUDA patches (`0001–0004`) to an upstream `BundleSDF / BundleTrack` checkout, see [`native/bundletrack/`](native/bundletrack/).
 
 ---
 
@@ -223,9 +221,8 @@ To apply the deterministic C++/CUDA patches (`0001–0004`) to an upstream `Bund
 
 ```text
 evidencescene/
-├── evidencescene/          # Standalone Python library (surface, tracking, observability, runtime, teleop, metrics)
-├── native/bundletrack/     # Deterministic C++/CUDA BundleTrack sources & patch series (0001–0004)
-├── benchmarks/             # SHA-256 verified evaluation receipts, kernel-v1 suite, and competitor snapshots
+├── evidencescene/          # Standalone Apache-2.0 Python library (surface, tracking, observability, runtime, teleop, metrics)
+├── benchmarks/             # SHA-256 verified evaluation receipts, kernel-v1 suite, and Colab/competitor harnesses
 ├── papers/                 # LaTeX sources & compiled unified arXiv preprint PDF
 ├── docs/                   # Interactive WebGL 3D project page (https://tiwater.github.io/evidencescene/)
 ├── examples/               # Runnable end-to-end pipeline script
