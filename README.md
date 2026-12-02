@@ -109,6 +109,22 @@ No host-application, simulation, or browser dependency is required. See
 
 ## 📊 Quantitative Results
 
+### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
+
+Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewRgbdBackend(edge_refinement=True, volumetric_anchor=True, device="cuda")`, with non-commercial `native/bundletrack` removed). See [v3.1 Colab L4 receipts](benchmarks/receipts/v3.1-colab-l4/README.md) for full provenance, per-sequence breakdowns, and `Vol. Off` ablations.
+
+| Benchmark Suite | Scope & Masks | EvidenceScene v3.1 (`Vol. On`) | Comparator / Ablation | Poses / Denom. | $>90^\circ$ | $p_{50}$ (ms) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Laval Vicon `clock-hard`** | Causal Frame-0-box SAM 2.1 | **0.9075** | `0.8800` BT Online / `0.8936` BT T4 (`0.8451` Vol. Off) | **202/202** | **0** | 85.83 |
+| **Laval Vicon `clock-full`** | Causal Frame-0-box SAM 2.1 | **0.9329** | `0.9131` BT T4 (`0.9270` Vol. Off) | **204/204** | **0** | 95.28 |
+| **Laval Vicon `cookiejar`** | Causal Frame-0-box SAM 2.1 | **0.8785** | `0.8111` BT T4 (`0.8837` Vol. Off) | **295/295** | **0** | 95.06 |
+| **Laval 3-Seq Mean** | 3/3 wins vs. BundleTrack | **0.9063** | `0.8726` BT T4 (`+0.0337`) | **701/701** | **0** | — |
+| **YCBInEOAT (9/9)** | Reference masks (7/9 wins) | **0.8835** | `0.8499` BT T4 (`+0.0336`; `0.8878` Vol. Off) | **7,405/7,440** | **0** | 55.62 (26.89 Off) |
+| **Reserved YCB-M (9/9 unseen)** | Official `reserved_test` (43 vis / 26 init) | **0.4848** fw / **0.4881** trk | `0.4809` fw / `0.4841` trk (Vol. Off) | **4,057/7,388** | 4 (0.10%) | 61.39 (11.64 FPS) |
+| **DexYCB `s0` Subj. 03** | Official unseen `s0` (20 acts × 8 cams = 160 clips) | **0.8514** all / **0.6852** grasped | 632/632 all tracks, 160/160 grasped (`points.xyz`) | 41,251/45,096 | 453 (1.10%) | 50.00 (16.24 FPS) |
+
+### Historical Development & Surface Corroboration Summary
+
 | Benchmark / Sequence | Metric | Upstream BundleTrack | Point2Pose | **EvidenceScene (Ours)** |
 | :--- | :--- | :---: | :---: | :---: |
 | **YCBInEOAT `bleach0`** *(Ref. Mask, 40f)* | Mean ADD / $p_{50}$ Latency | 19.4 mm / — | 21.4 mm / 78.6 ms | **15.8 mm** / **56.0 ms** |

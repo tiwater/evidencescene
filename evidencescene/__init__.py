@@ -18,7 +18,7 @@ from evidencescene import (
     tracking,
 )
 
-__version__ = "3.0.0.dev0"
+__version__ = "3.1.0"
 __all__ = [
     "__version__",
     "datasets",

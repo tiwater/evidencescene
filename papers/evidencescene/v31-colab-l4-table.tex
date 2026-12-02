@@ -1,0 +1,45 @@
+% Verified Colab NVIDIA L4 benchmark tables for EvidenceScene v3.1 (commit ac9b4fee).
+% Sources: benchmarks/receipts/v3.1-colab-l4/{laval,ycb,ycbm-reserved,dex-s0-subject03}-summary.json
+
+\begin{table}[t]
+\centering
+\caption{Laval Vicon verification of the pure-sensor EvidenceScene CUDA backend (with and without the $72^3$ Lab+TSDF volumetric anchor, NVIDIA L4, commit \texttt{ac9b4fee}, causal Frame-0-box SAM~2.1 masks) against BundleTrack baselines. All scores are Frame-0-aligned, failure-inclusive ADD AUC ($0$--$100\,\mathrm{mm}$).}
+\label{tab:v31-laval}
+\footnotesize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Sequence & SDK (\texttt{Vol.\ On}) & SDK (\texttt{Vol.\ Off}) & $\Delta_{\mathrm{vol}}$ & BT Online & BT T4 & Poses & $>90^\circ$ \\
+\midrule
+Clock-hard & \textbf{0.9075} & 0.8451 & $+0.0624$ & 0.8800 & 0.8936 & 202/202 & 0 \\
+Clock-full & \textbf{0.9329} & 0.9270 & $+0.0058$ & OOM & 0.9131 & 204/204 & 0 \\
+Cookiejar & 0.8785 & \textbf{0.8837} & $-0.0053$ & OOM & 0.8111 & 295/295 & 0 \\
+\midrule
+\rowcolor{esrow}
+\textbf{3-Seq Mean} & \textbf{0.9063} & 0.8853 & $\mathbf{+0.0210}$ & --- & 0.8726 & \textbf{701/701} & \textbf{0} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Pure-sensor EvidenceScene CUDA verification across YCBInEOAT ($9/9$ sequences), official held-out reserved YCB-M ($9/9$ unseen moving-camera scenes, 189 slots / 43 visible), and official held-out DexYCB \texttt{s0} unseen Subject 03 ($20$ actions $\times 8$ cameras $=160$ clips) on NVIDIA L4 (commit \texttt{ac9b4fee}). Reserved YCB-M and DexYCB \texttt{s0} Subject 03 are standalone pure-sensor measurements after removing non-commercial BundleTrack code.}
+\label{tab:v31-colab-suites}
+\footnotesize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Benchmark / Population & Arm & Track AUC & FW AUC & Poses / Denom. & $>90^\circ$ & $p_{50}/p_{95}$ (ms) & FPS \\
+\midrule
+YCBInEOAT (9 seq, ref.\ masks) & SDK (\texttt{Vol.\ On}) & \textbf{0.8835} & --- & 7,405 / 7,440 & 0 & 55.62 / 95.45 & --- \\
+YCBInEOAT (9 seq, ref.\ masks) & SDK (\texttt{Vol.\ Off}) & 0.8878 & --- & 7,405 / 7,440 & 0 & 26.89 / 66.17 & --- \\
+YCBInEOAT (9 seq, ref.\ masks) & BT T4 (archived) & 0.8499 & --- & 7,364 / 7,440 & 0 & 242.64 / 308.44 & --- \\
+\midrule
+Reserved YCB-M (9 unseen scenes) & SDK (\texttt{Vol.\ On}) & \textbf{0.4881} & \textbf{0.4848} & \textbf{4,057} / 7,388 & 4 & 61.39 / 183.55 & 11.64 \\
+Reserved YCB-M (9 unseen scenes) & SDK (\texttt{Vol.\ Off}) & 0.4841 & 0.4809 & 4,053 / 7,388 & 4 & 33.30 / 157.66 & 16.44 \\
+\midrule
+DexYCB \texttt{s0} Subj.\ 03 (632 all) & SDK (\texttt{Vol.\ On}) & \textbf{0.8512} & \textbf{0.8514} & 41,251 / 45,096 & 453 & 50.00 / 99.14 & 16.24 \\
+DexYCB \texttt{s0} Subj.\ 03 (160 grasped) & SDK (\texttt{Vol.\ On}) & 0.6844 & 0.6852 & 9,934 / 11,408 & 415 & 50.00 / 99.14 & 16.24 \\
+\bottomrule
+\end{tabular}}
+\end{table}
