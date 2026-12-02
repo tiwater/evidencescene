@@ -272,7 +272,8 @@ class VolumetricAnchor:
         return self._linearize_impl(points_np, pivot_np, observed_color_np)
 
     def refine(self, pose, rgb, mask, depth, k):
-        interior = cv2.erode(mask, np.ones((3, 3), np.uint8))
+        mask_u8 = np.ascontiguousarray(mask > 0, dtype=np.uint8)
+        interior = cv2.erode(mask_u8, np.ones((3, 3), np.uint8))
         y, x = np.nonzero((interior[::2, ::2] > 0) & (depth[::2, ::2] > 0))
         if len(x) < 40:
             return pose
