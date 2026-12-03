@@ -10,6 +10,8 @@ The v3.2 release candidate lets a viewer and a planning agent work from the same
 
 Run `evidencescene scene-handoff --interactive` to select two vertices on a synthetic RGB-D tabletop. Run `evidencescene scene-handoff` for the same workflow as a scripted JSON trace. A separate SO-101 simulator study measured the arm's distance to a revised inspection goal in TRAX. [SDK example](README.md#shared-spatial-state) · [Six TRAX runs](docs/benchmarks/trax-retarget.json)
 
+The [updated paper](papers/evidencescene/evidencescene.pdf) reports the viewer and agent handoff, all six simulator runs, and the two candidate tracking replays.
+
 ## Tracking evidence
 
 The candidate includes opt-in overlap and correspondence checks for volumetric fusion. On two YCB development recordings, the correspondence check improved cracker-box reorientation ADD AUC from 0.9173 to 0.9295 and reduced sugar-box YaleHand ADD AUC from 0.8507 to 0.8333. The default fusion-gate setting stays `off`. Full-suite candidate accuracy and speed against BundleTrack remain unverified. [Paired replay measurements](benchmarks/receipts/v3.2-development/fusion-gates.json) · [Comparison protocol](benchmarks/replacements/dense-rgbd-odometry/README.md#v32-accuracy-comparison)

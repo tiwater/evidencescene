@@ -3,11 +3,11 @@
 \title{EvidenceScene: An Evidence-Aware Spatial State Runtime\\ for Robot Manipulation}
 \runningtitle{EvidenceScene: An Evidence-Aware Spatial State Runtime}
 \esheaderleft{Tiwater}
-\esdate{December 2026}
+\esdate{December 2026 · v3.2.0rc1}
 \esauthors{Tiwater}
 \esaffil{\href{mailto:research@tiwater.com}{\texttt{research@tiwater.com}}}
 \eslinks{%
-  Project: \url{https://tims.lyu.ai/evidencescene/} \quad
+  Project: \url{https://tiwater.github.io/evidencescene/} \quad
   Code: \url{https://github.com/tiwater/evidencescene}
 }
 
@@ -29,9 +29,11 @@ Both interfaces reproduced their respective outputs at every revision.
 The median run-level 95th percentile for delivering both outputs fell from 11.89 to 8.96 ms.
 An RGB inventory using a vision-language model returned 282 of 362 annotated
 image/category pairs on COCO128, with annotation support for 282 of its
-304 positive answers. In a scripted MuJoCo inspection, a cached plan missed
-the edited target by 183.1 mm. Checking its dependencies triggered a replan
-that reached within 2.6 mm. These experiments measure replay cost,
+304 positive answers. In six TRAX SO-101 simulator runs, moving a tabletop
+inspection point 181 mm after planning left a cached command approximately
+183 mm from the revised goal. Rechecking the selection before motion brought
+the arm within 2.6 mm in both directions. With the point unchanged, both
+policies finished 2.6 mm from the goal. These experiments measure replay cost,
 semantic coverage and simulated response to edits. Comparative human
 performance and physical closed-loop task success remain open.
 \end{abstract}
@@ -145,6 +147,8 @@ When \texttt{KeyFrameGraph.update} revises a historical keyframe pose from its i
 
 \paragraph{Publication and responsibility.} A producer proposes an observation with its frame, source and time. The store commits a revision that binds these records to an entity. The viewer and spatial API pin that revision for the duration of a read. Tracking and fusion own their estimators. The orchestrator owns plan choice and dispatch.
 
+
+In v3.2.0rc1, a viewer receives indexed scene-frame vertices and a cursor containing the scene identity, epoch and revision. It returns the displayed cursor with the picked index. If the scene has advanced, the runtime rejects the pick and the viewer can refresh the geometry. The agent can assess the exact selection commit and keep the assessment identifier until dispatch. Revalidation returns a target when the assessment still holds, invalidates the plan when its selection changes, and reports missing evidence when tracking is lost. The agent can release the assessment once its plan ends.
 
 \paragraph{Revision and intervention.} Correcting an estimate can change both an object surface and the validity of a previously selected target. The consumer checks the entities and observations on which its plan depends (Figure~\ref{fig:revision-lineage}). An inventory label obtained from an RGB image can make a query answerable before an object has a supported 3D target. Pose and geometry therefore carry their own evidence.
 
@@ -323,6 +327,10 @@ Error-component diagnostics on Laval \texttt{Clock-hard} showed that late-sequen
 \end{itemize}
 
 \input{v31-colab-l4-table.tex}
+
+\paragraph{v3.2.0rc1 tracking check.}
+We replayed two reference-mask YCBInEOAT development recordings on a shared RTX~4090~D. The candidate's default tracker reproduced the earlier default trajectory hashes for both recordings. On cracker-box reorientation and sugar-box YaleHand, respectively, ADD AUC was 0.9173 and 0.8507, and the 95th-percentile tracking update took 35.8 and 34.3~ms. The tracker returned all 1,375 post-initial poses. An experimental correspondence check raised cracker-box AUC to 0.9295 and lowered sugar-box AUC to 0.8333. The check remains optional. These paired development results cover the tracking update alone. A same-host, full-suite comparison with BundleTrack remains open for this candidate.
+
 
 \begin{figure}[t]
     \centering
@@ -639,6 +647,24 @@ simulator trials used different tasks or control conditions. They do not
 establish relative task completion, takeover frequency or recovery time
 across the three modes.
 
+\paragraph{Paired operator edits in TRAX.}
+We also exercised the TRAX SO-101 host driver's selection and revalidation calls against the embedded EvidenceScene runtime. A scripted operator selected a measured tabletop vertex after RGB-D reconstruction. Each policy started with the same arm pose and measured selections, then sent one approach command with a 70~mm vertical clearance. Table~\ref{tab:trax-handoff} reports the simulated end-effector distance to that clearance position above the latest selection. Both directions of the 180.92~mm edit invalidated the earlier assessment. The unchanged case measures the positioning error of the approach itself. These six runs use one simulated setup and scripted choices.
+
+\begin{table}[htbp]
+\centering
+\caption{Distance to the intended inspection position in six paired-policy TRAX simulator runs. Each cell is one endpoint error in millimetres.}
+\label{tab:trax-handoff}
+\begin{tabular}{lrr}
+\toprule
+Selection after planning & Cached coordinates & Rechecked selection \\
+\midrule
+Unchanged & 2.6 & 2.6 \\
+Left to right & 183.1 & 2.5 \\
+Right to left & 182.9 & 2.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.82\linewidth]{../figures/fig_v3_laval_streaming.pdf}
@@ -670,7 +696,7 @@ streaming CPU tracker used 204 MiB of peak process memory and returned all
 threshold. The data support sharing evidence and revalidating plans while
 keeping observations, uncertainty and missing results visible to both consumers.
 
-\paragraph{Reproducibility.} Project page: \url{https://tims.lyu.ai/evidencescene/}. This manuscript compiles standalone via \texttt{tectonic main.tex} inside \path{papers/evidencescene/}. The evaluated Apache-2.0 release checkout (with non-commercial \path{native/bundletrack} sources removed) passed 219 tests (1 optional-dependency skip) and a separate strict architecture DAG check. SHA-256 receipts (including the NVIDIA L4 release verification suite in \path{benchmarks/receipts/v3.1-colab-l4/}), \texttt{kernel-v1} microbenchmarks, and \texttt{ablation-v1} verifiers are archived in the public repository.
+\paragraph{Reproducibility.} The \href{https://tiwater.github.io/evidencescene/}{project page} provides the paper and \href{https://tiwater.github.io/evidencescene/benchmarks/trax-retarget.json}{six TRAX runs}. The \href{https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1}{v3.2.0rc1 package} provides a standalone synthetic handoff through \texttt{evidencescene scene-handoff}. Running it with \texttt{--interactive} accepts terminal selections. The repository archives the v3.1 Colab L4 verification and the \href{https://github.com/tiwater/evidencescene/tree/v3.2.0rc1/benchmarks/receipts/v3.2-development}{candidate tracking receipts}. Build the manuscript with \texttt{make paper}.
 
 \appendix
 
