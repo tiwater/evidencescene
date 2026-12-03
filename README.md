@@ -11,27 +11,9 @@
 
 ---
 
-<div align="center">
-  <table>
-    <tr>
-      <td align="center" width="50%">
-        <a href="https://tiwater.github.io/evidencescene/">
-          <img src="docs/assets/figures/04-urdf-four-camera-measured-scene.png" alt="4-Camera RGB-D + 3D Workspace Reconstruction" width="100%"/>
-        </a>
-        <br/>
-        <sub><b>(a) Synchronized 4-Camera RGB-D &amp; 3D Workspace</b><br/>57-link bimanual robot CAD, calibrated RGB point cloud, and tracked objects at <code>0.00 ms</code> camera-to-3D skew.</sub>
-      </td>
-      <td align="center" width="50%">
-        <a href="https://tiwater.github.io/evidencescene/">
-          <img src="docs/assets/figures/07-teleop-hud-perspective-frame275.png" alt="Active Bimanual Pouring 6-DoF Tracking and Surfel Reconstruction" width="100%"/>
-        </a>
-        <br/>
-        <sub><b>(b) Active Bimanual Pouring Reconstruction (Frame 276 / 498)</b><br/>Continuous 6-DoF tracking, 11,133 live revisable surfels, and metric rim-clearance verification.</sub>
-      </td>
-    </tr>
-  </table>
-</div>
+[![Recorded four-camera view beside the solid robot and workspace models](docs/assets/videos/pouring-preview.jpg)](https://tiwater.github.io/evidencescene/demo/replay.html)
 
+**Bimanual pouring twin.** Inspect the robot links, carton and cup at the same instant as the four cameras. The replay uses robot CAD and dimensioned object models in the calibrated table frame.
 
 ## Change the inspection point before the robot moves
 

@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="EvidenceScene Interactive 3D Workspace & 4-Camera RGB-D Replay Viewer">
-  <title>EvidenceScene — Interactive 3D Workspace Demo</title>
+  <title>EvidenceScene — Bimanual pouring twin</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="demo-topbar">
     <div class="demo-brand">
       <a href="../" class="demo-title">EvidenceScene</a>
-      <span class="demo-badge">DEMO</span>
+      <span class="demo-badge">POURING TWIN</span>
     </div>
     <nav class="demo-nav">
       <a href="./" class="demo-link">Operator &amp; agent demo</a>
@@ -89,7 +89,6 @@
           <span class="dock-sep"></span>
           <div class="dock-group">
             <span class="dock-label">Layers</span>
-            <button type="button" class="scene3d-chip is-active" data-layer-toggle="prior" aria-pressed="true" title="Stage-0 Preparation Prior (SAM 3D 360° Complete Object Mesh + Sim(3) Depth Anchor)">SAM3D Prior</button>
             <button type="button" class="scene3d-chip is-active" data-layer-toggle="robot" aria-pressed="true">Robot</button>
             <button type="button" class="scene3d-chip is-active" data-layer-toggle="carton" aria-pressed="true">Carton</button>
             <button type="button" class="scene3d-chip is-active" data-layer-toggle="cup" aria-pressed="true">Cup</button>
@@ -110,15 +109,14 @@
       <div class="viewport-bottom-dock">
         <button type="button" class="scene3d-play-btn" data-scene3d-play>⏸ Pause</button>
         <input type="range" class="scene3d-scrubber" data-scene3d-scrubber min="0" max="167" value="92" aria-label="3D Replay Timeline" />
-        <span class="dock-mono" data-scene3d-timecode>20.7s / 33.1s</span>
+        <span class="dock-mono" data-scene3d-timecode>20.7s / 37.5s</span>
         <span class="dock-mono dock-muted" data-scene3d-frame>F276/498</span>
-        <span class="dock-mono dock-accent" data-scene3d-pts>11,133 surfels · 33.1 FPS</span>
       </div>
     </section>
   </main>
 
   <script type="module">
-    import { initScene3DViewer } from '../assets/js/scene3d-viewer.js';
+    import { initScene3DViewer } from '../assets/js/scene3d-viewer.js?twin=mesh1';
     initScene3DViewer(document.getElementById('demo-scene3d'), {
       assetBase: '../assets/scene3d',
       autoOrbit: true,

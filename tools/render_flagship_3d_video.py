@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the flagship split-screen 4-camera + 3D reconstructed workspace video
 (docs/assets/videos/bimanual_pouring_teleop_hud.mp4) directly from the real
-Three.js WebGL scene (#interactive-scene3d) in headless Chrome via Playwright.
+Three.js WebGL scene (#demo-scene3d) in headless Chrome via Playwright.
 
 Supports HTTP 206 Partial Content (Byte-Range requests) so HTML5 <video>
 seeking in Chromium locks the 4 RGB-D camera canvases to the exact millisecond
@@ -17,9 +17,7 @@ import tempfile
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_MP4 = REPO_ROOT / "docs" / "assets" / "videos" / "bimanual_pouring_teleop_hud.mp4"
-NODE_BIN = "/home/hugh/.local/node-v22.22.3/bin/node"
-NODE_PATH = "/home/hugh/.supen/daemon/node_modules"
-CHROME_BIN = "/usr/bin/google-chrome"
+POSTER = OUT_MP4.with_name("pouring-preview.jpg")
 
 PLAYWRIGHT_SCRIPT = r"""
 const http = require("http");
@@ -91,18 +89,23 @@ server.listen(0, async () => {
   const port = server.address().port;
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN,
-    args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl"]
+    args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
   });
   const page = await browser.newPage({
-    viewport: { width: 1520, height: 1080 },
-    deviceScaleFactor: 1.25
+    viewport: { width: 1280, height: 756 },
+    deviceScaleFactor: 1
   });
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "domcontentloaded" });
+  await page.goto(`http://127.0.0.1:${port}/demo/replay.html`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => {
     const v = window.__scene3dViewer;
     return v && v.meta && v.videoEl && v.videoEl.readyState >= 2;
   });
 
+  // Keep the capture's measurements and hide controls that only work in the live twin.
+  await page.addStyleTag({ content: `
+    .floating-dock, .viewport-bottom-dock button, .viewport-bottom-dock input { display: none; }
+    .viewport-bottom-dock { left: auto; }
+  ` });
   const nFrames = await page.evaluate(() => {
     const v = window.__scene3dViewer;
     v.viewState.playing = false;
@@ -111,7 +114,7 @@ server.listen(0, async () => {
     return v.meta.frames.length;
   });
 
-  const el = await page.$("#interactive-scene3d");
+  const el = await page.$("#demo-scene3d");
   console.log(`Capturing ${nFrames} synchronized 4-camera + WebGL 3D frames...`);
 
   for (let i = 0; i < nFrames; i++) {
@@ -122,7 +125,7 @@ server.listen(0, async () => {
     const tx = lerp(0.24, 0.34, wClose);
     const ty = lerp(-0.25, -0.14, wClose);
     const tz = lerp(-0.25, -0.15, wClose);
-    const dist = lerp(1.46, 0.68, wClose);
+    const dist = lerp(1.75, 0.87, wClose);
     const pitch = lerp(0.35, 0.34, wClose) + 0.24 * wTopTilt;
     const yaw = 0.48 + 0.42 * Math.sin(u * Math.PI * 2.0);
 
@@ -152,12 +155,10 @@ def main() -> None:
     OUT_MP4.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmpdir:
         env = os.environ.copy()
-        env["NODE_PATH"] = NODE_PATH
         env["DOCS_ROOT"] = str(REPO_ROOT / "docs")
         env["FRAMES_DIR"] = tmpdir
-        env["CHROME_BIN"] = CHROME_BIN
 
-        subprocess.run([NODE_BIN, "-e", PLAYWRIGHT_SCRIPT], env=env, check=True)
+        subprocess.run(["node", "-e", PLAYWRIGHT_SCRIPT], env=env, check=True)
 
         print("Encoding H.264 MP4 via ffmpeg...")
         cmd = [
@@ -168,7 +169,7 @@ def main() -> None:
             "-i",
             str(pathlib.Path(tmpdir) / "frame_%04d.png"),
             "-vf",
-            "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=#070b11",
+            "pad=ceil(iw/2)*2:ceil(ih/2)*2",
             "-c:v",
             "libx264",
             "-pix_fmt",
@@ -180,6 +181,10 @@ def main() -> None:
             str(OUT_MP4),
         ]
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([
+            "ffmpeg", "-loglevel", "error", "-y", "-i", str(pathlib.Path(tmpdir) / "frame_0092.png"),
+            "-frames:v", "1", "-q:v", "2", str(POSTER),
+        ], check=True)
         print(f"Saved {OUT_MP4} ({OUT_MP4.stat().st_size / 1e6:.2f} MB)")
 
 

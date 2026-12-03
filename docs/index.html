@@ -67,14 +67,14 @@
 
       <!-- Hero Showcase Mode Switcher -->
       <div class="comp-selector-bar" style="margin-top:0.2rem;margin-bottom:0.85rem;">
-        <button type="button" class="comp-btn active" id="hero-tab-video" aria-pressed="true">▶ Orbit Video</button>
-        <button type="button" class="comp-btn" id="hero-tab-interactive" aria-pressed="false">Interactive 3D</button>
+        <button type="button" class="comp-btn active" id="hero-tab-video" aria-pressed="true">Twin replay</button>
+        <button type="button" class="comp-btn" id="hero-tab-interactive" aria-pressed="false">Explore the twin</button>
         <span id="hero-load-status" role="status"></span>
       </div>
 
       <div class="teaser-box" id="hero-video-box">
-        <video class="teaser-video" id="hero-mp4-video" autoplay muted loop playsinline controls poster="assets/videos/pouring-preview.jpg">
-          <source src="assets/videos/bimanual_pouring_teleop_hud.mp4" type="video/mp4" />
+        <video class="teaser-video" id="hero-mp4-video" autoplay muted loop playsinline controls poster="assets/videos/pouring-preview.jpg?twin=mesh1">
+          <source src="assets/videos/bimanual_pouring_teleop_hud.mp4?twin=mesh1" type="video/mp4" />
         </video>
       </div>
 
@@ -146,7 +146,6 @@
                 </div>
                 <span class="dock-sep"></span>
                 <div class="dock-group">
-                  <button type="button" class="scene3d-chip is-active" data-layer-toggle="prior" aria-pressed="true" title="Stage-0 Preparation Prior (SAM 3D 360° Complete Object Mesh + Sim(3) Depth Anchor)">SAM3D Prior</button>
                   <button type="button" class="scene3d-chip is-active" data-layer-toggle="robot" aria-pressed="true">Robot</button>
                   <button type="button" class="scene3d-chip is-active" data-layer-toggle="carton" aria-pressed="true">Carton</button>
                   <button type="button" class="scene3d-chip is-active" data-layer-toggle="cup" aria-pressed="true">Cup</button>
@@ -169,9 +168,8 @@
             <div class="viewport-bottom-dock">
               <button type="button" class="scene3d-play-btn" data-scene3d-play>⏸ Pause</button>
               <input type="range" class="scene3d-scrubber" data-scene3d-scrubber min="0" max="167" value="92" aria-label="3D Replay Timeline" />
-              <span class="dock-mono" data-scene3d-timecode>20.7s / 33.1s</span>
+              <span class="dock-mono" data-scene3d-timecode>20.7s / 37.5s</span>
               <span class="dock-mono dock-muted" data-scene3d-frame>F276/498</span>
-              <span class="dock-mono dock-accent" data-scene3d-pts>11,133 surfels · 33.1 FPS</span>
             </div>
           </div>
         </div>
@@ -179,7 +177,7 @@
 
       <p class="caption" style="margin-top:0.75rem;text-align:left;max-width:1120px;margin-left:auto;margin-right:auto;">
         <strong>Recorded bimanual pouring.</strong> The replay pairs four camera streams with a
-        rotatable reconstruction of the carton, cup, robot and table. Scrub the timeline to
+        mesh-based twin. The robot uses its URDF geometry, the cup and carton use dimensioned models, and the carton follows its recorded pose. Scrub the timeline to
         inspect the geometry and camera offsets at the same recorded instant.
         <a href="assets/scene3d/scene_meta.json">Replay metadata</a>
       </p>
@@ -240,18 +238,6 @@
       <div class="abstract-box">
         <p><code>MultiviewRgbdBackend</code> estimates an object’s pose from registered color, depth and masks using surface alignment, optical-flow landmarks and a volumetric anchor. The tracker runs on CPU or CUDA. <code>RevisableSurfelMap</code> retains the keyframe that supplied each surface observation so the geometry can follow a pose correction.</p>
         <p>Each committed scene revision identifies its coordinate frame, geometry and supporting observations. The operator can inspect and revise a selection. The agent can check that same revision before executing a plan.</p>
-      </div>
-
-      <!-- Orthographic Teleoperation Views -->
-      <div class="teaser-box" style="margin-top:1.5rem;">
-        <div class="teaser-grid-3">
-          <img src="assets/figures/07-teleop-hud-perspective-frame275.png" alt="Perspective 3D Reconstruction" class="zoomable-fig" />
-          <img src="assets/figures/08-teleop-hud-top-xy-bullseye-frame275.png" alt="Orthographic Top-XY Bullseye" class="zoomable-fig" />
-          <img src="assets/figures/09-teleop-hud-side-xz-clearance-frame275.png" alt="Orthographic Side-XZ Rim Clearance" class="zoomable-fig" />
-        </div>
-        <p class="caption">
-          <strong>Orthographic 3D Teleoperation HUD Views (Frame 275):</strong> Because <code>RevisableSurfelMap</code> eliminates double-wall ghost surfels, operators and motion planners can directly inspect metric 3D perspective geometry (left), Top-XY container alignment (center), and Side-XZ rim clearance (right). Try the live 3D scene in the <a href="demo/replay.html">Interactive WebGL Viewer</a>.
-        </p>
       </div>
 
 <pre class="code-snippet"># With the v3.2.0rc1 SDK installed
@@ -420,7 +406,7 @@ evidencescene scene-handoff --interactive</pre>
     }
 
     async function loadViewer() {
-      const { initScene3DViewer } = await import('./assets/js/scene3d-viewer.js?asset=a2027e8c9533');
+      const { initScene3DViewer } = await import('./assets/js/scene3d-viewer.js?twin=mesh1');
       cameraVideo.src = cameraVideo.dataset.src;
       return initScene3DViewer(heroSceneEl, {
         assetBase: 'assets/scene3d', autoOrbit: true, autoPlay: true,

@@ -1,14 +1,6 @@
 import * as THREE from "./three.module.min.js";
 
-/**
- * Self-contained Split-Screen 4-Camera + Interactive 3D Scene Reconstruction Viewer.
- * Renders:
- *  - 57-mesh URDF Bimanual Robot (1.2mm precision flat-shaded CAD normals, opaque FrontSide)
- *  - Real RGB-colored 3D Point Cloud from 4-camera RGB-D scan (tabletop + 4 AprilTags + cup + carton)
- *  - Calibrated Table Plane (z=0) + 4 AprilTag Fiducials + Origin Triad
- *  - 3D Target Cup + Rim Ring + Live Multi-Camera Surfels (cup-head & cup-chest)
- *  - 3D Held Milk Carton + Spout + Live Revisable Surfels (primary-object) + Pour Alignment HUD
- */
+/** Render the recorded robot poses and calibrated workspace geometry beside the camera replay. */
 export async function initScene3DViewer(containerEl, options = {}) {
   if (!containerEl) return null;
   const assetBase = options.assetBase || "assets/scene3d";
@@ -29,7 +21,6 @@ export async function initScene3DViewer(containerEl, options = {}) {
   const playBtn = containerEl.querySelector("[data-scene3d-play]");
   const timecodeEl = containerEl.querySelector("[data-scene3d-timecode]");
   const frameCounterEl = containerEl.querySelector("[data-scene3d-frame]");
-  const pointCountEl = containerEl.querySelector("[data-scene3d-pts]");
   const orientSvg = containerEl.querySelector("[data-scene3d-orient]");
 
   // Keep any legacy floating label elements hidden so they never obscure the 3D objects
@@ -59,7 +50,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     if (statusBadge) statusBadge.textContent = msg;
   };
 
-  setStatus("Loading 3D robot (57 STL), RGB point clouds & live surfels…");
+  setStatus("Loading robot meshes and recorded poses…");
 
   const [metaRes, meshesRes, framesRes, rgbRes] = await Promise.all([
     fetch(`${assetBase}/scene_meta.json`),
@@ -129,6 +120,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     const cU8 = new Uint8Array(rgbBuf, cloudMeta.col_byte_offset, n * 3);
     const pos = new Float32Array(n * 3);
     const col = new Float32Array(n * 3);
+    const linearColor = new THREE.Color();
     const [xmin, ymin, zmin] = cloudMeta.pmin;
     const sx = (cloudMeta.pmax[0] - xmin) / 65535.0;
     const sy = (cloudMeta.pmax[1] - ymin) / 65535.0;
@@ -138,10 +130,8 @@ export async function initScene3DViewer(containerEl, options = {}) {
       pos[b] = xmin + pU16[b] * sx;
       pos[b + 1] = ymin + pU16[b + 1] * sy;
       pos[b + 2] = zmin + pU16[b + 2] * sz;
-      // Boost brightness slightly for dark scene background readability
-      col[b] = Math.min(1.0, (cU8[b] / 255.0) * 1.15 + 0.04);
-      col[b + 1] = Math.min(1.0, (cU8[b + 1] / 255.0) * 1.15 + 0.04);
-      col[b + 2] = Math.min(1.0, (cU8[b + 2] / 255.0) * 1.15 + 0.04);
+      linearColor.setRGB(cU8[b] / 255, cU8[b + 1] / 255, cU8[b + 2] / 255, THREE.SRGBColorSpace);
+      linearColor.toArray(col, b);
     }
     const geom = new THREE.BufferGeometry();
     geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -149,10 +139,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     return geom;
   }
 
-  /**
-   * Stage-0 Preparation Prior helper: transfers real measured RGB colors from
-   * a calibrated RGB-D scan onto a complete 360° metric-anchored 3D object mesh.
-   */
+  // Use nearby RGB-D samples to color the faces of each dimensioned object model.
   function sampleVertexColorsFromRgbCloud(verts, rgbGeom, fallbackRgb = [0.78, 0.86, 0.94]) {
     if (!rgbGeom) {
       return verts.map(() => fallbackRgb);
@@ -160,7 +147,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     const pArr = rgbGeom.getAttribute("position").array;
     const cArr = rgbGeom.getAttribute("color").array;
     const totalPts = pArr.length / 3;
-    const stride = Math.max(1, Math.floor(totalPts / 420));
+    const stride = Math.max(1, Math.ceil(totalPts / 1600));
     const samples = [];
     for (let i = 0; i < totalPts; i += stride) {
       const b = i * 3;
@@ -222,7 +209,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Reconstructed Table Plane (z=0) + Real RGB Tabletop Scan + 4 AprilTags
+  // 1. Table footprint and fiducials in the calibrated table frame
   // ---------------------------------------------------------------------------
   const tableGroup = new THREE.Group();
   tableGroup.name = "Reconstructed_Table_And_AprilTags";
@@ -232,11 +219,8 @@ export async function initScene3DViewer(containerEl, options = {}) {
   const tableFaces = [[0, 1, 2], [0, 2, 3]];
   const tableGeom = buildNonIndexedGeometry(poly, tableFaces);
   const tableMat = new THREE.MeshLambertMaterial({
-    color: 0x1e293b,
-    transparent: true,
-    opacity: 0.62,
+    color: 0x49535b,
     side: THREE.DoubleSide,
-    depthWrite: false,
   });
   const tableMesh = new THREE.Mesh(tableGeom, tableMat);
   tableMesh.renderOrder = -2;
@@ -255,11 +239,8 @@ export async function initScene3DViewer(containerEl, options = {}) {
   ];
   const skirtGeom = buildNonIndexedGeometry(skirtVerts, skirtFaces);
   const skirtMat = new THREE.MeshLambertMaterial({
-    color: 0x0f172a,
-    transparent: true,
-    opacity: 0.78,
+    color: 0x313b42,
     side: THREE.DoubleSide,
-    depthWrite: false,
   });
   const skirtMesh = new THREE.Mesh(skirtGeom, skirtMat);
   skirtMesh.renderOrder = -3;
@@ -314,21 +295,6 @@ export async function initScene3DViewer(containerEl, options = {}) {
     vertexColors: true,
   })));
 
-  // Real RGB tabletop 3D point cloud from 4-camera scan (subtle so grid & tags stay high-contrast)
-  if (meta.rgb_point_clouds && meta.rgb_point_clouds.table_surface) {
-    const tblRgbGeom = decodeRgbPointCloud(meta.rgb_point_clouds.table_surface);
-    if (tblRgbGeom) {
-      const tblRgbPts = new THREE.Points(tblRgbGeom, new THREE.PointsMaterial({
-        vertexColors: true,
-        size: 1.5,
-        sizeAttenuation: false,
-        transparent: true,
-        opacity: 0.36,
-      }));
-      tableGroup.add(tblRgbPts);
-    }
-  }
-
   for (const tag of meta.table.apriltags) {
     const lifted = tag.corners_table_m.map((c) => [c[0], c[1], c[2] - 0.0014]);
     const tagGeom = buildNonIndexedGeometry(lifted, [[0, 1, 2], [0, 2, 3]]);
@@ -352,7 +318,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  // 2. Reconstructed Target Cup (Stage-0 360° Complete Prior + Rim + Live Surfels)
+  // 2. Cup profile and rim from the recorded dimensions
   // ---------------------------------------------------------------------------
   const cupGroup = new THREE.Group();
   cupGroup.name = "Reconstructed_Target_Cup";
@@ -369,13 +335,9 @@ export async function initScene3DViewer(containerEl, options = {}) {
   const cupSegs = 36;
   const cupRings = 10;
 
-  // Stage-0 SAM 3D Metric-Anchored Complete 360° Cup Mesh (outer wall + inner cavity + rim lip)
-  const stage0CupGroup = new THREE.Group();
-  stage0CupGroup.name = "Stage0_SAM3D_Complete_Cup_Prior";
-  cupGroup.add(stage0CupGroup);
-
-  const cupPriorVerts = [];
-  const cupPriorFaces = [];
+  // Cup surface with an outer wall, inner cavity and rim lip
+  const cupVerts = [];
+  const cupFaces = [];
   const wallThick = 0.0034;
   // Outer rings (0..cupRings)
   for (let r = 0; r <= cupRings; r++) {
@@ -384,7 +346,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     const z = -cupH * t;
     for (let s = 0; s < cupSegs; s++) {
       const a = (s * 2 * Math.PI) / cupSegs;
-      cupPriorVerts.push([cupCx + rad * Math.cos(a), cupCy - rad * Math.sin(a), z]);
+      cupVerts.push([cupCx + rad * Math.cos(a), cupCy - rad * Math.sin(a), z]);
     }
   }
   const innerOffset = (cupRings + 1) * cupSegs;
@@ -395,13 +357,13 @@ export async function initScene3DViewer(containerEl, options = {}) {
     const z = -0.006 - (cupH - 0.006) * t;
     for (let s = 0; s < cupSegs; s++) {
       const a = (s * 2 * Math.PI) / cupSegs;
-      cupPriorVerts.push([cupCx + rad * Math.cos(a), cupCy - rad * Math.sin(a), z]);
+      cupVerts.push([cupCx + rad * Math.cos(a), cupCy - rad * Math.sin(a), z]);
     }
   }
-  const botCenterIdx = cupPriorVerts.length;
-  cupPriorVerts.push([cupCx, cupCy, 0.0]);
-  const innerBotCenterIdx = cupPriorVerts.length;
-  cupPriorVerts.push([cupCx, cupCy, -0.006]);
+  const botCenterIdx = cupVerts.length;
+  cupVerts.push([cupCx, cupCy, 0.0]);
+  const innerBotCenterIdx = cupVerts.length;
+  cupVerts.push([cupCx, cupCy, -0.006]);
 
   for (let r = 0; r < cupRings; r++) {
     const row0 = r * cupSegs;
@@ -411,9 +373,9 @@ export async function initScene3DViewer(containerEl, options = {}) {
     for (let s = 0; s < cupSegs; s++) {
       const nxt = (s + 1) % cupSegs;
       // Outer wall
-      cupPriorFaces.push([row0 + s, row0 + nxt, row1 + nxt], [row0 + s, row1 + nxt, row1 + s]);
+      cupFaces.push([row0 + s, row0 + nxt, row1 + nxt], [row0 + s, row1 + nxt, row1 + s]);
       // Inner wall (reversed winding)
-      cupPriorFaces.push([iRow0 + s, iRow1 + nxt, iRow0 + nxt], [iRow0 + s, iRow1 + s, iRow1 + nxt]);
+      cupFaces.push([iRow0 + s, iRow1 + nxt, iRow0 + nxt], [iRow0 + s, iRow1 + s, iRow1 + nxt]);
     }
   }
   // Top lip ring connecting outer top ring and inner top ring + bottom discs
@@ -421,31 +383,20 @@ export async function initScene3DViewer(containerEl, options = {}) {
   const topInnerRow = innerOffset + cupRings * cupSegs;
   for (let s = 0; s < cupSegs; s++) {
     const nxt = (s + 1) % cupSegs;
-    cupPriorFaces.push(
+    cupFaces.push(
       [topOuterRow + s, topOuterRow + nxt, topInnerRow + nxt],
       [topOuterRow + s, topInnerRow + nxt, topInnerRow + s],
       [botCenterIdx, nxt, s],
       [innerBotCenterIdx, innerOffset + s, innerOffset + nxt]
     );
   }
-  const cupPriorColors = sampleVertexColorsFromRgbCloud(cupPriorVerts, cupRgbGeom, [0.92, 0.68, 0.34]);
-  const cupPriorGeom = buildVertexColoredNonIndexedGeometry(cupPriorVerts, cupPriorFaces, cupPriorColors);
-  const cupPriorMesh = new THREE.Mesh(cupPriorGeom, new THREE.MeshLambertMaterial({
+  const cupColors = sampleVertexColorsFromRgbCloud(cupVerts, cupRgbGeom, [0.92, 0.68, 0.34]);
+  const cupGeom = buildVertexColoredNonIndexedGeometry(cupVerts, cupFaces, cupColors);
+  const cupMesh = new THREE.Mesh(cupGeom, new THREE.MeshLambertMaterial({
     vertexColors: true,
-    transparent: true,
-    opacity: 0.78,
     side: THREE.DoubleSide,
   }));
-  stage0CupGroup.add(cupPriorMesh);
-
-  // Subtle wireframe gauge cage
-  const cupWireGeom = new THREE.WireframeGeometry(buildNonIndexedGeometry(
-    cupPriorVerts,
-    cupPriorFaces.filter(face => face.every(index => index < innerOffset))
-  ));
-  cupGroup.add(new THREE.LineSegments(cupWireGeom, new THREE.LineBasicMaterial({
-    color: 0xfbbf24, transparent: true, opacity: 0.24,
-  })));
+  cupGroup.add(cupMesh);
 
   const rimSegs = [];
   const rimCount = 36;
@@ -468,38 +419,8 @@ export async function initScene3DViewer(containerEl, options = {}) {
     color: 0x10b981, transparent: true, opacity: 0.96,
   })));
 
-  // Real RGB target cup 3D point cloud from 4-camera scan
-  if (cupRgbGeom) {
-    cupGroup.add(new THREE.Points(cupRgbGeom, new THREE.PointsMaterial({
-      vertexColors: true,
-      size: 2.3,
-      sizeAttenuation: false,
-      transparent: true,
-      opacity: 0.82,
-    })));
-  }
-
-  const cupAccGeom = new THREE.BufferGeometry();
-  cupAccGeom.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(meta.target_cup.accumulated_points_flat_table_m, 3)
-  );
-  cupGroup.add(new THREE.Points(cupAccGeom, new THREE.PointsMaterial({
-    color: 0xfdba74, size: 2.5, sizeAttenuation: false,
-  })));
-
-  // Live multi-camera cup surfels matching measured-table-layers.ts palette
-  const liveCupHeadGeom = new THREE.BufferGeometry();
-  const liveCupChestGeom = new THREE.BufferGeometry();
-  cupGroup.add(new THREE.Points(liveCupHeadGeom, new THREE.PointsMaterial({
-    color: 0xe0a65c, size: 2.7, sizeAttenuation: false,
-  })));
-  cupGroup.add(new THREE.Points(liveCupChestGeom, new THREE.PointsMaterial({
-    color: 0x66c78c, size: 2.7, sizeAttenuation: false,
-  })));
-
   // ---------------------------------------------------------------------------
-  // 3. Reconstructed Held Milk Carton (Stage-0 360° Complete Prior + Live Surfels)
+  // 3. Tracked carton in its object frame
   // ---------------------------------------------------------------------------
   const cartonGroup = new THREE.Group();
   cartonGroup.name = "Reconstructed_Held_Milk_Carton";
@@ -510,11 +431,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     ? decodeRgbPointCloud(meta.rgb_point_clouds.held_carton)
     : null;
 
-  // Stage-0 SAM 3D Metric-Anchored Complete 360° Milk Carton Mesh (subdivided 6 faces + spout collar)
-  const stage0CartonGroup = new THREE.Group();
-  stage0CartonGroup.name = "Stage0_SAM3D_Complete_Carton_Prior";
-  cartonGroup.add(stage0CartonGroup);
-
+  // Subdivide the recorded carton bounds to interpolate measured colors over its faces
   const cVertsRaw = meta.held_object.vertices_object_m;
   let cxMin = Infinity, cxMax = -Infinity, cyMin = Infinity, cyMax = -Infinity, czMin = Infinity, czMax = -Infinity;
   for (const [vx, vy, vz] of cVertsRaw) {
@@ -522,10 +439,10 @@ export async function initScene3DViewer(containerEl, options = {}) {
     cyMin = Math.min(cyMin, vy); cyMax = Math.max(cyMax, vy);
     czMin = Math.min(czMin, vz); czMax = Math.max(czMax, vz);
   }
-  const cartonPriorVerts = [];
-  const cartonPriorFaces = [];
+  const cartonVerts = [];
+  const cartonFaces = [];
   function addSubdividedQuad(p00, p10, p11, p01, nu, nv) {
-    const base = cartonPriorVerts.length;
+    const base = cartonVerts.length;
     for (let iv = 0; iv <= nv; iv++) {
       const v = iv / nv;
       for (let iu = 0; iu <= nu; iu++) {
@@ -533,7 +450,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
         const x = (1 - u) * (1 - v) * p00[0] + u * (1 - v) * p10[0] + u * v * p11[0] + (1 - u) * v * p01[0];
         const y = (1 - u) * (1 - v) * p00[1] + u * (1 - v) * p10[1] + u * v * p11[1] + (1 - u) * v * p01[1];
         const z = (1 - u) * (1 - v) * p00[2] + u * (1 - v) * p10[2] + u * v * p11[2] + (1 - u) * v * p01[2];
-        cartonPriorVerts.push([x, y, z]);
+        cartonVerts.push([x, y, z]);
       }
     }
     const stride = nu + 1;
@@ -543,7 +460,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
         const b = a + 1;
         const c = a + stride + 1;
         const d = a + stride;
-        cartonPriorFaces.push([a, b, c], [a, c, d]);
+        cartonFaces.push([a, b, c], [a, c, d]);
       }
     }
   }
@@ -555,15 +472,13 @@ export async function initScene3DViewer(containerEl, options = {}) {
   addSubdividedQuad([cxMin, cyMax, czMin], [cxMin, cyMin, czMin], [cxMin, cyMin, czMax], [cxMin, cyMax, czMax], 8, 14);
   addSubdividedQuad([cxMax, cyMin, czMin], [cxMax, cyMax, czMin], [cxMax, cyMax, czMax], [cxMax, cyMin, czMax], 8, 14);
 
-  const cartonPriorColors = sampleVertexColorsFromRgbCloud(cartonPriorVerts, cartonRgbGeom, [0.45, 0.78, 0.96]);
-  const cartonPriorGeom = buildVertexColoredNonIndexedGeometry(cartonPriorVerts, cartonPriorFaces, cartonPriorColors);
-  const cartonPriorMesh = new THREE.Mesh(cartonPriorGeom, new THREE.MeshLambertMaterial({
+  const cartonColors = sampleVertexColorsFromRgbCloud(cartonVerts, cartonRgbGeom, [0.45, 0.78, 0.96]);
+  const cartonGeom = buildVertexColoredNonIndexedGeometry(cartonVerts, cartonFaces, cartonColors);
+  const cartonMesh = new THREE.Mesh(cartonGeom, new THREE.MeshLambertMaterial({
     vertexColors: true,
-    transparent: true,
-    opacity: 0.76,
     side: THREE.DoubleSide,
   }));
-  stage0CartonGroup.add(cartonPriorMesh);
+  cartonGroup.add(cartonMesh);
 
   // Raised 3D pour-spout collar on top of the carton
   const [spX, spY, spZ] = meta.held_object.pour_outlet_object_m;
@@ -574,19 +489,7 @@ export async function initScene3DViewer(containerEl, options = {}) {
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.08 })
   );
   spoutCollarMesh.position.set(spX, spY, spZ + 0.005);
-  stage0CartonGroup.add(spoutCollarMesh);
-
-  const edgeVerts = [];
-  for (const [i0, i1] of meta.held_object.edges) {
-    const v0 = meta.held_object.vertices_object_m[i0];
-    const v1 = meta.held_object.vertices_object_m[i1];
-    edgeVerts.push(v0[0], v0[1], v0[2], v1[0], v1[1], v1[2]);
-  }
-  const edgeGeom = new THREE.BufferGeometry();
-  edgeGeom.setAttribute("position", new THREE.Float32BufferAttribute(edgeVerts, 3));
-  cartonGroup.add(new THREE.LineSegments(edgeGeom, new THREE.LineBasicMaterial({
-    color: 0x7dd3fc, transparent: true, opacity: 0.92,
-  })));
+  cartonGroup.add(spoutCollarMesh);
 
   const spoutMesh = new THREE.Mesh(
     new THREE.SphereGeometry(0.0075, 16, 12),
@@ -594,32 +497,6 @@ export async function initScene3DViewer(containerEl, options = {}) {
   );
   spoutMesh.position.set(...meta.held_object.pour_outlet_object_m);
   cartonGroup.add(spoutMesh);
-
-  // Real RGB 3D milk carton point cloud in object_gauge (moves with carton 6-DoF pose)
-  if (cartonRgbGeom) {
-    cartonGroup.add(new THREE.Points(cartonRgbGeom, new THREE.PointsMaterial({
-      vertexColors: true,
-      size: 2.2,
-      sizeAttenuation: false,
-      transparent: true,
-      opacity: 0.80,
-    })));
-  }
-
-  const objAccGeom = new THREE.BufferGeometry();
-  objAccGeom.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(meta.held_object.accumulated_points_flat_object_m, 3)
-  );
-  cartonGroup.add(new THREE.Points(objAccGeom, new THREE.PointsMaterial({
-    color: 0x93c5fd, size: 2.5, sizeAttenuation: false,
-  })));
-
-  // Dense live revisable surfels (up to 3,600 pts/frame, matching primary-object #a8d6de)
-  const liveObjGeom = new THREE.BufferGeometry();
-  cartonGroup.add(new THREE.Points(liveObjGeom, new THREE.PointsMaterial({
-    color: 0xa8d6de, size: 2.7, sizeAttenuation: false,
-  })));
 
   // ---------------------------------------------------------------------------
   // 4. Bimanual Robot (57 Crisp Flat-Shaded CAD STL Meshes + Skeleton + Pads)
@@ -784,23 +661,6 @@ export async function initScene3DViewer(containerEl, options = {}) {
     }
   }
 
-  const objQMin = meta.quantization.obj_qmin;
-  const objQSpan = meta.quantization.obj_qmax.map((v, i) => (v - objQMin[i]) / 255.0);
-  const cupQMin = meta.quantization.cup_qmin;
-  const cupQSpan = meta.quantization.cup_qmax.map((v, i) => (v - cupQMin[i]) / 255.0);
-
-  function decodeQuantizedPoints(byteOffset, count, qMin, qSpan) {
-    const u8 = new Uint8Array(framesBuf, byteOffset, count * 3);
-    const out = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const b = i * 3;
-      out[b] = qMin[0] + u8[b] * qSpan[0];
-      out[b + 1] = qMin[1] + u8[b + 1] * qSpan[1];
-      out[b + 2] = qMin[2] + u8[b + 2] * qSpan[2];
-    }
-    return out;
-  }
-
   const mat4Scratch = new THREE.Matrix4();
 
   function applyFrame(fIdx, syncVideo = false) {
@@ -856,18 +716,6 @@ export async function initScene3DViewer(containerEl, options = {}) {
       0, 0, 0, 1
     );
     cartonGroup.matrixWorldNeedsUpdate = true;
-
-    let pOff = baseOff + 57 * 12 * 4;
-    const objPos = decodeQuantizedPoints(pOff, fMeta.obj_pts_count, objQMin, objQSpan);
-    liveObjGeom.setAttribute("position", new THREE.BufferAttribute(objPos, 3));
-    pOff += fMeta.obj_pts_count * 3;
-
-    const chPos = decodeQuantizedPoints(pOff, fMeta.cup_head_pts_count, cupQMin, cupQSpan);
-    liveCupHeadGeom.setAttribute("position", new THREE.BufferAttribute(chPos, 3));
-    pOff += fMeta.cup_head_pts_count * 3;
-
-    const ccPos = decodeQuantizedPoints(pOff, fMeta.cup_chest_pts_count, cupQMin, cupQSpan);
-    liveCupChestGeom.setAttribute("position", new THREE.BufferAttribute(ccPos, 3));
 
     const outPt = fMeta.pour_outlet_table_m;
     landingRingMesh.position.set(outPt[0], outPt[1], cupCz);
@@ -968,13 +816,6 @@ export async function initScene3DViewer(containerEl, options = {}) {
         ? `F${fMeta.src_frame_index + 1}/498`
         : `Frame ${fMeta.src_frame_index + 1} / 498`;
     }
-    if (pointCountEl) {
-      const totalPts = fMeta.raw_object_point_count + fMeta.raw_cup_head_count + fMeta.raw_cup_chest_count;
-      pointCountEl.textContent = compactHud
-        ? `${totalPts.toLocaleString()} surfels · 33.1 FPS`
-        : `${totalPts.toLocaleString()} live surfels (${fMeta.raw_object_point_count.toLocaleString()} carton + ${(fMeta.raw_cup_head_count + fMeta.raw_cup_chest_count).toLocaleString()} cup)`;
-    }
-
     const syncMs = fMeta.cam_sync_ms || { head: 0.06, chest: 0.0, left_arm: 33.27, right_arm: -0.01 };
     const fmtDt = (v) => `${v >= 0 ? "+" : ""}${Number(v).toFixed(2)} ms`;
     if (camCaptions.head) {
@@ -1140,15 +981,6 @@ export async function initScene3DViewer(containerEl, options = {}) {
   containerEl.querySelectorAll("[data-layer-toggle]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.dataset.layerToggle;
-      if (key === "prior") {
-        const nextVis = !stage0CupGroup.visible;
-        stage0CupGroup.visible = nextVis;
-        stage0CartonGroup.visible = nextVis;
-        btn.setAttribute("aria-pressed", String(nextVis));
-        btn.classList.toggle("is-active", nextVis);
-        updateCameraAndRender();
-        return;
-      }
       const grp = layerMap[key];
       if (!grp) return;
       grp.visible = !grp.visible;
