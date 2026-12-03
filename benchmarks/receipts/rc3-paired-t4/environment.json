@@ -1,0 +1,70 @@
+{
+  "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "sdk_source_commit": "8e1927f6d0427a6800d80708bf0619edb24e743e",
+  "baseline_adapter_tag": "v2.8.0",
+  "source_revision": "ffa67d425240b5b76d2e387a7dd3d3735a7cf1a1",
+  "packages": {
+    "kornia": "0.7.4",
+    "open3d": "0.20.0",
+    "pybind11": "3.1.0",
+    "torchvision": "0.29.1+cu130",
+    "scipy": "1.16.3",
+    "cupy-cuda13x": "14.0.1",
+    "opencv-python-headless": "5.1.0.95",
+    "torch": "2.14.1+cu130",
+    "numpy": "2.4.6"
+  },
+  "source_sha256": {
+    "es-comparison/benchmarks/replacements/dense-rgbd-odometry/paired_resources.py": "7f7973eb2a8cd2bd2a18dcbcf82319bedf2b5e09a1661fd59cd7fc579d6504cf",
+    "es-comparison/benchmarks/competitors/2026-11-21-public-suite/run_bundletrack_suite.py": "aa928eb68c870940bbc2a11ac990a2aac819cddf76e9e8dcb3029d67df8b73c7",
+    "es-comparison/evidencescene/tracking/pinned_bundletrack_runner.py": "c1affa1f5bf893ced7f326f467d0cf835eaac9dfaec444ecd337721c3b6ff72d",
+    "es-native/source/BundleTrack/CMakeLists.txt": "9b2d6eb1332087023038b2d971d4dde7c4ee34b511444cb2b72bac0b82ebb50b",
+    "es-native/source/BundleTrack/pybind_interface/pybind_api.cpp": "2b91abb1ae2a09a9542740b69c26842619ebffb56ddc349a4d9c19645cb9d426",
+    "es-native/source/BundleTrack/src/FeatureManager.cpp": "e97adcd013ff33732c1d0069a6219fbc332109f11c37cb35537fce29fa2a2991",
+    "es-native/source/BundleTrack/src/Utils.cpp": "0d2046fdfd72e10c17e02932dae6a153677eb85bf5f3a327a45b49cd53c1eb4c",
+    "es-native/source/BundleTrack/src/Utils.h": "1cc3aa72b3ae67dad7c5a4fb6878ecbf91cc0ae1668e61d49a2c2acf25926892",
+    "es-native/source/BundleTrack/src/Frame.cpp": "9d96c3f25d35c648860fa72bfccd4fc4ab684db79cc9a58c5b32fa15a8bc5fc7",
+    "es-native/source/bundlesdf.py": "68754204d52c60a21eb8be1b76c002d2f8828c5fafa4dcbb48691f5e7d551837",
+    "es-native/source/loftr_wrapper.py": "5beb50b754122406b3405afea4e2b83c7cf0695d03d3586abc0d93852055c230"
+  },
+  "imported": {
+    "numpy": "2.4.6",
+    "opencv": "5.1.0"
+  },
+  "installed_versions": {
+    "numpy": [
+      "2.4.6",
+      "1.26.4"
+    ],
+    "opencv-python": [
+      "5.1.0.95"
+    ],
+    "scipy": [
+      "1.16.3"
+    ]
+  },
+  "verified_native_sources": {
+    "BundleTrack/src/cuda/cuda_ransac.cu": {
+      "patch": "bundletrack-ransac-stable-winner.patch",
+      "before": "8722f042353d03f60ba991a99c8d03eac2e1e81e31bc9d416254bd5fbe0f5658",
+      "after": "baf123eb49858ffab33a6915ed1a3bbb33be7099b3d16ae36c8f56d229209605",
+      "patch_file_sha256": "c123bd05e92b5cfc629d051a9bf68ee5958e92b609ab136762446b1ecb414fe0",
+      "matched_historical_source_sha256": "baf123eb49858ffab33a6915ed1a3bbb33be7099b3d16ae36c8f56d229209605"
+    },
+    "BundleTrack/src/cuda/Solver/SolverBundling.cu": {
+      "patch": "0004-select-dense-direction-by-count.patch",
+      "before": "654c71325332cdc92c846632fdb08d7d8ed6995148792aa6b091b0b6b1d07fa1",
+      "after": "96664b533483c2b46462759ba130e42a1571ca622c65c07bd5662c44f9a4eccb",
+      "patch_file_sha256": "022c8d9388347bb20a0a32239e38d333bd1ee36786b54654b63c2a3cc5328813",
+      "matched_historical_source_sha256": "96664b533483c2b46462759ba130e42a1571ca622c65c07bd5662c44f9a4eccb"
+    },
+    "BundleTrack/src/cuda/CUDACache.cpp": {
+      "patch": "cache-inverse-coefficient-copy.patch",
+      "before": "b9902dfe03c99f7cd6ee855b3cdd401f514708cacb49340944c98680853cdb3c",
+      "after": "42121248e133624de45ba6bc83f16c2491247c11ac3008f0ae5723d932ac55b6",
+      "patch_file_sha256": "7001e527527abd4175c6dc5f819867c89afecfedf529a745633439e7b6f2dbb1",
+      "matched_historical_source_sha256": "42121248e133624de45ba6bc83f16c2491247c11ac3008f0ae5723d932ac55b6"
+    }
+  }
+}

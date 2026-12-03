@@ -160,7 +160,7 @@ The runtime can publish estimates from the following RGB-D tracking, observabili
 
 ## 📊 Quantitative Results
 
-The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc3 texture tracker, the rc2 handoff, the stable release, an earlier same-GPU comparison against BundleTrack, and the TRAX simulator handoff. The rc2 candidate has two measured YCBInEOAT recordings. In v3.2.0rc3, the optional textured-object tracker uses up to four retained views and matches the direction of printed edges. Select it with `MultiviewRgbdBackend(edge_refinement="oriented_texture", volumetric_anchor=False)`. [Nine-recording comparison against BundleTrack](benchmarks/receipts/oriented-texture-ycb/)
+The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc3 texture tracker, the rc2 handoff, the stable release, same-T4 comparisons against tracking-only BundleTrack, and the TRAX simulator handoff. The rc2 candidate has two measured YCBInEOAT recordings. In v3.2.0rc3, the optional textured-object tracker uses up to four retained views and matches the direction of printed edges. Select it with `MultiviewRgbdBackend(edge_refinement="oriented_texture", volumetric_anchor=False)`. [Current same-T4 comparison](benchmarks/receipts/rc3-paired-t4/) · [Edge and anchor ablation](benchmarks/receipts/oriented-texture-ycb/)
 
 ### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
 

@@ -12,7 +12,7 @@ The manuscript reports how an operator can select a measured vertex and how a pl
 
 The six TRAX runs use a simulated arm and scripted selections. The two candidate tracking replays use reference masks and first-frame alignment on previously opened YCB recordings. Historical experiments use the split, mask source, hardware and metric stated in their tables. Physical task success and comparative operator workload remain open.
 
-The rc3 evaluation compares the optional oriented-texture tracker, the SDK default and archived BundleTrack on all nine YCBInEOAT reference-mask recordings. [Scores and trajectories](../../benchmarks/receipts/oriented-texture-ycb/)
+The rc3 evaluation compares the optional oriented-texture tracker, the SDK default and archived BundleTrack on all nine YCBInEOAT reference-mask recordings. [Scores and trajectories](../../benchmarks/receipts/oriented-texture-ycb/) A subsequent replay measured both SDK modes and the rebuilt comparator sequentially on the same Colab T4. [Same-device scores and timings](../../benchmarks/receipts/rc3-paired-t4/)
 
 The rc2 evaluation adds same-GPU masked Open3D odometry, paired SDK handoff timings and an end-to-end browser integration trial. [Recorded results](../../benchmarks/receipts/v3.2-rc2/)
 

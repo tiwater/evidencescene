@@ -58,9 +58,18 @@ def candidate():
 
 def oriented_texture():
     summary = read(RECEIPTS / "oriented-texture-ycb/scores.json")["summaries"]
+    t4 = read(RECEIPTS / "rc3-paired-t4/scores.json")["summary"]
     oriented = summary["oriented"]
     baseline = summary["bundletrack"]
     return {
+        "rc3-t4-summary": (
+            f'On one Colab Tesla T4, mean ADD AUC over {t4["default"]["recordings"]} reference-mask '
+            f'recordings was <strong>{t4["default"]["mean_auc"]:.4f}</strong> for the default SDK, '
+            f'<strong>{t4["oriented"]["mean_auc"]:.4f}</strong> for texture mode and '
+            f'<strong>{t4["bundletrack"]["mean_auc"]:.4f}</strong> for tracking-only BundleTrack. '
+            f'BundleTrack’s per-recording update p95 was {t4["oriented"]["min_p95_speedup"]:.2f}–'
+            f'{t4["oriented"]["max_p95_speedup"]:.2f}× the texture tracker’s.'
+        ),
         "texture-summary": (
             f'The four-view texture mode scored {oriented["sequence_mean_auc"]:.4f} mean ADD AUC '
             f'on the nine YCBInEOAT reference-mask recordings. The default SDK scored '

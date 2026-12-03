@@ -56,7 +56,7 @@ def test_release_page_matches_receipts_and_homepage_links() -> None:
     for section in ("texture", "candidate", "stable", "same-host", "shared-state"):
         assert f'id="{section}"' in benchmark
         assert f'href="benchmark/#{section}"' in page
-    assert benchmark.count("<details>") == 4
+    assert benchmark.count("<details>") == 5
     assert "<details open" not in benchmark
     assert "Point2Pose" not in benchmark
     assert "upstream" not in (benchmark + page).lower()
@@ -210,3 +210,38 @@ def test_oriented_texture_comparison_covers_the_archived_reference_suite():
                 assert hashlib.sha256(archive.read(data["archive_member"])).hexdigest() == data["trajectory_sha256"]
     for mode, summary in scores["summaries"].items():
         assert summary["sequence_mean_auc"] == mean(row[mode]["auc"] for row in sequences.values())
+
+
+def test_rc3_t4_pairs_latency_on_the_same_observations():
+    import hashlib
+    from zipfile import ZipFile
+
+    import numpy as np
+
+    receipt = ROOT / "benchmarks/receipts/rc3-paired-t4"
+    report = json.loads((receipt / "scores.json").read_text())
+    reference = json.loads((receipt.parent / "oriented-texture-ycb/scores.json").read_text())
+    archive = receipt / "trajectories.zip"
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == report["trajectory_archive_sha256"]
+    assert set(report["sequences"]) == set(reference["sequences"])
+    assert len(report["host_boot_sha256"]) == 1
+    with ZipFile(archive) as z:
+        for name, result in report["sequences"].items():
+            rows = {}
+            for mode in ("bundletrack", "default", "oriented"):
+                arm = "bundletrack" if mode == "bundletrack" else "edge-cuda"
+                prefix = f"{mode}/{name}/{arm}"
+                resource = json.loads(z.read(prefix + "-resource.json"))
+                raw = z.read(prefix + "-poses.json")
+                assert hashlib.sha256(raw).hexdigest() == resource["poses_sha256"]
+                assert resource["host_boot_sha256"] == report["host_boot_sha256"][0]
+                assert resource["decoded_inputs_sha256"] == reference["sequences"][name]["decoded_inputs_sha256"]
+                rows[mode] = json.loads(raw)
+            timestamps = [r["timestamp_ns"] for r in rows["bundletrack"]]
+            indices = [i for i, r in enumerate(rows["bundletrack"]) if i and r["status"] != "no_mask_input"]
+            assert len(indices) == result["paired_updates"]
+            for mode, trajectory in rows.items():
+                assert [r["timestamp_ns"] for r in trajectory] == timestamps
+                assert result[mode]["denominator"] == len(trajectory) - 1
+                assert np.isclose(result[mode]["paired_p95_ms"],
+                                  np.percentile([trajectory[i]["latency_ms"] for i in indices], 95))
