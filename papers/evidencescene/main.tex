@@ -3,7 +3,7 @@
 \title{EvidenceScene: An Evidence-Aware Spatial State Runtime\\ for Robot Manipulation}
 \runningtitle{EvidenceScene: An Evidence-Aware Spatial State Runtime}
 \esheaderleft{Tiwater}
-\esdate{December 2026 · v3.2.0rc1}
+\esdate{December 2026 · revised December 3}
 \esauthors{Tiwater}
 \esaffil{\href{mailto:research@tiwater.com}{\texttt{research@tiwater.com}}}
 \eslinks{%
@@ -664,6 +664,11 @@ Right to left & 182.9 & 2.6 \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\paragraph{Scope of the object and task interface on main.}
+A post-candidate SDK replay used two calibrated simulated RGB-D views of a cylinder. The simulator supplied the entity identity, pose and shape class. At one revision, 102 surface samples supported an estimated diameter of 51.8~mm and an observed axial extent of 81.1~mm. The planner could recover the center target under the body task. For a hypothetical point 28~mm off axis, uncertainty about axial rotation left the target unresolved. These queries assess geometric requirements. Contact feasibility and grasp execution require separate validation.
+
+An integration audit at commit \texttt{31fb020f} found that an unrecognized task name fell back to a position-only check, and a delayed RGB-D bundle could acquire the latest sensor timestamp. Both conditions could return a target on this input. The public audit records the probes and their scope. The product-level evaluation still requires a physical-object correction with an independent target reference, a count of erroneous releases and unnecessary holds, and timing from operator commit to planner consumption.
 
 \begin{figure}[htbp]
     \centering

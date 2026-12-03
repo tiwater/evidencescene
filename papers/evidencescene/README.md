@@ -1,27 +1,18 @@
 # EvidenceScene Preprint (Main Text + Appendices)
 
-`main.tex` is the unified arXiv preprint:
-
 > **EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation**
 
-It is a single-column academic preprint (`evidencescene.cls`, Palatino A4)
-combining the core method, persistent static surface & C11/AVX-512
-kernel architecture, and empirical evaluations (Sections 1–6) with the full
-32-framework audit, bilateral kinematic loop closure, and bimanual pouring
-telemetry in Appendices A–C. It separates:
-
-1. the pinned upstream BundleTrack and Point2Pose implementations;
-2. the EvidenceScene repairs and their controlled ablations; and
-3. the live-authority boundary: the native BundleTrack branch owns the live
-   pose/surface path, while the Point2Pose branch is an offline shadow.
+The manuscript studies how a viewer and planner consume the same revision, how operator edits affect a plan, and how tracking and reconstruction quality limit those uses. The SDK uses EvidenceScene’s own CPU/CUDA RGB-D tracker. The BundleTrack and Point2Pose experiments document earlier comparison implementations and ablations.
 
 ## Shared spatial state
 
-The v3.2.0rc1 manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy TRAX simulator runs, the unchanged-target control and two YCB development replays. [Compiled paper](evidencescene.pdf) · [TRAX endpoints](../../docs/benchmarks/trax-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
+The manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy TRAX simulator runs, the unchanged-target control and two YCB development replays. [Current manuscript](evidencescene.pdf) · [Tagged v3.2.0rc1 paper](https://github.com/tiwater/evidencescene/releases/download/v3.2.0rc1/evidencescene.pdf) · [TRAX endpoints](../../docs/benchmarks/trax-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
 
 ## Scope and evidence status
 
 The six TRAX runs use a simulated arm and scripted selections. The two candidate tracking replays use reference masks and first-frame alignment on previously opened YCB recordings. Historical experiments use the split, mask source, hardware and metric stated in their tables. Physical task success and comparative operator workload remain open.
+
+The [product and evidence review](../../docs/documentation-audit-v3.md) covers integration findings on main after v3.2.0rc1.
 
 The claims in this preprint are supported by the figures and tables
 vendored here and by the benchmark evidence directory under `benchmarks/`.

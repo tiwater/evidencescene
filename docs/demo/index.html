@@ -58,11 +58,23 @@
   <footer>
     <details><summary>Use the same check in a planning agent</summary>
       <p>Once the operator commits a selection, save the assessment ID with the plan. Revalidate it just before issuing the motion command.</p>
-<pre>plan = runtime.assess_spatial_requirements(task_mode="selected_point")
-# Keep the assessment ID until the agent is ready to act.
-check = runtime.revalidate_spatial_requirements(plan["assessment_id"])
-target_m = check["scene_point_m"] if check["decision"] == "target_available" else None</pre>
-      <p>If the selection changes, discard the cached target and assess the current selection again. To try arbitrary vertices locally, install v3.2.0rc1 and run <code>evidencescene scene-handoff --interactive</code> on the SDK’s synthetic tabletop.</p>
+<pre># The host supplies the sensor clock ID and the current time on that clock.
+plan = runtime.assess_spatial_requirements(
+    task_mode="selected_point", expected_cursor=selection_cursor,
+    reference_clock_id=clock_id, reference_ns=now_in_sensor_clock(),
+)
+target_m = None
+if "assessment_id" in plan:
+    try:
+        check = runtime.revalidate_spatial_requirements(
+            plan["assessment_id"], reference_clock_id=clock_id,
+            reference_ns=now_in_sensor_clock(),
+        )
+        if check["decision"] == "target_available":
+            target_m = check["scene_point_m"]
+    finally:
+        runtime.release_assessment(plan["assessment_id"])</pre>
+      <p>If the selection cursor is already stale, handle <code>RevisionConflict</code> by refreshing the view. If the selection changes after assessment, discard the cached target and assess the current selection again. To try arbitrary vertices locally, install v3.2.0rc1 and run <code>evidencescene scene-handoff --interactive</code> on the SDK’s synthetic tabletop.</p>
     </details>
     <p>This browser demo replays decisions and measured endpoints from paired TRAX simulator runs.
       <a href="../benchmarks/trax-retarget.json">Recorded inputs and responses</a> · <a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc1/examples/trax_retarget.py">Experiment code</a> · <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1">SDK release</a></p>

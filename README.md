@@ -11,13 +11,11 @@
 
 ---
 
-[![Recorded four-camera view beside the solid robot and workspace models](docs/assets/videos/pouring-preview.jpg)](https://tiwater.github.io/evidencescene/demo/replay.html)
-
-**Bimanual pouring twin.** Inspect the robot links, carton and cup at the same instant as the four cameras. The replay uses robot CAD and dimensioned object models in the calibrated table frame.
+EvidenceScene gives a robot operator and a planning agent a common reference for an object, its geometry and the observations that support it. When an operator changes a selection, the planner can check the revision before moving and recover the current target. The host application renders the scene and controls the robot.
 
 ## Change the inspection point before the robot moves
 
-[Try the operator–agent handoff in your browser](https://tiwater.github.io/evidencescene/demo/). An operator can select a point on a reconstructed tabletop, then change their mind after TRAX has planned the approach. TRAX can ask EvidenceScene whether the selection is still current and use the revised point before sending the arm command.
+[Try the operator–agent handoff in your browser](https://tiwater.github.io/evidencescene/demo/). The browser replays recorded choices on a reconstructed tabletop after TRAX has planned an approach. TRAX can ask EvidenceScene whether the selection is still current and use the revised point before sending the arm command.
 
 In the TRAX SO-101 simulator, a scripted operator moved the inspection point **181 mm**. We ran the change in both directions and measured the arm’s final distance from the intended inspection position, 70 mm above the latest selection.
 
@@ -42,11 +40,13 @@ MUJOCO_GL=egl python examples/trax_retarget.py \
 
 </details>
 
+**Cost of serving two readers.** On 37 recorded tabletop frames, the viewer and agent received matching results under shared and independent reconstruction. In five paired runs, sharing reconstruction reduced median process CPU time from 496 to 244 ms. Median run-level p95 for delivering both outputs fell from 11.89 to 8.96 ms. [Paired measurements](benchmarks/receipts/v3/shared-computation/)
+
 **Tracking speed.** In an earlier CUDA benchmark on one Tesla T4, BundleTrack’s p95 tracking update took **2.9–4.5× as long** as EvidenceScene’s across nine YCBInEOAT development recordings with reference masks. EvidenceScene had higher ADD AUC on seven and lower ADD AUC on two. This comparison times paired tracking updates with BundleTrack’s `full_audit` configuration. [Protocol and per-recording results](benchmarks/replacements/dense-rgbd-odometry/receipts/colab-ycb-suite/)
 
 ## Shared spatial state
 
-[Inspect one measured object and two agent decisions](https://tiwater.github.io/evidencescene/#shared-spatial-state). Run `python examples/shared_object.py` from the checkout to repeat both queries on the archived RGB-D inputs.
+[Inspect one measured object and two agent decisions](https://tiwater.github.io/evidencescene/#shared-spatial-state). On main, run `python examples/shared_object.py` from the checkout to repeat both queries on the archived simulated RGB-D inputs. The host supplied the entity ID, pose and shape class.
 
 EvidenceScene gives a human viewer and a planning agent access to one scene. A viewer can render measured vertices and submit the vertex the operator picked. The agent can ask whether that point is usable and check it again immediately before action. Every decision carries the scene ID, epoch and revision it used.
 
@@ -112,13 +112,10 @@ It returns the same change batch as polling, including an empty batch on timeout
 Readers render or plan after the call returns. EvidenceScene owns spatial evidence,
 Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
 
-- [Discussion and complete handoff](EvidenceScene-v3.0.md)
+- [Original project brief](EvidenceScene-v3.0.md)
 - [Repository-grounded architecture and migration](docs/architecture/evidencescene-v3.md)
-- [Documentation audit](docs/documentation-audit-v3.md)
+- [Verified scope, integration gaps and reproducible contract findings](docs/documentation-audit-v3.md)
 - [Benchmarks, protocols and per-frame evidence](docs/benchmarks/v3-baseline.md)
-
-Local development tasks are tracked in `.beads/` on the RTX 5090 machine. Start
-with `bd ready`; do not treat future API examples as shipped functionality.
 
 ## Measured & persistent static surface topology
 
@@ -138,9 +135,13 @@ No host-application, simulation, or browser dependency is required. See
 [the API guide](docs/measured-surfaces.md) for contracts and limitations.
 
 
-## Overview
+[![Recorded four-camera view beside the solid robot and workspace models](docs/assets/videos/pouring-preview.jpg)](https://tiwater.github.io/evidencescene/demo/replay.html)
 
-**EvidenceScene** is an observability-conditioned 6-DoF object pose tracking and revisable 3D surface reconstruction framework for RGB-D robot manipulation:
+**Bimanual pouring twin.** Inspect the robot links, carton and cup at the same instant as the four cameras. The replay uses robot CAD and dimensioned object models in the calibrated table frame.
+
+## Tracking and reconstruction components
+
+The runtime can publish estimates from the following RGB-D tracking, observability and surface components.
 
 1. **Pure-Sensor Multiview RGB-D Pose Tracking (`evidencescene.tracking`):** Apache-2.0 CPU/CUDA tracker (`MultiviewRgbdBackend`) combining coupled 3D surface-normal ICP, sparse optical-flow landmarks, edge refinement, bounded 72³ Lab+TSDF volumetric anchoring, sparse Frame-0 initialization bridging, background scene-motion linking, grasp reacquisition, and optional revision-aware measured gap recovery with zero external neural checkpoints required in the default path.
 2. **Schur-Complement Factor-Graph Observability (`evidencescene.observability`):** Causal admission gates ($F + G + R + M$) evaluate marginal pose conditioning via the Schur complement before committing keyframes, paired with subspace-projected Schur observability regularization (`project_schur_observable_subspace`) to clamp unobservable DoFs on symmetric or partially observed objects to the prior while updating observable DoFs cleanly.
@@ -185,11 +186,11 @@ cd evidencescene
 pip install -e ".[dev]"
 pytest
 
-# Run the standalone end-to-end demonstration (RLE -> F+G+R+M -> RevisableSurfelMap -> L2 Pouring Safety)
-evidencescene demo
+# Select a measured tabletop point, revise it and inspect the agent’s decision
+evidencescene scene-handoff --interactive
 ```
 
-### Python API Example
+### Tracking and reconstruction primitives
 
 ```python
 import numpy as np

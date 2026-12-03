@@ -49,10 +49,10 @@
           Paper
         </a>
         <a href="demo/" class="btn-pill btn-dark">
-          Try the operator–agent handoff
+          Replay the operator–agent handoff
         </a>
         <a href="#shared-spatial-state" class="btn-pill btn-outline">
-          Shared-state results
+          Inspect the shared object
         </a>
         <a href="#comparisons" class="btn-pill btn-outline">
           Archived replays
@@ -66,6 +66,86 @@
         </a>
       </div>
 
+    </div>
+  </header>
+
+  <!-- Section 1: Project Overview & Abstract (Concise & High-Impact) -->
+  <section id="overview" class="section">
+    <div class="container">
+      <div class="section-header" id="abstract">
+        <h2 class="section-title">Project Overview</h2>
+        <p class="section-subtitle">How measured surfaces, object poses and human corrections reach a robot planner</p>
+      </div>
+
+      <div class="abstract-box">
+        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. It serves visualization data to external 3D viewers and spatial queries to planners from the same committed state.
+          Each revision binds an entity to its coordinate frame, geometry and observation history.
+          An operator can select a measured surface point in the 3D view, and a planner can
+          check whether that selection still supports its next action.
+          Try the terminal demo with <code>evidencescene scene-handoff --interactive</code> from the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1">v3.2.0rc1 prerelease</a>. For the stable package and its verified tracking results, see the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.1.0">v3.1.0 release</a>.</p>
+        <p>EvidenceScene’s own CPU/CUDA RGB-D tracker estimates object poses from registered observations. The viewer and planner can both trace a selection back to the measurements that support it.</p>
+      </div>
+      <section id="shared-spatial-state" class="object-example" aria-labelledby="object-title">
+        <h3 id="object-title">Which targets do the observations support on this cylinder?</h3>
+        <p>The SO-101 simulator supplies the entity ID, pose and cylinder shape hint. EvidenceScene uses the calibrated RGB-D frames to estimate its dimensions and check which parts of a proposed grasp the observations support.</p>
+        <div class="object-panels">
+          <figure>
+            <h4>Wrist observation</h4>
+            <img src="assets/examples/red-cylinder/wrist.webp" width="400" height="310" loading="lazy" alt="Wrist-camera crop showing the red cylindrical body beside the yellow gripper, with part of the object occluded.">
+            <figcaption>One crop from the two-camera input at 72 ms on the simulation clock.</figcaption>
+          </figure>
+          <figure>
+            <h4>Operator’s solid model</h4>
+            <img src="assets/examples/red-cylinder/model.webp" width="400" height="310" loading="lazy" alt="Oblique view of the solid red cylinder generated from the published radius and height bounds.">
+            <figcaption>102 RGB-D samples support a 51.8 mm diameter and 81.1 mm observed axial extent. <a href="assets/examples/red-cylinder/model.obj" download>Download the mesh (OBJ)</a>.</figcaption>
+          </figure>
+          <div class="object-agent">
+            <h4>Agent’s spatial query</h4>
+            <dl>
+              <dt>Entity / coordinate frame</dt><dd><code>red_cylinder</code> / <code>sim_world</code></dd>
+              <dt>Entity origin · metres (x, y, z)</dt><dd><code>[0.33000, −0.01998, 1.03503]</code></dd>
+              <dt>Scene revision / entity revision</dt><dd>4 / 3</dd>
+              <dt>Pose rank / admission threshold</dt><dd>5 / 5 · axial rotation unresolved</dd>
+              <dt>Observation</dt><dd><code>rgbd-seq-1-86969f79f3a0cc34</code></dd>
+            </dl>
+            <a href="assets/examples/red-cylinder/state.json">Read the pose matrix, evidence and task responses (JSON)</a>
+          </div>
+        </div>
+        <h4>Two queries on scene revision 4</h4>
+        <div class="object-decisions">
+          <div><strong>Grasp the body</strong><code>target_available</code><p>The center position and cylinder axis meet this task’s spatial requirements. Revalidation returns the entity origin in metres.</p></div>
+          <div><strong>Grasp an off-axis point</strong><code>hold</code><p>The requested point is 28 mm off axis. Rotation about the cylinder axis is unresolved. Revalidation withholds the target (<code>scene_point_m: null</code>).</p></div>
+        </div>
+        <p class="object-source">These are geometric task checks in simulation. The off-axis query tests a hypothetical handle location. <a href="assets/examples/red-cylinder/rgbd.npz" download>Download both RGB-D inputs and calibration</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/shared_object.py">Replay the queries with the SDK</a>.</p>
+      </section>
+
+      <div class="value-grid-3">
+        <div class="value-card">
+          <div class="value-metric">2.6 mm from the revised goal</div>
+          <h3>Change the inspection point before the arm moves</h3>
+          <p>
+            In the TRAX SO-101 simulator, a scripted operator moved a tabletop inspection point 181 mm after planning. Rechecking the selection brought the arm within 2.6 mm of the revised approach position in both directions. Executing the cached coordinates missed by about 183 mm. With the original selection unchanged, both approaches finished 2.6 mm from the goal. <a href="benchmarks/trax-retarget.json">Inspect the six recorded runs</a>.
+          </p>
+        </div>
+
+        <div class="value-card">
+          <h3>What does it cost to serve both readers?</h3>
+          <p>On 37 recorded frames, one shared reconstruction produced the same viewer and query outputs as two independent reconstructions. Across five paired runs, median process CPU time fell from 496 to 244 ms. <a href="benchmark/#shared-state">Shared-state measurements</a>.</p>
+        </div>
+        <div class="value-card">
+          <h3>Which changes require a new plan?</h3>
+          <p>In nine scripted simulator trials, checking the plan’s dependencies and replanning on every revision both reached all three goals. Dependency checks required one replan across the three conditions, compared with two for replanning on every revision. <a href="https://github.com/tiwater/evidencescene/blob/main/benchmarks/receipts/v3/so101-planning.json">Inspect the policy trials</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt-bg" aria-labelledby="pouring-replay-title">
+    <div class="container">
+      <div class="section-header">
+        <h2 class="section-title" id="pouring-replay-title">Inspect the recorded pouring scene</h2>
+        <p class="section-subtitle">Four synchronized camera views and the solid models in their calibrated workspace</p>
+      </div>
       <!-- Hero Showcase Mode Switcher -->
       <div class="comp-selector-bar" style="margin-top:0.2rem;margin-bottom:0.85rem;">
         <button type="button" class="comp-btn active" id="hero-tab-video" aria-pressed="true">Twin replay</button>
@@ -183,77 +263,6 @@
         <a href="assets/scene3d/scene_meta.json">Replay metadata</a>
       </p>
     </div>
-  </header>
-
-  <!-- Section 1: Project Overview & Abstract (Concise & High-Impact) -->
-  <section id="overview" class="section">
-    <div class="container">
-      <div class="section-header" id="abstract">
-        <h2 class="section-title">Project Overview</h2>
-        <p class="section-subtitle">How measured surfaces, object poses and human corrections reach a robot planner</p>
-      </div>
-
-      <div class="abstract-box">
-        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. It serves visualization data to external 3D viewers and spatial queries to planners from the same committed state.
-          Each revision binds an entity to its coordinate frame, geometry and observation history.
-          An operator can select a measured surface point in the 3D view, and a planner can
-          check whether that selection still supports its next action.
-          Try the terminal demo with <code>evidencescene scene-handoff --interactive</code> from the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1">v3.2.0rc1 prerelease</a>. For the stable package and its verified tracking results, see the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.1.0">v3.1.0 release</a>.</p>
-        <p>EvidenceScene’s own CPU/CUDA RGB-D tracker estimates object poses from registered observations. The viewer and planner can both trace a selection back to the measurements that support it.</p>
-      </div>
-      <section id="shared-spatial-state" class="object-example" aria-labelledby="object-title">
-        <h3 id="object-title">Can the agent grasp this red cylinder?</h3>
-        <p>The SO-101 simulator supplies the entity ID, pose and cylinder shape hint. EvidenceScene uses the calibrated RGB-D frames to estimate its dimensions and check which parts of a proposed grasp the observations support.</p>
-        <div class="object-panels">
-          <figure>
-            <h4>Wrist observation</h4>
-            <img src="assets/examples/red-cylinder/wrist.webp" width="400" height="310" loading="lazy" alt="Wrist-camera crop showing the red cylindrical body beside the yellow gripper, with part of the object occluded.">
-            <figcaption>One crop from the two-camera input at 72 ms on the simulation clock.</figcaption>
-          </figure>
-          <figure>
-            <h4>Operator’s solid model</h4>
-            <img src="assets/examples/red-cylinder/model.webp" width="400" height="310" loading="lazy" alt="Oblique view of the solid red cylinder generated from the published radius and height bounds.">
-            <figcaption>102 RGB-D samples support a 51.8 mm diameter and 81.1 mm observed axial extent. <a href="assets/examples/red-cylinder/model.obj" download>Download the mesh (OBJ)</a>.</figcaption>
-          </figure>
-          <div class="object-agent">
-            <h4>Agent’s spatial query</h4>
-            <dl>
-              <dt>Entity / coordinate frame</dt><dd><code>red_cylinder</code> / <code>sim_world</code></dd>
-              <dt>Entity origin · metres (x, y, z)</dt><dd><code>[0.33000, −0.01998, 1.03503]</code></dd>
-              <dt>Scene revision / entity revision</dt><dd>4 / 3</dd>
-              <dt>Pose rank / admission threshold</dt><dd>5 / 5 · axial rotation unresolved</dd>
-              <dt>Observation</dt><dd><code>rgbd-seq-1-86969f79f3a0cc34</code></dd>
-            </dl>
-            <a href="assets/examples/red-cylinder/state.json">Read the pose matrix, evidence and task responses (JSON)</a>
-          </div>
-        </div>
-        <h4>Two queries on scene revision 4</h4>
-        <div class="object-decisions">
-          <div><strong>Grasp the body</strong><code>target_available</code><p>The visible surface supports a center grasp. Revalidation returns the entity origin in metres.</p></div>
-          <div><strong>Grasp an off-axis point</strong><code>hold</code><p>The requested point is 28 mm off axis. Rotation about the cylinder axis is unresolved. Revalidation withholds the target (<code>scene_point_m: null</code>).</p></div>
-        </div>
-        <p class="object-source">These are geometric task checks in simulation. The off-axis query tests a hypothetical handle location. <a href="assets/examples/red-cylinder/rgbd.npz" download>Download both RGB-D inputs and calibration</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/shared_object.py">Replay the queries with the SDK</a>.</p>
-      </section>
-
-      <div class="value-grid-3">
-        <div class="value-card">
-          <div class="value-metric">2.6 mm from the revised goal</div>
-          <h3>Change the inspection point before the arm moves</h3>
-          <p>
-            In the TRAX SO-101 simulator, a scripted operator moved a tabletop inspection point 181 mm after planning. Rechecking the selection brought the arm within 2.6 mm of the revised approach position in both directions. Executing the cached coordinates missed by about 183 mm. With the original selection unchanged, both approaches finished 2.6 mm from the goal. <a href="benchmarks/trax-retarget.json">Inspect the six recorded runs</a>.
-          </p>
-        </div>
-
-        <div class="value-card">
-          <h3>How accurate is the tracker?</h3>
-          <p>Compare YCBInEOAT and Laval pose scores, then inspect coverage on moving-camera YCB-M and hand-occluded DexYCB. <a href="benchmark/#stable">Stable release measurements</a>.</p>
-        </div>
-        <div class="value-card">
-          <h3>How fast are tracking updates?</h3>
-          <p>Inspect per-recording latency and accuracy for EvidenceScene and BundleTrack replaying identical inputs on one Tesla T4. <a href="benchmark/#same-host">Paired GPU comparison</a>.</p>
-        </div>
-      </div>
-    </div>
   </section>
 
   <!-- Section 3: Framework Overview (Clean BundleSDF Style) -->
@@ -270,7 +279,7 @@
 
       <div class="abstract-box">
         <p><code>MultiviewRgbdBackend</code> estimates an object’s pose from registered color, depth and masks using surface alignment, optical-flow landmarks and a volumetric anchor. The tracker runs on CPU or CUDA. <code>RevisableSurfelMap</code> retains the keyframe that supplied each surface observation so the geometry can follow a pose correction.</p>
-        <p>Each committed scene revision identifies its coordinate frame, geometry and supporting observations. The operator can inspect and revise a selection. The agent can check that same revision before executing a plan.</p>
+        <p>Each committed scene revision identifies its coordinate frame, geometry and supporting observations. The operator can inspect and revise a selection. The planner can revalidate its target before dispatch. The host decides whether and how the robot moves.</p>
       </div>
 
 <pre class="code-snippet"># With the v3.2.0rc1 SDK installed
@@ -355,7 +364,7 @@ evidencescene scene-handoff --interactive</pre>
           and the effect of a changed target on a simulated inspection plan.
         </p>
         <div>
-          <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download v3.2.0rc1 paper (PDF)</a>
+          <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download current manuscript (PDF)</a>
         </div>
       </div>
 
