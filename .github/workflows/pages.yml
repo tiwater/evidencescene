@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Verify benchmark measurements
+        run: python3 tools/render_performance_leaderboard.py --check
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact from docs/

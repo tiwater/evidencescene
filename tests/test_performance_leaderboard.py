@@ -1,4 +1,4 @@
-"""Contract checks for the homepage performance dashboard."""
+"""Contract checks for the recorded results and the public benchmark page."""
 
 from __future__ import annotations
 
@@ -46,40 +46,26 @@ def test_dashboard_keeps_own_and_external_data_separate() -> None:
     assert "not run by CI" in snapshot["note"]
 
 
-def test_homepage_renders_own_and_dated_external_tables() -> None:
+def test_release_page_matches_receipts_and_homepage_links() -> None:
+    from tools.render_performance_leaderboard import PAGE, render
+
     page = (ROOT / "docs" / "index.html").read_text()
     assert page.index('id="overview"') < page.index('id="abstract"') < page.index('id="papers"')
-    assert "Project Overview" in page
-    block = page.split("PERFORMANCE_LEADERBOARD_START", 1)[1].split(
-        "PERFORMANCE_LEADERBOARD_END", 1
-    )[0]
-    assert "EvidenceScene kernel performance" in block
-    assert "External competitor snapshot" in block
-    assert "Controlled same-input subset" in block
-    assert "Reference context" in block
-    assert "ycbineoat_bleach0_refmask_40f_v1" in block
-    assert "BundleSDF" in block
-    assert "FoundationPose" in block
-    assert "MonoGS" in block
-    assert "MASt3R" in block
-    assert "nvblox" in block
+    benchmark = PAGE.read_text()
+    assert render(benchmark) == benchmark
+    for section in ("candidate", "stable", "same-host", "shared-state"):
+        assert f'id="{section}"' in benchmark
+        assert f'href="benchmark/#{section}"' in page
+    assert benchmark.count("<details>") == 4
+    assert "<details open" not in benchmark
+    assert "Point2Pose" not in benchmark
+    assert "upstream" not in (benchmark + page).lower()
 
     demo_page = (ROOT / "docs" / "demo" / "index.html").read_text()
     assert 'id="demo-scene3d"' in demo_page
     assert "initScene3DViewer" in demo_page
     assert "cameras_4view_sync.mp4" in demo_page
     assert "See the scene" not in demo_page
-
-    bench_page = (ROOT / "docs" / "benchmark" / "index.html").read_text()
-    assert 'id="public-pose"' in bench_page
-    assert 'id="surface-ablation"' in bench_page
-    assert 'id="runtime-overlap"' in bench_page
-    assert 'id="calibration-pouring"' in bench_page
-    assert 'id="framework-audit"' in bench_page
-    assert 'id="kernel-competitor"' in bench_page
-    assert "e3eb54684e0d0383737faa77fc04420aead32826dbf305d0ff75dead54513948" in bench_page
-    assert "ycbineoat_bleach0_refmask_40f_v1" in bench_page
-    assert 'href="benchmark/"' in page
 
 
 def test_ablation_benchmark_suite_invariants() -> None:

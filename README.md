@@ -5,7 +5,7 @@
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Paper (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](#-benchmarks--reproducibility) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
+[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Paper (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
 
 </div>
 
@@ -171,6 +171,8 @@ No host-application, simulation, or browser dependency is required. See
 
 ## 📊 Quantitative Results
 
+The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc1 candidate, the stable release, an earlier same-GPU comparison against BundleTrack, and the TRAX simulator handoff. The candidate has two measured YCBInEOAT recordings.
+
 ### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
 
 Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewRgbdBackend(edge_refinement=True, volumetric_anchor=True, device="cuda")`, with non-commercial `native/bundletrack` removed). See [v3.1 Colab L4 receipts](benchmarks/receipts/v3.1-colab-l4/README.md) for full provenance, per-sequence breakdowns, and `Vol. Off` ablations.
@@ -180,39 +182,10 @@ Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewR
 | **Laval Vicon `clock-hard`** | Causal Frame-0-box SAM 2.1 | **0.9075** | `0.8800` BT Online / `0.8936` BT T4 (`0.8451` Vol. Off) | **202/202** | **0** | 85.83 |
 | **Laval Vicon `clock-full`** | Causal Frame-0-box SAM 2.1 | **0.9329** | `0.9131` BT T4 (`0.9270` Vol. Off) | **204/204** | **0** | 95.28 |
 | **Laval Vicon `cookiejar`** | Causal Frame-0-box SAM 2.1 | **0.8785** | `0.8111` BT T4 (`0.8837` Vol. Off) | **295/295** | **0** | 95.06 |
-| **Laval 3-Seq Mean** | 3/3 wins vs. BundleTrack | **0.9063** | `0.8726` BT T4 (`+0.0337`) | **701/701** | **0** | — |
-| **YCBInEOAT (9/9)** | Reference masks (7/9 wins) | **0.8835** | `0.8499` BT T4 (`+0.0336`; `0.8878` Vol. Off) | **7,405/7,440** | **0** | 55.62 (26.89 Off) |
+| **Laval 3-Seq Mean** | Higher AUC on 3/3 vs. BundleTrack | **0.9063** | `0.8726` BT T4 (`+0.0337`) | **701/701** | **0** | — |
+| **YCBInEOAT (9/9)** | Reference masks (higher AUC on 7/9) | **0.8835** | `0.8499` BT T4 (`+0.0336`; `0.8878` Vol. Off) | **7,405/7,440** | **0** | 55.62 (26.89 Off) |
 | **Reserved YCB-M (9/9 unseen)** | Official `reserved_test` (43 vis / 26 init) | **0.4848** fw / **0.4881** trk | `0.4809` fw / `0.4841` trk (Vol. Off) | **4,057/7,388** | 4 (0.10%) | 61.39 (11.64 FPS) |
 | **DexYCB `s0` Subj. 03** | Official unseen `s0` (20 acts × 8 cams = 160 clips) | **0.8514** all / **0.6852** grasped | 632/632 all tracks, 160/160 grasped (`points.xyz`) | 41,251/45,096 | 453 (1.10%) | 50.00 (16.24 FPS) |
-
-### Historical Development & Surface Corroboration Summary
-
-| Benchmark / Sequence | Metric | Upstream BundleTrack | Point2Pose | **EvidenceScene (Ours)** |
-| :--- | :--- | :---: | :---: | :---: |
-| **YCBInEOAT `bleach0`** *(Ref. Mask, 40f)* | Mean ADD / $p_{50}$ Latency | 19.4 mm / — | 21.4 mm / 78.6 ms | **15.8 mm** / **56.0 ms** |
-| **YCBInEOAT `bleach0`** *(Auto Mask, 662f)* | Mean ADD / Trans. Error | 24.8 mm / 18.1 mm | 77.9 mm / 73.5 mm | **18.2 mm** / **13.4 mm** |
-| **YCBInEOAT `sugar_box`** *(Auto Mask, 1001f)* | Mean ADD / Peak Spike | 22.1 mm / 64.5 mm | 21.7 mm / 116.1 mm | **17.3 mm** / **Bounded** |
-| **Laval Vicon `Clock`** *(Hard 6-DoF, 203f)* | Tracked Duty / Mean Error | 66.5% / 18.4 mm | 21.7% (159 Lost) / 48.2 mm | **100.0% (203/203)** / **8.7 mm** |
-| **Laval Vicon `Cookiejar`** *(296f)* | Tracked Duty / $C_{10}$ Surface | 46.0% / 52.34% | 70.3% (88 Lost) / 83.60% | **100.0% (296/296)** / **85.05%** |
-| **Repeatability & Memory** *(All Runs)* | Run-to-Run Spread / Peak RSS $\Delta$ | 18.4 mm / 4.72° | **0.00 mm / 0.00°** | **0.00 mm / 0.00°** (**-1.99 GiB**) |
-
-The historical Laval video counts include initialization. The October 29 native replay
-returned 203 Clock and 296 Cookiejar candidates. The original Point2Pose replay
-returned 44 and 208, respectively. The streaming experiments use a
-different tracker and score post-initial poses. [Per-frame clip verification](benchmarks/receipts/v3/site-laval-clips.json)
-
-<div align="center">
-  <table>
-    <tr>
-      <td align="center" width="50%">
-        <img src="docs/assets/figures/01-public-6d-pose-pareto.png" alt="Public 6-DoF Pose Error and Tracking Duty" width="100%"/>
-      </td>
-      <td align="center" width="50%">
-        <img src="docs/assets/figures/03-surface-selector-corroboration.png" alt="3D Surface Corroboration and Columnar SoA Speedup" width="100%"/>
-      </td>
-    </tr>
-  </table>
-</div>
 
 ---
 
@@ -288,7 +261,7 @@ make perf                 # Run deterministic kernel-v1 microbenchmark suite (7 
 make benchmark-versions   # Compare pre-optimization baseline (04a1b6b) against HEAD
 make tables               # Regenerate LaTeX benchmark tables from SHA-256 verified receipts in benchmarks/receipts/
 make paper                # Compile unified arXiv preprint PDF (papers/evidencescene/main.tex)
-make leaderboard          # Regenerate docs/index.html performance tables from docs/performance_leaderboard.json
+make leaderboard          # Refresh the public benchmark page from the checked-in measurement records
 ```
 
 For registered RGB-D tracking, `ObjectCentricObservationSession(masks=masks)` creates an edge- and volume-refined `MultiviewRgbdBackend` for each session. With the CUDA 12 extra installed (`pip install 'evidencescene[cuda12]'`) it uses CUDA when available and otherwise runs on CPU. For a direct stream of registered observations, instantiate `MultiviewRgbdBackend()` and call `track_registered(frame)`.
