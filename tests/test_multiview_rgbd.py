@@ -330,3 +330,22 @@ def test_native_rgbd_micro_jitter_gate_rejects_degraded_crop_perturbation():
     assert tracker._native_bank[1][0] is tiny_shift
     assert tracker._native_bank[1][1][1].shape[1] == 4
     assert len(tracker._native_bank) <= 52
+
+
+def test_projected_texture_edges_require_matching_polarity():
+    from scipy.spatial import cKDTree
+    from evidencescene.tracking._multiview_edges import _oriented_neighbors
+
+    # The closest pixel has the wrong polarity. A positive camera-frame
+    # y tangent implies a positive image x gradient at this calibration.
+    uv = np.array([[8., 8.], [9., 8.], [11., 9.], [12., 9.]])
+    normals = np.array([[-1., 0.], [1., 0.], [-1., 0.], [-1., 0.]])
+    index = np.arange(len(uv))
+    rays = np.array([[0., 0., 0.5]])
+    tangent = np.array([[0., 1., 0.]])
+    k = np.diag([300., 300., 1.])
+    distance, match = _oriented_neighbors(cKDTree(uv), index, uv[:1], rays, tangent, normals, k)
+    np.testing.assert_equal(match, [1])
+    np.testing.assert_allclose(distance, [1.])
+    distance, _ = _oriented_neighbors(cKDTree(uv), index, uv[:1], rays, tangent, -np.abs(normals), k)
+    assert np.isinf(distance).all()

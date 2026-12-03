@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from evidencescene.tracking._multiview_edges import edge_samples, refine_edge_pose
+from evidencescene.tracking._multiview_edges import _edge_reference, edge_samples, refine_edge_pose
 from evidencescene.tracking._multiview_registration import (
     direct,
     samples,
@@ -64,6 +64,12 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
     measured = gpu.edges(seed, sources, observation, k)
     assert not np.allclose(reference, seed)
     np.testing.assert_allclose(measured, reference, atol=1e-7)
+
+    interior = tuple(values[observation[3]] for values in observation)
+    references = [_edge_reference(interior, k, pose, oriented=True)]
+    cpu_oriented = refine_edge_pose(seed, references, interior, k)
+    assert not np.allclose(seed, cpu_oriented)
+    np.testing.assert_allclose(gpu.edges(seed, references, interior, k), cpu_oriented, atol=1e-7)
 
     # Verify coupled sparse normal priors agree between CPU and CUDA on both direct and edges.
     from evidencescene.tracking._multiview_registration import lift

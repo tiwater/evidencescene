@@ -72,9 +72,13 @@ def main():
     parser.add_argument("--loftr", type=Path)
     parser.add_argument("--patches", action="store_true")
     parser.add_argument("--edges", action="store_true")
+    parser.add_argument("--oriented-texture", action="store_true",
+                        help="SDK four-view signed texture edges, without a volumetric anchor")
     parser.add_argument("--volume-gate", choices=("off", "overlap", "correspondences"), default="off")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
+    if args.oriented_texture and (not args.sdk or args.volume_gate != "off"):
+        parser.error("--oriented-texture requires --sdk and --volume-gate off")
     if args.volume_gate != "off" and not (args.sdk and args.edges):
         parser.error("--volume-gate requires --sdk and --edges")
     if args.device == "cuda" and not (args.sdk or args.open3d):
@@ -127,7 +131,8 @@ def main():
         )
 
         backend = MultiviewRgbdBackend(
-            edge_refinement=args.edges,
+            edge_refinement="oriented_texture" if args.oriented_texture else args.edges,
+            volumetric_anchor=not args.oriented_texture,
             volume_gate=args.volume_gate,
             device=args.device,
         )
@@ -205,6 +210,9 @@ def main():
         baseline_sha256=hashlib.sha256(bt_path.read_bytes()).hexdigest(),
         mesh_sha256=hashlib.sha256(mesh.read_bytes()).hexdigest(),
     )
+    if args.oriented_texture:
+        out.update(implementation="SDK oriented texture edges", device=args.device,
+                   volumetric_anchor=False)
     if args.open3d:
         import open3d
         out.update(implementation="Open3D masked hybrid RGB-D odometry", device=args.device,

@@ -308,7 +308,7 @@ extern "C" __global__ void edge_reduce(
     const double *src2, const unsigned char *kind2, int n2,
     const double *src3, const unsigned char *kind3, int n3,
     const int *grid, const float *norm, const double *depth,
-    int h, int w,
+    int h, int w, int source_stride,
     const double *pose, const double *k, double *block_out) {
     double acc[31];
     for (int a = 0; a < 31; ++a) acc[a] = 0.0;
@@ -318,21 +318,35 @@ extern "C" __global__ void edge_reduce(
     for (int idx = blockIdx.x * blockDim.x + threadIdx.x; idx < total_n; idx += step_n) {
         const double *sp;
         unsigned char kv;
-        if (idx < b1) { sp = src0 + 3 * idx; kv = kind0[idx]; }
-        else if (idx < b2) { int j = idx - b1; sp = src1 + 3 * j; kv = kind1[j]; }
-        else if (idx < b3) { int j = idx - b2; sp = src2 + 3 * j; kv = kind2[j]; }
-        else { int j = idx - b3; sp = src3 + 3 * j; kv = kind3[j]; }
+        if (idx < b1) { sp = src0 + source_stride * idx; kv = kind0[idx]; }
+        else if (idx < b2) { int j = idx - b1; sp = src1 + source_stride * j; kv = kind1[j]; }
+        else if (idx < b3) { int j = idx - b2; sp = src2 + source_stride * j; kv = kind2[j]; }
+        else { int j = idx - b3; sp = src3 + source_stride * j; kv = kind3[j]; }
 
         double q[3], u, v;
         project(sp, pose, k, q, u, v);
         if (!(u >= -5.0 && v >= -5.0 && u < w + 5 && v < h + 5)) continue;
         int x0 = (int)floor(u), y0 = (int)floor(v), best = -1, bx = 0, by = 0;
         double best2 = 25.0;
+        double ref_nx = 0.0, ref_ny = 0.0;
+        if (source_stride == 6) {
+            double tx = pose[0]*sp[3] + pose[1]*sp[4] + pose[2]*sp[5];
+            double ty = pose[4]*sp[3] + pose[5]*sp[4] + pose[6]*sp[5];
+            double tz = pose[8]*sp[3] + pose[9]*sp[4] + pose[10]*sp[5];
+            double z = fmax(0.01, q[2]);
+            ref_nx = (ty - q[1]*tz/z)*k[4];
+            ref_ny = -(tx - q[0]*tz/z)*k[0];
+            double inv = rsqrt(ref_nx*ref_nx + ref_ny*ref_ny + 1e-18);
+            ref_nx *= inv;
+            ref_ny *= inv;
+        }
         const int *plane = grid + kv * h * w;
         for (int y = max(0, y0 - 4); y <= min(h - 1, y0 + 5); ++y)
             for (int x = max(0, x0 - 4); x <= min(w - 1, x0 + 5); ++x) {
                 int j = plane[y * w + x];
                 if (j < 0) continue;
+                if (source_stride == 6 &&
+                    ref_nx*norm[2*j] + ref_ny*norm[2*j + 1] < 0.7071) continue;
                 double d = (u - x) * (u - x) + (v - y) * (v - y);
                 if (d < best2) { best2 = d; best = j; bx = x; by = y; }
             }
@@ -839,6 +853,7 @@ class CudaRegistration:
                 arr(np.ascontiguousarray(points[:, 2], np.float64)),
                 np.int32(height),
                 np.int32(width),
+                np.int32(sources[0][0].shape[1]),
             )
             return self._iterate(
                 self.edge_kernel,

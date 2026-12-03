@@ -29,6 +29,9 @@ class MultiviewRgbdBackend:
     pose rows stay fixed; their geometry can be retired when a raw view leaves
     the bounded reference set.
 
+    Set edge_refinement="oriented_texture" and volumetric_anchor=False to track
+    printed surfaces with direction-consistent interior edges from up to four views.
+
     The optional volume_gate="overlap" requires measured surface support before
     adding another view. "correspondences" also checks each proposed volume
     correction against available RGB-D feature matches.
@@ -43,6 +46,9 @@ class MultiviewRgbdBackend:
         verify_pose=False,
         device="auto",
     ):
+        if isinstance(edge_refinement, str) and edge_refinement != "oriented_texture":
+            raise ValueError("edge_refinement must be boolean or oriented_texture")
+        self._oriented_texture = edge_refinement == "oriented_texture"
         self._edge_refinement = bool(edge_refinement)
         self._volumetric_anchor = bool(volumetric_anchor)
         if volume_gate not in ("off", "overlap", "correspondences"):
@@ -93,7 +99,7 @@ class MultiviewRgbdBackend:
         if self._edge_refinement:
             from ._multiview_edges import EdgeKeyframes
 
-            tracker = EdgeKeyframes()
+            tracker = EdgeKeyframes(oriented_texture=self._oriented_texture)
             if self._volumetric_anchor:
                 from ._volumetric_anchor import VolumetricAnchor
 

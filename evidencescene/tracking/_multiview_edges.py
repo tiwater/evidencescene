@@ -63,6 +63,39 @@ def edge_samples(img, mask, depth, k):
     return uv, normals, points, inside[y, x]
 
 
+def _edge_reference(measurement, k, pose, oriented):
+    _, normal, camera, interior = measurement
+    points = transform(camera, np.linalg.inv(pose))
+    if oriented:
+        # An image tangent perpendicular to the signed intensity gradient.
+        # Lift its direction on a constant-depth plane, then store it in the gauge.
+        tangent = np.column_stack((
+            -normal[:, 1] / k[0, 0], normal[:, 0] / k[1, 1], np.zeros(len(points)),
+        ))
+        points = np.column_stack((points, tangent @ pose[:3, :3]))
+    kinds = np.ascontiguousarray(interior, dtype=np.uint8)
+    points.setflags(write=False)
+    kinds.setflags(write=False)
+    return points, kinds
+
+
+def _oriented_neighbors(tree, index, projected, physical, tangent, normals, k):
+    # At most 81 integer pixels can lie strictly within a five-pixel radius.
+    count = min(81, len(index))
+    distance_px, neighbors = tree.query(projected, k=count, distance_upper_bound=5)
+    nearest = index[np.minimum(neighbors, len(index) - 1)]
+    tangent_xy = (tangent[:, :2] - physical[:, :2] * (tangent[:, 2:] / np.maximum(0.01, physical[:, 2:])))
+    tangent_xy *= k.diagonal()[:2]
+    normal = np.column_stack((tangent_xy[:, 1], -tangent_xy[:, 0]))
+    normal /= np.sqrt(np.sum(normal * normal, axis=1, keepdims=True) + 1e-18)
+    alignment = np.einsum("ijk,ik->ij", normals[nearest], normal)
+    distance_px = np.where(alignment >= 0.7071, distance_px, np.inf)
+    best = distance_px.min(axis=1)
+    # Raster order breaks equidistant ties, as in the CUDA window search.
+    chosen = np.where(distance_px == best[:, None], nearest, len(normals)).min(axis=1)
+    return best, chosen
+
+
 def refine_edge_pose(pose, sources, measurement, k, sparse=None):
     uv, norm, points, inside = measurement
     if len(uv) < 24 or not sources:
@@ -76,7 +109,7 @@ def refine_edge_pose(pose, sources, measurement, k, sparse=None):
         if len(idx) > 3:
             trees[interior] = cKDTree(uv[idx]), idx
     for _ in range(4):
-        p = transform(src, pose)
+        p = transform(src[:, :3], pose)
         pixel = p[:, :2] / np.maximum(0.01, p[:, 2:]) * k.diagonal()[:2] + k[:2, 2]
         matches = []
         ids = []
@@ -84,8 +117,14 @@ def refine_edge_pose(pose, sources, measurement, k, sparse=None):
             original = np.flatnonzero(kind == interior)
             if not len(original):
                 continue
-            dist, nearest = tree.query(pixel[original], k=1)
-            j = index[nearest]
+            if src.shape[1] == 6:
+                tangent = src[original, 3:] @ pose[:3, :3].T
+                dist, j = _oriented_neighbors(
+                    tree, index, pixel[original], p[original], tangent, norm, k
+                )
+            else:
+                dist, nearest = tree.query(pixel[original], k=1)
+                j = index[nearest]
             ok = (dist < 5) & (np.abs(points[j, 2] - p[original, 2]) < 0.015)
             matches.extend(j[ok])
             ids.extend(original[ok])
@@ -127,8 +166,9 @@ def refine_edge_pose(pose, sources, measurement, k, sparse=None):
 
 
 class EdgeKeyframes(PatchKeyframes):
-    def __init__(self):
+    def __init__(self, *, oriented_texture=False):
         super().__init__()
+        self.oriented_texture = oriented_texture
         self.edges = []
         self.volume = None
         self.refine_edges = refine_edge_pose
@@ -156,12 +196,12 @@ class EdgeKeyframes(PatchKeyframes):
         else:
             gray, mask, depth, k = calibrated_crop(gray, mask, depth, intrinsics)
         obs = edge_samples(gray, mask, depth, k)
+        if self.oriented_texture:
+            interior = obs[3]
+            obs = tuple(values[interior] for values in obs)
         if self._bridged_this_frame:
             if len(obs[0]) >= 24:
-                edge_pts = transform(obs[2], np.linalg.inv(pose))
-                edge_kind = np.ascontiguousarray(obs[3], dtype=np.uint8)
-                edge_pts.setflags(write=False)
-                edge_kind.setflags(write=False)
+                edge_pts, edge_kind = _edge_reference(obs, k, pose, self.oriented_texture)
                 self.edges = [(pose, edge_pts, edge_kind, self.frame_index - 1)]
             else:
                 self.edges = []
@@ -173,8 +213,9 @@ class EdgeKeyframes(PatchKeyframes):
             self.pose, self.velocity = pose, pose @ np.linalg.inv(previous)
             return pose
         views = sorted(self.edges, key=lambda v: distance(v[0], pose))
+        limit, angle = (4, 0.45) if self.oriented_texture else (2, 0.20)
         selected = [
-            (src, kind) for rot, src, kind, _ in views[:2] if distance(rot, pose) < 0.20
+            (src, kind) for rot, src, kind, _ in views[:limit] if distance(rot, pose) < angle
         ]
         new = (
             self.refine_edges(
@@ -209,10 +250,7 @@ class EdgeKeyframes(PatchKeyframes):
             and len(self.edges) < 64
             and (not views or distance(views[0][0], new) > 0.12)
         ):
-            edge_pts = transform(obs[2], np.linalg.inv(new))
-            edge_kind = np.ascontiguousarray(obs[3], dtype=np.uint8)
-            edge_pts.setflags(write=False)
-            edge_kind.setflags(write=False)
+            edge_pts, edge_kind = _edge_reference(obs, k, new, self.oriented_texture)
             self.edges.append(
                 (
                     new,
