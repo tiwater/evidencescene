@@ -17,15 +17,11 @@ telemetry in Appendices A–C. It separates:
 
 ## Shared spatial state
 
-The manuscript reports tabletop inspection and Laval odometry results for the shared-state runtime. The [architecture](../../docs/architecture/evidencescene-v3.md) describes its shared spatial state. The [benchmark record](../../docs/benchmarks/v3-baseline.md) gives the protocols and per-frame evidence.
+The v3.2.0rc1 manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy TRAX simulator runs, the unchanged-target control and two YCB development replays. [Compiled paper](evidencescene.pdf) · [TRAX endpoints](../../docs/benchmarks/trax-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
 
 ## Scope and evidence status
 
-All quantitative comparisons are development results on already-opened
-recordings. Pose scores use reference masks and reference-assisted
-initialization; surface scores use a CAD or sampled-model reference. They are
-not held-out, blind, or physical-ground-truth results. No result in this
-manuscript authorizes a live pose-estimator cutover.
+The six TRAX runs use a simulated arm and scripted selections. The two candidate tracking replays use reference masks and first-frame alignment on previously opened YCB recordings. Historical experiments use the split, mask source, hardware and metric stated in their tables. Physical task success and comparative operator workload remain open.
 
 The claims in this preprint are supported by the figures and tables
 vendored here and by the benchmark evidence directory under `benchmarks/`.
