@@ -3,129 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="EvidenceScene Interactive 3D Workspace & 4-Camera RGB-D Replay Viewer">
-  <title>EvidenceScene — Interactive 3D Workspace Demo</title>
-  <link rel="stylesheet" href="style.css">
+  <meta name="description" content="Change an inspection target and inspect the EvidenceScene agent’s plan check in a recorded SO-101 simulation.">
+  <title>Operator–agent handoff · EvidenceScene</title>
+  <link rel="alternate" type="application/json" href="../benchmarks/trax-retarget.json" title="Recorded agent checks and simulator outcomes">
+  <link rel="stylesheet" href="handoff.css">
 </head>
 <body>
-  <header class="demo-topbar">
-    <div class="demo-brand">
-      <a href="../" class="demo-title">EvidenceScene</a>
-      <span class="demo-badge">DEMO</span>
-    </div>
-    <nav class="demo-nav">
-      <a href="../" class="demo-link">← Home</a>
-      <a href="../benchmark/" class="demo-link">Benchmarks</a>
-      <a href="../assets/papers/evidencescene.pdf" class="demo-link" target="_blank" rel="noopener">Paper</a>
-      <a href="https://github.com/tiwater/evidencescene" class="demo-link demo-link-primary" target="_blank" rel="noopener">Code</a>
-    </nav>
-  </header>
-
-  <main id="demo-scene3d" class="demo-stage">
-    <!-- Left Strip: 4 Full-Bleed 16:9 Camera Feeds with In-Frame Overlay Badges -->
-    <aside class="cam-strip">
-      <div class="cam-tile">
-        <canvas data-cam-canvas="head"></canvas>
-        <div class="cam-overlay-pill">
-          <strong>HEAD</strong>
-          <span data-cam-caption="head">+0.06 ms</span>
-        </div>
+<header><nav aria-label="Project">
+  <a class="brand" href="../">EvidenceScene</a>
+  <span><a href="replay.html">3D replay</a><a href="../benchmark/">Benchmarks</a><a href="https://github.com/tiwater/evidencescene">GitHub</a></span>
+</nav></header>
+<main>
+  <h1>Change the robot’s inspection target</h1>
+  <p class="intro">The arm has a plan for point A. Pick B to change the target, or keep A to see what the agent can still use before motion.</p>
+  <div class="workbench">
+    <section class="operator" aria-labelledby="operator-title">
+      <div class="panel-head"><h2 id="operator-title">Operator view</h2><span>SO-101 simulation replay</span></div>
+      <div class="camera">
+        <img src="inspection-camera.webp" alt="Front-top camera looking down at the simulated arm and two selectable points on the work surface." width="800" height="450">
+        <!-- Projected with the front_top camera calibration at the recorded starting pose (800 × 450). -->
+        <button type="button" data-pick="A" aria-label="Keep target A" disabled>A</button>
+        <button type="button" data-pick="B" aria-label="Move target to B" disabled>B</button>
       </div>
-      <div class="cam-tile">
-        <canvas data-cam-canvas="chest"></canvas>
-        <div class="cam-overlay-pill">
-          <strong>CHEST</strong>
-          <span data-cam-caption="chest">0.00 ms</span>
-        </div>
-      </div>
-      <div class="cam-tile">
-        <canvas data-cam-canvas="left_arm"></canvas>
-        <div class="cam-overlay-pill cam-overlay-ctx">
-          <strong>L-WRIST</strong>
-          <span data-cam-caption="left_arm">+33.27 ms</span>
-        </div>
-      </div>
-      <div class="cam-tile">
-        <canvas data-cam-canvas="right_arm"></canvas>
-        <div class="cam-overlay-pill">
-          <strong>R-WRIST</strong>
-          <span data-cam-caption="right_arm">-0.01 ms</span>
-        </div>
-      </div>
-      <video data-scene3d-video src="../assets/scene3d/cameras_4view_sync.mp4" muted loop playsinline preload="auto" style="display:none"></video>
-    </aside>
+      <div class="selection"><strong id="selection">Loading recorded targets…</strong><span id="position"></span></div>
+    </section>
 
-    <!-- Right 3D WebGL Canvas (Full-Height, ~74% Width) with All Controls Inside the Canvas -->
-    <section class="viewport-pane">
-      <canvas class="scene3d-canvas" data-scene3d-canvas></canvas>
-
-      <!-- Top-Left Floating Overlay: Compact Pour Alignment Reticle -->
-      <div class="scene3d-assist-hud">
-        <svg class="scene3d-reticle-svg" viewBox="-46 -46 92 92" aria-hidden="true">
-          <circle cx="0" cy="0" r="40" fill="#090d12" stroke="#263340" stroke-width="1" stroke-dasharray="2 2"></circle>
-          <line x1="-42" y1="0" x2="42" y2="0" stroke="#1e293b" stroke-width="1"></line>
-          <line x1="0" y1="-42" x2="0" y2="42" stroke="#1e293b" stroke-width="1"></line>
-          <circle data-hud-ring cx="0" cy="0" r="20" fill="rgba(16,185,129,0.16)" stroke="#10b981" stroke-width="1.5"></circle>
-          <line data-hud-line x1="0" y1="0" x2="4" y2="5" stroke="#10b981" stroke-width="1.4"></line>
-          <circle data-hud-dot cx="4" cy="5" r="3.5" fill="#10b981" stroke="#090d12" stroke-width="1"></circle>
-        </svg>
-        <div class="scene3d-assist-body">
-          <div class="scene3d-assist-title" data-hud-title data-state="aligned">● POUR ALIGNED (+28.3 mm)</div>
-          <div data-hud-row1>ΔXY <strong>14.5</strong>/42.8mm · ΔZ <strong>+37.7mm</strong> · <strong>63.2°</strong></div>
-        </div>
+    <section class="agent" aria-labelledby="agent-title">
+      <div class="panel-head"><h2 id="agent-title">Agent plan check</h2><button type="button" id="reset" hidden>Start again</button></div>
+      <div class="answer" role="status" aria-live="polite" aria-atomic="true">
+        <p class="revision" id="revision"></p>
+        <h3 id="decision">Loading the recorded plan…</h3>
+        <p id="explanation"></p>
       </div>
-
-      <!-- Top-Right Floating Overlay: Viewpoint & Layer Dock + XYZ Triad -->
-      <div class="viewport-top-right">
-        <div class="floating-dock">
-          <div class="dock-group">
-            <span class="dock-label">View</span>
-            <button type="button" class="scene3d-chip is-active" data-view-preset="orbit" aria-pressed="true">Orbit</button>
-            <button type="button" class="scene3d-chip" data-view-preset="iso">Iso</button>
-            <button type="button" class="scene3d-chip" data-view-preset="pour">Pour</button>
-            <button type="button" class="scene3d-chip" data-view-preset="top">Top</button>
-            <button type="button" class="scene3d-chip" data-view-preset="side">Side</button>
-          </div>
-          <span class="dock-sep"></span>
-          <div class="dock-group">
-            <span class="dock-label">Layers</span>
-            <button type="button" class="scene3d-chip is-active" data-layer-toggle="prior" aria-pressed="true" title="Stage-0 Preparation Prior (SAM 3D 360° Complete Object Mesh + Sim(3) Depth Anchor)">SAM3D Prior</button>
-            <button type="button" class="scene3d-chip is-active" data-layer-toggle="robot" aria-pressed="true">Robot</button>
-            <button type="button" class="scene3d-chip is-active" data-layer-toggle="carton" aria-pressed="true">Carton</button>
-            <button type="button" class="scene3d-chip is-active" data-layer-toggle="cup" aria-pressed="true">Cup</button>
-            <button type="button" class="scene3d-chip is-active" data-layer-toggle="table" aria-pressed="true">Table</button>
-            <button type="button" class="scene3d-chip is-active" data-layer-toggle="hud" aria-pressed="true">HUD</button>
-          </div>
-        </div>
-
-        <svg class="scene3d-orient-svg" data-scene3d-orient viewBox="0 0 80 80" aria-label="3D Coordinate Frame">
-          <g fill="#f87171" stroke="#f87171"><line x1="40" y1="40" x2="64" y2="40" stroke-width="1.6"></line><text x="70" y="40" stroke="none" text-anchor="middle" dominant-baseline="central">X</text></g>
-          <g fill="#34d399" stroke="#34d399"><line x1="40" y1="40" x2="40" y2="16" stroke-width="1.6"></line><text x="40" y="10" stroke="none" text-anchor="middle" dominant-baseline="central">Y</text></g>
-          <g fill="#60a5fa" stroke="#60a5fa"><line x1="40" y1="40" x2="24" y2="56" stroke-width="1.6"></line><text x="18" y="62" stroke="none" text-anchor="middle" dominant-baseline="central">Z</text></g>
-          <circle cx="40" cy="40" r="2.2" fill="#cbd5e1"></circle>
-        </svg>
-      </div>
-
-      <!-- Bottom Floating Overlay: Timeline Scrubber Inside the 3D Viewport -->
-      <div class="viewport-bottom-dock">
-        <button type="button" class="scene3d-play-btn" data-scene3d-play>⏸ Pause</button>
-        <input type="range" class="scene3d-scrubber" data-scene3d-scrubber min="0" max="167" value="92" aria-label="3D Replay Timeline" />
-        <span class="dock-mono" data-scene3d-timecode>20.7s / 33.1s</span>
-        <span class="dock-mono dock-muted" data-scene3d-frame>F276/498</span>
-        <span class="dock-mono dock-accent" data-scene3d-pts>11,133 surfels · 33.1 FPS</span>
+      <dl class="agent-fields" id="agent-fields" hidden>
+        <div><dt id="field-label">planned_revision</dt><dd id="agent-value"></dd></div>
+        <div><dt>scene_point_m</dt><dd id="agent-point"></dd></div>
+      </dl>
+      <div class="agent-actions">
+        <button type="button" class="primary" id="next" hidden>Read revised target</button>
+        <details id="response" hidden><summary>Agent response JSON</summary><pre id="json"></pre></details>
       </div>
     </section>
-  </main>
+  </div>
+  <noscript><p>Enable JavaScript to select a target, or <a href="../benchmarks/trax-retarget.json">read the recorded decisions</a>.</p></noscript>
 
-  <script type="module">
-    import { initScene3DViewer } from '../assets/js/scene3d-viewer.js';
-    initScene3DViewer(document.getElementById('demo-scene3d'), {
-      assetBase: '../assets/scene3d',
-      autoOrbit: true,
-      autoPlay: true,
-      initialFrame: 92,
-      compactHud: true
-    });
-  </script>
+  <section id="outcome" hidden aria-labelledby="outcome-title">
+    <h2 id="outcome-title">Where did the arm finish?</h2>
+    <p id="distance-label"></p>
+    <div class="results">
+      <figure><img src="approach-cached.webp" loading="lazy" width="800" height="450" alt="Simulated arm at the approach position over A."><figcaption>Used cached coordinates <strong id="cached-error"></strong></figcaption></figure>
+      <figure><img id="checked-photo" loading="lazy" width="800" height="450" alt=""><figcaption>Rechecked the selection <strong id="checked-error"></strong></figcaption></figure>
+    </div>
+  </section>
+  <footer>
+    <details><summary>Use the same check in a planning agent</summary>
+      <p>Once the operator commits a selection, save the assessment ID with the plan. Revalidate it just before issuing the motion command.</p>
+<pre>plan = runtime.assess_spatial_requirements(task_mode="selected_point")
+# Keep the assessment ID until the agent is ready to act.
+check = runtime.revalidate_spatial_requirements(plan["assessment_id"])
+target_m = check["scene_point_m"] if check["decision"] == "target_available" else None</pre>
+      <p>If the selection changes, discard the cached target and assess the current selection again. To try arbitrary vertices locally, install v3.2.0rc1 and run <code>evidencescene scene-handoff --interactive</code> on the SDK’s synthetic tabletop.</p>
+    </details>
+    <p>This browser demo replays decisions and measured endpoints from paired TRAX simulator runs.
+      <a href="../benchmarks/trax-retarget.json">Recorded inputs and responses</a> · <a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc1/examples/trax_retarget.py">Experiment code</a> · <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1">SDK release</a></p>
+  </footer>
+</main>
+<script type="module" src="handoff.js"></script>
 </body>
 </html>

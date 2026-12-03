@@ -35,7 +35,7 @@
 
 ## Change the inspection point before the robot moves
 
-An operator can select a point on a reconstructed tabletop, then change their mind after TRAX has planned the approach. TRAX can ask EvidenceScene whether the selection is still current and use the revised point before sending the arm command.
+[Try the operator–agent handoff in your browser](https://tiwater.github.io/evidencescene/demo/). An operator can select a point on a reconstructed tabletop, then change their mind after TRAX has planned the approach. TRAX can ask EvidenceScene whether the selection is still current and use the revised point before sending the arm command.
 
 In the TRAX SO-101 simulator, a scripted operator moved the inspection point **181 mm**. We ran the change in both directions and measured the arm’s final distance from the intended inspection position, 70 mm above the latest selection.
 

@@ -61,11 +61,17 @@ def test_release_page_matches_receipts_and_homepage_links() -> None:
     assert "Point2Pose" not in benchmark
     assert "upstream" not in (benchmark + page).lower()
 
-    demo_page = (ROOT / "docs" / "demo" / "index.html").read_text()
-    assert 'id="demo-scene3d"' in demo_page
-    assert "initScene3DViewer" in demo_page
-    assert "cameras_4view_sync.mp4" in demo_page
-    assert "See the scene" not in demo_page
+
+def test_handoff_demo_and_pouring_replay() -> None:
+    demo = ROOT / "docs" / "demo"
+    handoff = (demo / "index.html").read_text()
+    assert 'data-pick="A"' in handoff and 'data-pick="B"' in handoff
+    assert 'href="../benchmarks/trax-retarget.json"' in handoff
+    assert 'href="replay.html"' in handoff
+    replay = (demo / "replay.html").read_text()
+    assert 'id="demo-scene3d"' in replay
+    assert "initScene3DViewer" in replay
+    assert "cameras_4view_sync.mp4" in replay
 
 
 def test_ablation_benchmark_suite_invariants() -> None:
@@ -89,6 +95,7 @@ def test_public_pages_and_docs_never_mention_ticos() -> None:
         ROOT / "README.md",
         ROOT / "docs" / "index.html",
         ROOT / "docs" / "demo" / "index.html",
+        ROOT / "docs" / "demo" / "replay.html",
         ROOT / "docs" / "benchmark" / "index.html",
         ROOT / "docs" / "performance_leaderboard.json",
         ROOT / "docs" / "assets" / "js" / "scene3d-viewer.js",
@@ -120,6 +127,7 @@ def test_public_html_pages_have_no_unrendered_latex() -> None:
     html_pages = [
         ROOT / "docs" / "index.html",
         ROOT / "docs" / "demo" / "index.html",
+        ROOT / "docs" / "demo" / "replay.html",
         ROOT / "docs" / "benchmark" / "index.html",
     ]
     raw_tex_patterns = (
