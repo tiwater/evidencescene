@@ -685,6 +685,11 @@ class EvidenceSceneRuntime:
         entities: dict[str, dict[str, Any]] = {}
         for eid, pose in snap.entity_poses.items():
             mat = pose.scene_from_entity
+            criteria = pose.admission.criteria if pose.admission is not None else None
+            required_rank = criteria.required_pose_rank if criteria is not None else None
+            rank_status = "unknown"
+            if required_rank is not None:
+                rank_status = "sufficient" if pose.marginal_pose_rank >= required_rank else "insufficient"
             entities[eid] = {
                 "entity_id": eid,
                 "entity_revision": int(pose.revision),
@@ -705,9 +710,9 @@ class EvidenceSceneRuntime:
                 if pose.geometry is not None
                 else None,
                 "observability": {
-                    "status": "sufficient" if pose.marginal_pose_rank >= 5 else "insufficient",
+                    "status": rank_status,
                     "rank": int(pose.marginal_pose_rank),
-                    "required_rank": 6,
+                    "required_rank": required_rank,
                     "reason": pose.admission_reason,
                     "tangent": {
                         "transform": pose.admission.tangent.transform,

@@ -46,6 +46,8 @@ MUJOCO_GL=egl python examples/trax_retarget.py \
 
 ## Shared spatial state
 
+[Inspect one measured object and two agent decisions](https://tiwater.github.io/evidencescene/#shared-spatial-state). Run `python examples/shared_object.py` from the checkout to repeat both queries on the archived RGB-D inputs.
+
 EvidenceScene gives a human viewer and a planning agent access to one scene. A viewer can render measured vertices and submit the vertex the operator picked. The agent can ask whether that point is usable and check it again immediately before action. Every decision carries the scene ID, epoch and revision it used.
 
 In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [v3.2.0rc1 release notes](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1)

@@ -130,3 +130,24 @@ def test_agent_can_assess_a_selection_on_a_tracked_object_and_release_the_plan()
     another = runtime.assess_spatial_requirements(**args)
     assert another["assessment_id"] != plan["assessment_id"]
     assert runtime.revalidate_spatial_requirements(plan["assessment_id"])["decision"] == "invalidate_plan"
+
+
+def test_snapshot_reports_the_pose_producers_rank_threshold():
+    from dataclasses import replace
+    from evidencescene.observability import evaluate_schur_observability_gate
+
+    runtime = EvidenceSceneRuntime("world")
+    gate = evaluate_schur_observability_gate(
+        pose_jacobian_ax=np.diag([1., 1., 0., 1., 1., 1.]), candidate_pose_index=0, required_pose_rank=5,
+    )
+    for eid, evidence in (("cylinder", gate), ("legacy", replace(gate, criteria=None))):
+        runtime.store.publish_pose(
+            runtime.snapshot().cursor, eid, np.eye(4), frame_id="world", gate=evidence,
+            source_id="tracker", observation_id="rgbd", sensor_clock_id="sensor", observation_ns=1,
+        )
+    entities = runtime.snapshot_dict()["entities"]
+    measured = entities["cylinder"]["observability"]
+    assert measured["required_rank"] == measured["rank"] == 5
+    assert measured["status"] == "sufficient"
+    assert entities["legacy"]["observability"]["required_rank"] is None
+    assert entities["legacy"]["observability"]["status"] == "unknown"

@@ -1,0 +1,266 @@
+{
+  "capture": {
+    "producer": {
+      "name": "TRAX SO-101 MuJoCo simulator",
+      "revision": "232e81c33de629e56b6efe56d92eed1e3bd9add7",
+      "config_sha256": "8745bf57bf4892d44d263c903b25ea23a2b38c77ecda58d24b04ad63a6f45f04"
+    },
+    "input": "rgbd.npz",
+    "sha256": "1db3d94635c9d61cf9224ed9f3096e675dcd22afc0595c8e806078a10232f2ba",
+    "entity_hints": "Identity, pose and shape class supplied by the simulator."
+  },
+  "sdk_runtime_sha256": "18be1dcc0368ced6d6636336c5188f0cb43f0e2dd16aacf4ee3bdc3f6f23a893",
+  "snapshot": {
+    "cursor": {
+      "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+      "epoch": 0,
+      "revision": 4
+    },
+    "frame_id": "sim_world",
+    "clock_id": "mujoco-time",
+    "observation_ns": 72000000,
+    "evidence_source": "simulator",
+    "cameras_used": [
+      "front_top",
+      "wrist"
+    ]
+  },
+  "entity": {
+    "entity_id": "red_cylinder",
+    "entity_revision": 3,
+    "lifecycle": "active",
+    "source_id": "so101-rgbd-2cam",
+    "observation_id": "rgbd-seq-1-86969f79f3a0cc34",
+    "sensor_clock_id": "mujoco-time",
+    "observation_ns": 72000000,
+    "world_m": [
+      0.33,
+      -0.01998,
+      1.03503
+    ],
+    "scene_from_entity": [
+      [
+        1.0,
+        -0.00041,
+        3e-05,
+        0.33
+      ],
+      [
+        0.00041,
+        1.0,
+        0.00044,
+        -0.01998
+      ],
+      [
+        -3e-05,
+        -0.00044,
+        1.0,
+        1.03503
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "surface_points_count": 102,
+    "measured_primitive": {
+      "shape": "cylinder",
+      "radius_m": 0.0259,
+      "z_min_m": -0.0224,
+      "z_max_m": 0.0587,
+      "mean_rgb": [
+        0.524,
+        0.136,
+        0.119
+      ],
+      "measured_points": 102
+    },
+    "geometry_ref": {
+      "owner_id": "evidencescene-rgbd",
+      "owner_epoch": 1,
+      "owner_version": 2
+    },
+    "observability": {
+      "status": "sufficient",
+      "rank": 5,
+      "required_rank": 5,
+      "reason": "admitted_required_rank_observable",
+      "tangent": {
+        "transform": "scene_from_entity",
+        "perturbation_side": "right",
+        "order": "rx_ry_rz_tx_ty_tz"
+      }
+    }
+  },
+  "queries": {
+    "body_grasp": {
+      "request": {
+        "entity_id": "red_cylinder",
+        "task_mode": "body_grasp",
+        "expected_cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "reference_clock_id": "mujoco-time",
+        "reference_ns": 72000000
+      },
+      "assessment": {
+        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-1",
+        "entity_id": "red_cylinder",
+        "task_mode": "body_grasp",
+        "status": "satisfied",
+        "cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "pose_revision": 3,
+        "freshness": {
+          "status": "fresh",
+          "reason": "within_maximum_age",
+          "age_ms": 0.0
+        },
+        "observability": {
+          "status": "sufficient",
+          "rank": 5,
+          "status_by_row": [
+            "observable",
+            "observable",
+            "observable",
+            "observable",
+            "observable"
+          ],
+          "model_stddev_by_row": [
+            0.00091,
+            0.000754,
+            0.000692,
+            0.032901,
+            0.030341
+          ]
+        },
+        "missing_evidence": [],
+        "scene_point_m": [
+          0.33,
+          -0.01998,
+          1.03503
+        ],
+        "detail": "task_mode=body_grasp, status=satisfied, missing=[]"
+      },
+      "revalidation": {
+        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-1",
+        "decision": "target_available",
+        "status": "satisfied",
+        "reason": "same_pose_revision",
+        "resnapshot_required": false,
+        "planned_cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "scene_point_m": [
+          0.33,
+          -0.01998,
+          1.03503
+        ],
+        "missing_evidence": [],
+        "detail": "decision=target_available, reason=same_pose_revision, status=satisfied"
+      }
+    },
+    "handle_grasp": {
+      "request": {
+        "entity_id": "red_cylinder",
+        "task_mode": "handle_grasp",
+        "expected_cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "reference_clock_id": "mujoco-time",
+        "reference_ns": 72000000,
+        "entity_point_m": [
+          0.028,
+          0.0,
+          0.0
+        ]
+      },
+      "assessment": {
+        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-2",
+        "entity_id": "red_cylinder",
+        "task_mode": "handle_grasp",
+        "status": "unsatisfied",
+        "cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "pose_revision": 3,
+        "freshness": {
+          "status": "fresh",
+          "reason": "within_maximum_age",
+          "age_ms": 0.0
+        },
+        "observability": {
+          "status": "insufficient",
+          "rank": 5,
+          "status_by_row": [
+            "unobservable",
+            "unobservable",
+            "unobservable",
+            "observable",
+            "observable"
+          ],
+          "model_stddev_by_row": [
+            null,
+            null,
+            null,
+            0.032901,
+            0.030341
+          ]
+        },
+        "missing_evidence": [
+          "task_row_0_unobservable",
+          "task_row_1_unobservable",
+          "task_row_2_unobservable"
+        ],
+        "scene_point_m": [
+          0.358,
+          -0.01997,
+          1.03503
+        ],
+        "detail": "task_mode=handle_grasp, status=unsatisfied, missing=['task_row_0_unobservable', 'task_row_1_unobservable', 'task_row_2_unobservable']"
+      },
+      "revalidation": {
+        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-2",
+        "decision": "hold",
+        "status": "unsatisfied",
+        "reason": "same_pose_revision",
+        "resnapshot_required": false,
+        "planned_cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "cursor": {
+          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "epoch": 0,
+          "revision": 4
+        },
+        "scene_point_m": null,
+        "missing_evidence": [
+          "task_row_0_unobservable",
+          "task_row_1_unobservable",
+          "task_row_2_unobservable"
+        ],
+        "detail": "decision=hold, reason=same_pose_revision, status=unsatisfied"
+      }
+    }
+  }
+}

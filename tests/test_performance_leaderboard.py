@@ -153,3 +153,34 @@ def test_package_architecture_is_strict_dag() -> None:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert mod.main() == 0
+
+
+def test_shared_object_example_binds_the_model_and_both_tasks_to_the_observation():
+    import hashlib
+    from examples.shared_object import EXAMPLE, replay
+
+    record = json.loads((EXAMPLE / "state.json").read_text())
+    capture = EXAMPLE / record["capture"]["input"]
+    assert hashlib.sha256(capture.read_bytes()).hexdigest() == record["capture"]["sha256"]
+    snapshot, entity = record["snapshot"], record["entity"]
+    mesh = (EXAMPLE / "model.obj").read_text().splitlines()
+    assert json.loads(mesh[1].removeprefix("# Cursor ")) == snapshot["cursor"]
+    assert json.loads(mesh[2].removeprefix("# Geometry ")) == entity["geometry_ref"]
+    assert mesh[3] == "# Observation " + entity["observation_id"]
+    page = (ROOT / "docs/index.html").read_text()
+    assert entity["observation_id"] in page
+    assert snapshot["frame_id"] in page
+    primitive = entity["measured_primitive"]
+    assert f'{2000 * primitive["radius_m"]:.1f} mm diameter' in page
+    assert f'{1000 * (primitive["z_max_m"] - primitive["z_min_m"]):.1f} mm observed axial extent' in page
+
+    repeated = replay(capture)
+    for task, decision in (("body_grasp", "target_available"), ("handle_grasp", "hold")):
+        saved = record["queries"][task]
+        check = saved["revalidation"]
+        assert saved["assessment"]["cursor"] == check["cursor"] == snapshot["cursor"]
+        assert saved["assessment"]["pose_revision"] == entity["entity_revision"]
+        assert check["assessment_id"] == saved["assessment"]["assessment_id"]
+        expected_point = entity["world_m"] if decision == "target_available" else None
+        for result in (check, repeated["queries"][task]["revalidation"]):
+            assert result["decision"] == decision and result["scene_point_m"] == expected_point

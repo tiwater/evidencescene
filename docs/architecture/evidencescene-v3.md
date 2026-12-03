@@ -24,6 +24,10 @@ EvidenceScene 可以独立运行和评估。系统边界允许在遥操作、辅
 
 由此产生了第四轮讨论中的版本分界。重建管线的可观测性用于决定一个位姿能否被采纳，历史修正用于恢复重建的一致性。共享状态接口将同一能力开放给状态的消费者。规划器可以询问杯柄的方向是否足以支持一次抓取，也能在历史估计改变后识别需要复核的空间假设。随着系统从遥操作走向自主操作，谁来决定下一步可以改变，人和机器引用物体、几何、证据与修订的方式可以保持稳定。[九项架构对照、五条设计原则与实验构想](sources/original-discussion.html#turn-4)
 
+项目页提供[同一圆柱的腕部相机观测、实体模型和两种抓取查询](https://tiwater.github.io/evidencescene/#shared-spatial-state)。[SDK 查询记录](../assets/examples/red-cylinder/state.json)给出坐标系、位姿、观测来源和逐任务判定。[输入数据](../assets/examples/red-cylinder/rgbd.npz)可在独立 SDK 中重放。
+
+下面保留论文中用于核验接口修订一致性的历史样本。
+
 ![Cookiejar 同一修订的观测、几何导出与空间查询](figures/unified-state.svg)
 
 图中金色点来自 Cookiejar 第 38 帧对应的几何导出。右侧查询读取同一实体和修订。[目标修订实验](figures/revision-lineage.pdf)展示同一目标更改后，两种调度策略在仿真中的实际落点。原始构思保存在[讨论记录](sources/original-discussion.html)中。
