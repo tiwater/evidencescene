@@ -19,7 +19,7 @@ from evidencescene.spatial_runtime import (
 EXAMPLE = Path(__file__).resolve().parents[1] / "docs/assets/examples/red-cylinder"
 
 
-def replay(path):
+def load_capture(path):
     with np.load(path, allow_pickle=False) as data:
         meta = json.loads(data["metadata"].item())
         frames = []
@@ -37,12 +37,16 @@ def replay(path):
         )
         for h in meta["entity_hints"]
     ]
+    options = dict(clock_id=meta["clock_id"], observation_ns=meta["observation_ns"],
+                   evidence_source=meta["evidence_source"], stride=meta["stride"],
+                   roi_bounds_m=meta["roi_bounds_m"], plane_hint=PlaneHint(**meta["plane_hint"]), entity_hints=hints)
+    return frames, options, meta
+
+
+def replay(path):
+    frames, options, meta = load_capture(path)
     runtime = EvidenceSceneRuntime("sim_world")
-    snapshot = runtime.ingest_rgbd_bundle(
-        frames, clock_id=meta["clock_id"], observation_ns=meta["observation_ns"],
-        evidence_source=meta["evidence_source"], stride=meta["stride"],
-        roi_bounds_m=meta["roi_bounds_m"], plane_hint=PlaneHint(**meta["plane_hint"]), entity_hints=hints,
-    )
+    snapshot = runtime.ingest_rgbd_bundle(frames, **options)
     entity = snapshot["entities"]["red_cylinder"]
     clock = dict(reference_clock_id=snapshot["clock_id"], reference_ns=snapshot["observation_ns"])
     queries = {}

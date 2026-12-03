@@ -22,7 +22,7 @@ from evidencescene.tracking.object_centric_observation_session import (
 
 
 def test_package_exports_and_version() -> None:
-    assert evidencescene.__version__ == "3.2.0rc1"
+    assert evidencescene.__version__ == "3.2.0rc2"
     assert CausalObjectSurface is not None
     assert RevisableSurfelMap is not None
     assert ObjectCentricObservationSession is not None

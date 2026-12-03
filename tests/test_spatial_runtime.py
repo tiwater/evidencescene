@@ -151,3 +151,31 @@ def test_snapshot_reports_the_pose_producers_rank_threshold():
     assert measured["status"] == "sufficient"
     assert entities["legacy"]["observability"]["required_rank"] is None
     assert entities["legacy"]["observability"]["status"] == "unknown"
+
+
+def test_delayed_bundle_missing_camera_and_unsupported_targets():
+    from dataclasses import replace
+    import pytest
+    from examples.shared_object import EXAMPLE, load_capture
+
+    runtime = EvidenceSceneRuntime("sim_world")
+    frames, options, _ = load_capture(EXAMPLE / "rgbd.npz")
+    snap = runtime.ingest_rgbd_bundle(frames, **options)
+    with pytest.raises(ValueError, match="predates"):
+        runtime.ingest_rgbd_bundle(frames, **{**options, "observation_ns": 0})
+    with pytest.raises(ValueError, match="Unsupported spatial task"):
+        runtime.assess_spatial_requirements(task_mode="handel_grasp")
+    handle = runtime.assess_spatial_requirements(task_mode="handle_grasp")
+    assert handle["status"] == "unsatisfied" and handle["scene_point_m"] is None
+    runtime.release_assessment(handle["assessment_id"])
+    miss = runtime.select_surface_target(entity_id="red_cylinder", target_xyz_m=[10, 10, 10],
+                                         expected_cursor=snap["cursor"])
+    assert miss["status"] == "no_measured_hit"
+    assert runtime.snapshot_dict()["cursor"] == snap["cursor"]
+    assert runtime.snapshot_dict()["selected_surface_target"] is None
+    front, wrist = frames
+    one_camera = runtime.ingest_rgbd_bundle(
+        [front, replace(wrist, depth_m=np.zeros_like(wrist.depth_m))], **options)
+    assert one_camera["cameras_used"] == [front.camera_id]
+    assert one_camera["corroborated_surfels"] == 0
+    assert one_camera["observability"]["status"] == "not_observable"

@@ -30,27 +30,29 @@ def table(caption, headers, rows):
 
 
 def candidate():
-    source = RECEIPTS / "v3.2-development"
-    runs = read(source / "rc1-default-tracking.json")["sequences"]
-    reference = read(source / "fusion-gates.json")["sequences"]
+    source = RECEIPTS / "v3.2-rc2"
+    tracking = read(source / "tracking.json")["sequences"]
     rows = []
-    gains = []
-    for name, run in runs.items():
-        comparator = reference[name]
-        if (any(run[k] != comparator[k] for k in ("decoded_inputs_sha256", "mesh_sha256"))
-                or run["poses_sha256"] != comparator["modes"]["off"]["poses_sha256"]):
-            raise ValueError(f"Candidate or comparison inputs changed for {name}")
-        baseline = comparator["bundletrack"]["auc"]
-        gains.append(run["auc"] / baseline - 1)
-        rows.append((name, f'{run["auc"]:.4f}', f"{baseline:.4f}",
-                     f'{run["published"]:,} / {run["denominator"]:,}',
-                     f'{run["update_p50_ms"]:.2f}', f'{run["update_p95_ms"]:.2f}'))
+    for name, sequence in tracking.items():
+        for key, label in (("evidencescene", "EvidenceScene"), ("open3d", "Open3D hybrid odometry")):
+            for i, run in enumerate(sequence[key], start=1):
+                rows.append((name, label, str(i), f'{run["auc"]:.4f}',
+                             f'{run["published"]:,} / {run["denominator"]:,}',
+                             f'{run["update_p95_ms"]:.2f}', f'{sequence["archived_bundletrack_auc"]:.4f}'))
+    timing = read(source / "handoff.json")["results"]
+    before, after = [timing[k]["stages"]["decoded_to_revalidation"]["p95_ms"] for k in ("baseline", "candidate")]
+    browser = read(source / "browser-handoff.json")
     return {
-        "candidate-summary": (f"Relative AUC differences from BundleTrack ranged from {min(gains):+.2%} "
-                              f"to {max(gains):+.2%} on {len(rows)} YCBInEOAT development recordings."),
-        "candidate-table": table("Default tracker on a shared RTX 4090 D", (
-            "Recording", "EvidenceScene AUC", "Archived BundleTrack AUC", "EvidenceScene poses / scored frames",
-            "EvidenceScene p50 (ms)", "EvidenceScene p95 (ms)"), rows),
+        "candidate-summary": ("Two YCBInEOAT development recordings, two runs per method on one RTX 4090 D. "
+                              "EvidenceScene had higher ADD AUC than masked Open3D odometry on both recordings. "
+                              "Open3D had lower update latency."),
+        "candidate-table": table("Reference masks · all post-initial updates", (
+            "Recording", "Method", "Run", "ADD AUC", "Poses / scored frames", "p95 (ms)", "Archived BundleTrack AUC"), rows),
+        "handoff-timing": (f"Across 100 paired repetitions of one two-camera simulator capture, "
+                           f"decoded input to planner revalidation took {after:.2f} ms at p95 "
+                           f"(previous SDK {before:.2f} ms). In a separate loopback HTTP trial, "
+                           f"{len(browser['rows'])} scripted browser clicks reached planner revalidation "
+                           f"in {browser['p95_ms']:.2f} ms at p95."),
     }
 
 

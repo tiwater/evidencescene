@@ -2,6 +2,10 @@
 
 Reviewed 2026-12-03 against main at `31fb020f`, the v3.2.0rc1 manuscript, the two tagged releases and the published examples. The November reviews below describe earlier revisions.
 
+## December 4 follow-up · v3.2.0rc2
+
+The findings below describe the December 3 baseline. The candidate now rejects unknown task names, out-of-order bundles on the active clock, and coordinate picks more than 28 mm from measured support. A withheld assessment returns a null target. Camera rank uses observed shared voxels and per-camera support. Live callers still supply dispatch time on the observation clock. The local SO-101 host integration binds a mesh hit to its displayed entity and cursor, handles a conflicting edit and releases completed assessments. The operator trial used a simulated workcell and scripted browser input. [Integration and tracking measurements](../benchmarks/receipts/v3.2-rc2/)
+
 ## What a host can rely on
 
 An operator needs to identify an object, understand which parts were observed, and commit a correction to the object they saw. A planner needs to know whether its specific spatial assumptions still hold when it is ready to act. Their common reference is the entity, coordinate frame, evidence and scene cursor. EvidenceScene owns that binding. The host supplies calibration and a common clock, draws the view, and chooses and executes actions. [Architecture and ownership](architecture/evidencescene-v3.md) · [SDK](../evidencescene/spatial_runtime.py)

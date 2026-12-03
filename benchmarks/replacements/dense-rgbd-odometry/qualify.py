@@ -56,7 +56,9 @@ def main():
     parser.add_argument("sequence", choices=YCB_SPEC_BY_ID)
     parser.add_argument("masks", choices=["reference", "generated"])
     parser.add_argument("out", type=Path)
-    parser.add_argument("--sdk", action="store_true")
+    implementations = parser.add_mutually_exclusive_group()
+    implementations.add_argument("--sdk", action="store_true")
+    implementations.add_argument("--open3d", action="store_true", help="masked multi-scale hybrid RGB-D odometry")
     parser.add_argument("--relocalize", action="store_true")
     parser.add_argument("--adaptive", action="store_true")
     parser.add_argument("--conditioned", action="store_true")
@@ -75,8 +77,8 @@ def main():
     args = parser.parse_args()
     if args.volume_gate != "off" and not (args.sdk and args.edges):
         parser.error("--volume-gate requires --sdk and --edges")
-    if args.device == "cuda" and not args.sdk:
-        parser.error("--device cuda requires --sdk")
+    if args.device == "cuda" and not (args.sdk or args.open3d):
+        parser.error("--device cuda requires --sdk or --open3d")
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
     spec = YCB_SPEC_BY_ID[args.sequence]
@@ -129,6 +131,9 @@ def main():
             volume_gate=args.volume_gate,
             device=args.device,
         )
+    if args.open3d:
+        from open3d_odometry import Open3DObjectOdometry
+        tracker = Open3DObjectOdometry(args.device)
     poses, latencies = [], []
     for i, stem in enumerate(stems):
         rgb = cv2.cvtColor(
@@ -200,6 +205,10 @@ def main():
         baseline_sha256=hashlib.sha256(bt_path.read_bytes()).hexdigest(),
         mesh_sha256=hashlib.sha256(mesh.read_bytes()).hexdigest(),
     )
+    if args.open3d:
+        import open3d
+        out.update(implementation="Open3D masked hybrid RGB-D odometry", device=args.device,
+                   open3d_version=open3d.__version__)
     (args.out / "score.json").write_text(json.dumps(out, indent=2) + "\n")
     print(args.sequence, args.masks, candidate, reference, flush=True)
 

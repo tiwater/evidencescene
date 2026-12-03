@@ -41,7 +41,7 @@ from evidencescene.spatial_state import (
     SpatialSnapshot,
 )
 from evidencescene.surface.measured_mesh import SurfaceMeshConfig
-from evidencescene.surface.object_surface_fusion import RevisableSurfelMap
+from evidencescene.surface.object_surface_fusion import RevisableSurfelMap, _pack_3d_keys
 from evidencescene.surface.persistent_static_surface import (
     PersistentPlanarSurfaceConfig,
     PersistentPlanarSurfaceReconstructor,
@@ -113,6 +113,41 @@ def _estimate_dominant_horizontal_plane_z(pts: np.ndarray) -> float | None:
     lo, hi = float(edges[peak]) - 0.008, float(edges[peak + 1]) + 0.008
     inliers = z[(z >= lo) & (z <= hi)]
     return float(np.median(inliers)) if len(inliers) >= 20 else float(np.median(z))
+
+
+def _voxel_colors_and_visibility(cam_world_points, vkeys, inv_voxel):
+    # Group raw pixels and published voxels in one compact index. Keep each
+    # camera's original pixel-order summation and count-weighted RGB mean.
+    total_surfels = len(vkeys)
+    surfel_rgb_arr = np.empty((total_surfels, 3), dtype=float)
+    visible_voxels = {}
+    if total_surfels:
+        keys = [np.floor(points * inv_voxel).astype(np.int64)
+                for _, points, _, _ in cam_world_points]
+        all_keys = np.concatenate([vkeys, *keys])
+        packed, _ = _pack_3d_keys(all_keys)
+        if packed is None:
+            _, inverse = np.unique(all_keys, axis=0, return_inverse=True)
+        else:
+            _, inverse = np.unique(packed, return_inverse=True)
+        inverse = inverse.reshape(-1)
+        published = inverse[:total_surfels]
+        size = int(inverse.max()) + 1
+        sums = np.zeros((total_surfels, 3))
+        counts = np.zeros(total_surfels, dtype=np.int64)
+        offset = total_surfels
+        for camera_id, _, colors, _ in cam_world_points:
+            slots = inverse[offset:offset + len(colors)]
+            offset += len(colors)
+            weights = np.bincount(slots, minlength=size)[published]
+            counts += weights
+            visible_voxels[camera_id] = weights > 0
+            for channel in range(3):
+                channel_sum = np.bincount(slots, weights=colors[:, channel] / 255., minlength=size)
+                sums[:, channel] += channel_sum[published]
+        surfel_rgb_arr[:] = [0.35, 0.55, 0.72]
+        np.divide(sums, counts[:, None], out=surfel_rgb_arr, where=counts[:, None] > 0)
+    return surfel_rgb_arr, visible_voxels
 
 
 class EvidenceSceneRuntime:
@@ -224,11 +259,12 @@ class EvidenceSceneRuntime:
         if not frames:
             raise ValueError("At least one calibrated RGB-D frame is required")
 
+        if len({frame.camera_id for frame in frames}) != len(frames):
+            raise ValueError("Each RGB-D frame in a bundle must have a distinct camera ID")
+        ingest_epoch = self._store.snapshot().cursor.epoch
         inv_voxel = 1.0 / self._voxel_size_m
         step = max(1, int(stride))
         obs_by_cam: dict[str, tuple[str, np.ndarray]] = {}
-        voxel_color_sum: dict[tuple[int, int, int], np.ndarray] = {}
-        voxel_color_cnt: dict[tuple[int, int, int], int] = {}
         world_from_cam_map: dict[int, np.ndarray] = {}
         cameras_meta: list[dict[str, Any]] = []
         cam_world_points: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]] = []
@@ -284,20 +320,6 @@ class EvidenceSceneRuntime:
             obs_by_cam[fr.camera_id] = (fr.camera_id, pts_roi)
             cam_world_points.append((fr.camera_id, pts_roi, cols_roi_u8, T))
 
-            cols_f = cols_roi_u8.astype(np.float64) / 255.0
-            keys = np.floor(pts_roi * inv_voxel).astype(np.int64)
-            uniq_keys, inv_idx, counts = np.unique(keys, axis=0, return_inverse=True, return_counts=True)
-            c_sum = np.zeros((len(uniq_keys), 3), dtype=np.float64)
-            np.add.at(c_sum, inv_idx, cols_f)
-            for uk, cs, cnt in zip(uniq_keys.tolist(), c_sum, counts.tolist()):
-                kt = (uk[0], uk[1], uk[2])
-                if kt in voxel_color_sum:
-                    voxel_color_sum[kt] = voxel_color_sum[kt] + cs
-                    voxel_color_cnt[kt] += cnt
-                else:
-                    voxel_color_sum[kt] = cs.copy()
-                    voxel_color_cnt[kt] = cnt
-
         # 1. Multi-camera surfel fusion via EvidenceScene RevisableSurfelMap
         smap = RevisableSurfelMap(
             voxel_size_m=self._voxel_size_m,
@@ -314,18 +336,11 @@ class EvidenceSceneRuntime:
         total_surfels = int(len(pts))
         corroborated_count = int(np.sum(cam_counts >= 2)) if len(cam_counts) else 0
 
-        surfels_out: list[list[float]] = []
-        surfel_rgb_list: list[list[float]] = []
-        for p, cc, vk in zip(pts.tolist(), cam_counts.tolist(), vkeys.tolist()):
-            kt = (vk[0], vk[1], vk[2])
-            if kt in voxel_color_sum and voxel_color_cnt[kt] > 0:
-                rgb_avg = voxel_color_sum[kt] / float(voxel_color_cnt[kt])
-                r_c, g_c, b_c = float(rgb_avg[0]), float(rgb_avg[1]), float(rgb_avg[2])
-            else:
-                r_c, g_c, b_c = 0.35, 0.55, 0.72
-            surfels_out.append([round(p[0], 4), round(p[1], 4), round(p[2], 4), round(r_c, 3), round(g_c, 3), round(b_c, 3), int(cc)])
-            surfel_rgb_list.append([r_c, g_c, b_c])
-        surfel_rgb_arr = np.asarray(surfel_rgb_list, dtype=np.float64) if surfel_rgb_list else np.zeros((0, 3), dtype=np.float64)
+        surfel_rgb_arr, visible_voxels = _voxel_colors_and_visibility(cam_world_points, vkeys, inv_voxel)
+        surfels_out = [
+            [round(x, 4), round(y, 4), round(z, 4), round(r, 3), round(g, 3), round(b, 3), count]
+            for (x, y, z), (r, g, b), count in zip(pts.tolist(), surfel_rgb_arr.tolist(), cam_counts.tolist())
+        ]
 
         # 2. Multi-camera rig 6-DoF Schur observability across corroborated landmarks
         rig_obs: dict[str, Any] = {
@@ -335,17 +350,17 @@ class EvidenceSceneRuntime:
             "min_translational_sv": None,
             "condition_number": None,
             "reason": "insufficient_landmarks_or_cameras",
-            "detail": "Fewer than 2 cameras or 8 surfels available for multi-camera Schur check.",
+            "detail": "Rig evaluation requires at least 8 voxels shared by two or more cameras.",
         }
-        if total_surfels >= 8 and len(world_from_cam_map) >= 2:
+        if corroborated_count >= 8 and len(visible_voxels) == len(frames):
             corr_mask = cam_counts >= 2
-            lm_pts = pts[corr_mask] if int(np.sum(corr_mask)) >= 8 else pts
+            lm_pts = pts[corr_mask]
             sel_idx = np.linspace(0, len(lm_pts) - 1, min(16, len(lm_pts)), dtype=int)
             landmarks_map = {int(i): lm_pts[j] for i, j in enumerate(sel_idx)}
             pose_lm_obs = [
                 (cam_i, lm_i, 1.0)
-                for cam_i in sorted(world_from_cam_map.keys())
-                for lm_i in landmarks_map.keys()
+                for cam_i, frame in enumerate(frames)
+                for lm_i, seen in enumerate(visible_voxels[frame.camera_id][corr_mask][sel_idx]) if seen
             ]
             ax, ay, _, _ = build_se3_landmark_jacobians(
                 world_from_camera_poses=world_from_cam_map,
@@ -353,12 +368,16 @@ class EvidenceSceneRuntime:
                 pose_landmark_observations=pose_lm_obs,
                 prior_pose_ids=(0,),
             )
-            rep = evaluate_schur_observability_gate(
-                pose_jacobian_ax=ax,
-                landmark_jacobian_ay=ay,
-                candidate_pose_index=len(world_from_cam_map) - 1,
-                required_pose_rank=6,
-            )
+            # The first camera fixes the gauge. Report the weakest remaining
+            # camera so a disconnected camera cannot inherit another's rank.
+            reports = [
+                evaluate_schur_observability_gate(
+                    pose_jacobian_ax=ax, landmark_jacobian_ay=ay,
+                    candidate_pose_index=i, required_pose_rank=6,
+                )
+                for i in range(1, len(frames))
+            ]
+            rep = min(reports, key=lambda report: (report.admitted, report.marginal_pose_rank))
             rig_obs = {
                 "status": "observable" if rep.admitted else "not_observable",
                 "rank": int(rep.marginal_pose_rank),
@@ -371,8 +390,13 @@ class EvidenceSceneRuntime:
 
         # 3. Atomic commit into PersistentPlanarSurfaceReconstructor + SceneStore
         with self._lock:
+            head = self._store.snapshot()
+            if head.cursor.epoch != ingest_epoch:
+                raise RevisionConflict("Scene reset during RGB-D ingestion", cursor=head.cursor)
+            safe_obs_ns = int(observation_ns)
+            if safe_obs_ns < 0 or (clock_id == self._last_clock_id and safe_obs_ns < self._last_obs_ns):
+                raise ValueError("RGB-D observation predates the last committed time on its clock")
             self._ingest_seq += 1
-            safe_obs_ns = max(int(self._last_obs_ns), int(observation_ns)) if clock_id == self._last_clock_id else int(observation_ns)
             self._last_clock_id = str(clock_id)
             self._last_obs_ns = safe_obs_ns
             self._evidence_source = str(evidence_source)
@@ -863,7 +887,9 @@ class EvidenceSceneRuntime:
             clock_id = str(reference_clock_id or self._last_clock_id)
             ref_ns = int(self._last_obs_ns if reference_ns is None else reference_ns)
             max_age_ns = max(0, round(float(max_age_ms) * 1e6))
-            mode = str(task_mode or "body_grasp").strip().lower()
+            mode = str(task_mode).strip().lower()
+            if mode not in ("body_grasp", "handle_grasp", "inspect_point", "selected_point"):
+                raise ValueError(f"Unsupported spatial task mode: {task_mode!r}")
 
             if mode == "selected_point":
                 if snap.selected_point is None:
@@ -956,7 +982,7 @@ class EvidenceSceneRuntime:
                     ],
                 },
                 "missing_evidence": list(assessment.missing_evidence),
-                "scene_point_m": scene_pt,
+                "scene_point_m": scene_pt if assessment.status == "satisfied" else None,
                 "detail": f"task_mode={mode}, status={assessment.status}, missing={list(assessment.missing_evidence)}",
             }
 
@@ -1121,11 +1147,11 @@ class EvidenceSceneRuntime:
         reason: str = "human_surface_selection",
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Commit a measured vertex. Pass the viewed cursor to reject stale picks."""
+        """Commit a measured vertex. Coordinate picks must fall within 28 mm of a sample."""
         with self._lock:
             snap = self._store.snapshot()
             self._require_cursor(snap, expected_cursor)
-            if expected_cursor is not None and target_xyz_m is not None:
+            if target_xyz_m is not None:
                 xyz = np.asarray(target_xyz_m, dtype=float)
                 if xyz.shape != (3,) or not np.isfinite(xyz).all():
                     raise ValueError("A scene target must have three finite coordinates")
@@ -1153,17 +1179,20 @@ class EvidenceSceneRuntime:
             if pose is None or pose.geometry is None or not len(pose.geometry.points_m):
                 return {"ok": False, "status": "missing_object", "detail": f"Entity {eid!r} has no measured surface points"}
 
-            pts_scene = pose.surface_points_in_scene()
-            assert pts_scene is not None
+            point_count = len(pose.geometry.points_m)
             if point_index is not None:
-                if expected_cursor is not None and (type(point_index) is not int or not 0 <= point_index < len(pts_scene)):
+                if expected_cursor is not None and (type(point_index) is not int or not 0 <= point_index < point_count):
                     raise ValueError("Point index must identify a vertex in the viewed geometry")
-                idx = max(0, min(len(pts_scene) - 1, int(point_index)))
+                idx = max(0, min(point_count - 1, int(point_index)))
             elif target_xyz_m is not None and len(target_xyz_m) >= 3:
                 tgt = np.asarray([float(target_xyz_m[0]), float(target_xyz_m[1]), float(target_xyz_m[2])], dtype=float)
-                idx = int(np.linalg.norm(pts_scene - tgt[None, :], axis=1).argmin())
+                distances = np.linalg.norm(pose.surface_points_in_scene() - tgt, axis=1)
+                idx = int(distances.argmin())
+                if distances[idx] > 0.028:
+                    return {"ok": False, "status": "no_measured_hit", "cursor": self._cursor_dict(snap.cursor),
+                            "distance_m": float(distances[idx]), "max_distance_m": 0.028}
             else:
-                idx = len(pts_scene) // 2
+                idx = point_count // 2
 
             new_snap = self._store.select_surface_point(
                 snap.cursor,

@@ -27,23 +27,30 @@
 </tbody></table></div><!-- /state-table -->
         <p>The goal is an approach position 70 mm above the selected point. Each row compares two policies under the same scripted selection.</p>
         <p class="sources"><a href="../benchmarks/trax-retarget.json">Simulator measurements</a> <a href="../#shared-spatial-state">Viewer and agent example</a></p>
+        <p><!-- handoff-timing -->Across 100 paired repetitions of one two-camera simulator capture, decoded input to planner revalidation took 27.40 ms at p95 (previous SDK 56.76 ms). In a separate loopback HTTP trial, 40 scripted browser clicks reached planner revalidation in 61.75 ms at p95.<!-- /handoff-timing --> <a href="https://github.com/tiwater/evidencescene/tree/v3.2.0rc2/benchmarks/receipts/v3.2-rc2">Timing samples and protocol</a>.</p>
         <p>Across five paired runs on 37 recorded tabletop frames, sharing a reconstruction reduced median process CPU time from 496 to 244 ms. Median run-level p95 to both outputs fell from 11.89 to 8.96 ms. Viewer and query outputs matched their respective outputs with separate reconstructors on every frame. <a href="https://github.com/tiwater/evidencescene/tree/v3.2.0rc1/benchmarks/receipts/v3/shared-computation">Paired CPU measurements</a>.</p>
         <p>In a separate one-hour Colab CPU replay at 15 Hz, both local consumers received all 54,057 publications. Decode-to-read p95 was 29.07 ms for the renderer and 28.95 ms for the machine reader. The clock stops before network transmission or display. <a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc1/benchmarks/receipts/v3/colab-endurance/shared-state-hour.json">Reader timing record</a>.</p>
       </details>
     </section>
 
     <section id="candidate">
-      <h2>Release candidate <small>v3.2.0rc1</small></h2>
-      <p><!-- candidate-summary -->Relative AUC differences from BundleTrack ranged from -2.25% to +0.54% on 2 YCBInEOAT development recordings.<!-- /candidate-summary --></p>
+      <h2>Release candidate <small>v3.2.0rc2</small></h2>
+      <p><!-- candidate-summary -->Two YCBInEOAT development recordings, two runs per method on one RTX 4090 D. EvidenceScene had higher ADD AUC than masked Open3D odometry on both recordings. Open3D had lower update latency.<!-- /candidate-summary --></p>
       <details><summary>Two recordings and update timings</summary>
-        <!-- candidate-table --><div class="scroll-table" tabindex="0" role="region" aria-label="Default tracker on a shared RTX 4090 D"><table><caption>Default tracker on a shared RTX 4090 D</caption><thead><tr><th scope="col">Recording</th><th scope="col">EvidenceScene AUC</th><th scope="col">Archived BundleTrack AUC</th><th scope="col">EvidenceScene poses / scored frames</th><th scope="col">EvidenceScene p50 (ms)</th><th scope="col">EvidenceScene p95 (ms)</th></tr></thead>
+        <!-- candidate-table --><div class="scroll-table" tabindex="0" role="region" aria-label="Reference masks · all post-initial updates"><table><caption>Reference masks · all post-initial updates</caption><thead><tr><th scope="col">Recording</th><th scope="col">Method</th><th scope="col">Run</th><th scope="col">ADD AUC</th><th scope="col">Poses / scored frames</th><th scope="col">p95 (ms)</th><th scope="col">Archived BundleTrack AUC</th></tr></thead>
 <tbody>
-<tr><th scope="row">cracker_box_reorient</th><td>0.9173</td><td>0.9384</td><td>374 / 374</td><td>21.64</td><td>35.84</td></tr>
-<tr><th scope="row">sugar_box_yalehand0</th><td>0.8507</td><td>0.8462</td><td>1,001 / 1,001</td><td>19.76</td><td>34.28</td></tr>
+<tr><th scope="row">cracker_box_reorient</th><td>EvidenceScene</td><td>1</td><td>0.9173</td><td>374 / 374</td><td>31.07</td><td>0.9384</td></tr>
+<tr><th scope="row">cracker_box_reorient</th><td>EvidenceScene</td><td>2</td><td>0.9173</td><td>374 / 374</td><td>29.53</td><td>0.9384</td></tr>
+<tr><th scope="row">cracker_box_reorient</th><td>Open3D hybrid odometry</td><td>1</td><td>0.4969</td><td>364 / 374</td><td>14.00</td><td>0.9384</td></tr>
+<tr><th scope="row">cracker_box_reorient</th><td>Open3D hybrid odometry</td><td>2</td><td>0.4965</td><td>364 / 374</td><td>13.46</td><td>0.9384</td></tr>
+<tr><th scope="row">sugar_box_yalehand0</th><td>EvidenceScene</td><td>1</td><td>0.8507</td><td>1,001 / 1,001</td><td>26.39</td><td>0.8462</td></tr>
+<tr><th scope="row">sugar_box_yalehand0</th><td>EvidenceScene</td><td>2</td><td>0.8507</td><td>1,001 / 1,001</td><td>26.50</td><td>0.8462</td></tr>
+<tr><th scope="row">sugar_box_yalehand0</th><td>Open3D hybrid odometry</td><td>1</td><td>0.0529</td><td>76 / 1,001</td><td>12.72</td><td>0.8462</td></tr>
+<tr><th scope="row">sugar_box_yalehand0</th><td>Open3D hybrid odometry</td><td>2</td><td>0.0412</td><td>75 / 1,001</td><td>12.94</td><td>0.8462</td></tr>
 </tbody></table></div><!-- /candidate-table -->
-        <p>One pass per recording with reference masks, volumetric anchoring enabled and the optional fusion gate off. Timings cover post-initialization tracker calls. BundleTrack scores use its archived T4 trajectories on the same inputs and scoring meshes. A full-suite comparison for this candidate is still pending.</p>
-        <p class="sources"><a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc1/benchmarks/receipts/v3.2-development/rc1-default-tracking.json">Candidate results</a>
-          <a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc1/benchmarks/receipts/v3.2-development/fusion-gates.json">Comparator and input hashes</a></p>
+        <p>Both CUDA implementations received identical registered RGB-D and reference masks. The Open3D comparator applies default multi-scale hybrid odometry to foreground depth and retains its last accepted source on failure. BundleTrack accuracy uses archived trajectories on the same inputs and meshes. These two development recordings establish a limited comparison.</p>
+        <p class="sources"><a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc2/benchmarks/receipts/v3.2-rc2/tracking.json">Scores and input hashes</a>
+          <a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc2/benchmarks/receipts/v3.2-rc2/trajectories.zip">All eight trajectories</a></p>
       </details>
     </section>
 

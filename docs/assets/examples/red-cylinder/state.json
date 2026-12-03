@@ -9,10 +9,10 @@
     "sha256": "1db3d94635c9d61cf9224ed9f3096e675dcd22afc0595c8e806078a10232f2ba",
     "entity_hints": "Identity, pose and shape class supplied by the simulator."
   },
-  "sdk_runtime_sha256": "18be1dcc0368ced6d6636336c5188f0cb43f0e2dd16aacf4ee3bdc3f6f23a893",
+  "sdk_runtime_sha256": "d4cdf811ca5df0e4a514ac75863658af37a30ede7aa2354990013ea8022fd119",
   "snapshot": {
     "cursor": {
-      "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+      "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
       "epoch": 0,
       "revision": 4
     },
@@ -100,7 +100,7 @@
         "entity_id": "red_cylinder",
         "task_mode": "body_grasp",
         "expected_cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },
@@ -108,12 +108,12 @@
         "reference_ns": 72000000
       },
       "assessment": {
-        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-1",
+        "assessment_id": "assess-b49eb048-3d0d-4191-af14-ee64fb01fbcf-0-4-1",
         "entity_id": "red_cylinder",
         "task_mode": "body_grasp",
         "status": "satisfied",
         "cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },
@@ -150,18 +150,18 @@
         "detail": "task_mode=body_grasp, status=satisfied, missing=[]"
       },
       "revalidation": {
-        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-1",
+        "assessment_id": "assess-b49eb048-3d0d-4191-af14-ee64fb01fbcf-0-4-1",
         "decision": "target_available",
         "status": "satisfied",
         "reason": "same_pose_revision",
         "resnapshot_required": false,
         "planned_cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },
         "cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },
@@ -179,7 +179,7 @@
         "entity_id": "red_cylinder",
         "task_mode": "handle_grasp",
         "expected_cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },
@@ -192,12 +192,12 @@
         ]
       },
       "assessment": {
-        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-2",
+        "assessment_id": "assess-b49eb048-3d0d-4191-af14-ee64fb01fbcf-0-4-2",
         "entity_id": "red_cylinder",
         "task_mode": "handle_grasp",
         "status": "unsatisfied",
         "cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },
@@ -230,26 +230,22 @@
           "task_row_1_unobservable",
           "task_row_2_unobservable"
         ],
-        "scene_point_m": [
-          0.358,
-          -0.01997,
-          1.03503
-        ],
+        "scene_point_m": null,
         "detail": "task_mode=handle_grasp, status=unsatisfied, missing=['task_row_0_unobservable', 'task_row_1_unobservable', 'task_row_2_unobservable']"
       },
       "revalidation": {
-        "assessment_id": "assess-ba9e58f7-c281-4877-bdbb-368d495ec3f4-0-4-2",
+        "assessment_id": "assess-b49eb048-3d0d-4191-af14-ee64fb01fbcf-0-4-2",
         "decision": "hold",
         "status": "unsatisfied",
         "reason": "same_pose_revision",
         "resnapshot_required": false,
         "planned_cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },
         "cursor": {
-          "scene_id": "ba9e58f7-c281-4877-bdbb-368d495ec3f4",
+          "scene_id": "b49eb048-3d0d-4191-af14-ee64fb01fbcf",
           "epoch": 0,
           "revision": 4
         },

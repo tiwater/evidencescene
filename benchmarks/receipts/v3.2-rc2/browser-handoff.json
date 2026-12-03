@@ -1,0 +1,292 @@
+{
+  "backend": "TRAX SO-101 MuJoCo, loopback HTTP, Chromium SwiftShader",
+  "chromium": "159.0.8154.6",
+  "operator": "scripted browser clicks",
+  "warmup_clicks": 2,
+  "p50_ms": 59.977500000000006,
+  "p95_ms": 61.75299999999999,
+  "rows": [
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 7,
+      "click_to_check_ms": 19.951
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 8,
+      "click_to_check_ms": 18.961
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 9,
+      "click_to_check_ms": 19.167
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 10,
+      "click_to_check_ms": 18.66
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 11,
+      "click_to_check_ms": 20.444
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 12,
+      "click_to_check_ms": 20.702
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 13,
+      "click_to_check_ms": 18.952
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 14,
+      "click_to_check_ms": 59.963
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 15,
+      "click_to_check_ms": 60.391
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 16,
+      "click_to_check_ms": 60.979
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 17,
+      "click_to_check_ms": 60.656
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 18,
+      "click_to_check_ms": 60.098
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 19,
+      "click_to_check_ms": 61.649
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 20,
+      "click_to_check_ms": 60.59
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 21,
+      "click_to_check_ms": 19.826
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 22,
+      "click_to_check_ms": 59.078
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 23,
+      "click_to_check_ms": 60.144
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 24,
+      "click_to_check_ms": 61.162
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 25,
+      "click_to_check_ms": 18.262
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 26,
+      "click_to_check_ms": 59.987
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 27,
+      "click_to_check_ms": 62.076
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 28,
+      "click_to_check_ms": 59.624
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 29,
+      "click_to_check_ms": 60.535
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 30,
+      "click_to_check_ms": 61.736
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 31,
+      "click_to_check_ms": 15.108
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 32,
+      "click_to_check_ms": 61.321
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 33,
+      "click_to_check_ms": 59.916
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 34,
+      "click_to_check_ms": 60.825
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 35,
+      "click_to_check_ms": 18.699
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 36,
+      "click_to_check_ms": 61.118
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 37,
+      "click_to_check_ms": 61.631
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 38,
+      "click_to_check_ms": 11.972
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 39,
+      "click_to_check_ms": 62.513
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 40,
+      "click_to_check_ms": 61.091
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 41,
+      "click_to_check_ms": 60.5
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 42,
+      "click_to_check_ms": 58.857
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 43,
+      "click_to_check_ms": 59.968
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 44,
+      "click_to_check_ms": 60.448
+    },
+    {
+      "entity": "fixed_tabletop",
+      "decision": "target_available",
+      "stale_http": 409,
+      "revision": 45,
+      "click_to_check_ms": 21.556
+    },
+    {
+      "entity": "red_cylinder",
+      "decision": "hold",
+      "stale_http": 409,
+      "revision": 46,
+      "click_to_check_ms": 17.338
+    }
+  ],
+  "trax_revision": "a22fb9c",
+  "sdk_runtime_sha256": "d4cdf811ca5df0e4a514ac75863658af37a30ede7aa2354990013ea8022fd119"
+}

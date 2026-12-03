@@ -6,11 +6,13 @@ The manuscript studies how a viewer and planner consume the same revision, how o
 
 ## Shared spatial state
 
-The manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy TRAX simulator runs, the unchanged-target control and two YCB development replays. [Current manuscript](evidencescene.pdf) · [Tagged v3.2.0rc1 paper](https://github.com/tiwater/evidencescene/releases/download/v3.2.0rc1/evidencescene.pdf) · [TRAX endpoints](../../docs/benchmarks/trax-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
+The manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy TRAX simulator runs, the unchanged-target control and two YCB development replays. [v3.2.0rc2 manuscript](evidencescene.pdf) · [Tagged v3.2.0rc1 paper](https://github.com/tiwater/evidencescene/releases/download/v3.2.0rc1/evidencescene.pdf) · [TRAX endpoints](../../docs/benchmarks/trax-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
 
 ## Scope and evidence status
 
 The six TRAX runs use a simulated arm and scripted selections. The two candidate tracking replays use reference masks and first-frame alignment on previously opened YCB recordings. Historical experiments use the split, mask source, hardware and metric stated in their tables. Physical task success and comparative operator workload remain open.
+
+The rc2 evaluation adds same-GPU masked Open3D odometry, paired SDK handoff timings and an end-to-end browser integration trial. [Recorded results](../../benchmarks/receipts/v3.2-rc2/)
 
 The [product and evidence review](../../docs/documentation-audit-v3.md) covers integration findings on main after v3.2.0rc1.
 

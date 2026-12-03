@@ -1,0 +1,113 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4090 D",
+  "driver": "620.70.06",
+  "cpu": "AMD Ryzen 9 9950X",
+  "repeats": 2,
+  "metric": "Frame-0-aligned corresponding-vertex ADD AUC to 100 mm; missing estimates score zero.",
+  "inputs": "Two reference-mask YCBInEOAT development recordings. Same decoded input and mesh hashes for both methods.",
+  "timing": "Separate processes on one GPU; all post-init tracker calls including failed updates, excluding file decode and scoring.",
+  "sequences": {
+    "cracker_box_reorient": {
+      "decoded_inputs_sha256": "0ccbf8dd8892535dab865e57f02e8bb3c73cbed4872be5aa88c96121a34bae84",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f",
+      "baseline_sha256": "c340eb3f3cd789f004a3d1cf3692ba8dadccaeae9576e2580b2f2077aa026944",
+      "archived_bundletrack_auc": 0.9384331572649472,
+      "evidencescene": [
+        {
+          "auc": 0.9172841696821475,
+          "published": 374,
+          "denominator": 374,
+          "over90": 0,
+          "update_p50_ms": 18.740882980637252,
+          "update_p95_ms": 31.067321891896427,
+          "trajectory": "cracker_box_reorient/evidencescene-1.json",
+          "sha256": "2196b7f6b8e881b9513684fdd6b4618d3e37ba2fcba9c30eb54ed25647a0c210"
+        },
+        {
+          "auc": 0.9172841696821475,
+          "published": 374,
+          "denominator": 374,
+          "over90": 0,
+          "update_p50_ms": 18.282842473126948,
+          "update_p95_ms": 29.531741875689473,
+          "trajectory": "cracker_box_reorient/evidencescene-2.json",
+          "sha256": "2196b7f6b8e881b9513684fdd6b4618d3e37ba2fcba9c30eb54ed25647a0c210"
+        }
+      ],
+      "open3d": [
+        {
+          "auc": 0.4968546250010498,
+          "published": 364,
+          "denominator": 374,
+          "over90": 123,
+          "update_p50_ms": 11.808531009592116,
+          "update_p95_ms": 13.997282937634733,
+          "trajectory": "cracker_box_reorient/open3d-1.json",
+          "sha256": "82b53d04d922903850b6af8fcd7f15a6b276adbff6388d83ce7392fccf440579"
+        },
+        {
+          "auc": 0.49645545596909957,
+          "published": 364,
+          "denominator": 374,
+          "over90": 30,
+          "update_p50_ms": 11.450029094703496,
+          "update_p95_ms": 13.464448356535286,
+          "trajectory": "cracker_box_reorient/open3d-2.json",
+          "sha256": "4f9f1480a29e6874125510bd235273afa0c89e46680d7eaedbe18147e7086d44"
+        }
+      ]
+    },
+    "sugar_box_yalehand0": {
+      "decoded_inputs_sha256": "34f50985e44149172ef7de8d9adc5703e884bee10227c350bc950483f956536c",
+      "mesh_sha256": "f57891945ba804703e29b9a8e5744dc60b8b25e8e9e0972cdbcf6c3301dd2cf7",
+      "baseline_sha256": "6ad00771e1f0624663cb3d742a9c92e10de255baa89c8f403ec7b29961c9d999",
+      "archived_bundletrack_auc": 0.8461545497015975,
+      "evidencescene": [
+        {
+          "auc": 0.850720867934137,
+          "published": 1001,
+          "denominator": 1001,
+          "over90": 0,
+          "update_p50_ms": 15.039506834000349,
+          "update_p95_ms": 26.39346895739436,
+          "trajectory": "sugar_box_yalehand0/evidencescene-1.json",
+          "sha256": "e88b8f7ec1c0da3951a81a10f88c38744af10b19114213d80caa005dd78d1f11"
+        },
+        {
+          "auc": 0.850720867934137,
+          "published": 1001,
+          "denominator": 1001,
+          "over90": 0,
+          "update_p50_ms": 14.564378885552287,
+          "update_p95_ms": 26.504151057451963,
+          "trajectory": "sugar_box_yalehand0/evidencescene-2.json",
+          "sha256": "e88b8f7ec1c0da3951a81a10f88c38744af10b19114213d80caa005dd78d1f11"
+        }
+      ],
+      "open3d": [
+        {
+          "auc": 0.05292280981480587,
+          "published": 76,
+          "denominator": 1001,
+          "over90": 0,
+          "update_p50_ms": 10.91197389177978,
+          "update_p95_ms": 12.716899858787656,
+          "trajectory": "sugar_box_yalehand0/open3d-1.json",
+          "sha256": "2f4c4abadd3775f91df1c7b6c95a7ba24861fbf8f97a4ae242fd77ff248be708"
+        },
+        {
+          "auc": 0.04115493045437881,
+          "published": 75,
+          "denominator": 1001,
+          "over90": 0,
+          "update_p50_ms": 10.651900200173259,
+          "update_p95_ms": 12.942490866407752,
+          "trajectory": "sugar_box_yalehand0/open3d-2.json",
+          "sha256": "e87b7329455cf964aac908cbd1f6aa4685c416340a104fa91bceddf43b71cbc7"
+        }
+      ]
+    }
+  },
+  "open3d_version": "0.20.0",
+  "archive_sha256": "7fadb1a1a4ec445e39752e85eb225c7b0aed06cac02921675e62ddaeefed84ab"
+}

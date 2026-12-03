@@ -3,7 +3,7 @@
 \title{EvidenceScene: An Evidence-Aware Spatial State Runtime\\ for Robot Manipulation}
 \runningtitle{EvidenceScene: An Evidence-Aware Spatial State Runtime}
 \esheaderleft{Tiwater}
-\esdate{December 2026 · revised December 3}
+\esdate{December 2026 · v3.2.0rc2}
 \esauthors{Tiwater}
 \esaffil{\href{mailto:research@tiwater.com}{\texttt{research@tiwater.com}}}
 \eslinks{%
@@ -669,6 +669,10 @@ Right to left & 182.9 & 2.6 \\
 A post-candidate SDK replay used two calibrated simulated RGB-D views of a cylinder. The simulator supplied the entity identity, pose and shape class. At one revision, 102 surface samples supported an estimated diameter of 51.8~mm and an observed axial extent of 81.1~mm. The planner could recover the center target under the body task. For a hypothetical point 28~mm off axis, uncertainty about axial rotation left the target unresolved. These queries assess geometric requirements. Contact feasibility and grasp execution require separate validation.
 
 An integration audit at commit \texttt{31fb020f} found that an unrecognized task name fell back to a position-only check, and a delayed RGB-D bundle could acquire the latest sensor timestamp. Both conditions could return a target on this input. The public audit records the probes and their scope. The product-level evaluation still requires a physical-object correction with an independent target reference, a count of erroneous releases and unnecessary holds, and timing from operator commit to planner consumption.
+
+In v3.2.0rc2 the SDK rejects an unknown task and an out-of-order bundle on the active observation clock. It withholds coordinate picks farther than 28~mm from measured support. In 100 paired repetitions of one decoded two-camera capture on a Ryzen 9 9950X, input-to-revalidation $p_{95}$ fell from 56.76 to 27.40~ms with matching geometry, colors and selected targets. A separate SO-101 simulator trial used a Chromium viewer and loopback HTTP. All 20 tabletop selections returned a target, all 20 off-axis cylinder selections withheld it, and all 40 delayed picks received a revision conflict. Click-to-revalidation $p_{95}$ was 61.75~ms.
+
+We additionally ran masked Open3D 0.20.0 multi-scale hybrid odometry and the SDK twice each on the same RTX 4090 D and the two reference-mask YCB development recordings. The SDK obtained 0.9173 and 0.8507 ADD AUC on the cracker-box and sugar-box recordings. Open3D obtained 0.4965--0.4969 and 0.0412--0.0529 respectively. Its post-initial update $p_{95}$ was lower on both recordings. The comparator retains its last registered source after a failed update. Its reduced coverage on sugar-box contributes directly to the failure-inclusive AUC. Full-suite competitive ranking and physical operator-to-arm latency remain open.
 
 \begin{figure}[htbp]
     \centering

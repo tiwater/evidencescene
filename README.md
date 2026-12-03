@@ -40,17 +40,19 @@ MUJOCO_GL=egl python examples/trax_retarget.py \
 
 </details>
 
+**Interactive handoff latency.** In v3.2.0rc2 a decoded two-camera capture reached planner revalidation in 27.40 ms at p95, down from 56.76 ms on the previous build across 100 paired repetitions. The geometry, colors and selected targets matched on every pair. A separate SO-101 simulator trial timed the host’s browser click through local HTTP and planner revalidation. All 40 delayed clicks were rejected. [Measurements and reproduction commands](benchmarks/receipts/v3.2-rc2/)
+
 **Cost of serving two readers.** On 37 recorded tabletop frames, the viewer and agent received matching results under shared and independent reconstruction. In five paired runs, sharing reconstruction reduced median process CPU time from 496 to 244 ms. Median run-level p95 for delivering both outputs fell from 11.89 to 8.96 ms. [Paired measurements](benchmarks/receipts/v3/shared-computation/)
 
 **Tracking speed.** In an earlier CUDA benchmark on one Tesla T4, BundleTrack’s p95 tracking update took **2.9–4.5× as long** as EvidenceScene’s across nine YCBInEOAT development recordings with reference masks. EvidenceScene had higher ADD AUC on seven and lower ADD AUC on two. This comparison times paired tracking updates with BundleTrack’s `full_audit` configuration. [Protocol and per-recording results](benchmarks/replacements/dense-rgbd-odometry/receipts/colab-ycb-suite/)
 
 ## Shared spatial state
 
-[Inspect one measured object and two agent decisions](https://tiwater.github.io/evidencescene/#shared-spatial-state). On main, run `python examples/shared_object.py` from the checkout to repeat both queries on the archived simulated RGB-D inputs. The host supplied the entity ID, pose and shape class.
+[Inspect one measured object and two agent decisions](https://tiwater.github.io/evidencescene/#shared-spatial-state). From a v3.2.0rc2 or main checkout, run `python examples/shared_object.py` from the checkout to repeat both queries on the archived simulated RGB-D inputs. The host supplied the entity ID, pose and shape class.
 
 EvidenceScene gives a human viewer and a planning agent access to one scene. A viewer can render measured vertices and submit the vertex the operator picked. The agent can ask whether that point is usable and check it again immediately before action. Every decision carries the scene ID, epoch and revision it used.
 
-In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [v3.2.0rc1 release notes](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1)
+In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [v3.2.0rc2 release notes](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc2)
 
 ```sh
 evidencescene scene-handoff --interactive
@@ -81,6 +83,8 @@ if pick["ok"]:
         finally:
             runtime.release_assessment(plan["assessment_id"])
 ```
+
+A solid-mesh viewer can also submit the hit entity and its scene-frame `target_xyz_m` with the displayed cursor. If the nearest measured sample on that entity is farther than 28 mm away, the SDK returns `no_measured_hit` and preserves the selection. The supported high-level tasks are `body_grasp`, `handle_grasp`, `inspect_point` and `selected_point`. An unrecognized mode raises `ValueError`.
 
 On `evidencescene.spatial_state.RevisionConflict`, refresh the view and ask the operator to confirm the point on the new geometry. An agent receiving `invalidate_plan` discards its old target. A `hold` decision lets it wait for new evidence. Pass the current time in the observation clock when checking freshness on a live system.
 
@@ -156,7 +160,7 @@ The runtime can publish estimates from the following RGB-D tracking, observabili
 
 ## 📊 Quantitative Results
 
-The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc1 candidate, the stable release, an earlier same-GPU comparison against BundleTrack, and the TRAX simulator handoff. The candidate has two measured YCBInEOAT recordings.
+The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc2 candidate, the stable release, an earlier same-GPU comparison against BundleTrack, and the TRAX simulator handoff. The candidate has two measured YCBInEOAT recordings.
 
 ### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
 
@@ -176,7 +180,7 @@ Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewR
 
 ## 🛠️ Installation & Quick Start
 
-Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc1 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1) with the interactive operator and agent handoff.
+Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc2 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc2) with the interactive operator and agent handoff.
 
 **Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$, Pillow $\ge 10$.
 
