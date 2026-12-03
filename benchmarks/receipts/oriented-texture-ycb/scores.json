@@ -1,0 +1,503 @@
+{
+  "source_revision": "471732d60629d7ca1c49f154f114aae47f05b225",
+  "reference_bundletrack": "colab-ycb-suite/reference",
+  "device": "NVIDIA GeForce RTX 4090 D",
+  "cpu": "AMD Ryzen 9 9950X",
+  "masks": "reference",
+  "metric": "Sequence mean of failure-inclusive frame-0-aligned ADD AUC at 0\u2013100 mm; post-initial frames only.",
+  "development_sequences": [
+    "cracker_box_reorient",
+    "sugar_box_yalehand0"
+  ],
+  "summaries": {
+    "default": {
+      "sequence_mean_auc": 0.8864406057303957,
+      "published": 7405,
+      "denominator": 7440,
+      "over90": 0,
+      "seven_transfer_mean_auc": 0.8871372019938968,
+      "add_within_10mm": 3819,
+      "wins_vs_bundletrack": 8,
+      "median_sequence_p95_ms": 29.57995554315857
+    },
+    "oriented": {
+      "sequence_mean_auc": 0.893166703246708,
+      "published": 7405,
+      "denominator": 7440,
+      "over90": 0,
+      "seven_transfer_mean_auc": 0.8827486365265061,
+      "add_within_10mm": 4221,
+      "wins_vs_bundletrack": 7,
+      "median_sequence_p95_ms": 20.463588269194588
+    },
+    "bundletrack": {
+      "sequence_mean_auc": 0.8498602181286923,
+      "published": 7364,
+      "denominator": 7440,
+      "over90": 0,
+      "seven_transfer_mean_auc": 0.8377363223130979,
+      "add_within_10mm": 2928
+    }
+  },
+  "sequences": {
+    "cracker_box_reorient": {
+      "scored_frames": 374,
+      "decoded_inputs_sha256": "0ccbf8dd8892535dab865e57f02e8bb3c73cbed4872be5aa88c96121a34bae84",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f",
+      "bundletrack": {
+        "auc": 0.9384331572649472,
+        "published": 373,
+        "denominator": 374,
+        "over90": 0,
+        "add_within_10mm": 359,
+        "trajectory_sha256": "c340eb3f3cd789f004a3d1cf3692ba8dadccaeae9576e2580b2f2077aa026944"
+      },
+      "default": {
+        "auc": 0.9172841696821475,
+        "published": 374,
+        "denominator": 374,
+        "over90": 0,
+        "add_within_10mm": 223,
+        "trajectory_sha256": "2196b7f6b8e881b9513684fdd6b4618d3e37ba2fcba9c30eb54ed25647a0c210",
+        "archive_member": "default/cracker_box_reorient.json",
+        "runs": [
+          {
+            "update_p50_ms": 17.72105833515525,
+            "update_p95_ms": 29.365223215427243
+          },
+          {
+            "update_p50_ms": 18.412306089885533,
+            "update_p95_ms": 29.794687870889895
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.9452494442072853,
+        "published": 374,
+        "denominator": 374,
+        "over90": 0,
+        "add_within_10mm": 367,
+        "trajectory_sha256": "7df9fab72ff865de420de15c997cc22abbe92ef8055707f74e3f1b721e65ebc7",
+        "archive_member": "oriented/cracker_box_reorient.json",
+        "runs": [
+          {
+            "update_p50_ms": 11.952609405852854,
+            "update_p95_ms": 24.244725552853197
+          },
+          {
+            "update_p50_ms": 11.473865481093526,
+            "update_p95_ms": 23.145762737840393
+          }
+        ]
+      }
+    },
+    "cracker_box_yalehand0": {
+      "scored_frames": 1326,
+      "decoded_inputs_sha256": "a9343abf90318fdd73ea1c8ae3a6498a395a2b9f9c6459c463073ff6377c1bf9",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f",
+      "bundletrack": {
+        "auc": 0.7191388477615139,
+        "published": 1266,
+        "denominator": 1326,
+        "over90": 0,
+        "add_within_10mm": 301,
+        "trajectory_sha256": "b34054df1d3b92968d017cc55ebb8d0fa6c8da3b96c5f0ba7946fd63f00e6533"
+      },
+      "default": {
+        "auc": 0.8212262236057567,
+        "published": 1295,
+        "denominator": 1326,
+        "over90": 0,
+        "add_within_10mm": 283,
+        "trajectory_sha256": "6fe10c2bf2474f230eaa8f04bb0095bdd7045e825e26ecbeba2913c5062e7808",
+        "archive_member": "default/cracker_box_yalehand0.json",
+        "runs": [
+          {
+            "update_p50_ms": 17.10099051706493,
+            "update_p95_ms": 51.11289658816531
+          },
+          {
+            "update_p50_ms": 17.197212669998407,
+            "update_p95_ms": 51.39694025274366
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.8586736967151892,
+        "published": 1295,
+        "denominator": 1326,
+        "over90": 0,
+        "add_within_10mm": 354,
+        "trajectory_sha256": "96b3b89d4c99550514b87a9169cc9ba06d67aed721a0d0c45be2a83cd10ee482",
+        "archive_member": "oriented/cracker_box_yalehand0.json",
+        "runs": [
+          {
+            "update_p50_ms": 10.359924519434571,
+            "update_p95_ms": 44.72406266722828
+          },
+          {
+            "update_p50_ms": 10.34002099186182,
+            "update_p95_ms": 43.921768898144364
+          }
+        ]
+      }
+    },
+    "mustard0": {
+      "scored_frames": 736,
+      "decoded_inputs_sha256": "60b9ee1df46a9044b965964f51ec07f6394e1e1883d3fb1ac74f32a93ca05eca",
+      "mesh_sha256": "f156897814cba5889427759c52d76f7d7c7dd7902aef87e38ec898195bbc6d79",
+      "bundletrack": {
+        "auc": 0.9138185810325798,
+        "published": 736,
+        "denominator": 736,
+        "over90": 0,
+        "add_within_10mm": 539,
+        "trajectory_sha256": "12e7969339b8f1123070101fb195538de96d1f379f7003ce934ca626cc618091"
+      },
+      "default": {
+        "auc": 0.9298804974349106,
+        "published": 736,
+        "denominator": 736,
+        "over90": 0,
+        "add_within_10mm": 734,
+        "trajectory_sha256": "6471a46f8dcaa0581f7037e9e7c0f3c296cfed108ff85bf30517b384ca72f3f4",
+        "archive_member": "default/mustard0.json",
+        "runs": [
+          {
+            "update_p50_ms": 16.161048435606062,
+            "update_p95_ms": 28.766962233930826
+          },
+          {
+            "update_p50_ms": 16.931900987401605,
+            "update_p95_ms": 32.27413375861943
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.9110621772940322,
+        "published": 736,
+        "denominator": 736,
+        "over90": 0,
+        "add_within_10mm": 533,
+        "trajectory_sha256": "cfff1d12d34062117003b603a0db60f7cdafdad0fba93c9dc7cb2663d2e3416c",
+        "archive_member": "oriented/mustard0.json",
+        "runs": [
+          {
+            "update_p50_ms": 9.316947078332305,
+            "update_p95_ms": 24.229959351941943
+          },
+          {
+            "update_p50_ms": 9.641351993195713,
+            "update_p95_ms": 23.64630048396066
+          }
+        ]
+      }
+    },
+    "mustard_easy_00_02": {
+      "scored_frames": 688,
+      "decoded_inputs_sha256": "ddc00dc32b546fa4093ba953cc926d46ffb90e5b4d7377901de29023db4e750c",
+      "mesh_sha256": "f156897814cba5889427759c52d76f7d7c7dd7902aef87e38ec898195bbc6d79",
+      "bundletrack": {
+        "auc": 0.9090593176414291,
+        "published": 687,
+        "denominator": 688,
+        "over90": 0,
+        "add_within_10mm": 519,
+        "trajectory_sha256": "1264d2ef62fff4afda0b0e9f2d773dff1e5ec9197058c05cc6a2252664e80527"
+      },
+      "default": {
+        "auc": 0.9229076741801652,
+        "published": 688,
+        "denominator": 688,
+        "over90": 0,
+        "add_within_10mm": 520,
+        "trajectory_sha256": "ae6d466229de687802894489a9f1412fba675b49b05fab02ec5953196115a1fa",
+        "archive_member": "default/mustard_easy_00_02.json",
+        "runs": [
+          {
+            "update_p50_ms": 13.384958496317267,
+            "update_p95_ms": 24.14950203383341
+          },
+          {
+            "update_p50_ms": 15.530144912190735,
+            "update_p95_ms": 28.114726208150376
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.9330785701597331,
+        "published": 688,
+        "denominator": 688,
+        "over90": 0,
+        "add_within_10mm": 527,
+        "trajectory_sha256": "150f93c88b257a33c48509155ac66a73e565a80f9988a1b31ef9a0176ac5cfbc",
+        "archive_member": "oriented/mustard_easy_00_02.json",
+        "runs": [
+          {
+            "update_p50_ms": 7.220762548968196,
+            "update_p95_ms": 17.74940273026004
+          },
+          {
+            "update_p50_ms": 8.256758097559214,
+            "update_p95_ms": 20.43611587723717
+          }
+        ]
+      }
+    },
+    "bleach0": {
+      "scored_frames": 662,
+      "decoded_inputs_sha256": "b41844c3e830812c96e0ef95fa6c5653befd4709f0443b4196484bdb5d259d33",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15",
+      "bundletrack": {
+        "auc": 0.6996030203414364,
+        "published": 655,
+        "denominator": 662,
+        "over90": 0,
+        "add_within_10mm": 151,
+        "trajectory_sha256": "dec61667ce065980129b6ccf306379d94733acb22424f81391273d1c87c0a327"
+      },
+      "default": {
+        "auc": 0.8388534413081778,
+        "published": 658,
+        "denominator": 662,
+        "over90": 0,
+        "add_within_10mm": 154,
+        "trajectory_sha256": "08a6144efc86c99e95c835664673eeef23968cce39eef7bb2c7870b7bdd17d9c",
+        "archive_member": "default/bleach0.json",
+        "runs": [
+          {
+            "update_p50_ms": 16.008434584364295,
+            "update_p95_ms": 26.08412853442132
+          },
+          {
+            "update_p50_ms": 15.876202029176056,
+            "update_p95_ms": 26.14821762545034
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.7758967663121683,
+        "published": 658,
+        "denominator": 662,
+        "over90": 0,
+        "add_within_10mm": 151,
+        "trajectory_sha256": "7c2da2fd67ef3e07d05c7199686ecde347664aa3fb94dad3ab6f44c9961a53f7",
+        "archive_member": "oriented/bleach0.json",
+        "runs": [
+          {
+            "update_p50_ms": 8.431899012066424,
+            "update_p95_ms": 19.93866632692516
+          },
+          {
+            "update_p50_ms": 7.7163290698081255,
+            "update_p95_ms": 18.0300341104157
+          }
+        ]
+      }
+    },
+    "bleach_hard_00_03_chaitanya": {
+      "scored_frames": 440,
+      "decoded_inputs_sha256": "17cd92537346df3255f11389df0f461980203780baaaa1f2a8f29614d60f76fa",
+      "mesh_sha256": "16a19adedddbd49f07df5642abf111626e4c3aa6eb061043310fec6e0c28da15",
+      "bundletrack": {
+        "auc": 0.8921650536548105,
+        "published": 438,
+        "denominator": 440,
+        "over90": 0,
+        "add_within_10mm": 202,
+        "trajectory_sha256": "6f7b1b024cc5e5d5ef62397110ea3a9f363792c097112271d7e8e5a7ee07b081"
+      },
+      "default": {
+        "auc": 0.8989842197183965,
+        "published": 440,
+        "denominator": 440,
+        "over90": 0,
+        "add_within_10mm": 251,
+        "trajectory_sha256": "9feef12e10daebe2b307539e239b3efe78fd3ea8425293ec55ae9a9d52357fcc",
+        "archive_member": "default/bleach_hard_00_03_chaitanya.json",
+        "runs": [
+          {
+            "update_p50_ms": 17.015632009133697,
+            "update_p95_ms": 30.89618472149594
+          },
+          {
+            "update_p50_ms": 15.651023481041193,
+            "update_p95_ms": 28.837491816375397
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.8735651692739623,
+        "published": 440,
+        "denominator": 440,
+        "over90": 0,
+        "add_within_10mm": 175,
+        "trajectory_sha256": "cf59d2dbaa0aac42bbd2b2191ceed12e010c36de9fec71a1b4746c5b276586c6",
+        "archive_member": "oriented/bleach_hard_00_03_chaitanya.json",
+        "runs": [
+          {
+            "update_p50_ms": 8.854424464516342,
+            "update_p95_ms": 21.010451507754613
+          },
+          {
+            "update_p50_ms": 8.630407508462667,
+            "update_p95_ms": 19.627731433138237
+          }
+        ]
+      }
+    },
+    "sugar_box1": {
+      "scored_frames": 906,
+      "decoded_inputs_sha256": "8810c6a200aff7850bfe3bb8851b702b2450683aca183be3fa0e04623c0e10bc",
+      "mesh_sha256": "f57891945ba804703e29b9a8e5744dc60b8b25e8e9e0972cdbcf6c3301dd2cf7",
+      "bundletrack": {
+        "auc": 0.8704526145956544,
+        "published": 902,
+        "denominator": 906,
+        "over90": 0,
+        "add_within_10mm": 228,
+        "trajectory_sha256": "de765827feece2c0a3afef066f20f1f8e475032b867e2220ec5d0b8a80b8a694"
+      },
+      "default": {
+        "auc": 0.9233971454622839,
+        "published": 906,
+        "denominator": 906,
+        "over90": 0,
+        "add_within_10mm": 809,
+        "trajectory_sha256": "b27b86cc31b9886f8d5c931ed1b3e691ba4ca1ffd099185d5f64b73c13c168f8",
+        "archive_member": "default/sugar_box1.json",
+        "runs": [
+          {
+            "update_p50_ms": 13.850689050741494,
+            "update_p95_ms": 25.798072281759232
+          },
+          {
+            "update_p50_ms": 13.904195511713624,
+            "update_p95_ms": 25.783103075809777
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.9273360813046623,
+        "published": 906,
+        "denominator": 906,
+        "over90": 0,
+        "add_within_10mm": 810,
+        "trajectory_sha256": "8459ffb5abfdf072dd4f0567e7a47a32a585829792078b770391fe6f6b0c45ed",
+        "archive_member": "oriented/sugar_box1.json",
+        "runs": [
+          {
+            "update_p50_ms": 8.17319902125746,
+            "update_p95_ms": 21.034428325947374
+          },
+          {
+            "update_p50_ms": 7.679292582906783,
+            "update_p95_ms": 19.892748212441802
+          }
+        ]
+      }
+    },
+    "sugar_box_yalehand0": {
+      "scored_frames": 1001,
+      "decoded_inputs_sha256": "34f50985e44149172ef7de8d9adc5703e884bee10227c350bc950483f956536c",
+      "mesh_sha256": "f57891945ba804703e29b9a8e5744dc60b8b25e8e9e0972cdbcf6c3301dd2cf7",
+      "bundletrack": {
+        "auc": 0.8461545497015975,
+        "published": 1000,
+        "denominator": 1001,
+        "over90": 0,
+        "add_within_10mm": 191,
+        "trajectory_sha256": "6ad00771e1f0624663cb3d742a9c92e10de255baa89c8f403ec7b29961c9d999"
+      },
+      "default": {
+        "auc": 0.850720867934137,
+        "published": 1001,
+        "denominator": 1001,
+        "over90": 0,
+        "add_within_10mm": 214,
+        "trajectory_sha256": "e88b8f7ec1c0da3951a81a10f88c38744af10b19114213d80caa005dd78d1f11",
+        "archive_member": "default/sugar_box_yalehand0.json",
+        "runs": [
+          {
+            "update_p50_ms": 14.291755156591535,
+            "update_p95_ms": 24.96295399032533
+          },
+          {
+            "update_p50_ms": 14.42224089987576,
+            "update_p95_ms": 25.5414720159024
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.9140104293275441,
+        "published": 1001,
+        "denominator": 1001,
+        "over90": 0,
+        "add_within_10mm": 779,
+        "trajectory_sha256": "25cd9e406e8a0b43e91b67704ca73002ccbfbf673f90f28cae40707668b2cc98",
+        "archive_member": "oriented/sugar_box_yalehand0.json",
+        "runs": [
+          {
+            "update_p50_ms": 8.208416868001223,
+            "update_p95_ms": 19.71006696112454
+          },
+          {
+            "update_p50_ms": 8.232111111283302,
+            "update_p95_ms": 19.846043083816767
+          }
+        ]
+      }
+    },
+    "tomato_soup_can_yalehand0": {
+      "scored_frames": 1307,
+      "decoded_inputs_sha256": "168c7f2f53ae6a501911d27a71c4b2f001b6698b79e2c9ad28104c27badf9ec3",
+      "mesh_sha256": "4aeffdab6b5e130387cf4c385d8539246f23bb08a944d529be2c4d3b05ae0aa9",
+      "bundletrack": {
+        "auc": 0.8599168211642613,
+        "published": 1307,
+        "denominator": 1307,
+        "over90": 0,
+        "add_within_10mm": 438,
+        "trajectory_sha256": "5001e28c0aeaff565431387bfceefb08ea42ef2741ae981797cb9e073431dd6c"
+      },
+      "default": {
+        "auc": 0.8747112122475866,
+        "published": 1307,
+        "denominator": 1307,
+        "over90": 0,
+        "add_within_10mm": 631,
+        "trajectory_sha256": "bd52517553d4699c48fd897df40c3372bc65979e9d6f8b1c57925de0e855743e",
+        "archive_member": "default/tomato_soup_can_yalehand0.json",
+        "runs": [
+          {
+            "update_p50_ms": 16.062056878581643,
+            "update_p95_ms": 52.47178648132831
+          },
+          {
+            "update_p50_ms": 12.556704925373197,
+            "update_p95_ms": 46.60704913549125
+          }
+        ]
+      },
+      "oriented": {
+        "auc": 0.8996279946257956,
+        "published": 1307,
+        "denominator": 1307,
+        "over90": 0,
+        "add_within_10mm": 525,
+        "trajectory_sha256": "437412a4e7e144f54a113808120d77262ffe6e7c1e3e1b08ba3d0fa3c4c84ca7",
+        "archive_member": "oriented/tomato_soup_can_yalehand0.json",
+        "runs": [
+          {
+            "update_p50_ms": 7.871001027524471,
+            "update_p95_ms": 40.22289470303804
+          },
+          {
+            "update_p50_ms": 6.274987012147903,
+            "update_p95_ms": 38.36516544688493
+          }
+        ]
+      }
+    }
+  }
+}

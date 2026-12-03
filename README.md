@@ -48,11 +48,11 @@ MUJOCO_GL=egl python examples/trax_retarget.py \
 
 ## Shared spatial state
 
-[Inspect one measured object and two agent decisions](https://tiwater.github.io/evidencescene/#shared-spatial-state). From a v3.2.0rc2 or main checkout, run `python examples/shared_object.py` from the checkout to repeat both queries on the archived simulated RGB-D inputs. The host supplied the entity ID, pose and shape class.
+[Inspect one measured object and two agent decisions](https://tiwater.github.io/evidencescene/#shared-spatial-state). From a v3.2.0rc3 or main checkout, run `python examples/shared_object.py` from the checkout to repeat both queries on the archived simulated RGB-D inputs. The host supplied the entity ID, pose and shape class.
 
 EvidenceScene gives a human viewer and a planning agent access to one scene. A viewer can render measured vertices and submit the vertex the operator picked. The agent can ask whether that point is usable and check it again immediately before action. Every decision carries the scene ID, epoch and revision it used.
 
-In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [v3.2.0rc2 release notes](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc2)
+In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [v3.2.0rc3 release notes](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3)
 
 ```sh
 evidencescene scene-handoff --interactive
@@ -160,7 +160,7 @@ The runtime can publish estimates from the following RGB-D tracking, observabili
 
 ## 📊 Quantitative Results
 
-The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc2 candidate, the stable release, an earlier same-GPU comparison against BundleTrack, and the TRAX simulator handoff. The candidate has two measured YCBInEOAT recordings.
+The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc3 texture tracker, the rc2 handoff, the stable release, an earlier same-GPU comparison against BundleTrack, and the TRAX simulator handoff. The rc2 candidate has two measured YCBInEOAT recordings. In v3.2.0rc3, the optional textured-object tracker uses up to four retained views and matches the direction of printed edges. Select it with `MultiviewRgbdBackend(edge_refinement="oriented_texture", volumetric_anchor=False)`. [Nine-recording comparison against BundleTrack](benchmarks/receipts/oriented-texture-ycb/)
 
 ### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
 
@@ -180,7 +180,7 @@ Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewR
 
 ## 🛠️ Installation & Quick Start
 
-Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc2 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc2) with the interactive operator and agent handoff.
+Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc3 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3) with the interactive operator and agent handoff.
 
 **Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$, Pillow $\ge 10$.
 

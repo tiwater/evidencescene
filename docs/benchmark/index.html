@@ -33,8 +33,15 @@
       </details>
     </section>
 
+    <section id="texture">
+      <h2>Oriented texture tracking <small>v3.2.0rc3 · RTX 4090 D</small></h2>
+      <p><!-- texture-summary -->The four-view texture mode scored 0.8932 mean ADD AUC on the nine YCBInEOAT reference-mask recordings. The default SDK scored 0.8864 and archived BundleTrack scored 0.8499. Texture mode led BundleTrack on 7 of nine recordings and the default led on 8 of nine.<!-- /texture-summary --></p>
+      <p>Two recordings informed the design. The other seven used the frozen configuration. Missed poses score zero.
+        <a href="https://github.com/tiwater/evidencescene/tree/v3.2.0rc3/benchmarks/receipts/oriented-texture-ycb">Per-recording accuracy, update latency and trajectories</a>.</p>
+    </section>
+
     <section id="candidate">
-      <h2>Release candidate <small>v3.2.0rc2</small></h2>
+      <h2>Masked odometry comparison <small>v3.2.0rc2</small></h2>
       <p><!-- candidate-summary -->Two YCBInEOAT development recordings, two runs per method on one RTX 4090 D. EvidenceScene had higher ADD AUC than masked Open3D odometry on both recordings. Open3D had lower update latency.<!-- /candidate-summary --></p>
       <details><summary>Two recordings and update timings</summary>
         <!-- candidate-table --><div class="scroll-table" tabindex="0" role="region" aria-label="Reference masks · all post-initial updates"><table><caption>Reference masks · all post-initial updates</caption><thead><tr><th scope="col">Recording</th><th scope="col">Method</th><th scope="col">Run</th><th scope="col">ADD AUC</th><th scope="col">Poses / scored frames</th><th scope="col">p95 (ms)</th><th scope="col">Archived BundleTrack AUC</th></tr></thead>

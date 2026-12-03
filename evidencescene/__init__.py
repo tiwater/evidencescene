@@ -19,7 +19,7 @@ from evidencescene import (
     tracking,
 )
 
-__version__ = "3.2.0rc2"
+__version__ = "3.2.0rc3"
 __all__ = [
     "__version__",
     "datasets",

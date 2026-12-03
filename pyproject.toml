@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evidencescene"
-version = "3.2.0rc2"
+version = "3.2.0rc3"
 description = "EvidenceScene: A shared spatial state engine for robot operators and agents"
 readme = "README.md"
 requires-python = ">=3.10"

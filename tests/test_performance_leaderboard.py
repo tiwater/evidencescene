@@ -53,7 +53,7 @@ def test_release_page_matches_receipts_and_homepage_links() -> None:
     assert page.index('id="overview"') < page.index('id="abstract"') < page.index('id="papers"')
     benchmark = PAGE.read_text()
     assert render(benchmark) == benchmark
-    for section in ("candidate", "stable", "same-host", "shared-state"):
+    for section in ("texture", "candidate", "stable", "same-host", "shared-state"):
         assert f'id="{section}"' in benchmark
         assert f'href="benchmark/#{section}"' in page
     assert benchmark.count("<details>") == 4
@@ -184,3 +184,29 @@ def test_shared_object_example_binds_the_model_and_both_tasks_to_the_observation
         expected_point = entity["world_m"] if decision == "target_available" else None
         for result in (check, repeated["queries"][task]["revalidation"]):
             assert result["decision"] == decision and result["scene_point_m"] == expected_point
+
+
+def test_oriented_texture_comparison_covers_the_archived_reference_suite():
+    import hashlib
+    from statistics import mean
+    from zipfile import ZipFile
+
+    receipt = ROOT / "benchmarks/receipts/oriented-texture-ycb"
+    paired = ROOT / "benchmarks/replacements/dense-rgbd-odometry/receipts/colab-ycb-suite/reference"
+    scores = json.loads((receipt / "scores.json").read_text())
+    sequences = scores["sequences"]
+    assert set(sequences) == {p.parent.name for p in paired.glob("*/paired-score.json")}
+    assert len(sequences) == 9
+    with ZipFile(receipt / "trajectories.zip") as archive:
+        for name, row in sequences.items():
+            original = json.loads((paired / name / "paired-score.json").read_text())["bundletrack"]
+            assert row["decoded_inputs_sha256"] == original["resource"]["decoded_inputs_sha256"]
+            assert row["mesh_sha256"] == original["model_digest"]
+            assert row["bundletrack"]["auc"] == original["trajectory"]["auc"]
+            for method in ("default", "oriented"):
+                data = row[method]
+                assert len(data["runs"]) == 2
+                assert data["denominator"] == row["scored_frames"]
+                assert hashlib.sha256(archive.read(data["archive_member"])).hexdigest() == data["trajectory_sha256"]
+    for mode, summary in scores["summaries"].items():
+        assert summary["sequence_mean_auc"] == mean(row[mode]["auc"] for row in sequences.values())

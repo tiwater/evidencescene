@@ -56,6 +56,22 @@ def candidate():
     }
 
 
+def oriented_texture():
+    summary = read(RECEIPTS / "oriented-texture-ycb/scores.json")["summaries"]
+    oriented = summary["oriented"]
+    baseline = summary["bundletrack"]
+    return {
+        "texture-summary": (
+            f'The four-view texture mode scored {oriented["sequence_mean_auc"]:.4f} mean ADD AUC '
+            f'on the nine YCBInEOAT reference-mask recordings. The default SDK scored '
+            f'{summary["default"]["sequence_mean_auc"]:.4f} and archived BundleTrack scored '
+            f'{baseline["sequence_mean_auc"]:.4f}. Texture mode led BundleTrack on '
+            f'{oriented["wins_vs_bundletrack"]} of nine recordings and the default led on '
+            f'{summary["default"]["wins_vs_bundletrack"]} of nine.'
+        ),
+    }
+
+
 def stable():
     source = RECEIPTS / "v3.1-colab-l4"
     ycb = read(source / "ycb-summary.json")["arms"]["volumetric_on"]
@@ -117,7 +133,7 @@ def shared_state():
 
 
 def render(page):
-    blocks = {**candidate(), **stable(), **same_host(), **shared_state()}
+    blocks = {**candidate(), **oriented_texture(), **stable(), **same_host(), **shared_state()}
     for key, value in blocks.items():
         start, end = f"<!-- {key} -->", f"<!-- /{key} -->"
         if page.count(start) != 1 or page.count(end) != 1:
