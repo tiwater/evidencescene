@@ -16,6 +16,27 @@ One opt-in configuration ran on all nine complete reference-mask recordings. It 
 
 The sequence means are **0.8932** for oriented edges, **0.8864** for the default SDK and **0.8499** for BundleTrack. The default scored higher than BundleTrack on 8/9 recordings. The oriented tracker scored higher on 7/9 recordings (+5.1% relative mean AUC). Against the default SDK, oriented edges improved 6/9 recordings. The largest decrease was on `bleach0` (0.8389 to 0.7759). Corresponding-vertex ADD was at most 10 mm on 4,221/7,440 scored frames with oriented edges, 3,819 with the default and 2,928 with BundleTrack.
 
+## Why the number of wins fell
+
+Oriented texture gained `cracker_box_reorient` and lost `mustard0` and `bleach_hard_00_03_chaitanya` against the archived comparator. We first ran the missing combinations on those two losses and on the largest regression against the SDK default, then completed the same four-way comparison on all nine recordings. All configurations use identical frames, masks, scoring mesh and frame-zero alignment within each recording.
+
+| Recording | Mixed edges + anchor (default) | Mixed edges only | Oriented texture only (rc3 option) | Oriented texture + anchor | Archived BundleTrack |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| mustard0 | 0.9299 | 0.9252 | 0.9111 | 0.9320 | 0.9138 |
+| bleach_hard_00_03_chaitanya | 0.8990 | 0.8889 | 0.8736 | 0.9000 | 0.8922 |
+| bleach0 | 0.8389 | 0.8463 | 0.7759 | 0.7665 | 0.6996 |
+| cracker_box_reorient | 0.9173 | 0.9300 | 0.9452 | 0.9171 | 0.9384 |
+| cracker_box_yalehand0 | 0.8212 | 0.8549 | 0.8587 | 0.8639 | 0.7191 |
+| mustard_easy_00_02 | 0.9229 | 0.9430 | 0.9331 | 0.9161 | 0.9091 |
+| sugar_box1 | 0.9234 | 0.8768 | 0.9273 | 0.9156 | 0.8705 |
+| sugar_box_yalehand0 | 0.8507 | 0.8606 | 0.9140 | 0.8505 | 0.8462 |
+| tomato_soup_can_yalehand0 | 0.8747 | 0.8779 | 0.8996 | 0.8817 | 0.8599 |
+| **Mean** | **0.8864** | **0.8893** | **0.8932** | **0.8826** | **0.8499** |
+
+With oriented edges held fixed, restoring the volumetric anchor gained 0.0210 and 0.0265 AUC on the two lost recordings. On `bleach0`, mixed edges scored higher at both anchor settings. Switching edge modes also changes the retained views and edge selection, so these measurements identify the effect of the combined mode. Using oriented edges with the anchor on every recording recovered 8/9 wins but reduced mean AUC to 0.8826. [Ablation scores and hashes](anchor-ablation.json) · [Eighteen additional trajectories](anchor-ablation.zip)
+
+To reproduce mixed edges only, add `--no-volumetric-anchor` to the default SDK command below. For oriented texture only use the oriented command as written. For oriented texture plus anchor, add `--volumetric-anchor` to that command.
+
 ## Scope and timing
 
 The cracker-box reorientation and sugar-box Yale-hand recordings informed method selection. Trials included planar constraints, finer volumes, mixed-edge and range-aware correspondence variants. The remaining seven recordings were scored with the frozen configuration. Their mean AUC was 0.8827 for oriented edges, 0.8871 for the default SDK and 0.8377 for BundleTrack. All nine belong to an existing development suite.

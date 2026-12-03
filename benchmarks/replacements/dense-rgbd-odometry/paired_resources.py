@@ -48,7 +48,7 @@ def observation_stream(paths, sequence, mode, digest):
             yield int(stem), k, rgb, depth, mask
 
 
-def run(arm, sequence, dest, mask_mode):
+def run(arm, sequence, dest, mask_mode, oriented_texture=False):
     import cv2
     import numpy as np
     from suite_common import default_paths
@@ -79,7 +79,8 @@ def run(arm, sequence, dest, mask_mode):
         from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
 
         backend = MultiviewRgbdBackend(
-            edge_refinement=arm in ("edge", "edge-cuda"),
+            edge_refinement="oriented_texture" if oriented_texture else arm in ("edge", "edge-cuda"),
+            volumetric_anchor=not oriented_texture,
             device="cuda" if arm == "edge-cuda" else "cpu",
         )
         rows = []
@@ -158,14 +159,20 @@ def main():
         help="reference/generated select YCB masks; sam2 selects the Laval observation stream",
     )
     parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--oriented-texture", action="store_true",
+                        help="use the rc3 SDK oriented texture configuration on CUDA")
     args = parser.parse_args()
+    if args.oriented_texture and args.arm != "edge-cuda":
+        parser.error("--oriented-texture requires the edge-cuda arm")
     args.dest.mkdir(exist_ok=True, parents=True)
     path = args.dest / f"{args.arm}-resource.json"
     partial = path.with_suffix(".partial")
     if args.worker:
-        partial.write_text(
-            json.dumps(run(args.arm, args.sequence, args.dest, args.masks), indent=2)
-        )
+        receipt = run(args.arm, args.sequence, args.dest, args.masks, args.oriented_texture)
+        if args.arm == "edge-cuda":
+            receipt["edge_refinement"] = "oriented_texture" if args.oriented_texture else "mixed"
+            receipt["volumetric_anchor"] = not args.oriented_texture
+        partial.write_text(json.dumps(receipt, indent=2))
         return
     if path.exists():
         raise FileExistsError(path)
@@ -182,6 +189,7 @@ def main():
             "--masks",
             args.masks,
             "--worker",
+            *(["--oriented-texture"] if args.oriented_texture else []),
         ]
     )
     peak, samples = 0, 0
