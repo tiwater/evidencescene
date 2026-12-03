@@ -545,7 +545,15 @@ def main(argv: list[str] | None = None) -> int:
     scene = sub.add_parser("scene-demo", help="Export a shared synthetic scene as a 3D PLY and spatial query")
     scene.add_argument("output", type=Path, help="Directory for surface.ply and query.json")
 
+    handoff = sub.add_parser("scene-handoff", help="Select and revise a tabletop point shared with an agent")
+    handoff.add_argument("--interactive", action="store_true", help="Choose the two measured vertices in the terminal")
+
     args = parser.parse_args(argv)
+
+    if args.command == "scene-handoff":
+        from evidencescene.scene_handoff import run_scene_handoff
+        run_scene_handoff(interactive=args.interactive)
+        return 0
 
     if args.command == "scene-demo":
         from evidencescene.spatial_export import run_shared_surface_demo

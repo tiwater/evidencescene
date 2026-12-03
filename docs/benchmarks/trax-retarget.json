@@ -1,0 +1,345 @@
+{
+  "evidence_source": "simulator",
+  "backend": "trax-mujoco-so101",
+  "mujoco_version": "3.3.0",
+  "selection_input": "scripted",
+  "config_sha256": "8745bf57bf4892d44d263c903b25ea23a2b38c77ecda58d24b04ad63a6f45f04",
+  "source_sha256": {
+    "trax_retarget.py": "89dc8ec91f8ca0239dd3ffd5c6145cfc85caa40974bff105fb05ba9ca06948c6",
+    "spatial_runtime.py": "8f4c74e8b880c4926a847ab78b2c2083832e5c1a6d73394589509c48d484f6b3",
+    "mujoco_so101_driver.py": "dcff15afe86cd639129128022d4c3f9b0ca78cc0eba05d4cd37fa9b05b07f87d"
+  },
+  "inspection_clearance_m": 0.07,
+  "approach_tolerance_mm": 15,
+  "cases": {
+    "unchanged": {
+      "cached": {
+        "cameras": [
+          "front_top",
+          "wrist"
+        ],
+        "cloud_sha256": "2e37eaf0f21804510a2ea4c9cf0d023796c2101b5d72d7b6019b7ad52b83aa9f",
+        "initial_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "latest_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "checks": [],
+        "start_m": [
+          0.3648,
+          0.0,
+          1.0727
+        ],
+        "command_m": [
+          0.33746,
+          -0.08591,
+          1.0717700000000001
+        ],
+        "end_m": [
+          0.3378,
+          -0.0881,
+          1.0705
+        ],
+        "error_to_latest_goal_mm": 2.5543296576597663
+      },
+      "revalidated": {
+        "cameras": [
+          "front_top",
+          "wrist"
+        ],
+        "cloud_sha256": "2e37eaf0f21804510a2ea4c9cf0d023796c2101b5d72d7b6019b7ad52b83aa9f",
+        "initial_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "latest_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "checks": [
+          {
+            "assessment_id": "assess-fe3ee394-6ddc-46f2-a380-b1454a3e8328-0-5-1",
+            "decision": "target_available",
+            "status": "satisfied",
+            "reason": "same_pose_revision",
+            "resnapshot_required": false,
+            "planned_cursor": {
+              "scene_id": "fe3ee394-6ddc-46f2-a380-b1454a3e8328",
+              "epoch": 0,
+              "revision": 5
+            },
+            "cursor": {
+              "scene_id": "fe3ee394-6ddc-46f2-a380-b1454a3e8328",
+              "epoch": 0,
+              "revision": 5
+            },
+            "scene_point_m": [
+              0.33746,
+              -0.08591,
+              1.00177
+            ],
+            "missing_evidence": [],
+            "detail": "decision=target_available, reason=same_pose_revision, status=satisfied"
+          }
+        ],
+        "start_m": [
+          0.3648,
+          0.0,
+          1.0727
+        ],
+        "command_m": [
+          0.33746,
+          -0.08591,
+          1.0717700000000001
+        ],
+        "end_m": [
+          0.3378,
+          -0.0881,
+          1.0705
+        ],
+        "error_to_latest_goal_mm": 2.5543296576597663
+      }
+    },
+    "left_to_right": {
+      "cached": {
+        "cameras": [
+          "front_top",
+          "wrist"
+        ],
+        "cloud_sha256": "2e37eaf0f21804510a2ea4c9cf0d023796c2101b5d72d7b6019b7ad52b83aa9f",
+        "initial_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "latest_selection_m": [
+          0.33746,
+          0.09501,
+          1.00177
+        ],
+        "checks": [],
+        "start_m": [
+          0.3648,
+          0.0,
+          1.0727
+        ],
+        "command_m": [
+          0.33746,
+          -0.08591,
+          1.0717700000000001
+        ],
+        "end_m": [
+          0.3378,
+          -0.0881,
+          1.0705
+        ],
+        "error_to_latest_goal_mm": 183.1147197797053
+      },
+      "revalidated": {
+        "cameras": [
+          "front_top",
+          "wrist"
+        ],
+        "cloud_sha256": "2e37eaf0f21804510a2ea4c9cf0d023796c2101b5d72d7b6019b7ad52b83aa9f",
+        "initial_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "latest_selection_m": [
+          0.33746,
+          0.09501,
+          1.00177
+        ],
+        "checks": [
+          {
+            "assessment_id": "assess-67edead1-1546-4928-9b83-45da1ebfe993-0-5-1",
+            "decision": "invalidate_plan",
+            "status": "unknown",
+            "reason": "surface_selection_changed",
+            "resnapshot_required": false,
+            "planned_cursor": {
+              "scene_id": "67edead1-1546-4928-9b83-45da1ebfe993",
+              "epoch": 0,
+              "revision": 5
+            },
+            "cursor": {
+              "scene_id": "67edead1-1546-4928-9b83-45da1ebfe993",
+              "epoch": 0,
+              "revision": 6
+            },
+            "scene_point_m": null,
+            "missing_evidence": [
+              "surface_selection_changed"
+            ],
+            "detail": "decision=invalidate_plan, reason=surface_selection_changed, status=unknown"
+          },
+          {
+            "assessment_id": "assess-67edead1-1546-4928-9b83-45da1ebfe993-0-6-2",
+            "decision": "target_available",
+            "status": "satisfied",
+            "reason": "same_pose_revision",
+            "resnapshot_required": false,
+            "planned_cursor": {
+              "scene_id": "67edead1-1546-4928-9b83-45da1ebfe993",
+              "epoch": 0,
+              "revision": 6
+            },
+            "cursor": {
+              "scene_id": "67edead1-1546-4928-9b83-45da1ebfe993",
+              "epoch": 0,
+              "revision": 6
+            },
+            "scene_point_m": [
+              0.33746,
+              0.09501,
+              1.00177
+            ],
+            "missing_evidence": [],
+            "detail": "decision=target_available, reason=same_pose_revision, status=satisfied"
+          }
+        ],
+        "start_m": [
+          0.3648,
+          0.0,
+          1.0727
+        ],
+        "command_m": [
+          0.33746,
+          0.09501,
+          1.0717700000000001
+        ],
+        "end_m": [
+          0.3367,
+          0.097,
+          1.0705
+        ],
+        "error_to_latest_goal_mm": 2.4800403222528984
+      }
+    },
+    "right_to_left": {
+      "cached": {
+        "cameras": [
+          "front_top",
+          "wrist"
+        ],
+        "cloud_sha256": "2e37eaf0f21804510a2ea4c9cf0d023796c2101b5d72d7b6019b7ad52b83aa9f",
+        "initial_selection_m": [
+          0.33746,
+          0.09501,
+          1.00177
+        ],
+        "latest_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "checks": [],
+        "start_m": [
+          0.3648,
+          0.0,
+          1.0727
+        ],
+        "command_m": [
+          0.33746,
+          0.09501,
+          1.0717700000000001
+        ],
+        "end_m": [
+          0.3367,
+          0.097,
+          1.0705
+        ],
+        "error_to_latest_goal_mm": 182.91598781954522
+      },
+      "revalidated": {
+        "cameras": [
+          "front_top",
+          "wrist"
+        ],
+        "cloud_sha256": "2e37eaf0f21804510a2ea4c9cf0d023796c2101b5d72d7b6019b7ad52b83aa9f",
+        "initial_selection_m": [
+          0.33746,
+          0.09501,
+          1.00177
+        ],
+        "latest_selection_m": [
+          0.33746,
+          -0.08591,
+          1.00177
+        ],
+        "checks": [
+          {
+            "assessment_id": "assess-9eb170e8-9e05-4ae2-a1dd-6cb2db488289-0-5-1",
+            "decision": "invalidate_plan",
+            "status": "unknown",
+            "reason": "surface_selection_changed",
+            "resnapshot_required": false,
+            "planned_cursor": {
+              "scene_id": "9eb170e8-9e05-4ae2-a1dd-6cb2db488289",
+              "epoch": 0,
+              "revision": 5
+            },
+            "cursor": {
+              "scene_id": "9eb170e8-9e05-4ae2-a1dd-6cb2db488289",
+              "epoch": 0,
+              "revision": 6
+            },
+            "scene_point_m": null,
+            "missing_evidence": [
+              "surface_selection_changed"
+            ],
+            "detail": "decision=invalidate_plan, reason=surface_selection_changed, status=unknown"
+          },
+          {
+            "assessment_id": "assess-9eb170e8-9e05-4ae2-a1dd-6cb2db488289-0-6-2",
+            "decision": "target_available",
+            "status": "satisfied",
+            "reason": "same_pose_revision",
+            "resnapshot_required": false,
+            "planned_cursor": {
+              "scene_id": "9eb170e8-9e05-4ae2-a1dd-6cb2db488289",
+              "epoch": 0,
+              "revision": 6
+            },
+            "cursor": {
+              "scene_id": "9eb170e8-9e05-4ae2-a1dd-6cb2db488289",
+              "epoch": 0,
+              "revision": 6
+            },
+            "scene_point_m": [
+              0.33746,
+              -0.08591,
+              1.00177
+            ],
+            "missing_evidence": [],
+            "detail": "decision=target_available, reason=same_pose_revision, status=satisfied"
+          }
+        ],
+        "start_m": [
+          0.3648,
+          0.0,
+          1.0727
+        ],
+        "command_m": [
+          0.33746,
+          -0.08591,
+          1.0717700000000001
+        ],
+        "end_m": [
+          0.3378,
+          -0.0881,
+          1.0705
+        ],
+        "error_to_latest_goal_mm": 2.5543296576597663
+      }
+    }
+  }
+}

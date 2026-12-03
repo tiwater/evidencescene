@@ -1,5 +1,15 @@
 # Direct raw-view RGB-D registration
 
+## v3.2 accuracy comparison
+
+Run `python score_accuracy_margin.py` from this directory to score the frozen v3.1 L4 receipts. Pass a release-suite output directory to score a fresh run. A sequence wins when its failure-inclusive ADD AUC strictly exceeds 1.10 times its BundleTrack comparator. The win-rate denominator includes every sequence whose cutoff is below 1.0. Sequences with a cutoff of 1.0 or higher are marked `ceiling_limited`. Every sequence contributes to its suite’s mean AUC. Coverage, severe errors, and SDK p95 latency accompany each sequence result.
+
+For fusion experiments, `qualify.py --sdk --edges` and `eval_laval_release_candidate.py` accept `--volume-gate off|overlap|correspondences`. All three modes use the volumetric anchor when enabled. The overlap gate checks depth support before inserting a new view. The correspondence gate adds a check that volume refinement preserves or improves the fit to available feature measurements. Use separate output directories for each run.
+
+In a paired RTX 4090 D replay, overlap gating produced identical trajectories to the default on both box sequences. The correspondence check raised cracker-box reorientation AUC from 0.91728 to 0.92946 and lowered sugar-box YaleHand AUC from 0.85072 to 0.83327. The default remains `off`. [Replay measurements and input hashes](../../receipts/v3.2-development/fusion-gates.json)
+
+## Initial feasibility experiment
+
 This feasibility experiment estimates object motion between masked RGB-D observations. It uses dense optical flow on an object crop, pairs valid depth samples, fits a rigid transform with progressively tighter residual cutoffs, and composes the transform with the reference pose. It retains one raw reference updated after eight frames, optionally with the last accepted view as a fallback. Tracking state is bounded independently of sequence length. The offline evaluator retains trajectories for scoring. Object models and annotated poses are used only after tracking.
 
 | Sequence | Eight-frame reference AUC | With last-view fallback AUC | Composed-native AUC |

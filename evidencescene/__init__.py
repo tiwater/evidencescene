@@ -1,4 +1,4 @@
-"""EvidenceScene: Observability-Conditioned 3D Scene Reconstruction for Robot Manipulation.
+"""EvidenceScene: A shared spatial state engine for robot operators and agents.
 
 Project Page: https://tiwater.github.io/evidencescene/
 Repository:   https://github.com/tiwater/evidencescene
@@ -12,13 +12,14 @@ from evidencescene import (
     observability,
     primitives,
     runtime,
+    spatial_runtime,
     spatial_state,
     surface,
     teleop,
     tracking,
 )
 
-__version__ = "3.1.0"
+__version__ = "3.2.0rc1"
 __all__ = [
     "__version__",
     "datasets",
@@ -26,6 +27,7 @@ __all__ = [
     "observability",
     "primitives",
     "runtime",
+    "spatial_runtime",
     "spatial_state",
     "surface",
     "teleop",

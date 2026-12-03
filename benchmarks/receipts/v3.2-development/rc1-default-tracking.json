@@ -1,0 +1,32 @@
+{
+  "version": "3.2.0rc1",
+  "device": "NVIDIA GeForce RTX 4090 D, 620.70.06",
+  "timing": "One pass per recording on a shared RTX 4090 D. Timed post-initial tracking updates only.",
+  "metric": "First-frame aligned failure-inclusive corresponding-vertex ADD AUC, 0 to 100 mm",
+  "masks": "reference",
+  "volume_gate": "off",
+  "sequences": {
+    "cracker_box_reorient": {
+      "auc": 0.9172841696821475,
+      "published": 374,
+      "denominator": 374,
+      "over90": 0,
+      "update_p50_ms": 21.641606464982033,
+      "update_p95_ms": 35.83889615256338,
+      "decoded_inputs_sha256": "0ccbf8dd8892535dab865e57f02e8bb3c73cbed4872be5aa88c96121a34bae84",
+      "mesh_sha256": "a921aae20784135d2fdfac9b93d92f8a01f669dcf15b5a10f98797be5882881f",
+      "poses_sha256": "2196b7f6b8e881b9513684fdd6b4618d3e37ba2fcba9c30eb54ed25647a0c210"
+    },
+    "sugar_box_yalehand0": {
+      "auc": 0.850720867934137,
+      "published": 1001,
+      "denominator": 1001,
+      "over90": 0,
+      "update_p50_ms": 19.75565799511969,
+      "update_p95_ms": 34.27952085621655,
+      "decoded_inputs_sha256": "34f50985e44149172ef7de8d9adc5703e884bee10227c350bc950483f956536c",
+      "mesh_sha256": "f57891945ba804703e29b9a8e5744dc60b8b25e8e9e0972cdbcf6c3301dd2cf7",
+      "poses_sha256": "e88b8f7ec1c0da3951a81a10f88c38744af10b19114213d80caa005dd78d1f11"
+    }
+  }
+}

@@ -152,3 +152,43 @@ def test_volumetric_anchor_tracks_rotating_3d_corner_cleanly():
         assert max(rot_errs) < 2.5
     finally:
         backend.close()
+
+
+def test_volume_support_gate_skips_disjoint_view():
+    volume = VolumetricAnchor(volume_gate="overlap")
+    k = np.array([[100., 0., 16.], [0., 100., 16.], [0., 0., 1.]])
+    depth = np.ones((32, 32), dtype=np.float32)
+    rgb = np.zeros((32, 32, 3), dtype=np.uint8)
+    mask = np.ones((32, 32), dtype=np.uint8)
+    volume.refine(np.eye(4), rgb, mask, depth, k)
+    assert len(volume.views) == 1
+    weight_before = volume.weight.copy()
+    pose = np.eye(4)
+    pose[:3, :3] = cv2.Rodrigues(np.array([0., 0., 0.4]))[0]
+    assert np.allclose(volume.refine(pose, rgb, mask, depth + 1., k), pose)
+    assert len(volume.views) == 1
+    np.testing.assert_array_equal(volume.weight, weight_before)
+
+
+def test_correspondence_gate_rejects_worse_pose_before_fusing(monkeypatch):
+    volume = VolumetricAnchor(volume_gate="correspondences")
+    k = np.array([[100., 0., 16.], [0., 100., 16.], [0., 0., 1.]])
+    depth = np.ones((32, 32), dtype=np.float32)
+    rgb = np.zeros((32, 32, 3), dtype=np.uint8)
+    mask = np.ones((32, 32), dtype=np.uint8)
+    volume.refine(np.eye(4), rgb, mask, depth, k)
+    original_weights = volume.weight.copy()
+    seed = np.eye(4)
+    seed[:3, :3] = cv2.Rodrigues(np.array([0., 0., 0.4]))[0]
+    xyz = np.array([[0., 0., 1.], [0.02, 0., 1.], [0., 0.02, 1.]])
+    observed = xyz @ seed[:3, :3].T
+    uv = observed[:, :2] * 100. + 16.
+    sparse = (xyz, uv, observed[:, 2], k, 1.)
+
+    # The volume proposes translation despite exact sparse reprojection at the seed.
+    normal = np.eye(7)
+    normal[3, 6] = -0.002
+    monkeypatch.setattr(volume, "linearize", lambda pts, center, color: (normal, len(pts), 1.))
+    assert np.array_equal(volume.refine(seed, rgb, mask, depth, k, sparse=sparse), seed)
+    assert len(volume.views) == 1
+    np.testing.assert_array_equal(volume.weight, original_weights)

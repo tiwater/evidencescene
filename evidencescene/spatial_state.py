@@ -166,6 +166,17 @@ class PoseTangent:
         if self.perturbation_side not in ("left", "right"):
             raise ValueError("Unknown pose perturbation side")
 
+    def point_jacobian(self, scene_from_entity, entity_point_m):
+        """Differentiate a scene-frame target in this pose producer's tangent basis."""
+        forward = self.transform == "scene_from_entity"
+        # Right perturbations of the forward pose and left perturbations of its
+        # inverse act in entity coordinates. Rotate those derivatives into the scene.
+        if forward == (self.perturbation_side == "right"):
+            rows = scene_from_entity[:3, :3] @ inspection_point_jacobian(np.eye(4), entity_point_m)
+        else:
+            rows = inspection_point_jacobian(scene_from_entity, entity_point_m)
+        return -rows if forward else rows
+
 
 @dataclass(frozen=True)
 class PoseAdmission:
@@ -646,11 +657,12 @@ class SpatialSnapshot:
         if pick is None or pick.entity_id not in self.entity_poses:
             return None
         pose = self.entity_poses[pick.entity_id]
-        rows = inspection_point_jacobian(pose.scene_from_entity, pick.entity_point_m)
+        tangent = (pose.admission and pose.admission.tangent) or PoseTangent("entity_from_scene", "right")
+        rows = tangent.point_jacobian(pose.scene_from_entity, pick.entity_point_m)
         assessment = self.assess_spatial_requirements(
             pick.entity_id, rows, reference_ns=reference_ns, reference_clock_id=reference_clock_id,
             maximum_age_ns=maximum_age_ns, maximum_model_stddev=maximum_model_stddev,
-            required_category=required_category, required_tangent=PoseTangent("entity_from_scene", "right"))
+            required_category=required_category, required_tangent=tangent)
         return replace(assessment, surface_selection=pick)
 
     def assess_spatial_requirements(self, entity_id: str, task_jacobian, *, reference_ns: int,

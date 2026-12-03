@@ -5,7 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from ._multiview_registration import distance, lift, transform
+from ._multiview_registration import distance, lift, sparse_normal_terms, transform
 
 
 class VolumetricAnchor:
@@ -22,7 +22,8 @@ class VolumetricAnchor:
     min_view_separation_rad = 0.13
     max_iterations = 3
 
-    def __init__(self, *, accelerator=None):
+    def __init__(self, *, accelerator=None, volume_gate="off"):
+        self.volume_gate = volume_gate
         self._accelerator = accelerator
         self._cp = None
         if accelerator is not None:
@@ -271,7 +272,7 @@ class VolumetricAnchor:
                 return self._linearize_impl(points_np, pivot_np, observed_color_np)
         return self._linearize_impl(points_np, pivot_np, observed_color_np)
 
-    def refine(self, pose, rgb, mask, depth, k):
+    def refine(self, pose, rgb, mask, depth, k, *, sparse=None):
         mask_u8 = np.ascontiguousarray(mask > 0, dtype=np.uint8)
         interior = cv2.erode(mask_u8, np.ones((3, 3), np.uint8))
         y, x = np.nonzero((interior[::2, ::2] > 0) & (depth[::2, ::2] > 0))
@@ -313,10 +314,24 @@ class VolumetricAnchor:
                 inverse = delta @ inverse
                 if angle_norm * scale < 5e-4 and shift_norm * scale < 1e-4:
                     break
-            pose = np.linalg.inv(inverse)
+            candidate = np.linalg.inv(inverse)
+            if self.volume_gate == "correspondences" and sparse is not None and len(sparse[0]):
+                # Evaluate both poses on the same feature tracks before mutating the map.
+                # The sparse residuals use the tracker’s existing pixel and range scales.
+                _, old_residual = sparse_normal_terms(sparse, pose, pose[:3, 3])
+                _, new_residual = sparse_normal_terms(sparse, candidate, candidate[:3, 3])
+                if not (new_residual @ new_residual <= old_residual @ old_residual):
+                    return pose
+            pose = candidate
         if len(self.views) < self.max_views and all(
             distance(v, pose) > self.min_view_separation_rad for v in self.views
         ):
+            if self.views and self.volume_gate != "off":
+                # Check the actual insertion pose, including the final GN step.
+                points = transform(camera, inverse)
+                _, count, _ = self.linearize(points, points.mean(0), observed_color)
+                if count < max(40, 0.20 * len(points)):
+                    return pose
             self.integrate(pose, image, interior, depth, k)
             self.views.append(pose.copy())
         return pose

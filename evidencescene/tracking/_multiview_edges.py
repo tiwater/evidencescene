@@ -186,7 +186,9 @@ class EdgeKeyframes(PatchKeyframes):
         if self.volume is not None and not self._sparse_init_forced:
             crop = self._color_crop(k, intrinsics, gray.shape)
             if crop is not None:
-                new = self.volume.refine(new, crop, mask, depth, k)
+                new = self.volume.refine(
+                    new, crop, mask, depth, k, sparse=self._frame_sparse_inliers
+                )
         correction = np.linalg.inv(new) @ pose
         if self.last.pose is pose:
             self.last.landmarks = transform(self.last.landmarks, correction)

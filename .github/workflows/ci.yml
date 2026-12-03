@@ -45,6 +45,7 @@ jobs:
           "$RUNNER_TEMP/scene-wheel/bin/pip" install dist/*.whl
           cd "$RUNNER_TEMP"
           scene-wheel/bin/evidencescene scene-demo demo-output
+          scene-wheel/bin/evidencescene scene-handoff > handoff.json
           scene-wheel/bin/python - <<'PY'
           import json
           from pathlib import Path
@@ -55,4 +56,12 @@ jobs:
           assert metadata["cursor"] == query["cursor"]
           assert metadata["geometry_ref"] == query["geometry_ref"]
           assert query["vertex_count"] > 0 and query["triangle_count"] > 0
+          first, revised = json.loads(Path("handoff.json").read_text())["events"]
+          for event in (first, revised):
+              target, check = event["selected_target"], event["agent_check"]
+              assert check["decision"] == "target_available"
+              assert check["cursor"] == target["committed_cursor"]
+              assert check["scene_point_m"] == target["scene_point_m"]
+          assert revised["previous_plan"]["decision"] == "invalidate_plan"
+          assert revised["previous_plan"]["scene_point_m"] is None
           PY

@@ -122,3 +122,35 @@ def test_clock_hard_regression_blocks_release_gate(tmp_path):
     assert report["release_ready"] is False
     assert report["gates"]["laval"]["passed"] is False
     assert report["gates"]["laval"]["scenes"]["clock-hard"]["beats_archived_t4"] is False
+
+
+def test_strict_accuracy_margin_uses_unrounded_scores_and_flags_ceiling():
+    from decimal import Decimal
+    from score_accuracy_margin import compare, score_directory, suite
+
+    assert not compare(Decimal("0.88"), Decimal("0.80"))["win"]
+    assert compare(Decimal("0.8800001"), Decimal("0.80"))["win"]
+    report = score_directory(ROOT / "benchmarks/receipts/v3.1-colab-l4")
+    assert (report["ycb"]["wins"], report["laval"]["wins"]) == (2, 0)
+    assert (report["ycb"]["attainable"], report["laval"]["attainable"]) == (7, 2)
+    assert report["ycb"]["eligible_win_rate"] == 2 / 7
+    assert report["laval"]["eligible_win_rate"] == 0
+    assert report["laval"]["sequences"]["clock-full"]["outcome"] == "ceiling_limited"
+    limited = suite([("a", 1, Decimal("0.95"), 1, 1, 0, None)], ["a"])
+    assert limited["eligible_win_rate"] is None
+    assert limited["ceiling_limited"] == 1
+    assert limited["equal_sequence_mean"]["sdk_auc"] == 1
+    assert not report["ycb"]["equal_sequence_mean"]["win"]
+
+
+def test_live_ycb_report_reads_qualify_candidate_timing():
+    row = {
+        "mode": "reference",
+        "sequence": "bleach0",
+        "candidate": dict(auc=0.8, published=10, denominator=10, over90=0,
+                          update_p50_ms=15., update_p95_ms=28.),
+        "bundletrack": dict(auc=0.75, published=10, denominator=10, over90=0),
+    }
+    summary = summarize_ycb_scores([row])["modes"]["reference"]
+    assert summary["median_p95_ms"] == 28.
+    assert summary["per_sequence"]["bleach0"]["update_p95_ms"] == 28.

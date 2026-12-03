@@ -142,6 +142,9 @@ def run_laval_tier(
 
 def summarize_ycb_scores(records: list[dict]) -> dict:
     """Aggregate per-(sequence, mode) qualify.py scores into equal-sequence means."""
+    def timing(record, field):
+        return record["candidate"].get(field, record.get(field))
+
     by_mode: dict[str, dict] = {}
     for mode in ("reference", "generated"):
         subset = [r for r in records if r["mode"] == mode]
@@ -149,9 +152,13 @@ def summarize_ycb_scores(records: list[dict]) -> dict:
             continue
         sdk_aucs = [r["candidate"]["auc"] for r in subset]
         bt_aucs = [r["bundletrack"]["auc"] for r in subset]
-        p50s = [r["update_p50_ms"] for r in subset if r.get("update_p50_ms") is not None]
-        p95s = [r["update_p95_ms"] for r in subset if r.get("update_p95_ms") is not None]
+        gates = {r.get("volume_gate", "off") for r in subset}
+        if len(gates) != 1:
+            raise ValueError("Cannot aggregate different volume gates in the same mask mode")
+        p50s = [v for r in subset if (v := timing(r, "update_p50_ms")) is not None]
+        p95s = [v for r in subset if (v := timing(r, "update_p95_ms")) is not None]
         by_mode[mode] = {
+            "volume_gate": gates.pop(),
             "sequences": len(subset),
             "sdk_mean_auc": float(np.mean(sdk_aucs)),
             "bundletrack_mean_auc": float(np.mean(bt_aucs)),
@@ -169,6 +176,7 @@ def summarize_ycb_scores(records: list[dict]) -> dict:
             "per_sequence": {
                 r["sequence"]: {
                     "sdk_auc": r["candidate"]["auc"],
+                    "update_p95_ms": timing(r, "update_p95_ms"),
                     "bundletrack_auc": r["bundletrack"]["auc"],
                     "sdk_published": r["candidate"]["published"],
                     "bundletrack_published": r["bundletrack"]["published"],

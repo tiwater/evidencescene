@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EvidenceScene · One Spatial State, Two Interfaces</title>
+  <title>EvidenceScene · Shared spatial state for robot operators and agents</title>
   <meta name="description" content="EvidenceScene connects human 3D review and robot planning to the same revisable spatial state. Explore recorded reconstructions, spatial queries and benchmarks." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,11 +33,10 @@
   <header class="hero">
     <div class="hero-container">
       <h1 class="hero-title">
-        EvidenceScene · One Spatial State, Two Interfaces
+        EvidenceScene · Shared spatial state for robot operators and agents
       </h1>
 
-      <p class="hero-description">Operators inspect reconstructed surfaces and correct what the robot sees.
-        Planners query the same scene revision and can replan when a correction affects an action.</p>
+      <p class="hero-description">An operator picks a point on a measured surface. A planning agent reads the same selection, checks its evidence, and can revise its plan if the operator changes the target.</p>
 
       <div class="authors-block">
         <div class="authors-list">Tiwater</div>
@@ -202,13 +201,8 @@
           Each revision binds an entity to its coordinate frame, geometry and observation history.
           An operator can select a measured surface point in the 3D view, and a planner can
           check whether that selection still supports its next action.
-          <a href="#shared-spatial-state">See the replay and simulation results</a>.</p>
-        <p>
-          Hands can obscure the target during a grasp or pour. Transparent surfaces also leave gaps
-          in measured depth. A tracker can still return a pose in these conditions, so we measure
-          pose accuracy, availability and the quality of the surface reconstructed from those poses.
-        </p>
-        <p>Across nine YCBInEOAT development recordings with reference masks, EvidenceScene CUDA scored 0.8864 mean ADD AUC on one Colab Tesla T4. BundleTrack CUDA scored 0.8499 and led on two recordings. Across the same update frames, the median recording-level update medians were 34.91 and 242.64 ms, respectively. <a href="benchmark/#cpu-pose">Tracking results across datasets</a>.</p>
+          Try the terminal demo with <code>evidencescene scene-handoff --interactive</code> from the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1">v3.2.0rc1 prerelease</a>. For the stable package and its verified tracking results, see the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.1.0">v3.1.0 release</a>.</p>
+        <p>In an earlier CUDA benchmark on one Tesla T4, BundleTrack’s p95 tracking update took 2.9–4.5× as long as EvidenceScene’s across nine YCBInEOAT development recordings with reference masks. EvidenceScene had higher ADD AUC on seven recordings and BundleTrack led on two. The timings cover paired tracking updates with BundleTrack’s <code>full_audit</code> configuration. <a href="assets/benchmarks/colab-reference-trajectories.zip">Download the replay evidence</a>.</p>
         <p>
           Repeated runs of the native tracker had a measured
           spread of 0.00 mm / 0.00° at report precision. Schur-complement tests determine which
@@ -221,10 +215,10 @@
 
       <div class="value-grid-3">
         <div class="value-card">
-          <div class="value-metric">18.2 mm vs. 77.9 mm</div>
-          <h3>4.3× Lower 3D Pose Error under Occlusion</h3>
+          <div class="value-metric">2.6 mm from the revised goal</div>
+          <h3>Change the inspection point before the arm moves</h3>
           <p>
-            On archived <code>YCBInEOAT bleach0</code>, mean point error favored the native tracker. Its worst scored frame reached 396.9 mm versus 337.9 mm for Point2Pose.
+            In the TRAX SO-101 simulator, a scripted operator moved a tabletop inspection point 181 mm after planning. Rechecking the selection brought the arm within 2.6 mm of the revised approach position in both directions. Executing the cached coordinates missed by about 183 mm. With the original selection unchanged, both approaches finished 2.6 mm from the goal. <a href="benchmarks/trax-retarget.json">Inspect the six recorded runs</a>.
           </p>
         </div>
 

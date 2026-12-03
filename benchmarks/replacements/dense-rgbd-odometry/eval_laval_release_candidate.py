@@ -46,6 +46,7 @@ def run_scene(
     device: str,
     volumetric_anchor: bool,
     out_dir: Path | None,
+    volume_gate: str = "off",
 ) -> dict:
     cv2.setNumThreads(1)
     cv2.setRNGSeed(0)
@@ -56,6 +57,7 @@ def run_scene(
     backend = MultiviewRgbdBackend(
         edge_refinement=True,
         volumetric_anchor=volumetric_anchor,
+        volume_gate=volume_gate,
         device=device,
     )
     poses = []
@@ -95,6 +97,7 @@ def run_scene(
         "scene": scene,
         "device": device,
         "volumetric_anchor": volumetric_anchor,
+        "volume_gate": volume_gate,
         "decoded_inputs_sha256": digest.hexdigest(),
         "frames": len(frames),
         "metrics": metrics,
@@ -136,8 +139,11 @@ def main():
     parser.add_argument("--scenes", nargs="+", choices=SCENES, default=list(SCENES))
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="cuda")
     parser.add_argument("--no-volume", action="store_true")
+    parser.add_argument("--volume-gate", choices=("off", "overlap", "correspondences"), default="off")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    if args.no_volume and args.volume_gate != "off":
+        parser.error("--volume-gate requires volume enabled")
 
     laval_root = (
         args.laval_root if args.laval_root is not None else default_paths()["laval_root"]
@@ -151,6 +157,7 @@ def main():
             device=args.device,
             volumetric_anchor=volumetric_anchor,
             out_dir=args.out,
+            volume_gate=args.volume_gate,
         )
         results.append(res)
         m = res["metrics"]
@@ -162,6 +169,7 @@ def main():
     summary = {
         "device": args.device,
         "volumetric_anchor": volumetric_anchor,
+        "volume_gate": args.volume_gate,
         "mean_auc": float(np.mean([r["metrics"]["auc"] for r in results])),
         "all_supersede_archived_t4": all(r["supersedes_archived_t4"] for r in results),
         "results": results,

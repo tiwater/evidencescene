@@ -17,7 +17,8 @@ Zero dependencies on TRAX, LLMs, or specific simulators.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import asdict, dataclass
 import hashlib
 import math
 import threading
@@ -30,11 +31,11 @@ from evidencescene.observability.factor_graph_observability import (
     build_se3_landmark_jacobians,
     evaluate_schur_observability_gate,
 )
-from evidencescene.observability.task_observability import inspection_point_jacobian
 from evidencescene.spatial_state import (
     GeometryRef,
     ObjectSurface,
     PoseTangent,
+    RevisionConflict,
     SceneCursor,
     SceneStore,
     SpatialSnapshot,
@@ -153,6 +154,14 @@ class EvidenceSceneRuntime:
         self._geom_epoch = 1
         self._geom_version = 0
         self._ingest_seq = 0
+        self._published_entity_xyz: dict[str, tuple[float, float, float]] = {}
+        self._entity_measured_primitives: dict[str, dict[str, Any]] = {}
+        self._pinned_assessments: dict[str, dict[str, Any]] = {}
+        self._assessment_sequence = 0
+        self._source_tag = "evidencescene.runtime"
+        self._clear_observation_metadata()
+
+    def _clear_observation_metadata(self) -> None:
         self._last_clock_id = "evidencescene-clock"
         self._last_obs_ns = 0
         self._last_wall_ms = 0.0
@@ -170,10 +179,6 @@ class EvidenceSceneRuntime:
             "reason": "no_observations",
             "detail": "No calibrated RGB-D observations ingested yet.",
         }
-        self._published_entity_xyz: dict[str, tuple[float, float, float]] = {}
-        self._entity_measured_primitives: dict[str, dict[str, Any]] = {}
-        self._pinned_assessments: dict[str, dict[str, Any]] = {}
-        self._source_tag = "evidencescene.runtime"
         self._evidence_source = "unknown"
 
     @property
@@ -194,10 +199,7 @@ class EvidenceSceneRuntime:
             self._pinned_assessments.clear()
             self._published_entity_xyz.clear()
             self._entity_measured_primitives.clear()
-            self._last_surfels = []
-            self._last_corroborated = 0
-            self._last_total_surfels = 0
-            self._last_obs_ns = 0
+            self._clear_observation_metadata()
             return {
                 "status": "reset",
                 "reason": reason,
@@ -628,8 +630,37 @@ class EvidenceSceneRuntime:
             "support": int(sel.selection.support),
             "reviewer_id": sel.selection.reviewer_id,
             "reason": sel.selection.reason,
+            "source_cursor": self._cursor_dict(sel.selection.source_cursor),
             "committed_cursor": self._cursor_dict(sel.selection.committed_cursor),
+            "geometry_ref": asdict(sel.selection.geometry),
+            "observation_ids": list(sel.selection.observation_ids),
         }
+
+    @staticmethod
+    def _require_cursor(snap: SpatialSnapshot, expected: SceneCursor | Mapping[str, Any] | None) -> None:
+        if expected is None:
+            return
+        if isinstance(expected, Mapping):
+            expected = SceneCursor(**expected)
+        if (not isinstance(expected, SceneCursor) or type(expected.epoch) is not int
+                or type(expected.revision) is not int or expected != snap.cursor):
+            raise RevisionConflict("Refresh the scene before using this revision", cursor=snap.cursor)
+
+    def surface_target_view(self, entity_id: str) -> dict[str, Any]:
+        """Return indexed scene-frame vertices for picking from a single committed revision."""
+        with self._lock:
+            snap = self._store.snapshot()
+            pose = snap.entity_poses.get(entity_id)
+            geometry = pose.geometry if pose is not None else None
+            return {
+                "cursor": self._cursor_dict(snap.cursor),
+                "frame_id": snap.frame_id,
+                "entity_id": entity_id,
+                "geometry_ref": asdict(geometry.reference) if geometry is not None else None,
+                "observation_ids": list(geometry.observation_ids) if geometry is not None else [],
+                "points_m": pose.surface_points_in_scene().tolist() if geometry is not None else [],
+                "selected_surface_target": self._serialize_selected_target(snap),
+            }
 
     def _serialize_snapshot_locked(self, snap: SpatialSnapshot) -> dict[str, Any]:
         surfaces: dict[str, dict[str, Any]] = {}
@@ -665,7 +696,7 @@ class EvidenceSceneRuntime:
                 "world_m": [round(float(v), 5) for v in mat[:3, 3].tolist()],
                 "scene_from_entity": [[round(float(x), 5) for x in row] for row in mat.tolist()],
                 "surface_points_count": int(len(pose.geometry.points_m)) if pose.geometry is not None else 0,
-                "measured_primitive": self._entity_measured_primitives.get(eid),
+                "measured_primitive": deepcopy(self._entity_measured_primitives.get(eid)),
                 "geometry_ref": {
                     "owner_id": pose.geometry.reference.owner_id,
                     "owner_epoch": int(pose.geometry.reference.owner_epoch),
@@ -718,8 +749,8 @@ class EvidenceSceneRuntime:
             "retired_entities": {k: int(v) for k, v in snap.retired_entities.items()},
             "selected_surface_target": self._serialize_selected_target(snap),
             "cameras_used": list(self._last_cameras_used),
-            "cameras": list(self._last_cameras),
-            "observability": dict(self._last_rig_observability),
+            "cameras": deepcopy(self._last_cameras),
+            "observability": deepcopy(self._last_rig_observability),
             "total_surfels": int(self._last_total_surfels),
             "corroborated_surfels": int(self._last_corroborated),
             "corroborated_ratio": round(self._last_corroborated / max(1, self._last_total_surfels), 3),
@@ -733,7 +764,8 @@ class EvidenceSceneRuntime:
 
     def snapshot(self) -> SpatialSnapshot:
         """Read a committed snapshot, including its geometry, directly in process."""
-        return self._store.snapshot()
+        with self._lock:
+            return self._store.snapshot()
 
     def surfels_payload(self) -> dict[str, Any]:
         """Return optional raw corroborated RGB-D surfels pinned to current cursor."""
@@ -744,7 +776,7 @@ class EvidenceSceneRuntime:
                 "voxel_size_m": self._voxel_size_m,
                 "total_surfels": int(self._last_total_surfels),
                 "corroborated_surfels": int(self._last_corroborated),
-                "surfels": list(self._last_surfels),
+                "surfels": [row.copy() for row in self._last_surfels],
             }
 
     def changes_since(self, *, scene_id: str, epoch: int, revision: int) -> dict[str, Any]:
@@ -770,11 +802,7 @@ class EvidenceSceneRuntime:
 
     @staticmethod
     def _point_jacobian_for_tangent(transform: np.ndarray, pt_local: np.ndarray, tangent: PoseTangent | None) -> np.ndarray:
-        if tangent is not None and tangent.transform == "scene_from_entity" and tangent.perturbation_side == "right":
-            px, py, pz = float(pt_local[0]), float(pt_local[1]), float(pt_local[2])
-            neg_skew = np.array([[0.0, pz, -py], [-pz, 0.0, px], [py, -px, 0.0]], dtype=float)
-            return transform[:3, :3] @ np.hstack([neg_skew, np.eye(3, dtype=float)])
-        return inspection_point_jacobian(transform, pt_local)
+        return (tangent or PoseTangent("entity_from_scene", "right")).point_jacobian(transform, pt_local)
 
     @classmethod
     def _build_task_jacobian(
@@ -821,10 +849,12 @@ class EvidenceSceneRuntime:
         max_age_ms: float = 2000.0,
         max_stddev_m: float | None = None,
         entity_point_m: Sequence[float] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Evaluate task-conditioned observability (ker(H) <= ker(J_task)) & freshness."""
         with self._lock:
             snap = self._store.snapshot()
+            self._require_cursor(snap, expected_cursor)
             clock_id = str(reference_clock_id or self._last_clock_id)
             ref_ns = int(self._last_obs_ns if reference_ns is None else reference_ns)
             max_age_ns = max(0, round(float(max_age_ms) * 1e6))
@@ -844,6 +874,14 @@ class EvidenceSceneRuntime:
                     maximum_age_ns=max_age_ns,
                     maximum_model_stddev=limits,
                 )
+                if assessment is None:
+                    eid = snap.selected_point.entity_id
+                    unavailable = snap.unavailable_poses.get(eid)
+                    return {
+                        "status": "unavailable_evidence", "entity_id": eid,
+                        "cursor": self._cursor_dict(snap.cursor), "scene_point_m": None,
+                        "detail": unavailable.reason if unavailable is not None else "entity_absent",
+                    }
                 sel_tgt = snap.selected_surface_target()
                 scene_pt = [round(float(v), 5) for v in sel_tgt.scene_point_m] if sel_tgt and sel_tgt.scene_point_m else None
                 resolved_entity = snap.selected_point.entity_id
@@ -881,7 +919,8 @@ class EvidenceSceneRuntime:
                     else ([0.028, 0.0, 0.0] if mode == "handle_grasp" else [0.0, 0.0, 0.0])
                 )
 
-            aid = f"assess-{snap.cursor.epoch}-{snap.cursor.revision}-{len(self._pinned_assessments) + 1}"
+            self._assessment_sequence += 1
+            aid = f"assess-{snap.cursor.scene_id}-{snap.cursor.epoch}-{snap.cursor.revision}-{self._assessment_sequence}"
             self._pinned_assessments[aid] = {
                 "assessment": assessment,
                 "snapshot": snap,
@@ -915,6 +954,11 @@ class EvidenceSceneRuntime:
                 "scene_point_m": scene_pt,
                 "detail": f"task_mode={mode}, status={assessment.status}, missing={list(assessment.missing_evidence)}",
             }
+
+    def release_assessment(self, assessment_id: str) -> bool:
+        """Release a completed or superseded plan's pinned snapshot."""
+        with self._lock:
+            return self._pinned_assessments.pop(assessment_id, None) is not None
 
     def revalidate_spatial_requirements(
         self,
@@ -1070,10 +1114,16 @@ class EvidenceSceneRuntime:
         target_xyz_m: Sequence[float] | None = None,
         reviewer_id: str = "operator",
         reason: str = "human_surface_selection",
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Commit an operator-selected measured surface vertex into SceneStore."""
+        """Commit a measured vertex. Pass the viewed cursor to reject stale picks."""
         with self._lock:
             snap = self._store.snapshot()
+            self._require_cursor(snap, expected_cursor)
+            if expected_cursor is not None and target_xyz_m is not None:
+                xyz = np.asarray(target_xyz_m, dtype=float)
+                if xyz.shape != (3,) or not np.isfinite(xyz).all():
+                    raise ValueError("A scene target must have three finite coordinates")
             eid = str(entity_id or "fixed_tabletop")
             if eid == "auto" and target_xyz_m is not None and len(target_xyz_m) >= 3:
                 tgt = np.asarray([float(target_xyz_m[0]), float(target_xyz_m[1]), float(target_xyz_m[2])], dtype=float)
@@ -1101,6 +1151,8 @@ class EvidenceSceneRuntime:
             pts_scene = pose.surface_points_in_scene()
             assert pts_scene is not None
             if point_index is not None:
+                if expected_cursor is not None and (type(point_index) is not int or not 0 <= point_index < len(pts_scene)):
+                    raise ValueError("Point index must identify a vertex in the viewed geometry")
                 idx = max(0, min(len(pts_scene) - 1, int(point_index)))
             elif target_xyz_m is not None and len(target_xyz_m) >= 3:
                 tgt = np.asarray([float(target_xyz_m[0]), float(target_xyz_m[1]), float(target_xyz_m[2])], dtype=float)

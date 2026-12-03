@@ -23,7 +23,110 @@ def test_sdk_geometry_survives_reset_of_live_state():
     assert report["cursor"]["revision"] == snapshot.cursor.revision
     assert "estm_path" not in report["surfaces"]["tabletop"]
     assert surface.ready and len(surface.triangles) > 0
+    report["cameras"][0]["pos_m"][0] = 123
+    cloud = runtime.surfels_payload()
+    cloud["surfels"][0][0] = 456
+    assert runtime.snapshot_dict()["cameras"][0]["pos_m"][0] == 0
+    assert runtime.surfels_payload()["surfels"][0][0] != 456
     runtime.reset()
     assert runtime.snapshot().cursor.epoch != snapshot.cursor.epoch
     assert surface.vertices_m.shape == surface.colors_rgb_u8.shape
     assert np.allclose(surface.vertices_m[:, 2], 1.0)
+
+
+def test_viewer_and_agent_share_a_revision_and_cannot_overwrite_a_newer_pick():
+    import pytest
+    from evidencescene.spatial_state import RevisionConflict
+
+    runtime = EvidenceSceneRuntime("table")
+    frame = RGBDFrameInput("camera", np.zeros((8, 8, 3), np.uint8), np.ones((8, 8)),
+                           np.eye(3), np.eye(4))
+    runtime.ingest_rgbd_bundle([frame], clock_id="sim", observation_ns=1, stride=1,
+                               plane_hint=PlaneHint(offset_m=-1.0))
+    view = runtime.surface_target_view("fixed_tabletop")
+    assert len(view["points_m"]) >= 2
+    args = dict(entity_id=view["entity_id"], expected_cursor=view["cursor"])
+    with pytest.raises(ValueError, match="vertex"):
+        runtime.select_surface_target(**args, point_index=len(view["points_m"]))
+    selected = runtime.select_surface_target(**args, point_index=0)
+    target = selected["selected_surface_target"]
+    assert target["source_cursor"] == view["cursor"]
+    assert target["geometry_ref"] == view["geometry_ref"]
+    assert target["observation_ids"] == view["observation_ids"]
+    plan = runtime.assess_spatial_requirements(task_mode="selected_point", expected_cursor=selected["cursor"])
+    assert plan["status"] == "satisfied"
+    np.testing.assert_allclose(plan["scene_point_m"], view["points_m"][0], atol=0.00001)
+    with pytest.raises(RevisionConflict):
+        runtime.select_surface_target(**args, point_index=1)
+    assert runtime.snapshot_dict()["cursor"] == selected["cursor"]
+    other = EvidenceSceneRuntime("table")
+    other.ingest_rgbd_bundle([frame], clock_id="sim", observation_ns=1, stride=1,
+                             plane_hint=PlaneHint(offset_m=-1.0))
+    other.select_surface_target(entity_id=view["entity_id"], point_index=1)
+    other_plan = other.assess_spatial_requirements(task_mode="selected_point")
+    assert other_plan["cursor"]["revision"] == plan["cursor"]["revision"]
+    assert other.revalidate_spatial_requirements(plan["assessment_id"])["decision"] == "invalidate_plan"
+    updated = runtime.select_surface_target(entity_id=view["entity_id"], expected_cursor=selected["cursor"], point_index=1)
+    with pytest.raises(RevisionConflict):
+        runtime.assess_spatial_requirements(task_mode="selected_point", expected_cursor=selected["cursor"])
+    check = runtime.revalidate_spatial_requirements(plan["assessment_id"])
+    assert (check["decision"], check["reason"], check["scene_point_m"]) == ("invalidate_plan", "surface_selection_changed", None)
+    assert runtime.changes_since(**selected["cursor"])["cursor"] == updated["cursor"]
+    runtime.store.report_pose_unavailable(runtime.snapshot().cursor, view["entity_id"], source_id="camera",
+                                          observation_id="lost", sensor_clock_id="sim", observation_ns=2, reason="occluded")
+    missing = runtime.assess_spatial_requirements(task_mode="selected_point")
+    assert (missing["status"], missing["scene_point_m"], missing["detail"]) == ("unavailable_evidence", None, "occluded")
+    runtime.reset()
+    with pytest.raises(RevisionConflict):
+        runtime.select_surface_target(**args, point_index=1)
+    assert runtime.revalidate_spatial_requirements(plan["assessment_id"])["resnapshot_required"]
+    assert runtime.snapshot_dict()["cameras"] == []
+    assert runtime.snapshot_dict()["observability"]["reason"] == "no_observations"
+
+
+def test_point_jacobian_matches_perturbation_of_the_published_pose():
+    from scipy.linalg import expm
+    from evidencescene.spatial_state import PoseTangent
+
+    transform = np.array([[0., -1., 0., 0.5], [1., 0., 0., -0.3], [0., 0., 1., 0.2], [0., 0., 0., 1.]])
+    local = np.array([.21, -.32, .08, 1.])
+    for name in ("scene_from_entity", "entity_from_scene"):
+        pose = transform if name == "scene_from_entity" else np.linalg.inv(transform)
+        for side in ("left", "right"):
+            jac = PoseTangent(name, side).point_jacobian(transform, local[:3])
+            for column, (x, y, z, dx, dy, dz) in enumerate(np.eye(6)):
+                twist = np.array([[0, -z, y, dx], [z, 0, -x, dy], [-y, x, 0, dz], [0, 0, 0, 0]])
+                step = expm(1e-7 * twist)
+                perturbed = pose @ step if side == "right" else step @ pose
+                forward = perturbed if name == "scene_from_entity" else np.linalg.inv(perturbed)
+                delta = ((forward - transform) @ local)[:3] / 1e-7
+                np.testing.assert_allclose(delta, jac[:, column], atol=1e-7)
+
+
+def test_agent_can_assess_a_selection_on_a_tracked_object_and_release_the_plan():
+    from evidencescene.observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent
+
+    runtime = EvidenceSceneRuntime("world")
+    geometry = ObjectSurface.from_points("cup", GeometryRef("tracker", 0, 1), ("rgbd",), [[.02, 0, 0]], [2])
+    pose = np.eye(4)
+    pose[0, 3] = .3
+    runtime.store.publish_pose(
+        runtime.snapshot().cursor, "cup", pose, frame_id="world",
+        gate=evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0),
+        source_id="tracker", observation_id="rgbd", sensor_clock_id="sensor", observation_ns=10,
+        geometry=geometry, tangent=PoseTangent("scene_from_entity", "right"),
+    )
+    view = runtime.surface_target_view("cup")
+    pick = runtime.select_surface_target(entity_id="cup", point_index=0, expected_cursor=view["cursor"])
+    clock = dict(reference_clock_id="sensor", reference_ns=10)
+    args = dict(task_mode="selected_point", expected_cursor=pick["cursor"], **clock)
+    plan = runtime.assess_spatial_requirements(**args)
+    check = runtime.revalidate_spatial_requirements(plan["assessment_id"], **clock)
+    assert check["decision"] == "target_available"
+    np.testing.assert_allclose(check["scene_point_m"], view["points_m"][0])
+    assert runtime.release_assessment(plan["assessment_id"])
+    assert not runtime.release_assessment(plan["assessment_id"])
+    another = runtime.assess_spatial_requirements(**args)
+    assert another["assessment_id"] != plan["assessment_id"]
+    assert runtime.revalidate_spatial_requirements(plan["assessment_id"])["decision"] == "invalidate_plan"

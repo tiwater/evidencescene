@@ -1,6 +1,6 @@
 <div align="center">
 
-# EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation
+# EvidenceScene · Shared spatial state for robot operators and agents
 
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
@@ -33,11 +33,73 @@
 </div>
 
 
+## Change the inspection point before the robot moves
+
+An operator can select a point on a reconstructed tabletop, then change their mind after TRAX has planned the approach. TRAX can ask EvidenceScene whether the selection is still current and use the revised point before sending the arm command.
+
+In the TRAX SO-101 simulator, a scripted operator moved the inspection point **181 mm**. We ran the change in both directions and measured the arm’s final distance from the intended inspection position, 70 mm above the latest selection.
+
+| Selection after planning | Execute cached coordinates | Recheck before motion |
+| --- | ---: | ---: |
+| Unchanged | 2.6 mm | 2.6 mm |
+| Left to right | 183.1 mm | 2.5 mm |
+| Right to left | 182.9 mm | 2.6 mm |
+
+Each pair starts from the same arm position and the same measured selections. Both policies issue one approach command. The results include the planner decisions, commanded positions and final arm positions for all six runs. [Inspect the recorded runs](docs/benchmarks/trax-retarget.json) · [Read the experiment code](examples/trax_retarget.py)
+
+<details>
+<summary>Rerun with an existing TRAX checkout</summary>
+
+The experiment used TRAX revision `232e81c33de629e56b6efe56d92eed1e3bd9add7`. With that checkout alongside EvidenceScene and EGL available, run these commands from the EvidenceScene root.
+
+```sh
+python -m pip install -e . -e '../trax[mujoco]' 'mujoco==3.3.0'
+MUJOCO_GL=egl python examples/trax_retarget.py \
+  ../trax/examples/single_cup_coffee_config.json /tmp/trax-retarget.json
+```
+
+</details>
+
+**Tracking speed.** In an earlier CUDA benchmark on one Tesla T4, BundleTrack’s p95 tracking update took **2.9–4.5× as long** as EvidenceScene’s across nine YCBInEOAT development recordings with reference masks. EvidenceScene had higher ADD AUC on seven and lower ADD AUC on two. This comparison times paired tracking updates with BundleTrack’s `full_audit` configuration. [Protocol and per-recording results](benchmarks/replacements/dense-rgbd-odometry/receipts/colab-ycb-suite/)
+
 ## Shared spatial state
 
-EvidenceScene is being developed toward an **Evidence-Aware Spatial State
-Runtime**: **One Spatial State, Two Interfaces**. Human reconstruction views and
-machine spatial queries consume the same revisioned spatial state.
+EvidenceScene gives a human viewer and a planning agent access to one scene. A viewer can render measured vertices and submit the vertex the operator picked. The agent can ask whether that point is usable and check it again immediately before action. Every decision carries the scene ID, epoch and revision it used.
+
+In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [Release notes](RELEASE_NOTES_3.2.0rc1.md)
+
+```sh
+evidencescene scene-handoff --interactive
+```
+
+In your application, share one runtime between the viewer and the agent. Send the cursor from the displayed view with the operator's pick. Pass the resulting commit cursor to the agent if it needs to assess that exact selection.
+
+```python
+view = runtime.surface_target_view("fixed_tabletop")
+# Render view["points_m"] in view["frame_id"] and retain the clicked vertex index.
+pick = runtime.select_surface_target(
+    entity_id=view["entity_id"], point_index=clicked_index,
+    expected_cursor=view["cursor"], reviewer_id=operator_id, reason="inspect surface",
+)
+if pick["ok"]:
+    plan = runtime.assess_spatial_requirements(
+        task_mode="selected_point", expected_cursor=pick["cursor"],
+        reference_clock_id=sensor_clock_id, reference_ns=now_in_sensor_clock(),
+    )
+    if "assessment_id" in plan:
+        try:
+            check = runtime.revalidate_spatial_requirements(
+                plan["assessment_id"], reference_clock_id=sensor_clock_id,
+                reference_ns=now_in_sensor_clock(),
+            )
+            if check["decision"] == "target_available":
+                use_inspection_target(check["scene_point_m"])
+        finally:
+            runtime.release_assessment(plan["assessment_id"])
+```
+
+On `evidencescene.spatial_state.RevisionConflict`, refresh the view and ask the operator to confirm the point on the new geometry. An agent receiving `invalidate_plan` discards its old target. A `hold` decision lets it wait for new evidence. Pass the current time in the observation clock when checking freshness on a live system.
+
 Embed `EvidenceSceneRuntime` from `evidencescene.spatial_runtime` and call
 `runtime.snapshot()` to read a committed view in process. Surface vertices,
 colors and triangle indices are available directly on
@@ -155,6 +217,8 @@ different tracker and score post-initial poses. [Per-frame clip verification](be
 ---
 
 ## 🛠️ Installation & Quick Start
+
+Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc1 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1) with the interactive operator and agent handoff.
 
 **Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$, Pillow $\ge 10$.
 

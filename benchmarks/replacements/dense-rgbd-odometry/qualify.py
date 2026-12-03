@@ -70,8 +70,11 @@ def main():
     parser.add_argument("--loftr", type=Path)
     parser.add_argument("--patches", action="store_true")
     parser.add_argument("--edges", action="store_true")
+    parser.add_argument("--volume-gate", choices=("off", "overlap", "correspondences"), default="off")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
+    if args.volume_gate != "off" and not (args.sdk and args.edges):
+        parser.error("--volume-gate requires --sdk and --edges")
     if args.device == "cuda" and not args.sdk:
         parser.error("--device cuda requires --sdk")
     cv2.setNumThreads(1)
@@ -121,7 +124,11 @@ def main():
             RegisteredBundleTrackInput,
         )
 
-        backend = MultiviewRgbdBackend(edge_refinement=args.edges, device=args.device)
+        backend = MultiviewRgbdBackend(
+            edge_refinement=args.edges,
+            volume_gate=args.volume_gate,
+            device=args.device,
+        )
     poses, latencies = [], []
     for i, stem in enumerate(stems):
         rgb = cv2.cvtColor(
@@ -185,6 +192,7 @@ def main():
     out = dict(
         sequence=spec.seq_id,
         masks=args.masks,
+        volume_gate=args.volume_gate,
         candidate=candidate,
         bundletrack=reference,
         update_process_peak_rss_kib=peak,

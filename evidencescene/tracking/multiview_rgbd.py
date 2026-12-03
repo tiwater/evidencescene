@@ -28,6 +28,10 @@ class MultiviewRgbdBackend:
     The tracking gauge has the camera axes and origin at successful initialization. Historical
     pose rows stay fixed; their geometry can be retired when a raw view leaves
     the bounded reference set.
+
+    The optional volume_gate="overlap" requires measured surface support before
+    adding another view. "correspondences" also checks each proposed volume
+    correction against available RGB-D feature matches.
     """
 
     def __init__(
@@ -35,11 +39,17 @@ class MultiviewRgbdBackend:
         *,
         edge_refinement=True,
         volumetric_anchor=True,
+        volume_gate="off",
         verify_pose=False,
         device="auto",
     ):
         self._edge_refinement = bool(edge_refinement)
         self._volumetric_anchor = bool(volumetric_anchor)
+        if volume_gate not in ("off", "overlap", "correspondences"):
+            raise ValueError("volume_gate must be off, overlap, or correspondences")
+        if volume_gate != "off" and not (self._edge_refinement and self._volumetric_anchor):
+            raise ValueError("volume_gate requires edge refinement and a volumetric anchor")
+        self._volume_gate = volume_gate
         if device == "auto":
             from ._multiview_cuda import cuda_available
 
@@ -87,7 +97,10 @@ class MultiviewRgbdBackend:
             if self._volumetric_anchor:
                 from ._volumetric_anchor import VolumetricAnchor
 
-                tracker.volume = VolumetricAnchor(accelerator=self._accelerator)
+                tracker.volume = VolumetricAnchor(
+                    accelerator=self._accelerator,
+                    volume_gate=self._volume_gate,
+                )
         else:
             tracker = PatchKeyframes()
         if self._accelerator is not None:
