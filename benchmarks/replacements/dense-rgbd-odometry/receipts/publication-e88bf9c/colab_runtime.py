@@ -6,7 +6,7 @@ import os
 import shutil
 import subprocess
 import tarfile
-from hashlib import file_digest
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -20,7 +20,10 @@ CACHE = (
 
 def digest(path):
     with Path(path).open("rb") as stream:
-        return file_digest(stream, "sha256").hexdigest()
+        checksum = sha256()
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            checksum.update(block)
+        return checksum.hexdigest()
 
 
 def store(filename, expected, parts):
