@@ -7,7 +7,7 @@ Reviewed 2026-11-26 on RTX 5090 at baseline e9dc396.
 | `README.md` | Correctly describes reconstruction baseline capabilities, but lacks target runtime/dual interfaces; NumPy minimum disagrees with package metadata | Add explicit proposed shared-state direction and links; correct minimum; retain current implementation claims as historical evidence |
 | `docs/measured-surfaces.md` | Title says 2.1 although content includes later persistent/multi-plane APIs | Remove narrow title version, explain scope; retain measured-geometry/provenance limits |
 | `benchmarks/performance/README.md` | Historical unpinned “Current” and “current tree” claims; 1.68x conflicts with recorded result summary | Label historical results and verify ratio from recorded JSON; add dated Phase 0 entry |
-| `RELEASE_NOTES_2.1.0.md` through `2.8.0` | Historical release provenance | Keep; do not rewrite history into shared-state claims |
+| [Release notes for v2.1.0 through v2.8.0](https://github.com/tiwater/evidencescene/releases) | Historical release provenance | Each tagged release carries its notes, including subsequent corrections. |
 | `papers/evidencescene/README.md`, `main.tex`, checked-in PDFs | Existing paper/evaluation scope, not the new runtime specification | Retain as reconstruction baseline evidence; add pointer to proposed shared-state work, defer manuscript rewrite until validation |
 | `detailed-evidence.*`, unused table fragments | Already explicitly marked older evidence in paper README | Keep as provenance; no deletion justified |
 | Dated competitor and kernel result snapshots | Reproducibility artifacts, not current system guarantees | Retain; never substitute kernel gains for end-to-end or physical success |

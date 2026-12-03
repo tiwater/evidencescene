@@ -5,7 +5,7 @@
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Paper (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](#-benchmarks--reproducibility) • [**License (Apache 2.0)**](LICENSE)
+[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Paper (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](#-benchmarks--reproducibility) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
 
 </div>
 
@@ -66,7 +66,7 @@ MUJOCO_GL=egl python examples/trax_retarget.py \
 
 EvidenceScene gives a human viewer and a planning agent access to one scene. A viewer can render measured vertices and submit the vertex the operator picked. The agent can ask whether that point is usable and check it again immediately before action. Every decision carries the scene ID, epoch and revision it used.
 
-In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [Release notes](RELEASE_NOTES_3.2.0rc1.md)
+In the **v3.2 release candidate**, try the handoff with a synthetic RGB-D tabletop. Pick a vertex, then revise the selection and watch the agent invalidate the old plan. Omit `--interactive` for a scripted JSON trace. Both modes run using the EvidenceScene package alone. [v3.2.0rc1 release notes](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1)
 
 ```sh
 evidencescene scene-handoff --interactive
