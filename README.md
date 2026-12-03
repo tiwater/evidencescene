@@ -1,6 +1,6 @@
 <div align="center">
 
-# EvidenceScene · Shared spatial state for robot operators and agents
+# EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation
 
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
