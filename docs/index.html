@@ -77,14 +77,6 @@
         <p class="section-subtitle">How measured surfaces, object poses and human corrections reach a robot planner</p>
       </div>
 
-      <div class="abstract-box">
-        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. It serves visualization data to external 3D viewers and spatial queries to planners from the same committed state.
-          Each revision binds an entity to its coordinate frame, geometry and observation history.
-          An operator can select a measured surface point in the 3D view, and a planner can
-          check whether that selection still supports its next action.
-          Try the terminal demo with <code>evidencescene scene-handoff --interactive</code> from the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3">v3.2.0rc3 prerelease</a>. For the stable package and its verified tracking results, see the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.1.0">v3.1.0 release</a>.</p>
-        <p>EvidenceScene’s own CPU/CUDA RGB-D tracker estimates object poses from registered observations. The viewer and planner can both trace a selection back to the measurements that support it.</p>
-      </div>
       <section id="shared-spatial-state" class="object-example" aria-labelledby="object-title">
         <h3 id="object-title">Which targets do the observations support on this cylinder?</h3>
         <p>The SO-101 simulator supplies the entity ID, pose and cylinder shape hint. EvidenceScene uses the calibrated RGB-D frames to estimate its dimensions and check which parts of a proposed grasp the observations support.</p>
@@ -111,14 +103,27 @@
             <a href="assets/examples/red-cylinder/state.json">Read the pose matrix, evidence and task responses (JSON)</a>
           </div>
         </div>
-        <h4>Two queries on scene revision 4</h4>
-        <div class="object-decisions">
-          <div><strong>Grasp the body</strong><code>target_available</code><p>The center position and cylinder axis meet this task’s spatial requirements. Revalidation returns the entity origin in metres.</p></div>
-          <div><strong>Grasp an off-axis point</strong><code>hold</code><p>The requested point is 28 mm off axis. Rotation about the cylinder axis is unresolved. Revalidation withholds the target (<code>scene_point_m: null</code>).</p></div>
-        </div>
+        <fieldset class="target-check">
+          <legend>Choose a target on the same cylinder</legend>
+          <p>Compare the two archived geometric checks on scene revision 4.</p>
+          <input type="radio" name="cylinder-target" id="target-body" value="body" checked>
+          <label for="target-body">Cylinder body</label>
+          <input type="radio" name="cylinder-target" id="target-offset" value="offset">
+          <label for="target-offset">Point 28 mm off axis</label>
+          <div class="body-result"><strong>Target available</strong><p>The center and axis are observable. The planner receives the center at <code>[0.33000, −0.01998, 1.03503]</code> metres in the scene frame.</p></div>
+          <div class="offset-result"><strong>Hold the target</strong><p>The same observations leave rotation around the cylinder axis unresolved. The hypothetical handle could lie at different positions around the rim, so the planner receives <code>scene_point_m: null</code>.</p></div>
+        </fieldset>
         <p class="object-source">These are geometric task checks in simulation. The off-axis query tests a hypothetical handle location. <a href="assets/examples/red-cylinder/rgbd.npz" download>Download both RGB-D inputs and calibration</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/shared_object.py">Replay the queries with the SDK</a>.</p>
       </section>
 
+      <div class="abstract-box">
+        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. It serves visualization data to external 3D viewers and spatial queries to planners from the same committed state.
+          Each revision binds an entity to its coordinate frame, geometry and observation history.
+          An operator can select a measured surface point in the 3D view, and a planner can
+          check whether that selection still supports its next action.
+          Try the terminal demo with <code>evidencescene scene-handoff --interactive</code> from the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3">v3.2.0rc3 prerelease</a>. For the stable package and its verified tracking results, see the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.1.0">v3.1.0 release</a>.</p>
+        <p>EvidenceScene’s own CPU/CUDA RGB-D tracker estimates object poses from registered observations. The viewer and planner can both trace a selection back to the measurements that support it.</p>
+      </div>
       <div class="value-grid-3">
         <div class="value-card">
           <div class="value-metric">2.6 mm from the revised goal</div>

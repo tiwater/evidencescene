@@ -936,17 +936,21 @@ details.supp-details summary {
 .object-agent dd { margin-bottom: .35rem; }
 .object-agent a { font-size: .88rem; }
 .object-example code { overflow-wrap: anywhere; }
-.object-decisions { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: .4rem 0 1rem; }
-.object-decisions > div { border-top: 2px solid #91ada0; padding-top: .55rem; }
-.object-decisions > div > code { display: inline-block; margin-left: .4rem; background: #d9eae0; }
-.object-decisions > div:last-child > code { background: #f4e5cb; }
-.object-decisions p { margin-top: .25rem; font-size: .93rem; }
+.target-check { min-width: 0; border: 0; padding: 0; margin: 1.1rem 0; }
+.target-check legend { font-weight: 700; }
+.target-check > p { margin: .2rem 0 .6rem; }
+.target-check label { display: inline-block; padding: .35rem .55rem .35rem .15rem; cursor: pointer; }
+.target-check input { accent-color: #28644c; }
+.target-check .body-result, .target-check .offset-result { display: none; margin-top: .45rem; padding: .7rem 1rem; background: white; border-left: 3px solid #44816b; }
+.target-check .offset-result { border-color: #a5702c; }
+#target-body:checked ~ .body-result, #target-offset:checked ~ .offset-result { display: block; }
+@media print { .target-check .body-result, .target-check .offset-result { display: block; } }
+
 @media (max-width: 760px) {
   .object-panels { grid-template-columns: 1fr 1fr; }
   .object-agent { grid-column: 1 / -1; }
 }
 @media (max-width: 520px) {
   .object-example { padding: .85rem; }
-  .object-decisions { grid-template-columns: 1fr; }
   .object-panels { gap: .65rem; }
 }
