@@ -6,11 +6,13 @@ The manuscript studies how a viewer and planner consume the same revision, how o
 
 ## Shared spatial state
 
-The manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy TRAX simulator runs, the unchanged-target control and two YCB development replays. [v3.2.0rc3 manuscript](evidencescene.pdf) · [Tagged v3.2.0rc1 paper](https://github.com/tiwater/evidencescene/releases/download/v3.2.0rc1/evidencescene.pdf) · [TRAX endpoints](../../docs/benchmarks/trax-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
+The manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy SIRA simulator runs, the unchanged-target control and two YCB development replays. [Current manuscript](evidencescene.pdf) · [Tagged v3.2.0rc1 paper](https://github.com/tiwater/evidencescene/releases/download/v3.2.0rc1/evidencescene.pdf) · [SIRA endpoints](../../docs/benchmarks/sira-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
 
 ## Scope and evidence status
 
-The six TRAX runs use a simulated arm and scripted selections. The two candidate tracking replays use reference masks and first-frame alignment on previously opened YCB recordings. Historical experiments use the split, mask source, hardware and metric stated in their tables. Physical task success and comparative operator workload remain open.
+A subsequent SIRA experiment compares a fresh object read, full reassessment and dependency revalidation across ten scripted conditions. The 90 trials include missed commands and missed opportunities under uncertain cylinder rotation. [Paired dispatch outcomes and physical protocol](../../benchmarks/receipts/sira-dispatch/)
+
+The SIRA runs use a simulated arm and scripted selections. The two candidate tracking replays use reference masks and first-frame alignment on previously opened YCB recordings. Historical experiments use the split, mask source, hardware and metric stated in their tables. Physical task success and comparative operator workload remain open.
 
 The rc3 evaluation compares the optional oriented-texture tracker, the SDK default and archived BundleTrack on all nine YCBInEOAT reference-mask recordings. [Scores and trajectories](../../benchmarks/receipts/oriented-texture-ycb/) A subsequent replay measured both SDK modes and the rebuilt comparator sequentially on the same Colab T4. [Same-device scores and timings](../../benchmarks/receipts/rc3-paired-t4/)
 

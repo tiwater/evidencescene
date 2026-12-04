@@ -92,9 +92,9 @@ failure never encounters the change. Commands, cursor, authority changes and
 measured endpoints are flushed to a fresh JSONL file.
 
 ```sh
-# Use the TRAX interpreter, config and MuJoCo environment documented in E5.
-"$TRAX_PYTHON" benchmarks/planning/bench_so101_operator.py \
-  "$TRAX/examples/single_cup_coffee_config.json" "$OUT/trial.jsonl" \
+# Use the SIRA interpreter, config and MuJoCo environment documented in E5.
+"$SIRA_PYTHON" benchmarks/planning/bench_so101_operator.py \
+  "$SIRA/examples/single_cup_coffee_config.json" "$OUT/trial.jsonl" \
   --trial-id trial-001 --mode assisted --operator operator-01
 ```
 
@@ -913,7 +913,7 @@ OPENBLAS_NUM_THREADS=1 "$BT_VENV/bin/python" \
 
 ### Revision-aware dispatch in the SO-101 simulator (E5)
 
-Nine fresh TRAX MuJoCo environments reconstruct the same tabletop cloud
+Nine fresh SIRA MuJoCo environments reconstruct the same tabletop cloud
 (hash identical across trials). Each simulation starts with the same selected
 inspection point and one valid plan. Before dispatch, the script either
 makes no change, publishes an unrelated fixed simulation-world reference,
@@ -939,11 +939,11 @@ human workload, physical execution or wall-clock recovery time.
 ```sh
 MUJOCO_GL=egl __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
   LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
-  "$TRAX_PYTHON" benchmarks/planning/bench_so101_revision.py \
-  "$TRAX/examples/single_cup_coffee_config.json" "$OUT"
+  "$SIRA_PYTHON" benchmarks/planning/bench_so101_revision.py \
+  "$SIRA/examples/single_cup_coffee_config.json" "$OUT"
 ```
 
-TRAX revision e6f4cce40d4b6da6e88b2bec82cba0a63259928f; MuJoCo 3.3.0.
+The archived run used host revision `e6f4cce40d4b6da6e88b2bec82cba0a63259928f` before the SIRA package rename, with MuJoCo 3.3.0. The current script imports `sira`.
 [Per-trial selections, decisions, endpoints and simulation times](../../benchmarks/receipts/v3/so101-planning.json)
 
 A separate three-policy check resets the scene after planning, rebuilds the

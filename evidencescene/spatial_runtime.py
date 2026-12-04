@@ -12,7 +12,7 @@ Owns:
   active-perception forecasting (`evaluate_observation`), and provenance-tagged
   operator surface target selection (`select_surface_point`)
 
-Zero dependencies on TRAX, LLMs, or specific simulators.
+Zero dependencies on SIRA, LLMs, or specific simulators.
 """
 
 from __future__ import annotations

@@ -2,8 +2,8 @@ from pathlib import Path
 import sys, json, argparse
 import numpy as np
 from PIL import Image
-from trax.config import SceneConfig
-from trax.host_driver import create_host_driver
+from sira.config import SceneConfig
+from sira.host_driver import create_host_driver
 
 parser = argparse.ArgumentParser(
     description="Capture calibrated SO-101 endpoint views for the revision figure"

@@ -102,7 +102,7 @@ function start(receipt) {
 }
 
 try {
-  const result = await fetch("../benchmarks/trax-retarget.json");
+  const result = await fetch("../benchmarks/sira-retarget.json");
   if (!result.ok) throw new Error(result.statusText);
   start(await result.json());
 } catch {

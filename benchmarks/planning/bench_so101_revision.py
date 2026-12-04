@@ -7,8 +7,8 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from trax.config import SceneConfig
-from trax.host_driver import create_host_driver
+from sira.config import SceneConfig
+from sira.host_driver import create_host_driver
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "examples")]
@@ -87,6 +87,6 @@ if __name__ == "__main__":
                 rows.append(trial(driver, event, policy))
             finally:
                 driver.close()
-    args.output.write_text(json.dumps({"backend": "trax-mujoco-so101", "config_sha256":
+    args.output.write_text(json.dumps({"backend": "sira-mujoco-so101", "config_sha256":
                               hashlib.sha256(args.config.read_bytes()).hexdigest(), "rows": rows},
                               indent=2, allow_nan=False) + "\n")

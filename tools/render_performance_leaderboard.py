@@ -131,13 +131,26 @@ def same_host():
     }
 
 
+def dispatch_table():
+    summary = read(RECEIPTS / "sira-dispatch/scores.json")["summary"]
+    rows = []
+    for key, label in (("reread_object", "Reread object and selection"),
+                       ("replan_on_revision", "Reassess on any revision"),
+                       ("revalidate_dependencies", "Revalidate dependencies")):
+        run = summary[key]
+        rows.append((label, f'{run["released"]}/{run["trials"]}', str(run["wrong_release"]),
+                     str(run["hindsight_unnecessary_hold"]), str(run["reached"])))
+    return table("SIRA simulated overhead approaches", ("Policy", "Issued / trials",
+                 "Wrong commands", "Valid targets withheld", "Reached within 15 mm"), rows)
+
+
 def shared_state():
-    cases = read(ROOT / "docs/benchmarks/trax-retarget.json")["cases"]
+    cases = read(ROOT / "docs/benchmarks/sira-retarget.json")["cases"]
     rows = []
     for name, label in (("unchanged", "Unchanged"), ("left_to_right", "Left → right"), ("right_to_left", "Right → left")):
         errors = [cases[name][policy]["error_to_latest_goal_mm"] for policy in ("cached", "revalidated")]
         rows.append((label, *(f"{e:.1f}" for e in errors)))
-    return {"state-table": table("Distance to the latest inspection approach position",
+    return {"dispatch-table": dispatch_table(), "state-table": table("Distance to the latest inspection approach position",
                                  ("Scripted selection", "Cached goal (mm)", "Revalidated goal (mm)"), rows)}
 
 

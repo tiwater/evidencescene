@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Change an inspection target and inspect the EvidenceScene agent’s plan check in a recorded SO-101 simulation.">
   <title>Operator–agent handoff · EvidenceScene</title>
-  <link rel="alternate" type="application/json" href="../benchmarks/trax-retarget.json" title="Recorded agent checks and simulator outcomes">
+  <link rel="alternate" type="application/json" href="../benchmarks/sira-retarget.json" title="Recorded agent checks and simulator outcomes">
   <link rel="stylesheet" href="handoff.css">
 </head>
 <body>
@@ -45,7 +45,7 @@
       </div>
     </section>
   </div>
-  <noscript><p>Enable JavaScript to select a target, or <a href="../benchmarks/trax-retarget.json">read the recorded decisions</a>.</p></noscript>
+  <noscript><p>Enable JavaScript to select a target, or <a href="../benchmarks/sira-retarget.json">read the recorded decisions</a>.</p></noscript>
 
   <section id="outcome" hidden aria-labelledby="outcome-title">
     <h2 id="outcome-title">Where did the arm finish?</h2>
@@ -76,8 +76,8 @@ if "assessment_id" in plan:
         runtime.release_assessment(plan["assessment_id"])</pre>
       <p>If the selection cursor is already stale, handle <code>RevisionConflict</code> by refreshing the view. If the selection changes after assessment, discard the cached target and assess the current selection again. To try arbitrary vertices locally, install v3.2.0rc3 and run <code>evidencescene scene-handoff --interactive</code> on the SDK’s synthetic tabletop.</p>
     </details>
-    <p>This browser demo replays decisions and measured endpoints from paired TRAX simulator runs.
-      <a href="../benchmarks/trax-retarget.json">Recorded inputs and responses</a> · <a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc1/examples/trax_retarget.py">Experiment code</a> · <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3">SDK release</a></p>
+    <p>This browser demo replays decisions and measured endpoints from paired SIRA simulator runs.
+      <a href="../benchmarks/sira-retarget.json">Recorded inputs and responses</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/sira_retarget.py">Experiment code</a> · <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3">SDK release</a></p>
   </footer>
 </main>
 <script type="module" src="handoff.js"></script>

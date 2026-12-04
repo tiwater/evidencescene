@@ -129,7 +129,7 @@
           <div class="value-metric">2.6 mm from the revised goal</div>
           <h3>Change the inspection point before the arm moves</h3>
           <p>
-            In the TRAX SO-101 simulator, a scripted operator moved a tabletop inspection point 181 mm after planning. Rechecking the selection brought the arm within 2.6 mm of the revised approach position in both directions. Executing the cached coordinates missed by about 183 mm. With the original selection unchanged, both approaches finished 2.6 mm from the goal. <a href="benchmarks/trax-retarget.json">Inspect the six recorded runs</a>.
+            In the SIRA SO-101 simulator, a scripted operator moved a tabletop inspection point 181 mm after planning. Rechecking the selection brought the arm within 2.6 mm of the revised approach position in both directions. Executing the cached coordinates missed by about 183 mm. With the original selection unchanged, both approaches finished 2.6 mm from the goal. <a href="benchmarks/sira-retarget.json">Inspect the six recorded runs</a>. A <a href="benchmark/#shared-state">second experiment with three dispatch policies</a> shows when rereading the latest object pose suffices and when an uncertain orientation changes which target the planner can use.
           </p>
         </div>
 
@@ -296,7 +296,7 @@ evidencescene scene-handoff --interactive</pre>
     <div class="container">
       <div class="section-header">
         <h2 class="section-title">Benchmarks</h2>
-        <p class="section-subtitle"><a href="benchmark/#texture">rc3 vs. BundleTrack on T4</a> · <a href="benchmark/#candidate">rc2 vs. Open3D</a> · <a href="benchmark/#stable">Stable release</a> · <a href="benchmark/#same-host">Earlier T4 comparison</a> · <a href="benchmark/#shared-state">TRAX handoff</a></p>
+        <p class="section-subtitle"><a href="benchmark/#texture">rc3 vs. BundleTrack on T4</a> · <a href="benchmark/#candidate">rc2 vs. Open3D</a> · <a href="benchmark/#stable">Stable release</a> · <a href="benchmark/#same-host">Earlier T4 comparison</a> · <a href="benchmark/#shared-state">SIRA handoff</a></p>
       </div>
       <details id="comparisons">
         <summary>Archived research replays</summary>

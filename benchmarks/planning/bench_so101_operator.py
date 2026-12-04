@@ -8,8 +8,8 @@ import sys
 from time import monotonic_ns
 
 import numpy as np
-from trax.config import SceneConfig
-from trax.host_driver import create_host_driver
+from sira.config import SceneConfig
+from sira.host_driver import create_host_driver
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "examples")]

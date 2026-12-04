@@ -15,9 +15,9 @@ EvidenceScene gives a robot operator and a planning agent a common reference for
 
 ## Change the inspection point before the robot moves
 
-[Try the operator–agent handoff in your browser](https://tiwater.github.io/evidencescene/demo/). The browser replays recorded choices on a reconstructed tabletop after TRAX has planned an approach. TRAX can ask EvidenceScene whether the selection is still current and use the revised point before sending the arm command.
+[Try the operator–agent handoff in your browser](https://tiwater.github.io/evidencescene/demo/). The browser replays recorded choices on a reconstructed tabletop after SIRA has planned an approach. SIRA can ask EvidenceScene whether the selection is still current and use the revised point before sending the arm command.
 
-In the TRAX SO-101 simulator, a scripted operator moved the inspection point **181 mm**. We ran the change in both directions and measured the arm’s final distance from the intended inspection position, 70 mm above the latest selection.
+In the SIRA SO-101 simulator, a scripted operator moved the inspection point **181 mm**. We ran the change in both directions and measured the arm’s final distance from the intended inspection position, 70 mm above the latest selection.
 
 | Selection after planning | Execute cached coordinates | Recheck before motion |
 | --- | ---: | ---: |
@@ -25,20 +25,22 @@ In the TRAX SO-101 simulator, a scripted operator moved the inspection point **1
 | Left to right | 183.1 mm | 2.5 mm |
 | Right to left | 182.9 mm | 2.6 mm |
 
-Each pair starts from the same arm position and the same measured selections. Both policies issue one approach command. The results include the planner decisions, commanded positions and final arm positions for all six runs. [Inspect the recorded runs](docs/benchmarks/trax-retarget.json) · [Read the experiment code](examples/trax_retarget.py)
+Each pair starts from the same arm position and the same measured selections. Both policies issue one approach command. The results include the planner decisions, commanded positions and final arm positions for all six runs. [Inspect the recorded runs](docs/benchmarks/sira-retarget.json) · [Read the experiment code](examples/sira_retarget.py)
 
 <details>
-<summary>Rerun with an existing TRAX checkout</summary>
+<summary>Rerun with an existing SIRA checkout</summary>
 
-The experiment used TRAX revision `232e81c33de629e56b6efe56d92eed1e3bd9add7`. With that checkout alongside EvidenceScene and EGL available, run these commands from the EvidenceScene root.
+The current run used a SIRA working tree with the Python package under `src/sira`. The JSON records the SHA-256 of the driver, configuration, example and runtime. With a matching SIRA checkout alongside EvidenceScene and EGL available, run these commands from the EvidenceScene root.
 
 ```sh
-python -m pip install -e . -e '../trax[mujoco]' 'mujoco==3.3.0'
-MUJOCO_GL=egl python examples/trax_retarget.py \
-  ../trax/examples/single_cup_coffee_config.json /tmp/trax-retarget.json
+python -m pip install -e . -e '../sira[mujoco]' 'mujoco==3.3.0'
+MUJOCO_GL=egl python examples/sira_retarget.py \
+  ../sira/examples/single_cup_coffee_config.json /tmp/sira-retarget.json
 ```
 
 </details>
+
+**When is rereading the object enough?** All three dispatch policies followed the operator’s edits in a second SIRA experiment. When a cylinder’s axial rotation became unobservable, rereading its latest pose sent six off-axis commands 39.6 mm from their targets. Task-dependent revalidation withheld those six and three that would have succeeded. It released all nine center approaches. Full reassessment made the same release decisions and recomputed the tabletop plan three extra times when an unrelated object moved. [All 90 simulated trials and physical evaluation protocol](benchmarks/receipts/sira-dispatch/)
 
 **Interactive handoff latency.** In v3.2.0rc2 a decoded two-camera capture reached planner revalidation in 27.40 ms at p95, down from 56.76 ms on the previous build across 100 paired repetitions. The geometry, colors and selected targets matched on every pair. A separate SO-101 simulator trial timed the host’s browser click through local HTTP and planner revalidation. All 40 delayed clicks were rejected. [Measurements and reproduction commands](benchmarks/receipts/v3.2-rc2/)
 
@@ -114,7 +116,7 @@ with `cause="historical_correction"`. In-process readers can call
 `store.wait_for_changes(cursor, timeout=seconds)` to sleep until a commit or reset.
 It returns the same change batch as polling, including an empty batch on timeout.
 Readers render or plan after the call returns. EvidenceScene owns spatial evidence,
-Skill Runtime owns robot capabilities, and TRAX owns planning and orchestration.
+Skill Runtime owns robot capabilities, and SIRA owns planning and orchestration.
 
 - [Original project brief](EvidenceScene-v3.0.md)
 - [Repository-grounded architecture and migration](docs/architecture/evidencescene-v3.md)
@@ -160,7 +162,7 @@ The runtime can publish estimates from the following RGB-D tracking, observabili
 
 ## 📊 Quantitative Results
 
-The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc3 texture tracker, the rc2 handoff, the stable release, same-T4 comparisons against tracking-only BundleTrack, and the TRAX simulator handoff. The rc2 candidate has two measured YCBInEOAT recordings. In v3.2.0rc3, the optional textured-object tracker uses up to four retained views and matches the direction of printed edges. Select it with `MultiviewRgbdBackend(edge_refinement="oriented_texture", volumetric_anchor=False)`. [Current same-T4 comparison](benchmarks/receipts/rc3-paired-t4/) · [Edge and anchor ablation](benchmarks/receipts/oriented-texture-ycb/)
+The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc3 texture tracker, the rc2 handoff, the stable release, same-T4 comparisons against tracking-only BundleTrack, and the SIRA simulator handoff. The rc2 candidate has two measured YCBInEOAT recordings. In v3.2.0rc3, the optional textured-object tracker uses up to four retained views and matches the direction of printed edges. Select it with `MultiviewRgbdBackend(edge_refinement="oriented_texture", volumetric_anchor=False)`. [Current same-T4 comparison](benchmarks/receipts/rc3-paired-t4/) · [Edge and anchor ablation](benchmarks/receipts/oriented-texture-ycb/)
 
 ### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
 
@@ -633,10 +635,9 @@ A historical correction can move surface evidence away from the original
 picked point, even if the pose still satisfies its task requirements.
 
 The optional `examples/so101_inspection.py SIM_CONFIG OUTPUT.json` exercises
-the execution boundary with TRAX's MuJoCo SO-101 host driver. In an
-environment with MuJoCo 3.3.0 and TRAX commit
-`e6f4cce40d4b6da6e88b2bec82cba0a63259928f`, set `PYTHONPATH` to the
-EvidenceScene root and the TRAX `src` directory. Use the TRAX
+the execution boundary with SIRA's MuJoCo SO-101 host driver. In an
+environment with MuJoCo 3.3.0 and the SIRA host package, set `PYTHONPATH` to the
+EvidenceScene root and the SIRA `src` directory. Use the SIRA
 `examples/single_cup_coffee_config.json` configuration. The fixture picks
 two reconstructed tabletop vertices via the operator selection API, rechecks
 the plan on the simulator clock, and dispatches a 7 cm overhead approach to

@@ -56,17 +56,47 @@ def test_release_page_matches_receipts_and_homepage_links() -> None:
     for section in ("texture", "candidate", "stable", "same-host", "shared-state"):
         assert f'id="{section}"' in benchmark
         assert f'href="benchmark/#{section}"' in page
-    assert benchmark.count("<details>") == 5
+    assert benchmark.count("<details>") == 6
     assert "<details open" not in benchmark
     assert "Point2Pose" not in benchmark
     assert "upstream" not in (benchmark + page).lower()
+
+
+def test_sira_dispatch_compares_paired_observations_and_scores_holds() -> None:
+    from collections import defaultdict
+    from math import dist
+
+    receipt = json.loads((ROOT / "benchmarks/receipts/sira-dispatch/scores.json").read_text())
+    groups = defaultdict(list)
+    tolerance = receipt["tolerance_mm"]
+    for row in receipt["rows"]:
+        groups[row["repeat"], row["event"], row["task"], row["yaw_deg"]].append(row)
+        goal = row["reference_goal_m"]
+        if row["released"]:
+            error = dist(row["issued_target_m"], goal) * 1000
+            assert row["wrong_release"] == (error > tolerance)
+            assert row["reached"] == (row["end_error_mm"] <= tolerance)
+        else:
+            assert row["end_error_mm"] is None and not row["reached"]
+        nominal_valid = dist(row["nominal_target_m"], goal) * 1000 <= tolerance
+        assert row["hindsight_unnecessary_hold"] == (not row["released"] and nominal_valid)
+    assert len(groups) == 30
+    for rows in groups.values():
+        assert len(rows) == 3
+        assert {r["policy"] for r in rows} == set(receipt["summary"])
+        for key in ("input_sha256", "reference_goal_m", "start_ee_m", "nominal_target_m", "initial_target_m"):
+            assert all(r[key] == rows[0][key] for r in rows)
+    for policy, summary in receipt["summary"].items():
+        rows = [r for r in receipt["rows"] if r["policy"] == policy]
+        for key in ("released", "wrong_release", "hindsight_unnecessary_hold", "reached", "replanned"):
+            assert summary[key] == sum(r[key] for r in rows)
 
 
 def test_handoff_demo_and_pouring_replay() -> None:
     demo = ROOT / "docs" / "demo"
     handoff = (demo / "index.html").read_text()
     assert 'data-pick="A"' in handoff and 'data-pick="B"' in handoff
-    assert 'href="../benchmarks/trax-retarget.json"' in handoff
+    assert 'href="../benchmarks/sira-retarget.json"' in handoff
     assert 'href="replay.html"' in handoff
     replay = (demo / "replay.html").read_text()
     assert 'id="demo-scene3d"' in replay

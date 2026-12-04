@@ -14,7 +14,7 @@ An operator needs to identify an object, understand which parts were observed, a
 | --- | --- | --- |
 | [Four-camera pouring replay](demo/replay.html) | Inspect the carton, cup and robot in a calibrated frame at a recorded instant. The solid models come from dimensions and robot CAD. | The viewer scrubs a recording. It has no path for committing a correction and observing a planner's response. |
 | [Red cylinder on main](assets/examples/red-cylinder/state.json) | Two simulated RGB-D views support a dimensioned solid and two different geometric decisions at revision 4. The host supplied the identity, pose and shape class. | The solid approximates the observed extent. Picking an arbitrary triangle needs a mapping back to supported geometry. The task checks establish neither contact feasibility nor a successful grasp. |
-| [Operator–agent handoff](demo/) | Six simulated approaches quantify the effect of a 181 mm target edit. Browser buttons replay the recorded choices. The released terminal example makes real SDK selections on a synthetic tabletop. | A user can rerun the SDK handoff without TRAX. Repeating the arm experiment requires the matching TRAX checkout. Operator workload and physical outcomes remain unmeasured. |
+| [Operator–agent handoff](demo/) | Six simulated approaches quantify the effect of a 181 mm target edit. Browser buttons replay the recorded choices. The released terminal example makes real SDK selections on a synthetic tabletop. | A user can rerun the SDK handoff without SIRA. Repeating the arm experiment requires the matching SIRA checkout. Operator workload and physical outcomes remain unmeasured. |
 | [Paper and real-scene replays](../papers/evidencescene/main.tex) | Cookiejar frame 38 checks that 11 exported vertices and a machine query refer to one publication. Another experiment times both readers on a repeated 37-frame recording. | Neither experiment follows a person correcting a recognizable physical object through a subsequent robot plan and observed outcome. |
 
 ## Contract findings reproduced on main
@@ -33,7 +33,7 @@ The SDK also returns a candidate coordinate in the initial assessment of the uns
 
 ## Which results should lead a release
 
-Lead with the decision the shared state changed. On the two scripted target edits, the simulated arm finished 2.5–2.6 mm from the revised approach goal after revalidation and about 183 mm away using cached coordinates. The unchanged-target control was 2.6 mm under both policies. For speed, the hour-long Colab CPU replay delivered all 54,057 publications to both readers at 15 Hz. Decode-to-read p95 was 29.07 ms for the renderer and 28.95 ms for the machine reader. This timing ends at local consumption. [Arm endpoints](benchmarks/trax-retarget.json) · [Reader measurements](../benchmarks/receipts/v3/colab-endurance/shared-state-hour.json)
+Lead with the decision the shared state changed. On the two scripted target edits, the simulated arm finished 2.5–2.6 mm from the revised approach goal after revalidation and about 183 mm away using cached coordinates. The unchanged-target control was 2.6 mm under both policies. For speed, the hour-long Colab CPU replay delivered all 54,057 publications to both readers at 15 Hz. Decode-to-read p95 was 29.07 ms for the renderer and 28.95 ms for the machine reader. This timing ends at local consumption. [Arm endpoints](benchmarks/sira-retarget.json) · [Reader measurements](../benchmarks/receipts/v3/colab-endurance/shared-state-hour.json)
 
 The following comparisons answer different adoption questions.
 

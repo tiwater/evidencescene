@@ -27,15 +27,7 @@ In five paired CPU replays of a 37-frame tabletop sequence, sharing reconstructi
 between the two interfaces reduced median process CPU time from 496 to 244 ms.
 Both interfaces reproduced their respective outputs at every revision.
 The median run-level 95th percentile for delivering both outputs fell from 11.89 to 8.96 ms.
-An RGB inventory using a vision-language model returned 282 of 362 annotated
-image/category pairs on COCO128, with annotation support for 282 of its
-304 positive answers. In six TRAX SO-101 simulator runs, moving a tabletop
-inspection point 181 mm after planning left a cached command approximately
-183 mm from the revised goal. Rechecking the selection before motion brought
-the arm within 2.6 mm in both directions. With the point unchanged, both
-policies finished 2.6 mm from the goal. These experiments measure replay cost,
-semantic coverage and simulated response to edits. Comparative human
-performance and physical closed-loop task success remain open.
+In the SIRA SO-101 simulator, three dispatch policies all followed a revised operator selection. Across ten scripted conditions repeated three times, rereading the latest object pose issued six incorrect commands when an unobserved cylinder rotation displaced an off-axis target. Task-dependent revalidation withheld those commands and released all nine center approaches. It also withheld three off-axis commands that would have succeeded when the cylinder had stayed still. Reassessment on every scene revision made the same release decisions and repeated three additional assessments after an unrelated object moved. Physical task performance remains open.
 \end{abstract}
 
 \begin{figure}[!ht]
@@ -54,15 +46,18 @@ EvidenceScene maintains this information as a shared spatial state (Figure~\ref{
 
 
 
-The paper makes three contributions.
+We study the interval between choosing a target and issuing a motion command. During that interval a new observation may change the object pose, an operator may replace a selected point, or an unrelated entity may move. We ask when the original target still has enough evidence for the requested action.
 \begin{enumerate}
-\item We specify and implement a publication contract that binds measured geometry, pose, semantic observations and operator selections to a revision. A reader can inspect the supporting evidence, distinguish a missing observation from a negative answer, and revalidate an affected dependency.
-\item We connect this contract to RGB-D pose tracking, revisable surface fusion and vision-language scene inventory. The pose and surface experiments quantify how sparse depth and occlusion limit the estimates that either interface can consume.
-\item We test whether the two interfaces agree on exported geometry, measure the cost of one reconstruction versus two, and evaluate the consequences of an edit in a scripted robot inspection. We report semantic coverage, missed targets and simulation scope alongside latency.
+\item We bind an assessment to the entity, selected point, supporting observation and coordinate frame used by the planner. A viewer can revise the selection and a planner can recheck the dependencies of its pending action.
+\item We test whether the pose directions supported by an RGB-D observation constrain the requested point. A cylinder center and an off-axis material point can therefore receive different decisions from the same pose estimate.
+\item We compare three dispatch policies on matched observations in a simulated robot workcell. We score issued commands and withheld commands against the intended target, and measure the cost of sharing reconstruction between two readers on a recorded RGB-D sequence.
 \end{enumerate}
 
 \section{Related Work and Architectural Positioning}
 \label{sec:related}
+
+\paragraph{Shared planning state and task-dependent uncertainty.}
+MoveIt's planning scene monitor distributes the robot and world state to planning and visualization components~\cite{moveitpsm}. SkiROS2 uses a world model and skill conditions to coordinate planning and reactive execution~\cite{skiros2}. Naik et al. model how pose uncertainty affects success for a particular manipulation task~\cite{naik2025task}. EvidenceScene studies a narrower decision within this setting. After an operator edit or a new observation, the planner checks whether the evidence bound to its selected point still constrains the coordinates required for the pending motion. Our controlled comparisons vary this dispatch policy within one host.
 
 \paragraph{Model-Free 6-DoF Pose Tracking, Point Tracking, and Feature Matching.} Model-free RGB-D trackers estimate camera-local object motion from an initial segmented frame for manipulation~\cite{zhao2023learning,chi2023diffusion}. BundleTrack~\cite{bundletrack} combines pairwise feature matching with keyframe pose-graph optimization over sparse 3D correspondences and dense point-to-plane residuals. BundleSDF~\cite{bundlesdf} jointly optimizes a keyframe pose graph and neural implicit SDF, while FoundationPose~\cite{foundationpose} and Any6D~\cite{lee2025any6d} unify CAD and few-view reference-assisted pose estimation alongside iterative, Gaussian Splatting~\cite{kerbl20233dgs,matsuki2024monogs,keetha2024splatam}, and KV-cache trackers (BIT~\cite{song2025bit}, 6DOPE-GS~\cite{jin20256dopegs}, KV-Tracker~\cite{elich2026kvtracker}). Point2Pose~\cite{point2pose} lifts long-horizon 2D point tracks (Online BootsTAPIR~\cite{bootstap}; cf.\ TAPNext++~\cite{zholus2025tapnext}, CoTracker3~\cite{karaev2024cotracker3}) to 3D observations for SVD-RANSAC~\cite{fischler1981ransac,umeyama1991least}, GTSAM/iSAM2~\cite{gtsam,kaess2012isam2} factor-graph optimization, and incremental TSDF fusion. Replacing detector-free LoFTR~\cite{loftr} or dense RoMa~\cite{edstedt2024roma} with faster matchers (EfficientLoFTR~\cite{eloftr}, XFeat~\cite{xfeat}, ALIKED+LightGlue~\cite{aliked,lightglue}) exposes a sharp accuracy--latency frontier when foreground masks contain $<1\%$ valid sensor depth.
 
@@ -647,13 +642,13 @@ simulator trials used different tasks or control conditions. They do not
 establish relative task completion, takeover frequency or recovery time
 across the three modes.
 
-\paragraph{Paired operator edits in TRAX.}
-We also exercised the TRAX SO-101 host driver's selection and revalidation calls against the embedded EvidenceScene runtime. A scripted operator selected a measured tabletop vertex after RGB-D reconstruction. Each policy started with the same arm pose and measured selections, then sent one approach command with a 70~mm vertical clearance. Table~\ref{tab:trax-handoff} reports the simulated end-effector distance to that clearance position above the latest selection. Both directions of the 180.92~mm edit invalidated the earlier assessment. The unchanged case measures the positioning error of the approach itself. These six runs use one simulated setup and scripted choices.
+\paragraph{Paired operator edits in SIRA.}
+We also exercised the SIRA SO-101 host driver's selection and revalidation calls against the embedded EvidenceScene runtime. A scripted operator selected a measured tabletop vertex after RGB-D reconstruction. Each policy started with the same arm pose and measured selections, then sent one approach command with a 70~mm vertical clearance. Table~\ref{tab:sira-handoff} reports the simulated end-effector distance to that clearance position above the latest selection. Both directions of the 180.92~mm edit invalidated the earlier assessment. The unchanged case measures the positioning error of the approach itself. These six runs use one simulated setup and scripted choices.
 
 \begin{table}[htbp]
 \centering
-\caption{Distance to the intended inspection position in six paired-policy TRAX simulator runs. Each cell is one endpoint error in millimetres.}
-\label{tab:trax-handoff}
+\caption{Distance to the intended inspection position in six paired-policy SIRA simulator runs. Each cell is one endpoint error in millimetres.}
+\label{tab:sira-handoff}
 \begin{tabular}{lrr}
 \toprule
 Selection after planning & Cached coordinates & Rechecked selection \\
@@ -664,6 +659,25 @@ Right to left & 182.9 & 2.6 \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\paragraph{Three dispatch policies on matched observations.}
+We replayed two-camera simulator observations under ten scripted conditions, with three repetitions per policy. The conditions comprise an unchanged selection, an unrelated cup translation, two tabletop edits and six cylinder trials crossing two target points with true axial rotations of $0^\circ$, $+90^\circ$ and $-90^\circ$. The cylinder begins with a simulated full-pose fixture measurement. After removing the orientation cue, the host supplies the center and retains the initial rotation as the nominal orientation. The rank-five cylinder observation leaves axial rotation unresolved. We compare freshness- and version-checked object and selection reads, full reassessment on any scene revision, and revalidation of the pending action's dependencies. All three use the same approach controller. The evaluator uses the scripted tabletop position or the current MuJoCo material point as its reference. It scores command error and simulated endpoint error separately at a 15~mm tolerance.
+
+\begin{table}[htbp]
+\centering
+\caption{SIRA simulator dispatch decisions. Each policy saw the same 30 trials. Wrong commands are counted among releases. A hindsight hold counts a withheld nominal target that was within tolerance.}
+\label{tab:sira-dispatch}
+\begin{tabular}{lrrrr}
+\toprule
+Policy & Released & Wrong & Hindsight holds & Within 15 mm at end \\
+\midrule
+Reread object and selection & 30 & 6 & 0 & 24 \\
+Reassess on any revision & 21 & 0 & 3 & 21 \\
+Revalidate dependencies & 21 & 0 & 3 & 21 \\
+\bottomrule
+\end{tabular}
+\end{table}
+All three policies followed the operator edits. The six wrong releases targeted a point 28~mm off axis after a quarter turn. Their commanded positions missed by 39.6~mm. Both evidence-aware policies withheld all nine off-axis approaches after cue loss, including three valid opportunities at zero rotation. They released all nine center approaches. After the unrelated cup moved, dependency revalidation retained the tabletop target on all three repetitions, while full reassessment recomputed it. These are repeated interventions in one scene. The \href{https://github.com/tiwater/evidencescene/tree/main/benchmarks/receipts/sira-dispatch}{trial record} includes paired inputs, endpoint errors and decision-to-endpoint timings for the 21 trials completed by all three policies.
 
 \paragraph{Scope of the object and task interface on main.}
 A post-candidate SDK replay used two calibrated simulated RGB-D views of a cylinder. The simulator supplied the entity identity, pose and shape class. At one revision, 102 surface samples supported an estimated diameter of 51.8~mm and an observed axial extent of 81.1~mm. The planner could recover the center target under the body task. For a hypothetical point 28~mm off axis, uncertainty about axial rotation left the target unresolved. These queries assess geometric requirements. Contact feasibility and grasp execution require separate validation.
@@ -703,15 +717,14 @@ tensor allocation was 1.18 GiB.
 planner consume the same measured geometry while avoiding a second pass over
 the RGB-D inputs. On the recorded tabletop this saved CPU time and memory.
 The publication measurements include the work required to bind geometry and observations to a revision.
-The simulator demonstrated a separate benefit: a planner detected a changed
-target and retained its plan across an unrelated edit. The quality of the
+The simulated dispatch tests locate the benefit more precisely. A fresh object and selection read sufficed after an operator edit. When yaw became unobservable, task-dependent revalidation retained center approaches and withheld off-axis ones, at a cost of missed opportunities when the object happened to stay still. The quality of the
 underlying observations still limits both interfaces. On Laval Cookiejar the
 streaming CPU tracker used 204 MiB of peak process memory and returned all
 295 post-initial poses, but only 31 met the joint 10 mm and 10 degree Vicon
 threshold. The data support sharing evidence and revalidating plans while
 keeping observations, uncertainty and missing results visible to both consumers.
 
-\paragraph{Reproducibility.} The \href{https://tiwater.github.io/evidencescene/}{project page} provides the paper and \href{https://tiwater.github.io/evidencescene/benchmarks/trax-retarget.json}{six TRAX runs}. The \href{https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1}{v3.2.0rc1 package} provides a standalone synthetic handoff through \texttt{evidencescene scene-handoff}. Running it with \texttt{--interactive} accepts terminal selections. The repository archives the v3.1 Colab L4 verification and the \href{https://github.com/tiwater/evidencescene/tree/v3.2.0rc1/benchmarks/receipts/v3.2-development}{candidate tracking receipts}. Build the manuscript with \texttt{make paper}.
+\paragraph{Reproducibility.} The \href{https://tiwater.github.io/evidencescene/}{project page} provides the paper and \href{https://tiwater.github.io/evidencescene/benchmarks/sira-retarget.json}{six SIRA runs}. The \href{https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc1}{v3.2.0rc1 package} provides a standalone synthetic handoff through \texttt{evidencescene scene-handoff}. Running it with \texttt{--interactive} accepts terminal selections. The repository archives the v3.1 Colab L4 verification and the \href{https://github.com/tiwater/evidencescene/tree/v3.2.0rc1/benchmarks/receipts/v3.2-development}{candidate tracking receipts}. Build the manuscript with \texttt{make paper}.
 
 \appendix
 
@@ -862,6 +875,9 @@ Treating unoriented SVD plane normals of circular container apertures as directe
 
 \clearpage
 \begin{thebibliography}{52}
+\bibitem{moveitpsm} MoveIt contributors, ``Planning Scene Monitor,'' \emph{MoveIt Documentation}. \url{https://moveit.picknik.ai/main/doc/concepts/planning_scene_monitor.html}
+\bibitem{skiros2} M.~Mayr, F.~Rovida, and V.~Krueger, ``SkiROS2: A skill-based robot control platform for ROS,'' in \emph{Proc. IEEE/RSJ IROS}, 2023. \url{https://arxiv.org/abs/2306.17030}
+\bibitem{naik2025task} L.~Naik, T.~M.~Iversen, A.~Kramberger, and N.~Kr{"u}ger, ``Robotic task success evaluation under multi-modal non-parametric object pose uncertainty,'' \emph{Industrial Robot}, 2025. \url{https://doi.org/10.1108/IR-10-2024-0467}
 \bibitem{bundletrack} B.~Wen and K.~Bekris, ``BundleTrack: 6D pose tracking for novel objects without instance or category-level 3D models,'' in \emph{Proc. IEEE/RSJ IROS}, 2021, pp.~8067--8074.
 \bibitem{point2pose} T.-Y.~Lin \emph{et al.}, ``Point2Pose: Occlusion-recovering 6D pose tracking and 3D reconstruction for multiple unknown objects via 2D point trackers,'' in \emph{Proc. ECCV}, 2026. \url{https://arxiv.org/abs/2604.10415v2}
 \bibitem{bundlesdf} B.~Wen \emph{et al.}, ``BundleSDF: Neural 6-DoF tracking and 3D reconstruction of unknown objects,'' in \emph{Proc. IEEE/CVF CVPR}, 2023, pp.~606--617.

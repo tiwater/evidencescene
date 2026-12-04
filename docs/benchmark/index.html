@@ -18,6 +18,16 @@
     <section id="shared-state">
       <h2>Shared spatial state <small>Simulated handoff and recorded RGB-D</small></h2>
       <p>After a scripted target change, rechecking the shared selection brought the simulated arm within 2.6 mm of the revised goal in both directions. Following the cached plan missed by about 183 mm.</p>
+      <details><summary>Three dispatch policies under edits and uncertain orientation</summary>
+        <p>All three followed both operator edits. After a cylinder lost its yaw cue, rereading the latest pose issued six commands 39.6 mm from their intended off-axis targets. Full reassessment and dependency revalidation each withheld those six and three more that would have succeeded. Both released all nine center approaches. Dependency revalidation also kept the existing plan on all three unrelated edits.</p>
+        <!-- dispatch-table --><div class="scroll-table" tabindex="0" role="region" aria-label="SIRA simulated overhead approaches"><table><caption>SIRA simulated overhead approaches</caption><thead><tr><th scope="col">Policy</th><th scope="col">Issued / trials</th><th scope="col">Wrong commands</th><th scope="col">Valid targets withheld</th><th scope="col">Reached within 15 mm</th></tr></thead>
+<tbody>
+<tr><th scope="row">Reread object and selection</th><td>30/30</td><td>6</td><td>0</td><td>24</td></tr>
+<tr><th scope="row">Reassess on any revision</th><td>21/30</td><td>0</td><td>3</td><td>21</td></tr>
+<tr><th scope="row">Revalidate dependencies</th><td>21/30</td><td>0</td><td>3</td><td>21</td></tr>
+</tbody></table></div><!-- /dispatch-table -->
+        <p>Ten scripted conditions, three repetitions per policy in one SIRA simulator scene. The arm approached 70 mm above each target. <a href="https://github.com/tiwater/evidencescene/tree/main/benchmarks/receipts/sira-dispatch">Paired trial records, timings and physical evaluation protocol</a>.</p>
+      </details>
       <details><summary>Arm endpoints, reconstruction cost and local reader timings</summary>
         <!-- state-table --><div class="scroll-table" tabindex="0" role="region" aria-label="Distance to the latest inspection approach position"><table><caption>Distance to the latest inspection approach position</caption><thead><tr><th scope="col">Scripted selection</th><th scope="col">Cached goal (mm)</th><th scope="col">Revalidated goal (mm)</th></tr></thead>
 <tbody>
@@ -26,7 +36,7 @@
 <tr><th scope="row">Right → left</th><td>182.9</td><td>2.6</td></tr>
 </tbody></table></div><!-- /state-table -->
         <p>The goal is an approach position 70 mm above the selected point. Each row compares two policies under the same scripted selection.</p>
-        <p class="sources"><a href="../benchmarks/trax-retarget.json">Simulator measurements</a> <a href="../#shared-spatial-state">Viewer and agent example</a></p>
+        <p class="sources"><a href="../benchmarks/sira-retarget.json">Simulator measurements</a> <a href="../#shared-spatial-state">Viewer and agent example</a></p>
         <p><!-- handoff-timing -->Across 100 paired repetitions of one two-camera simulator capture, decoded input to planner revalidation took 27.40 ms at p95 (previous SDK 56.76 ms). In a separate loopback HTTP trial, 40 scripted browser clicks reached planner revalidation in 61.75 ms at p95.<!-- /handoff-timing --> <a href="https://github.com/tiwater/evidencescene/tree/v3.2.0rc2/benchmarks/receipts/v3.2-rc2">Timing samples and protocol</a>.</p>
         <p>Across five paired runs on 37 recorded tabletop frames, sharing a reconstruction reduced median process CPU time from 496 to 244 ms. Median run-level p95 to both outputs fell from 11.89 to 8.96 ms. Viewer and query outputs matched their respective outputs with separate reconstructors on every frame. <a href="https://github.com/tiwater/evidencescene/tree/v3.2.0rc1/benchmarks/receipts/v3/shared-computation">Paired CPU measurements</a>.</p>
         <p>In a separate one-hour Colab CPU replay at 15 Hz, both local consumers received all 54,057 publications. Decode-to-read p95 was 29.07 ms for the renderer and 28.95 ms for the machine reader. The clock stops before network transmission or display. <a href="https://github.com/tiwater/evidencescene/blob/v3.2.0rc1/benchmarks/receipts/v3/colab-endurance/shared-state-hour.json">Reader timing record</a>.</p>

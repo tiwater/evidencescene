@@ -1,4 +1,4 @@
-"""Run a revision-aware inspection approach in the optional TRAX MuJoCo SO-101 simulator."""
+"""Run a revision-aware inspection approach in the optional SIRA MuJoCo SO-101 simulator."""
 import argparse
 from dataclasses import asdict
 import hashlib
@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 import numpy as np
-from trax.config import SceneConfig
-from trax.host_driver import create_host_driver
+from sira.config import SceneConfig
+from sira.host_driver import create_host_driver
 
 from evidencescene.observability import evaluate_schur_observability_gate
 from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, SceneStore
@@ -76,7 +76,7 @@ def run(driver):
         plan = snap.assess_selected_point(maximum_age_ns=2_000_000_000, **sim_clock(driver))
         attempts.append(execute(driver, store, plan))
         prior_plan = plan
-    return {"backend": "trax-mujoco-so101", "selection_input": "scripted", "source_cameras": cameras,
+    return {"backend": "sira-mujoco-so101", "selection_input": "scripted", "source_cameras": cameras,
             "cloud_sha256": digest, "table_points": len(points), "selections": selections, "attempts": attempts}
 
 

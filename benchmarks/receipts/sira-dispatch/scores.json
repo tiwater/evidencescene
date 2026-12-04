@@ -1,0 +1,3937 @@
+{
+  "evidence_source": "SIRA MuJoCo SO-101 simulator",
+  "mujoco_version": "3.3.0",
+  "tolerance_mm": 15,
+  "repeats": 3,
+  "rows": [
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "ba156cb2bda41485a2223aa1e721a790f2adfcb86daa99a799a1d547becaa429",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.072488,
+      "decision_to_endpoint_ms": 4.599297,
+      "repeat": 0
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "ba156cb2bda41485a2223aa1e721a790f2adfcb86daa99a799a1d547becaa429",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.071136,
+      "decision_to_endpoint_ms": 4.599708,
+      "repeat": 0
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "ba156cb2bda41485a2223aa1e721a790f2adfcb86daa99a799a1d547becaa429",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.15233,
+      "decision_to_endpoint_ms": 4.73181,
+      "repeat": 0
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.202786,
+      "decision_to_endpoint_ms": 4.85808,
+      "repeat": 0
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.166277,
+      "decision_to_endpoint_ms": 4.880673,
+      "repeat": 0
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.074342,
+      "decision_to_endpoint_ms": 4.586973,
+      "repeat": 0
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.208628,
+      "decision_to_endpoint_ms": 5.046459,
+      "repeat": 0
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.072328,
+      "decision_to_endpoint_ms": 4.812583,
+      "repeat": 0
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.155937,
+      "decision_to_endpoint_ms": 4.664571,
+      "repeat": 0
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "552e32ee5ee9b10c68fd2aed5f24b2f0b3c84c43074b1fd0e1245c567a6fa12d",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.069963,
+      "decision_to_endpoint_ms": 4.554482,
+      "repeat": 0
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "552e32ee5ee9b10c68fd2aed5f24b2f0b3c84c43074b1fd0e1245c567a6fa12d",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.16244,
+      "decision_to_endpoint_ms": 4.678378,
+      "repeat": 0
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "552e32ee5ee9b10c68fd2aed5f24b2f0b3c84c43074b1fd0e1245c567a6fa12d",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.178199,
+      "decision_to_endpoint_ms": 4.740225,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.222665,
+      "decision_to_endpoint_ms": 4.684389,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.224688,
+      "decision_to_endpoint_ms": 4.791263,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.058922,
+      "decision_to_endpoint_ms": 4.656466,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "c796dca308f7495d9f96f6e96547de34876e6a0da1644445c04fda5a7dec4f01",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.232533,
+      "decision_to_endpoint_ms": 4.759112,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "reread_object",
+      "input_sha256": "c796dca308f7495d9f96f6e96547de34876e6a0da1644445c04fda5a7dec4f01",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.058612,
+      "decision_to_endpoint_ms": 4.618854,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "replan_on_revision",
+      "input_sha256": "c796dca308f7495d9f96f6e96547de34876e6a0da1644445c04fda5a7dec4f01",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.211914,
+      "decision_to_endpoint_ms": 4.736308,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "reread_object",
+      "input_sha256": "d29a382fdf2de66b0bad93611486b5425be535bab3c36af338a8295f901203cd",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.059594,
+      "decision_to_endpoint_ms": 4.647329,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "replan_on_revision",
+      "input_sha256": "d29a382fdf2de66b0bad93611486b5425be535bab3c36af338a8295f901203cd",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.221983,
+      "decision_to_endpoint_ms": 4.748561,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "d29a382fdf2de66b0bad93611486b5425be535bab3c36af338a8295f901203cd",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.222324,
+      "decision_to_endpoint_ms": 4.790722,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": true,
+      "reached": false,
+      "decision_ms": 0.205482,
+      "decision_to_endpoint_ms": null,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": true,
+      "reached": false,
+      "decision_ms": 0.215541,
+      "decision_to_endpoint_ms": null,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "command_error_mm": 0.015428347900262864,
+      "end_error_mm": 2.421717623841579,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.058261,
+      "decision_to_endpoint_ms": 4.601862,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "706ee379c6eb867db97d05872f4bf7268b1dd7d0f6bc187be1dae97aea5a6523",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.224938,
+      "decision_to_endpoint_ms": null,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "reread_object",
+      "input_sha256": "706ee379c6eb867db97d05872f4bf7268b1dd7d0f6bc187be1dae97aea5a6523",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "command_error_mm": 39.59049090246479,
+      "end_error_mm": 41.27744614250397,
+      "wrong_release": true,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.058522,
+      "decision_to_endpoint_ms": 4.597163,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "replan_on_revision",
+      "input_sha256": "706ee379c6eb867db97d05872f4bf7268b1dd7d0f6bc187be1dae97aea5a6523",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.208227,
+      "decision_to_endpoint_ms": null,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "reread_object",
+      "input_sha256": "ece128f68a1ea2911627c385c6dbdc27eef78bace056d54992bf3dab6c24d0d6",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "command_error_mm": 39.59594759291578,
+      "end_error_mm": 41.38114635070254,
+      "wrong_release": true,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.059784,
+      "decision_to_endpoint_ms": 4.638151,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "replan_on_revision",
+      "input_sha256": "ece128f68a1ea2911627c385c6dbdc27eef78bace056d54992bf3dab6c24d0d6",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.235559,
+      "decision_to_endpoint_ms": null,
+      "repeat": 0
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "ece128f68a1ea2911627c385c6dbdc27eef78bace056d54992bf3dab6c24d0d6",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.222725,
+      "decision_to_endpoint_ms": null,
+      "repeat": 0
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.07881,
+      "decision_to_endpoint_ms": 5.611276,
+      "repeat": 1
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.154073,
+      "decision_to_endpoint_ms": 4.699958,
+      "repeat": 1
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.068721,
+      "decision_to_endpoint_ms": 4.539614,
+      "repeat": 1
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.201875,
+      "decision_to_endpoint_ms": 5.077509,
+      "repeat": 1
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.074121,
+      "decision_to_endpoint_ms": 4.573387,
+      "repeat": 1
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.176717,
+      "decision_to_endpoint_ms": 4.698716,
+      "repeat": 1
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.069042,
+      "decision_to_endpoint_ms": 4.55365,
+      "repeat": 1
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.1733,
+      "decision_to_endpoint_ms": 4.681343,
+      "repeat": 1
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.176958,
+      "decision_to_endpoint_ms": 4.783879,
+      "repeat": 1
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "ba156cb2bda41485a2223aa1e721a790f2adfcb86daa99a799a1d547becaa429",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.161017,
+      "decision_to_endpoint_ms": 4.751988,
+      "repeat": 1
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "ba156cb2bda41485a2223aa1e721a790f2adfcb86daa99a799a1d547becaa429",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.172759,
+      "decision_to_endpoint_ms": 4.70574,
+      "repeat": 1
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "ba156cb2bda41485a2223aa1e721a790f2adfcb86daa99a799a1d547becaa429",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.083258,
+      "decision_to_endpoint_ms": 5.663305,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.29395,
+      "decision_to_endpoint_ms": 4.864142,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.05814,
+      "decision_to_endpoint_ms": 4.565622,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.275886,
+      "decision_to_endpoint_ms": 4.966587,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "reread_object",
+      "input_sha256": "ce6ba624b6205dd5d590886f490fae01c901078a6c3aaa5c19c2b2f9075dc869",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.060105,
+      "decision_to_endpoint_ms": 4.66914,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "replan_on_revision",
+      "input_sha256": "ce6ba624b6205dd5d590886f490fae01c901078a6c3aaa5c19c2b2f9075dc869",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.215952,
+      "decision_to_endpoint_ms": 6.50489,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "ce6ba624b6205dd5d590886f490fae01c901078a6c3aaa5c19c2b2f9075dc869",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.226051,
+      "decision_to_endpoint_ms": 4.821981,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "replan_on_revision",
+      "input_sha256": "5aba112bb33e5eb078eed4a9787f7fb4e04ae5aa827b99c36f2b0e9af348c0ce",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.224338,
+      "decision_to_endpoint_ms": 4.765945,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "5aba112bb33e5eb078eed4a9787f7fb4e04ae5aa827b99c36f2b0e9af348c0ce",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.274593,
+      "decision_to_endpoint_ms": 6.553171,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "reread_object",
+      "input_sha256": "5aba112bb33e5eb078eed4a9787f7fb4e04ae5aa827b99c36f2b0e9af348c0ce",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.058481,
+      "decision_to_endpoint_ms": 4.876465,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "18fc2e0dcacc49aa8ce71189af22cacfba67dfb2369e151783e9a37216595ccc",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": true,
+      "reached": false,
+      "decision_ms": 0.213968,
+      "decision_to_endpoint_ms": null,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "18fc2e0dcacc49aa8ce71189af22cacfba67dfb2369e151783e9a37216595ccc",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "command_error_mm": 0.015428347900262864,
+      "end_error_mm": 2.421717623841579,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.059132,
+      "decision_to_endpoint_ms": 4.555223,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "18fc2e0dcacc49aa8ce71189af22cacfba67dfb2369e151783e9a37216595ccc",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": true,
+      "reached": false,
+      "decision_ms": 0.211563,
+      "decision_to_endpoint_ms": null,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "reread_object",
+      "input_sha256": "06c64a3c6f705ca286c875522ab7fad4a87492961c4fdd1b94490b1edff6369f",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "command_error_mm": 39.59049090246479,
+      "end_error_mm": 41.27744614250397,
+      "wrong_release": true,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.060826,
+      "decision_to_endpoint_ms": 4.942521,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "replan_on_revision",
+      "input_sha256": "06c64a3c6f705ca286c875522ab7fad4a87492961c4fdd1b94490b1edff6369f",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.243374,
+      "decision_to_endpoint_ms": null,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "06c64a3c6f705ca286c875522ab7fad4a87492961c4fdd1b94490b1edff6369f",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.215812,
+      "decision_to_endpoint_ms": null,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "replan_on_revision",
+      "input_sha256": "ece128f68a1ea2911627c385c6dbdc27eef78bace056d54992bf3dab6c24d0d6",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.251148,
+      "decision_to_endpoint_ms": null,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "ece128f68a1ea2911627c385c6dbdc27eef78bace056d54992bf3dab6c24d0d6",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.252582,
+      "decision_to_endpoint_ms": null,
+      "repeat": 1
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "reread_object",
+      "input_sha256": "ece128f68a1ea2911627c385c6dbdc27eef78bace056d54992bf3dab6c24d0d6",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "command_error_mm": 39.59594759291578,
+      "end_error_mm": 41.38114635070254,
+      "wrong_release": true,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.06291,
+      "decision_to_endpoint_ms": 4.667497,
+      "repeat": 1
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.163702,
+      "decision_to_endpoint_ms": 4.782115,
+      "repeat": 2
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.073831,
+      "decision_to_endpoint_ms": 4.649984,
+      "repeat": 2
+    },
+    {
+      "event": "unchanged",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "7606781859b5f2e7d9f2f3c295ada20190ee0d98c52b80d08f0c5bab669b26a1",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.079752,
+      "decision_to_endpoint_ms": 4.665624,
+      "repeat": 2
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "3b1fc811cc804f3e56c6af23234395d1c3e32799a5a6500360a1b83ebab3efa6",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.075675,
+      "decision_to_endpoint_ms": 4.672948,
+      "repeat": 2
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "3b1fc811cc804f3e56c6af23234395d1c3e32799a5a6500360a1b83ebab3efa6",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.179262,
+      "decision_to_endpoint_ms": 4.71092,
+      "repeat": 2
+    },
+    {
+      "event": "unrelated_motion",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "3b1fc811cc804f3e56c6af23234395d1c3e32799a5a6500360a1b83ebab3efa6",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": false,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.205903,
+      "decision_to_endpoint_ms": 5.36644,
+      "repeat": 2
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "552e32ee5ee9b10c68fd2aed5f24b2f0b3c84c43074b1fd0e1245c567a6fa12d",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.179321,
+      "decision_to_endpoint_ms": 4.868229,
+      "repeat": 2
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "552e32ee5ee9b10c68fd2aed5f24b2f0b3c84c43074b1fd0e1245c567a6fa12d",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.220079,
+      "decision_to_endpoint_ms": 5.42496,
+      "repeat": 2
+    },
+    {
+      "event": "edit_right",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "552e32ee5ee9b10c68fd2aed5f24b2f0b3c84c43074b1fd0e1245c567a6fa12d",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "command_error_mm": 5.88936329326018,
+      "end_error_mm": 7.754998388136531,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.074642,
+      "decision_to_endpoint_ms": 5.006623,
+      "repeat": 2
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "876e066f0a487c724b41284bf9daff66e06f2c355c7282fe141b7519b479ec29",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.223596,
+      "decision_to_endpoint_ms": 6.471295,
+      "repeat": 2
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "876e066f0a487c724b41284bf9daff66e06f2c355c7282fe141b7519b479ec29",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.072949,
+      "decision_to_endpoint_ms": 4.556937,
+      "repeat": 2
+    },
+    {
+      "event": "edit_left",
+      "task": "selected_point",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "876e066f0a487c724b41284bf9daff66e06f2c355c7282fe141b7519b479ec29",
+      "start_ee_m": [
+        0.3648,
+        0.0,
+        1.0727
+      ],
+      "initial_target_m": [
+        0.33746,
+        0.09501,
+        1.00177
+      ],
+      "reference_goal_m": [
+        0.34,
+        -0.09,
+        1.0
+      ],
+      "nominal_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": false,
+      "observed_pose_rank": 6,
+      "issued_target_m": [
+        0.33746,
+        -0.08591,
+        1.00177
+      ],
+      "command_error_mm": 5.129580879565148,
+      "end_error_mm": 2.9495762407505417,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.160826,
+      "decision_to_endpoint_ms": 4.647408,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "a1e178cc5f221f57ebf259ca7668451c8bf55fd9318d9ec869398df745345ef7",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.062429,
+      "decision_to_endpoint_ms": 4.498695,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "a1e178cc5f221f57ebf259ca7668451c8bf55fd9318d9ec869398df745345ef7",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.218667,
+      "decision_to_endpoint_ms": 4.801894,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "a1e178cc5f221f57ebf259ca7668451c8bf55fd9318d9ec869398df745345ef7",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32998903493319665,
+        -0.02008940425683699,
+        1.035002932396528
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02009,
+        1.035
+      ],
+      "command_error_mm": 0.0031440758974462697,
+      "end_error_mm": 1.805422542372633,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.353934,
+      "decision_to_endpoint_ms": 5.491858,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "replan_on_revision",
+      "input_sha256": "5c4a4406282424e71285f78c58116395466ca359b82befb7f9dd6a011de02795",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.278661,
+      "decision_to_endpoint_ms": 5.118647,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "5c4a4406282424e71285f78c58116395466ca359b82befb7f9dd6a011de02795",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.2311,
+      "decision_to_endpoint_ms": 4.871886,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": 90,
+      "policy": "reread_object",
+      "input_sha256": "5c4a4406282424e71285f78c58116395466ca359b82befb7f9dd6a011de02795",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999527114222305,
+        -0.020084396060596962,
+        1.0350066840777823
+      ],
+      "nominal_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.33,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.00725829076303582,
+      "end_error_mm": 1.8133193689555596,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.056869,
+      "decision_to_endpoint_ms": 4.63735,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "5aba112bb33e5eb078eed4a9787f7fb4e04ae5aa827b99c36f2b0e9af348c0ce",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.230749,
+      "decision_to_endpoint_ms": 4.704567,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "reread_object",
+      "input_sha256": "5aba112bb33e5eb078eed4a9787f7fb4e04ae5aa827b99c36f2b0e9af348c0ce",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.058742,
+      "decision_to_endpoint_ms": 4.566284,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "body_grasp",
+      "yaw_deg": -90,
+      "policy": "replan_on_revision",
+      "input_sha256": "5aba112bb33e5eb078eed4a9787f7fb4e04ae5aa827b99c36f2b0e9af348c0ce",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.33,
+        -0.01998,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3299851398780212,
+        -0.020081820113091127,
+        1.0350080640622517
+      ],
+      "nominal_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.32999,
+        -0.02008,
+        1.03501
+      ],
+      "command_error_mm": 0.005539084064972394,
+      "end_error_mm": 1.8126692175419978,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.221342,
+      "decision_to_endpoint_ms": 5.904205,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "reread_object",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "command_error_mm": 0.015428347900262864,
+      "end_error_mm": 2.421717623841579,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": true,
+      "decision_ms": 0.057911,
+      "decision_to_endpoint_ms": 4.5692,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "replan_on_revision",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": true,
+      "reached": false,
+      "decision_ms": 0.223637,
+      "decision_to_endpoint_ms": null,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 0,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "10a18218230df80d884d7a41cae4422bae57d64d3a58df1269bec17e065cd3c4",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.35798902981817093,
+        -0.020077036943818148,
+        1.0350144862262318
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02007852,
+        1.03499916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": true,
+      "reached": false,
+      "decision_ms": 0.218456,
+      "decision_to_endpoint_ms": null,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "replan_on_revision",
+      "input_sha256": "f130d29e78fbe8b6a4f45dea3c2450678bce136f65b07f195ccd267fe711edff",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.247482,
+      "decision_to_endpoint_ms": null,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "f130d29e78fbe8b6a4f45dea3c2450678bce136f65b07f195ccd267fe711edff",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.22026,
+      "decision_to_endpoint_ms": null,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": 90,
+      "policy": "reread_object",
+      "input_sha256": "f130d29e78fbe8b6a4f45dea3c2450678bce136f65b07f195ccd267fe711edff",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.32999471408786235,
+        0.00791555112941451,
+        1.0350610628076227
+      ],
+      "nominal_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35800000000000004,
+        -0.02006852,
+        1.03500916
+      ],
+      "command_error_mm": 39.59049090246479,
+      "end_error_mm": 41.27744614250397,
+      "wrong_release": true,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.09428,
+      "decision_to_endpoint_ms": 7.526076,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "revalidate_dependencies",
+      "input_sha256": "9ec1d630bfc306902b9a2e29d2b1e965ecc317ffb36dcfe68a3122be8faad411",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.352512,
+      "decision_to_endpoint_ms": null,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "reread_object",
+      "input_sha256": "9ec1d630bfc306902b9a2e29d2b1e965ecc317ffb36dcfe68a3122be8faad411",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": true,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "command_error_mm": 39.59594759291578,
+      "end_error_mm": 41.38114635070254,
+      "wrong_release": true,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.059393,
+      "decision_to_endpoint_ms": 4.723284,
+      "repeat": 2
+    },
+    {
+      "event": "yaw_cue_lost",
+      "task": "handle_grasp",
+      "yaw_deg": -90,
+      "policy": "replan_on_revision",
+      "input_sha256": "9ec1d630bfc306902b9a2e29d2b1e965ecc317ffb36dcfe68a3122be8faad411",
+      "start_ee_m": [
+        0.3636,
+        0.0,
+        1.0739
+      ],
+      "initial_target_m": [
+        0.358,
+        -0.01997,
+        1.03503
+      ],
+      "reference_goal_m": [
+        0.3300061754481882,
+        -0.04808178324221471,
+        1.0349677866181037
+      ],
+      "nominal_target_m": [
+        0.35799000000000003,
+        -0.02006852,
+        1.03500916
+      ],
+      "released": false,
+      "replanned": true,
+      "target_revision_changed": true,
+      "observed_pose_rank": 5,
+      "issued_target_m": null,
+      "command_error_mm": null,
+      "end_error_mm": null,
+      "wrong_release": false,
+      "hindsight_unnecessary_hold": false,
+      "reached": false,
+      "decision_ms": 0.208547,
+      "decision_to_endpoint_ms": null,
+      "repeat": 2
+    }
+  ],
+  "summary": {
+    "reread_object": {
+      "released": 30,
+      "replanned": 24,
+      "wrong_release": 6,
+      "hindsight_unnecessary_hold": 0,
+      "reached": 24,
+      "trials": 30,
+      "common_success_trials": 21,
+      "median_common_success_wall_ms": 4.618854,
+      "median_decision_ms": 0.0616275
+    },
+    "replan_on_revision": {
+      "released": 21,
+      "replanned": 27,
+      "wrong_release": 0,
+      "hindsight_unnecessary_hold": 3,
+      "reached": 21,
+      "trials": 30,
+      "common_success_trials": 21,
+      "median_common_success_wall_ms": 4.748561,
+      "median_decision_ms": 0.210055
+    },
+    "revalidate_dependencies": {
+      "released": 21,
+      "replanned": 24,
+      "wrong_release": 0,
+      "hindsight_unnecessary_hold": 3,
+      "reached": 21,
+      "trials": 30,
+      "common_success_trials": 21,
+      "median_common_success_wall_ms": 4.821981,
+      "median_decision_ms": 0.22016950000000002
+    }
+  },
+  "sha256": {
+    "bench_sira_dispatch.py": "743c56ee03e1b87ee8907319bb208c246ee5b2ee9847576f5e2a9344f899a7ec",
+    "single_cup_coffee_config.json": "8745bf57bf4892d44d263c903b25ea23a2b38c77ecda58d24b04ad63a6f45f04",
+    "mujoco_so101_driver.py": "752467df9d6eb41ab833f422f6c935b2857a66458f93679e9ad3687eaca49857",
+    "spatial_runtime.py": "cdc2befcf3e226589397fb8ed0641082a131f9d3d612614614a33a212ccb128e"
+  }
+}

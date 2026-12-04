@@ -10,7 +10,7 @@
 
 **Organization\:** Tiwater
 **Repository\:** `tiwater/evidencescene`
-**Related project\:** TRAX
+**Related project\:** SIRA
 **Target version\:** v3.0
 **Development machine\:** RTX 5090
 **SSH alias\:** `tims`
@@ -31,7 +31,7 @@ EvidenceScene has two primary missions explicitly established by the project own
 Both missions substantially share the same computational processes and should reside within a unified perception system.
 
 ```text
-Human Operator                TRAX / Orchestrator
+Human Operator                SIRA / Orchestrator
       |                               |
 Visual Interface              Spatial State API
       |                               |
@@ -62,21 +62,21 @@ The long-term objective is to support teleoperation, assisted manipulation, shar
 |--------|--------|
 | EvidenceScene | What is known about the physical world? |
 | Skill Runtime | What can the robot do? |
-| TRAX | What should the robot do next? |
+| SIRA | What should the robot do next? |
 
 **EvidenceScene\:** spatial estimation, entity identity, pose, geometry, observability, uncertainty, evidence provenance, state commitment, freshness, revision, visualization and spatial queries.
 
 **Skill Runtime\:** discoverable capabilities, motion and manipulation execution, robot-specific constraints, control, skill preconditions and execution feedback.
 
-**TRAX\:** reasoning, task decomposition, planning, orchestration, skill selection, human intervention coordination, observation acquisition and replanning.
+**SIRA\:** reasoning, task decomposition, planning, orchestration, skill selection, human intervention coordination, observation acquisition and replanning.
 
 EvidenceScene may assess whether available spatial evidence satisfies declared geometric requirements. It must not claim overall task feasibility or independently authorize robot execution.
 
-EvidenceScene must remain independently usable, deployable and publishable, without mandatory dependencies on TRAX, specific LLMs or robot hardware.
+EvidenceScene must remain independently usable, deployable and publishable, without mandatory dependencies on SIRA, specific LLMs or robot hardware.
 
 Out of scope: general-purpose task planning, robot control, predictive world modeling, physics simulation and replacement of independent robot safety mechanisms.
 
-The project belongs to Tiwater/TRAX, not DiceOne.
+The project belongs to Tiwater/SIRA, not DiceOne.
 
 ## 3\. Canonical Spatial State
 
@@ -236,7 +236,7 @@ The earlier name `assess_task_readiness()` was considered but `assess_spatial_re
 
 The proposed **Spatial State Contract** allows a skill or planner to declare spatial requirements and receive evidence-based assessments and subsequent revision notifications.
 
-Active perception should identify missing evidence and useful observations. TRAX determines how to acquire them using available robot capabilities.
+Active perception should identify missing evidence and useful observations. SIRA determines how to acquire them using available robot capabilities.
 
 Transport, serialization, concurrency and exact schemas remain open.
 
@@ -490,7 +490,7 @@ These are research hypotheses requiring formal analysis and experiments.
 
 ### Integration Boundary
 
-EvidenceScene maintains spatial state; Skill Runtime abstracts robot capabilities; TRAX performs reasoning and orchestration.
+EvidenceScene maintains spatial state; Skill Runtime abstracts robot capabilities; SIRA performs reasoning and orchestration.
 
 EvidenceScene remains independently usable and must not become a general-purpose planner, controller or predictive world model.
 

@@ -1,4 +1,4 @@
-"""Compare cached and revalidated tabletop inspection targets in the TRAX SO-101 simulator."""
+"""Compare cached and revalidated tabletop inspection targets in the SIRA SO-101 simulator."""
 
 import argparse
 import hashlib
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
-import trax.mujoco_so101_driver as so101
-from trax.config import SceneConfig
-from trax.host_driver import create_host_driver
+import sira.mujoco_so101_driver as so101
+from sira.config import SceneConfig
+from sira.host_driver import create_host_driver
 
 from evidencescene import spatial_runtime
 
@@ -124,7 +124,7 @@ def run(config):
         cases[name] = {"cached": cached, "revalidated": checked}
     return {
         "evidence_source": "simulator",
-        "backend": "trax-mujoco-so101",
+        "backend": "sira-mujoco-so101",
         "mujoco_version": mujoco.__version__,
         "selection_input": "scripted",
         "config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
