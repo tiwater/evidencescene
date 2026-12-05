@@ -554,6 +554,106 @@ def test_bumped_displaced_container_refuses_false_positive():
     assert verdict.reobservation_hint is not None
 
 
+def test_grasp_geometry_refines_edge_click_eliminates_wall_bias_and_checks_blocks():
+    """Verify 3D grasp synthesis rescues low-edge/front-wall clicks and rejects oversized or blocked grasps."""
+    k_fix = np.array([[155.0, 0.0, 64.0], [0.0, 155.0, 64.0], [0.0, 0.0, 1.0]])
+    fix_pos, fix_q = _overview_pose()
+    # 1. Low flat box (like cream cheese: 6x10x3.4cm) + tall can (6x6x10cm) + oversized wide block (14x14x6cm)
+    flat_box = ((-0.08, -0.02, -0.22, -0.12, 0.0, 0.034), (40, 110, 210))
+    tall_can = ((0.06, 0.12, -0.18, -0.12, 0.0, 0.100), (200, 60, 50))
+    wide_block = ((-0.12, 0.02, 0.12, 0.26, 0.0, 0.060), (140, 140, 140))
+
+    v0 = _render_synthetic_rgbd(
+        camera_id="cam_fix",
+        observation_id="f0",
+        cam_pos=fix_pos,
+        cam_quat_wxyz=fix_q,
+        intrinsics=k_fix,
+        boxes=[flat_box, tall_can, wide_block],
+        observation_ns=100,
+    )
+    pw0 = v0.depth_to_world()
+    # Intentionally pick a terrible FRONT-BOTTOM EDGE pixel on flat_box (near x=-0.02, low z!)
+    fb_v, fb_u = np.where(
+        (pw0[..., 0] > -0.026) & (pw0[..., 0] < -0.018) & (pw0[..., 1] > -0.21) & (pw0[..., 1] < -0.13) & (pw0[..., 2] > 0.008) & (pw0[..., 2] < 0.024)
+    )
+    assert len(fb_u) > 0
+    uv_flat_edge = (int(fb_u[0]), int(fb_v[0]))
+
+    # Intentionally pick a terrible FRONT VERTICAL WALL pixel on tall_can (at x=0.12, z~0.045 — 5.5cm below lid!)
+    tc_v, tc_u = np.where(
+        (pw0[..., 0] > 0.114) & (pw0[..., 0] < 0.124) & (pw0[..., 1] > -0.17) & (pw0[..., 1] < -0.13) & (pw0[..., 2] > 0.035) & (pw0[..., 2] < 0.065)
+    )
+    assert len(tc_u) > 0
+    uv_can_wall = (int(tc_u[0]), int(tc_v[0]))
+
+    wb_v, wb_u = np.where(
+        (pw0[..., 0] > -0.08) & (pw0[..., 0] < -0.02) & (pw0[..., 1] > 0.16) & (pw0[..., 1] < 0.22) & (pw0[..., 2] > 0.04)
+    )
+    uv_wide = (int(np.median(wb_u)), int(np.median(wb_v)))
+
+    ev = SpatialRelationEvaluator("grasp-scene", workspace_bounds_xy_m=(-0.35, 0.35, -0.45, 0.45), patch_radius=1)
+    r0 = ev.register_baseline(
+        {"cam_fix": v0},
+        entity_bindings={
+            "flat_box": ("cam_fix", uv_flat_edge),
+            "tall_can": ("cam_fix", uv_can_wall),
+            "wide_block": ("cam_fix", uv_wide),
+        },
+    )
+
+    # A. Flat box edge click -> refined strictly centered on box top AND table-cleared (>= 0.018m above table!)
+    g_flat = ev.assess_grasp_geometry(
+        "flat_box", cursor=r0, decision_ns=110, decision_clock_id="rig", maximum_age_ns=50, min_support_clearance_m=0.018
+    )
+    assert g_flat.decision == "ready", g_flat
+    assert g_flat.grasp_xyz_m is not None and g_flat.table_clearance_m is not None
+    assert g_flat.table_clearance_m >= 0.018 - 1e-6
+    assert abs(g_flat.grasp_xyz_m[0] - (-0.05)) < 0.012
+    assert abs(g_flat.grasp_xyz_m[1] - (-0.17)) < 0.015
+
+    # B. Tall can front-wall click -> refined onto centered top lid (not front wall x=0.12, z=0.045!)
+    g_can = ev.assess_grasp_geometry(
+        "tall_can", cursor=r0, decision_ns=110, decision_clock_id="rig", maximum_age_ns=50
+    )
+    assert g_can.decision == "ready", g_can
+    assert g_can.entity_geometry is not None
+    assert g_can.entity_geometry.top_z_m >= 0.090
+    assert abs(g_can.grasp_xyz_m[0] - 0.09) < 0.012
+    assert abs(g_can.grasp_xyz_m[1] - (-0.15)) < 0.012
+
+    # C. Oversized wide block (14cm > 8cm max jaw width) -> explicitly blocked!
+    g_wide = ev.assess_grasp_geometry(
+        "wide_block", cursor=r0, max_jaw_width_m=0.080, decision_ns=110, decision_clock_id="rig", maximum_age_ns=50
+    )
+    assert g_wide.decision == "blocked"
+    assert g_wide.reason == "object_minor_width_exceeds_max_jaw_width"
+
+    # D. Overhanging shelf directly above flat_box -> vertical approach corridor blocked!
+    shelf = ((-0.12, 0.02, -0.25, -0.10, 0.11, 0.14), (120, 90, 60))
+    v_overhang = _render_synthetic_rgbd(
+        camera_id="cam_fix",
+        observation_id="f1_overhang",
+        cam_pos=fix_pos,
+        cam_quat_wxyz=fix_q,
+        intrinsics=k_fix,
+        boxes=[flat_box, tall_can, shelf],
+        observation_ns=200,
+    )
+    r_ov = ev.ingest_observations({"cam_fix": v_overhang})
+    g_ov = ev.assess_grasp_geometry(
+        "flat_box", cursor=r_ov, decision_ns=210, decision_clock_id="rig", maximum_age_ns=50
+    )
+    assert g_ov.decision == "blocked", g_ov
+    assert g_ov.reason == "vertical_approach_corridor_blocked"
+
+    # E. Stale observation -> explicitly unknown!
+    g_stale = ev.assess_grasp_geometry(
+        "flat_box", cursor=r0, decision_ns=500, decision_clock_id="rig", maximum_age_ns=50
+    )
+    assert g_stale.decision == "unknown" and g_stale.freshness_status == "stale"
+
+
 def test_wrinkled_liner_dropped_outside_returns_verified_no():
     """Empty container with elevated interior liner + object dropped outside must return 'no', not 'unknown'."""
     k_fix = np.array([[155.0, 0.0, 64.0], [0.0, 155.0, 64.0], [0.0, 0.0, 1.0]])

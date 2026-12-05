@@ -351,6 +351,56 @@ class ApproachClearanceVerdict:
 
 
 @dataclass(frozen=True)
+class EntityGeometry3D:
+    """Multi-view fused 3D surface geometry of a single tabletop/workspace entity."""
+
+    entity_id: str
+    support_plane_z_m: float
+    base_z_m: float
+    top_z_m: float
+    height_m: float
+    bounds_xyz_m: tuple[float, float, float, float, float, float]  # x0, x1, y0, y1, z0, z1
+    extents_xyz_m: tuple[float, float, float]  # dx, dy, dz
+    centroid_xyz_m: tuple[float, float, float]
+    top_centroid_xyz_m: tuple[float, float, float]
+    minor_width_m: float
+    major_length_m: float
+    principal_axis_yaw_rad: float
+    area_cm2: float
+    point_count: int
+    raw_seed_xyz_m: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class GraspGeometryVerdict:
+    """Revisioned, collision- and clearance-checked 3D grasp geometry verdict."""
+
+    decision: str  # "ready" | "blocked" | "unknown" | "unavailable"
+    entity_id: str
+    entity_geometry: EntityGeometry3D | None
+    grasp_xyz_m: tuple[float, float, float] | None
+    safe_top_reference_xyz_m: tuple[float, float, float] | None
+    pregrasp_xyz_m: tuple[float, float, float] | None
+    grasp_yaw_rad: float | None
+    table_clearance_m: float | None
+    jaw_clearance_m: float | None
+    refinement_shift_m: float | None
+    approach_clearance: ApproachClearanceVerdict | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    decision_ns: int | None
+    decision_clock_id: str | None
+    freshness_status: str
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class WorkspaceRegion3D:
     """Reconstructed or declared 3D spatial region (concave container or flat support surface)."""
 
@@ -761,6 +811,151 @@ def extract_surface_clusters(
             )
         )
     return clusters
+
+
+def reconstruct_entity_geometry_from_rgbd(
+    views: Sequence[CalibratedCameraObservation],
+    *,
+    entity_id: str,
+    seed_world_xyz_m: tuple[float, float, float],
+    support_plane_z_m: float,
+    search_radius_m: float = 0.14,
+    pitch_m: float = 0.003,
+) -> tuple[EntityGeometry3D | None, tuple[np.ndarray, np.ndarray, np.ndarray, float, float]]:
+    """Fuse multi-view calibrated RGB-D into a 3D entity surface cluster centered on its true top face.
+
+    Isolates the upper surface band to eliminate oblique-view front-wall centroid/height bias,
+    returning ``(EntityGeometry3D | None, (zmax, obs, entity_cell_mask, x0, y0))``.
+    """
+    sx, sy, sz = (float(seed_world_xyz_m[0]), float(seed_world_xyz_m[1]), float(seed_world_xyz_m[2]))
+    x0, x1 = sx - search_radius_m, sx + search_radius_m
+    y0, y1 = sy - search_radius_m, sy + search_radius_m
+    # Cap z_max relative to seed height so overhanging shelves/cabinets above a low object
+    # do not overwrite the object's own 2.5D heightfield (approach corridor check catches them!).
+    z_cap = min(support_plane_z_m + 0.28, max(support_plane_z_m + 0.10, sz + 0.09))
+    zmax, obs = build_world_heightfield(
+        views,
+        bounds_xy_m=(x0, x1, y0, y1),
+        z_min_m=support_plane_z_m - 0.02,
+        z_max_m=z_cap,
+        pitch_m=pitch_m,
+    )
+    empty_aux = (zmax, obs, np.zeros_like(obs, dtype=bool), x0, y0)
+    occ = obs & (zmax > support_plane_z_m + 0.008)
+    if not occ.any():
+        return None, empty_aux
+
+    def _pick_component(mask: np.ndarray, *, group_dilate: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        # Bridge sub-pixel sampling gaps on coarse/far depth sensors without inflating measured coordinates!
+        grouped = ndimage.binary_dilation(mask, iterations=group_dilate) if group_dilate > 0 else mask
+        lbl, n = ndimage.label(grouped)
+        best_dist = 0.045
+        best_k = -1
+        for k in range(1, n + 1):
+            # Restrict back to true measured cells inside this connected group
+            comp = (lbl == k) & mask
+            ixs, iys = np.where(comp)
+            if len(ixs) < 8:
+                continue
+            wx = x0 + (ixs + 0.5) * pitch_m
+            wy = y0 + (iys + 0.5) * pitch_m
+            d_min = float(np.min(np.hypot(wx - sx, wy - sy)))
+            if d_min < best_dist:
+                best_dist = d_min
+                best_k = k
+        if best_k < 0:
+            return None
+        comp_mask = (lbl == best_k) & mask
+        ixs, iys = np.where(comp_mask)
+        return comp_mask, ixs, iys
+
+    # Estimate finest ground-sample distance across views at the seed to choose grouping dilation
+    min_gsd = min(
+        [
+            float(np.linalg.norm(np.asarray(v.camera_position_m) - np.asarray([sx, sy, sz]))) / max(1.0, v.intrinsics_tuple[0])
+            for v in views
+        ],
+        default=pitch_m,
+    )
+    dilate_iters = max(1, min(3, int(np.ceil(0.65 * min_gsd / pitch_m))))
+    picked = _pick_component(occ, group_dilate=dilate_iters)
+    if picked is None:
+        return None, empty_aux
+    comp_mask, ixs, iys = picked
+    wx = x0 + (ixs + 0.5) * pitch_m
+    wy = y0 + (iys + 0.5) * pitch_m
+    # If touching neighbors merged into an oversized component (> 18cm span), split without dilation!
+    if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
+        alt = _pick_component(occ, group_dilate=0)
+        if alt is not None:
+            comp_mask, ixs, iys = alt
+            wx = x0 + (ixs + 0.5) * pitch_m
+            wy = y0 + (iys + 0.5) * pitch_m
+
+    zs = zmax[ixs, iys]
+    top_z = float(np.percentile(zs, 92))
+    base_z = float(min(support_plane_z_m, float(np.percentile(zs, 5))))
+    height_m = max(0.005, top_z - support_plane_z_m)
+
+    # Isolate the upper surface band to throw away oblique front-wall bias!
+    band_depth = min(0.018, max(0.008, 0.35 * height_m))
+    top_sel = zs >= (top_z - band_depth)
+    if int(top_sel.sum()) < 8:
+        top_sel = zs >= float(np.percentile(zs, 65))
+    twx = wx[top_sel]
+    twy = wy[top_sel]
+    top_cx = 0.5 * (float(twx.min()) + float(twx.max()))
+    top_cy = 0.5 * (float(twy.min()) + float(twy.max()))
+
+    # 2D PCA on upper-surface points for minor_width_m, major_length_m, and principal axis yaw
+    pts_2d = np.column_stack([twx - top_cx, twy - top_cy])
+    if len(pts_2d) >= 4:
+        cov = np.cov(pts_2d.T)
+        evals, evecs = np.linalg.eigh(cov)
+        major_vec = evecs[:, 1]
+        minor_vec = evecs[:, 0]
+        yaw = float(np.arctan2(major_vec[1], major_vec[0]))
+        proj_maj = pts_2d @ major_vec
+        proj_min = pts_2d @ minor_vec
+        major_len = float(np.percentile(proj_maj, 96) - np.percentile(proj_maj, 4)) + pitch_m
+        minor_wid = float(np.percentile(proj_min, 96) - np.percentile(proj_min, 4)) + pitch_m
+    else:
+        yaw = 0.0
+        major_len = float(twx.max() - twx.min()) + pitch_m
+        minor_wid = float(twy.max() - twy.min()) + pitch_m
+    if minor_wid > major_len:
+        minor_wid, major_len = major_len, minor_wid
+
+    cell_cm2 = (pitch_m * 100.0) ** 2
+    geom = EntityGeometry3D(
+        entity_id=entity_id,
+        support_plane_z_m=float(support_plane_z_m),
+        base_z_m=float(base_z),
+        top_z_m=float(top_z),
+        height_m=float(height_m),
+        bounds_xyz_m=(
+            float(wx.min()),
+            float(wx.max()),
+            float(wy.min()),
+            float(wy.max()),
+            float(zs.min()),
+            float(top_z),
+        ),
+        extents_xyz_m=(
+            float(wx.max() - wx.min() + pitch_m),
+            float(wy.max() - wy.min() + pitch_m),
+            float(height_m),
+        ),
+        centroid_xyz_m=(float(wx.mean()), float(wy.mean()), float(zs.mean())),
+        top_centroid_xyz_m=(float(top_cx), float(top_cy), float(top_z)),
+        minor_width_m=float(minor_wid),
+        major_length_m=float(major_len),
+        principal_axis_yaw_rad=float(yaw),
+        area_cm2=float(len(ixs) * cell_cm2),
+        point_count=int(len(ixs)),
+        raw_seed_xyz_m=(sx, sy, sz),
+    )
+    return geom, (zmax, obs, comp_mask, x0, y0)
 
 
 @dataclass(frozen=True)
@@ -2686,6 +2881,7 @@ class SpatialRelationEvaluator:
         maximum_age_ns: int | None = None,
         min_clearance_m: float = 0.025,
         require_post_baseline: bool = True,
+        packing_slots: int = 1,
     ) -> RegionClearanceVerdict:
         """Find a freshly certified free-space interior point inside ``region_id``.
 
@@ -2784,6 +2980,8 @@ class SpatialRelationEvaluator:
         occ_z_hi = min(rim_z + 0.045, overhead_cam_z - 0.08) if region.mode == "concave_container" else (rim_z + 0.18)
 
         occ_pts_list = []
+        base_hf = self._region_baseline_heightfields.get(region_id)
+        bx0, _, by0, _ = region.outer_bounds_xy_m
         for cam in obs_cams:
             view = rec.views[cam]
             pw = view.depth_to_world()
@@ -2798,7 +2996,27 @@ class SpatialRelationEvaluator:
                 & (pw[..., 2] < occ_z_hi)
             )
             if m.any():
-                occ_pts_list.append(pw[m])
+                pts_m = pw[m]
+                # Filter out static baseline interior structure (e.g. empty cloth liner folds)
+                # using the baseline region heightfield when available!
+                if base_hf is not None and require_post_baseline:
+                    bz_grid, bo_grid = base_hf
+                    ix = np.floor((pts_m[:, 0] - bx0) / 0.005).astype(int)
+                    iy = np.floor((pts_m[:, 1] - by0) / 0.005).astype(int)
+                    in_g = (ix >= 0) & (ix < bz_grid.shape[0]) & (iy >= 0) & (iy < bz_grid.shape[1])
+                    keep = np.zeros(len(pts_m), dtype=bool)
+                    if in_g.any():
+                        idx_g = np.where(in_g)[0]
+                        bz = bz_grid[ix[idx_g], iy[idx_g]]
+                        bo = bo_grid[ix[idx_g], iy[idx_g]]
+                        is_placed = (bo & ((pts_m[idx_g, 2] - bz) > 0.015)) | ((~bo) & (pts_m[idx_g, 2] > support_z + 0.050))
+                        keep[idx_g[is_placed]] = True
+                    pts_m = pts_m[keep]
+                elif not require_post_baseline and region.mode == "concave_container":
+                    # At initial baseline (empty container), ignore low floor/liner (< support_z + 0.050)
+                    pts_m = pts_m[pts_m[:, 2] > support_z + 0.050]
+                if len(pts_m) > 0:
+                    occ_pts_list.append(pts_m)
         occ_pts = np.concatenate(occ_pts_list, axis=0) if occ_pts_list else np.zeros((0, 3), dtype=np.float64)
 
         z_target = (rim_z - 0.020) if region.mode == "concave_container" else (rim_z + 0.020)
@@ -2832,9 +3050,22 @@ class SpatialRelationEvaluator:
             entry_free_by_cam[cam] = np.array([s["status"] == "observed_free" for s in fs_e["samples"]], dtype=bool)
 
         best_idx = -1
-        best_score = -1.0
+        best_score = -1e9
         best_clearance = 0.0
         best_cam: str | None = None
+        # When multiple objects (packing_slots >= 2) are planned for the same region, bias
+        # placement toward a safe off-center interior slot (still requiring >= 2.5cm clearance
+        # from walls and existing objects) so the opposite half remains open for remaining objects!
+        span_x = max(0.04, in_x1 - in_x0)
+        span_y = max(0.04, in_y1 - in_y0)
+        if packing_slots >= 2:
+            # Bias cleanly into one safe interior half (keeping >= 2.5cm clearance from walls
+            # and any existing object) so the opposite half stays wide open for subsequent objects!
+            pref_x = cx_b - 0.16 * span_x
+            pref_y = cy_b + 0.24 * span_y
+        else:
+            pref_x, pref_y = cx_b, cy_b
+
         for idx in range(len(cand_xy)):
             cert_cam = None
             for cam in obs_cams:
@@ -2847,8 +3078,14 @@ class SpatialRelationEvaluator:
             wall_margin = min(px - in_x0, in_x1 - px, py - in_y0, in_y1 - py)
             obj_dist = float(np.min(np.hypot(occ_pts[:, 0] - px, occ_pts[:, 1] - py))) if len(occ_pts) > 0 else 0.10
             clearance = min(wall_margin, obj_dist)
-            center_dist = float(np.hypot(px - cx_b, py - cy_b))
-            score = clearance - 0.15 * center_dist
+            if packing_slots >= 2:
+                if clearance < max(min_clearance_m, 0.025):
+                    continue
+                pref_dist = float(np.hypot(px - pref_x, py - pref_y))
+                score = -pref_dist + 0.15 * clearance
+            else:
+                center_dist = float(np.hypot(px - pref_x, py - pref_y))
+                score = clearance - 0.15 * center_dist
             if score > best_score:
                 best_score = score
                 best_clearance = clearance
@@ -3022,25 +3259,52 @@ class SpatialRelationEvaluator:
         all_pts = np.asarray([start + d * axis + off for d in dists for off in offsets], dtype=np.float64)
         n_off = len(offsets)
 
-        # Evaluate across all active cameras
+        # Evaluate across all active cameras: distinguish TRUE 3D obstacles inside the corridor
+        # (measured 3D surface within corridor_radius + 3.5cm of the corridor segment) from
+        # distant foreground occluders (e.g. a robot arm 25cm closer to the camera along the ray)!
         free_any = np.zeros(len(all_pts), dtype=bool)
         blocked_any = np.zeros(len(all_pts), dtype=bool)
+        corridor_hit_tol = max(0.085, corridor_radius_m + 0.065)
         for cam in active_cams:
             view = rec.views[cam]
+            pw_cam = view.depth_to_world()
+            valid_cam = view.effective_valid_mask()
+            opt_pts = view.world_to_optical(all_pts)
             fs = rec.snapshot.free_space_at_points(
                 cam,
                 view.observation_id,
-                view.world_to_optical(all_pts),
+                opt_pts,
                 rec.depth_mm[cam],
                 minimum_depth_m=max(0.05, view.min_depth_m),
                 maximum_depth_m=view.max_depth_m,
                 uncertainty_m=0.015,
             )
+            fx, fy, cx_k, cy_k = view.intrinsics_tuple
+            h_c, w_c = view.image_height, view.image_width
             for idx, sample in enumerate(fs["samples"]):
                 if sample["status"] == "observed_free":
                     free_any[idx] = True
                 elif sample["depth_margin_m"] is not None and sample["depth_margin_m"] <= 0.015:
-                    blocked_any[idx] = True
+                    oz = float(opt_pts[idx, 2])
+                    if oz > 1e-4:
+                        u_i = int(round(float(opt_pts[idx, 0]) * fx / oz + cx_k))
+                        v_i = int(round(float(opt_pts[idx, 1]) * fy / oz + cy_k))
+                        if 0 <= u_i < w_c and 0 <= v_i < h_c and valid_cam[v_i, u_i]:
+                            surf_xyz = pw_cam[v_i, u_i]
+                            # 1) 3D distance to corridor segment (catches overhanging shelves & side obstacles)
+                            rel_s = surf_xyz - start
+                            along = float(np.dot(rel_s, axis))
+                            near_3d = (
+                                -0.04 <= along <= total_dist + 0.02
+                                and float(np.linalg.norm(rel_s - np.clip(along, 0.0, total_dist) * axis)) <= corridor_hit_tol
+                            )
+                            # 2) Directly above corridor footprint (catches solid pillars seen from overhead
+                            #    while rejecting distant foreground occluders like a robot arm along an oblique ray!)
+                            p_cur = all_pts[idx]
+                            xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
+                            above_pillar = xy_dist <= corridor_hit_tol and float(surf_xyz[2]) >= float(p_cur[2]) - 0.015
+                            if near_3d or above_pillar:
+                                blocked_any[idx] = True
 
         max_safe = 0.0
         for step_i, d in enumerate(dists):
@@ -3108,12 +3372,394 @@ class SpatialRelationEvaluator:
             metrics={**fresh_metrics, "corridor_steps": len(dists)},
         )
 
+    def assess_grasp_geometry(
+        self,
+        entity_id: str,
+        *,
+        cursor: SceneCursor | None = None,
+        seed_world_xyz_m: tuple[float, float, float] | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+        max_jaw_width_m: float = 0.080,
+        jaw_margin_m: float = 0.005,
+        finger_thickness_m: float = 0.015,
+        grasp_depth_below_top_m: float = 0.018,
+        min_support_clearance_m: float = 0.018,
+        approach_height_m: float = 0.085,
+        corridor_radius_m: float = 0.020,
+    ) -> GraspGeometryVerdict:
+        """Synthesize and certify a collision-free, table-cleared 3D grasp geometry for ``entity_id``.
+
+        Reconstructs the multi-view 3D surface geometry around the bound entity (or explicit
+        ``seed_world_xyz_m``), eliminates oblique single-pixel edge/wall bias, guarantees
+        ``grasp_z >= support_plane_z + min_support_clearance_m``, checks gripper jaw-width
+        feasibility and lateral finger clearance against nearby obstacles, and certifies the
+        vertical approach corridor via ``SpatialSnapshot.free_space_at_points``.
+        """
+        rec = self._resolve_record(cursor)
+        if rec is None:
+            cur = self.store.snapshot().cursor
+            return GraspGeometryVerdict(
+                decision="unavailable",
+                entity_id=entity_id,
+                entity_geometry=None,
+                grasp_xyz_m=None,
+                safe_top_reference_xyz_m=None,
+                pregrasp_xyz_m=None,
+                grasp_yaw_rad=None,
+                table_clearance_m=None,
+                jaw_clearance_m=None,
+                refinement_shift_m=None,
+                approach_clearance=None,
+                scene_cursor=cur,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="no_published_scene_revision",
+                missing_evidence=("scene_observation",),
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
+            rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
+        )
+        if fresh_status != "fresh":
+            return GraspGeometryVerdict(
+                decision="unknown",
+                entity_id=entity_id,
+                entity_geometry=None,
+                grasp_xyz_m=None,
+                safe_top_reference_xyz_m=None,
+                pregrasp_xyz_m=None,
+                grasp_yaw_rad=None,
+                table_clearance_m=None,
+                jaw_clearance_m=None,
+                refinement_shift_m=None,
+                approach_clearance=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="observation_not_fresh_for_grasp_geometry",
+                missing_evidence=tuple(fresh_missing),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(fresh_missing),
+                    target_entity_id=entity_id,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=None,
+                    reason="Acquire fresh calibrated RGB-D observations in the decision clock domain.",
+                ),
+                metrics=fresh_metrics,
+            )
+
+        self._verify_registered_depths(rec, active_cams)
+
+        # Resolve 3D seed: either explicit or from a freshly verified bound entity!
+        raw_seed: tuple[float, float, float] | None = seed_world_xyz_m
+        if raw_seed is None:
+            if entity_id not in self._bound_entities:
+                return GraspGeometryVerdict(
+                    decision="unknown",
+                    entity_id=entity_id,
+                    entity_geometry=None,
+                    grasp_xyz_m=None,
+                    safe_top_reference_xyz_m=None,
+                    pregrasp_xyz_m=None,
+                    grasp_yaw_rad=None,
+                    table_clearance_m=None,
+                    jaw_clearance_m=None,
+                    refinement_shift_m=None,
+                    approach_clearance=None,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason="entity_not_bound_and_no_seed_provided",
+                    missing_evidence=(f"entity_binding:{entity_id}",),
+                    metrics=fresh_metrics,
+                )
+            b_status, b_reason, _, _, b_xyz, b_metrics = self._evaluate_bound_entity(rec, entity_id)
+            if b_status != "stationary" or b_xyz is None:
+                bound = self._bound_entities[entity_id]
+                hint_xyz = (bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22)
+                return GraspGeometryVerdict(
+                    decision="unknown",
+                    entity_id=entity_id,
+                    entity_geometry=None,
+                    grasp_xyz_m=None,
+                    safe_top_reference_xyz_m=None,
+                    pregrasp_xyz_m=None,
+                    grasp_yaw_rad=None,
+                    table_clearance_m=None,
+                    jaw_clearance_m=None,
+                    refinement_shift_m=None,
+                    approach_clearance=None,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason=f"bound_entity_not_confirmed_stationary:{b_status}:{b_reason}",
+                    missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                    reobservation_hint=ReobservationHint(
+                        missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                        target_entity_id=entity_id,
+                        region_id=None,
+                        recommended_camera_role="mobile",
+                        recommended_camera_id=self._select_mobile_camera_id(rec),
+                        recommended_viewpoint_xyz_m=hint_xyz,
+                        reason="Re-observe target entity surface before synthesizing grasp geometry.",
+                    ),
+                    metrics={**fresh_metrics, **b_metrics},
+                )
+            raw_seed = b_xyz
+
+        # Estimate support plane Z from existing region or primary overview camera
+        primary_cam = self._select_primary_camera(rec)
+        first_region = next(iter(self._regions.values()), None)
+        if first_region is not None:
+            support_z = first_region.support_plane_z_m
+        else:
+            v_p = rec.views[primary_cam]
+            support_z = estimate_support_plane_z(
+                v_p.depth_to_world()[v_p.effective_valid_mask()],
+                workspace_xy=self._workspace_bounds_xy_m,
+            )
+
+        pitch = 0.003
+        geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
+            list(rec.views.values()),
+            entity_id=entity_id,
+            seed_world_xyz_m=raw_seed,
+            support_plane_z_m=support_z,
+            search_radius_m=0.14,
+            pitch_m=pitch,
+        )
+        if geom is None:
+            return GraspGeometryVerdict(
+                decision="unknown",
+                entity_id=entity_id,
+                entity_geometry=None,
+                grasp_xyz_m=None,
+                safe_top_reference_xyz_m=None,
+                pregrasp_xyz_m=None,
+                grasp_yaw_rad=None,
+                table_clearance_m=None,
+                jaw_clearance_m=None,
+                refinement_shift_m=None,
+                approach_clearance=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="entity_3d_geometry_not_reconstructible",
+                missing_evidence=(f"entity_3d_depth:{entity_id}",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"entity_3d_depth:{entity_id}",),
+                    target_entity_id=entity_id,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(raw_seed[0], raw_seed[1], raw_seed[2] + 0.22),
+                    reason="Inspect target entity overhead to reconstruct its 3D grasp surface.",
+                ),
+                metrics=fresh_metrics,
+            )
+
+        top_cx, top_cy, top_z = geom.top_centroid_xyz_m
+        # Guarantee safe Z strictly above support plane to prevent tabletop collisions!
+        safe_grasp_z = max(top_z - grasp_depth_below_top_m, support_z + min_support_clearance_m)
+        table_clearance_m = safe_grasp_z - support_z
+        grasp_xyz = (float(top_cx), float(top_cy), float(safe_grasp_z))
+        safe_top_ref_xyz = (float(top_cx), float(top_cy), float(safe_grasp_z + grasp_depth_below_top_m))
+        pregrasp_xyz = (float(top_cx), float(top_cy), float(top_z + approach_height_m))
+        refinement_shift_m = float(np.linalg.norm(np.asarray(grasp_xyz) - np.asarray(raw_seed)))
+
+        # Check physical jaw-width feasibility
+        if geom.minor_width_m > max_jaw_width_m - jaw_margin_m:
+            return GraspGeometryVerdict(
+                decision="blocked",
+                entity_id=entity_id,
+                entity_geometry=geom,
+                grasp_xyz_m=grasp_xyz,
+                safe_top_reference_xyz_m=safe_top_ref_xyz,
+                pregrasp_xyz_m=pregrasp_xyz,
+                grasp_yaw_rad=None,
+                table_clearance_m=float(table_clearance_m),
+                jaw_clearance_m=0.0,
+                refinement_shift_m=refinement_shift_m,
+                approach_clearance=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="object_minor_width_exceeds_max_jaw_width",
+                metrics={
+                    **fresh_metrics,
+                    "minor_width_m": geom.minor_width_m,
+                    "max_jaw_width_m": max_jaw_width_m,
+                },
+            )
+
+        # Evaluate lateral jaw-finger clearance against surrounding non-entity obstacles
+        non_entity_obs = obs & (~entity_mask) & (zmax > safe_grasp_z - 0.010)
+        obs_ix, obs_iy = np.where(non_entity_obs)
+        obs_xy = (
+            np.column_stack([gx0 + (obs_ix + 0.5) * pitch, gy0 + (obs_iy + 0.5) * pitch])
+            if len(obs_ix) > 0
+            else np.zeros((0, 2), dtype=np.float64)
+        )
+        candidate_yaws = [
+            float(geom.principal_axis_yaw_rad + 0.5 * np.pi),
+            0.0,
+            float(0.25 * np.pi),
+            float(0.5 * np.pi),
+            float(0.75 * np.pi),
+        ]
+        pad_offset = 0.5 * geom.minor_width_m + 0.5 * finger_thickness_m + 0.004
+        best_yaw = candidate_yaws[0]
+        best_jaw_clr = -1.0
+        for yaw in candidate_yaws:
+            dx = pad_offset * float(np.cos(yaw))
+            dy = pad_offset * float(np.sin(yaw))
+            p_pos = np.array([top_cx + dx, top_cy + dy], dtype=np.float64)
+            p_neg = np.array([top_cx - dx, top_cy - dy], dtype=np.float64)
+            if len(obs_xy) > 0:
+                d_pos = float(np.min(np.linalg.norm(obs_xy - p_pos, axis=1))) - 0.5 * finger_thickness_m
+                d_neg = float(np.min(np.linalg.norm(obs_xy - p_neg, axis=1))) - 0.5 * finger_thickness_m
+                clr = min(d_pos, d_neg)
+            else:
+                clr = 0.10
+            if clr > best_jaw_clr:
+                best_jaw_clr = clr
+                best_yaw = yaw
+
+        if best_jaw_clr < 0.004:
+            return GraspGeometryVerdict(
+                decision="blocked",
+                entity_id=entity_id,
+                entity_geometry=geom,
+                grasp_xyz_m=grasp_xyz,
+                safe_top_reference_xyz_m=safe_top_ref_xyz,
+                pregrasp_xyz_m=pregrasp_xyz,
+                grasp_yaw_rad=best_yaw,
+                table_clearance_m=float(table_clearance_m),
+                jaw_clearance_m=float(best_jaw_clr),
+                refinement_shift_m=refinement_shift_m,
+                approach_clearance=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="lateral_jaw_clearance_blocked_by_neighboring_obstacle",
+                metrics={**fresh_metrics, "best_jaw_clearance_m": float(best_jaw_clr)},
+            )
+
+        # Certify vertical approach corridor from pregrasp down to above object top surface
+        approach_end = (float(top_cx), float(top_cy), float(top_z + 0.020))
+        approach = self.assess_approach_clearance(
+            pregrasp_xyz,
+            approach_end,
+            cursor=rec.cursor,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+            corridor_radius_m=corridor_radius_m,
+            step_m=0.020,
+            safety_margin_m=0.015,
+        )
+        if approach.decision == "blocked":
+            return GraspGeometryVerdict(
+                decision="blocked",
+                entity_id=entity_id,
+                entity_geometry=geom,
+                grasp_xyz_m=grasp_xyz,
+                safe_top_reference_xyz_m=safe_top_ref_xyz,
+                pregrasp_xyz_m=pregrasp_xyz,
+                grasp_yaw_rad=best_yaw,
+                table_clearance_m=float(table_clearance_m),
+                jaw_clearance_m=float(best_jaw_clr),
+                refinement_shift_m=refinement_shift_m,
+                approach_clearance=approach,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="vertical_approach_corridor_blocked",
+                metrics={**fresh_metrics, "approach_max_safe_m": approach.max_safe_distance_m},
+            )
+        if approach.decision != "clear":
+            return GraspGeometryVerdict(
+                decision="unknown",
+                entity_id=entity_id,
+                entity_geometry=geom,
+                grasp_xyz_m=grasp_xyz,
+                safe_top_reference_xyz_m=safe_top_ref_xyz,
+                pregrasp_xyz_m=pregrasp_xyz,
+                grasp_yaw_rad=best_yaw,
+                table_clearance_m=float(table_clearance_m),
+                jaw_clearance_m=float(best_jaw_clr),
+                refinement_shift_m=refinement_shift_m,
+                approach_clearance=approach,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="vertical_approach_corridor_unobserved",
+                missing_evidence=("approach_corridor_depth",),
+                reobservation_hint=approach.reobservation_hint,
+                metrics=fresh_metrics,
+            )
+
+        return GraspGeometryVerdict(
+            decision="ready",
+            entity_id=entity_id,
+            entity_geometry=geom,
+            grasp_xyz_m=grasp_xyz,
+            safe_top_reference_xyz_m=safe_top_ref_xyz,
+            pregrasp_xyz_m=pregrasp_xyz,
+            grasp_yaw_rad=best_yaw,
+            table_clearance_m=float(table_clearance_m),
+            jaw_clearance_m=float(best_jaw_clr),
+            refinement_shift_m=refinement_shift_m,
+            approach_clearance=approach,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason="3d_grasp_geometry_and_approach_corridor_certified",
+            metrics={
+                **fresh_metrics,
+                "height_m": geom.height_m,
+                "minor_width_m": geom.minor_width_m,
+                "major_length_m": geom.major_length_m,
+                "table_clearance_m": float(table_clearance_m),
+                "jaw_clearance_m": float(best_jaw_clr),
+                "refinement_shift_m": refinement_shift_m,
+            },
+        )
+
 
 __all__ = [
     "ApproachClearanceVerdict",
     "BoundEntitySurface",
     "CalibratedCameraObservation",
+    "EntityGeometry3D",
     "FreshnessAudit",
+    "GraspGeometryVerdict",
     "RegionClearanceVerdict",
     "ReobservationHint",
     "SpatialRelationEvaluator",
@@ -3130,5 +3776,6 @@ __all__ = [
     "infer_workspace_bounds_xy",
     "lab_appearance_similarity",
     "quat_wxyz_to_rotation_matrix",
+    "reconstruct_entity_geometry_from_rgbd",
     "reconstruct_region_from_rgbd",
 ]
