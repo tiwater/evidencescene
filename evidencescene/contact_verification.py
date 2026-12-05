@@ -278,8 +278,10 @@ def evaluate_point_ray_observability(
             occluded_cams.append(str(rv.camera_id))
             max_behind_m = max(max_behind_m, z_pt - z_med)
 
-    # Multi-view free-space contradiction must not be silently swallowed by another view's surface hit
-    if free_cams and not surface_cams:
+    # Multi-view free-space contradiction must surface explicitly rather than being swallowed by another view
+    if surface_cams and free_cams:
+        status = "multi_view_conflict"
+    elif free_cams:
         status = "observed_free"
     elif surface_cams:
         status = "observed_surface"
@@ -303,34 +305,70 @@ def _estimate_local_normal(
     query_xyz: np.ndarray,
     radius_m: float = 0.040,
     *,
+    is_closed_entity: bool = False,
+    is_tabletop: bool = False,
     camera_positions_m: Sequence[np.ndarray] = (),
-) -> tuple[float, float, float] | None:
+) -> tuple[tuple[float, float, float] | None, bool]:
+    """Estimate local outward surface normal and whether its +/- sign is geometrically disambiguated."""
     if len(points_m) < 3:
-        return None
+        return None, False
     dists = np.linalg.norm(points_m - query_xyz[None, :], axis=1)
     nbrs = points_m[dists <= float(radius_m)]
     if len(nbrs) < 3:
         k = min(len(points_m), 12)
         nbrs = points_m[np.argsort(dists)[:k]]
     if len(nbrs) < 3:
-        return None
+        return None, False
     centered = nbrs - np.mean(nbrs, axis=0)
     cov = (centered.T @ centered) / max(1, len(centered))
     eigvals, eigvecs = np.linalg.eigh(cov)
     normal = eigvecs[:, int(np.argmin(eigvals))].astype(np.float64)
     n_norm = float(np.linalg.norm(normal))
     if n_norm <= 1e-9:
-        return None
+        return None, False
     normal = normal / n_norm
-    # Orient outward toward observing camera(s) when available (resolves PCA +/- sign unambiguously)
+
+    # 1. Volumetric 3D entity interior disambiguation: when `points_m` has real 3D thickness along `normal`
+    # and `query_xyz` lies on an outer boundary face, the rest of the entity sits on the inward (-normal) side,
+    # even when an overhead/front camera views a side or back face at a grazing or occluded angle!
+    if is_closed_entity and len(points_m) >= 8:
+        proj_all = (points_m - query_xyz[None, :]) @ normal
+        span_n = float(np.percentile(proj_all, 95) - np.percentile(proj_all, 5))
+        med_proj = float(np.median(proj_all))
+        if span_n >= 0.015 and abs(med_proj) >= 0.006:
+            if med_proj > 0.0:
+                normal = -normal
+            return (float(normal[0]), float(normal[1]), float(normal[2])), True
+
+    # 2. Non-grazing observing camera ray disambiguation (`|cos_incidence| >= 0.15`)
     if camera_positions_m:
-        cam_mean = np.mean(np.stack([np.asarray(c, dtype=np.float64) for c in camera_positions_m], axis=0), axis=0)
-        to_cam = cam_mean - query_xyz
-        if float(np.dot(normal, to_cam)) < 0.0:
+        unit_rays: list[np.ndarray] = []
+        for cam_p in camera_positions_m:
+            vec = np.asarray(cam_p, dtype=np.float64) - query_xyz
+            vn = float(np.linalg.norm(vec))
+            if vn > 1e-6:
+                unit_rays.append(vec / vn)
+        if unit_rays:
+            mean_ray = np.mean(np.stack(unit_rays, axis=0), axis=0)
+            mr_norm = float(np.linalg.norm(mean_ray))
+            if mr_norm > 1e-6:
+                mean_ray = mean_ray / mr_norm
+                cos_inc = float(np.dot(normal, mean_ray))
+                if abs(cos_inc) >= 0.15:
+                    if cos_inc < 0.0:
+                        normal = -normal
+                    return (float(normal[0]), float(normal[1]), float(normal[2])), True
+
+    # 3. Calibrated horizontal tabletop upward normal (+Z)
+    if is_tabletop and abs(float(normal[2])) >= 0.5:
+        if normal[2] < 0.0:
             normal = -normal
-    elif normal[2] < -1e-6 or (abs(normal[2]) <= 1e-6 and normal[0] < 0.0):
+        return (float(normal[0]), float(normal[1]), float(normal[2])), True
+
+    # 4. Grazing single-sheet fallback: canonicalize sign, mark orientation ambiguous
+    if normal[2] < -1e-6 or (abs(normal[2]) <= 1e-6 and normal[0] < 0.0):
         normal = -normal
-    return (float(normal[0]), float(normal[1]), float(normal[2]))
+    return (float(normal[0]), float(normal[1]), float(normal[2])), False
 
 
 def _find_nearest_measured_surface(
@@ -340,7 +378,7 @@ def _find_nearest_measured_surface(
     preferred_entity_id: str | None = None,
     surface_tol_m: float = 0.022,
     camera_positions_m: Sequence[np.ndarray] = (),
-) -> tuple[str | None, float | None, tuple[float, float, float] | None]:
+) -> tuple[str | None, float | None, tuple[float, float, float] | None, bool]:
     candidates: list[tuple[str, np.ndarray]] = []
     dynamic_ids = [eid for eid in snapshot.entity_poses.keys() if eid != "fixed_tabletop"]
     ordered_ids = list(dict.fromkeys(([preferred_entity_id] if preferred_entity_id else []) + dynamic_ids + ["fixed_tabletop"]))
@@ -385,12 +423,19 @@ def _find_nearest_measured_surface(
         ):
             best_id, best_dist, best_pts = cid, dmin, pts
 
-    normal = (
-        _estimate_local_normal(best_pts, query_xyz, camera_positions_m=camera_positions_m)
-        if best_pts is not None
-        else None
-    )
-    return best_id, best_dist, normal
+    if best_pts is not None:
+        is_tbl = best_id == "fixed_tabletop"
+        is_closed = bool(best_id is not None and not is_tbl and not best_id.startswith("surface:"))
+        normal, norm_disambiguated = _estimate_local_normal(
+            best_pts,
+            query_xyz,
+            is_closed_entity=is_closed,
+            is_tabletop=is_tbl,
+            camera_positions_m=camera_positions_m,
+        )
+    else:
+        normal, norm_disambiguated = None, False
+    return best_id, best_dist, normal, norm_disambiguated
 
 
 def verify_contact_against_snapshot(
@@ -411,19 +456,28 @@ def verify_contact_against_snapshot(
     ev_src = str(evidence_source_override or obs.evidence_source or "unknown")
     cur_dict = _cursor_to_dict(snapshot.cursor)
 
-    cam_positions = [np.asarray(rv.world_from_camera_4x4, dtype=np.float64).reshape(4, 4)[:3, 3] for rv in ray_views]
-    nearest_id, nearest_dist, surf_normal = _find_nearest_measured_surface(
-        snapshot,
-        query_xyz,
-        preferred_entity_id=obs.expected_target_id,
-        surface_tol_m=surface_tol_m,
-        camera_positions_m=cam_positions,
-    )
     ray_info = evaluate_point_ray_observability(
         obs.contact_point_xyz_m,
         ray_views,
         surface_tol_m=surface_tol_m,
         free_margin_m=free_margin_m,
+    )
+    cam_pos_by_id = {
+        str(rv.camera_id): np.asarray(rv.world_from_camera_4x4, dtype=np.float64).reshape(4, 4)[:3, 3]
+        for rv in ray_views
+    }
+    surf_cam_ids = ray_info["surface_cameras"]
+    orient_cam_positions = (
+        [cam_pos_by_id[cid] for cid in surf_cam_ids if cid in cam_pos_by_id]
+        if surf_cam_ids
+        else list(cam_pos_by_id.values())
+    )
+    nearest_id, nearest_dist, surf_normal, norm_disambiguated = _find_nearest_measured_surface(
+        snapshot,
+        query_xyz,
+        preferred_entity_id=obs.expected_target_id,
+        surface_tol_m=surface_tol_m,
+        camera_positions_m=orient_cam_positions,
     )
 
     push_u = _unit_vec3(obs.push_direction_xyz)
@@ -431,10 +485,10 @@ def verify_contact_against_snapshot(
     opp_cos: float | None = None
     if push_u is not None and norm_u is not None:
         # Positive when push direction opposes outward surface normal (pushing into surface).
-        # Preserve signed direction when outward normal was camera-oriented; only take magnitude
-        # if no camera was available to disambiguate a vertical non-tabletop plane.
+        # Preserve signed direction whenever outward normal sign was geometrically disambiguated;
+        # only take magnitude on unoriented grazing sheets without 3D interior or camera view.
         opp_cos = float(-np.dot(push_u, norm_u))
-        if not cam_positions and opp_cos < 0.0 and nearest_id is not None and nearest_id != "fixed_tabletop":
+        if not norm_disambiguated and opp_cos < 0.0:
             opp_cos = float(abs(opp_cos))
 
     near_surface = nearest_dist is not None and nearest_dist <= float(surface_tol_m)
@@ -446,6 +500,28 @@ def verify_contact_against_snapshot(
     )
 
     if obs.post_stop_state in ACTIVE_CONTACT_STATES:
+        if ray_status == "multi_view_conflict":
+            conflict_cams = tuple(dict.fromkeys([*ray_info["surface_cameras"], *ray_info["free_cameras"]]))
+            return SpatialContactVerification(
+                verdict="multi_view_ray_conflict",
+                consistent=False,
+                observability="multi_view_conflict",
+                post_stop_state=obs.post_stop_state,
+                nearest_entity_id=nearest_id,
+                nearest_surface_distance_m=nearest_dist,
+                estimated_surface_normal_xyz=surf_normal,
+                normal_opposition_cos=opp_cos,
+                ray_free_contradiction=True,
+                corroborating_cameras=conflict_cams,
+                recommended_action="reconcile_multiview_calibration_or_transient_occluder",
+                detail=(
+                    f"Conflicting multi-view depth rays at {list(np.round(query_xyz, 4))}: "
+                    f"surface_cameras={list(ray_info['surface_cameras'])} vs "
+                    f"free_cameras={list(ray_info['free_cameras'])}."
+                ),
+                cursor=cur_dict,
+                evidence_source=ev_src,
+            )
         # Live depth rays explicitly seeing free space through the contact point override stale snapshot surfaces!
         if ray_status == "observed_free":
             stale_note = f" (snapshot still lists stale surface `{nearest_id}`)" if near_surface else ""
@@ -499,7 +575,7 @@ def verify_contact_against_snapshot(
                 nearest_surface_distance_m=nearest_dist,
                 estimated_surface_normal_xyz=surf_normal,
                 normal_opposition_cos=opp_cos,
-                ray_free_contradiction=bool(ray_info.get("multi_view_conflict", False)),
+                ray_free_contradiction=False,
                 corroborating_cameras=corroborating_cams,
                 recommended_action="proceed_compliant_stage",
                 detail=(

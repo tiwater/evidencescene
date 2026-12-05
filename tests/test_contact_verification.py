@@ -358,3 +358,144 @@ def test_direction_inconsistent_contact_rejected() -> None:
     assert res_bad_dir["observability"] == "observed_surface"
     assert res_bad_dir["normal_opposition_cos"] is not None and res_bad_dir["normal_opposition_cos"] < -0.85
     assert res_bad_dir["recommended_action"] == "verify_contact_frame_and_force_direction"
+
+
+def test_multi_view_ray_conflict_surfaces_explicit_inconsistency() -> None:
+    """When one view claims surface hit and another view sees free space through the point, never return consistent=True."""
+    evaluator = SpatialRelationEvaluator("eval_mv_conflict_ws")
+    h, w = 80, 80
+    K = np.array([[120.0, 0.0, 40.0], [0.0, 120.0, 40.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    # cam_a has a spurious depth hit at z=0.20 (depth=0.40); cam_b cleanly sees all the way to z=0.0 (depth=0.60)
+    obs_a = CalibratedCameraObservation(
+        camera_id="cam_a",
+        observation_id="obs_a",
+        rgb=np.full((h, w, 3), 130, dtype=np.uint8),
+        depth_m=np.full((h, w), 0.40, dtype=np.float64),
+        intrinsics_matrix=K,
+        camera_position_m=(0.0, 0.0, 0.60),
+        camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+        sensor_clock_id="clk",
+        observation_ns=5_000,
+        camera_convention="opengl",
+    )
+    obs_b = CalibratedCameraObservation(
+        camera_id="cam_b",
+        observation_id="obs_b",
+        rgb=np.full((h, w, 3), 130, dtype=np.uint8),
+        depth_m=np.full((h, w), 0.60, dtype=np.float64),
+        intrinsics_matrix=K,
+        camera_position_m=(0.0, 0.02, 0.60),
+        camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+        sensor_clock_id="clk",
+        observation_ns=5_000,
+        camera_convention="opengl",
+    )
+    evaluator.register_baseline({"cam_a": obs_a, "cam_b": obs_b})
+
+    res = verify_contact_against_evaluator(
+        evaluator,
+        {"contact_point_xyz_m": [0.0, 0.0, 0.20], "post_stop_state": "sustained_preload", "evidence_source": "fixture"},
+    )
+    assert res.verdict == "multi_view_ray_conflict"
+    assert res.consistent is False
+    assert res.observability == "multi_view_conflict"
+    assert res.ray_free_contradiction is True
+    assert set(res.corroborating_cameras) == {"cam_a", "cam_b"}
+    assert res.recommended_action != "proceed_compliant_stage"
+
+
+def test_overhead_camera_3d_entity_side_wall_normal_not_inverted() -> None:
+    """Pushing horizontally into a 3D block's +X side wall under an overhead camera at x=0.30 must orient normal +X outward."""
+    from evidencescene.spatial_state import (
+        GeometryRef,
+        ObjectSurface,
+        PoseTangent,
+        SceneStore,
+    )
+    from evidencescene.observability.factor_graph_observability import evaluate_schur_observability_gate
+
+    store = SceneStore("ws_side_wall")
+    snap = store.snapshot()
+    # Build a 3D box surface (`x in [0.27, 0.33], y in [-0.03, 0.03], z in [0.01, 0.06]`) with top + +X side wall points
+    ys = np.linspace(-0.025, 0.025, 7)
+    xs_top = np.linspace(0.27, 0.33, 7)
+    top_pts = np.array([[x, y, 0.06] for x in xs_top for y in ys], dtype=np.float64)
+    zs_side = np.linspace(0.015, 0.055, 6)
+    side_pts = np.array([[0.33, y, z] for y in ys for z in zs_side], dtype=np.float64)
+    all_pts = np.vstack([top_pts, side_pts])
+
+    geom = ObjectSurface.from_points(
+        "cube_3d",
+        GeometryRef("test", 1, 1),
+        ("obs_1",),
+        all_pts,
+        np.ones((len(all_pts),), dtype=np.int64),
+    )
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+    snap = store.publish_pose(
+        snap.cursor,
+        "cube_3d",
+        np.eye(4, dtype=np.float64),
+        frame_id=snap.frame_id,
+        gate=gate,
+        source_id="rgbd",
+        observation_id="obs_1",
+        sensor_clock_id="clk",
+        observation_ns=1_000,
+        geometry=geom,
+        tangent=PoseTangent("entity_from_scene", "right"),
+    )
+
+    # Overhead camera centered at (0.30, 0.00, 0.70): `to_cam` from side point (0.33, 0.00, 0.03) has negative X (-0.03)!
+    T_wc = np.array(
+        [
+            [0.0, 1.0, 0.0, 0.30],
+            [1.0, 0.0, 0.0, 0.00],
+            [0.0, 0.0, -1.0, 0.70],
+            [0.0, 0.0, 0.0, 1.00],
+        ],
+        dtype=np.float64,
+    )
+    K = np.array([[180.0, 0.0, 80.0], [0.0, 180.0, 60.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    dep = np.full((120, 160), 0.70, dtype=np.float32)
+    # Project box top at z=0.06 -> depth=0.64 so overhead ray doesn't claim free space through x=0.33
+    dep[50:72, 70:90] = 0.64
+    overhead_ray = CalibratedDepthRayView(
+        camera_id="overhead",
+        depth_m=dep,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T_wc,
+    )
+
+    # 1. Valid inward push (-X) into the +X side wall at (0.331, 0.00, 0.035)
+    valid_side = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.331, 0.00, 0.035],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [-1.0, 0.0, 0.0],
+            "expected_target_id": "cube_3d",
+            "evidence_source": "simulator",
+        },
+        ray_views=[overhead_ray],
+    )
+    assert valid_side.verdict == "expected_surface_contact"
+    assert valid_side.consistent is True
+    assert valid_side.estimated_surface_normal_xyz is not None
+    assert valid_side.estimated_surface_normal_xyz[0] > 0.95
+    assert valid_side.normal_opposition_cos is not None and valid_side.normal_opposition_cos > 0.95
+
+    # 2. Invalid outward pull (+X) away from the +X side wall must still be rejected!
+    invalid_side = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.331, 0.00, 0.035],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [1.0, 0.0, 0.0],
+            "expected_target_id": "cube_3d",
+            "evidence_source": "simulator",
+        },
+        ray_views=[overhead_ray],
+    )
+    assert invalid_side.verdict == "direction_inconsistent_contact"
+    assert invalid_side.consistent is False
