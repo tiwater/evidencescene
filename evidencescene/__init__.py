@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from evidencescene import (
     affordance,
+    contact_verification,
     datasets,
     dynamic_tracking,
     metrics,
@@ -22,10 +23,11 @@ from evidencescene import (
     tracking,
 )
 
-__version__ = "3.4.0"
+__version__ = "3.5.0"
 __all__ = [
     "__version__",
     "affordance",
+    "contact_verification",
     "datasets",
     "dynamic_tracking",
     "metrics",

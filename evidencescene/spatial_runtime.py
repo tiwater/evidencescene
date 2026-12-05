@@ -214,6 +214,7 @@ class EvidenceSceneRuntime:
             "reason": "no_observations",
             "detail": "No calibrated RGB-D observations ingested yet.",
         }
+        self._last_ray_views: list[Any] = []
         self._evidence_source = "unknown"
 
     @property
@@ -268,12 +269,22 @@ class EvidenceSceneRuntime:
         world_from_cam_map: dict[int, np.ndarray] = {}
         cameras_meta: list[dict[str, Any]] = []
         cam_world_points: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]] = []
+        ray_views_bundle: list[Any] = []
+        from evidencescene.contact_verification import CalibratedDepthRayView
 
         for cam_idx, fr in enumerate(frames):
             rgb = np.asarray(fr.rgb_u8, dtype=np.uint8)[::step, ::step]
             depth = np.asarray(fr.depth_m, dtype=np.float64)[::step, ::step]
             K = np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3)
             T = _normalize_se3(fr.world_from_camera_4x4)
+            ray_views_bundle.append(
+                CalibratedDepthRayView(
+                    camera_id=str(fr.camera_id),
+                    depth_m=np.asarray(fr.depth_m, dtype=np.float32),
+                    intrinsics_3x3=K.copy(),
+                    world_from_camera_4x4=T.copy(),
+                )
+            )
             world_from_cam_map[cam_idx] = T
             cameras_meta.append(
                 {
@@ -400,6 +411,7 @@ class EvidenceSceneRuntime:
             self._last_clock_id = str(clock_id)
             self._last_obs_ns = safe_obs_ns
             self._evidence_source = str(evidence_source)
+            self._last_ray_views = ray_views_bundle
 
             cloud_hash = hashlib.sha256(
                 f"{self._ingest_seq}:{total_surfels}:{corroborated_count}:{safe_obs_ns}".encode("utf-8")
@@ -1207,3 +1219,29 @@ class EvidenceSceneRuntime:
                 "cursor": self._cursor_dict(new_snap.cursor),
                 "selected_surface_target": self._serialize_selected_target(new_snap),
             }
+
+    def verify_contact_event(
+        self,
+        contact: Any,
+        *,
+        surface_tol_m: float = 0.022,
+        free_margin_m: float = 0.028,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Read-only cross-modal check of a host contact receipt against current 3D scene evidence."""
+        from evidencescene.contact_verification import verify_contact_against_snapshot
+
+        with self._lock:
+            snap = self._store.snapshot()
+            ray_views = list(self._last_ray_views)
+            ev_src = self._evidence_source if self._evidence_source != "unknown" else None
+        result = verify_contact_against_snapshot(
+            snap,
+            contact,
+            ray_views=ray_views,
+            surface_tol_m=surface_tol_m,
+            free_margin_m=free_margin_m,
+            expected_cursor=expected_cursor,
+            evidence_source_override=ev_src,
+        )
+        return result.to_dict()
