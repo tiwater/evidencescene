@@ -884,13 +884,37 @@ def reconstruct_entity_geometry_from_rgbd(
     comp_mask, ixs, iys = picked
     wx = x0 + (ixs + 0.5) * pitch_m
     wy = y0 + (iys + 0.5) * pitch_m
-    # If touching neighbors merged into an oversized component (> 18cm span), split without dilation!
+    # If touching neighbors merged into an oversized component (> 18cm span), split!
     if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
-        alt = _pick_component(occ, group_dilate=0)
-        if alt is not None:
-            comp_mask, ixs, iys = alt
-            wx = x0 + (ixs + 0.5) * pitch_m
-            wy = y0 + (iys + 0.5) * pitch_m
+        # 1. Try 3D height-continuity split first (preserves coarse-depth Moiré bridging while
+        # cleanly shearing off taller adjacent fixtures/walls > 1.5cm above the seed object).
+        zs_all = zmax[ixs, iys]
+        d_seed = np.hypot(wx - sx, wy - sy)
+        local_sel = d_seed <= 0.065
+        height_split_done = False
+        if int(local_sel.sum()) >= 8:
+            local_top_z = float(np.percentile(zs_all[local_sel], 92))
+            if (local_top_z - support_plane_z_m) < 0.025:
+                wider = d_seed <= 0.085
+                if int(wider.sum()) >= 12:
+                    local_top_z = float(np.percentile(zs_all[wider], 85))
+            global_top_z = float(np.percentile(zs_all, 95))
+            if (global_top_z - local_top_z) >= 0.015:
+                occ_h = comp_mask & (zmax <= local_top_z + 0.012)
+                alt_h = _pick_component(occ_h, group_dilate=dilate_iters)
+                if alt_h is not None and len(alt_h[1]) >= 25:
+                    comp_mask, ixs, iys = alt_h
+                    wx = x0 + (ixs + 0.5) * pitch_m
+                    wy = y0 + (iys + 0.5) * pitch_m
+                    height_split_done = True
+        # 2. If still oversized (e.g. same-height touching neighbors), fall back to undilated split
+        # provided it does not shatter a sparse-GSD surface into a tiny Moiré fragment.
+        if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
+            alt = _pick_component(occ if not height_split_done else comp_mask, group_dilate=0)
+            if alt is not None and len(alt[1]) >= max(25, int(0.15 * len(ixs))):
+                comp_mask, ixs, iys = alt
+                wx = x0 + (ixs + 0.5) * pitch_m
+                wy = y0 + (iys + 0.5) * pitch_m
 
     zs = zmax[ixs, iys]
     top_z = float(np.percentile(zs, 92))

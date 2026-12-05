@@ -542,3 +542,36 @@ def test_auto_3d_plane_normal_part_projection_and_candidate_discovery():
     )
     assert len(cands) == 1, cands
     assert abs(cands[0].world_xyz_m[0] - 0.0) < 0.03 and abs(cands[0].world_xyz_m[1] - (-0.09)) < 0.03
+
+
+def test_height_continuity_splits_touching_shorter_bowl_from_taller_drawer_wall() -> None:
+    """A 5.5cm hollow bowl touching (<3mm gap) an 8.8cm drawer wall must split by 3D height continuity."""
+    intr = np.array([[180.0, 0.0, 64.0], [0.0, 180.0, 64.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    # 13cm x 13cm x 5.5cm hollow bowl centered at (0.0, -0.05) touching an 8.8cm tall drawer wall at y=+0.017
+    bowl_boxes = [
+        ((-0.065, 0.065, -0.115, 0.015, 0.0, 0.015), (40, 40, 40)),     # bowl floor
+        ((-0.065, -0.050, -0.115, 0.015, 0.015, 0.055), (40, 40, 40)),  # -X rim
+        ((0.050, 0.065, -0.115, 0.015, 0.015, 0.055), (40, 40, 40)),    # +X rim
+        ((-0.065, 0.065, -0.115, -0.100, 0.015, 0.055), (40, 40, 40)),  # -Y rim
+        ((-0.065, 0.065, 0.000, 0.015, 0.015, 0.055), (40, 40, 40)),    # +Y rim
+        # Taller adjacent drawer wall (2mm away at y=+0.017, height 8.8cm, width 22cm!)
+        ((-0.11, 0.11, 0.017, 0.032, 0.0, 0.088), (210, 210, 210)),
+        ((-0.11, 0.11, 0.032, 0.16, 0.0, 0.088), (195, 195, 195)),
+    ]
+    v0 = _render_scene(
+        camera_id="top",
+        observation_id="obs_touch_0",
+        cam_pos=(0.0, -0.02, 0.65),
+        cam_quat_wxyz=(1.0, 0.0, 0.0, 0.0),
+        intrinsics=intr,
+        boxes=bowl_boxes,
+    )
+    u, v, _ = v0.project_world_to_pixel((0.0, -0.05, 0.015))
+    ev = SpatialRelationEvaluator("touch-split", workspace_bounds_xy_m=(-0.25, 0.25, -0.25, 0.25), patch_radius=1)
+    r0 = ev.register_baseline({"top": v0}, entity_bindings={"akita black bowl": ("top", (int(round(u)), int(round(v))))})
+    analyzer = AffordanceAnalyzer(ev)
+    aff = analyzer.query_entity_affordances("akita black bowl", intent="grasp", cursor=r0)
+    assert aff.decision == "ready", aff
+    assert aff.best_proposal is not None and aff.best_proposal.affordance_type == "grasp_rim", aff
+    assert 0.045 <= aff.metrics["measured_height_m"] <= 0.068, aff.metrics
+    assert aff.metrics["measured_minor_width_m"] >= 0.10, aff.metrics
