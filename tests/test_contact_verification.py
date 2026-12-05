@@ -657,3 +657,113 @@ def test_occluded_camera_does_not_force_thin_wall_normal_inversion() -> None:
     assert res.verdict == "expected_surface_contact"
     assert res.consistent is True
     assert res.normal_opposition_cos is not None and res.normal_opposition_cos > 0.95
+
+
+def test_evaluator_ray_patch_normal_enforces_direction_check() -> None:
+    """`verify_contact_against_evaluator` (no SceneStore entity_poses) must still orient normal via live depth patch."""
+    evaluator = SpatialRelationEvaluator("eval_ray_normal_ws")
+    h, w = 80, 80
+    K = np.array([[120.0, 0.0, 40.0], [0.0, 120.0, 40.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    obs = CalibratedCameraObservation(
+        camera_id="gl_top",
+        observation_id="obs_rn_1",
+        rgb=np.full((h, w, 3), 135, dtype=np.uint8),
+        depth_m=np.full((h, w), 0.60, dtype=np.float64),
+        intrinsics_matrix=K,
+        camera_position_m=(0.0, 0.0, 0.60),
+        camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+        sensor_clock_id="clk",
+        observation_ns=6_000,
+        camera_convention="opengl",
+    )
+    evaluator.register_baseline({"gl_top": obs})
+
+    down = verify_contact_against_evaluator(
+        evaluator,
+        {
+            "contact_point_xyz_m": [0.0, 0.0, 0.003],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [0.0, 0.0, -1.0],
+            "evidence_source": "fixture",
+        },
+    )
+    assert down.verdict == "expected_surface_contact"
+    assert down.consistent is True
+    assert down.estimated_surface_normal_xyz is not None and down.estimated_surface_normal_xyz[2] > 0.95
+    assert down.normal_opposition_cos is not None and down.normal_opposition_cos > 0.95
+
+    up = verify_contact_against_evaluator(
+        evaluator,
+        {
+            "contact_point_xyz_m": [0.0, 0.0, 0.003],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [0.0, 0.0, 1.0],
+            "evidence_source": "fixture",
+        },
+    )
+    assert up.verdict == "direction_inconsistent_contact"
+    assert up.consistent is False
+    assert up.normal_opposition_cos is not None and up.normal_opposition_cos < -0.95
+
+
+def test_unmeshed_live_obstacle_uses_ray_patch_normal_not_distant_tabletop() -> None:
+    """When a live depth ray hits a new vertical obstacle far from snapshot surfaces, use the live ray patch normal."""
+    rt = EvidenceSceneRuntime("ws_live_obstacle", voxel_size_m=0.006)
+    frame_tbl = _make_overhead_rgbd_frame(include_box=False, occluder=False)
+    rt.ingest_rgbd_bundle(
+        [frame_tbl],
+        clock_id="sim-clock",
+        observation_ns=100_000_000,
+        evidence_source="simulator",
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+    )
+    snap = rt.store.snapshot()
+
+    # Live front camera at (0.0, 0.0, 0.15) looking +X sees a vertical wall at x=0.30 (depth=0.30, outward normal -X)
+    K = np.array([[180.0, 0.0, 80.0], [0.0, 180.0, 60.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T_front = np.array(
+        [
+            [0.0, 0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, -1.0, 0.0, 0.15],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    front_ray = CalibratedDepthRayView(
+        camera_id="front_live",
+        depth_m=np.full((120, 160), 0.30, dtype=np.float32),
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T_front,
+    )
+
+    # Pushing +X into the vertical wall (outward normal -X) -> expected_surface_contact
+    push_in = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.299, 0.0, 0.15],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [1.0, 0.0, 0.0],
+            "evidence_source": "simulator",
+        },
+        ray_views=[front_ray],
+    )
+    assert push_in.verdict == "expected_surface_contact"
+    assert push_in.consistent is True
+    assert push_in.estimated_surface_normal_xyz is not None and push_in.estimated_surface_normal_xyz[0] < -0.95
+    assert push_in.normal_opposition_cos is not None and push_in.normal_opposition_cos > 0.95
+
+    # Pulling -X away from the vertical wall -> direction_inconsistent_contact
+    pull_out = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.299, 0.0, 0.15],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [-1.0, 0.0, 0.0],
+            "evidence_source": "simulator",
+        },
+        ray_views=[front_ray],
+    )
+    assert pull_out.verdict == "direction_inconsistent_contact"
+    assert pull_out.consistent is False

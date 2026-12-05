@@ -374,6 +374,105 @@ def _estimate_local_normal(
     return (float(normal[0]), float(normal[1]), float(normal[2])), False
 
 
+def _estimate_normal_from_ray_views(
+    query_xyz: np.ndarray,
+    ray_views: Sequence[CalibratedDepthRayView],
+    *,
+    surface_camera_ids: Sequence[str],
+    surface_tol_m: float = 0.022,
+    camera_positions_m: Sequence[np.ndarray] = (),
+    patch_radius_px: int = 3,
+) -> tuple[tuple[float, float, float] | None, bool]:
+    """Estimate local outward surface normal directly from calibrated depth patches of observing surface cameras.
+
+    Used when `SpatialSnapshot` has no measured entity/surface points within `surface_tol_m` of `query_xyz`
+    (e.g., `SpatialRelationEvaluator` snapshots or newly appeared obstacles seen only in live depth rays).
+    """
+    surf_set = {str(cid) for cid in surface_camera_ids}
+    if not surf_set:
+        return None, False
+    pts_chunks: list[np.ndarray] = []
+    r = max(1, int(patch_radius_px))
+    for rv in ray_views:
+        if str(rv.camera_id) not in surf_set:
+            continue
+        T_wc = np.asarray(rv.world_from_camera_4x4, dtype=np.float64).reshape(4, 4)
+        R_wc = T_wc[:3, :3]
+        t_wc = T_wc[:3, 3]
+        p_cam = R_wc.T @ (query_xyz - t_wc)
+        z_pt = float(p_cam[2])
+        if z_pt < float(rv.min_depth_m) or z_pt > float(rv.max_depth_m):
+            continue
+        K = np.asarray(rv.intrinsics_3x3, dtype=np.float64).reshape(3, 3)
+        u_f = float(K[0, 0] * p_cam[0] / z_pt + K[0, 2])
+        v_f = float(K[1, 1] * p_cam[1] / z_pt + K[1, 2])
+        dep = np.asarray(rv.depth_m, dtype=np.float64)
+        h_px, w_px = int(dep.shape[0]), int(dep.shape[1])
+        ui, vi = int(round(u_f)), int(round(v_f))
+        if ui < 0 or ui >= w_px or vi < 0 or vi >= h_px:
+            continue
+        v0, v1 = max(0, vi - r), min(h_px, vi + r + 1)
+        u0, u1 = max(0, ui - r), min(w_px, ui + r + 1)
+        patch = dep[v0:v1, u0:u1]
+        v_mask = (
+            np.isfinite(patch)
+            & (patch >= float(rv.min_depth_m))
+            & (patch <= float(rv.max_depth_m))
+            & (np.abs(patch - z_pt) <= float(surface_tol_m))
+        )
+        if rv.valid_mask is not None and rv.valid_mask.shape == dep.shape:
+            v_mask &= np.asarray(rv.valid_mask[v0:v1, u0:u1], dtype=bool)
+        vs, us = np.nonzero(v_mask)
+        if len(vs) < 4:
+            continue
+        zs = patch[vs, us]
+        u_abs = (u0 + us).astype(np.float64)
+        v_abs = (v0 + vs).astype(np.float64)
+        xs = (u_abs - K[0, 2]) * zs / K[0, 0]
+        ys = (v_abs - K[1, 2]) * zs / K[1, 1]
+        pts_cam = np.column_stack((xs, ys, zs))
+        pts_chunks.append(pts_cam @ R_wc.T + t_wc)
+
+    if not pts_chunks:
+        return None, False
+    pts_all = np.vstack(pts_chunks)
+    if len(pts_all) < 6:
+        return None, False
+    centered = pts_all - np.mean(pts_all, axis=0)
+    cov = (centered.T @ centered) / max(1, len(centered))
+    eigvals, eigvecs = np.linalg.eigh(cov)
+    # Require a non-degenerate planar patch (avoid 1D edges or isotropic corners)
+    if float(eigvals[1]) <= 1e-8 or float(eigvals[0]) / max(float(eigvals[1]), 1e-12) > 0.35:
+        return None, False
+    normal = eigvecs[:, 0].astype(np.float64)
+    n_norm = float(np.linalg.norm(normal))
+    if n_norm <= 1e-9:
+        return None, False
+    normal = normal / n_norm
+
+    if camera_positions_m:
+        unit_rays: list[np.ndarray] = []
+        for cam_p in camera_positions_m:
+            vec = np.asarray(cam_p, dtype=np.float64) - query_xyz
+            vn = float(np.linalg.norm(vec))
+            if vn > 1e-6:
+                unit_rays.append(vec / vn)
+        if unit_rays:
+            mean_ray = np.mean(np.stack(unit_rays, axis=0), axis=0)
+            mr_norm = float(np.linalg.norm(mean_ray))
+            if mr_norm > 1e-6:
+                mean_ray = mean_ray / mr_norm
+                cos_inc = float(np.dot(normal, mean_ray))
+                if abs(cos_inc) >= 0.15:
+                    if cos_inc < 0.0:
+                        normal = -normal
+                    return (float(normal[0]), float(normal[1]), float(normal[2])), True
+
+    if normal[2] < -1e-6 or (abs(normal[2]) <= 1e-6 and normal[0] < 0.0):
+        normal = -normal
+    return (float(normal[0]), float(normal[1]), float(normal[2])), False
+
+
 def _find_nearest_measured_surface(
     snapshot: SpatialSnapshot,
     query_xyz: np.ndarray,
@@ -480,6 +579,18 @@ def verify_contact_against_snapshot(
         surface_tol_m=surface_tol_m,
         camera_positions_m=orient_cam_positions,
     )
+    near_surface = nearest_dist is not None and nearest_dist <= float(surface_tol_m)
+    ray_status = str(ray_info["status"])
+    if (surf_normal is None or not near_surface) and surf_cam_ids:
+        ray_normal, ray_disamb = _estimate_normal_from_ray_views(
+            query_xyz,
+            ray_views,
+            surface_camera_ids=surf_cam_ids,
+            surface_tol_m=surface_tol_m,
+            camera_positions_m=orient_cam_positions,
+        )
+        if ray_normal is not None:
+            surf_normal, norm_disambiguated = ray_normal, ray_disamb
 
     push_u = _unit_vec3(obs.push_direction_xyz)
     norm_u = _unit_vec3(surf_normal)
@@ -492,8 +603,6 @@ def verify_contact_against_snapshot(
         if not norm_disambiguated and opp_cos < 0.0:
             opp_cos = float(abs(opp_cos))
 
-    near_surface = nearest_dist is not None and nearest_dist <= float(surface_tol_m)
-    ray_status = str(ray_info["status"])
     corroborating_cams: tuple[str, ...] = (
         ray_info["surface_cameras"]
         if ray_info["surface_cameras"]
