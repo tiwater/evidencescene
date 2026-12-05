@@ -767,3 +767,58 @@ def test_unmeshed_live_obstacle_uses_ray_patch_normal_not_distant_tabletop() -> 
     )
     assert pull_out.verdict == "direction_inconsistent_contact"
     assert pull_out.consistent is False
+
+
+def test_elevated_thin_feature_abstains_instead_of_borrowing_distant_tabletop_normal() -> None:
+    """When live ray hits a thin elevated peg far from tabletop and ray-patch normal abstains, never borrow tabletop normal."""
+    rt = EvidenceSceneRuntime("ws_thin_peg", voxel_size_m=0.006)
+    frame_tbl = _make_overhead_rgbd_frame(include_box=False, occluder=False)
+    rt.ingest_rgbd_bundle(
+        [frame_tbl],
+        clock_id="sim-clock",
+        observation_ns=100_000_000,
+        evidence_source="simulator",
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+    )
+    snap = rt.store.snapshot()
+
+    # Live front camera sees a thin 1-pixel-wide elevated peg at x=0.30, z=0.15 (background at 1.20 m)
+    K = np.array([[180.0, 0.0, 80.0], [0.0, 180.0, 60.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T_front = np.array(
+        [
+            [0.0, 0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, -1.0, 0.0, 0.15],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    dep = np.full((120, 160), 1.20, dtype=np.float32)
+    # 5-pixel cross at u=80, v=60: 3x3 median is 0.30 (`observed_surface`), while 7x7 has only 5 pixels (<6 -> abstains)
+    dep[59:62, 80] = 0.30
+    dep[60, 79] = 0.30
+    dep[60, 81] = 0.30
+    peg_ray = CalibratedDepthRayView(
+        camera_id="front_peg",
+        depth_m=dep,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T_front,
+    )
+
+    # Pushing upward (+Z) against the elevated thin peg must NOT borrow the distant tabletop's (0, 0, +1) normal!
+    res = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.30, 0.0, 0.15],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [0.0, 0.0, 1.0],
+            "evidence_source": "simulator",
+        },
+        ray_views=[peg_ray],
+    )
+    assert res.verdict == "expected_surface_contact"
+    assert res.consistent is True
+    assert res.observability == "observed_surface"
+    assert res.estimated_surface_normal_xyz is None
+    assert res.normal_opposition_cos is None

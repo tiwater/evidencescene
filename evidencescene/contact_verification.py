@@ -579,9 +579,23 @@ def verify_contact_against_snapshot(
         surface_tol_m=surface_tol_m,
         camera_positions_m=orient_cam_positions,
     )
+    snapshot_surf_normal = surf_normal
     near_surface = nearest_dist is not None and nearest_dist <= float(surface_tol_m)
     ray_status = str(ray_info["status"])
-    if (surf_normal is None or not near_surface) and surf_cam_ids:
+    if not near_surface:
+        # Distant snapshot surfaces outside `surface_tol_m` must never supply a contact normal
+        # (e.g., an elevated thin peg/rim where live ray-patch normal estimation legitimately abstains).
+        if surf_cam_ids:
+            surf_normal, norm_disambiguated = _estimate_normal_from_ray_views(
+                query_xyz,
+                ray_views,
+                surface_camera_ids=surf_cam_ids,
+                surface_tol_m=surface_tol_m,
+                camera_positions_m=orient_cam_positions,
+            )
+        else:
+            surf_normal, norm_disambiguated = None, False
+    elif surf_normal is None and surf_cam_ids:
         ray_normal, ray_disamb = _estimate_normal_from_ray_views(
             query_xyz,
             ray_views,
@@ -744,7 +758,7 @@ def verify_contact_against_snapshot(
     # `post_stop_state == "free_space"`
     behind_m = float(ray_info["max_penetration_behind_surface_m"])
     table_penetration = False
-    if nearest_id == "fixed_tabletop" and surf_normal is not None and nearest_dist is not None:
+    if nearest_id == "fixed_tabletop" and snapshot_surf_normal is not None and nearest_dist is not None:
         pose_tbl = snapshot.entity_poses.get("fixed_tabletop")
         pts_tbl = pose_tbl.surface_points_in_scene() if pose_tbl is not None else None
         if pts_tbl is not None and len(pts_tbl) > 0:
@@ -762,7 +776,7 @@ def verify_contact_against_snapshot(
             post_stop_state=obs.post_stop_state,
             nearest_entity_id=nearest_id,
             nearest_surface_distance_m=nearest_dist,
-            estimated_surface_normal_xyz=surf_normal,
+            estimated_surface_normal_xyz=surf_normal if surf_normal is not None else snapshot_surf_normal,
             normal_opposition_cos=opp_cos,
             ray_free_contradiction=False,
             corroborating_cameras=corroborating_cams,
