@@ -1,0 +1,3134 @@
+"""Generic revisioned 3D spatial-relation, continuity, and clearance queries.
+
+Implements EvidenceScene's task-agnostic Machine Spatial API layer on top of
+:class:`evidencescene.spatial_state.SceneStore` and
+:class:`evidencescene.spatial_state.SpatialSnapshot`:
+
+- **Entity surface continuity** (``assess_surface_continuity``): verifies
+  whether a bound 3D surface entity remains stationary, has vacated its initial
+  support, or is currently occluded — across both stationary cameras (registered
+  RGB-D patch check) and moving/alternate calibrated cameras (3D reprojection +
+  line-of-sight free-space verification).
+- **Physical separation & retention** (``assess_entity_separation``): measures
+  3D free-space clearance and foreground occupancy around an explicit 3D
+  reference pose (such as an end-effector TCP) via
+  ``SpatialSnapshot.free_space_at_points`` and world-frame depth differencing.
+  Never trusts telemetry flags (such as jaw width or simulator terminal bits) as
+  proof of physical separation.
+- **Region containment / surface support** (``assess_region_containment``):
+  evaluates calibrated 3D interior containment (``mode="concave_container"``) or
+  planar support (``mode="support_surface"``) using world-frame heightfield
+  differencing, multi-view rim/floor geometry, optional incremental revision
+  comparison (``compare_against_cursor``), and entity continuity.
+- **Region free-space clearance** (``find_free_space_in_region``): locates a
+  freshly certified collision-free interior placement point using
+  ``SpatialSnapshot.free_space_at_points`` across calibrated views.
+- **Approach corridor clearance** (``assess_approach_clearance``): evaluates a
+  3D cylindrical corridor between two world points for unobstructed free space
+  or reports the exact bounded safe distance before the first measured surface.
+
+Every verdict is pinned to a :class:`SceneCursor`, carries supporting camera
+observations with acquisition/publication/decision timestamps and clock domains,
+enforces ``observation_freshness`` and ``RegisteredDepth`` verification, and
+emits read-only :class:`ReobservationHint` suggestions when evidence is missing
+or occluded. This module has zero dependency on any orchestrator, VLM, robot
+kinematics, or benchmark runner.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+import hashlib
+from time import monotonic_ns
+from typing import Any, Callable, Mapping, Sequence
+
+import cv2
+import numpy as np
+from scipy import ndimage
+
+from evidencescene.spatial_state import (
+    ObservationFreshness,
+    RegisteredDepth,
+    RevisionConflict,
+    SceneCursor,
+    SceneStore,
+    SemanticObservation,
+    SpatialSnapshot,
+    observation_freshness,
+)
+
+
+def quat_wxyz_to_rotation_matrix(quat_wxyz: tuple[float, float, float, float] | np.ndarray) -> np.ndarray:
+    """Convert a unit quaternion ``(w, x, y, z)`` into a 3x3 right-handed rotation matrix."""
+    q = np.asarray(quat_wxyz, dtype=np.float64).reshape(4)
+    norm = float(np.linalg.norm(q))
+    if not np.isfinite(norm) or norm < 1e-9:
+        raise ValueError("Invalid camera quaternion")
+    w, x, y, z = q / norm
+    return np.array(
+        [
+            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+            [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+            [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+        ],
+        dtype=np.float64,
+    )
+
+
+def depth_m_to_uint16_mm(depth_m: np.ndarray) -> np.ndarray:
+    """Quantize metric depth image (meters) to uint16 millimeters, zeroing invalid depths."""
+    d = np.asarray(depth_m, dtype=np.float64)
+    if d.ndim != 2:
+        raise ValueError("Expected 2D metric depth array")
+    valid = np.isfinite(d) & (d > 0.0) & (d <= 65.535)
+    mm = np.zeros(d.shape, dtype=np.uint16)
+    mm[valid] = np.rint(1000.0 * d[valid]).astype(np.uint16)
+    return mm
+
+
+@dataclass(frozen=True)
+class CalibratedCameraObservation:
+    """Single calibrated RGB-D observation with optional host-supplied valid/self-occlusion mask."""
+
+    camera_id: str
+    observation_id: str
+    rgb: np.ndarray
+    depth_m: np.ndarray
+    intrinsics_matrix: np.ndarray
+    camera_position_m: tuple[float, float, float]
+    camera_quaternion_wxyz: tuple[float, float, float, float]
+    sensor_clock_id: str
+    observation_ns: int | None
+    camera_convention: str = "opengl"
+    min_depth_m: float = 0.02
+    max_depth_m: float = 5.0
+    valid_mask: np.ndarray | None = None
+    camera_role: str = "general"  # e.g. "static", "mobile", "wrist", "head", "general"
+
+    def __post_init__(self) -> None:
+        rgb = np.asarray(self.rgb, dtype=np.uint8)
+        depth = np.asarray(self.depth_m, dtype=np.float64)
+        k = np.asarray(self.intrinsics_matrix, dtype=np.float64)
+        pos = tuple(float(v) for v in self.camera_position_m)
+        quat = tuple(float(v) for v in self.camera_quaternion_wxyz)
+        if rgb.ndim != 3 or rgb.shape[2] != 3:
+            raise ValueError("Expected HxWx3 uint8 RGB image")
+        if depth.ndim != 2 or depth.shape != rgb.shape[:2]:
+            raise ValueError("RGB and depth shapes must match")
+        if k.shape != (3, 3) or not np.isfinite(k).all() or k[0, 0] <= 0 or k[1, 1] <= 0:
+            raise ValueError("Invalid 3x3 camera intrinsics matrix")
+        if len(pos) != 3 or not np.isfinite(pos).all():
+            raise ValueError("Invalid 3D camera position")
+        if len(quat) != 4 or not np.isfinite(quat).all():
+            raise ValueError("Invalid camera quaternion")
+        if self.camera_convention not in ("opengl", "opencv"):
+            raise ValueError("camera_convention must be 'opengl' or 'opencv'")
+        if not (np.isfinite(self.min_depth_m) and np.isfinite(self.max_depth_m) and 0.0 < self.min_depth_m < self.max_depth_m):
+            raise ValueError("Invalid depth range bounds")
+        mask_copy: np.ndarray | None = None
+        if self.valid_mask is not None:
+            vm = np.asarray(self.valid_mask, dtype=bool)
+            if vm.shape != depth.shape:
+                raise ValueError("valid_mask shape must match depth_m shape")
+            mask_copy = vm.copy()
+        object.__setattr__(self, "rgb", rgb.copy())
+        object.__setattr__(self, "depth_m", depth.copy())
+        object.__setattr__(self, "intrinsics_matrix", k.copy())
+        object.__setattr__(self, "camera_position_m", pos)
+        object.__setattr__(self, "camera_quaternion_wxyz", quat)
+        object.__setattr__(self, "valid_mask", mask_copy)
+
+    @property
+    def image_height(self) -> int:
+        return int(self.depth_m.shape[0])
+
+    @property
+    def image_width(self) -> int:
+        return int(self.depth_m.shape[1])
+
+    @property
+    def depth_mm(self) -> np.ndarray:
+        return depth_m_to_uint16_mm(self.depth_m)
+
+    @property
+    def calibration_id(self) -> str:
+        payload = np.concatenate(
+            [
+                self.intrinsics_matrix.ravel(),
+                np.asarray(self.camera_position_m, dtype=np.float64),
+                np.asarray(self.camera_quaternion_wxyz, dtype=np.float64),
+            ]
+        )
+        return hashlib.sha256(payload.tobytes()).hexdigest()
+
+    @property
+    def intrinsics_tuple(self) -> tuple[float, float, float, float]:
+        k = self.intrinsics_matrix
+        return (float(k[0, 0]), float(k[1, 1]), float(k[0, 2]), float(k[1, 2]))
+
+    def to_semantic_observation(self, *, scene_caption: str | None = None) -> tuple[SemanticObservation, np.ndarray]:
+        mm = self.depth_mm
+        h, w = mm.shape
+        binding = RegisteredDepth(
+            camera_frame=self.camera_id,
+            calibration_id=self.calibration_id,
+            depth_mm_sha256=hashlib.sha256(mm.tobytes()).hexdigest(),
+            intrinsics=self.intrinsics_tuple,
+        )
+        obs = SemanticObservation(
+            source_id=self.camera_id,
+            observation_id=self.observation_id,
+            model_id="evidencescene-spatial-relations",
+            model_revision="3.2",
+            image_width=w,
+            image_height=h,
+            candidates=(),
+            sensor_clock_id=self.sensor_clock_id,
+            observation_ns=self.observation_ns,
+            registered_depth=binding,
+            scene_caption=scene_caption,
+        )
+        return obs, mm
+
+    def depth_to_world(self) -> np.ndarray:
+        """Backproject every pixel to world coordinates ``(H, W, 3)`` in meters."""
+        fx, fy, cx, cy = self.intrinsics_tuple
+        h, w = self.depth_m.shape
+        u, v = np.meshgrid(np.arange(w, dtype=np.float64), np.arange(h, dtype=np.float64))
+        z = self.depth_m
+        if self.camera_convention == "opengl":
+            pts_cam = np.stack([(u - cx) * z / fx, -(v - cy) * z / fy, -z], axis=-1)
+        else:
+            pts_cam = np.stack([(u - cx) * z / fx, (v - cy) * z / fy, z], axis=-1)
+        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        trans = np.asarray(self.camera_position_m, dtype=np.float64)
+        return pts_cam @ rot.T + trans
+
+    def world_to_optical(self, world_points_m: np.ndarray) -> np.ndarray:
+        """Transform Nx3 world points into OpenCV optical frame ``(+X right, +Y down, +Z forward)``."""
+        pts = np.asarray(world_points_m, dtype=np.float64).reshape(-1, 3)
+        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        trans = np.asarray(self.camera_position_m, dtype=np.float64)
+        pts_cam = (pts - trans) @ rot
+        if self.camera_convention == "opengl":
+            return np.column_stack([pts_cam[:, 0], -pts_cam[:, 1], -pts_cam[:, 2]])
+        return pts_cam
+
+    def project_world_to_pixel(self, world_point_m: tuple[float, float, float] | np.ndarray) -> tuple[float, float, float] | None:
+        """Project a single 3D world point to ``(u, v, optical_z_m)`` if in front of the camera."""
+        opt = self.world_to_optical(np.asarray(world_point_m, dtype=np.float64).reshape(1, 3))[0]
+        z = float(opt[2])
+        if not np.isfinite(z) or z <= 1e-4:
+            return None
+        fx, fy, cx, cy = self.intrinsics_tuple
+        u = float(opt[0] * fx / z + cx)
+        v = float(opt[1] * fy / z + cy)
+        return (u, v, z)
+
+    def effective_valid_mask(self) -> np.ndarray:
+        """Boolean mask of valid depth pixels respecting sensor range and host self-occlusion mask."""
+        d = self.depth_m
+        valid = np.isfinite(d) & (d >= self.min_depth_m) & (d <= self.max_depth_m)
+        if self.valid_mask is not None:
+            valid &= self.valid_mask
+        return valid
+
+    def pixel_area_cm2(self) -> np.ndarray:
+        """Per-pixel physical surface area estimate ``z^2 / (fx * fy)`` in cm^2."""
+        fx, fy, _, _ = self.intrinsics_tuple
+        return (self.depth_m * self.depth_m) / (fx * fy) * 1e4
+
+
+@dataclass(frozen=True)
+class SupportingObservation:
+    camera_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int | None
+    publication_ns: int | None
+    revision: int
+    epoch: int
+
+
+@dataclass(frozen=True)
+class ReobservationHint:
+    """Read-only observation suggestion; never triggers robot actuation."""
+
+    missing_evidence: tuple[str, ...]
+    target_entity_id: str | None
+    region_id: str | None
+    recommended_camera_role: str
+    recommended_camera_id: str | None
+    recommended_viewpoint_xyz_m: tuple[float, float, float] | None
+    reason: str
+
+
+@dataclass(frozen=True)
+class SpatialRelationVerdict:
+    relation: str
+    decision: str  # "yes" | "no" | "unknown" | "unavailable"
+    entity_id: str
+    related_id: str
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    decision_ns: int | None
+    decision_clock_id: str | None
+    freshness_status: str
+    reason: str
+    metrics: dict[str, Any] = field(default_factory=dict)
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    supersedes_revision: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class SurfaceContinuityVerdict:
+    entity_id: str
+    status: str  # "stationary" | "vacated" | "occluded" | "changed" | "unknown" | "unavailable"
+    camera_id: str | None
+    pixel_uv: tuple[int, int] | None
+    world_xyz_m: tuple[float, float, float] | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    decision_ns: int | None
+    decision_clock_id: str | None
+    freshness_status: str
+    reason: str
+    metrics: dict[str, Any] = field(default_factory=dict)
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class RegionClearanceVerdict:
+    ok: bool
+    decision: str  # "yes" | "unknown" | "unavailable"
+    region_id: str
+    point_xyz_m: tuple[float, float, float] | None
+    certifying_camera_id: str | None
+    pixel_uv: tuple[int, int] | None
+    clearance_m: float | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    decision_ns: int | None
+    decision_clock_id: str | None
+    freshness_status: str
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class ApproachClearanceVerdict:
+    decision: str  # "clear" | "blocked" | "unknown" | "unavailable"
+    start_xyz_m: tuple[float, float, float]
+    target_xyz_m: tuple[float, float, float]
+    requested_distance_m: float
+    max_safe_distance_m: float
+    first_obstacle_xyz_m: tuple[float, float, float] | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    decision_ns: int | None
+    decision_clock_id: str | None
+    freshness_status: str
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class WorkspaceRegion3D:
+    """Reconstructed or declared 3D spatial region (concave container or flat support surface)."""
+
+    region_id: str
+    mode: str  # "concave_container" | "support_surface"
+    support_plane_z_m: float
+    floor_z_m: float
+    rim_z_m: float
+    outer_bounds_xy_m: tuple[float, float, float, float]  # x0, x1, y0, y1
+    interior_bounds_xy_m: tuple[float, float, float, float]  # x0, x1, y0, y1
+    center_xy_m: tuple[float, float]
+    source_observation: SupportingObservation
+
+
+@dataclass(frozen=True)
+class SurfaceCluster3D:
+    cluster_id: str
+    world_centroid_m: tuple[float, float, float]
+    world_bounds_m: tuple[float, float, float, float, float, float]  # x0, x1, y0, y1, z0, z1
+    pixel_bbox: tuple[int, int, int, int] | None  # x0, y0, x1, y1 when from a single image
+    area_cm2: float
+    point_count: int
+    mean_lab: tuple[float, float, float]
+    lab_hist: tuple[float, ...]
+    source_camera: str
+    source_observation_id: str
+
+
+@dataclass(frozen=True)
+class BoundEntitySurface:
+    entity_id: str
+    camera_id: str
+    calibration_id: str
+    pixel_uv: tuple[int, int]
+    world_xyz_m: tuple[float, float, float]
+    patch_rgb: np.ndarray
+    patch_depth_m: np.ndarray
+    patch_radius: int
+    mean_lab: tuple[float, float, float]
+    lab_hist: tuple[float, ...]
+    cluster: SurfaceCluster3D | None
+    source_observation: SupportingObservation
+
+
+@dataclass
+class FreshnessAudit:
+    total_checks: int = 0
+    fresh_checks: int = 0
+    stale_checks: int = 0
+    uncomparable_clock_checks: int = 0
+    invalid_time_checks: int = 0
+
+    def record(self, result: ObservationFreshness) -> None:
+        self.total_checks += 1
+        if result.status == "fresh":
+            self.fresh_checks += 1
+        elif result.status == "stale":
+            self.stale_checks += 1
+        elif result.reason == "different_clock_domains":
+            self.uncomparable_clock_checks += 1
+        else:
+            self.invalid_time_checks += 1
+
+    @property
+    def out_of_window_count(self) -> int:
+        return self.stale_checks + self.uncomparable_clock_checks + self.invalid_time_checks
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            "total_checks": self.total_checks,
+            "fresh_checks": self.fresh_checks,
+            "stale_checks": self.stale_checks,
+            "uncomparable_clock_checks": self.uncomparable_clock_checks,
+            "invalid_time_checks": self.invalid_time_checks,
+            "out_of_window_count": self.out_of_window_count,
+        }
+
+
+def compute_lab_signature(rgb_pixels: np.ndarray) -> tuple[tuple[float, float, float], tuple[float, ...]]:
+    """Compute mean CIE-Lab color and normalized 3x8-bin histogram."""
+    if len(rgb_pixels) == 0:
+        return (0.0, 128.0, 128.0), tuple([0.0] * 24)
+    lab = cv2.cvtColor(rgb_pixels.reshape(-1, 1, 3).astype(np.uint8), cv2.COLOR_RGB2Lab).reshape(-1, 3).astype(np.float64)
+    mean_lab = (float(lab[:, 0].mean()), float(lab[:, 1].mean()), float(lab[:, 2].mean()))
+    hists: list[float] = []
+    for ch in range(3):
+        h, _ = np.histogram(lab[:, ch], bins=8, range=(0.0, 256.0))
+        h = h.astype(np.float64)
+        s = float(h.sum())
+        if s > 0:
+            h /= s
+        hists.extend(float(v) for v in h)
+    return mean_lab, tuple(hists)
+
+
+def lab_appearance_similarity(
+    mean_a: tuple[float, float, float],
+    hist_a: tuple[float, ...],
+    mean_b: tuple[float, float, float],
+    hist_b: tuple[float, ...],
+) -> float:
+    """Bounded [0, 1] appearance similarity weighting chroma over luminance for shadow tolerance."""
+    ha = np.asarray(hist_a, dtype=np.float64)
+    hb = np.asarray(hist_b, dtype=np.float64)
+    inter = float(np.minimum(ha, hb).sum()) / 3.0
+    da = np.asarray(mean_a, dtype=np.float64)
+    db = np.asarray(mean_b, dtype=np.float64)
+    chroma_dist = float(np.linalg.norm(da[1:] - db[1:]))
+    lum_dist = abs(float(da[0] - db[0]))
+    color_score = float(np.exp(-((chroma_dist / 28.0) ** 2 + (lum_dist / 65.0) ** 2)))
+    return float(np.clip(0.55 * inter + 0.45 * color_score, 0.0, 1.0))
+
+
+def estimate_support_plane_z(
+    world_pts: np.ndarray,
+    *,
+    workspace_xy: tuple[float, float, float, float] | None = None,
+) -> float:
+    """Estimate the dominant horizontal supporting plane height in world Z."""
+    pts = world_pts.reshape(-1, 3)
+    m = np.isfinite(pts).all(axis=1)
+    if workspace_xy is not None:
+        x0, x1, y0, y1 = workspace_xy
+        m &= (pts[:, 0] >= x0) & (pts[:, 0] <= x1) & (pts[:, 1] >= y0) & (pts[:, 1] <= y1)
+    if not m.any():
+        valid = np.isfinite(pts[:, 2])
+        return float(np.median(pts[valid, 2])) if valid.any() else 0.0
+    zs = pts[m, 2]
+    lo, hi = float(np.percentile(zs, 2)), float(np.percentile(zs, 95))
+    if hi - lo < 0.01:
+        return float(np.median(zs))
+    bins = max(8, int(np.ceil((hi - lo) / 0.005)))
+    counts, edges = np.histogram(zs, bins=bins, range=(lo, hi))
+    peak = int(np.argmax(counts))
+    band = (zs >= edges[peak] - 0.008) & (zs <= edges[peak + 1] + 0.008)
+    return float(np.median(zs[band])) if band.any() else float(np.median(zs))
+
+
+def infer_workspace_bounds_xy(
+    views: Mapping[str, CalibratedCameraObservation],
+    *,
+    anchor_xy: tuple[float, float] | None = None,
+    half_extent_m: float = 0.50,
+) -> tuple[float, float, float, float]:
+    """Derive a finite XY workspace box from calibrated observations without hardcoded scene coords."""
+    if anchor_xy is not None:
+        return (
+            float(anchor_xy[0] - half_extent_m),
+            float(anchor_xy[0] + half_extent_m),
+            float(anchor_xy[1] - half_extent_m),
+            float(anchor_xy[1] + half_extent_m),
+        )
+    xs_all: list[np.ndarray] = []
+    ys_all: list[np.ndarray] = []
+    for v in views.values():
+        pw = v.depth_to_world()
+        val = v.effective_valid_mask()
+        if val.any():
+            pts = pw[val]
+            xs_all.append(pts[:, 0])
+            ys_all.append(pts[:, 1])
+    if not xs_all:
+        return (-half_extent_m, half_extent_m, -half_extent_m, half_extent_m)
+    xs = np.concatenate(xs_all)
+    ys = np.concatenate(ys_all)
+    # Trim far background outliers (5th..95th percentiles)
+    x0, x1 = float(np.percentile(xs, 8)), float(np.percentile(xs, 92))
+    y0, y1 = float(np.percentile(ys, 8)), float(np.percentile(ys, 92))
+    cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+    hx = min(max(0.35, 0.5 * (x1 - x0)), 0.75)
+    hy = min(max(0.35, 0.5 * (y1 - y0)), 0.75)
+    return (cx - hx, cx + hx, cy - hy, cy + hy)
+
+
+def build_world_heightfield(
+    views: Sequence[CalibratedCameraObservation],
+    *,
+    bounds_xy_m: tuple[float, float, float, float],
+    z_min_m: float,
+    z_max_m: float,
+    pitch_m: float = 0.005,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Fuse multi-view calibrated RGB-D observations into a world-frame 2.5D max-Z heightfield.
+
+    Returns ``(z_max_grid, observed_mask)`` of shape ``(nx, ny)``.
+    """
+    x0, x1, y0, y1 = bounds_xy_m
+    nx = max(4, int(np.ceil((x1 - x0) / pitch_m)))
+    ny = max(4, int(np.ceil((y1 - y0) / pitch_m)))
+    zmax = np.full((nx, ny), -np.inf, dtype=np.float64)
+    obs = np.zeros((nx, ny), dtype=bool)
+    for view in views:
+        pw = view.depth_to_world()
+        val = view.effective_valid_mask()
+        if not val.any():
+            continue
+        pts = pw[val]
+        in_box = (
+            (pts[:, 0] >= x0)
+            & (pts[:, 0] < x0 + nx * pitch_m)
+            & (pts[:, 1] >= y0)
+            & (pts[:, 1] < y0 + ny * pitch_m)
+            & (pts[:, 2] >= z_min_m)
+            & (pts[:, 2] <= z_max_m)
+        )
+        if not in_box.any():
+            continue
+        p = pts[in_box]
+        ix = np.clip(((p[:, 0] - x0) / pitch_m).astype(int), 0, nx - 1)
+        iy = np.clip(((p[:, 1] - y0) / pitch_m).astype(int), 0, ny - 1)
+        np.maximum.at(zmax, (ix, iy), p[:, 2])
+        obs[ix, iy] = True
+    return zmax, obs
+
+
+def reconstruct_region_from_rgbd(
+    view: CalibratedCameraObservation,
+    source_obs: SupportingObservation,
+    *,
+    region_id: str,
+    mode: str = "concave_container",
+    seed_world_xyz: tuple[float, float, float] | None = None,
+    seed_pixel_uv: tuple[int, int] | None = None,
+    workspace_bounds_xy_m: tuple[float, float, float, float] | None = None,
+    wall_inset_m: float = 0.025,
+) -> WorkspaceRegion3D | None:
+    """Reconstruct a 3D concave container or planar support surface purely from calibrated RGB-D."""
+    if mode not in ("concave_container", "support_surface"):
+        raise ValueError("mode must be 'concave_container' or 'support_surface'")
+    pw = view.depth_to_world()
+    valid = view.effective_valid_mask()
+    if not valid.any():
+        return None
+    ws_xy = workspace_bounds_xy_m if workspace_bounds_xy_m is not None else infer_workspace_bounds_xy({view.camera_id: view})
+    support_z = estimate_support_plane_z(pw[valid], workspace_xy=ws_xy)
+
+    seed_xy: tuple[float, float] | None = None
+    seed_z: float | None = None
+    if seed_world_xyz is not None:
+        seed_xy = (float(seed_world_xyz[0]), float(seed_world_xyz[1]))
+        seed_z = float(seed_world_xyz[2])
+    elif seed_pixel_uv is not None:
+        u, v = int(seed_pixel_uv[0]), int(seed_pixel_uv[1])
+        h, w = pw.shape[:2]
+        if 0 <= u < w and 0 <= v < h and valid[v, u]:
+            seed_xy = (float(pw[v, u, 0]), float(pw[v, u, 1]))
+            seed_z = float(pw[v, u, 2])
+
+    if seed_xy is not None:
+        x0, x1 = seed_xy[0] - 0.24, seed_xy[0] + 0.24
+        y0, y1 = seed_xy[1] - 0.24, seed_xy[1] + 0.24
+    else:
+        x0, x1, y0, y1 = ws_xy
+
+    pitch = 0.005
+    min_h = 0.012 if mode == "concave_container" else 0.004
+    occ_h = 0.020 if mode == "concave_container" else 0.005
+    # When a 3D seed height is provided, cap z_max relative to seed_z so an adjacent
+    # tall fixture (cabinet/shelf/bottle) cannot merge with or hijack a small bowl/plate!
+    z_cap = support_z + 0.30
+    if seed_z is not None and np.isfinite(seed_z):
+        z_cap = min(z_cap, max(support_z + 0.06, seed_z + (0.14 if mode == "concave_container" else 0.06)))
+    zmax, obs = build_world_heightfield(
+        [view],
+        bounds_xy_m=(x0, x1, y0, y1),
+        z_min_m=support_z + min_h,
+        z_max_m=z_cap,
+        pitch_m=pitch,
+    )
+    occ = obs & (zmax > support_z + occ_h)
+    lbl, n = ndimage.label(occ)
+
+    best_score = -1.0
+    best_region: WorkspaceRegion3D | None = None
+    min_cells = 80 if mode == "concave_container" else 50
+    min_span = 0.08 if mode == "concave_container" else 0.07
+    for k in range(1, n + 1):
+        xs, ys = np.where(lbl == k)
+        if len(xs) < min_cells:
+            continue
+        wx = x0 + xs * pitch
+        wy = y0 + ys * pitch
+        bx0, bx1 = float(wx.min()), float(wx.max())
+        by0, by1 = float(wy.min()), float(wy.max())
+        span_x, span_y = bx1 - bx0, by1 - by0
+        if span_x < min_span or span_y < min_span or span_x > 0.50 or span_y > 0.50:
+            continue
+        cx_b, cy_b = 0.5 * (bx0 + bx1), 0.5 * (by0 + by1)
+        if seed_xy is not None:
+            contains_seed = (bx0 - 0.015 <= seed_xy[0] <= bx1 + 0.015) and (by0 - 0.015 <= seed_xy[1] <= by1 + 0.015)
+            min_pt_dist = float(np.min(np.hypot(wx - seed_xy[0], wy - seed_xy[1])))
+            center_dist = float(np.hypot(cx_b - seed_xy[0], cy_b - seed_xy[1]))
+            if center_dist > 0.20 and not contains_seed:
+                continue
+            # Strictly prioritize the component enclosing/touching seed_xy over larger nearby fixtures!
+            score = (5000.0 if contains_seed else 0.0) + 1000.0 / (0.015 + min_pt_dist) + 200.0 / (0.02 + center_dist)
+        else:
+            score = float(len(xs))
+        perim = (np.abs(wx - cx_b) > span_x * 0.34) | (np.abs(wy - cy_b) > span_y * 0.34)
+        if mode == "concave_container":
+            rim_z = float(np.percentile(zmax[xs[perim], ys[perim]], 80)) if perim.any() else float(np.percentile(zmax[xs, ys], 85))
+            floor_z = support_z + 0.012
+            inset = min(wall_inset_m, 0.25 * min(span_x, span_y))
+        else:
+            surface_z = float(np.median(zmax[xs, ys]))
+            rim_z = surface_z
+            floor_z = surface_z
+            inset = min(0.015, 0.15 * min(span_x, span_y))
+        in_x0, in_x1 = bx0 + inset, bx1 - inset
+        in_y0, in_y1 = by0 + inset, by1 - inset
+        if score > best_score:
+            best_score = score
+            best_region = WorkspaceRegion3D(
+                region_id=region_id,
+                mode=mode,
+                support_plane_z_m=support_z,
+                floor_z_m=floor_z,
+                rim_z_m=rim_z,
+                outer_bounds_xy_m=(bx0, bx1, by0, by1),
+                interior_bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                center_xy_m=(cx_b, cy_b),
+                source_observation=source_obs,
+            )
+
+    # Fallback for flush flat support surfaces (e.g. a thin mat or painted burner flush with counter)
+    if best_region is None and mode == "support_surface" and seed_xy is not None:
+        surf_z = seed_z if seed_z is not None else support_z
+        half = 0.09
+        return WorkspaceRegion3D(
+            region_id=region_id,
+            mode="support_surface",
+            support_plane_z_m=support_z,
+            floor_z_m=surf_z,
+            rim_z_m=surf_z,
+            outer_bounds_xy_m=(seed_xy[0] - half, seed_xy[0] + half, seed_xy[1] - half, seed_xy[1] + half),
+            interior_bounds_xy_m=(seed_xy[0] - half + 0.015, seed_xy[0] + half - 0.015, seed_xy[1] - half + 0.015, seed_xy[1] + half - 0.015),
+            center_xy_m=seed_xy,
+            source_observation=source_obs,
+        )
+    return best_region
+
+
+def extract_surface_clusters(
+    view: CalibratedCameraObservation,
+    *,
+    support_plane_z_m: float,
+    workspace_bounds_xy_m: tuple[float, float, float, float],
+    exclude_xy_bounds: tuple[float, float, float, float] | None = None,
+    min_height_m: float = 0.010,
+    max_height_m: float = 0.25,
+    min_area_cm2: float = 1.8,
+) -> list[SurfaceCluster3D]:
+    """Segment distinct elevated 3D objects resting on a support plane from a calibrated view."""
+    pw = view.depth_to_world()
+    valid = view.effective_valid_mask()
+    area_map = view.pixel_area_cm2()
+    wx0, wx1, wy0, wy1 = workspace_bounds_xy_m
+    fg = (
+        valid
+        & (pw[..., 0] >= wx0)
+        & (pw[..., 0] <= wx1)
+        & (pw[..., 1] >= wy0)
+        & (pw[..., 1] <= wy1)
+        & (pw[..., 2] > support_plane_z_m + min_height_m)
+        & (pw[..., 2] < support_plane_z_m + max_height_m)
+    )
+    if exclude_xy_bounds is not None:
+        ex0, ex1, ey0, ey1 = exclude_xy_bounds
+        in_ex = (
+            (pw[..., 0] >= ex0 - 0.020)
+            & (pw[..., 0] <= ex1 + 0.020)
+            & (pw[..., 1] >= ey0 - 0.020)
+            & (pw[..., 1] <= ey1 + 0.020)
+        )
+        fg &= ~in_ex
+    lbl, n = ndimage.label(fg)
+    clusters: list[SurfaceCluster3D] = []
+    for k in range(1, n + 1):
+        vs, us = np.where(lbl == k)
+        if len(vs) < 12:
+            continue
+        area_cm2 = float(area_map[vs, us].sum())
+        if area_cm2 < min_area_cm2:
+            continue
+        pts = pw[vs, us]
+        if float(np.percentile(pts[:, 2], 95)) > support_plane_z_m + max_height_m - 0.01:
+            continue
+        mean_lab, hist = compute_lab_signature(view.rgb[vs, us])
+        clusters.append(
+            SurfaceCluster3D(
+                cluster_id=f"cluster_{len(clusters)}",
+                world_centroid_m=(float(pts[:, 0].mean()), float(pts[:, 1].mean()), float(pts[:, 2].mean())),
+                world_bounds_m=(
+                    float(pts[:, 0].min()),
+                    float(pts[:, 0].max()),
+                    float(pts[:, 1].min()),
+                    float(pts[:, 1].max()),
+                    float(pts[:, 2].min()),
+                    float(pts[:, 2].max()),
+                ),
+                pixel_bbox=(int(us.min()), int(vs.min()), int(us.max()), int(vs.max())),
+                area_cm2=area_cm2,
+                point_count=int(len(vs)),
+                mean_lab=mean_lab,
+                lab_hist=hist,
+                source_camera=view.camera_id,
+                source_observation_id=view.observation_id,
+            )
+        )
+    return clusters
+
+
+@dataclass(frozen=True)
+class _PublishedRevisionRecord:
+    cursor: SceneCursor
+    snapshot: SpatialSnapshot
+    views: dict[str, CalibratedCameraObservation]
+    depth_mm: dict[str, np.ndarray]
+    publication_ns: dict[str, int]
+    supporting: dict[str, SupportingObservation]
+    reference_poses_xyz_m: dict[str, tuple[float, float, float]]
+
+
+class SpatialRelationEvaluator:
+    """Task-agnostic, SceneStore-backed 3D spatial-relation & clearance evaluator."""
+
+    def __init__(
+        self,
+        scene_id: str,
+        *,
+        store: SceneStore | None = None,
+        workspace_bounds_xy_m: tuple[float, float, float, float] | None = None,
+        patch_radius: int = 4,
+        color_tolerance: float = 4.0,
+        depth_tolerance_m: float = 0.005,
+    ) -> None:
+        self.scene_id = scene_id
+        self.store = store if store is not None else SceneStore(scene_id)
+        self._explicit_workspace_bounds = workspace_bounds_xy_m
+        self._workspace_bounds_xy_m: tuple[float, float, float, float] | None = workspace_bounds_xy_m
+        self.patch_radius = int(patch_radius)
+        self.color_tolerance = float(color_tolerance)
+        self.depth_tolerance_m = float(depth_tolerance_m)
+        self.freshness_audit = FreshnessAudit()
+
+        self._baseline_record: _PublishedRevisionRecord | None = None
+        self._latest_record: _PublishedRevisionRecord | None = None
+        self._records_by_cursor: dict[tuple[int, int], _PublishedRevisionRecord] = {}
+        self._regions: dict[str, WorkspaceRegion3D] = {}
+        self._region_baseline_heightfields: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        self._baseline_clusters: list[SurfaceCluster3D] = []
+        self._bound_entities: dict[str, BoundEntitySurface] = {}
+        self._history_verdicts: list[SpatialRelationVerdict] = []
+
+    @property
+    def regions(self) -> dict[str, WorkspaceRegion3D]:
+        return dict(self._regions)
+
+    def region(self, region_id: str) -> WorkspaceRegion3D | None:
+        return self._regions.get(region_id)
+
+    @property
+    def bound_entities(self) -> dict[str, BoundEntitySurface]:
+        return dict(self._bound_entities)
+
+    @property
+    def baseline_clusters(self) -> tuple[SurfaceCluster3D, ...]:
+        return tuple(self._baseline_clusters)
+
+    @property
+    def verdict_history(self) -> tuple[SpatialRelationVerdict, ...]:
+        return tuple(self._history_verdicts)
+
+    def _publish_bundle(
+        self,
+        views: Mapping[str, CalibratedCameraObservation],
+        *,
+        reference_poses_xyz_m: Mapping[str, tuple[float, float, float]] | None = None,
+        publication_ns_override: int | None = None,
+        preserve_other_cameras: bool = True,
+    ) -> _PublishedRevisionRecord:
+        if not views:
+            raise ValueError("At least one CalibratedCameraObservation is required")
+        snap = self.store.snapshot()
+        depth_mm_map: dict[str, np.ndarray] = {}
+        pub_ns_map: dict[str, int] = {}
+        supp_map: dict[str, SupportingObservation] = {}
+        stored_views: dict[str, CalibratedCameraObservation] = {}
+        stored_refs: dict[str, tuple[float, float, float]] = {}
+        if preserve_other_cameras and self._latest_record is not None and self._latest_record.cursor.epoch == snap.cursor.epoch:
+            stored_views.update(self._latest_record.views)
+            depth_mm_map.update(self._latest_record.depth_mm)
+            pub_ns_map.update(self._latest_record.publication_ns)
+            supp_map.update(self._latest_record.supporting)
+            stored_refs.update(self._latest_record.reference_poses_xyz_m)
+
+        if reference_poses_xyz_m:
+            for ref_id, xyz in reference_poses_xyz_m.items():
+                arr = np.asarray(xyz, dtype=np.float64).reshape(3)
+                if not np.isfinite(arr).all():
+                    raise ValueError(f"Invalid 3D reference pose for {ref_id!r}")
+                stored_refs[str(ref_id)] = (float(arr[0]), float(arr[1]), float(arr[2]))
+
+        for cam_id, view in views.items():
+            if cam_id != view.camera_id:
+                raise ValueError(f"Camera key {cam_id!r} mismatches view.camera_id {view.camera_id!r}")
+            sem_obs, mm = view.to_semantic_observation()
+            snap = self.store.publish_semantics(snap.cursor, sem_obs)
+            pub_ns = int(publication_ns_override) if publication_ns_override is not None else monotonic_ns()
+            stored_views[cam_id] = view
+            depth_mm_map[cam_id] = mm
+            pub_ns_map[cam_id] = pub_ns
+            supp_map[cam_id] = SupportingObservation(
+                camera_id=cam_id,
+                observation_id=view.observation_id,
+                sensor_clock_id=view.sensor_clock_id,
+                observation_ns=view.observation_ns,
+                publication_ns=pub_ns,
+                revision=snap.cursor.revision,
+                epoch=snap.cursor.epoch,
+            )
+
+        rec = _PublishedRevisionRecord(
+            cursor=snap.cursor,
+            snapshot=snap,
+            views=stored_views,
+            depth_mm=depth_mm_map,
+            publication_ns=pub_ns_map,
+            supporting=supp_map,
+            reference_poses_xyz_m=stored_refs,
+        )
+        self._records_by_cursor[(snap.cursor.epoch, snap.cursor.revision)] = rec
+        self._latest_record = rec
+        return rec
+
+    def register_baseline(
+        self,
+        views: Mapping[str, CalibratedCameraObservation],
+        *,
+        regions: Mapping[str, Mapping[str, Any]] | None = None,
+        entity_bindings: Mapping[str, tuple[str, tuple[int, int]]] | None = None,
+        reference_poses_xyz_m: Mapping[str, tuple[float, float, float]] | None = None,
+        publication_ns_override: int | None = None,
+    ) -> SceneCursor:
+        """Publish baseline calibrated observations, reconstruct requested regions, and bind entities.
+
+        Each entry in ``regions`` maps ``region_id`` to a specification dict supporting:
+        - ``mode``: ``"concave_container"`` (default) or ``"support_surface"``
+        - ``camera_id``: optional camera to reconstruct from
+        - ``seed_world_xyz``: optional ``(x, y, z)`` world seed
+        - ``seed_pixel_uv``: optional ``(u, v)`` pixel seed in ``camera_id``
+        - ``wall_inset_m``: optional interior wall inset in meters
+        - ``geometry``: optional pre-built :class:`WorkspaceRegion3D`
+        """
+        rec = self._publish_bundle(
+            views,
+            reference_poses_xyz_m=reference_poses_xyz_m,
+            publication_ns_override=publication_ns_override,
+            preserve_other_cameras=False,
+        )
+        self._baseline_record = rec
+        self._regions.clear()
+        self._region_baseline_heightfields.clear()
+        self._bound_entities.clear()
+
+        if self._explicit_workspace_bounds is not None:
+            self._workspace_bounds_xy_m = self._explicit_workspace_bounds
+        else:
+            self._workspace_bounds_xy_m = infer_workspace_bounds_xy(rec.views)
+
+        primary_cam = self._select_primary_camera(rec)
+        if regions:
+            for region_id, spec in regions.items():
+                if "geometry" in spec and isinstance(spec["geometry"], WorkspaceRegion3D):
+                    geom = spec["geometry"]
+                else:
+                    cam_id = spec.get("camera_id")
+                    if cam_id is None or cam_id not in rec.views:
+                        cam_id = primary_cam
+                    geom = reconstruct_region_from_rgbd(
+                        rec.views[cam_id],
+                        rec.supporting[cam_id],
+                        region_id=str(region_id),
+                        mode=str(spec.get("mode", "concave_container")),
+                        seed_world_xyz=spec.get("seed_world_xyz"),
+                        seed_pixel_uv=spec.get("seed_pixel_uv"),
+                        workspace_bounds_xy_m=self._workspace_bounds_xy_m,
+                        wall_inset_m=float(spec.get("wall_inset_m", 0.025)),
+                    )
+                if geom is not None:
+                    self._regions[str(region_id)] = geom
+                    self._region_baseline_heightfields[str(region_id)] = build_world_heightfield(
+                        list(rec.views.values()),
+                        bounds_xy_m=geom.outer_bounds_xy_m,
+                        z_min_m=geom.support_plane_z_m - 0.05,
+                        z_max_m=geom.rim_z_m + 0.06,
+                        pitch_m=0.005,
+                    )
+
+        # Segment baseline clusters from primary camera outside registered regions
+        first_region = next(iter(self._regions.values()), None)
+        support_z = (
+            first_region.support_plane_z_m
+            if first_region is not None
+            else estimate_support_plane_z(
+                rec.views[primary_cam].depth_to_world()[rec.views[primary_cam].effective_valid_mask()],
+                workspace_xy=self._workspace_bounds_xy_m,
+            )
+        )
+        self._baseline_clusters = extract_surface_clusters(
+            rec.views[primary_cam],
+            support_plane_z_m=support_z,
+            workspace_bounds_xy_m=self._workspace_bounds_xy_m,
+            exclude_xy_bounds=first_region.outer_bounds_xy_m if first_region is not None else None,
+        )
+
+        if entity_bindings:
+            for entity_id, (cam_id, pixel_uv) in entity_bindings.items():
+                self.bind_entity(entity_id, cam_id, pixel_uv, cursor=rec.cursor)
+
+        return rec.cursor
+
+    def register_region(self, region: WorkspaceRegion3D, *, cursor: SceneCursor | None = None) -> None:
+        """Register or update an explicit 3D region and capture its baseline heightfield."""
+        rec = self._resolve_record(cursor)
+        self._regions[region.region_id] = region
+        if rec is not None:
+            self._region_baseline_heightfields[region.region_id] = build_world_heightfield(
+                list(rec.views.values()),
+                bounds_xy_m=region.outer_bounds_xy_m,
+                z_min_m=region.support_plane_z_m - 0.05,
+                z_max_m=region.rim_z_m + 0.06,
+                pitch_m=0.005,
+            )
+
+    def bind_entity(
+        self,
+        entity_id: str,
+        camera_id: str,
+        pixel_uv: tuple[int, int],
+        *,
+        cursor: SceneCursor | None = None,
+    ) -> BoundEntitySurface | None:
+        """Bind an entity identity to a calibrated 3D surface patch at the specified revision."""
+        rec = self._resolve_record(cursor)
+        if rec is None or camera_id not in rec.views:
+            return None
+        view = rec.views[camera_id]
+        u, v = int(pixel_uv[0]), int(pixel_uv[1])
+        h, w = view.depth_m.shape
+        r = self.patch_radius
+        if not (r <= u < w - r and r <= v < h - r):
+            return None
+        patch_d = view.depth_m[v - r : v + r + 1, u - r : u + r + 1]
+        valid_p = view.effective_valid_mask()[v - r : v + r + 1, u - r : u + r + 1]
+        if not valid_p.all():
+            return None
+        pw = view.depth_to_world()
+        xyz = tuple(float(c) for c in pw[v, u])
+        patch_rgb = view.rgb[v - r : v + r + 1, u - r : u + r + 1].copy()
+        mean_lab, lab_hist = compute_lab_signature(patch_rgb.reshape(-1, 3))
+        matched_cluster = None
+        best_d = 0.08
+        for cl in self._baseline_clusters:
+            d_xy = float(np.hypot(cl.world_centroid_m[0] - xyz[0], cl.world_centroid_m[1] - xyz[1]))
+            if d_xy < best_d:
+                best_d = d_xy
+                matched_cluster = cl
+        bound = BoundEntitySurface(
+            entity_id=str(entity_id),
+            camera_id=camera_id,
+            calibration_id=view.calibration_id,
+            pixel_uv=(u, v),
+            world_xyz_m=xyz,
+            patch_rgb=patch_rgb,
+            patch_depth_m=patch_d.copy(),
+            patch_radius=r,
+            mean_lab=mean_lab,
+            lab_hist=lab_hist,
+            cluster=matched_cluster,
+            source_observation=rec.supporting[camera_id],
+        )
+        self._bound_entities[str(entity_id)] = bound
+        return bound
+
+    def ingest_observations(
+        self,
+        views: Mapping[str, CalibratedCameraObservation],
+        *,
+        reference_poses_xyz_m: Mapping[str, tuple[float, float, float]] | None = None,
+        publication_ns_override: int | None = None,
+        preserve_other_cameras: bool = True,
+    ) -> SceneCursor:
+        """Publish a new calibrated RGB-D observation bundle at a new monotonic scene revision."""
+        rec = self._publish_bundle(
+            views,
+            reference_poses_xyz_m=reference_poses_xyz_m,
+            publication_ns_override=publication_ns_override,
+            preserve_other_cameras=preserve_other_cameras,
+        )
+        if self._workspace_bounds_xy_m is None:
+            self._workspace_bounds_xy_m = (
+                self._explicit_workspace_bounds
+                if self._explicit_workspace_bounds is not None
+                else infer_workspace_bounds_xy(rec.views)
+            )
+        return rec.cursor
+
+    def reset(self) -> SceneCursor:
+        """Reset the underlying SceneStore epoch, invalidating all prior revisioned queries."""
+        snap = self.store.reset(self.store.snapshot().cursor)
+        self._baseline_record = None
+        self._latest_record = None
+        self._records_by_cursor.clear()
+        self._regions.clear()
+        self._region_baseline_heightfields.clear()
+        self._baseline_clusters = []
+        self._bound_entities.clear()
+        return snap.cursor
+
+    def _select_primary_camera(self, rec: _PublishedRevisionRecord) -> str:
+        """Pick a static/overview camera if present, else the first published camera."""
+        for cam_id, v in rec.views.items():
+            if v.camera_role in ("static", "overview", "head"):
+                return cam_id
+        for cam_id, v in rec.views.items():
+            if v.camera_role != "wrist":
+                return cam_id
+        return next(iter(rec.views))
+
+    def _select_mobile_camera_id(self, rec: _PublishedRevisionRecord) -> str | None:
+        for cam_id, v in rec.views.items():
+            if v.camera_role in ("wrist", "mobile", "head"):
+                return cam_id
+        return None
+
+    def _resolve_record(self, cursor: SceneCursor | None) -> _PublishedRevisionRecord | None:
+        if cursor is None:
+            return self._latest_record
+        current_cursor = self.store.snapshot().cursor
+        if cursor.scene_id != current_cursor.scene_id or cursor.epoch != current_cursor.epoch:
+            raise RevisionConflict(
+                "Queried cursor belongs to a different or reset scene epoch",
+                cursor=current_cursor,
+            )
+        return self._records_by_cursor.get((cursor.epoch, cursor.revision))
+
+    def _verify_registered_depths(self, rec: _PublishedRevisionRecord, camera_ids: Sequence[str]) -> None:
+        for cam in camera_ids:
+            sem = rec.snapshot.semantic_views.get(cam)
+            if sem is None or sem.registered_depth is None:
+                raise ValueError(f"Missing registered depth for camera {cam!r}")
+            sem.registered_depth.verified_pixels(
+                rec.depth_mm[cam],
+                (rec.views[cam].image_height, rec.views[cam].image_width),
+                cursor=rec.cursor,
+            )
+
+    def _check_freshness(
+        self,
+        rec: _PublishedRevisionRecord,
+        camera_ids: Sequence[str],
+        *,
+        decision_ns: int | None,
+        decision_clock_id: str | None,
+        maximum_age_ns: int | None,
+    ) -> tuple[str, list[str], dict[str, Any]]:
+        if decision_ns is None or decision_clock_id is None or maximum_age_ns is None:
+            return "fresh", [], {"freshness_enforced": False}
+        worst = "fresh"
+        missing: list[str] = []
+        ages: dict[str, int | None] = {}
+        reasons: dict[str, str] = {}
+        for cam in camera_ids:
+            sem = rec.snapshot.semantic_views.get(cam)
+            if sem is None:
+                worst = "unknown"
+                missing.append(f"missing_camera_view:{cam}")
+                continue
+            fr = observation_freshness(
+                sem,
+                reference_ns=decision_ns,
+                reference_clock_id=decision_clock_id,
+                maximum_age_ns=maximum_age_ns,
+            )
+            self.freshness_audit.record(fr)
+            ages[cam] = fr.age_ns
+            reasons[cam] = fr.reason
+            if fr.status != "fresh":
+                if fr.status == "stale" and worst != "unknown":
+                    worst = "stale"
+                else:
+                    worst = "unknown"
+                missing.append(f"{cam}:{fr.reason}")
+        return worst, missing, {"freshness_enforced": True, "ages_ns": ages, "freshness_reasons": reasons}
+
+    def _evaluate_bound_entity(
+        self,
+        rec: _PublishedRevisionRecord,
+        entity_id: str,
+    ) -> tuple[str, str, str | None, tuple[int, int] | None, tuple[float, float, float] | None, dict[str, Any]]:
+        """Evaluate bound entity continuity across stationary OR moving/alternate calibrated cameras.
+
+        Returns ``(status, reason, camera_id, pixel_uv, world_xyz_m, metrics)`` where status is
+        ``"stationary" | "vacated" | "occluded" | "changed" | "unknown"``.
+        """
+        bound = self._bound_entities.get(entity_id)
+        if bound is None:
+            return "unknown", "entity_not_bound", None, None, None, {}
+
+        # Path A: Fast, sub-millimeter stationary registered RGB-D patch check when calibration matches!
+        view = rec.views.get(bound.camera_id)
+        if view is not None and view.calibration_id == bound.calibration_id:
+            self._verify_registered_depths(rec, [bound.camera_id])
+            u, v = bound.pixel_uv
+            r = bound.patch_radius
+            h, w = view.depth_m.shape
+            if r <= u < w - r and r <= v < h - r:
+                cur_rgb = view.rgb[v - r : v + r + 1, u - r : u + r + 1]
+                cur_d = view.depth_m[v - r : v + r + 1, u - r : u + r + 1]
+                cur_val = view.effective_valid_mask()[v - r : v + r + 1, u - r : u + r + 1]
+                if not cur_val.all():
+                    return "occluded", "invalid_or_masked_current_depth", bound.camera_id, None, None, {}
+                color_err = np.max(np.abs(cur_rgb.astype(np.float64) - bound.patch_rgb.astype(np.float64)), axis=-1)
+                depth_err = np.abs(cur_d - bound.patch_depth_m)
+                agrees = (color_err <= self.color_tolerance) & (depth_err <= self.depth_tolerance_m)
+                agree_frac = float(np.mean(agrees))
+                center_ok = bool(agrees[r, r])
+                receded_frac = float(np.mean((cur_d - bound.patch_depth_m) > 0.012))
+                occluded_frac = float(np.mean((bound.patch_depth_m - cur_d) > 0.015))
+                metrics = {
+                    "continuity_mode": "stationary_registered_patch",
+                    "agree_fraction": agree_frac,
+                    "center_ok": center_ok,
+                    "receded_fraction": receded_frac,
+                    "occluded_fraction": occluded_frac,
+                }
+                if center_ok and agree_frac >= 0.85:
+                    pw = view.depth_to_world()
+                    return (
+                        "stationary",
+                        "stationary_surface_confirmed",
+                        bound.camera_id,
+                        (u, v),
+                        tuple(float(c) for c in pw[v, u]),
+                        metrics,
+                    )
+                if receded_frac >= 0.60:
+                    return "vacated", "source_surface_vacated", bound.camera_id, (u, v), None, metrics
+                if occluded_frac >= 0.50:
+                    return "occluded", "source_surface_occluded", bound.camera_id, (u, v), None, metrics
+                return "changed", "target_appearance_or_depth_changed", bound.camera_id, (u, v), None, metrics
+
+        # Path B: Camera moved or alternate calibrated view — reproject bound world_xyz_m into all active views!
+        target_xyz = np.asarray(bound.world_xyz_m, dtype=np.float64)
+        best_stationary: tuple[float, str, tuple[int, int], tuple[float, float, float], dict[str, Any]] | None = None
+        saw_vacated: tuple[str, dict[str, Any]] | None = None
+        saw_occluded: tuple[str, dict[str, Any]] | None = None
+        for cam_id, cam_view in rec.views.items():
+            proj = cam_view.project_world_to_pixel(target_xyz)
+            if proj is None:
+                continue
+            uf, vf, z_exp = proj
+            u_i, v_i = int(round(uf)), int(round(vf))
+            r = self.patch_radius
+            if not (r <= u_i < cam_view.image_width - r and r <= v_i < cam_view.image_height - r):
+                continue
+            self._verify_registered_depths(rec, [cam_id])
+            patch_val = cam_view.effective_valid_mask()[v_i - r : v_i + r + 1, u_i - r : u_i + r + 1]
+            if not patch_val.all():
+                continue
+            obs_d = cam_view.depth_m[v_i - r : v_i + r + 1, u_i - r : u_i + r + 1]
+            z_med = float(np.median(obs_d))
+            dz = z_med - z_exp
+            # Query SpatialSnapshot.free_space_at_points directly at the bound 3D point!
+            fs = rec.snapshot.free_space_at_points(
+                cam_id,
+                cam_view.observation_id,
+                cam_view.world_to_optical(target_xyz.reshape(1, 3)),
+                rec.depth_mm[cam_id],
+                minimum_depth_m=cam_view.min_depth_m,
+                maximum_depth_m=cam_view.max_depth_m,
+                uncertainty_m=0.015,
+            )
+            fs_status = fs["samples"][0]["status"]
+            if fs_status == "observed_free" and dz > 0.015:
+                saw_vacated = (
+                    cam_id,
+                    {"continuity_mode": "world_reprojection", "camera_id": cam_id, "depth_delta_m": dz, "free_space_status": fs_status},
+                )
+                continue
+            if dz < -0.020:
+                saw_occluded = (
+                    cam_id,
+                    {"continuity_mode": "world_reprojection", "camera_id": cam_id, "depth_delta_m": dz},
+                )
+                continue
+            if abs(dz) <= 0.015:
+                patch_rgb = cam_view.rgb[v_i - r : v_i + r + 1, u_i - r : u_i + r + 1]
+                m_lab, h_lab = compute_lab_signature(patch_rgb.reshape(-1, 3))
+                sim = lab_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
+                if sim >= 0.65:
+                    pw = cam_view.depth_to_world()
+                    cur_xyz = tuple(float(c) for c in pw[v_i, u_i])
+                    if best_stationary is None or sim > best_stationary[0]:
+                        best_stationary = (
+                            sim,
+                            cam_id,
+                            (u_i, v_i),
+                            cur_xyz,
+                            {
+                                "continuity_mode": "world_reprojection",
+                                "camera_id": cam_id,
+                                "depth_delta_m": dz,
+                                "appearance_similarity": sim,
+                            },
+                        )
+
+        if best_stationary is not None:
+            _, cam_id, uv, xyz, m = best_stationary
+            return "stationary", "world_reprojection_surface_confirmed", cam_id, uv, xyz, m
+        if saw_vacated is not None:
+            return "vacated", "world_reprojection_surface_vacated", saw_vacated[0], None, None, saw_vacated[1]
+        if saw_occluded is not None:
+            return "occluded", "world_reprojection_surface_occluded", saw_occluded[0], None, None, saw_occluded[1]
+        return "unknown", "bound_entity_out_of_view_or_changed", None, None, None, {"continuity_mode": "world_reprojection"}
+
+    def assess_surface_continuity(
+        self,
+        entity_id: str,
+        *,
+        cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+    ) -> SurfaceContinuityVerdict:
+        """Verify whether a bound 3D surface entity remains stationary, vacated, or occluded."""
+        rec = self._resolve_record(cursor)
+        if rec is None:
+            cur = self.store.snapshot().cursor
+            return SurfaceContinuityVerdict(
+                entity_id=entity_id,
+                status="unavailable",
+                camera_id=None,
+                pixel_uv=None,
+                world_xyz_m=None,
+                scene_cursor=cur,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="no_published_scene_revision",
+                missing_evidence=("scene_observation",),
+            )
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
+            rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
+        )
+        if fresh_status != "fresh":
+            return SurfaceContinuityVerdict(
+                entity_id=entity_id,
+                status="unknown",
+                camera_id=None,
+                pixel_uv=None,
+                world_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="observation_not_fresh_for_decision_window",
+                metrics=fresh_metrics,
+                missing_evidence=tuple(fresh_missing),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(fresh_missing),
+                    target_entity_id=entity_id,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=None,
+                    reason="Acquire fresh calibrated RGB-D frames in the decision clock domain.",
+                ),
+            )
+
+        status, reason, cam_id, uv, xyz, ent_metrics = self._evaluate_bound_entity(rec, entity_id)
+        hint = None
+        missing: tuple[str, ...] = ()
+        if status in ("occluded", "unknown"):
+            bound = self._bound_entities.get(entity_id)
+            hint_xyz = (bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22) if bound else None
+            missing = (f"unoccluded_entity_surface:{entity_id}",)
+            hint = ReobservationHint(
+                missing_evidence=missing,
+                target_entity_id=entity_id,
+                region_id=None,
+                recommended_camera_role="mobile",
+                recommended_camera_id=self._select_mobile_camera_id(rec),
+                recommended_viewpoint_xyz_m=hint_xyz,
+                reason="Reposition camera to obtain an unobstructed view of the bound entity surface.",
+            )
+        return SurfaceContinuityVerdict(
+            entity_id=entity_id,
+            status=status,
+            camera_id=cam_id,
+            pixel_uv=uv,
+            world_xyz_m=xyz,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason=reason,
+            metrics={**fresh_metrics, **ent_metrics},
+            missing_evidence=missing,
+            reobservation_hint=hint,
+        )
+
+    def assess_entity_separation(
+        self,
+        entity_id: str,
+        *,
+        reference_id: str,
+        reference_pose_xyz_m: tuple[float, float, float] | None = None,
+        region_id: str | None = None,
+        cursor: SceneCursor | None = None,
+        compare_against_cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+        supersedes_revision: int | None = None,
+    ) -> SpatialRelationVerdict:
+        """Assess whether ``entity_id`` is physically separated from 3D ``reference_pose_xyz_m``.
+
+        - ``"yes"``: measured 3D free-space clearance beneath the reference pose via
+          ``SpatialSnapshot.free_space_at_points`` and no attached non-robot surface
+          within/suspended beneath the reference envelope.
+        - ``"no"``: positive 3D surface measured inside/suspended beneath the reference
+          envelope (confirming attachment / grasp retention regardless of jaw telemetry).
+        - ``"unknown"``: occluded, missing reference pose, stale, or clock-mismatched.
+        """
+        rec = self._resolve_record(cursor)
+        if rec is None:
+            cur = self.store.snapshot().cursor
+            return SpatialRelationVerdict(
+                relation="separated_from_reference",
+                decision="unavailable",
+                entity_id=entity_id,
+                related_id=reference_id,
+                scene_cursor=cur,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="no_published_scene_revision",
+                missing_evidence=("scene_observation",),
+                supersedes_revision=supersedes_revision,
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
+            rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
+        )
+        if fresh_status != "fresh":
+            verdict = SpatialRelationVerdict(
+                relation="separated_from_reference",
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=reference_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="observation_not_fresh_for_decision_window",
+                metrics=fresh_metrics,
+                missing_evidence=tuple(fresh_missing),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(fresh_missing),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=None,
+                    reason="Acquire fresh calibrated RGB-D frames in the decision clock domain.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        self._verify_registered_depths(rec, active_cams)
+
+        ref_xyz = reference_pose_xyz_m if reference_pose_xyz_m is not None else rec.reference_poses_xyz_m.get(reference_id)
+        if ref_xyz is None:
+            verdict = SpatialRelationVerdict(
+                relation="separated_from_reference",
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=reference_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="missing_reference_pose_xyz",
+                metrics=fresh_metrics,
+                missing_evidence=("reference_pose_xyz_m",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=("reference_pose_xyz_m",),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="static",
+                    recommended_camera_id=self._select_primary_camera(rec),
+                    recommended_viewpoint_xyz_m=None,
+                    reason="Supply explicit 3D reference pose (e.g. end-effector TCP) to measure separation.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        ref = np.asarray(ref_xyz, dtype=np.float64).reshape(3)
+        region = self._regions.get(region_id) if region_id is not None else next(iter(self._regions.values()), None)
+        ref_rec = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else self._baseline_record
+
+        # 1. Probe 3D free-space clearance directly beneath the reference pose across ALL non-wrist (or all) cameras!
+        probe_world = np.asarray(
+            [
+                [ref[0] + dx, ref[1] + dy, ref[2] + dz]
+                for dz in (-0.025, -0.050)
+                for dx in (-0.015, 0.0, 0.015)
+                for dy in (-0.015, 0.0, 0.015)
+            ],
+            dtype=np.float64,
+        )
+        overview_cams = [c for c, v in rec.views.items() if v.camera_role != "wrist"] or active_cams
+        best_free_frac = 0.0
+        best_valid_probes = 0
+        for cam in overview_cams:
+            view = rec.views[cam]
+            fs = rec.snapshot.free_space_at_points(
+                cam,
+                view.observation_id,
+                view.world_to_optical(probe_world),
+                rec.depth_mm[cam],
+                minimum_depth_m=max(0.05, view.min_depth_m),
+                maximum_depth_m=view.max_depth_m,
+                uncertainty_m=0.015,
+            )
+            valid_c = sum(1 for s in fs["samples"] if s["depth_margin_m"] is not None)
+            free_f = float(np.mean([s["status"] == "observed_free" for s in fs["samples"]]))
+            if valid_c > best_valid_probes or (valid_c == best_valid_probes and free_f > best_free_frac):
+                best_valid_probes = valid_c
+                best_free_frac = free_f
+
+        # 2. Measure elevated foreground attached beneath the reference envelope (stationary diff OR world-frame heightfield diff!)
+        near_ref_area_cm2 = 0.0
+        above_rim_suspended_area_cm2 = 0.0
+        close_mobile_area_cm2 = 0.0
+
+        # Build baseline world heightfield around the reference column for moving-camera fallback
+        ref_box = (ref[0] - 0.12, ref[0] + 0.12, ref[1] - 0.12, ref[1] + 0.12)
+        base_z_ref = None
+        base_obs_ref = None
+        if ref_rec is not None:
+            base_z_ref, base_obs_ref = build_world_heightfield(
+                list(ref_rec.views.values()),
+                bounds_xy_m=ref_box,
+                z_min_m=ref[2] - 0.35,
+                z_max_m=ref[2] + 0.10,
+                pitch_m=0.005,
+            )
+
+        for cam in overview_cams:
+            view = rec.views[cam]
+            pw = view.depth_to_world()
+            valid = view.effective_valid_mask()
+            px_area = view.pixel_area_cm2()
+            # Stationary camera exact depth-diff when calibration matches; else world-frame heightfield diff!
+            if ref_rec is not None and cam in ref_rec.views and ref_rec.views[cam].calibration_id == view.calibration_id:
+                added = valid & ((ref_rec.views[cam].depth_m - view.depth_m) > 0.012)
+            elif base_z_ref is not None and base_obs_ref is not None:
+                ix = np.floor((pw[..., 0] - ref_box[0]) / 0.005).astype(int)
+                iy = np.floor((pw[..., 1] - ref_box[2]) / 0.005).astype(int)
+                in_g = (ix >= 0) & (ix < base_z_ref.shape[0]) & (iy >= 0) & (iy < base_z_ref.shape[1])
+                added = np.zeros_like(valid, dtype=bool)
+                if in_g.any():
+                    vs_g, us_g = np.where(in_g & valid)
+                    if len(vs_g) > 0:
+                        bz = base_z_ref[ix[vs_g, us_g], iy[vs_g, us_g]]
+                        bo = base_obs_ref[ix[vs_g, us_g], iy[vs_g, us_g]]
+                        is_new = (~bo) | ((pw[vs_g, us_g, 2] - bz) > 0.015)
+                        added[vs_g[is_new], us_g[is_new]] = True
+            else:
+                added = valid
+
+            in_ref_zone = (
+                added
+                & (np.hypot(pw[..., 0] - ref[0], pw[..., 1] - ref[1]) <= 0.055)
+                & (pw[..., 2] >= ref[2] - 0.075)
+                & (pw[..., 2] <= ref[2] - 0.010)
+            )
+            if region is not None:
+                in_ref_zone &= pw[..., 2] > region.rim_z_m + 0.025
+                bx0, bx1, by0, by1 = region.outer_bounds_xy_m
+                in_col = (
+                    added
+                    & (pw[..., 0] >= bx0)
+                    & (pw[..., 0] <= bx1)
+                    & (pw[..., 1] >= by0)
+                    & (pw[..., 1] <= by1)
+                    & (pw[..., 2] >= region.rim_z_m + 0.030)
+                    & (pw[..., 2] <= ref[2] - 0.015)
+                )
+                above_rim_suspended_area_cm2 = max(above_rim_suspended_area_cm2, float(px_area[in_col].sum()))
+            near_ref_area_cm2 = max(near_ref_area_cm2, float(px_area[in_ref_zone].sum()))
+
+        # 3. Corroborate with any wrist/close-range camera looking near the reference pose!
+        for cam, v_w in rec.views.items():
+            if v_w.camera_role != "wrist":
+                continue
+            pw_w = v_w.depth_to_world()
+            valid_w = v_w.effective_valid_mask()
+            px_area_w = v_w.pixel_area_cm2()
+            h_w, w_w = v_w.depth_m.shape
+            yy, xx = np.meshgrid(np.arange(h_w), np.arange(w_w), indexing="ij")
+            center_roi = (np.abs(xx - w_w / 2.0) < w_w * 0.30) & (yy > h_w * 0.25)
+            # Distance from reference pose rather than hardcoded optical-depth-only heuristic!
+            near_ref_w = valid_w & center_roi & (np.linalg.norm(pw_w - ref.reshape(1, 1, 3), axis=-1) <= 0.095)
+            if region is not None:
+                near_ref_w &= pw_w[..., 2] > region.rim_z_m + 0.030
+            close_mobile_area_cm2 = max(close_mobile_area_cm2, float(px_area_w[near_ref_w].sum()))
+
+        metrics = {
+            **fresh_metrics,
+            "reference_pose_xyz_m": tuple(float(v) for v in ref),
+            "under_reference_free_fraction": best_free_frac,
+            "valid_probe_count": best_valid_probes,
+            "near_reference_area_cm2": near_ref_area_cm2,
+            "above_rim_suspended_area_cm2": above_rim_suspended_area_cm2,
+            "close_wrist_object_area_cm2": close_mobile_area_cm2,
+        }
+
+        if best_valid_probes < len(probe_world) // 2:
+            hint_xyz = (float(ref[0] + 0.06), float(ref[1] - 0.06), float(ref[2] + 0.08))
+            verdict = SpatialRelationVerdict(
+                relation="separated_from_reference",
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=reference_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="reference_clearance_zone_occluded_or_missing_depth",
+                metrics=metrics,
+                missing_evidence=("reference_clearance_depth",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=("reference_clearance_depth",),
+                    target_entity_id=entity_id,
+                    region_id=region.region_id if region else region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=hint_xyz,
+                    reason="Shift viewpoint slightly back/up to observe free-space clearance beneath reference pose.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        if near_ref_area_cm2 >= 12.0 or close_mobile_area_cm2 >= 5.0 or above_rim_suspended_area_cm2 >= 15.0:
+            verdict = SpatialRelationVerdict(
+                relation="separated_from_reference",
+                decision="no",
+                entity_id=entity_id,
+                related_id=reference_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="object_surface_measured_within_or_suspended_under_reference_envelope",
+                metrics=metrics,
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        if (
+            best_free_frac >= 0.40
+            and near_ref_area_cm2 < 9.0
+            and close_mobile_area_cm2 < 3.5
+            and above_rim_suspended_area_cm2 < 10.0
+        ):
+            verdict = SpatialRelationVerdict(
+                relation="separated_from_reference",
+                decision="yes",
+                entity_id=entity_id,
+                related_id=reference_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="measured_free_space_clearance_beneath_reference_confirmed",
+                metrics=metrics,
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        hint_xyz = (float(ref[0]), float(ref[1]), float(ref[2] + 0.10))
+        verdict = SpatialRelationVerdict(
+            relation="separated_from_reference",
+            decision="unknown",
+            entity_id=entity_id,
+            related_id=reference_id,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason="insufficient_clearance_evidence_beneath_reference",
+            metrics=metrics,
+            missing_evidence=("unobstructed_under_reference_view",),
+            reobservation_hint=ReobservationHint(
+                missing_evidence=("unobstructed_under_reference_view",),
+                target_entity_id=entity_id,
+                region_id=region.region_id if region else region_id,
+                recommended_camera_role="wrist",
+                recommended_camera_id=self._select_mobile_camera_id(rec),
+                recommended_viewpoint_xyz_m=hint_xyz,
+                reason="Elevate viewpoint vertically to confirm clean physical separation.",
+            ),
+            supersedes_revision=supersedes_revision,
+        )
+        self._history_verdicts.append(verdict)
+        return verdict
+
+    def assess_grasp_retention(
+        self,
+        entity_id: str,
+        *,
+        reference_id: str,
+        reference_pose_xyz_m: tuple[float, float, float] | None = None,
+        region_id: str | None = None,
+        cursor: SceneCursor | None = None,
+        compare_against_cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+    ) -> SpatialRelationVerdict:
+        """Assess whether ``entity_id`` is actively retained inside ``reference_id`` during motion.
+
+        Logical inverse of :meth:`assess_entity_separation` on confirmed states
+        (``separated == "no"`` -> ``retained == "yes"``, ``separated == "yes"`` -> ``retained == "no"``,
+        while ``"unknown"`` and ``"unavailable"`` stay unchanged).
+        """
+        sep = self.assess_entity_separation(
+            entity_id,
+            reference_id=reference_id,
+            reference_pose_xyz_m=reference_pose_xyz_m,
+            region_id=region_id,
+            cursor=cursor,
+            compare_against_cursor=compare_against_cursor,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+        )
+        mapped = {"no": "yes", "yes": "no", "unknown": "unknown", "unavailable": "unavailable"}[sep.decision]
+        reason = {
+            "yes": "object_surface_retained_within_reference_envelope",
+            "no": "object_not_present_in_reference_envelope_free_space_measured",
+        }.get(mapped, sep.reason)
+        return SpatialRelationVerdict(
+            relation="retained_by_reference",
+            decision=mapped,
+            entity_id=sep.entity_id,
+            related_id=sep.related_id,
+            scene_cursor=sep.scene_cursor,
+            supporting_observations=sep.supporting_observations,
+            decision_ns=sep.decision_ns,
+            decision_clock_id=sep.decision_clock_id,
+            freshness_status=sep.freshness_status,
+            reason=reason,
+            metrics=sep.metrics,
+            missing_evidence=sep.missing_evidence,
+            reobservation_hint=sep.reobservation_hint,
+        )
+
+    def _compute_world_region_changes(
+        self,
+        prev_rec: _PublishedRevisionRecord,
+        cur_rec: _PublishedRevisionRecord,
+        region: WorkspaceRegion3D,
+    ) -> tuple[float, float, list[SurfaceCluster3D], float]:
+        """Compute world-frame 3D interior gain, above-rim gain, vacated clusters, and outside-new area.
+
+        Uses exact stationary registered depth-diff when a shared static camera exists, AND
+        fuses world-frame 2.5D heightfield differencing so moving cameras and wrinkled
+        empty-container liners are handled accurately without false positives.
+        """
+        bx0, bx1, by0, by1 = region.outer_bounds_xy_m
+        support_z = region.support_plane_z_m
+        rim_z = region.rim_z_m
+        ws_xy = self._workspace_bounds_xy_m or infer_workspace_bounds_xy(cur_rec.views)
+        wx0, wx1, wy0, wy1 = ws_xy
+
+        # Estimate upper exclusion ceiling (above robot/wrist camera if a mobile camera is overhead)
+        overhead_cam_z = max(
+            [v.camera_position_m[2] for v in cur_rec.views.values() if v.camera_role == "wrist"],
+            default=rim_z + 0.30,
+        )
+        depth_h = max(0.03, rim_z - support_z)
+        rim_margin = 0.015 if depth_h >= 0.10 else 0.045
+        max_obj_z = (rim_z + rim_margin) if region.mode == "concave_container" else (rim_z + 0.20)
+        min_obj_z = (support_z + 0.010) if region.mode == "concave_container" else (rim_z + 0.008)
+
+        # World-frame 5mm heightfield comparison!
+        # CRITICAL: Compare per-camera matched heightfields (only cameras that observed the
+        # region in BOTH prev_rec and cur_rec) to avoid cross-camera parallax false positives
+        # (e.g. oblique static view at r0 vs overhead wrist view at r1 over an empty cloth liner!).
+        pitch = 0.005
+        cell_area_cm2 = (pitch * 100.0) ** 2  # 0.25 cm^2 per cell
+        inner_box = (bx0 + 0.015, bx1 - 0.015, by0 + 0.015, by1 - 0.015)
+        wf_in_area_cm2 = 0.0
+        wf_above_area_cm2 = 0.0
+
+        shared_cams = [cam for cam in cur_rec.views if cam in prev_rec.views]
+        matched_any = False
+        for cam in shared_cams:
+            pz_c, po_c = build_world_heightfield(
+                [prev_rec.views[cam]],
+                bounds_xy_m=inner_box,
+                z_min_m=support_z - 0.04,
+                z_max_m=max_obj_z + 0.16,
+                pitch_m=pitch,
+            )
+            cz_c, co_c = build_world_heightfield(
+                [cur_rec.views[cam]],
+                bounds_xy_m=inner_box,
+                z_min_m=support_z - 0.04,
+                z_max_m=max_obj_z + 0.16,
+                pitch_m=pitch,
+            )
+            both_c = po_c & co_c
+            if int(both_c.sum()) < 40:
+                continue
+            matched_any = True
+            dz_c = np.zeros_like(cz_c)
+            dz_c[both_c] = cz_c[both_c] - pz_c[both_c]
+            in_m = both_c & (dz_c > 0.014) & (cz_c > min_obj_z) & (cz_c <= max_obj_z)
+            ab_m = both_c & (dz_c > 0.014) & (cz_c > max_obj_z) & (cz_c < overhead_cam_z - 0.060)
+            wf_in_area_cm2 = max(wf_in_area_cm2, float(in_m.sum() * cell_area_cm2))
+            wf_above_area_cm2 = max(wf_above_area_cm2, float(ab_m.sum() * cell_area_cm2))
+
+        if not matched_any:
+            prev_z, prev_obs = build_world_heightfield(
+                list(prev_rec.views.values()),
+                bounds_xy_m=inner_box,
+                z_min_m=support_z - 0.04,
+                z_max_m=max_obj_z + 0.16,
+                pitch_m=pitch,
+            )
+            cur_z, cur_obs = build_world_heightfield(
+                list(cur_rec.views.values()),
+                bounds_xy_m=inner_box,
+                z_min_m=support_z - 0.04,
+                z_max_m=max_obj_z + 0.16,
+                pitch_m=pitch,
+            )
+            both_obs = prev_obs & cur_obs
+            delta_z = np.zeros_like(cur_z)
+            delta_z[both_obs] = cur_z[both_obs] - prev_z[both_obs]
+            wf_in_mask = both_obs & (delta_z > 0.014) & (cur_z > min_obj_z) & (cur_z <= max_obj_z)
+            wf_above_mask = (
+                both_obs
+                & (delta_z > 0.014)
+                & (cur_z > max_obj_z)
+                & (cur_z < overhead_cam_z - 0.060)
+            )
+            wf_in_area_cm2 = float(wf_in_mask.sum() * cell_area_cm2)
+            wf_above_area_cm2 = float(wf_above_mask.sum() * cell_area_cm2)
+
+        # World-frame vacated and outside-new clusters (fallback when no shared stationary camera exists)
+        vacated_clusters: list[SurfaceCluster3D] = []
+        outside_new_area_cm2 = 0.0
+
+        shared_static = [
+            cam
+            for cam in cur_rec.views
+            if cam in prev_rec.views
+            and cur_rec.views[cam].calibration_id == prev_rec.views[cam].calibration_id
+            and cur_rec.views[cam].camera_role != "wrist"
+        ]
+        if shared_static:
+            cam = shared_static[0]
+            v_prev = prev_rec.views[cam]
+            v_cur = cur_rec.views[cam]
+            pw_prev = v_prev.depth_to_world()
+            pw_cur = v_cur.depth_to_world()
+            val_prev = v_prev.effective_valid_mask()
+            val_cur = v_cur.effective_valid_mask()
+            px_area_prev = v_prev.pixel_area_cm2()
+            px_area_cur = v_cur.pixel_area_cm2()
+            outside_region_prev = ~(
+                (pw_prev[..., 0] >= bx0 - 0.025)
+                & (pw_prev[..., 0] <= bx1 + 0.025)
+                & (pw_prev[..., 1] >= by0 - 0.025)
+                & (pw_prev[..., 1] <= by1 + 0.025)
+            )
+            vanished = (
+                val_prev
+                & val_cur
+                & (pw_prev[..., 0] >= wx0)
+                & (pw_prev[..., 0] <= wx1)
+                & (pw_prev[..., 1] >= wy0)
+                & (pw_prev[..., 1] <= wy1)
+                & outside_region_prev
+                & (pw_prev[..., 2] > support_z + 0.010)
+                & (pw_prev[..., 2] < support_z + 0.25)
+                & (pw_cur[..., 2] < support_z + 0.010)
+                & ((v_cur.depth_m - v_prev.depth_m) > 0.010)
+            )
+            lbl_v, n_v = ndimage.label(vanished)
+            for k in range(1, n_v + 1):
+                vs, us = np.where(lbl_v == k)
+                if len(vs) < 16:
+                    continue
+                area_c = float(px_area_prev[vs, us].sum())
+                if area_c < 1.8:
+                    continue
+                pts = pw_prev[vs, us]
+                mean_lab, hist = compute_lab_signature(v_prev.rgb[vs, us])
+                vacated_clusters.append(
+                    SurfaceCluster3D(
+                        cluster_id=f"vacated_{len(vacated_clusters)}",
+                        world_centroid_m=(float(pts[:, 0].mean()), float(pts[:, 1].mean()), float(pts[:, 2].mean())),
+                        world_bounds_m=(
+                            float(pts[:, 0].min()),
+                            float(pts[:, 0].max()),
+                            float(pts[:, 1].min()),
+                            float(pts[:, 1].max()),
+                            float(pts[:, 2].min()),
+                            float(pts[:, 2].max()),
+                        ),
+                        pixel_bbox=(int(us.min()), int(vs.min()), int(us.max()), int(vs.max())),
+                        area_cm2=area_c,
+                        point_count=int(len(vs)),
+                        mean_lab=mean_lab,
+                        lab_hist=hist,
+                        source_camera=cam,
+                        source_observation_id=v_prev.observation_id,
+                    )
+                )
+            outside_region_cur = ~(
+                (pw_cur[..., 0] >= bx0 - 0.025)
+                & (pw_cur[..., 0] <= bx1 + 0.025)
+                & (pw_cur[..., 1] >= by0 - 0.025)
+                & (pw_cur[..., 1] <= by1 + 0.025)
+            )
+            outside_new = (
+                val_prev
+                & val_cur
+                & ((v_prev.depth_m - v_cur.depth_m) > 0.012)
+                & (pw_cur[..., 0] >= wx0)
+                & (pw_cur[..., 0] <= wx1)
+                & (pw_cur[..., 1] >= wy0)
+                & (pw_cur[..., 1] <= wy1)
+                & outside_region_cur
+                & (pw_cur[..., 2] > support_z + 0.012)
+                & (pw_cur[..., 2] < min(support_z + 0.20, overhead_cam_z - 0.14))
+            )
+            lbl_o, n_o = ndimage.label(outside_new)
+            for k in range(1, n_o + 1):
+                vs, us = np.where(lbl_o == k)
+                if len(vs) >= 20:
+                    outside_new_area_cm2 += float(px_area_cur[vs, us].sum())
+        else:
+            # Moving-camera world-frame heightfield diff outside region!
+            ws_prev_z, ws_prev_obs = build_world_heightfield(
+                list(prev_rec.views.values()),
+                bounds_xy_m=ws_xy,
+                z_min_m=support_z - 0.04,
+                z_max_m=support_z + 0.26,
+                pitch_m=0.008,
+            )
+            ws_cur_z, ws_cur_obs = build_world_heightfield(
+                list(cur_rec.views.values()),
+                bounds_xy_m=ws_xy,
+                z_min_m=support_z - 0.04,
+                z_max_m=support_z + 0.26,
+                pitch_m=0.008,
+            )
+            nx, ny = ws_prev_z.shape
+            gx = wx0 + (np.arange(nx) + 0.5) * 0.008
+            gy = wy0 + (np.arange(ny) + 0.5) * 0.008
+            xx, yy = np.meshgrid(gx, gy, indexing="ij")
+            out_reg = ~(
+                (xx >= bx0 - 0.025)
+                & (xx <= bx1 + 0.025)
+                & (yy >= by0 - 0.025)
+                & (yy <= by1 + 0.025)
+            )
+            ws_both = ws_prev_obs & ws_cur_obs & out_reg
+            ws_delta = np.zeros_like(ws_cur_z)
+            ws_delta[ws_both] = ws_cur_z[ws_both] - ws_prev_z[ws_both]
+            vac_grid = ws_both & (ws_prev_z > support_z + 0.012) & (ws_cur_z < support_z + 0.010) & (-ws_delta > 0.012)
+            lbl_v, n_v = ndimage.label(vac_grid)
+            wf_cell_cm2 = (0.008 * 100.0) ** 2
+            prim_prev = self._select_primary_camera(prev_rec)
+            for k in range(1, n_v + 1):
+                ixs, iys = np.where(lbl_v == k)
+                area_c = float(len(ixs) * wf_cell_cm2)
+                if area_c < 2.5:
+                    continue
+                xs_w = wx0 + (ixs + 0.5) * 0.008
+                ys_w = wy0 + (iys + 0.5) * 0.008
+                zs_w = ws_prev_z[ixs, iys]
+                vacated_clusters.append(
+                    SurfaceCluster3D(
+                        cluster_id=f"vacated_wf_{len(vacated_clusters)}",
+                        world_centroid_m=(float(xs_w.mean()), float(ys_w.mean()), float(zs_w.mean())),
+                        world_bounds_m=(
+                            float(xs_w.min()),
+                            float(xs_w.max()),
+                            float(ys_w.min()),
+                            float(ys_w.max()),
+                            float(zs_w.min()),
+                            float(zs_w.max()),
+                        ),
+                        pixel_bbox=None,
+                        area_cm2=area_c,
+                        point_count=int(len(ixs)),
+                        mean_lab=(0.0, 128.0, 128.0),
+                        lab_hist=tuple([0.0] * 24),
+                        source_camera=prim_prev,
+                        source_observation_id=prev_rec.views[prim_prev].observation_id,
+                    )
+                )
+            new_out_grid = ws_both & (ws_delta > 0.015) & (ws_cur_z > support_z + 0.012) & (ws_cur_z < support_z + 0.20)
+            outside_new_area_cm2 = float(new_out_grid.sum() * wf_cell_cm2)
+
+        return wf_in_area_cm2, wf_above_area_cm2, vacated_clusters, outside_new_area_cm2
+
+    def assess_region_containment(
+        self,
+        entity_id: str,
+        *,
+        region_id: str,
+        cursor: SceneCursor | None = None,
+        compare_against_cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+        identity_matcher: Callable[[SurfaceCluster3D, CalibratedCameraObservation, str], tuple[str, str]] | None = None,
+        require_post_baseline: bool = True,
+        supersedes_revision: int | None = None,
+    ) -> SpatialRelationVerdict:
+        """Assess whether ``entity_id`` is inside a concave container or resting on a support surface.
+
+        Supports incremental revision comparisons via ``compare_against_cursor`` (for multi-object
+        sequential placement), stationary + moving cameras via world-frame heightfield differencing,
+        and fail-closed abstention with read-only ``ReobservationHint`` whenever occluded or stale.
+        """
+        region = self._regions.get(region_id)
+        relation_name = (
+            "on_support_surface"
+            if (region is not None and region.mode == "support_surface")
+            else "inside_region"
+        )
+        rec = self._resolve_record(cursor)
+        ref_rec = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else self._baseline_record
+
+        if rec is None or ref_rec is None:
+            cur = self.store.snapshot().cursor
+            return SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unavailable",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=cur,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="scene_not_initialized",
+                missing_evidence=("baseline_scene_observation",),
+                supersedes_revision=supersedes_revision,
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+
+        if require_post_baseline and rec.cursor.revision <= ref_rec.cursor.revision:
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="post_baseline_observation_unavailable",
+                missing_evidence=("post_baseline_rgbd",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=("post_baseline_rgbd",),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        (region.center_xy_m[0], region.center_xy_m[1], region.rim_z_m + 0.22) if region else None
+                    ),
+                    reason="Acquire post-action calibrated RGB-D before evaluating region occupancy.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
+            rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
+        )
+        if fresh_status != "fresh":
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="observation_not_fresh_for_decision_window",
+                metrics=fresh_metrics,
+                missing_evidence=tuple(fresh_missing),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(fresh_missing),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=None,
+                    reason="Acquire fresh calibrated RGB-D observations in the decision clock domain.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        self._verify_registered_depths(rec, active_cams)
+
+        if region is None:
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="region_geometry_not_reconstructed",
+                metrics=fresh_metrics,
+                missing_evidence=("region_3d_geometry",),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        bx0, bx1, by0, by1 = region.outer_bounds_xy_m
+        in_x0, in_x1, in_y0, in_y1 = region.interior_bounds_xy_m
+        cx_b, cy_b = region.center_xy_m
+        rim_z = region.rim_z_m
+        support_z = region.support_plane_z_m
+        inspect_xyz = (float(cx_b), float(cy_b), float(rim_z + 0.22))
+
+        overhead_cam_z = max(
+            [v.camera_position_m[2] for v in rec.views.values() if v.camera_role == "wrist"],
+            default=rim_z + 0.30,
+        )
+        depth_h = max(0.03, rim_z - support_z)
+        rim_margin = 0.015 if depth_h >= 0.10 else 0.045
+        max_obj_z = (rim_z + rim_margin) if region.mode == "concave_container" else (rim_z + 0.20)
+        min_obj_z = (support_z + 0.010) if region.mode == "concave_container" else (rim_z + 0.008)
+
+        # Compute total valid observed 3D area over the region across ALL current cameras so
+        # completely occluded / zero-depth frames NEVER falsely trigger "empty interior -> no"!
+        cur_region_z, cur_region_obs = build_world_heightfield(
+            list(rec.views.values()),
+            bounds_xy_m=region.outer_bounds_xy_m,
+            z_min_m=support_z - 0.05,
+            z_max_m=max_obj_z + 0.25,
+            pitch_m=0.005,
+        )
+        region_observed_area_cm2 = float(cur_region_obs.sum() * 0.25)
+
+        if region_observed_area_cm2 < 20.0:
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="region_depth_occluded_or_missing",
+                metrics={**fresh_metrics, "region_observed_area_cm2": region_observed_area_cm2},
+                missing_evidence=("region_valid_depth",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=("region_valid_depth",),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=inspect_xyz,
+                    reason="Reposition camera to obtain valid depth over the target region.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # Check perimeter rim persistence for concave containers: if the container itself was
+        # bumped/displaced out of its baseline footprint, never falsely report containment!
+        rim_persistence_frac: float | None = None
+        if region.mode == "concave_container" and region_id in self._region_baseline_heightfields:
+            bz_reg, bo_reg = self._region_baseline_heightfields[region_id]
+            if bz_reg.shape == cur_region_z.shape:
+                nx_r, ny_r = bz_reg.shape
+                ix_g, iy_g = np.meshgrid(np.arange(nx_r), np.arange(ny_r), indexing="ij")
+                wx_g = bx0 + ix_g * 0.005
+                wy_g = by0 + iy_g * 0.005
+                span_x = max(0.05, bx1 - bx0)
+                span_y = max(0.05, by1 - by0)
+                perim_band = (np.abs(wx_g - cx_b) > span_x * 0.34) | (np.abs(wy_g - cy_b) > span_y * 0.34)
+                rim_thresh = support_z + 0.55 * depth_h
+                base_rim = perim_band & bo_reg & (bz_reg >= rim_thresh)
+                both_rim = base_rim & cur_region_obs
+                if int(both_rim.sum()) >= 30:
+                    still_rim = both_rim & (cur_region_z >= rim_thresh - 0.025)
+                    rim_persistence_frac = float(still_rim.sum() / both_rim.sum())
+                    if rim_persistence_frac < 0.55:
+                        verdict = SpatialRelationVerdict(
+                            relation=relation_name,
+                            decision="unknown",
+                            entity_id=entity_id,
+                            related_id=region_id,
+                            scene_cursor=rec.cursor,
+                            supporting_observations=supporting,
+                            decision_ns=decision_ns,
+                            decision_clock_id=decision_clock_id,
+                            freshness_status=fresh_status,
+                            reason="region_boundary_shifted_or_displaced_since_baseline",
+                            metrics={
+                                **fresh_metrics,
+                                "region_observed_area_cm2": region_observed_area_cm2,
+                                "rim_persistence_fraction": rim_persistence_frac,
+                            },
+                            missing_evidence=("relocalized_region_geometry",),
+                            reobservation_hint=ReobservationHint(
+                                missing_evidence=("relocalized_region_geometry",),
+                                target_entity_id=entity_id,
+                                region_id=region_id,
+                                recommended_camera_role="static",
+                                recommended_camera_id=self._select_primary_camera(rec),
+                                recommended_viewpoint_xyz_m=inspect_xyz,
+                                reason="Container walls shifted since baseline; relocalize container before adjudicating containment.",
+                            ),
+                            supersedes_revision=supersedes_revision,
+                        )
+                        self._history_verdicts.append(verdict)
+                        return verdict
+
+        # 1. Stationary overview camera registered depth-diff (when available)
+        shared_static = [
+            cam
+            for cam in rec.views
+            if cam in ref_rec.views
+            and rec.views[cam].calibration_id == ref_rec.views[cam].calibration_id
+            and rec.views[cam].camera_role != "wrist"
+        ]
+        static_in_area_cm2 = 0.0
+        static_above_area_cm2 = 0.0
+        static_in_z50: float | None = None
+        static_in_lab: tuple[tuple[float, float, float], tuple[float, ...]] | None = None
+        static_prev_view: CalibratedCameraObservation | None = None
+
+        if shared_static:
+            cam = shared_static[0]
+            v_prev = ref_rec.views[cam]
+            v_cur = rec.views[cam]
+            static_prev_view = v_prev
+            pw_cur = v_cur.depth_to_world()
+            val_prev = v_prev.effective_valid_mask()
+            val_cur = v_cur.effective_valid_mask()
+            px_area = v_cur.pixel_area_cm2()
+            added = val_prev & val_cur & ((v_prev.depth_m - v_cur.depth_m) > 0.012)
+            in_col = (
+                added
+                & (pw_cur[..., 0] >= bx0 + 0.015)
+                & (pw_cur[..., 0] <= bx1 - 0.015)
+                & (pw_cur[..., 1] >= by0 + 0.015)
+                & (pw_cur[..., 1] <= by1 - 0.015)
+            )
+            new_in = in_col & (pw_cur[..., 2] > min_obj_z) & (pw_cur[..., 2] < max_obj_z)
+            new_above = in_col & (pw_cur[..., 2] >= max_obj_z) & (pw_cur[..., 2] < overhead_cam_z - 0.060)
+            static_in_area_cm2 = float(px_area[new_in].sum())
+            static_above_area_cm2 = float(px_area[new_above].sum())
+            if int(new_in.sum()) > 0:
+                static_in_z50 = float(np.median(pw_cur[new_in, 2]))
+                if int(new_in.sum()) >= 20:
+                    static_in_lab = compute_lab_signature(v_cur.rgb[new_in])
+
+        # 2. World-frame heightfield diff (works for BOTH static and moving cameras!)
+        wf_in_area_cm2, wf_above_area_cm2, vacated_clusters, outside_new_area_cm2 = self._compute_world_region_changes(
+            ref_rec, rec, region
+        )
+
+        # Effective below-rim / on-surface interior gain: fuse stationary depth-diff with multi-view
+        # world-frame heightfield delta so objects placed behind a near container wall are still verified
+        # by an overhead/mobile view!
+        eff_in_area_cm2 = max(static_in_area_cm2, wf_in_area_cm2)
+        eff_above_area_cm2 = static_above_area_cm2 if shared_static else wf_above_area_cm2
+
+        # 3. Corroborate with overhead / close-up wrist or mobile camera looking into the region
+        overhead_sees_region = False
+        w_core_area_cm2 = 0.0
+        w_elev_area_cm2 = 0.0
+        w_delta_area_cm2 = 0.0
+        w_high_area_cm2 = 0.0
+        w_obj_z_range: tuple[float, float] | None = None
+        w_placed_lab: tuple[tuple[float, float, float], tuple[float, ...]] | None = None
+        base_hf = self._region_baseline_heightfields.get(region_id)
+
+        mobile_cams = [c for c, v in rec.views.items() if v.camera_role in ("wrist", "mobile")]
+        if mobile_cams:
+            v_w = rec.views[mobile_cams[0]]
+            pw_w = v_w.depth_to_world()
+            val_w = v_w.effective_valid_mask()
+            px_area_w = v_w.pixel_area_cm2()
+            half_x = max(0.04, 0.5 * (in_x1 - in_x0))
+            half_y = max(0.04, 0.5 * (in_y1 - in_y0))
+            w_core = (
+                val_w
+                & (np.abs(pw_w[..., 0] - cx_b) <= half_x)
+                & (np.abs(pw_w[..., 1] - cy_b) <= half_y)
+            )
+            w_core_area_cm2 = float(px_area_w[w_core].sum())
+            overhead_sees_region = w_core_area_cm2 >= (40.0 if depth_h >= 0.10 else 20.0)
+            if overhead_sees_region:
+                elev_lo = (support_z + (0.030 if depth_h >= 0.10 else 0.015)) if region.mode == "concave_container" else (rim_z + 0.008)
+                elev_hi = (rim_z + (0.030 if depth_h >= 0.10 else 0.065)) if region.mode == "concave_container" else (rim_z + 0.22)
+                w_elev_m = w_core & (pw_w[..., 2] > elev_lo) & (pw_w[..., 2] < elev_hi)
+                w_high_m = w_core & (pw_w[..., 2] >= elev_hi) & (pw_w[..., 2] < overhead_cam_z - 0.050)
+                w_elev_area_cm2 = float(px_area_w[w_elev_m].sum())
+                w_high_area_cm2 = float(px_area_w[w_high_m].sum())
+                # Also compute net height gain over the baseline region heightfield (filters out empty wrinkled liners!)
+                if base_hf is not None:
+                    bz_grid, bo_grid = base_hf
+                    ix = np.floor((pw_w[..., 0] - bx0) / 0.005).astype(int)
+                    iy = np.floor((pw_w[..., 1] - by0) / 0.005).astype(int)
+                    in_g = w_elev_m & (ix >= 0) & (ix < bz_grid.shape[0]) & (iy >= 0) & (iy < bz_grid.shape[1])
+                    if in_g.any():
+                        vs_e, us_e = np.where(in_g)
+                        bz = bz_grid[ix[vs_e, us_e], iy[vs_e, us_e]]
+                        bo = bo_grid[ix[vs_e, us_e], iy[vs_e, us_e]]
+                        gained = (~bo) | ((pw_w[vs_e, us_e, 2] - bz) > 0.015)
+                        w_delta_area_cm2 = float(px_area_w[vs_e[gained], us_e[gained]].sum())
+                else:
+                    w_delta_area_cm2 = w_elev_area_cm2
+                if w_elev_area_cm2 >= 8.0:
+                    zs_e = pw_w[w_elev_m, 2]
+                    w_obj_z_range = (float(np.percentile(zs_e, 10)), float(np.percentile(zs_e, 90)))
+                    w_placed_lab = compute_lab_signature(v_w.rgb[w_elev_m])
+        else:
+            # No separate mobile camera (e.g., single-camera/head-camera robot) -> rely on world-frame observation coverage
+            z_cur, obs_cur = build_world_heightfield(
+                list(rec.views.values()),
+                bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                z_min_m=support_z - 0.04,
+                z_max_m=max_obj_z + 0.10,
+                pitch_m=0.005,
+            )
+            w_core_area_cm2 = float(obs_cur.sum() * 0.25)
+            overhead_sees_region = w_core_area_cm2 >= 30.0
+            w_elev_area_cm2 = wf_in_area_cm2
+            w_delta_area_cm2 = wf_in_area_cm2
+            w_high_area_cm2 = wf_above_area_cm2
+            if static_in_z50 is None and obs_cur.any():
+                elev_cells = obs_cur & (z_cur > min_obj_z) & (z_cur <= max_obj_z)
+                if elev_cells.any():
+                    static_in_z50 = float(np.median(z_cur[elev_cells]))
+
+        # Check bound entity continuity if registered
+        bound_status: str | None = None
+        bound_reason: str | None = None
+        bound_metrics: dict[str, Any] = {}
+        if entity_id in self._bound_entities:
+            bound_status, bound_reason, _, _, _, bound_metrics = self._evaluate_bound_entity(rec, entity_id)
+
+        appearance_sim: float | None = None
+        if len(vacated_clusters) == 1:
+            sims: list[float] = []
+            if static_in_lab is not None:
+                sims.append(lab_appearance_similarity(vacated_clusters[0].mean_lab, vacated_clusters[0].lab_hist, static_in_lab[0], static_in_lab[1]))
+            if w_placed_lab is not None:
+                sims.append(lab_appearance_similarity(vacated_clusters[0].mean_lab, vacated_clusters[0].lab_hist, w_placed_lab[0], w_placed_lab[1]))
+            if sims:
+                appearance_sim = float(max(sims))
+
+        metrics: dict[str, Any] = {
+            **fresh_metrics,
+            "region_mode": region.mode,
+            "support_plane_z_m": support_z,
+            "rim_z_m": rim_z,
+            "static_inside_area_cm2": static_in_area_cm2,
+            "static_above_rim_area_cm2": static_above_area_cm2,
+            "world_heightfield_inside_delta_cm2": wf_in_area_cm2,
+            "world_heightfield_above_delta_cm2": wf_above_area_cm2,
+            "inside_z50_m": static_in_z50,
+            "overhead_sees_region": overhead_sees_region,
+            "overhead_core_area_cm2": w_core_area_cm2,
+            "overhead_elevated_area_cm2": w_elev_area_cm2,
+            "overhead_delta_above_baseline_cm2": w_delta_area_cm2,
+            "overhead_high_above_rim_area_cm2": w_high_area_cm2,
+            "overhead_object_z_range_m": w_obj_z_range,
+            "vacated_surface_clusters": len(vacated_clusters),
+            "outside_new_area_cm2": outside_new_area_cm2,
+            "bound_entity_status": bound_status,
+            "bound_entity_reason": bound_reason,
+            "appearance_similarity": appearance_sim,
+            "compare_against_revision": ref_rec.cursor.revision,
+        }
+
+        # --- FAIL-CLOSED EVIDENCE-FIRST DECISION LOGIC ---
+
+        # Case 1: Bound requested entity is STILL confirmed stationary at its original support outside region!
+        if bound_status == "stationary":
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="no",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="requested_entity_confirmed_stationary_outside_region",
+                metrics={**metrics, **bound_metrics},
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # Case 2: Region has NO new interior height gain AND no object departed support plane -> NO!
+        if eff_in_area_cm2 < 3.0 and wf_in_area_cm2 < 6.0 and len(vacated_clusters) == 0 and (
+            not overhead_sees_region or w_delta_area_cm2 < 10.0
+        ):
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="no",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="region_interior_unchanged_and_no_surface_object_moved",
+                metrics=metrics,
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # Case 3: Suspended ABOVE rim (concave container) with empty/near-empty interior below -> NO!
+        # Use exact sub-pixel static_in_area_cm2 when a stationary camera is present (avoids 5mm grid dilation).
+        in_area_for_suspended = static_in_area_cm2 if shared_static else wf_in_area_cm2
+        if region.mode == "concave_container" and (
+            (eff_above_area_cm2 >= 30.0 and in_area_for_suspended < 8.0)
+            or (w_high_area_cm2 >= 12.0 and in_area_for_suspended < 8.0)
+        ):
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="no",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="object_measured_suspended_above_region_rim_with_empty_interior",
+                metrics=metrics,
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # Case 4: Object vacated initial support, region shows NO net 3D height gain above baseline
+        # (even if an empty concave container has a wrinkled liner!), AND object appeared outside or interior is observed empty -> NO!
+        interior_unchanged = eff_in_area_cm2 < 4.0 and wf_in_area_cm2 < 6.0
+        if (len(vacated_clusters) >= 1 or bound_status == "vacated") and interior_unchanged:
+            if outside_new_area_cm2 >= 6.0 or (overhead_sees_region and w_delta_area_cm2 < 10.0):
+                verdict = SpatialRelationVerdict(
+                    relation=relation_name,
+                    decision="no",
+                    entity_id=entity_id,
+                    related_id=region_id,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason="entity_vacated_initial_support_but_region_interior_observed_unchanged_or_dropped_outside",
+                    metrics=metrics,
+                    supersedes_revision=supersedes_revision,
+                )
+                self._history_verdicts.append(verdict)
+                return verdict
+
+        # Case 5: Confirm strong 3D occupancy inside container (below rim) or on support surface!
+        if region.mode == "concave_container":
+            z50_max = rim_z + (0.008 if depth_h >= 0.10 else 0.040)
+            min_in_area = 8.0 if depth_h >= 0.10 else 6.0
+            min_elev_area = 14.0 if depth_h >= 0.10 else 8.0
+            interior_3d_confirmed = (
+                eff_in_area_cm2 >= min_in_area
+                and (static_in_z50 is None or static_in_z50 <= z50_max)
+                and overhead_sees_region
+                and w_elev_area_cm2 >= min_elev_area
+                and w_high_area_cm2 < 10.0
+            )
+        else:
+            # Flat support surface (plate, stove, tabletop zone): positive height gain resting on surface!
+            interior_3d_confirmed = (
+                max(eff_in_area_cm2, wf_in_area_cm2) >= 6.0
+                and overhead_sees_region
+                and w_elev_area_cm2 >= 6.0
+            )
+
+        if not interior_3d_confirmed:
+            missing: list[str] = []
+            if not overhead_sees_region:
+                missing.append("overhead_region_interior_view")
+            if eff_in_area_cm2 < 8.0:
+                missing.append("below_rim_3d_surface_evidence")
+            if w_high_area_cm2 >= 10.0:
+                missing.append("rim_clearance_disambiguation")
+            if not missing:
+                missing.append("region_boundary_corroboration")
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="insufficient_3d_interior_evidence_requiring_reobservation",
+                metrics=metrics,
+                missing_evidence=tuple(missing),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(missing),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=inspect_xyz,
+                    reason="Position camera directly above region center to measure 3D surface elevation relative to boundary.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # 3D region occupancy is confirmed! Now verify ENTITY IDENTITY continuity!
+        if entity_id in self._bound_entities:
+            if bound_status == "vacated":
+                verdict = SpatialRelationVerdict(
+                    relation=relation_name,
+                    decision="yes",
+                    entity_id=entity_id,
+                    related_id=region_id,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason="bound_entity_vacated_initial_support_and_3d_region_occupancy_confirmed",
+                    metrics={**metrics, **bound_metrics},
+                    supersedes_revision=supersedes_revision,
+                )
+                self._history_verdicts.append(verdict)
+                return verdict
+            b_xyz = self._bound_entities[entity_id].world_xyz_m
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="region_occupied_but_bound_entity_departure_occluded",
+                metrics={**metrics, **bound_metrics},
+                missing_evidence=("unoccluded_initial_entity_support_view",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=("unoccluded_initial_entity_support_view",),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(b_xyz[0], b_xyz[1], max(b_xyz[2], rim_z) + 0.20),
+                    reason="Inspect initial entity support location to verify it vacated.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # Unbound query: require exact 1-object departure + caller-supplied semantic identity matcher!
+        if len(vacated_clusters) == 1 and identity_matcher is not None:
+            vac = vacated_clusters[0]
+            ref_view = static_prev_view if static_prev_view is not None else ref_rec.views[self._select_primary_camera(ref_rec)]
+            id_dec, id_reason = identity_matcher(vac, ref_view, entity_id)
+            metrics["initial_view_identity_decision"] = id_dec
+            metrics["initial_view_identity_reason"] = id_reason
+            if id_dec == "yes":
+                verdict = SpatialRelationVerdict(
+                    relation=relation_name,
+                    decision="yes",
+                    entity_id=entity_id,
+                    related_id=region_id,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason=f"3d_region_occupancy_and_initial_vacated_identity_confirmed: {id_reason}",
+                    metrics=metrics,
+                    supersedes_revision=supersedes_revision,
+                )
+                self._history_verdicts.append(verdict)
+                return verdict
+            if id_dec == "no":
+                verdict = SpatialRelationVerdict(
+                    relation=relation_name,
+                    decision="no",
+                    entity_id=entity_id,
+                    related_id=region_id,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason=f"wrong_entity_moved_into_region: {id_reason}",
+                    metrics=metrics,
+                    supersedes_revision=supersedes_revision,
+                )
+                self._history_verdicts.append(verdict)
+                return verdict
+            if id_dec == "unavailable":
+                verdict = SpatialRelationVerdict(
+                    relation=relation_name,
+                    decision="unavailable",
+                    entity_id=entity_id,
+                    related_id=region_id,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason=f"identity_matcher_unavailable: {id_reason}",
+                    metrics=metrics,
+                    missing_evidence=("entity_identity_verification",),
+                    supersedes_revision=supersedes_revision,
+                )
+                self._history_verdicts.append(verdict)
+                return verdict
+
+        verdict = SpatialRelationVerdict(
+            relation=relation_name,
+            decision="unknown",
+            entity_id=entity_id,
+            related_id=region_id,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason="region_occupied_but_entity_identity_unverified",
+            metrics=metrics,
+            missing_evidence=("entity_identity_binding",),
+            reobservation_hint=ReobservationHint(
+                missing_evidence=("entity_identity_binding",),
+                target_entity_id=entity_id,
+                region_id=region_id,
+                recommended_camera_role="wrist",
+                recommended_camera_id=self._select_mobile_camera_id(rec),
+                recommended_viewpoint_xyz_m=(float(cx_b - 0.08), float(cy_b), float(rim_z + 0.16)),
+                reason="Inspect placed entity from an angled side view or bind entity identity at baseline.",
+            ),
+            supersedes_revision=supersedes_revision,
+        )
+        self._history_verdicts.append(verdict)
+        return verdict
+
+    def find_free_space_in_region(
+        self,
+        region_id: str,
+        *,
+        cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+        min_clearance_m: float = 0.025,
+        require_post_baseline: bool = True,
+    ) -> RegionClearanceVerdict:
+        """Find a freshly certified free-space interior point inside ``region_id``.
+
+        Purely geometric: fuses current calibrated RGB-D occupancy inside the region and
+        certifies candidate points using ``SpatialSnapshot.free_space_at_points``. Never
+        guesses when occluded, stale, or without a fresh post-baseline observation.
+        """
+        rec = self._resolve_record(cursor)
+        region = self._regions.get(region_id)
+        if rec is None or region is None:
+            cur = self.store.snapshot().cursor
+            return RegionClearanceVerdict(
+                ok=False,
+                decision="unavailable",
+                region_id=region_id,
+                point_xyz_m=None,
+                certifying_camera_id=None,
+                pixel_uv=None,
+                clearance_m=None,
+                scene_cursor=cur,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="scene_or_region_not_initialized",
+                missing_evidence=("scene_and_region_geometry",),
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
+            rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
+        )
+        if fresh_status != "fresh":
+            return RegionClearanceVerdict(
+                ok=False,
+                decision="unknown",
+                region_id=region_id,
+                point_xyz_m=None,
+                certifying_camera_id=None,
+                pixel_uv=None,
+                clearance_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="observation_not_fresh_for_clearance_query",
+                missing_evidence=tuple(fresh_missing),
+                metrics=fresh_metrics,
+            )
+
+        if require_post_baseline and self._baseline_record is not None and rec.cursor.revision <= self._baseline_record.cursor.revision:
+            return RegionClearanceVerdict(
+                ok=False,
+                decision="unknown",
+                region_id=region_id,
+                point_xyz_m=None,
+                certifying_camera_id=None,
+                pixel_uv=None,
+                clearance_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="stale",
+                reason="no_new_observation_since_baseline",
+                missing_evidence=("fresh_calibrated_rgbd",),
+                metrics=fresh_metrics,
+            )
+
+        self._verify_registered_depths(rec, active_cams)
+
+        in_x0, in_x1, in_y0, in_y1 = region.interior_bounds_xy_m
+        cx_b, cy_b = region.center_xy_m
+        rim_z = region.rim_z_m
+        support_z = region.support_plane_z_m
+
+        # Order cameras: close/wrist cameras first (when looking into region), then overview cameras
+        obs_cams = sorted(active_cams, key=lambda c: 0 if rec.views[c].camera_role in ("wrist", "mobile") else 1)
+
+        step_m = 0.010
+        xs_grid = np.arange(in_x0 + 0.010, in_x1 - 0.009, step_m)
+        ys_grid = np.arange(in_y0 + 0.010, in_y1 - 0.009, step_m)
+        if len(xs_grid) < 2 or len(ys_grid) < 2:
+            xs_grid = np.array([cx_b])
+            ys_grid = np.array([cy_b])
+        gx, gy = np.meshgrid(xs_grid, ys_grid, indexing="ij")
+        cand_xy = np.column_stack([gx.ravel(), gy.ravel()])
+
+        overhead_cam_z = max(
+            [v.camera_position_m[2] for v in rec.views.values() if v.camera_role == "wrist"],
+            default=rim_z + 0.30,
+        )
+        occ_z_lo = (support_z + 0.032) if region.mode == "concave_container" else (rim_z + 0.012)
+        occ_z_hi = min(rim_z + 0.045, overhead_cam_z - 0.08) if region.mode == "concave_container" else (rim_z + 0.18)
+
+        occ_pts_list = []
+        for cam in obs_cams:
+            view = rec.views[cam]
+            pw = view.depth_to_world()
+            val = view.effective_valid_mask()
+            m = (
+                val
+                & (pw[..., 0] >= in_x0)
+                & (pw[..., 0] <= in_x1)
+                & (pw[..., 1] >= in_y0)
+                & (pw[..., 1] <= in_y1)
+                & (pw[..., 2] > occ_z_lo)
+                & (pw[..., 2] < occ_z_hi)
+            )
+            if m.any():
+                occ_pts_list.append(pw[m])
+        occ_pts = np.concatenate(occ_pts_list, axis=0) if occ_pts_list else np.zeros((0, 3), dtype=np.float64)
+
+        z_target = (rim_z - 0.020) if region.mode == "concave_container" else (rim_z + 0.020)
+        z_entry = (rim_z + 0.025) if region.mode == "concave_container" else (rim_z + 0.065)
+        target_pts_world = np.column_stack([cand_xy[:, 0], cand_xy[:, 1], np.full(len(cand_xy), z_target)])
+        entry_pts_world = np.column_stack([cand_xy[:, 0], cand_xy[:, 1], np.full(len(cand_xy), z_entry)])
+
+        free_by_cam: dict[str, np.ndarray] = {}
+        entry_free_by_cam: dict[str, np.ndarray] = {}
+        for cam in obs_cams:
+            view = rec.views[cam]
+            fs_t = rec.snapshot.free_space_at_points(
+                cam,
+                view.observation_id,
+                view.world_to_optical(target_pts_world),
+                rec.depth_mm[cam],
+                minimum_depth_m=max(0.05, view.min_depth_m),
+                maximum_depth_m=view.max_depth_m,
+                uncertainty_m=0.015,
+            )
+            fs_e = rec.snapshot.free_space_at_points(
+                cam,
+                view.observation_id,
+                view.world_to_optical(entry_pts_world),
+                rec.depth_mm[cam],
+                minimum_depth_m=max(0.05, view.min_depth_m),
+                maximum_depth_m=view.max_depth_m,
+                uncertainty_m=0.015,
+            )
+            free_by_cam[cam] = np.array([s["status"] == "observed_free" for s in fs_t["samples"]], dtype=bool)
+            entry_free_by_cam[cam] = np.array([s["status"] == "observed_free" for s in fs_e["samples"]], dtype=bool)
+
+        best_idx = -1
+        best_score = -1.0
+        best_clearance = 0.0
+        best_cam: str | None = None
+        for idx in range(len(cand_xy)):
+            cert_cam = None
+            for cam in obs_cams:
+                if free_by_cam[cam][idx] and entry_free_by_cam[cam][idx]:
+                    cert_cam = cam
+                    break
+            if cert_cam is None:
+                continue
+            px, py = float(cand_xy[idx, 0]), float(cand_xy[idx, 1])
+            wall_margin = min(px - in_x0, in_x1 - px, py - in_y0, in_y1 - py)
+            obj_dist = float(np.min(np.hypot(occ_pts[:, 0] - px, occ_pts[:, 1] - py))) if len(occ_pts) > 0 else 0.10
+            clearance = min(wall_margin, obj_dist)
+            center_dist = float(np.hypot(px - cx_b, py - cy_b))
+            score = clearance - 0.15 * center_dist
+            if score > best_score:
+                best_score = score
+                best_clearance = clearance
+                best_idx = idx
+                best_cam = cert_cam
+
+        if best_idx < 0 or best_cam is None or best_clearance < min_clearance_m:
+            return RegionClearanceVerdict(
+                ok=False,
+                decision="unknown",
+                region_id=region_id,
+                point_xyz_m=None,
+                certifying_camera_id=None,
+                pixel_uv=None,
+                clearance_m=float(best_clearance) if best_idx >= 0 else None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="no_verified_free_clearance_in_region",
+                missing_evidence=("region_free_interior_clearance",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=("region_free_interior_clearance",),
+                    target_entity_id=None,
+                    region_id=region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(float(cx_b), float(cy_b), float(rim_z + 0.24)),
+                    reason="Position camera directly above region interior to inspect unobstructed clearance.",
+                ),
+                metrics={
+                    **fresh_metrics,
+                    "candidate_count": len(cand_xy),
+                    "occupied_interior_points": len(occ_pts),
+                    "best_clearance_m": float(best_clearance) if best_idx >= 0 else 0.0,
+                },
+            )
+
+        dest_xyz = (float(cand_xy[best_idx, 0]), float(cand_xy[best_idx, 1]), float(z_target))
+        cert_view = rec.views[best_cam]
+        proj = cert_view.project_world_to_pixel(dest_xyz)
+        u_d = int(np.clip(np.rint(proj[0]), 0, cert_view.image_width - 1)) if proj is not None else 0
+        v_d = int(np.clip(np.rint(proj[1]), 0, cert_view.image_height - 1)) if proj is not None else 0
+        return RegionClearanceVerdict(
+            ok=True,
+            decision="yes",
+            region_id=region_id,
+            point_xyz_m=dest_xyz,
+            certifying_camera_id=best_cam,
+            pixel_uv=(u_d, v_d),
+            clearance_m=float(best_clearance),
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason="verified_free_space_clearance_in_region",
+            metrics={
+                **fresh_metrics,
+                "candidate_count": len(cand_xy),
+                "occupied_interior_points": len(occ_pts),
+                "certifying_camera": best_cam,
+                "certified_free_candidates": int(sum(free_by_cam[best_cam] & entry_free_by_cam[best_cam])),
+                "rim_z_m": rim_z,
+                "target_z_m": z_target,
+            },
+        )
+
+    def assess_approach_clearance(
+        self,
+        start_xyz_m: tuple[float, float, float],
+        target_xyz_m: tuple[float, float, float],
+        *,
+        cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+        corridor_radius_m: float = 0.025,
+        step_m: float = 0.020,
+        safety_margin_m: float = 0.030,
+    ) -> ApproachClearanceVerdict:
+        """Check 3D free-space clearance along a straight approach corridor via ``SpatialSnapshot``.
+
+        Returns:
+        - ``"clear"`` if every cross-section up to ``target_xyz_m - safety_margin_m`` is certified
+          ``observed_free`` by at least one calibrated camera.
+        - ``"blocked"`` if a measured surface obstructs the corridor, reporting ``max_safe_distance_m``
+          and ``first_obstacle_xyz_m`` (supporting bounded approach moves).
+        - ``"unknown"`` if the corridor is unobserved, occluded, or stale.
+        """
+        start = np.asarray(start_xyz_m, dtype=np.float64).reshape(3)
+        target = np.asarray(target_xyz_m, dtype=np.float64).reshape(3)
+        delta = target - start
+        total_dist = float(np.linalg.norm(delta))
+
+        rec = self._resolve_record(cursor)
+        if rec is None:
+            cur = self.store.snapshot().cursor
+            return ApproachClearanceVerdict(
+                decision="unavailable",
+                start_xyz_m=tuple(float(v) for v in start),
+                target_xyz_m=tuple(float(v) for v in target),
+                requested_distance_m=total_dist,
+                max_safe_distance_m=0.0,
+                first_obstacle_xyz_m=None,
+                scene_cursor=cur,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="no_published_scene_revision",
+                missing_evidence=("scene_observation",),
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
+            rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
+        )
+        if fresh_status != "fresh":
+            return ApproachClearanceVerdict(
+                decision="unknown",
+                start_xyz_m=tuple(float(v) for v in start),
+                target_xyz_m=tuple(float(v) for v in target),
+                requested_distance_m=total_dist,
+                max_safe_distance_m=0.0,
+                first_obstacle_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="observation_not_fresh_for_approach_clearance",
+                missing_evidence=tuple(fresh_missing),
+                metrics=fresh_metrics,
+            )
+
+        self._verify_registered_depths(rec, active_cams)
+
+        if total_dist <= 1e-4:
+            return ApproachClearanceVerdict(
+                decision="clear",
+                start_xyz_m=tuple(float(v) for v in start),
+                target_xyz_m=tuple(float(v) for v in target),
+                requested_distance_m=0.0,
+                max_safe_distance_m=0.0,
+                first_obstacle_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="zero_length_approach_corridor",
+                metrics=fresh_metrics,
+            )
+
+        axis = delta / total_dist
+        # Build two orthonormal vectors perpendicular to corridor axis
+        ref_vec = np.array([0.0, 0.0, 1.0]) if abs(axis[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        u_vec = np.cross(axis, ref_vec)
+        u_vec /= np.linalg.norm(u_vec)
+        v_vec = np.cross(axis, u_vec)
+
+        check_dist = max(0.0, total_dist - safety_margin_m)
+        dists = np.arange(min(step_m, check_dist), check_dist + 1e-6, step_m) if check_dist > 0 else np.array([0.0])
+        offsets = [np.zeros(3)]
+        if corridor_radius_m > 0:
+            offsets.extend([corridor_radius_m * u_vec, -corridor_radius_m * u_vec, corridor_radius_m * v_vec, -corridor_radius_m * v_vec])
+
+        all_pts = np.asarray([start + d * axis + off for d in dists for off in offsets], dtype=np.float64)
+        n_off = len(offsets)
+
+        # Evaluate across all active cameras
+        free_any = np.zeros(len(all_pts), dtype=bool)
+        blocked_any = np.zeros(len(all_pts), dtype=bool)
+        for cam in active_cams:
+            view = rec.views[cam]
+            fs = rec.snapshot.free_space_at_points(
+                cam,
+                view.observation_id,
+                view.world_to_optical(all_pts),
+                rec.depth_mm[cam],
+                minimum_depth_m=max(0.05, view.min_depth_m),
+                maximum_depth_m=view.max_depth_m,
+                uncertainty_m=0.015,
+            )
+            for idx, sample in enumerate(fs["samples"]):
+                if sample["status"] == "observed_free":
+                    free_any[idx] = True
+                elif sample["depth_margin_m"] is not None and sample["depth_margin_m"] <= 0.015:
+                    blocked_any[idx] = True
+
+        max_safe = 0.0
+        for step_i, d in enumerate(dists):
+            sl = slice(step_i * n_off, (step_i + 1) * n_off)
+            if blocked_any[sl].any():
+                b_local = int(np.argmax(blocked_any[sl]))
+                obs_xyz = tuple(float(v) for v in all_pts[step_i * n_off + b_local])
+                safe_d = max(0.0, float(d) - safety_margin_m)
+                return ApproachClearanceVerdict(
+                    decision="blocked",
+                    start_xyz_m=tuple(float(v) for v in start),
+                    target_xyz_m=tuple(float(v) for v in target),
+                    requested_distance_m=total_dist,
+                    max_safe_distance_m=safe_d,
+                    first_obstacle_xyz_m=obs_xyz,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason="obstacle_surface_measured_in_approach_corridor",
+                    metrics={**fresh_metrics, "corridor_steps": len(dists), "blocked_step_index": step_i},
+                )
+            if not free_any[sl].all():
+                return ApproachClearanceVerdict(
+                    decision="unknown",
+                    start_xyz_m=tuple(float(v) for v in start),
+                    target_xyz_m=tuple(float(v) for v in target),
+                    requested_distance_m=total_dist,
+                    max_safe_distance_m=max_safe,
+                    first_obstacle_xyz_m=None,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason="approach_corridor_unobserved_or_occluded",
+                    missing_evidence=("corridor_depth_coverage",),
+                    reobservation_hint=ReobservationHint(
+                        missing_evidence=("corridor_depth_coverage",),
+                        target_entity_id=None,
+                        region_id=None,
+                        recommended_camera_role="mobile",
+                        recommended_camera_id=self._select_mobile_camera_id(rec),
+                        recommended_viewpoint_xyz_m=tuple(float(v) for v in (start + 0.5 * delta + np.array([0.0, 0.0, 0.15]))),
+                        reason="Observe unobserved segment of approach corridor before dispatching motion.",
+                    ),
+                    metrics={**fresh_metrics, "corridor_steps": len(dists), "unobserved_step_index": step_i},
+                )
+            max_safe = float(d)
+
+        return ApproachClearanceVerdict(
+            decision="clear",
+            start_xyz_m=tuple(float(v) for v in start),
+            target_xyz_m=tuple(float(v) for v in target),
+            requested_distance_m=total_dist,
+            max_safe_distance_m=total_dist,
+            first_obstacle_xyz_m=None,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason="approach_corridor_certified_free",
+            metrics={**fresh_metrics, "corridor_steps": len(dists)},
+        )
+
+
+__all__ = [
+    "ApproachClearanceVerdict",
+    "BoundEntitySurface",
+    "CalibratedCameraObservation",
+    "FreshnessAudit",
+    "RegionClearanceVerdict",
+    "ReobservationHint",
+    "SpatialRelationEvaluator",
+    "SpatialRelationVerdict",
+    "SupportingObservation",
+    "SurfaceCluster3D",
+    "SurfaceContinuityVerdict",
+    "WorkspaceRegion3D",
+    "build_world_heightfield",
+    "compute_lab_signature",
+    "depth_m_to_uint16_mm",
+    "estimate_support_plane_z",
+    "extract_surface_clusters",
+    "infer_workspace_bounds_xy",
+    "lab_appearance_similarity",
+    "quat_wxyz_to_rotation_matrix",
+    "reconstruct_region_from_rgbd",
+]

@@ -12,6 +12,7 @@ from evidencescene import (
     observability,
     primitives,
     runtime,
+    spatial_relations,
     spatial_runtime,
     spatial_state,
     surface,
@@ -19,7 +20,7 @@ from evidencescene import (
     tracking,
 )
 
-__version__ = "3.2.0rc3"
+__version__ = "3.2.0rc4"
 __all__ = [
     "__version__",
     "datasets",
@@ -27,6 +28,7 @@ __all__ = [
     "observability",
     "primitives",
     "runtime",
+    "spatial_relations",
     "spatial_runtime",
     "spatial_state",
     "surface",
