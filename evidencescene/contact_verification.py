@@ -100,6 +100,7 @@ class CalibratedDepthRayView:
     world_from_camera_4x4: np.ndarray  # 4x4 OpenCV camera-to-world SE(3)
     min_depth_m: float = 0.04
     max_depth_m: float = 2.60
+    valid_mask: np.ndarray | None = None  # Optional HxW mask excluding robot self-occlusion pixels
 
 
 @dataclass(frozen=True)
@@ -257,8 +258,13 @@ def evaluate_point_ray_observability(
         if ui < 0 or ui >= w_px or vi < 0 or vi >= h_px:
             continue
         r = max(0, int(patch_radius_px))
-        patch = dep[max(0, vi - r) : min(h_px, vi + r + 1), max(0, ui - r) : min(w_px, ui + r + 1)]
-        valid = patch[np.isfinite(patch) & (patch >= float(rv.min_depth_m)) & (patch <= float(rv.max_depth_m))]
+        v0, v1 = max(0, vi - r), min(h_px, vi + r + 1)
+        u0, u1 = max(0, ui - r), min(w_px, ui + r + 1)
+        patch = dep[v0:v1, u0:u1]
+        v_mask = np.isfinite(patch) & (patch >= float(rv.min_depth_m)) & (patch <= float(rv.max_depth_m))
+        if rv.valid_mask is not None and rv.valid_mask.shape == dep.shape:
+            v_mask &= np.asarray(rv.valid_mask[v0:v1, u0:u1], dtype=bool)
+        valid = patch[v_mask]
         if len(valid) == 0:
             continue
         z_med = float(np.median(valid))
@@ -272,10 +278,11 @@ def evaluate_point_ray_observability(
             occluded_cams.append(str(rv.camera_id))
             max_behind_m = max(max_behind_m, z_pt - z_med)
 
-    if surface_cams:
-        status = "observed_surface"
-    elif free_cams:
+    # Multi-view free-space contradiction must not be silently swallowed by another view's surface hit
+    if free_cams and not surface_cams:
         status = "observed_free"
+    elif surface_cams:
+        status = "observed_surface"
     elif occluded_cams:
         status = "occluded_unknown"
     else:
@@ -286,11 +293,18 @@ def evaluate_point_ray_observability(
         "surface_cameras": tuple(surface_cams),
         "free_cameras": tuple(free_cams),
         "occluded_cameras": tuple(occluded_cams),
+        "multi_view_conflict": bool(surface_cams and free_cams),
         "max_penetration_behind_surface_m": float(max_behind_m),
     }
 
 
-def _estimate_local_normal(points_m: np.ndarray, query_xyz: np.ndarray, radius_m: float = 0.040) -> tuple[float, float, float] | None:
+def _estimate_local_normal(
+    points_m: np.ndarray,
+    query_xyz: np.ndarray,
+    radius_m: float = 0.040,
+    *,
+    camera_positions_m: Sequence[np.ndarray] = (),
+) -> tuple[float, float, float] | None:
     if len(points_m) < 3:
         return None
     dists = np.linalg.norm(points_m - query_xyz[None, :], axis=1)
@@ -308,8 +322,13 @@ def _estimate_local_normal(points_m: np.ndarray, query_xyz: np.ndarray, radius_m
     if n_norm <= 1e-9:
         return None
     normal = normal / n_norm
-    # Orient outward (+Z hemisphere default for tabletop/upward surfaces when ambiguous)
-    if normal[2] < -1e-6 or (abs(normal[2]) <= 1e-6 and normal[0] < 0.0):
+    # Orient outward toward observing camera(s) when available (resolves PCA +/- sign unambiguously)
+    if camera_positions_m:
+        cam_mean = np.mean(np.stack([np.asarray(c, dtype=np.float64) for c in camera_positions_m], axis=0), axis=0)
+        to_cam = cam_mean - query_xyz
+        if float(np.dot(normal, to_cam)) < 0.0:
+            normal = -normal
+    elif normal[2] < -1e-6 or (abs(normal[2]) <= 1e-6 and normal[0] < 0.0):
         normal = -normal
     return (float(normal[0]), float(normal[1]), float(normal[2]))
 
@@ -320,6 +339,7 @@ def _find_nearest_measured_surface(
     *,
     preferred_entity_id: str | None = None,
     surface_tol_m: float = 0.022,
+    camera_positions_m: Sequence[np.ndarray] = (),
 ) -> tuple[str | None, float | None, tuple[float, float, float] | None]:
     candidates: list[tuple[str, np.ndarray]] = []
     dynamic_ids = [eid for eid in snapshot.entity_poses.keys() if eid != "fixed_tabletop"]
@@ -365,7 +385,11 @@ def _find_nearest_measured_surface(
         ):
             best_id, best_dist, best_pts = cid, dmin, pts
 
-    normal = _estimate_local_normal(best_pts, query_xyz) if best_pts is not None else None
+    normal = (
+        _estimate_local_normal(best_pts, query_xyz, camera_positions_m=camera_positions_m)
+        if best_pts is not None
+        else None
+    )
     return best_id, best_dist, normal
 
 
@@ -387,11 +411,13 @@ def verify_contact_against_snapshot(
     ev_src = str(evidence_source_override or obs.evidence_source or "unknown")
     cur_dict = _cursor_to_dict(snapshot.cursor)
 
+    cam_positions = [np.asarray(rv.world_from_camera_4x4, dtype=np.float64).reshape(4, 4)[:3, 3] for rv in ray_views]
     nearest_id, nearest_dist, surf_normal = _find_nearest_measured_surface(
         snapshot,
         query_xyz,
         preferred_entity_id=obs.expected_target_id,
         surface_tol_m=surface_tol_m,
+        camera_positions_m=cam_positions,
     )
     ray_info = evaluate_point_ray_observability(
         obs.contact_point_xyz_m,
@@ -404,10 +430,11 @@ def verify_contact_against_snapshot(
     norm_u = _unit_vec3(surf_normal)
     opp_cos: float | None = None
     if push_u is not None and norm_u is not None:
-        # Positive when push direction opposes outward surface normal (pushing into surface)
+        # Positive when push direction opposes outward surface normal (pushing into surface).
+        # Preserve signed direction when outward normal was camera-oriented; only take magnitude
+        # if no camera was available to disambiguate a vertical non-tabletop plane.
         opp_cos = float(-np.dot(push_u, norm_u))
-        # Planar two-sided ambiguity: if surface normal was oriented away, still record magnitude
-        if opp_cos < 0.0 and nearest_id is not None and nearest_id != "fixed_tabletop":
+        if not cam_positions and opp_cos < 0.0 and nearest_id is not None and nearest_id != "fixed_tabletop":
             opp_cos = float(abs(opp_cos))
 
     near_surface = nearest_dist is not None and nearest_dist <= float(surface_tol_m)
@@ -419,27 +446,9 @@ def verify_contact_against_snapshot(
     )
 
     if obs.post_stop_state in ACTIVE_CONTACT_STATES:
-        if near_surface or ray_status == "observed_surface":
-            return SpatialContactVerification(
-                verdict="expected_surface_contact",
-                consistent=True,
-                observability="observed_surface",
-                post_stop_state=obs.post_stop_state,
-                nearest_entity_id=nearest_id,
-                nearest_surface_distance_m=nearest_dist,
-                estimated_surface_normal_xyz=surf_normal,
-                normal_opposition_cos=opp_cos,
-                ray_free_contradiction=False,
-                corroborating_cameras=corroborating_cams,
-                recommended_action="proceed_compliant_stage",
-                detail=(
-                    f"Contact at {list(np.round(query_xyz, 4))} corroborated by measured surface "
-                    f"{nearest_id or 'depth_ray'} (d={nearest_dist if nearest_dist is not None else 0.0:.4f} m)."
-                ),
-                cursor=cur_dict,
-                evidence_source=ev_src,
-            )
+        # Live depth rays explicitly seeing free space through the contact point override stale snapshot surfaces!
         if ray_status == "observed_free":
+            stale_note = f" (snapshot still lists stale surface `{nearest_id}`)" if near_surface else ""
             return SpatialContactVerification(
                 verdict="unexpected_free_space_obstruction",
                 consistent=False,
@@ -454,7 +463,48 @@ def verify_contact_against_snapshot(
                 recommended_action="reconcile_sensor_or_unseen_snag",
                 detail=(
                     f"Host reported `{obs.post_stop_state}` at {list(np.round(query_xyz, 4))}, "
-                    f"but calibrated depth ray(s) {list(ray_info['free_cameras'])} observed free space."
+                    f"but calibrated depth ray(s) {list(ray_info['free_cameras'])} observed free space{stale_note}."
+                ),
+                cursor=cur_dict,
+                evidence_source=ev_src,
+            )
+        if near_surface or ray_status == "observed_surface":
+            # Reject strongly opposite push direction (pulling away from outward surface normal)
+            if opp_cos is not None and opp_cos < -0.35:
+                return SpatialContactVerification(
+                    verdict="direction_inconsistent_contact",
+                    consistent=False,
+                    observability="observed_surface",
+                    post_stop_state=obs.post_stop_state,
+                    nearest_entity_id=nearest_id,
+                    nearest_surface_distance_m=nearest_dist,
+                    estimated_surface_normal_xyz=surf_normal,
+                    normal_opposition_cos=opp_cos,
+                    ray_free_contradiction=False,
+                    corroborating_cameras=corroborating_cams,
+                    recommended_action="verify_contact_frame_and_force_direction",
+                    detail=(
+                        f"Contact at {list(np.round(query_xyz, 4))} is near `{nearest_id or 'depth_ray'}`, "
+                        f"but push direction points away from outward surface normal (opp_cos={opp_cos:.3f})."
+                    ),
+                    cursor=cur_dict,
+                    evidence_source=ev_src,
+                )
+            return SpatialContactVerification(
+                verdict="expected_surface_contact",
+                consistent=True,
+                observability="observed_surface",
+                post_stop_state=obs.post_stop_state,
+                nearest_entity_id=nearest_id,
+                nearest_surface_distance_m=nearest_dist,
+                estimated_surface_normal_xyz=surf_normal,
+                normal_opposition_cos=opp_cos,
+                ray_free_contradiction=bool(ray_info.get("multi_view_conflict", False)),
+                corroborating_cameras=corroborating_cams,
+                recommended_action="proceed_compliant_stage",
+                detail=(
+                    f"Contact at {list(np.round(query_xyz, 4))} corroborated by measured surface "
+                    f"{nearest_id or 'depth_ray'} (d={nearest_dist if nearest_dist is not None else 0.0:.4f} m)."
                 ),
                 cursor=cur_dict,
                 evidence_source=ev_src,
@@ -567,6 +617,9 @@ def verify_contact_against_evaluator(
         for cam_id, view in latest_rec.views.items():
             qw, qx, qy, qz = view.camera_quaternion_wxyz
             rot = st.Rotation.from_quat([qx, qy, qz, qw]).as_matrix()
+            if getattr(view, "camera_convention", "opengl") == "opengl":
+                # Convert OpenGL camera axes (+X right, +Y up, -Z forward) to OpenCV optical (+X, +Y down, +Z forward)
+                rot = rot @ np.diag([1.0, -1.0, -1.0])
             T_wc = np.eye(4, dtype=np.float64)
             T_wc[:3, :3] = rot
             T_wc[:3, 3] = np.asarray(view.camera_position_m, dtype=np.float64)
@@ -578,6 +631,7 @@ def verify_contact_against_evaluator(
                     world_from_camera_4x4=T_wc,
                     min_depth_m=float(view.min_depth_m),
                     max_depth_m=float(view.max_depth_m),
+                    valid_mask=view.valid_mask,
                 )
             )
     return verify_contact_against_snapshot(

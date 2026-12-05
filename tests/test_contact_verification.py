@@ -7,8 +7,10 @@ import pytest
 
 from evidencescene.contact_verification import (
     CONTACT_VERIFICATION_CONTRACT_VERSION,
+    CalibratedDepthRayView,
     ContactObservationInput,
     verify_contact_against_evaluator,
+    verify_contact_against_snapshot,
 )
 from evidencescene.spatial_relations import CalibratedCameraObservation, SpatialRelationEvaluator
 from evidencescene.spatial_runtime import EntityObservationHint, EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
@@ -171,7 +173,7 @@ def test_spatial_relation_evaluator_contact_verification_adapter() -> None:
     evaluator = SpatialRelationEvaluator("eval_contact_ws")
     h, w = 80, 80
     K = np.array([[120.0, 0.0, 40.0], [0.0, 120.0, 40.0], [0.0, 0.0, 1.0]], dtype=np.float64)
-    # Camera at (0, 0, 0.6) with R = diag(1, -1, -1) -> quat (x=1, y=0, z=0, w=0) -> wxyz=(0, 1, 0, 0)
+    # OpenCV camera at (0, 0, 0.6) with R = diag(1, -1, -1) -> quat (x=1, y=0, z=0, w=0) -> wxyz=(0, 1, 0, 0)
     obs = CalibratedCameraObservation(
         camera_id="cam0",
         observation_id="obs_1",
@@ -182,6 +184,7 @@ def test_spatial_relation_evaluator_contact_verification_adapter() -> None:
         camera_quaternion_wxyz=(0.0, 1.0, 0.0, 0.0),
         sensor_clock_id="clk",
         observation_ns=1_000,
+        camera_convention="opencv",
     )
     evaluator.register_baseline({"cam0": obs})
 
@@ -204,3 +207,154 @@ def test_spatial_relation_evaluator_contact_verification_adapter() -> None:
             {"contact_point_xyz_m": [0.0, 0.0, 0.005], "post_stop_state": "sustained_preload"},
             expected_cursor=SceneCursor("eval_contact_ws", epoch=99, revision=1),
         )
+
+
+def test_opengl_camera_convention_contact_verification() -> None:
+    """OpenGL cameras (-Z forward, +Y up, LIBERO/MuJoCo default) must project into positive depth."""
+    evaluator = SpatialRelationEvaluator("eval_opengl_ws")
+    h, w = 80, 80
+    K = np.array([[120.0, 0.0, 40.0], [0.0, 120.0, 40.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    # Identity rotation in OpenGL (+X right, +Y up, -Z forward) looks straight down (-Z world) from z=0.60
+    obs_top = CalibratedCameraObservation(
+        camera_id="gl_overhead",
+        observation_id="obs_gl_1",
+        rgb=np.full((h, w, 3), 140, dtype=np.uint8),
+        depth_m=np.full((h, w), 0.60, dtype=np.float64),
+        intrinsics_matrix=K,
+        camera_position_m=(0.0, 0.0, 0.60),
+        camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+        sensor_clock_id="clk",
+        observation_ns=2_000,
+        camera_convention="opengl",
+    )
+    evaluator.register_baseline({"gl_overhead": obs_top})
+
+    res_hit = verify_contact_against_evaluator(
+        evaluator,
+        {"contact_point_xyz_m": [0.0, 0.0, 0.004], "post_stop_state": "sustained_preload", "evidence_source": "fixture"},
+    )
+    assert res_hit.verdict == "expected_surface_contact"
+    assert res_hit.observability == "observed_surface"
+    assert "gl_overhead" in res_hit.corroborating_cameras
+
+    res_air = verify_contact_against_evaluator(
+        evaluator,
+        {"contact_point_xyz_m": [0.0, 0.0, 0.25], "post_stop_state": "sustained_preload", "evidence_source": "fixture"},
+    )
+    assert res_air.verdict == "unexpected_free_space_obstruction"
+    assert res_air.observability == "observed_free"
+    assert res_air.ray_free_contradiction is True
+    assert "gl_overhead" in res_air.corroborating_cameras
+
+
+def test_valid_mask_excludes_robot_self_occlusion_pixels() -> None:
+    """Masked self-occlusion pixels (e.g., robot gripper in wrist cam) must not fabricate `observed_surface`."""
+    evaluator = SpatialRelationEvaluator("eval_valid_mask_ws")
+    h, w = 80, 80
+    K = np.array([[120.0, 0.0, 40.0], [0.0, 120.0, 40.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    depth = np.full((h, w), 0.60, dtype=np.float64)
+    valid_mask = np.ones((h, w), dtype=bool)
+    # Simulate robot gripper fingers occluding the center patch at z=0.20 (depth=0.40) and masked out
+    depth[30:50, 30:50] = 0.40
+    valid_mask[30:50, 30:50] = False
+
+    obs = CalibratedCameraObservation(
+        camera_id="wrist_cam",
+        observation_id="obs_mask_1",
+        rgb=np.full((h, w, 3), 120, dtype=np.uint8),
+        depth_m=depth,
+        intrinsics_matrix=K,
+        camera_position_m=(0.0, 0.0, 0.60),
+        camera_quaternion_wxyz=(1.0, 0.0, 0.0, 0.0),
+        sensor_clock_id="clk",
+        observation_ns=3_000,
+        camera_convention="opengl",
+        valid_mask=valid_mask,
+    )
+    evaluator.register_baseline({"wrist_cam": obs})
+
+    # Contact at z=0.20 coincides with masked-out gripper depth (0.40 m), so camera has NO valid observation there
+    res = verify_contact_against_evaluator(
+        evaluator,
+        {"contact_point_xyz_m": [0.0, 0.0, 0.20], "post_stop_state": "sustained_preload", "evidence_source": "fixture"},
+    )
+    assert res.verdict == "unobserved_occlusion_contact"
+    assert res.consistent is None
+    assert res.observability == "unknown"
+    assert res.ray_free_contradiction is False
+
+
+def test_stale_snapshot_surface_overridden_by_live_observed_free_ray() -> None:
+    """Live depth ray seeing free space through a contact point must override a stale surface in the snapshot."""
+    rt = EvidenceSceneRuntime("ws_stale_override", voxel_size_m=0.006)
+    frame_with_box = _make_overhead_rgbd_frame(include_box=True, occluder=False)
+    box_pose = np.eye(4, dtype=np.float64)
+    box_pose[:3, 3] = [0.30, 0.00, 0.03]
+    rt.ingest_rgbd_bundle(
+        [frame_with_box],
+        clock_id="sim-clock",
+        observation_ns=100_000_000,
+        evidence_source="simulator",
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        entity_hints=[EntityObservationHint(entity_id="target_block", scene_from_entity_4x4=box_pose)],
+    )
+    stale_snapshot = rt.store.snapshot()
+
+    # Now the box was moved away: live depth ray sees flat tabletop at z=0.0 (depth=0.70), so z=0.061 is free space!
+    frame_empty = _make_overhead_rgbd_frame(include_box=False, occluder=False)
+    live_ray = CalibratedDepthRayView(
+        camera_id="overhead_live",
+        depth_m=frame_empty.depth_m,
+        intrinsics_3x3=frame_empty.intrinsics_3x3,
+        world_from_camera_4x4=frame_empty.world_from_camera_4x4,
+    )
+    res = verify_contact_against_snapshot(
+        stale_snapshot,
+        {
+            "contact_point_xyz_m": [0.30, 0.00, 0.061],
+            "post_stop_state": "sustained_preload",
+            "setpoint_lag_xyz_m": [0.0, 0.0, -0.005],
+            "expected_target_id": "target_block",
+            "evidence_source": "simulator",
+        },
+        ray_views=[live_ray],
+    )
+    assert res.verdict == "unexpected_free_space_obstruction"
+    assert res.consistent is False
+    assert res.observability == "observed_free"
+    assert res.ray_free_contradiction is True
+    assert "overhead_live" in res.corroborating_cameras
+
+
+def test_direction_inconsistent_contact_rejected() -> None:
+    """Active contact pushing away from the camera-oriented outward surface normal must be flagged inconsistent."""
+    rt = EvidenceSceneRuntime("ws_dir_check", voxel_size_m=0.006)
+    frame = _make_overhead_rgbd_frame(include_box=True, occluder=False)
+    box_pose = np.eye(4, dtype=np.float64)
+    box_pose[:3, 3] = [0.30, 0.00, 0.03]
+    rt.ingest_rgbd_bundle(
+        [frame],
+        clock_id="sim-clock",
+        observation_ns=100_000_000,
+        evidence_source="simulator",
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        entity_hints=[EntityObservationHint(entity_id="target_block", scene_from_entity_4x4=box_pose)],
+    )
+
+    # Top of target_block has outward normal +Z; pushing +Z (upward/away from surface) is direction-inconsistent
+    res_bad_dir = rt.verify_contact_event(
+        {
+            "contact_point_xyz_m": [0.30, 0.00, 0.061],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [0.0, 0.0, 1.0],
+            "expected_target_id": "target_block",
+            "evidence_source": "simulator",
+        }
+    )
+    assert res_bad_dir["verdict"] == "direction_inconsistent_contact"
+    assert res_bad_dir["consistent"] is False
+    assert res_bad_dir["observability"] == "observed_surface"
+    assert res_bad_dir["normal_opposition_cos"] is not None and res_bad_dir["normal_opposition_cos"] < -0.85
+    assert res_bad_dir["recommended_action"] == "verify_contact_frame_and_force_direction"
