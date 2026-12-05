@@ -1,6 +1,6 @@
 # EvidenceScene 系统架构
 
-**规范版本 1.0 · 目标架构基线 · 2026-11-26**
+**规范版本 1.1 · v3.3 空间关系与分层 3D 结构可供性基线 · 2026-12-05**
 
 本文件定义共享空间状态对其生产者和消费者承诺的行为。实现进度由项目任务库记录。“必须”表示实现符合本架构的必要条件。
 
@@ -37,21 +37,25 @@ EvidenceScene 可以独立运行和评估。系统边界允许在遥操作、辅
 ## 2. 逻辑结构与依赖方向
 
 ```text
-RGB-D、标定、机器人状态、带来源的人工标注
+RGB-D、标定、机器人状态、带来源的人工标注 / 上游 2D 部件提示
                    │
                    ▼
        感知生产者：关联、估计、证据检查、融合
                    │ 提交候选变更和依赖
                    ▼
-       空间状态管理器 ─── 唯一的场景提交边界
+       空间状态管理器（SceneStore）─── 唯一的场景提交边界
                    │ 原子发布快照和变更记录
-           ┌───────┴────────┐
-           ▼                ▼
-       人类视觉接口       机器空间 API
-       重建、选择、标注    查询、契约评估、修订订阅
-           │                │
-           ▼                ▼
-         操作者          SIRA → Skill Runtime
+       ┌───────────┴───────────────┐
+       ▼                           ▼
+   人类视觉接口              机器空间 API（含 v3.3 推理层）
+   重建、选择、标注     ┌──────────┴───────────────────┐
+       │                ▼                              ▼
+       │      空间关系评估器                    分层 3D 结构可供性层
+       │      (spatial_relations.py)           (affordance.py)
+       │      连续性/分离/容器/净空/走廊         路线A几何 + 数据集目录 + 路线B投影钩子
+       ▼                └──────────┬───────────────────┘
+     操作者                         ▼
+                         SIRA（语义/冲突恢复/重规划）→ Skill Runtime
 ```
 
 生产者拥有各自的估计器或重建器，可维护工作中的候选解。状态管理器拥有场景身份、发布顺序和读者可见的绑定关系。它复用生产者的几何，通过版本引用固定内容。只有提交成功，候选结果才成为已发布事实。人机接口都从同一已提交快照派生结果。显示缓存、网络副本和查询索引须保留来源版本。各组件可以位于不同进程；部署时必须保持同一提交边界。
@@ -81,6 +85,21 @@ RGB-D、标定、机器人状态、带来源的人工标注
 **机器空间 API**提供实体、位姿、几何、坐标变换、可观测性、证据和修订查询。一次相关查询组可以固定到同一快照。需要判断占用、自由空间或间隙时，回答包含覆盖范围、有效时间和依据。给定任务空间条件，评估器读取快照与契约，返回满足、不满足或未知，并附证据、版本和原因。观测建议属于只读的派生能力，采集动作由 orchestrator 决定。
 
 两个接口允许不同读取速率。**相同游标必须给出相容的空间解释**。操作者选择一个对象后，机器可以按同一实体 ID 和场景游标查询当时显示的状态。快照只描述提交时的知识，执行时的有效性由消费者按契约复核。
+
+### 5.1 空间关系评估与分层 3D 结构可供性（v3.3 扩展）
+
+在 `SceneStore` 与机器空间 API 之上，EvidenceScene v3.3 新增两层严格保持任务/VLM/运动学无关的 3D 推理模块（严格 DAG 依赖，零环）：
+
+![分层 3D 结构可供性架构](figures/v33-affordance-architecture.svg)
+
+1. **通用 3D 空间关系评估层（`evidencescene.spatial_relations`）**：
+   - `SpatialRelationEvaluator` 消费已标定多视角 `CalibratedCameraObservation` 并绑定至 `SceneCursor`，提供实体表面连续性（含跨相机 3D 重投影）、夹爪分离/保持（`assess_entity_separation` / `assess_grasp_retention`）、凹形容器与平托面包含关系（`assess_region_containment`，支持多物体增量 `compare_against_cursor` 与碰撞移位防误判）、多槽位净空分配（`find_free_space_in_region`）、3D 顶面抓取几何认证（`assess_grasp_geometry`，保证桌距、指宽与接近走廊净空）及只读 `ReobservationHint`。
+2. **分层 3D 结构可供性层（`evidencescene.affordance`）**：
+   - **下层（路线 A · 类别无关 3D 几何底座）**：直接从多视角 3D 高度场提取物理可操作结构，无需依赖物体标签——包括中空器皿径向沿口与偏心向量（`detect_hollow_rim_geometry` / `grasp_offset_from_center_xy_m`）、突出把手（`detect_protruding_handle_geometry`）、瓶颈缩径（`detect_tapered_neck_geometry`）、相机相对方向子区域（`front/back/left/right/center`）、局部 3D 平面法向 SVD 自动估轴（`estimate_local_surface_normal_xy`），以及棱柱滑动与旋转铰链关节状态跟踪（`assess_prismatic_articulation` / `assess_revolute_articulation`）。
+   - **上层（数据集驱动物理知识目录）**：与源码解耦，存储在版本化 JSON 数据包 `evidencescene/data/default_affordance_catalog.json`（由 `tools/build_affordance_catalog.py` 基于 YCB、GSO、PartNet-Mobility、3D AffordanceNet、UMD 与 LVIS 分类统计编译，默认覆盖 41 类日常物理原型与 336 条同义词，并支持运行时开放词表注入）。目录只做**物理尺度校验、功能排序与安全禁区过滤**，不替代 3D 几何观测：低方差细类启用 `strict` 冲突拦截（输出 `decision="unknown"` 与近看 `ReobservationHint`，并可调用 `discover_prior_consistent_candidates` 发现满足物理先验的未绑定前景簇供 SIRA 视觉复核），高方差宽类仅输出非阻塞 `advisory_mismatch`。
+   - **轻量路线 B 扩展钩子**：`project_2d_part_hints_to_3d` 与 `query_entity_affordances(..., avoid_parts, part_regions_3d, external_part_scores)` 允许上游 VLM、2D 分割或未来 3D Affordance 模型注入细小功能部位（如旋钮 `knob`、按钮 `button`、细把手 `handle`）或语义禁区（如刀刃 `blade`、装水杯沿 `rim`/`interior`），经 MAD 3D 去噪后走同一套防碰撞与走廊净空认证，合成 `rotate_control`、`press_control`、`grasp_handle` 等 3D 操作建议。
+
+> **职责边界不变**：EvidenceScene 绝不直接调用 VLM、绝不解析自然语言任务进度、也绝不下发机械臂动作；冲突后的视觉重查、语义确认、重绑定与 6-DoF 执行闭环始终由 SIRA 或其他 orchestrator 负责。
 
 ## 6. 一次历史修正如何通过系统
 

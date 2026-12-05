@@ -279,11 +279,20 @@
       </div>
 
       <div class="teaser-box" style="margin-bottom:1.25rem;">
+        <img src="assets/figures/evidencescene_architecture.svg" alt="EvidenceScene v3.3 end-to-end architecture from calibrated RGB-D ingestion and atomic SceneStore to spatial relations and layered 3D structural affordances" style="width:100%;height:auto;" />
+      </div>
+
+      <div class="teaser-box" style="margin-bottom:1.25rem;">
+        <img src="architecture/figures/v33-affordance-architecture.svg" alt="Layered 3D structural affordances combining class-agnostic Route-A geometry, a 41-archetype dataset-derived prior catalog, and lightweight Route-B 2D-to-3D part projection" style="width:100%;height:auto;" />
+      </div>
+
+      <div class="teaser-box" style="margin-bottom:1.25rem;">
         <img src="architecture/figures/surface-producers.svg" alt="Recorded carton and cup surfels alongside single-view and persistent tabletop meshes during occlusion" style="width:100%;height:auto;" />
       </div>
 
       <div class="abstract-box">
         <p><code>MultiviewRgbdBackend</code> estimates an object’s pose from registered color, depth and masks using surface alignment, optical-flow landmarks and a volumetric anchor. The tracker runs on CPU or CUDA. <code>RevisableSurfelMap</code> retains the keyframe that supplied each surface observation so the geometry can follow a pose correction.</p>
+        <p>In <strong>v3.3</strong>, <code>SpatialRelationEvaluator</code> and <code>AffordanceAnalyzer</code> sit cleanly on committed <code>SceneStore</code> revisions. Class-agnostic 3D geometry extracts hollow rims with exact placement offsets, protruding handles, tapered necks, observer-relative sub-regions, SVD plane normals and prismatic/revolute articulation states, while a dataset-derived physical catalog (41 archetypes / 336 aliases from YCB, GSO, PartNet-Mobility, 3D AffordanceNet, UMD and LVIS) filters strict contradictions and lightweight 2D→3D part-projection hooks certify fine controls (knobs, buttons, forbidden parts). Paired with SIRA closed-loop recovery on LIBERO-Pro Long with second destination requery unavailable, native completion rose from <strong>0/6 (no requery) and 3/6 (online VLM) to 6/6</strong> with 0 actions on occlusion controls and <strong>2/2 native 1.0</strong> on hollow-bowl rim grasps (physical hardware site acceptance remains open).</p>
         <p>Each committed scene revision identifies its coordinate frame, geometry and supporting observations. The operator can inspect and revise a selection. The planner can revalidate its target before dispatch. The host decides whether and how the robot moves.</p>
       </div>
 

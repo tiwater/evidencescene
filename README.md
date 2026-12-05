@@ -123,6 +123,46 @@ Skill Runtime owns robot capabilities, and SIRA owns planning and orchestration.
 - [Verified scope, integration gaps and reproducible contract findings](docs/documentation-audit-v3.md)
 - [Benchmarks, protocols and per-frame evidence](docs/benchmarks/v3-baseline.md)
 
+## Spatial relations & layered 3D structural affordances (v3.3)
+
+Built directly on `SceneStore` with strict DAG isolation (zero VLM, task, or robot-kinematics coupling), **v3.3** extends EvidenceScene from pose/surface tracking into verifiable manipulation readiness:
+
+- **Generic 3D spatial relations (`evidencescene.spatial_relations`)**: Evaluates calibrated multi-view surface continuity (including cross-camera 3D reprojection), gripper detachment/retention, concave-container and flat-support containment with multi-object incremental cursor diffs, multi-slot free-space packing, and 3D grasp-geometry certification (table clearance, jaw width, and ray-occlusion-filtered approach corridors).
+- **Layered 3D structural affordances (`evidencescene.affordance`)**:
+  - **Route A (class-agnostic 3D geometry)**: Extracts hollow rims + exact off-center `grasp_offset_from_center_xy_m`, protruding handles, tapered necks, observer-relative directional sub-regions (`front`/`back`/`left`/`right`/`center`), SVD 3D plane-normal auto-axes, and prismatic/revolute articulation states directly from calibrated RGB-D heightfields.
+  - **Dataset-derived prior catalog**: Decoupled versioned catalog [`evidencescene/data/default_affordance_catalog.json`](evidencescene/data/default_affordance_catalog.json) compiled via [`tools/build_affordance_catalog.py`](tools/build_affordance_catalog.py) from open YCB, GSO, PartNet-Mobility, 3D AffordanceNet, UMD, and LVIS taxonomies (**41 everyday physical archetypes / 336 aliases**), distinguishing `strict` low-variance physical contradiction gates from non-blocking `advisory` categories, plus runtime open-vocabulary JSON registration.
+  - **Lightweight Route-B hooks**: `project_2d_part_hints_to_3d` and `query_entity_affordances(..., avoid_parts, part_regions_3d, external_part_scores)` project upstream 2D VLM/mask hints (`knob`, `button`, `handle`, `blade`, `liquid`) into denoised 3D regions to certify `rotate_control`, `press_control`, and safe `grasp_handle` proposals (e.g., forbidding `rim`/`interior` on a water-filled mug).
+
+```python
+from evidencescene.affordance import AffordanceAnalyzer, project_2d_part_hints_to_3d
+from evidencescene.spatial_relations import SpatialRelationEvaluator
+
+evaluator = SpatialRelationEvaluator("workcell")
+r0 = evaluator.register_baseline(views, regions={"basket": {"mode": "concave_container", "camera_id": "agentview"}}, entity_bindings={"akita black bowl": ("agentview", bowl_uv)})
+analyzer = AffordanceAnalyzer(evaluator)
+
+# Class-agnostic hollow rim grasp with exact offset for centered placement
+verdict = analyzer.query_entity_affordances("akita black bowl", cursor=r0)
+# Lightweight Route-B: project a 2D VLM stove-knob hint into denoised 3D and certify rotate_control
+parts_3d = project_2d_part_hints_to_3d(views, {"knob": {"camera_id": "agentview", "point_uv": knob_uv}})
+knob = analyzer.query_entity_affordances("stove knob", intent="turn", part_regions_3d=parts_3d, cursor=r0)
+```
+
+<div align="center">
+  <img src="docs/architecture/figures/v33-affordance-architecture.svg" alt="EvidenceScene v3.3 Layered 3D Affordance Architecture" width="94%"/>
+</div>
+
+### Closed-loop manipulation verification (LIBERO-Pro & blinded transport panels)
+
+Across frozen-code LIBERO-Pro simulator evaluations paired with SIRA (`evidencescene/spatial_relations.py` SHA-256 `4b3169d2...`, `evidencescene/affordance.py` SHA-256 `08cd934a...`; zero oracle leakage; physical target-hardware receipts remain open before GA):
+
+| Evaluation | Condition | Outcome |
+| --- | --- | --- |
+| **Blinded transport panels** (new + regression) | Calibrated RGB-D containment + withheld-views control | **12/12 TP, 4/4 TN, 0 FP, 0 FN**; withheld-views **8/8 `unknown`** |
+| **LIBERO-Pro Long 6-episode recovery** (`10_0/1/7 × L30/31`) | Second VLM destination requery **unavailable** | **`0/6` (no requery) → `3/6` (online VLM) → `4/6` (v3.2rc4) → `5/6` (v3.2rc5) → `6/6` (v3.3 + conflict recovery)**; occlusion controls **0 actions** |
+| **Hollow-vessel rim grasp + offset drop** (`libero_spatial_0`) | Seen `L30` + untouched held-out `L31` | **2/2 native `1.0`** (`grasp_rim` + `grasp_offset_from_center_xy_m`) |
+| **Directional sub-regions & Route-B knob** (`10_5`, `10_2`, `10_3`) | Pure RGB-D caddy `back`/`front`, 2D→3D stove knob, SVD drawer normal | `caddy` `back`/`front` certified; `stove knob` certified `rotate_control`; cabinet face normal auto-estimated via SVD |
+
 ## Measured & persistent static surface topology
 
 `evidencescene.surface` exports `reconstruct_planar_surface`,
@@ -153,6 +193,8 @@ The runtime can publish estimates from the following RGB-D tracking, observabili
 2. **Schur-Complement Factor-Graph Observability (`evidencescene.observability`):** Causal admission gates ($F + G + R + M$) evaluate marginal pose conditioning via the Schur complement before committing keyframes, paired with subspace-projected Schur observability regularization (`project_schur_observable_subspace`) to clamp unobservable DoFs on symmetric or partially observed objects to the prior while updating observable DoFs cleanly.
 3. **Lineage-Indexed Revisable Surfel Map & 2D Grid Primitives (`evidencescene.surface`):** Binds every fused 3D surfel to its originating keyframe lineage (`RevisableSurfelMap`, with native multi-view per-voxel RGB fusion), executing atomic surface-history rebuilds ($S$) when historical poses are revised, applying a two-stage `support10/coarse12mm` selector that raises 10-view surface corroboration ($C_{10}$) from `40.57%` to **`85.10%`** (`+44.53 pp`), and providing C11/AVX-512 primitives for 2D air-gap height-grid clustering (`cluster_height_grid_2d`), bounded incremental streaming (`BoundedVoxelSlotGrid`), and persistent single/multi-plane surface reconstruction (`PersistentPlanarSurfaceReconstructor`, `PersistentMultiPlaneSurfaceReconstructor`, `ESTM` binary mesh codec).
 4. **Portable C11/SIMD Acceleration & $O(\text{runs})$ RLE Algebra (`evidencescene._native`, `evidencescene.runtime`):** Portable runtime x86_64 SIMD dispatch (`AVX-512` / `AVX2` / scalar via `simd_isa()`) delivers a **`171.59x` geometric-mean speed-up** across the `kernel-v1` microbenchmark suite over baseline `04a1b6b`, overlaps CPU registration and hash preparation inside the SAM 2 GPU propagation window, and computes mask geometry directly on run-length intervals in $O(R)$ time, cutting exclusive host wrapper overhead by **`72.9%`** with deterministic parity.
+5. **Calibrated 3D Spatial Relations (`evidencescene.spatial_relations`):** Revision-pinned `SpatialRelationEvaluator` certifying surface continuity (stationary & moving-camera 3D reprojection), detachment/retention, concave & planar containment with incremental cursor diffs, multi-slot free-space packing, and 3D grasp/approach-corridor clearance.
+6. **Layered 3D Structural Affordances & Dataset Catalog (`evidencescene.affordance`, `evidencescene/data/default_affordance_catalog.json`):** Class-agnostic 3D geometry extraction (hollow rims + offset vectors, protruding handles, tapered necks, SVD plane normals, directional sub-regions, prismatic & revolute articulation) layered under a dataset-derived 41-archetype physical prior catalog (YCB/GSO/PartNet-Mobility/3D AffordanceNet/UMD/LVIS) with strict conflict interception, candidate discovery, and lightweight 2D→3D part-projection hooks (`project_2d_part_hints_to_3d`, `avoid_parts`).
 
 <div align="center">
   <img src="docs/assets/figures/evidencescene_architecture.svg" alt="EvidenceScene Architecture" width="94%"/>

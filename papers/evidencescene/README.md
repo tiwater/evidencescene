@@ -18,6 +18,8 @@ The rc3 evaluation compares the optional oriented-texture tracker, the SDK defau
 
 The rc2 evaluation adds same-GPU masked Open3D odometry, paired SDK handoff timings and an end-to-end browser integration trial. [Recorded results](../../benchmarks/receipts/v3.2-rc2/)
 
+The v3.3 update adds revision-pinned 3D spatial relations (`evidencescene.spatial_relations`) and layered 3D structural affordances (`evidencescene.affordance`, backed by the dataset-derived 41-archetype catalog `evidencescene/data/default_affordance_catalog.json` and lightweight Route-B `project_2d_part_hints_to_3d` hooks), including frozen-code blinded transport panels (12/12 TP, 4/4 TN, 0 FP, 8/8 withheld-views unknown), LIBERO-Pro Long 6/6 recovery under unavailable second destination requery with 0 actions on occlusion controls, and 2/2 hollow-bowl rim grasps on seen and held-out layouts. Physical target-hardware receipts remain an explicit open deployment blocker.
+
 The [product and evidence review](../../docs/documentation-audit-v3.md) covers integration findings on main after v3.2.0rc1.
 
 The claims in this preprint are supported by the figures and tables

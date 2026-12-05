@@ -1,24 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="100%" height="auto" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 640" width="100%" height="auto" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#f8fafc"/>
       <stop offset="100%" stop-color="#f1f5f9"/>
     </linearGradient>
-    <linearGradient id="stage1Grad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="blueGrad" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#eff6ff"/>
       <stop offset="100%" stop-color="#dbeafe"/>
     </linearGradient>
-    <linearGradient id="stage2Grad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="greenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#f0fdf4"/>
       <stop offset="100%" stop-color="#dcfce7"/>
     </linearGradient>
-    <linearGradient id="stage3Grad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#fefce8"/>
-      <stop offset="100%" stop-color="#fef9c3"/>
+    <linearGradient id="indigoGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#eef2ff"/>
+      <stop offset="100%" stop-color="#e0e7ff"/>
     </linearGradient>
-    <linearGradient id="stage4Grad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="amberGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="100%" stop-color="#fef3c7"/>
+    </linearGradient>
+    <linearGradient id="purpleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#faf5ff"/>
       <stop offset="100%" stop-color="#f3e8ff"/>
+    </linearGradient>
+    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0fdfa"/>
+      <stop offset="100%" stop-color="#ccfbf1"/>
     </linearGradient>
     <marker id="arrowBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#2563eb"/>
@@ -26,133 +34,176 @@
     <marker id="arrowGreen" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#16a34a"/>
     </marker>
-    <marker id="arrowAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#ca8a04"/>
+    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4f46e5"/>
     </marker>
-    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="110%">
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+    <filter id="cardShadow" x="-3%" y="-3%" width="106%" height="108%">
       <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.07"/>
     </filter>
   </defs>
 
-  <!-- Background -->
-  <rect x="0" y="0" width="1200" height="460" rx="16" fill="url(#bgGrad)" stroke="#cbd5e1" stroke-width="1.5"/>
+  <!-- Outer Frame -->
+  <rect x="0" y="0" width="1240" height="640" rx="16" fill="url(#bgGrad)" stroke="#cbd5e1" stroke-width="1.5"/>
 
   <!-- Header Banner -->
-  <rect x="24" y="18" width="1152" height="46" rx="10" fill="#0f172a"/>
-  <text x="44" y="47" fill="#ffffff" font-size="16" font-weight="700" letter-spacing="0.3">EvidenceScene: Observability-Conditioned 3D Scene Reconstruction Architecture</text>
-  <text x="1156" y="46" fill="#93c5fd" font-size="12.5" font-weight="600" text-anchor="end">C11/AVX-512 (191.3×) • Deterministic CUDA • Revisable &amp; Persistent Surfaces</text>
+  <rect x="24" y="18" width="1192" height="48" rx="10" fill="#0f172a"/>
+  <text x="44" y="48" fill="#ffffff" font-size="15.5" font-weight="700" letter-spacing="0.2">EvidenceScene v3.3: Spatial State, Relations &amp; 3D Structural Affordances</text>
+  <text x="1196" y="47" fill="#93c5fd" font-size="11.5" font-weight="600" text-anchor="end">One Spatial State, Two Interfaces • 41 Dataset Archetypes • Fail-Closed</text>
 
-  <!-- Stage 1: Concurrent Evidence Ingestion -->
+  <!-- ==================== TOP ROW: RECONSTRUCTION & ATOMIC SCENESTORE ==================== -->
+  <!-- Stage 1 -->
   <g filter="url(#cardShadow)">
-    <rect x="24" y="82" width="266" height="295" rx="12" fill="url(#stage1Grad)" stroke="#3b82f6" stroke-width="1.8"/>
-    <rect x="24" y="82" width="266" height="38" rx="12" fill="#1d4ed8"/>
-    <text x="157" y="106" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">1. Zero-Loss RGB-D &amp; Mask Overlap</text>
+    <rect x="24" y="82" width="366" height="218" rx="12" fill="url(#blueGrad)" stroke="#3b82f6" stroke-width="1.8"/>
+    <rect x="24" y="82" width="366" height="36" rx="12" fill="#1d4ed8"/>
+    <text x="207" y="105" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">1. Calibrated Multi-View Evidence Ingestion</text>
 
-    <rect x="38" y="132" width="238" height="58" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
-    <text x="50" y="152" fill="#1e3a8a" font-size="12" font-weight="700">SAM2GpuWindowOverlapScope</text>
-    <text x="50" y="169" fill="#475569" font-size="11">Concurrent CPU preparation during</text>
-    <text x="50" y="183" fill="#475569" font-size="11">SAM2 GPU inference window</text>
+    <rect x="38" y="128" width="338" height="48" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+    <text x="50" y="147" fill="#1e3a8a" font-size="12" font-weight="700">Clock-Tagged RGB-D &amp; Intrinsics Registration</text>
+    <text x="50" y="164" fill="#475569" font-size="10.4">Clock domain, freshness window &amp; registered depth guard</text>
 
-    <rect x="38" y="200" width="238" height="62" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
-    <text x="50" y="220" fill="#1e3a8a" font-size="12" font-weight="700">O(runs) RLE &amp; Evidence Dedup</text>
-    <text x="50" y="237" fill="#475569" font-size="11">Direct run-interval bbox/area/IoU;</text>
-    <text x="50" y="251" fill="#475569" font-size="11">eliminates 240+ dense mask decodes</text>
+    <rect x="38" y="184" width="338" height="48" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+    <text x="50" y="203" fill="#1e3a8a" font-size="12" font-weight="700">Zero-Loss Overlap &amp; O(runs) Mask Deduplication</text>
+    <text x="50" y="220" fill="#475569" font-size="11">SAM2 GPU overlap scope, RLE interval ops &amp; AprilTag SVD</text>
 
-    <rect x="38" y="272" width="238" height="54" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
-    <text x="50" y="292" fill="#1e3a8a" font-size="12" font-weight="700">Vectorized AprilTag RANSAC + GC</text>
-    <text x="50" y="309" fill="#475569" font-size="11">Batched (B,3,3) SVD &amp; boundary GC</text>
-
-    <rect x="38" y="336" width="238" height="28" rx="6" fill="#dbeafe"/>
-    <text x="157" y="354" fill="#1e40af" font-size="11.5" font-weight="700" text-anchor="middle">p50: 127.8 ms (-17.7%) • 100% Bit-Exact</text>
+    <rect x="38" y="242" width="338" height="44" rx="8" fill="#dbeafe"/>
+    <text x="207" y="261" fill="#1e40af" font-size="11.5" font-weight="700" text-anchor="middle">Multi-Camera Static + Wrist Streams (No Uncalibrated Holds)</text>
+    <text x="207" y="277" fill="#1d4ed8" font-size="10.5" text-anchor="middle">Explicit observation_id, calibration_id &amp; sensor_clock_id</text>
   </g>
 
   <!-- Arrow 1 -> 2 -->
-  <line x1="290" y1="228" x2="316" y2="228" stroke="#2563eb" stroke-width="2.8" marker-end="url(#arrowBlue)"/>
+  <line x1="390" y1="191" x2="424" y2="191" stroke="#2563eb" stroke-width="2.6" marker-end="url(#arrowBlue)"/>
 
-  <!-- Stage 2: Deterministic Native Pose & Factor Graph -->
+  <!-- Stage 2 -->
   <g filter="url(#cardShadow)">
-    <rect x="320" y="82" width="286" height="295" rx="12" fill="url(#stage2Grad)" stroke="#22c55e" stroke-width="1.8"/>
-    <rect x="320" y="82" width="286" height="38" rx="12" fill="#15803d"/>
-    <text x="463" y="106" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">2. Deterministic Pose &amp; Observability</text>
+    <rect x="430" y="82" width="376" height="218" rx="12" fill="url(#greenGrad)" stroke="#22c55e" stroke-width="1.8"/>
+    <rect x="430" y="82" width="376" height="36" rx="12" fill="#15803d"/>
+    <text x="618" y="105" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">2. Observability-Gated Pose &amp; Revisable Surfaces</text>
 
-    <rect x="334" y="132" width="258" height="60" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
-    <text x="346" y="151" fill="#14532d" font-size="12" font-weight="700">Deterministic Native BundleTrack</text>
-    <text x="346" y="168" fill="#475569" font-size="11">Stable-winner CUDA RANSAC + count</text>
-    <text x="346" y="182" fill="#475569" font-size="11">direction + exact SE(3) inverse cache</text>
+    <rect x="444" y="128" width="348" height="48" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
+    <text x="456" y="147" fill="#14532d" font-size="12" font-weight="700">Schur-Complement Observability &amp; SDK Tracker</text>
+    <text x="456" y="164" fill="#475569" font-size="11">Rank &amp; task-conditioned ker(H) &#8838; ker(J) gate · 0.00 mm spread</text>
 
-    <rect x="334" y="202" width="258" height="64" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
-    <text x="346" y="221" fill="#14532d" font-size="12" font-weight="700">Causal Observability Gate (F, G, R)</text>
-    <text x="346" y="238" fill="#475569" font-size="11">Prior-connected (G), Schur marginal rank</text>
-    <text x="346" y="252" fill="#475569" font-size="11">&amp; subspace observability regularization</text>
+    <rect x="444" y="184" width="348" height="48" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
+    <text x="456" y="203" fill="#14532d" font-size="12" font-weight="700">RevisableSurfelMap (C11/AVX-512) &amp; Static Mesh</text>
+    <text x="456" y="220" fill="#475569" font-size="11">Feature-birth ledger purges ghosts · 191.3&#215; native kernels</text>
 
-    <rect x="334" y="276" width="258" height="50" rx="8" fill="#ffffff" stroke="#86efac" stroke-width="1.2"/>
-    <text x="346" y="295" fill="#14532d" font-size="12" font-weight="700">Contiguous-NO_BA Frame Retirement</text>
-    <text x="346" y="312" fill="#475569" font-size="11">Retires historical GPU/RAM buffers safely</text>
-
-    <rect x="334" y="336" width="258" height="28" rx="6" fill="#dcfce7"/>
-    <text x="463" y="354" fill="#166534" font-size="11.5" font-weight="700" text-anchor="middle">0.00 mm Repeat Spread • -1.99 GiB RSS</text>
+    <rect x="444" y="242" width="348" height="44" rx="8" fill="#dcfce7"/>
+    <text x="618" y="261" fill="#166534" font-size="11.5" font-weight="700" text-anchor="middle">0.8932 Mean YCB ADD AUC • 0.005 ms Surfel Snapshot</text>
+    <text x="618" y="277" fill="#15803d" font-size="10.5" text-anchor="middle">Shared reconstruction cuts dual-reader CPU by 50.8%</text>
   </g>
 
   <!-- Arrow 2 -> 3 -->
-  <line x1="606" y1="228" x2="632" y2="228" stroke="#16a34a" stroke-width="2.8" marker-end="url(#arrowGreen)"/>
+  <line x1="806" y1="191" x2="840" y2="191" stroke="#16a34a" stroke-width="2.6" marker-end="url(#arrowGreen)"/>
 
-  <!-- Stage 3: Causal Surface Lineage & RevisableSurfelMap -->
+  <!-- Stage 3 -->
   <g filter="url(#cardShadow)">
-    <rect x="636" y="82" width="276" height="295" rx="12" fill="url(#stage3Grad)" stroke="#eab308" stroke-width="1.8"/>
-    <rect x="636" y="82" width="276" height="38" rx="12" fill="#a16207"/>
-    <text x="774" y="106" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">3. Causal Surface &amp; Surfel Selector</text>
+    <rect x="846" y="82" width="370" height="218" rx="12" fill="url(#indigoGrad)" stroke="#6366f1" stroke-width="1.8"/>
+    <rect x="846" y="82" width="370" height="36" rx="12" fill="#4338ca"/>
+    <text x="1031" y="105" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">3. Atomic SceneStore &amp; Revisioned Cursors</text>
 
-    <rect x="650" y="132" width="248" height="58" rx="8" fill="#ffffff" stroke="#fde047" stroke-width="1.2"/>
-    <text x="662" y="151" fill="#713f12" font-size="12" font-weight="700">Feature-Birth Ledger (M) &amp; Rebuild (S)</text>
-    <text x="662" y="168" fill="#475569" font-size="11">Purges ghost surfels from later-rejected</text>
-    <text x="662" y="182" fill="#475569" font-size="11">or Gauge-shifted keyframes</text>
+    <rect x="860" y="128" width="342" height="48" rx="8" fill="#ffffff" stroke="#a5b4fc" stroke-width="1.2"/>
+    <text x="872" y="147" fill="#312e81" font-size="12" font-weight="700">Immutable SpatialSnapshot &amp; SceneCursor</text>
+    <text x="872" y="164" fill="#475569" font-size="11">(scene_id, epoch, revision) pins every pose, surface &amp; query</text>
 
-    <rect x="650" y="200" width="248" height="64" rx="8" fill="#ffffff" stroke="#fde047" stroke-width="1.2"/>
-    <text x="662" y="219" fill="#713f12" font-size="12" font-weight="700">RevisableSurfelMap (SoA + RGB)</text>
-    <text x="662" y="236" fill="#475569" font-size="11">support10/coarse12mm · 0.005 ms snap</text>
-    <text x="662" y="250" fill="#475569" font-size="11">C11/AVX-512 native multi-view RGB</text>
+    <rect x="860" y="184" width="342" height="48" rx="8" fill="#ffffff" stroke="#a5b4fc" stroke-width="1.2"/>
+    <text x="872" y="203" fill="#312e81" font-size="12" font-weight="700">Dual Interfaces: Human Viewer &#8596; Machine API</text>
+    <text x="872" y="220" fill="#475569" font-size="11">Operator vertex picks &amp; planner revalidation share one commit</text>
 
-    <rect x="650" y="274" width="248" height="52" rx="8" fill="#ffffff" stroke="#fde047" stroke-width="1.2"/>
-    <text x="662" y="293" fill="#713f12" font-size="12" font-weight="700">Persistent Multi-Plane Static Mesh</text>
-    <text x="662" y="310" fill="#475569" font-size="11">Dirty-tile HT mesh, carve &amp; ESTM codec</text>
-
-    <rect x="650" y="336" width="248" height="28" rx="6" fill="#fef08a"/>
-    <text x="774" y="354" fill="#854d0e" font-size="11.5" font-weight="700" text-anchor="middle">C10: 85.10% • 191.3× C11/AVX-512</text>
+    <rect x="860" y="242" width="342" height="44" rx="8" fill="#e0e7ff"/>
+    <text x="1031" y="261" fill="#3730a3" font-size="11.5" font-weight="700" text-anchor="middle">2.5–2.6 mm Retarget Accuracy • 27.4 ms Handoff p95</text>
+    <text x="1031" y="277" fill="#4338ca" font-size="10.5" text-anchor="middle">RevisionConflict &amp; ChangeStream prevent stale actuation</text>
   </g>
 
-  <!-- Arrow 3 -> 4 -->
-  <line x1="912" y1="228" x2="938" y2="228" stroke="#ca8a04" stroke-width="2.8" marker-end="url(#arrowAmber)"/>
+  <!-- Vertical connector from SceneStore down to v3.3 Spatial Reasoning Row -->
+  <path d="M 1031 300 L 1031 316 L 207 316 L 207 330" fill="none" stroke="#4f46e5" stroke-width="2.4" marker-end="url(#arrowIndigo)"/>
+  <line x1="618" y1="316" x2="618" y2="330" stroke="#4f46e5" stroke-width="2.4" marker-end="url(#arrowIndigo)"/>
+  <rect x="492" y="305" width="252" height="20" rx="10" fill="#4338ca"/>
+  <text x="618" y="319" fill="#ffffff" font-size="10.5" font-weight="700" text-anchor="middle">Committed Snapshot + Calibrated Views</text>
 
-  <!-- Stage 4: Verified 6D Trajectory & World State -->
+  <!-- ==================== BOTTOM ROW: v3.3 SPATIAL RELATIONS, AFFORDANCES & CONSUMERS ==================== -->
+  <!-- Stage 4: Spatial Relations -->
   <g filter="url(#cardShadow)">
-    <rect x="942" y="82" width="234" height="295" rx="12" fill="url(#stage4Grad)" stroke="#a855f7" stroke-width="1.8"/>
-    <rect x="942" y="82" width="234" height="38" rx="12" fill="#6b21a8"/>
-    <text x="1059" y="106" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">4. Fail-Closed 3D Output</text>
+    <rect x="24" y="336" width="366" height="232" rx="12" fill="url(#amberGrad)" stroke="#f59e0b" stroke-width="1.8"/>
+    <rect x="24" y="336" width="366" height="36" rx="12" fill="#b45309"/>
+    <text x="207" y="359" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">4. Spatial Relations (spatial_relations.py)</text>
 
-    <rect x="956" y="132" width="206" height="58" rx="8" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2"/>
-    <text x="968" y="151" fill="#581c87" font-size="12" font-weight="700">Metric 6-DoF Trajectories</text>
-    <text x="968" y="168" fill="#475569" font-size="11">Explicit candidate vs. blocked</text>
-    <text x="968" y="182" fill="#475569" font-size="11">observability receipts</text>
+    <rect x="38" y="382" width="338" height="48" rx="8" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/>
+    <text x="50" y="401" fill="#78350f" font-size="12" font-weight="700">Surface Continuity, Separation &amp; Containment</text>
+    <text x="50" y="418" fill="#475569" font-size="10.4">Cross-view 3D reprojection &amp; incremental cursor diff</text>
 
-    <rect x="956" y="200" width="206" height="62" rx="8" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2"/>
-    <text x="968" y="219" fill="#581c87" font-size="12" font-weight="700">Completed Object Surfaces</text>
-    <text x="968" y="236" fill="#475569" font-size="11">Multi-view corroborated surfels</text>
-    <text x="968" y="250" fill="#475569" font-size="11">&amp; task clearance geometry</text>
+    <rect x="38" y="438" width="338" height="48" rx="8" fill="#ffffff" stroke="#fcd34d" stroke-width="1.2"/>
+    <text x="50" y="457" fill="#78350f" font-size="12" font-weight="700">3D Grasp Geometry, Packing &amp; Corridor Check</text>
+    <text x="50" y="474" fill="#475569" font-size="11">Table/jaw clearance, multi-slot packing &amp; ray-occlusion filter</text>
 
-    <rect x="956" y="272" width="206" height="54" rx="8" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2"/>
-    <text x="968" y="291" fill="#581c87" font-size="12" font-weight="700">Public Benchmark Audit</text>
-    <text x="968" y="308" fill="#475569" font-size="11">YCBInEOAT &amp; Laval Vicon (704f)</text>
-
-    <rect x="956" y="336" width="206" height="28" rx="6" fill="#f3e8ff"/>
-    <text x="1059" y="354" fill="#6b21a8" font-size="11.5" font-weight="700" text-anchor="middle">96.3% Duty • 26.8 mm Mean ADD</text>
+    <rect x="38" y="494" width="338" height="62" rx="8" fill="#fef3c7"/>
+    <text x="207" y="514" fill="#92400e" font-size="11.5" font-weight="700" text-anchor="middle">Blinded Panels: 100% (12/12 TP, 4/4 TN, 0 FP)</text>
+    <text x="207" y="531" fill="#b45309" font-size="10.5" text-anchor="middle">Withheld-Views Control: 8/8 Unknown • Rescued Rim &amp; Table Crashes</text>
+    <text x="207" y="546" fill="#78350f" font-size="10.5" text-anchor="middle">Supports Concave Containers + Flat Support Surfaces</text>
   </g>
 
-  <!-- Footer Summary Bar -->
-  <rect x="24" y="394" width="1152" height="48" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
-  <text x="44" y="423" fill="#0f172a" font-size="12.5" font-weight="600">
-    Key Invariant: Every optimization preserves 100% fail-closed observability semantics—no silent last-pose holds, no fabricated geometry, and bit-exact live parity.
+  <!-- Arrow 4 -> 5 -->
+  <line x1="390" y1="452" x2="424" y2="452" stroke="#d97706" stroke-width="2.6" marker-end="url(#arrowAmber)"/>
+
+  <!-- Stage 5: Layered 3D Structural Affordances -->
+  <g filter="url(#cardShadow)">
+    <rect x="430" y="336" width="396" height="232" rx="12" fill="url(#purpleGrad)" stroke="#a855f7" stroke-width="1.8"/>
+    <rect x="430" y="336" width="396" height="36" rx="12" fill="#6b21a8"/>
+    <text x="628" y="359" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">5. Layered 3D Affordances (affordance.py)</text>
+
+    <rect x="444" y="382" width="368" height="50" rx="8" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2"/>
+    <text x="456" y="400" fill="#581c87" font-size="12" font-weight="700">Route A · Class-Agnostic 3D Geometry Field</text>
+    <text x="456" y="416" fill="#475569" font-size="10.8">Hollow rim + offset, handle, tapered neck, directional sub-regions,</text>
+    <text x="456" y="428" fill="#475569" font-size="10.8">SVD plane-normal auto-axis, prismatic &amp; revolute articulation</text>
+
+    <rect x="444" y="438" width="368" height="50" rx="8" fill="#ffffff" stroke="#d8b4fe" stroke-width="1.2"/>
+    <text x="456" y="456" fill="#581c87" font-size="12" font-weight="700">Dataset Prior Catalog (41 Archetypes / 336 Aliases)</text>
+    <text x="456" y="472" fill="#475569" font-size="10.8">YCB/GSO/PartNet-Mobility/3D-AffordanceNet/LVIS JSON pack;</text>
+    <text x="456" y="484" fill="#475569" font-size="10.8">strict conflict gate vs advisory warnings + candidate discovery</text>
+
+    <rect x="444" y="494" width="368" height="62" rx="8" fill="#f3e8ff"/>
+    <text x="628" y="513" fill="#6b21a8" font-size="11.5" font-weight="700" text-anchor="middle">Lightweight Route-B Hook: project_2d_part_hints_to_3d</text>
+    <text x="628" y="530" fill="#7e22ce" font-size="10.5" text-anchor="middle">2D VLM/mask hints (knob, button, handle, blade, liquid) &#8594; denoised 3D</text>
+    <text x="628" y="546" fill="#581c87" font-size="10.5" text-anchor="middle">avoid_parts forces safe grasp_handle / rotate_control / press_control</text>
+  </g>
+
+  <!-- Arrow 5 -> 6 -->
+  <line x1="826" y1="452" x2="860" y2="452" stroke="#7c3aed" stroke-width="2.6" marker-end="url(#arrowPurple)"/>
+
+  <!-- Stage 6: External Orchestrator & Operator Consumers -->
+  <g filter="url(#cardShadow)">
+    <rect x="866" y="336" width="350" height="232" rx="12" fill="url(#tealGrad)" stroke="#14b8a6" stroke-width="1.8"/>
+    <rect x="866" y="336" width="350" height="36" rx="12" fill="#0f766e"/>
+    <text x="1041" y="359" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="middle">6. Orchestrator &amp; Operator Consumers</text>
+
+    <rect x="880" y="382" width="322" height="50" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.2"/>
+    <text x="892" y="401" fill="#115e59" font-size="12" font-weight="700">SIRA Closed-Loop Planning &amp; Conflict Recovery</text>
+    <text x="892" y="418" fill="#475569" font-size="10.2">VLM semantics, part prompts, active re-obs &amp; actuation</text>
+
+    <rect x="880" y="438" width="322" height="50" rx="8" fill="#ffffff" stroke="#5eead4" stroke-width="1.2"/>
+    <text x="892" y="457" fill="#115e59" font-size="12" font-weight="700">Read-Only ReobservationHint &amp; Offset Drop</text>
+    <text x="892" y="474" fill="#475569" font-size="10.2">Re-verifies conflicts &amp; compensates rim/handle drop offset</text>
+
+    <rect x="880" y="494" width="322" height="62" rx="8" fill="#ccfbf1"/>
+    <text x="1041" y="514" fill="#115e59" font-size="11.5" font-weight="700" text-anchor="middle">LIBERO-Pro Long: 0/6 &#8594; 3/6 (VLM) &#8594; 6/6 (v3.3)</text>
+    <text x="1041" y="531" fill="#0f766e" font-size="10.5" text-anchor="middle">Hollow Bowl Rim Grasp: 2/2 Native 1.0 • Occlusion Controls: 0 Acts</text>
+    <text x="1041" y="546" fill="#134e4a" font-size="10.5" text-anchor="middle">Physical hardware site acceptance remains explicit GA gate</text>
+  </g>
+
+  <!-- Footer Invariant Bar -->
+  <rect x="24" y="582" width="1192" height="42" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="44" y="608" fill="#0f172a" font-size="11.2" font-weight="600">
+    Boundary Invariant: EvidenceScene owns 3D evidence, observability &amp; structural affordances (DAG-verified, zero VLM/task coupling); SIRA owns semantics &amp; actuation.
   </text>
-  <text x="1156" y="423" fill="#2563eb" font-size="12.5" font-weight="700" text-anchor="end">
+  <text x="1196" y="608" fill="#2563eb" font-size="11.5" font-weight="700" text-anchor="end">
     https://tiwater.github.io/evidencescene/
   </text>
 </svg>

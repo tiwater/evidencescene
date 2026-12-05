@@ -3,7 +3,7 @@
 \title{EvidenceScene: An Evidence-Aware Spatial State Runtime\\ for Robot Manipulation}
 \runningtitle{EvidenceScene: An Evidence-Aware Spatial State Runtime}
 \esheaderleft{Tiwater}
-\esdate{December 2026 · v3.2.0rc3}
+\esdate{December 2026 · v3.3}
 \esauthors{Tiwater}
 \esaffil{\href{mailto:research@tiwater.com}{\texttt{research@tiwater.com}}}
 \eslinks{%
@@ -27,7 +27,7 @@ In five paired CPU replays of a 37-frame tabletop sequence, sharing reconstructi
 between the two interfaces reduced median process CPU time from 496 to 244 ms.
 Both interfaces reproduced their respective outputs at every revision.
 The median run-level 95th percentile for delivering both outputs fell from 11.89 to 8.96 ms.
-In the SIRA SO-101 simulator, three dispatch policies all followed a revised operator selection. Across ten scripted conditions repeated three times, rereading the latest object pose issued six incorrect commands when an unobserved cylinder rotation displaced an off-axis target. Task-dependent revalidation withheld those commands and released all nine center approaches. It also withheld three off-axis commands that would have succeeded when the cylinder had stayed still. Reassessment on every scene revision made the same release decisions and repeated three additional assessments after an unrelated object moved. Physical task performance remains open.
+In the SIRA SO-101 simulator, three dispatch policies all followed a revised operator selection. Across ten scripted conditions repeated three times, rereading the latest object pose issued six incorrect commands when an unobserved cylinder rotation displaced an off-axis target. Task-dependent revalidation withheld those commands and released all nine center approaches. It also withheld three off-axis commands that would have succeeded when the cylinder had stayed still. Reassessment on every scene revision made the same release decisions and repeated three additional assessments after an unrelated object moved. Extending the machine interface in v3.3 with calibrated 3D spatial relations and a layered 3D structural affordance engine---combining class-agnostic 3D geometry extraction (hollow rims with placement offsets, protruding handles, tapered necks, SVD plane-normal axes, and prismatic/revolute articulation), a dataset-derived 41-archetype physical prior catalog, and lightweight 2D-to-3D part-projection hooks---yielded 12/12 TP, 4/4 TN, 0 FP, and 8/8 withheld-views abstentions on blinded transport panels, 2/2 native completions on hollow-bowl rim grasps (seen and held-out layouts), and raised LIBERO-Pro Long recovery under unavailable second destination requery from 0/6 (no requery) and 3/6 (online VLM) to 6/6 with zero actions on occlusion controls. Physical task performance on target hardware remains open.
 \end{abstract}
 
 \begin{figure}[!ht]
@@ -701,6 +701,48 @@ We then ran both SDK configurations and the rebuilt tracking-only BundleTrack co
     denominator. Strict success requires agreement with Vicon in both translation and rotation.}
     \label{fig:v3_laval}
 \end{figure}
+
+\subsection{Spatial Relations, Layered 3D Structural Affordances, and Closed-Loop Manipulation (v3.3)}
+\label{sec:v33_affordance}
+
+While Sections~\ref{sec:v3_runtime} and~4 focus on pose tracking, surface lineage, and operator selection revalidation, downstream manipulation planners such as SIRA also require revision-pinned answers to four recurring physical questions: (i)~did a released object actually separate from the gripper and settle inside a concave receptacle or onto a flat support surface; (ii)~is a proposed grasp free of table collisions, jaw-width violations, and approach-corridor obstacles; (iii)~which local 3D parts (e.g., a hollow bowl's rim wall, a mug's protruding handle, a bottle's tapered neck, a compartment's \texttt{back}/\texttt{front} sub-region, or a drawer's sliding axis) are physically actionable; and (iv)~do measured 3D object dimensions contradict a VLM's semantic label before actuation?
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/v33-affordance-architecture.pdf}
+    \caption{EvidenceScene v3.3 layered 3D structural affordance architecture. Class-agnostic 3D geometry (Route~A) extracts physically actionable regions directly from calibrated multi-view RGB-D heightfields; a decoupled dataset-derived physical catalog (41 archetypes / 336 aliases compiled from YCB, GSO, PartNet-Mobility, 3D~AffordanceNet, UMD, and LVIS) acts strictly as a variance-aware verifier, ranker, and safety filter; optional Route-B hooks project upstream 2D part hints (\texttt{knob}, \texttt{button}, \texttt{handle}, \texttt{blade}, \texttt{liquid}) into denoised 3D regions under the same clearance gates.}
+    \label{fig:v33_affordance}
+\end{figure}
+
+\paragraph{Strict architectural separation and layered design.}
+In v3.3 we add two task-, VLM-, and robot-kinematics-agnostic modules directly over \texttt{SceneStore} while preserving an acyclic dependency DAG: \texttt{evidencescene.spatial\_relations} (\texttt{SpatialRelationEvaluator}) and \texttt{evidencescene.affordance} (\texttt{AffordanceAnalyzer}, Figure~\ref{fig:v33_affordance}). The affordance layer separates geometry from semantics into two orthogonal tiers plus an explicit extension hook:
+\begin{enumerate}
+\item \textbf{Lower tier (Route~A, class-agnostic 3D geometry):} operates solely on calibrated RGB-D heightfields and works on unlabeled or novel objects. It extracts hollow-vessel rim rings with exact off-center placement vectors (\texttt{grasp\_offset\_from\_center\_xy\_m}), radial protruding handles, slice-verified tapered necks, camera-relative directional sub-regions (\texttt{front}/\texttt{back}/\texttt{left}/\texttt{right}/\texttt{center}), SVD-fitted local 3D plane normals for fixture axes, and signed prismatic/revolute articulation states.
+\item \textbf{Upper tier (dataset-derived physical catalog):} stored outside Python source in a versioned JSON pack (\texttt{default\_affordance\_catalog.json}) compiled by \texttt{tools/build\_affordance\_catalog.py} from open YCB, GSO, PartNet-Mobility, 3D~AffordanceNet, UMD, and LVIS taxonomies (41 everyday archetypes, 336 open-vocabulary aliases, plus runtime open-vocabulary JSON registration). Low-variance classes (e.g., food cans, tapered bottles, bowls, mugs, plates) enforce \texttt{strict} physical contradiction gates that abstain with \texttt{decision="unknown"} and a close-up \texttt{ReobservationHint}; high-variance broad classes (e.g., generic boxes or bins) emit non-blocking \texttt{advisory\_mismatch} diagnostics.
+\item \textbf{Lightweight Route-B part-projection hook:} \texttt{project\_2d\_part\_hints\_to\_3d} de-projects upstream 2D VLM or segmentation hints (\texttt{knob}, \texttt{button}, \texttt{handle}, \texttt{blade}, \texttt{liquid}) with MAD spatial denoising into 3D point clouds (\texttt{part\_regions\_3d}) paired with \texttt{avoid\_parts} constraints (e.g., forbidding \texttt{rim} and \texttt{interior} on a water-filled mug to force \texttt{grasp\_handle}, or certifying \texttt{rotate\_control} on a stove knob).
+\end{enumerate}
+
+\paragraph{Closed-loop LIBERO-Pro and blinded panel verification.}
+We evaluated frozen builds of \texttt{spatial\_relations.py} (SHA-256 \texttt{4b3169d2...}) and \texttt{affordance.py} (SHA-256 \texttt{08cd934a...}) paired with SIRA's \texttt{TransportEvidenceAdapter} under zero oracle leakage (simulator object ground truth enters only the external evaluator). Table~\ref{tab:v33_libero} summarizes the progression. On the blinded new and regression transport containment panels, EvidenceScene achieved 12/12 TP, 4/4 TN, 0~FP, and 0~FN (100\%) while abstaining on 8/8 withheld-views negative controls. On six LIBERO-Pro Long dual-object episodes (\texttt{libero\_10\_0}, \texttt{10\_1}, \texttt{10\_7} across swap layouts \texttt{L30}/\texttt{L31}) with second VLM destination requery unavailable, native completion progressed from 0/6 (no requery) and 3/6 (online VLM) to 4/6 (v3.2rc4 spatial relations), 5/6 (v3.2rc5 3D grasp-geometry synthesis rescuing table-crash \texttt{10\_1 L30}), and \textbf{6/6 in v3.3} after prior-conflict interception caught a mislabeled 15.9~cm ketchup bottle claimed as \texttt{alphabet soup} on \texttt{10\_0 L30}, discovered the unique physically consistent unbound soup can via \texttt{discover\_prior\_consistent\_candidates}, and rebound it cleanly. Both full-occlusion and container-only-occlusion controls executed zero post-release robot actions. On \texttt{libero\_spatial\_0}, radial hollow-rim grasps with \texttt{grasp\_offset\_from\_center\_xy\_m} drop compensation achieved 2/2 native completion (\texttt{L30} and untouched held-out \texttt{L31}). Additional live checks verified \texttt{back}/\texttt{front} directional clearance on \texttt{libero\_10\_5} (\texttt{desk\_caddy}), SVD auto-estimation of the cabinet face normal on \texttt{libero\_10\_3}, and lightweight Route-B \texttt{rotate\_control} certification on the \texttt{libero\_10\_2} stove knob.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Frozen-code v3.3 spatial-relation and 3D affordance verification across blinded transport panels and live LIBERO-Pro simulator episodes paired with SIRA. All evaluations prohibit simulator oracle inputs to perception; physical target-hardware receipts remain open before GA.}
+\label{tab:v33_libero}
+\begin{tabular}{p{3.3cm}p{3.6cm}p{6.4cm}}
+\toprule
+Evaluation & Condition & Outcome \\
+\midrule
+Blinded transport panels & New + regression RGB-D panels & 12/12 TP, 4/4 TN, 0 FP, 0 FN (100\%) \\
+Withheld-views control & Final frames removed & 8/8 explicit \texttt{unknown} (gate passed) \\
+LIBERO-Pro Long (6 eps) & 2nd VLM requery unavailable & 0/6 (base) $\to$ 3/6 (VLM) $\to$ 4/6 (rc4) $\to$ 5/6 (rc5) $\to$ \textbf{6/6 (v3.3)} \\
+Long occlusion controls & Full \& container-only zero depth & 0 post-release actions on both controls \\
+Hollow-vessel rim grasp & \texttt{libero\_spatial\_0} \texttt{L30} \& held-out \texttt{L31} & \textbf{2/2 native 1.0} (\texttt{grasp\_rim} + offset drop) \\
+Sub-regions, SVD \& Route-B & \texttt{10\_5} caddy, \texttt{10\_3} drawer, \texttt{10\_2} knob & \texttt{back}/\texttt{front} OK; SVD normal \texttt{[0.98,-0.21]}; \texttt{rotate\_control} ready \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Evidence Scope, Limitations, and Conclusion}
 \label{sec:limitations}

@@ -1,0 +1,2761 @@
+{
+  "schema_version": "1.0",
+  "catalog_id": "evidencescene-everyday-3d-affordances-v1",
+  "derived_from_datasets": [
+    {
+      "name": "YCB Object and Model Set",
+      "license": "CC-BY-4.0",
+      "role": "metric_3d_dimensions"
+    },
+    {
+      "name": "Google Scanned Objects (GSO)",
+      "license": "CC-BY-4.0",
+      "role": "everyday_category_geometry"
+    },
+    {
+      "name": "PartNet-Mobility",
+      "license": "MIT / Academic",
+      "role": "articulation_joints_and_ranges"
+    },
+    {
+      "name": "3D AffordanceNet",
+      "license": "MIT",
+      "role": "part_affordance_taxonomy"
+    },
+    {
+      "name": "UMD Part Affordance",
+      "license": "Academic",
+      "role": "tool_handle_and_safety_parts"
+    },
+    {
+      "name": "LVIS / WordNet Taxonomy",
+      "license": "CC-BY-4.0",
+      "role": "open_vocabulary_synonyms"
+    }
+  ],
+  "summary": {
+    "spec_count": 41,
+    "alias_count": 336,
+    "strict_spec_count": 17,
+    "advisory_spec_count": 24,
+    "empirical_updated_specs": 0,
+    "lvis_synonyms_merged": 0
+  },
+  "specs": [
+    {
+      "spec_id": "cylindrical_food_can",
+      "domain": "food_packaging",
+      "archetype": "solid_cylinder",
+      "aliases": [
+        "can",
+        "tin can",
+        "soup can",
+        "tomato soup",
+        "alphabet soup",
+        "tomato sauce",
+        "sauce can",
+        "canned food",
+        "coffee can",
+        "beans can",
+        "cylinder can"
+      ],
+      "height_range_m": [
+        0.068,
+        0.132
+      ],
+      "minor_width_range_m": [
+        0.052,
+        0.115
+      ],
+      "major_length_range_m": [
+        0.052,
+        0.115
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "005_tomato_soup_can",
+          "002_master_chef_can"
+        ]
+      }
+    },
+    {
+      "spec_id": "flat_tin_can",
+      "domain": "food_packaging",
+      "archetype": "solid_cylinder",
+      "aliases": [
+        "tuna can",
+        "tuna fish can",
+        "sardine can",
+        "cat food can",
+        "flat tin",
+        "shoe polish tin"
+      ],
+      "height_range_m": [
+        0.024,
+        0.055
+      ],
+      "minor_width_range_m": [
+        0.06,
+        0.11
+      ],
+      "major_length_range_m": [
+        0.06,
+        0.11
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.014,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "007_tuna_fish_can"
+        ]
+      }
+    },
+    {
+      "spec_id": "beverage_can",
+      "domain": "food_packaging",
+      "archetype": "solid_cylinder",
+      "aliases": [
+        "soda can",
+        "beer can",
+        "drink can",
+        "cola can",
+        "sparkling water can",
+        "energy drink"
+      ],
+      "height_range_m": [
+        0.095,
+        0.165
+      ],
+      "minor_width_range_m": [
+        0.052,
+        0.072
+      ],
+      "major_length_range_m": [
+        0.052,
+        0.072
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.025,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport",
+            "pour"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "001_chips_can_slim",
+          "soda_can_355ml"
+        ]
+      }
+    },
+    {
+      "spec_id": "tall_cylinder_canister",
+      "domain": "food_packaging",
+      "archetype": "solid_cylinder",
+      "aliases": [
+        "chips can",
+        "pringles",
+        "canister",
+        "thermos",
+        "vacuum flask",
+        "water flask",
+        "tumbler"
+      ],
+      "height_range_m": [
+        0.155,
+        0.285
+      ],
+      "minor_width_range_m": [
+        0.058,
+        0.105
+      ],
+      "major_length_range_m": [
+        0.058,
+        0.105
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.028,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport",
+            "pour"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "001_chips_can",
+          "insulated_thermos"
+        ]
+      }
+    },
+    {
+      "spec_id": "squeeze_tapered_bottle",
+      "domain": "food_packaging",
+      "archetype": "tapered_bottle",
+      "aliases": [
+        "ketchup",
+        "ketchup bottle",
+        "mustard",
+        "mustard bottle",
+        "mayonnaise",
+        "dressing bottle",
+        "syrup bottle",
+        "bbq sauce",
+        "barbecue sauce",
+        "condiment bottle",
+        "squeeze bottle",
+        "shampoo bottle",
+        "soap bottle",
+        "lotion bottle"
+      ],
+      "height_range_m": [
+        0.125,
+        0.245
+      ],
+      "minor_width_range_m": [
+        0.042,
+        0.1
+      ],
+      "major_length_range_m": [
+        0.048,
+        0.115
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_neck",
+          "target_part": "neck",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.022,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.032,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "pour"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "3D-AffordanceNet",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "006_mustard_bottle",
+          "021_bleach_cleanser"
+        ]
+      }
+    },
+    {
+      "spec_id": "tall_beverage_bottle",
+      "domain": "food_packaging",
+      "archetype": "tapered_bottle",
+      "aliases": [
+        "bottle",
+        "water bottle",
+        "wine bottle",
+        "beer bottle",
+        "oil bottle",
+        "vinegar bottle",
+        "soda bottle",
+        "glass bottle",
+        "plastic bottle"
+      ],
+      "height_range_m": [
+        0.165,
+        0.34
+      ],
+      "minor_width_range_m": [
+        0.052,
+        0.105
+      ],
+      "major_length_range_m": [
+        0.052,
+        0.105
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_neck",
+          "target_part": "neck",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.028,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.04,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "pour"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "3D-AffordanceNet",
+          "PartNet",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "wine_bottle_750ml",
+          "water_bottle_500ml"
+        ]
+      }
+    },
+    {
+      "spec_id": "spray_bottle",
+      "domain": "household_misc",
+      "archetype": "tapered_bottle",
+      "aliases": [
+        "spray bottle",
+        "cleaner bottle",
+        "windex",
+        "sprayer",
+        "detergent bottle"
+      ],
+      "height_range_m": [
+        0.17,
+        0.295
+      ],
+      "minor_width_range_m": [
+        0.055,
+        0.11
+      ],
+      "major_length_range_m": [
+        0.075,
+        0.145
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_neck",
+          "target_part": "neck",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.025,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "side_radial",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "handle"
+          ],
+          "intents": [
+            "use",
+            "grasp"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "PartNet-Mobility"
+        ],
+        "reference_examples": [
+          "021_bleach_cleanser",
+          "partnet_dispenser"
+        ]
+      }
+    },
+    {
+      "spec_id": "wide_mouth_jar",
+      "domain": "food_packaging",
+      "archetype": "solid_cylinder",
+      "aliases": [
+        "jar",
+        "mason jar",
+        "peanut butter",
+        "jam jar",
+        "honey jar",
+        "spice jar",
+        "pickle jar"
+      ],
+      "height_range_m": [
+        0.07,
+        0.175
+      ],
+      "minor_width_range_m": [
+        0.055,
+        0.115
+      ],
+      "major_length_range_m": [
+        0.055,
+        0.115
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.022,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "peanut_butter_jar",
+          "mason_jar"
+        ]
+      }
+    },
+    {
+      "spec_id": "gable_top_carton",
+      "domain": "food_packaging",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "milk",
+        "milk carton",
+        "orange juice",
+        "juice carton",
+        "juice box",
+        "beverage carton",
+        "broth carton",
+        "tetra pak",
+        "cream carton"
+      ],
+      "height_range_m": [
+        0.11,
+        0.255
+      ],
+      "minor_width_range_m": [
+        0.048,
+        0.105
+      ],
+      "major_length_range_m": [
+        0.055,
+        0.125
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.022,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport",
+            "pour"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "milk_carton_1L",
+          "orange_juice_carton"
+        ]
+      }
+    },
+    {
+      "spec_id": "compact_food_box",
+      "domain": "food_packaging",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "butter",
+        "butter box",
+        "cream cheese",
+        "gelatin box",
+        "pudding box",
+        "sugar box",
+        "tea box",
+        "snack box",
+        "pasta box",
+        "chocolate sauce",
+        "small box",
+        "soap bar",
+        "sponge"
+      ],
+      "height_range_m": [
+        0.024,
+        0.145
+      ],
+      "minor_width_range_m": [
+        0.035,
+        0.105
+      ],
+      "major_length_range_m": [
+        0.065,
+        0.195
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.016,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "004_sugar_box",
+          "008_pudding_box",
+          "009_gelatin_box",
+          "010_potted_meat_can"
+        ]
+      }
+    },
+    {
+      "spec_id": "cereal_or_cracker_box",
+      "domain": "food_packaging",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "cracker box",
+        "cereal box",
+        "cookie box",
+        "cookies",
+        "biscuit box",
+        "shoe box",
+        "tissue box"
+      ],
+      "height_range_m": [
+        0.11,
+        0.32
+      ],
+      "minor_width_range_m": [
+        0.045,
+        0.14
+      ],
+      "major_length_range_m": [
+        0.12,
+        0.34
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.022,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "003_cracker_box",
+          "gso_shoe_box"
+        ]
+      }
+    },
+    {
+      "spec_id": "general_box",
+      "domain": "household_misc",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "box",
+        "cardboard box",
+        "package",
+        "parcel",
+        "carton",
+        "case",
+        "block",
+        "brick"
+      ],
+      "height_range_m": [
+        0.025,
+        0.35
+      ],
+      "minor_width_range_m": [
+        0.03,
+        0.35
+      ],
+      "major_length_range_m": [
+        0.035,
+        0.45
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_generic_boxes"
+        ]
+      }
+    },
+    {
+      "spec_id": "flat_book_or_folder",
+      "domain": "household_misc",
+      "archetype": "thin_planar",
+      "aliases": [
+        "book",
+        "notebook",
+        "binder",
+        "folder",
+        "magazine",
+        "clipboard",
+        "tablet",
+        "pad"
+      ],
+      "height_range_m": [
+        0.008,
+        0.06
+      ],
+      "minor_width_range_m": [
+        0.1,
+        0.26
+      ],
+      "major_length_range_m": [
+        0.14,
+        0.35
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.012,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "place_on",
+          "target_part": "top_surface",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_on"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_hardcover_book",
+          "notebook_a5"
+        ]
+      }
+    },
+    {
+      "spec_id": "tube_or_pouch",
+      "domain": "household_misc",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "toothpaste",
+        "tube",
+        "hand cream",
+        "pouch",
+        "packet",
+        "sachet",
+        "snack bag"
+      ],
+      "height_range_m": [
+        0.018,
+        0.07
+      ],
+      "minor_width_range_m": [
+        0.025,
+        0.095
+      ],
+      "major_length_range_m": [
+        0.08,
+        0.22
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.014,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_toothpaste_tube"
+        ]
+      }
+    },
+    {
+      "spec_id": "hollow_bowl",
+      "domain": "drinkware",
+      "archetype": "hollow_vessel",
+      "aliases": [
+        "bowl",
+        "ramekin",
+        "soup bowl",
+        "cereal bowl",
+        "salad bowl",
+        "mixing bowl",
+        "dish"
+      ],
+      "height_range_m": [
+        0.03,
+        0.125
+      ],
+      "minor_width_range_m": [
+        0.075,
+        0.24
+      ],
+      "major_length_range_m": [
+        0.075,
+        0.24
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": true,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.015,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "3D-AffordanceNet",
+          "UMD"
+        ],
+        "reference_examples": [
+          "024_bowl",
+          "gso_ceramic_bowl"
+        ]
+      }
+    },
+    {
+      "spec_id": "handled_mug",
+      "domain": "drinkware",
+      "archetype": "handled_vessel",
+      "aliases": [
+        "mug",
+        "coffee mug",
+        "teacup",
+        "tea cup",
+        "cup with handle",
+        "beer stein"
+      ],
+      "height_range_m": [
+        0.065,
+        0.145
+      ],
+      "minor_width_range_m": [
+        0.065,
+        0.125
+      ],
+      "major_length_range_m": [
+        0.085,
+        0.155
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": true,
+      "has_handle": true,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "side_radial",
+          "preferred_grasp_depth_m": 0.016,
+          "required_parts": [
+            "handle"
+          ],
+          "intents": [
+            "grasp",
+            "pour",
+            "transport_liquid"
+          ]
+        },
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.016,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.022,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "3D-AffordanceNet",
+          "UMD",
+          "PartNet"
+        ],
+        "reference_examples": [
+          "025_mug",
+          "3daffordancenet_mug"
+        ]
+      }
+    },
+    {
+      "spec_id": "open_drinking_cup",
+      "domain": "drinkware",
+      "archetype": "hollow_vessel",
+      "aliases": [
+        "cup",
+        "glass",
+        "drinking glass",
+        "wine glass",
+        "beaker",
+        "plastic cup",
+        "paper cup",
+        "goblet"
+      ],
+      "height_range_m": [
+        0.065,
+        0.185
+      ],
+      "minor_width_range_m": [
+        0.055,
+        0.105
+      ],
+      "major_length_range_m": [
+        0.055,
+        0.105
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": true,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.016,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.022,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport_liquid",
+            "pour"
+          ]
+        },
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "065_cups_set",
+          "gso_tumbler"
+        ]
+      }
+    },
+    {
+      "spec_id": "pitcher_or_kettle",
+      "domain": "drinkware",
+      "archetype": "handled_vessel",
+      "aliases": [
+        "pitcher",
+        "jug",
+        "kettle",
+        "teapot",
+        "watering can",
+        "coffee pot",
+        "carafe",
+        "moka pot"
+      ],
+      "height_range_m": [
+        0.13,
+        0.275
+      ],
+      "minor_width_range_m": [
+        0.095,
+        0.21
+      ],
+      "major_length_range_m": [
+        0.125,
+        0.265
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": true,
+      "has_handle": true,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [
+        "spout"
+      ],
+      "affordances": [
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "side_radial",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "handle"
+          ],
+          "intents": [
+            "grasp",
+            "pour",
+            "transport_liquid"
+          ]
+        },
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.018,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "019_pitcher_base",
+          "partnet_kettle"
+        ]
+      }
+    },
+    {
+      "spec_id": "planar_plate",
+      "domain": "tableware_cookware",
+      "archetype": "planar_support",
+      "aliases": [
+        "plate",
+        "dinner plate",
+        "salad plate",
+        "saucer",
+        "platter"
+      ],
+      "height_range_m": [
+        0.006,
+        0.042
+      ],
+      "minor_width_range_m": [
+        0.12,
+        0.34
+      ],
+      "major_length_range_m": [
+        0.12,
+        0.34
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "place_on",
+          "target_part": "top_surface",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_on",
+            "support"
+          ]
+        },
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.01,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "029_plate",
+          "gso_ceramic_plate"
+        ]
+      }
+    },
+    {
+      "spec_id": "serving_tray_or_board",
+      "domain": "tableware_cookware",
+      "archetype": "planar_support",
+      "aliases": [
+        "tray",
+        "serving tray",
+        "cutting board",
+        "chopping board",
+        "coaster",
+        "placemat",
+        "stove",
+        "burner",
+        "hotplate"
+      ],
+      "height_range_m": [
+        0.005,
+        0.065
+      ],
+      "minor_width_range_m": [
+        0.1,
+        0.48
+      ],
+      "major_length_range_m": [
+        0.12,
+        0.58
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "place_on",
+          "target_part": "top_surface",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_on",
+            "support"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_cutting_board",
+          "gso_serving_tray"
+        ]
+      }
+    },
+    {
+      "spec_id": "cookware_pan_or_pot",
+      "domain": "tableware_cookware",
+      "archetype": "handled_vessel",
+      "aliases": [
+        "skillet",
+        "frying pan",
+        "pan",
+        "saucepan",
+        "pot",
+        "cooking pot",
+        "wok",
+        "dutch oven",
+        "casserole"
+      ],
+      "height_range_m": [
+        0.035,
+        0.21
+      ],
+      "minor_width_range_m": [
+        0.14,
+        0.32
+      ],
+      "major_length_range_m": [
+        0.18,
+        0.48
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": true,
+      "has_handle": true,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "side_radial",
+          "preferred_grasp_depth_m": 0.018,
+          "required_parts": [
+            "handle"
+          ],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.016,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp"
+          ]
+        },
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "PartNet-Mobility"
+        ],
+        "reference_examples": [
+          "027_skillet",
+          "028_skillet_lid"
+        ]
+      }
+    },
+    {
+      "spec_id": "spherical_produce",
+      "domain": "produce",
+      "archetype": "compact_sphere",
+      "aliases": [
+        "apple",
+        "orange",
+        "peach",
+        "plum",
+        "lemon",
+        "lime",
+        "pear",
+        "tomato",
+        "onion",
+        "potato",
+        "ball",
+        "tennis ball",
+        "baseball"
+      ],
+      "height_range_m": [
+        0.042,
+        0.115
+      ],
+      "minor_width_range_m": [
+        0.042,
+        0.115
+      ],
+      "major_length_range_m": [
+        0.042,
+        0.125
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "013_apple",
+          "014_lemon",
+          "015_peach",
+          "016_pear",
+          "017_orange",
+          "056_tennis_ball"
+        ]
+      }
+    },
+    {
+      "spec_id": "elongated_produce",
+      "domain": "produce",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "banana",
+        "cucumber",
+        "carrot",
+        "corn",
+        "eggplant",
+        "zucchini",
+        "baguette",
+        "bread loaf",
+        "hot dog"
+      ],
+      "height_range_m": [
+        0.025,
+        0.085
+      ],
+      "minor_width_range_m": [
+        0.028,
+        0.085
+      ],
+      "major_length_range_m": [
+        0.11,
+        0.28
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.015,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "011_banana"
+        ]
+      }
+    },
+    {
+      "spec_id": "long_handled_utensil",
+      "domain": "tools_utensils",
+      "archetype": "long_tool",
+      "aliases": [
+        "spoon",
+        "fork",
+        "spatula",
+        "ladle",
+        "whisk",
+        "tongs",
+        "toothbrush",
+        "paintbrush",
+        "wooden spoon",
+        "peeler"
+      ],
+      "height_range_m": [
+        0.01,
+        0.055
+      ],
+      "minor_width_range_m": [
+        0.015,
+        0.085
+      ],
+      "major_length_range_m": [
+        0.13,
+        0.34
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.012,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "use",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.012,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "UMD",
+          "3D-AffordanceNet",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "030_fork",
+          "031_spoon",
+          "033_spatula"
+        ]
+      }
+    },
+    {
+      "spec_id": "sharp_knife_or_cutter",
+      "domain": "tools_utensils",
+      "archetype": "long_tool",
+      "aliases": [
+        "knife",
+        "kitchen knife",
+        "butter knife",
+        "steak knife",
+        "box cutter",
+        "utility knife",
+        "cleaver"
+      ],
+      "height_range_m": [
+        0.01,
+        0.05
+      ],
+      "minor_width_range_m": [
+        0.018,
+        0.065
+      ],
+      "major_length_range_m": [
+        0.14,
+        0.34
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [
+        "blade",
+        "tip"
+      ],
+      "affordances": [
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.012,
+          "required_parts": [
+            "handle"
+          ],
+          "intents": [
+            "grasp",
+            "use",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "UMD",
+          "3D-AffordanceNet",
+          "PartNet-Mobility"
+        ],
+        "reference_examples": [
+          "032_knife",
+          "umd_knife"
+        ]
+      }
+    },
+    {
+      "spec_id": "scissors_or_pliers",
+      "domain": "tools_utensils",
+      "archetype": "hinged_tool",
+      "aliases": [
+        "scissors",
+        "shears",
+        "pliers",
+        "wire cutter",
+        "tweezers",
+        "nutcracker"
+      ],
+      "height_range_m": [
+        0.01,
+        0.04
+      ],
+      "minor_width_range_m": [
+        0.045,
+        0.11
+      ],
+      "major_length_range_m": [
+        0.12,
+        0.26
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": true,
+      "articulation_axis": "revolute",
+      "articulation_range": null,
+      "avoid_parts": [
+        "blade",
+        "tip"
+      ],
+      "affordances": [
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.012,
+          "required_parts": [
+            "handle"
+          ],
+          "intents": [
+            "grasp",
+            "use"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "UMD",
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "037_scissors",
+          "partnet_scissors",
+          "partnet_pliers"
+        ]
+      }
+    },
+    {
+      "spec_id": "hand_tool",
+      "domain": "tools_utensils",
+      "archetype": "long_tool",
+      "aliases": [
+        "hammer",
+        "screwdriver",
+        "wrench",
+        "spanner",
+        "mallet",
+        "trowel",
+        "clamp",
+        "power drill",
+        "drill"
+      ],
+      "height_range_m": [
+        0.02,
+        0.21
+      ],
+      "minor_width_range_m": [
+        0.025,
+        0.14
+      ],
+      "major_length_range_m": [
+        0.13,
+        0.36
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [
+        "tip",
+        "head"
+      ],
+      "affordances": [
+        {
+          "affordance_type": "grasp_handle",
+          "target_part": "handle",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.016,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "use",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.018,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "UMD",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "035_power_drill",
+          "042_adjustable_wrench",
+          "043_phillips_screwdriver",
+          "048_hammer"
+        ]
+      }
+    },
+    {
+      "spec_id": "writing_instrument",
+      "domain": "tools_utensils",
+      "archetype": "long_tool",
+      "aliases": [
+        "pen",
+        "pencil",
+        "marker",
+        "sharpie",
+        "highlighter",
+        "crayon",
+        "stylus",
+        "chopstick"
+      ],
+      "height_range_m": [
+        0.007,
+        0.028
+      ],
+      "minor_width_range_m": [
+        0.007,
+        0.028
+      ],
+      "major_length_range_m": [
+        0.1,
+        0.22
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [
+        "tip"
+      ],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.008,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "use",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "040_large_marker"
+        ]
+      }
+    },
+    {
+      "spec_id": "open_basket_or_bin",
+      "domain": "receptacles",
+      "archetype": "concave_receptacle",
+      "aliases": [
+        "basket",
+        "bin",
+        "crate",
+        "tote",
+        "hamper",
+        "tub",
+        "basin",
+        "sink",
+        "container",
+        "storage bin"
+      ],
+      "height_range_m": [
+        0.07,
+        0.35
+      ],
+      "minor_width_range_m": [
+        0.14,
+        0.5
+      ],
+      "major_length_range_m": [
+        0.14,
+        0.6
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": true,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        },
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.018,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "3D-AffordanceNet",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_storage_basket",
+          "gso_plastic_bin"
+        ]
+      }
+    },
+    {
+      "spec_id": "compartmented_organizer",
+      "domain": "receptacles",
+      "archetype": "compartmented_receptacle",
+      "aliases": [
+        "caddy",
+        "desk caddy",
+        "organizer",
+        "rack",
+        "dish rack",
+        "wine rack",
+        "shelf",
+        "compartment",
+        "cubby",
+        "holder",
+        "pen holder"
+      ],
+      "height_range_m": [
+        0.06,
+        0.32
+      ],
+      "minor_width_range_m": [
+        0.1,
+        0.45
+      ],
+      "major_length_range_m": [
+        0.12,
+        0.5
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": true,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        },
+        {
+          "affordance_type": "place_on",
+          "target_part": "top_surface",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_on"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "PartNet-Mobility",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_desk_organizer",
+          "partnet_storage_shelf"
+        ]
+      }
+    },
+    {
+      "spec_id": "trash_can_or_bucket",
+      "domain": "receptacles",
+      "archetype": "concave_receptacle",
+      "aliases": [
+        "trash can",
+        "wastebasket",
+        "garbage bin",
+        "bucket",
+        "pail",
+        "flowerpot",
+        "planter",
+        "vase"
+      ],
+      "height_range_m": [
+        0.15,
+        0.48
+      ],
+      "minor_width_range_m": [
+        0.12,
+        0.36
+      ],
+      "major_length_range_m": [
+        0.12,
+        0.36
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": true,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        },
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility",
+          "3D-AffordanceNet",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "partnet_trashcan",
+          "partnet_bucket"
+        ]
+      }
+    },
+    {
+      "spec_id": "prismatic_drawer",
+      "domain": "articulated_fixtures",
+      "archetype": "articulated_prismatic",
+      "aliases": [
+        "drawer",
+        "cabinet drawer",
+        "desk drawer",
+        "bottom drawer",
+        "top drawer",
+        "middle drawer",
+        "sliding tray",
+        "keyboard tray"
+      ],
+      "height_range_m": null,
+      "minor_width_range_m": null,
+      "major_length_range_m": null,
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": true,
+      "articulation_axis": "prismatic_front_normal",
+      "articulation_range": [
+        0.0,
+        0.35
+      ],
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "pull_open",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "open"
+          ]
+        },
+        {
+          "affordance_type": "push_close",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "close"
+          ]
+        },
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside",
+            "contain"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "partnet_storagefurniture_drawer",
+          "partnet_table_drawer"
+        ]
+      }
+    },
+    {
+      "spec_id": "prismatic_sliding_door",
+      "domain": "articulated_fixtures",
+      "archetype": "articulated_prismatic",
+      "aliases": [
+        "sliding door",
+        "sliding window",
+        "pocket door",
+        "cabinet slider"
+      ],
+      "height_range_m": null,
+      "minor_width_range_m": null,
+      "major_length_range_m": null,
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": true,
+      "articulation_axis": "prismatic_tangent",
+      "articulation_range": [
+        0.0,
+        0.5
+      ],
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "slide_open",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "open"
+          ]
+        },
+        {
+          "affordance_type": "slide_close",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "close"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility"
+        ],
+        "reference_examples": [
+          "partnet_window_slider",
+          "partnet_door_slider"
+        ]
+      }
+    },
+    {
+      "spec_id": "revolute_cabinet_door",
+      "domain": "articulated_fixtures",
+      "archetype": "articulated_revolute",
+      "aliases": [
+        "cabinet door",
+        "cupboard door",
+        "door",
+        "wardrobe door",
+        "locker door",
+        "safe door"
+      ],
+      "height_range_m": null,
+      "minor_width_range_m": null,
+      "major_length_range_m": null,
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": true,
+      "articulation_axis": "revolute_vertical_hinge",
+      "articulation_range": [
+        0.0,
+        1.57
+      ],
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "swing_open",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "open"
+          ]
+        },
+        {
+          "affordance_type": "swing_close",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "close"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "partnet_storagefurniture_door",
+          "partnet_safe"
+        ]
+      }
+    },
+    {
+      "spec_id": "revolute_appliance_door",
+      "domain": "articulated_fixtures",
+      "archetype": "articulated_revolute",
+      "aliases": [
+        "microwave",
+        "microwave door",
+        "oven",
+        "oven door",
+        "dishwasher",
+        "refrigerator",
+        "fridge",
+        "toaster oven",
+        "washing machine"
+      ],
+      "height_range_m": null,
+      "minor_width_range_m": null,
+      "major_length_range_m": null,
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": true,
+      "is_articulated": true,
+      "articulation_axis": "revolute_hinge",
+      "articulation_range": [
+        0.0,
+        1.57
+      ],
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "swing_open",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "open"
+          ]
+        },
+        {
+          "affordance_type": "swing_close",
+          "target_part": "front_face",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "front_face"
+          ],
+          "intents": [
+            "close"
+          ]
+        },
+        {
+          "affordance_type": "place_inside",
+          "target_part": "interior",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "place_inside"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "partnet_microwave",
+          "partnet_oven",
+          "partnet_dishwasher",
+          "partnet_refrigerator"
+        ]
+      }
+    },
+    {
+      "spec_id": "revolute_lid_container",
+      "domain": "articulated_fixtures",
+      "archetype": "articulated_revolute",
+      "aliases": [
+        "laptop",
+        "notebook computer",
+        "clamshell",
+        "jewelry box",
+        "cooler",
+        "hinged box",
+        "toilet lid",
+        "trash lid"
+      ],
+      "height_range_m": null,
+      "minor_width_range_m": null,
+      "major_length_range_m": null,
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": true,
+      "articulation_axis": "revolute_horizontal_hinge",
+      "articulation_range": [
+        0.0,
+        1.92
+      ],
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "lift_open",
+          "target_part": "lid",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "lid"
+          ],
+          "intents": [
+            "open"
+          ]
+        },
+        {
+          "affordance_type": "push_close",
+          "target_part": "lid",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [
+            "lid"
+          ],
+          "intents": [
+            "close"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "partnet_laptop",
+          "partnet_box_lid"
+        ]
+      }
+    },
+    {
+      "spec_id": "rotary_knob_or_dial",
+      "domain": "controls_electronics",
+      "archetype": "rotary_control",
+      "aliases": [
+        "knob",
+        "stove knob",
+        "dial",
+        "burner knob",
+        "thermostat dial",
+        "volume knob",
+        "valve"
+      ],
+      "height_range_m": [
+        0.012,
+        0.065
+      ],
+      "minor_width_range_m": [
+        0.018,
+        0.075
+      ],
+      "major_length_range_m": [
+        0.018,
+        0.075
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": true,
+      "articulation_axis": "revolute_normal",
+      "articulation_range": [
+        0.0,
+        3.14
+      ],
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "rotate_control",
+          "target_part": "knob",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.01,
+          "required_parts": [],
+          "intents": [
+            "turn",
+            "use"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "partnet_switch_knob",
+          "stove_burner_knob"
+        ]
+      }
+    },
+    {
+      "spec_id": "push_button_or_switch",
+      "domain": "controls_electronics",
+      "archetype": "push_control",
+      "aliases": [
+        "button",
+        "switch",
+        "light switch",
+        "power button",
+        "key",
+        "doorbell",
+        "lever",
+        "faucet handle",
+        "faucet"
+      ],
+      "height_range_m": [
+        0.005,
+        0.095
+      ],
+      "minor_width_range_m": [
+        0.01,
+        0.09
+      ],
+      "major_length_range_m": [
+        0.01,
+        0.14
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": true,
+      "articulation_axis": "prismatic_or_revolute",
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "press_control",
+          "target_part": "button",
+          "approach_mode": "front_normal",
+          "preferred_grasp_depth_m": 0.005,
+          "required_parts": [],
+          "intents": [
+            "press",
+            "use"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "PartNet-Mobility",
+          "3D-AffordanceNet"
+        ],
+        "reference_examples": [
+          "partnet_switch",
+          "partnet_faucet"
+        ]
+      }
+    },
+    {
+      "spec_id": "handheld_electronics",
+      "domain": "controls_electronics",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "phone",
+        "smartphone",
+        "remote",
+        "remote control",
+        "calculator",
+        "game controller",
+        "camera",
+        "mouse",
+        "computer mouse"
+      ],
+      "height_range_m": [
+        0.008,
+        0.085
+      ],
+      "minor_width_range_m": [
+        0.045,
+        0.135
+      ],
+      "major_length_range_m": [
+        0.085,
+        0.23
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.014,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport",
+            "use"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "PartNet-Mobility",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_remote",
+          "partnet_phone",
+          "partnet_mouse"
+        ]
+      }
+    },
+    {
+      "spec_id": "spool_or_roll",
+      "domain": "household_misc",
+      "archetype": "hollow_vessel",
+      "aliases": [
+        "tape",
+        "duct tape",
+        "masking tape",
+        "paper towel",
+        "toilet paper",
+        "spool",
+        "ribbon roll",
+        "donut"
+      ],
+      "height_range_m": [
+        0.025,
+        0.285
+      ],
+      "minor_width_range_m": [
+        0.065,
+        0.16
+      ],
+      "major_length_range_m": [
+        0.065,
+        0.16
+      ],
+      "constraint_strength": "advisory",
+      "is_hollow": true,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_rim",
+          "target_part": "rim",
+          "approach_mode": "radial_rim",
+          "preferred_grasp_depth_m": 0.015,
+          "required_parts": [
+            "rim"
+          ],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        },
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.02,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "gso_masking_tape",
+          "gso_paper_towel_roll"
+        ]
+      }
+    },
+    {
+      "spec_id": "small_cube_or_toy",
+      "domain": "household_misc",
+      "archetype": "solid_cuboid",
+      "aliases": [
+        "cube",
+        "rubik cube",
+        "rubiks cube",
+        "wood block",
+        "toy block",
+        "dice",
+        "lego",
+        "eraser"
+      ],
+      "height_range_m": [
+        0.018,
+        0.085
+      ],
+      "minor_width_range_m": [
+        0.018,
+        0.085
+      ],
+      "major_length_range_m": [
+        0.018,
+        0.095
+      ],
+      "constraint_strength": "strict",
+      "is_hollow": false,
+      "has_handle": false,
+      "is_articulated": false,
+      "articulation_axis": null,
+      "articulation_range": null,
+      "avoid_parts": [],
+      "affordances": [
+        {
+          "affordance_type": "grasp_body",
+          "target_part": "body",
+          "approach_mode": "top_down",
+          "preferred_grasp_depth_m": 0.015,
+          "required_parts": [],
+          "intents": [
+            "grasp",
+            "transport"
+          ]
+        }
+      ],
+      "provenance": {
+        "datasets": [
+          "YCB",
+          "GSO",
+          "LVIS"
+        ],
+        "reference_examples": [
+          "077_rubiks_cube",
+          "070_a_colored_wood_blocks"
+        ]
+      }
+    }
+  ]
+}

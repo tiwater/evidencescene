@@ -1,41 +1,47 @@
-"""Evidence-grounded 3D structural affordances and extensible object knowledge.
+"""Evidence-grounded 3D structural affordances and dataset-derived object knowledge.
 
-Bridges raw 3D geometry (:mod:`evidencescene.spatial_relations`) and high-level
-orchestrator intent without hardcoding benchmark/task rules:
+Layered two-tier architecture bridging raw 3D geometry
+(:mod:`evidencescene.spatial_relations`) and orchestrator intent without
+hardcoding benchmark/task rules:
 
-- **Extensible declarative object priors** (:class:`ObjectAffordanceSpec`,
-  :class:`ObjectKnowledgeRegistry`): ships with universal physical archetypes
-  (prisms, cylinders, tapered bottles, hollow vessels, handled vessels, planar
-  supports, concave/compartmented receptacles, prismatic drawers, hinged doors)
-  and supports runtime registration of open-vocabulary specs (e.g., authored by
-  an operator or synthesized on-the-fly by a VLM).
-- **Geometry-vs-prior consistency** (:class:`PriorConsistencyVerdict`): compares
-  measured 3D dimensions and hollowness against claimed object priors to flag
-  physical contradictions (such as a tall bottle mislabeled as a short can)
-  before actuation, and infers upright vs. tipped functional pose state.
-- **3D structural affordance synthesis** (:class:`AffordanceAnalyzer`):
-  - Hollow-vessel rim detection & radial rim-wall grasp synthesis (straddling a
-    bowl's thin wall instead of plunging into its hollow center).
-  - Body / neck / top-centered grasps with table, lateral-jaw, and vertical
-    approach-corridor certification.
-  - Canonical directional sub-regions (``front``, ``back``, ``left``, ``right``,
-    ``center``) derived from observer-to-region geometry for compartmented
-    containers and fixtures.
-  - Prismatic articulation state tracking (``extension_m``, ``closed`` /
-    ``partially_open`` / ``open``) and front-normal pull/push affordance axes.
-
-Every query is pinned to a :class:`SceneCursor`, enforces acquisition freshness
-and registered depth verification, and emits read-only :class:`ReobservationHint`
-suggestions when required functional parts are occluded or contradictory.
+- **Lower layer — Class-Agnostic 3D Geometric Affordance Extraction (Route A)**:
+  Operates directly on EvidenceScene's measured 3D surfaces and heightfields
+  without requiring an object label:
+  - Hollow-vessel rim detection & radial rim-wall grasps (:class:`HollowRimGeometry3D`).
+  - Protruding handle detection (:class:`ProtrudingHandleGeometry3D`, e.g., mug/pitcher/pan
+    handles extending beyond the core body perimeter).
+  - Tapered neck verification (:class:`TaperedNeckGeometry3D`).
+  - Top-down body grasps with table, lateral-jaw, and vertical approach-corridor certification.
+  - Canonical observer-relative directional sub-regions (``front``, ``back``, ``left``,
+    ``right``, ``center``).
+  - Articulated fixture state tracking for both prismatic sliding joints
+    (:class:`PrismaticArticulationVerdict`) and revolute hinged doors/lids
+    (:class:`RevoluteArticulationVerdict`).
+- **Upper layer — Dataset-Derived Physical Knowledge Catalog**:
+  Loaded from versioned JSON catalog packs (default:
+  ``evidencescene/data/default_affordance_catalog.json``, compiled from open
+  YCB / GSO / PartNet-Mobility / 3D AffordanceNet / UMD / LVIS taxonomies via
+  ``tools/build_affordance_catalog.py``) plus runtime open-vocabulary registration.
+  Acts strictly as a **physical verifier, variance-aware filter, and functional
+  ranker** on top of measured 3D geometry — never replacing 3D observability.
+- **Route-B Extension Hooks**:
+  :meth:`AffordanceAnalyzer.query_entity_affordances` accepts optional
+  ``avoid_parts``, ``part_regions_3d``, and ``external_part_scores`` so future
+  learned 3D affordance / liquid-state / semantic-part backends plug straight
+  into the same safety-certified 3D proposal contract (e.g., forbidding ``rim``
+  and ``interior`` on a water-filled mug to force ``grasp_handle``).
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import json
+from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+from scipy import ndimage
 
 from evidencescene.spatial_relations import (
     ApproachClearanceVerdict,
@@ -52,15 +58,21 @@ from evidencescene.spatial_relations import (
 from evidencescene.spatial_state import SceneCursor
 
 
+def default_catalog_path() -> Path:
+    """Return the path to the packaged dataset-derived 3D affordance catalog JSON."""
+    return Path(__file__).resolve().parent / "data" / "default_affordance_catalog.json"
+
+
 @dataclass(frozen=True)
 class AffordanceSpec:
     """Declarative specification for one physical interaction mode on an object archetype."""
 
-    affordance_type: str  # "grasp_body" | "grasp_rim" | "grasp_neck" | "grasp_handle" | "place_inside" | "place_on" | "pull_open" | "push_close"
-    target_part: str  # "body" | "rim" | "neck" | "handle" | "interior" | "top_surface" | "front_face"
-    approach_mode: str = "top_down"  # "top_down" | "radial_rim" | "front_normal"
+    affordance_type: str  # "grasp_body" | "grasp_rim" | "grasp_neck" | "grasp_handle" | "place_inside" | "place_on" | "pull_open" | "push_close" | "swing_open" | ...
+    target_part: str  # "body" | "rim" | "neck" | "handle" | "interior" | "top_surface" | "front_face" | "lid" | ...
+    approach_mode: str = "top_down"  # "top_down" | "radial_rim" | "side_radial" | "front_normal"
     preferred_grasp_depth_m: float = 0.018
     required_parts: tuple[str, ...] = ()
+    intents: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> AffordanceSpec:
@@ -70,6 +82,7 @@ class AffordanceSpec:
             approach_mode=str(data.get("approach_mode", "top_down")),
             preferred_grasp_depth_m=float(data.get("preferred_grasp_depth_m", 0.018)),
             required_parts=tuple(str(p) for p in data.get("required_parts", ())),
+            intents=tuple(str(i).strip().lower() for i in data.get("intents", ()) if str(i).strip()),
         )
 
 
@@ -80,181 +93,103 @@ class ObjectAffordanceSpec:
     spec_id: str
     archetype: str
     aliases: tuple[str, ...] = ()
+    domain: str = "general"
     height_range_m: tuple[float, float] | None = None
     minor_width_range_m: tuple[float, float] | None = None
     major_length_range_m: tuple[float, float] | None = None
+    constraint_strength: str = "strict"  # "strict" | "advisory"
     is_hollow: bool = False
     has_handle: bool = False
     is_articulated: bool = False
-    articulation_axis: str | None = None  # "prismatic_front_normal" | "revolute_hinge"
+    articulation_axis: str | None = None  # "prismatic_front_normal" | "revolute_vertical_hinge" | ...
+    articulation_range: tuple[float, float] | None = None
+    avoid_parts: tuple[str, ...] = ()
     affordances: tuple[AffordanceSpec, ...] = ()
+    provenance: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> ObjectAffordanceSpec:
-        def _rng(key: str) -> tuple[float, float] | None:
+        def _rng(key: str, *, allow_negative: bool = False) -> tuple[float, float] | None:
             v = data.get(key)
             if v is None:
                 return None
             if len(v) != 2:
-                raise ValueError(f"{key} must be a 2-element [min_m, max_m] sequence")
+                raise ValueError(f"{key} must be a 2-element [min, max] sequence")
             lo, hi = float(v[0]), float(v[1])
-            if lo < 0 or hi < lo:
+            if (not allow_negative and lo < 0) or hi < lo:
                 raise ValueError(f"Invalid range for {key}: {(lo, hi)}")
             return (lo, hi)
+
+        strength = str(data.get("constraint_strength", "strict")).strip().lower()
+        if strength not in ("strict", "advisory"):
+            raise ValueError(f"constraint_strength must be 'strict' or 'advisory', got {strength!r}")
 
         return cls(
             spec_id=str(data["spec_id"]),
             archetype=str(data.get("archetype", data["spec_id"])),
             aliases=tuple(str(a).strip().lower() for a in data.get("aliases", ()) if str(a).strip()),
+            domain=str(data.get("domain", "general")),
             height_range_m=_rng("height_range_m"),
             minor_width_range_m=_rng("minor_width_range_m"),
             major_length_range_m=_rng("major_length_range_m"),
+            constraint_strength=strength,
             is_hollow=bool(data.get("is_hollow", False)),
             has_handle=bool(data.get("has_handle", False)),
             is_articulated=bool(data.get("is_articulated", False)),
             articulation_axis=str(data["articulation_axis"]) if data.get("articulation_axis") is not None else None,
+            articulation_range=_rng("articulation_range", allow_negative=True),
+            avoid_parts=tuple(str(p).strip().lower() for p in data.get("avoid_parts", ()) if str(p).strip()),
             affordances=tuple(AffordanceSpec.from_dict(a) for a in data.get("affordances", ())),
+            provenance=dict(data.get("provenance", {})),
         )
 
 
-def _builtin_archetype_specs() -> tuple[ObjectAffordanceSpec, ...]:
-    """Universal everyday physical geometry archetypes (zero benchmark/task hardcoding)."""
-    return (
-        ObjectAffordanceSpec(
-            spec_id="flat_box",
-            archetype="solid_prism",
-            aliases=("box", "butter", "cream cheese", "pudding", "book", "carton_flat", "brick"),
-            height_range_m=(0.015, 0.075),
-            minor_width_range_m=(0.025, 0.110),
-            major_length_range_m=(0.045, 0.220),
-            affordances=(
-                AffordanceSpec("grasp_body", "body", "top_down", preferred_grasp_depth_m=0.016),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="tall_carton",
-            archetype="solid_prism",
-            aliases=("milk", "juice", "carton", "tall_box"),
-            height_range_m=(0.110, 0.240),
-            minor_width_range_m=(0.040, 0.095),
-            major_length_range_m=(0.040, 0.110),
-            affordances=(
-                AffordanceSpec("grasp_body", "body", "top_down", preferred_grasp_depth_m=0.022),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="cylindrical_can",
-            archetype="solid_cylinder",
-            aliases=("can", "soup", "sauce_can", "tomato sauce", "jar", "tin"),
-            height_range_m=(0.055, 0.125),
-            minor_width_range_m=(0.045, 0.105),
-            major_length_range_m=(0.045, 0.105),
-            affordances=(
-                AffordanceSpec("grasp_body", "body", "top_down", preferred_grasp_depth_m=0.020),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="tapered_bottle",
-            archetype="tapered_bottle",
-            aliases=("bottle", "ketchup", "bbq", "dressing", "wine", "flask"),
-            height_range_m=(0.125, 0.300),
-            minor_width_range_m=(0.025, 0.095),
-            major_length_range_m=(0.030, 0.110),
-            affordances=(
-                AffordanceSpec("grasp_neck", "neck", "top_down", preferred_grasp_depth_m=0.024),
-                AffordanceSpec("grasp_body", "body", "top_down", preferred_grasp_depth_m=0.040),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="open_bowl",
-            archetype="hollow_vessel",
-            aliases=("bowl", "ramekin", "dish_deep"),
-            height_range_m=(0.030, 0.110),
-            minor_width_range_m=(0.075, 0.220),
-            major_length_range_m=(0.075, 0.220),
-            is_hollow=True,
-            affordances=(
-                AffordanceSpec("grasp_rim", "rim", "radial_rim", preferred_grasp_depth_m=0.015, required_parts=("rim",)),
-                AffordanceSpec("place_inside", "interior", "top_down"),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="handled_mug",
-            archetype="handled_vessel",
-            aliases=("mug", "cup", "teacup", "pitcher"),
-            height_range_m=(0.065, 0.160),
-            minor_width_range_m=(0.055, 0.120),
-            major_length_range_m=(0.065, 0.150),
-            is_hollow=True,
-            has_handle=True,
-            affordances=(
-                AffordanceSpec("grasp_rim", "rim", "radial_rim", preferred_grasp_depth_m=0.018, required_parts=("rim",)),
-                AffordanceSpec("grasp_handle", "handle", "front_normal", preferred_grasp_depth_m=0.015, required_parts=("handle",)),
-                AffordanceSpec("grasp_body", "body", "top_down", preferred_grasp_depth_m=0.022),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="planar_plate",
-            archetype="planar_support",
-            aliases=("plate", "tray", "platter", "cutting board", "stove"),
-            height_range_m=(0.005, 0.045),
-            minor_width_range_m=(0.120, 0.360),
-            major_length_range_m=(0.120, 0.360),
-            affordances=(
-                AffordanceSpec("place_on", "top_surface", "top_down"),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="open_basket",
-            archetype="concave_receptacle",
-            aliases=("basket", "bin", "crate", "tote", "sink"),
-            height_range_m=(0.080, 0.260),
-            minor_width_range_m=(0.140, 0.450),
-            major_length_range_m=(0.140, 0.450),
-            is_hollow=True,
-            affordances=(
-                AffordanceSpec("place_inside", "interior", "top_down"),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="compartmented_caddy",
-            archetype="compartmented_receptacle",
-            aliases=("caddy", "organizer", "rack", "compartment"),
-            height_range_m=(0.060, 0.240),
-            minor_width_range_m=(0.120, 0.400),
-            major_length_range_m=(0.120, 0.400),
-            is_hollow=True,
-            affordances=(
-                AffordanceSpec("place_inside", "interior", "top_down"),
-            ),
-        ),
-        ObjectAffordanceSpec(
-            spec_id="prismatic_drawer",
-            archetype="articulated_prismatic",
-            aliases=("drawer", "sliding_tray"),
-            is_articulated=True,
-            has_handle=True,
-            articulation_axis="prismatic_front_normal",
-            affordances=(
-                AffordanceSpec("pull_open", "front_face", "front_normal", required_parts=("front_face",)),
-                AffordanceSpec("push_close", "front_face", "front_normal", required_parts=("front_face",)),
-                AffordanceSpec("place_inside", "interior", "top_down"),
-            ),
-        ),
-    )
-
-
 class ObjectKnowledgeRegistry:
-    """Extensible registry mapping open-vocabulary labels or spec IDs to structural priors."""
+    """Extensible registry mapping open-vocabulary labels or spec IDs to dataset-derived physical priors."""
 
-    def __init__(self, *, load_builtins: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        load_builtins: bool = True,
+        catalog_path: str | Path | None = None,
+    ) -> None:
         self._specs: dict[str, ObjectAffordanceSpec] = {}
-        if load_builtins:
-            for spec in _builtin_archetype_specs():
-                self.register(spec)
+        self._catalog_metadata: dict[str, Any] = {}
+        if catalog_path is not None:
+            self.load_catalog_file(catalog_path)
+        elif load_builtins:
+            default_path = default_catalog_path()
+            if default_path.is_file():
+                self.load_catalog_file(default_path)
+
+    @classmethod
+    def from_catalog_file(cls, path: str | Path) -> ObjectKnowledgeRegistry:
+        """Create a registry populated exclusively from a JSON catalog pack."""
+        return cls(load_builtins=False, catalog_path=path)
+
+    @property
+    def catalog_metadata(self) -> dict[str, Any]:
+        return dict(self._catalog_metadata)
+
+    def load_catalog_file(self, path: str | Path) -> int:
+        """Load and register all specs from a versioned JSON catalog pack."""
+        p = Path(path)
+        payload = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(payload, list):
+            specs_raw = payload
+        else:
+            specs_raw = payload.get("specs", [])
+            self._catalog_metadata = {
+                k: v for k, v in payload.items() if k != "specs"
+            }
+        count = 0
+        for item in specs_raw:
+            self.register(ObjectAffordanceSpec.from_dict(item))
+            count += 1
+        return count
 
     def register(self, spec: ObjectAffordanceSpec) -> None:
         self._specs[spec.spec_id.strip().lower()] = spec
@@ -274,7 +209,10 @@ class ObjectKnowledgeRegistry:
         """Resolve an exact ``spec_id`` or longest matching generic alias phrase; returns None if unknown."""
         if not label_or_spec_id:
             return None
-        norm = re.sub(r"[^a-z0-9]+", " ", label_or_spec_id.strip().lower()).strip()
+        raw_key = label_or_spec_id.strip().lower()
+        if raw_key in self._specs:
+            return self._specs[raw_key]
+        norm = re.sub(r"[^a-z0-9]+", " ", raw_key).strip()
         if not norm:
             return None
         if norm in self._specs:
@@ -304,8 +242,32 @@ class HollowRimGeometry3D:
 
 
 @dataclass(frozen=True)
+class ProtrudingHandleGeometry3D:
+    """Class-agnostic 3D protruding handle detected radially off an entity's core body."""
+
+    core_center_xy_m: tuple[float, float]
+    core_radius_m: float
+    handle_center_xyz_m: tuple[float, float, float]
+    handle_direction_xy: tuple[float, float]
+    protrusion_length_m: float
+    handle_width_m: float
+    is_detected: bool
+
+
+@dataclass(frozen=True)
+class TaperedNeckGeometry3D:
+    """Class-agnostic 3D verification of whether an entity tapers to a narrower top neck."""
+
+    upper_width_m: float
+    lower_width_m: float
+    taper_ratio: float
+    neck_z_m: float
+    is_tapered: bool
+
+
+@dataclass(frozen=True)
 class PriorConsistencyVerdict:
-    status: str  # "consistent" | "conflict" | "no_prior"
+    status: str  # "consistent" | "conflict" | "advisory_mismatch" | "no_prior"
     spec_id: str | None
     inferred_pose_state: str  # "upright" | "tipped" | "flat" | "unknown"
     conflicts: tuple[str, ...] = ()
@@ -352,6 +314,8 @@ class AffordanceQueryVerdict:
     missing_evidence: tuple[str, ...] = ()
     reobservation_hint: ReobservationHint | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
+    protruding_handle: ProtrudingHandleGeometry3D | None = None
+    tapered_neck: TaperedNeckGeometry3D | None = None
 
     @property
     def best_proposal(self) -> AffordanceProposal | None:
@@ -381,6 +345,385 @@ class PrismaticArticulationVerdict:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class RevoluteArticulationVerdict:
+    decision: str  # "closed" | "partially_open" | "open" | "unknown" | "unavailable"
+    fixture_id: str
+    opening_angle_rad: float | None
+    hinge_xyz_m: tuple[float, float, float] | None
+    panel_point_xyz_m: tuple[float, float, float] | None
+    swing_approach_xyz_m: tuple[float, float, float] | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    decision_ns: int | None
+    decision_clock_id: str | None
+    freshness_status: str
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class PriorConsistentCandidate3D:
+    """A tabletop 3D foreground cluster whose measured geometry matches a requested ObjectAffordanceSpec."""
+
+    candidate_id: str
+    camera_id: str
+    pixel_uv: tuple[int, int]
+    world_xyz_m: tuple[float, float, float]
+    entity_geometry: EntityGeometry3D
+    hollow_rim: HollowRimGeometry3D | None
+    prior_consistency: PriorConsistencyVerdict
+    reobservation_hint: ReobservationHint
+    score: float
+
+
+def estimate_local_surface_normal_3d(
+    views: Sequence[CalibratedCameraObservation],
+    center_xyz_m: tuple[float, float, float],
+    observer_camera_pos_m: tuple[float, float, float],
+    *,
+    radius_m: float = 0.045,
+) -> tuple[float, float, float] | None:
+    """Fit a local 3D surface normal via SVD on valid depth neighbors oriented toward observer."""
+    c = np.asarray(center_xyz_m, dtype=np.float64).reshape(3)
+    cam = np.asarray(observer_camera_pos_m, dtype=np.float64).reshape(3)
+    pts_list: list[np.ndarray] = []
+    for view in views:
+        pw = view.depth_to_world()
+        val = view.effective_valid_mask()
+        if not val.any():
+            continue
+        pts = pw[val]
+        d = np.linalg.norm(pts - c, axis=1)
+        sel = d <= radius_m
+        if sel.any():
+            pts_list.append(pts[sel])
+    if not pts_list:
+        return None
+    all_pts = np.vstack(pts_list)
+    if len(all_pts) < 12:
+        return None
+    centered = all_pts - all_pts.mean(axis=0)
+    _, s, vt = np.linalg.svd(centered, full_matrices=False)
+    if len(s) < 3 or s[1] < 1e-4:
+        return None
+    # Require reasonable local planarity (thickness along normal << tangent spread)
+    if float(s[2] / s[1]) > 0.35:
+        return None
+    n3 = vt[2].astype(np.float64)
+    n3_norm = float(np.linalg.norm(n3))
+    if n3_norm < 1e-6:
+        return None
+    n3 /= n3_norm
+    if float(np.dot(n3, cam - c)) < 0.0:
+        n3 = -n3
+    return (float(n3[0]), float(n3[1]), float(n3[2]))
+
+
+def estimate_local_surface_normal_xy(
+    views: Sequence[CalibratedCameraObservation],
+    center_xyz_m: tuple[float, float, float],
+    observer_camera_pos_m: tuple[float, float, float],
+    *,
+    radius_m: float = 0.050,
+) -> tuple[float, float] | None:
+    """Estimate the outward horizontal normal of a vertical fixture front face (drawer/door) via 3D plane SVD."""
+    n3 = estimate_local_surface_normal_3d(views, center_xyz_m, observer_camera_pos_m, radius_m=radius_m)
+    if n3 is None or abs(n3[2]) > 0.65:
+        return None
+    nxy = np.array([n3[0], n3[1]], dtype=np.float64)
+    nxy_norm = float(np.linalg.norm(nxy))
+    if nxy_norm < 1e-4:
+        return None
+    nxy /= nxy_norm
+    return (float(nxy[0]), float(nxy[1]))
+
+
+def project_2d_part_hints_to_3d(
+    views: Mapping[str, CalibratedCameraObservation],
+    part_hints_2d: Mapping[str, Any],
+    *,
+    default_camera_id: str | None = None,
+    patch_radius_px: int = 4,
+) -> dict[str, np.ndarray]:
+    """De-project 2D part masks, bounding boxes, or (u,v) keypoints into denoised 3D world point clouds.
+
+    Lightweight Route-B bridge allowing any upstream VLM or 2D part detector to ground
+    fine functional parts (e.g., ``knob``, ``button``, ``handle``, ``blade``, ``liquid``)
+    into EvidenceScene's 3D world frame for safety-certified affordance synthesis.
+
+    Each entry in ``part_hints_2d`` may be:
+    - a 2D boolean mask ``np.ndarray`` (uses ``default_camera_id``)
+    - a ``(u, v)`` pixel tuple (extracts a ``±patch_radius_px`` window)
+    - a ``(u0, v0, u1, v1)`` pixel bounding box tuple
+    - a dict with optional ``"camera_id"`` plus one of ``"mask"``, ``"bbox"``,
+      ``"point_uv"``, or ``"normalized_point"`` (0..1000 top-left origin).
+    """
+    if not views or not part_hints_2d:
+        return {}
+    fallback_cam = default_camera_id if (default_camera_id in views) else next(iter(views.keys()))
+    pw_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+
+    def _get_view_3d(cam_id: str) -> tuple[CalibratedCameraObservation, np.ndarray, np.ndarray] | None:
+        if cam_id not in views:
+            return None
+        v = views[cam_id]
+        if cam_id not in pw_cache:
+            pw_cache[cam_id] = (v.depth_to_world(), v.effective_valid_mask())
+        pw, val = pw_cache[cam_id]
+        return v, pw, val
+
+    out: dict[str, np.ndarray] = {}
+    for part_name, hint in part_hints_2d.items():
+        pname = str(part_name).strip().lower()
+        if not pname or hint is None:
+            continue
+        cam_id = fallback_cam
+        mask_2d: np.ndarray | None = None
+        bbox: tuple[int, int, int, int] | None = None
+        pt_uv: tuple[int, int] | None = None
+        norm_pt: tuple[float, float] | None = None
+
+        if isinstance(hint, Mapping):
+            cam_id = str(hint.get("camera_id") or fallback_cam)
+            if "mask" in hint and hint["mask"] is not None:
+                mask_2d = np.asarray(hint["mask"], dtype=bool)
+            elif "bbox" in hint and hint["bbox"] is not None:
+                b = hint["bbox"]
+                bbox = (int(b[0]), int(b[1]), int(b[2]), int(b[3]))
+            elif "point_uv" in hint and hint["point_uv"] is not None:
+                pt = hint["point_uv"]
+                pt_uv = (int(round(float(pt[0]))), int(round(float(pt[1]))))
+            elif "normalized_point" in hint and hint["normalized_point"] is not None:
+                np_pt = hint["normalized_point"]
+                norm_pt = (float(np_pt[0]), float(np_pt[1]))
+        elif isinstance(hint, np.ndarray) and hint.ndim == 2:
+            mask_2d = hint.astype(bool)
+        elif isinstance(hint, (tuple, list)) and len(hint) == 2:
+            pt_uv = (int(round(float(hint[0]))), int(round(float(hint[1]))))
+        elif isinstance(hint, (tuple, list)) and len(hint) == 4:
+            bbox = (int(hint[0]), int(hint[1]), int(hint[2]), int(hint[3]))
+        else:
+            continue
+
+        resolved = _get_view_3d(cam_id)
+        if resolved is None:
+            continue
+        view, pw, val = resolved
+        h, w = view.depth_m.shape
+        if norm_pt is not None:
+            pt_uv = (
+                int(np.clip(round(norm_pt[0] * (w - 1) / 1000.0), 0, w - 1)),
+                int(np.clip(round(norm_pt[1] * (h - 1) / 1000.0), 0, h - 1)),
+            )
+
+        if mask_2d is not None:
+            if mask_2d.shape != (h, w):
+                continue
+            sel = val & mask_2d
+        elif bbox is not None:
+            u0 = max(0, min(w - 1, bbox[0]))
+            v0 = max(0, min(h - 1, bbox[1]))
+            u1 = max(u0 + 1, min(w, bbox[2]))
+            v1 = max(v0 + 1, min(h, bbox[3]))
+            sel = np.zeros((h, w), dtype=bool)
+            sel[v0:v1, u0:u1] = val[v0:v1, u0:u1]
+        elif pt_uv is not None:
+            u, v_px = pt_uv
+            u0 = max(0, u - patch_radius_px)
+            u1 = min(w, u + patch_radius_px + 1)
+            v0 = max(0, v_px - patch_radius_px)
+            v1 = min(h, v_px + patch_radius_px + 1)
+            sel = np.zeros((h, w), dtype=bool)
+            sel[v0:v1, u0:u1] = val[v0:v1, u0:u1]
+        else:
+            continue
+
+        if not sel.any():
+            continue
+        pts = pw[sel].reshape(-1, 3)
+        # Spatial MAD denoising to reject background bleed-through pixels
+        med = np.median(pts, axis=0)
+        dists = np.linalg.norm(pts - med, axis=1)
+        mad = float(np.median(dists))
+        keep = dists <= max(0.030, 2.5 * mad)
+        denoised = pts[keep] if keep.any() else pts
+        if len(denoised) >= 1:
+            out[pname] = denoised.astype(np.float64)
+    return out
+
+
+def detect_protruding_handle_geometry(
+    zmax: np.ndarray,
+    entity_mask: np.ndarray,
+    *,
+    gx0: float,
+    gy0: float,
+    pitch_m: float,
+    support_plane_z_m: float,
+    hollow_rim: HollowRimGeometry3D | None = None,
+) -> ProtrudingHandleGeometry3D | None:
+    """Detect a class-agnostic 3D protruding handle extending radially off an entity's core body."""
+    ixs, iys = np.where(entity_mask)
+    if len(ixs) < 25:
+        return None
+    wx = gx0 + (ixs + 0.5) * pitch_m
+    wy = gy0 + (iys + 0.5) * pitch_m
+    zs = zmax[ixs, iys]
+
+    # Use median XY as robust core center (resists being pulled strongly toward a thin handle)
+    cx = float(np.median(wx))
+    cy = float(np.median(wy))
+    if hollow_rim is not None and hollow_rim.is_hollow:
+        # Refine core center using inner-75% points near the vessel core
+        rs0 = np.hypot(wx - cx, wy - cy)
+        core_sel = rs0 <= float(np.percentile(rs0, 75))
+        if int(core_sel.sum()) >= 12:
+            cx = 0.5 * (float(wx[core_sel].min()) + float(wx[core_sel].max()))
+            cy = 0.5 * (float(wy[core_sel].min()) + float(wy[core_sel].max()))
+
+    dx = wx - cx
+    dy = wy - cy
+    rs = np.hypot(dx, dy)
+    ang = np.arctan2(dy, dx)  # [-pi, pi]
+
+    n_bins = 24
+    bin_edges = np.linspace(-np.pi, np.pi, n_bins + 1)
+    bin_r95 = np.full(n_bins, np.nan, dtype=np.float64)
+    for b in range(n_bins):
+        in_b = (ang >= bin_edges[b]) & (ang < bin_edges[b + 1])
+        if int(in_b.sum()) >= 2:
+            bin_r95[b] = float(np.percentile(rs[in_b], 95))
+    valid_bins = np.isfinite(bin_r95)
+    if int(valid_bins.sum()) < 8:
+        return None
+
+    r_core = float(np.median(bin_r95[valid_bins]))
+    if r_core < 0.022:
+        return None
+
+    excess = np.where(valid_bins, bin_r95 - r_core, -1.0)
+    peak_b = int(np.argmax(excess))
+    peak_excess = float(excess[peak_b])
+    min_protrusion = 0.016
+    if peak_excess < min_protrusion:
+        return ProtrudingHandleGeometry3D(
+            core_center_xy_m=(cx, cy),
+            core_radius_m=r_core,
+            handle_center_xyz_m=(cx, cy, float(np.median(zs))),
+            handle_direction_xy=(1.0, 0.0),
+            protrusion_length_m=max(0.0, peak_excess),
+            handle_width_m=0.0,
+            is_detected=False,
+        )
+
+    # Check that protrusion is localized (<= 7 angular bins ~ 105 deg, rejecting symmetric rectangular boxes)
+    protruding_bins = valid_bins & ((bin_r95 - r_core) >= 0.012)
+    if int(protruding_bins.sum()) > 7:
+        return ProtrudingHandleGeometry3D(
+            core_center_xy_m=(cx, cy),
+            core_radius_m=r_core,
+            handle_center_xyz_m=(cx, cy, float(np.median(zs))),
+            handle_direction_xy=(1.0, 0.0),
+            protrusion_length_m=peak_excess,
+            handle_width_m=0.0,
+            is_detected=False,
+        )
+
+    # Reject symmetric two-sided elongation (a box has equal excess at peak_b and opposite peak_b + 12)
+    opp_b = (peak_b + n_bins // 2) % n_bins
+    opp_excess = float(max(excess[opp_b], excess[(opp_b - 1) % n_bins], excess[(opp_b + 1) % n_bins]))
+    if opp_excess >= 0.65 * peak_excess:
+        return ProtrudingHandleGeometry3D(
+            core_center_xy_m=(cx, cy),
+            core_radius_m=r_core,
+            handle_center_xyz_m=(cx, cy, float(np.median(zs))),
+            handle_direction_xy=(1.0, 0.0),
+            protrusion_length_m=peak_excess,
+            handle_width_m=0.0,
+            is_detected=False,
+        )
+
+    peak_theta = 0.5 * (float(bin_edges[peak_b]) + float(bin_edges[peak_b + 1]))
+    ux, uy = float(np.cos(peak_theta)), float(np.sin(peak_theta))
+    tx, ty = -uy, ux
+    along = dx * ux + dy * uy
+    lat = np.abs(dx * tx + dy * ty)
+    handle_sel = (along >= r_core + 0.005) & (lat <= 0.040)
+    if int(handle_sel.sum()) < 4:
+        return None
+
+    hx = float(np.median(wx[handle_sel]))
+    hy = float(np.median(wy[handle_sel]))
+    hz = float(np.percentile(zs[handle_sel], 85))
+    h_width = float(np.clip(2.0 * np.percentile(lat[handle_sel], 85), 0.008, 0.045))
+    protrusion_len = float(np.percentile(along[handle_sel], 95) - r_core)
+    is_det = protrusion_len >= min_protrusion and h_width <= 0.042 and (hz - support_plane_z_m) >= 0.020
+    return ProtrudingHandleGeometry3D(
+        core_center_xy_m=(cx, cy),
+        core_radius_m=r_core,
+        handle_center_xyz_m=(hx, hy, hz),
+        handle_direction_xy=(ux, uy),
+        protrusion_length_m=protrusion_len,
+        handle_width_m=h_width,
+        is_detected=is_det,
+    )
+
+
+def detect_tapered_neck_geometry(
+    zmax: np.ndarray,
+    entity_mask: np.ndarray,
+    *,
+    gx0: float,
+    gy0: float,
+    pitch_m: float,
+    support_plane_z_m: float,
+) -> TaperedNeckGeometry3D | None:
+    """Measure from 3D heightfield slices whether an object tapers to a narrower upper neck."""
+    ixs, iys = np.where(entity_mask)
+    if len(ixs) < 25:
+        return None
+    wx = gx0 + (ixs + 0.5) * pitch_m
+    wy = gy0 + (iys + 0.5) * pitch_m
+    zs = zmax[ixs, iys]
+    top_z = float(np.percentile(zs, 98))
+    h = top_z - support_plane_z_m
+    if h < 0.095:
+        return None
+    upper = zs >= (support_plane_z_m + 0.72 * h)
+    lower = (zs >= (support_plane_z_m + 0.20 * h)) & (zs <= (support_plane_z_m + 0.65 * h))
+    if int(upper.sum()) < 6 or int(lower.sum()) < 10:
+        return None
+
+    def _span(mask: np.ndarray) -> float:
+        pts = np.column_stack([wx[mask], wy[mask]])
+        centered = pts - pts.mean(axis=0)
+        cov = (centered.T @ centered) / max(len(pts) - 1, 1)
+        _, vecs = np.linalg.eigh(cov)
+        proj = centered @ vecs
+        s0 = float(np.percentile(proj[:, 0], 95) - np.percentile(proj[:, 0], 5))
+        s1 = float(np.percentile(proj[:, 1], 95) - np.percentile(proj[:, 1], 5))
+        return 0.5 * (s0 + s1)
+
+    u_w = _span(upper)
+    l_w = _span(lower)
+    if l_w < 0.025:
+        return None
+    ratio = float(u_w / l_w)
+    return TaperedNeckGeometry3D(
+        upper_width_m=u_w,
+        lower_width_m=l_w,
+        taper_ratio=ratio,
+        neck_z_m=float(top_z - 0.14 * h),
+        is_tapered=(ratio <= 0.78 and u_w <= 0.055),
+    )
 
 
 def detect_hollow_rim_geometry(
@@ -492,7 +835,12 @@ def check_prior_consistency(
     if pose_state == "upright" and geom.height_m < 0.045:
         pose_state = "flat"
 
-    status = "conflict" if conflicts else "consistent"
+    if not conflicts:
+        status = "consistent"
+    elif spec.constraint_strength == "advisory":
+        status = "advisory_mismatch"
+    else:
+        status = "conflict"
     return PriorConsistencyVerdict(
         status=status,
         spec_id=spec.spec_id,
@@ -504,6 +852,7 @@ def check_prior_consistency(
             "measured_major_length_m": geom.major_length_m,
             "prior_height_range_m": spec.height_range_m,
             "prior_minor_width_range_m": spec.minor_width_range_m,
+            "constraint_strength": spec.constraint_strength,
             "detected_hollow": hollow_rim.is_hollow if hollow_rim else False,
         },
     )
@@ -521,6 +870,16 @@ class AffordanceAnalyzer:
         self.evaluator = evaluator
         self.registry = registry if registry is not None else ObjectKnowledgeRegistry()
         self._prismatic_baselines: dict[str, tuple[tuple[float, float, float], tuple[float, float], int, str]] = {}
+        self._revolute_baselines: dict[
+            str,
+            tuple[
+                tuple[float, float, float],  # hinge_xyz_m
+                tuple[float, float, float],  # baseline_panel_xyz_m
+                str,  # axis ("z" | "horizontal")
+                int,  # epoch
+                str,  # baseline_state ("closed" | "open")
+            ],
+        ] = {}
 
     def register_prior(self, spec: ObjectAffordanceSpec) -> None:
         """Register or override an ObjectAffordanceSpec at runtime."""
@@ -669,8 +1028,18 @@ class AffordanceAnalyzer:
         if pull_normal_xy is not None:
             n_vec = np.asarray(pull_normal_xy, dtype=np.float64).reshape(2)
         else:
-            # Default outward normal: horizontal vector from face toward the observing camera!
-            n_vec = np.asarray(view.camera_position_m[:2], dtype=np.float64) - np.asarray(face_xyz[:2], dtype=np.float64)
+            # Auto-estimate true vertical front-face outward normal via local 3D plane SVD!
+            svd_n = estimate_local_surface_normal_xy(
+                list(rec.views.values()),
+                face_xyz,
+                view.camera_position_m,
+                radius_m=0.055,
+            )
+            if svd_n is not None:
+                n_vec = np.asarray(svd_n, dtype=np.float64)
+            else:
+                # Fallback outward normal: horizontal vector from face toward the observing camera
+                n_vec = np.asarray(view.camera_position_m[:2], dtype=np.float64) - np.asarray(face_xyz[:2], dtype=np.float64)
         norm = float(np.linalg.norm(n_vec))
         if norm < 1e-6:
             return False
@@ -851,6 +1220,270 @@ class AffordanceAnalyzer:
             metrics={**fresh_metrics, "extension_m": ext_m, "face_sample_count": len(proj_vals)},
         )
 
+    def register_revolute_fixture(
+        self,
+        fixture_id: str,
+        *,
+        camera_id: str,
+        panel_pixel_uv: tuple[int, int],
+        hinge_xyz_m: tuple[float, float, float],
+        hinge_axis: str = "z",
+        baseline_state: str = "closed",
+        cursor: SceneCursor | None = None,
+    ) -> bool:
+        """Register a revolute hinged fixture (cabinet/microwave door or lid) at baseline."""
+        if hinge_axis not in ("z", "horizontal"):
+            raise ValueError("hinge_axis must be 'z' or 'horizontal'")
+        if baseline_state not in ("closed", "open"):
+            raise ValueError("baseline_state must be 'closed' or 'open'")
+        rec = self.evaluator._resolve_record(cursor)
+        if rec is None or camera_id not in rec.views:
+            return False
+        view = rec.views[camera_id]
+        u, v = int(panel_pixel_uv[0]), int(panel_pixel_uv[1])
+        h, w = view.depth_m.shape
+        if not (2 <= u < w - 2 and 2 <= v < h - 2):
+            return False
+        pw = view.depth_to_world()
+        val = view.effective_valid_mask()
+        patch_v = val[v - 2 : v + 3, u - 2 : u + 3]
+        if not patch_v.any():
+            return False
+        pts = pw[v - 2 : v + 3, u - 2 : u + 3][patch_v]
+        panel_xyz = (float(np.median(pts[:, 0])), float(np.median(pts[:, 1])), float(np.median(pts[:, 2])))
+        hinge_t = (float(hinge_xyz_m[0]), float(hinge_xyz_m[1]), float(hinge_xyz_m[2]))
+        lever = float(np.linalg.norm(np.asarray(panel_xyz[:2]) - np.asarray(hinge_t[:2]))) if hinge_axis == "z" else float(np.linalg.norm(np.asarray(panel_xyz) - np.asarray(hinge_t)))
+        if lever < 0.03:
+            return False
+        self._revolute_baselines[str(fixture_id)] = (hinge_t, panel_xyz, hinge_axis, rec.cursor.epoch, baseline_state)
+        return True
+
+    def assess_revolute_articulation(
+        self,
+        fixture_id: str,
+        *,
+        cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+        closed_threshold_rad: float = 0.14,
+        open_threshold_rad: float = 0.45,
+    ) -> RevoluteArticulationVerdict:
+        """Measure 3D swing angle of a registered revolute door/lid around its hinge axis."""
+        rec = self.evaluator._resolve_record(cursor)
+        if rec is None or fixture_id not in self._revolute_baselines:
+            cur = self.evaluator.store.snapshot().cursor
+            return RevoluteArticulationVerdict(
+                decision="unavailable",
+                fixture_id=fixture_id,
+                opening_angle_rad=None,
+                hinge_xyz_m=None,
+                panel_point_xyz_m=None,
+                swing_approach_xyz_m=None,
+                scene_cursor=cur,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="revolute_fixture_not_registered",
+                missing_evidence=(f"revolute_baseline:{fixture_id}",),
+            )
+
+        hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state = self._revolute_baselines[fixture_id]
+        if base_epoch != rec.cursor.epoch:
+            return RevoluteArticulationVerdict(
+                decision="unknown",
+                fixture_id=fixture_id,
+                opening_angle_rad=None,
+                hinge_xyz_m=hinge_xyz,
+                panel_point_xyz_m=None,
+                swing_approach_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="fixture_baseline_from_prior_epoch",
+                missing_evidence=(f"revolute_baseline:{fixture_id}",),
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        fresh_status, fresh_missing, fresh_metrics = self.evaluator._check_freshness(
+            rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
+        )
+        if fresh_status != "fresh":
+            return RevoluteArticulationVerdict(
+                decision="unknown",
+                fixture_id=fixture_id,
+                opening_angle_rad=None,
+                hinge_xyz_m=hinge_xyz,
+                panel_point_xyz_m=None,
+                swing_approach_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="observation_not_fresh_for_revolute_query",
+                missing_evidence=tuple(fresh_missing),
+                metrics=fresh_metrics,
+            )
+
+        self.evaluator._verify_registered_depths(rec, active_cams)
+
+        # Sample points along the arc swept by base_panel_xyz around hinge_xyz at lever radius r_lever
+        h_arr = np.asarray(hinge_xyz, dtype=np.float64)
+        b_arr = np.asarray(base_panel_xyz, dtype=np.float64)
+        if hinge_axis == "z":
+            v0 = b_arr[:2] - h_arr[:2]
+            r_lever = float(np.linalg.norm(v0))
+            ang0 = float(np.arctan2(v0[1], v0[0]))
+            angles: list[float] = []
+            arc_pts: list[np.ndarray] = []
+            for cam in active_cams:
+                view = rec.views[cam]
+                pw = view.depth_to_world()
+                val = view.effective_valid_mask()
+                if not val.any():
+                    continue
+                pts = pw[val]
+                dz = np.abs(pts[:, 2] - base_panel_xyz[2])
+                dxy = pts[:, :2] - h_arr[:2]
+                rs = np.linalg.norm(dxy, axis=1)
+                sel = (dz <= 0.030) & (np.abs(rs - r_lever) <= 0.025)
+                if sel.any():
+                    cur_ang = np.arctan2(dxy[sel, 1], dxy[sel, 0])
+                    delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
+                    arc_sel = np.abs(delta) <= 2.1
+                    if arc_sel.any():
+                        angles.extend(delta[arc_sel].tolist())
+                        arc_pts.append(pts[sel][arc_sel])
+            if len(angles) < 8:
+                return RevoluteArticulationVerdict(
+                    decision="unknown",
+                    fixture_id=fixture_id,
+                    opening_angle_rad=None,
+                    hinge_xyz_m=hinge_xyz,
+                    panel_point_xyz_m=None,
+                    swing_approach_xyz_m=None,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason="revolute_panel_occluded_or_missing_depth",
+                    missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
+                    reobservation_hint=ReobservationHint(
+                        missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
+                        target_entity_id=fixture_id,
+                        region_id=None,
+                        recommended_camera_role="mobile",
+                        recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                        recommended_viewpoint_xyz_m=(base_panel_xyz[0], base_panel_xyz[1], base_panel_xyz[2] + 0.25),
+                        reason="Re-observe hinged panel arc around hinge axis to measure opening angle.",
+                    ),
+                    metrics=fresh_metrics,
+                )
+            # Pick the dominant angular cluster (median of arc samples)
+            delta_ang = float(np.median(angles))
+            cur_ang_world = ang0 + delta_ang
+            cur_pt = (
+                float(hinge_xyz[0] + r_lever * np.cos(cur_ang_world)),
+                float(hinge_xyz[1] + r_lever * np.sin(cur_ang_world)),
+                float(base_panel_xyz[2]),
+            )
+            # Tangent approach point 8cm off the panel along the swing tangent
+            tang_sign = 1.0 if delta_ang >= 0.0 else -1.0
+            tx, ty = -np.sin(cur_ang_world) * tang_sign, np.cos(cur_ang_world) * tang_sign
+            approach_pt = (float(cur_pt[0] + 0.08 * tx), float(cur_pt[1] + 0.08 * ty), float(cur_pt[2]))
+        else:
+            # Horizontal hinge (lid lifting in vertical plane containing hinge -> base_panel)
+            v0_xy = b_arr[:2] - h_arr[:2]
+            xy_norm = float(np.linalg.norm(v0_xy))
+            if xy_norm < 1e-6:
+                u_xy = np.array([1.0, 0.0], dtype=np.float64)
+            else:
+                u_xy = v0_xy / xy_norm
+            r_lever = float(np.hypot(xy_norm, b_arr[2] - h_arr[2]))
+            ang0 = float(np.arctan2(b_arr[2] - h_arr[2], xy_norm))
+            t_xy = np.array([-u_xy[1], u_xy[0]], dtype=np.float64)
+            angles = []
+            for cam in active_cams:
+                view = rec.views[cam]
+                pw = view.depth_to_world()
+                val = view.effective_valid_mask()
+                if not val.any():
+                    continue
+                pts = pw[val]
+                dxy = pts[:, :2] - h_arr[:2]
+                lat = np.abs(dxy @ t_xy)
+                rad_xy = dxy @ u_xy
+                dz = pts[:, 2] - h_arr[2]
+                rs = np.hypot(rad_xy, dz)
+                sel = (lat <= 0.035) & (np.abs(rs - r_lever) <= 0.025)
+                if sel.any():
+                    cur_ang = np.arctan2(dz[sel], rad_xy[sel])
+                    delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
+                    angles.extend(delta.tolist())
+            if len(angles) < 8:
+                return RevoluteArticulationVerdict(
+                    decision="unknown",
+                    fixture_id=fixture_id,
+                    opening_angle_rad=None,
+                    hinge_xyz_m=hinge_xyz,
+                    panel_point_xyz_m=None,
+                    swing_approach_xyz_m=None,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason="revolute_lid_occluded_or_missing_depth",
+                    missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
+                    metrics=fresh_metrics,
+                )
+            delta_ang = float(np.median(angles))
+            cur_ang_world = ang0 + delta_ang
+            cur_pt = (
+                float(hinge_xyz[0] + r_lever * np.cos(cur_ang_world) * u_xy[0]),
+                float(hinge_xyz[1] + r_lever * np.cos(cur_ang_world) * u_xy[1]),
+                float(hinge_xyz[2] + r_lever * np.sin(cur_ang_world)),
+            )
+            approach_pt = (cur_pt[0], cur_pt[1], float(cur_pt[2] + 0.08))
+
+        mag = abs(delta_ang)
+        if baseline_state == "open":
+            if mag >= open_threshold_rad:
+                state = "closed"
+            elif mag >= closed_threshold_rad:
+                state = "partially_open"
+            else:
+                state = "open"
+        else:
+            if mag < closed_threshold_rad:
+                state = "closed"
+            elif mag < open_threshold_rad:
+                state = "partially_open"
+            else:
+                state = "open"
+
+        return RevoluteArticulationVerdict(
+            decision=state,
+            fixture_id=fixture_id,
+            opening_angle_rad=delta_ang,
+            hinge_xyz_m=hinge_xyz,
+            panel_point_xyz_m=cur_pt,
+            swing_approach_xyz_m=approach_pt,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason=f"revolute_opening_angle_measured_{state}",
+            metrics={**fresh_metrics, "opening_angle_rad": delta_ang, "arc_sample_count": len(angles)},
+        )
+
     def query_entity_affordances(
         self,
         entity_id: str,
@@ -859,6 +1492,9 @@ class AffordanceAnalyzer:
         prior_label_or_spec_id: str | None = None,
         prior_spec: ObjectAffordanceSpec | None = None,
         enforce_prior_consistency: bool = True,
+        avoid_parts: Sequence[str] = (),
+        part_regions_3d: Mapping[str, np.ndarray] | None = None,
+        external_part_scores: Mapping[str, float] | None = None,
         cursor: SceneCursor | None = None,
         seed_world_xyz_m: tuple[float, float, float] | None = None,
         decision_ns: int | None = None,
@@ -871,13 +1507,18 @@ class AffordanceAnalyzer:
     ) -> AffordanceQueryVerdict:
         """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
 
-        - Automatically detects hollow vessels (bowls/cups) directly from 3D heightfields
-          and generates radial rim-wall grasps straddling the thin rim instead of plunging
-          into the hollow center.
-        - Checks measured 3D dimensions against any matched/supplied ``ObjectAffordanceSpec``;
-          when ``enforce_prior_consistency=True`` and a physical conflict is detected (e.g.,
-          a 16 cm bottle mislabeled as a 9 cm can), abstains with ``decision="unknown"`` and
-          a read-only ``ReobservationHint`` before actuation.
+        Layered Route-A + Route-B-compatible contract:
+        1. **Class-agnostic 3D geometry (Route A)** extracts hollow rims, protruding
+           handles, tapered necks, and solid graspable bodies directly from RGB-D
+           heightfields — working even for unknown/novel objects.
+        2. **Dataset-derived catalog prior** validates physical dimensions (strict
+           conflict gate for low-variance classes; non-blocking advisory for
+           high-variance classes) and contributes default ``avoid_parts`` & intent ranking.
+        3. **Route-B hooks** (``avoid_parts``, ``part_regions_3d``, ``external_part_scores``)
+           let callers or future learned 3D affordance backends forbid specific parts
+           (e.g., ``avoid_parts=("rim", "interior")`` on a water-filled mug to force
+           ``grasp_handle``) or supply external 3D part point clouds while preserving
+           identical table-clearance & approach-corridor safety guarantees.
         """
         rec = self.evaluator._resolve_record(cursor)
         empty_prior = PriorConsistencyVerdict(status="no_prior", spec_id=None, inferred_pose_state="unknown")
@@ -1025,10 +1666,16 @@ class AffordanceAnalyzer:
         hollow = detect_hollow_rim_geometry(
             zmax, entity_mask, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=support_z
         )
+        handle = detect_protruding_handle_geometry(
+            zmax, entity_mask, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=support_z, hollow_rim=hollow
+        )
+        neck = detect_tapered_neck_geometry(
+            zmax, entity_mask, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=support_z
+        )
         spec = prior_spec if prior_spec is not None else self.registry.resolve(prior_label_or_spec_id or entity_id)
         prior_verdict = check_prior_consistency(geom, spec, hollow_rim=hollow)
 
-        # Physical contradiction gate: measured 3D dimensions disagree with claimed object prior!
+        # Physical contradiction gate: measured 3D dimensions disagree with a strict object prior!
         if enforce_prior_consistency and prior_verdict.status == "conflict":
             return AffordanceQueryVerdict(
                 decision="unknown",
@@ -1060,22 +1707,209 @@ class AffordanceAnalyzer:
                     reason="Measured 3D dimensions contradict claimed object category; inspect close-up to re-verify identity before grasping.",
                 ),
                 metrics={**fresh_metrics, **prior_verdict.metrics},
+                protruding_handle=handle,
+                tapered_neck=neck,
             )
 
-        # Synthesize structural affordances!
-        use_rim = bool((spec is not None and spec.is_hollow) or (hollow is not None and hollow.is_hollow))
+        # Merge forbidden parts from caller (e.g. liquid-filled cup -> avoid "rim", "interior") + dataset prior (e.g. knife -> avoid "blade")
+        blocked_parts = {str(p).strip().lower() for p in avoid_parts if str(p).strip()}
+        if spec is not None:
+            blocked_parts.update(spec.avoid_parts)
+        ext_scores = {str(k).strip().lower(): float(v) for k, v in (external_part_scores or {}).items()}
+        ext_regions = {str(k).strip().lower(): np.asarray(v, dtype=np.float64) for k, v in (part_regions_3d or {}).items()}
+
+        # Collect 3D points of forbidden Route-B regions (if provided) so we reject grasps too close to dangerous parts (e.g. knife blade)
+        forbidden_pts_list = [
+            pts.reshape(-1, 3) for pname, pts in ext_regions.items() if pname in blocked_parts and pts.size >= 3
+        ]
+        forbidden_pts = np.vstack(forbidden_pts_list) if forbidden_pts_list else np.zeros((0, 3), dtype=np.float64)
+
+        def _near_forbidden(xyz: tuple[float, float, float], min_dist_m: float = 0.025) -> bool:
+            if len(forbidden_pts) == 0:
+                return False
+            d = float(np.min(np.linalg.norm(forbidden_pts - np.asarray(xyz, dtype=np.float64), axis=1)))
+            return d < min_dist_m
+
+        non_entity_obs = obs & (~entity_mask) & (zmax > support_z + 0.015)
+        obs_ix, obs_iy = np.where(non_entity_obs)
+        obs_xy = (
+            np.column_stack([gx0 + (obs_ix + 0.5) * pitch, gy0 + (obs_iy + 0.5) * pitch])
+            if len(obs_ix) > 0
+            else np.zeros((0, 2), dtype=np.float64)
+        )
+
         proposals: list[AffordanceProposal] = []
         best_approach: ApproachClearanceVerdict | None = None
+        intent_norm = str(intent).strip().lower()
 
-        if use_rim and hollow is not None and intent in ("grasp", "grasp_rim"):
-            # Radial rim-wall grasps around the hollow vessel perimeter!
-            non_entity_obs = obs & (~entity_mask) & (zmax > support_z + 0.015)
-            obs_ix, obs_iy = np.where(non_entity_obs)
-            obs_xy = (
-                np.column_stack([gx0 + (obs_ix + 0.5) * pitch, gy0 + (obs_iy + 0.5) * pitch])
-                if len(obs_ix) > 0
-                else np.zeros((0, 2), dtype=np.float64)
-            )
+        # 0. Precision functional controls from Route-B part_regions_3d (knobs/dials & buttons/switches)
+        knob_key = next((k for k in ("knob", "dial") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
+        if knob_key is not None and intent_norm in ("turn", "rotate", "use", "grasp", "rotate_control"):
+            k_pts = ext_regions[knob_key].reshape(-1, 3)
+            kx, ky, kz = float(np.median(k_pts[:, 0])), float(np.median(k_pts[:, 1])), float(np.percentile(k_pts[:, 2], 80))
+            if not _near_forbidden((kx, ky, kz)):
+                span_xy = float(np.clip(np.hypot(np.ptp(k_pts[:, 0]), np.ptp(k_pts[:, 1])), 0.015, max_jaw_width_m))
+                safe_z = max(kz - 0.008, support_z + 0.008)
+                pre_xyz = (kx, ky, float(kz + approach_height_m))
+                app = self.evaluator.assess_approach_clearance(
+                    pre_xyz,
+                    (kx, ky, float(kz + 0.025)),
+                    cursor=rec.cursor,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    maximum_age_ns=maximum_age_ns,
+                    corridor_radius_m=0.015,
+                    step_m=0.020,
+                    safety_margin_m=0.010,
+                )
+                if app.decision == "clear":
+                    if best_approach is None:
+                        best_approach = app
+                    proposals.append(
+                        AffordanceProposal(
+                            affordance_type="rotate_control",
+                            target_part=knob_key,
+                            approach_mode="top_down",
+                            grasp_xyz_m=(kx, ky, safe_z),
+                            safe_top_reference_xyz_m=(kx, ky, float(safe_z + 0.008)),
+                            pregrasp_xyz_m=pre_xyz,
+                            jaw_yaw_rad=0.0,
+                            required_jaw_width_m=float(min(max_jaw_width_m, span_xy + 0.015)),
+                            clearance_m=0.05,
+                            table_clearance_m=float(safe_z - support_z),
+                            score=float(0.40 + ext_scores.get(knob_key, 0.0) * 0.20),
+                            reason="external_part_region_rotary_knob_certified",
+                            entity_center_xy_m=(kx, ky),
+                            grasp_offset_from_center_xy_m=(0.0, 0.0),
+                        )
+                    )
+
+        btn_key = next((k for k in ("button", "switch") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
+        if btn_key is not None and intent_norm in ("press", "push", "use", "press_control"):
+            b_pts = ext_regions[btn_key].reshape(-1, 3)
+            bx, by, bz = float(np.median(b_pts[:, 0])), float(np.median(b_pts[:, 1])), float(np.median(b_pts[:, 2]))
+            if not _near_forbidden((bx, by, bz)):
+                n3 = estimate_local_surface_normal_3d(
+                    list(rec.views.values()),
+                    (bx, by, bz),
+                    rec.views[primary_cam].camera_position_m,
+                    radius_m=0.045,
+                ) or (0.0, 0.0, 1.0)
+                pre_xyz = (float(bx + 0.07 * n3[0]), float(by + 0.07 * n3[1]), float(bz + 0.07 * n3[2]))
+                app = self.evaluator.assess_approach_clearance(
+                    pre_xyz,
+                    (float(bx + 0.015 * n3[0]), float(by + 0.015 * n3[1]), float(bz + 0.015 * n3[2])),
+                    cursor=rec.cursor,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    maximum_age_ns=maximum_age_ns,
+                    corridor_radius_m=0.015,
+                    step_m=0.020,
+                    safety_margin_m=0.010,
+                )
+                if app.decision == "clear":
+                    if best_approach is None:
+                        best_approach = app
+                    proposals.append(
+                        AffordanceProposal(
+                            affordance_type="press_control",
+                            target_part=btn_key,
+                            approach_mode="front_normal",
+                            grasp_xyz_m=(bx, by, bz),
+                            safe_top_reference_xyz_m=(bx, by, bz),
+                            pregrasp_xyz_m=pre_xyz,
+                            jaw_yaw_rad=float(np.arctan2(n3[1], n3[0])),
+                            required_jaw_width_m=0.0,
+                            clearance_m=0.05,
+                            table_clearance_m=float(bz - support_z),
+                            score=float(0.40 + ext_scores.get(btn_key, 0.0) * 0.20),
+                            reason="external_part_region_push_button_certified",
+                            entity_center_xy_m=(bx, by),
+                            grasp_offset_from_center_xy_m=(0.0, 0.0),
+                        )
+                    )
+
+        # 1. Protruding handle grasp (class-agnostic 3D geometry OR Route-B "handle" region)
+        if "handle" not in blocked_parts and intent_norm in ("grasp", "grasp_handle", "pour", "transport", "transport_liquid", "use"):
+            h_xyz: tuple[float, float, float] | None = None
+            h_dir: tuple[float, float] = (1.0, 0.0)
+            h_width = 0.020
+            h_center_xy = (float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1]))
+            h_reason = "protruding_handle_3d_grasp_certified"
+
+            if "handle" in ext_regions and ext_regions["handle"].size >= 3:
+                h_pts = ext_regions["handle"].reshape(-1, 3)
+                h_xyz = (float(np.median(h_pts[:, 0])), float(np.median(h_pts[:, 1])), float(np.percentile(h_pts[:, 2], 75)))
+                dv = np.array([h_xyz[0] - h_center_xy[0], h_xyz[1] - h_center_xy[1]], dtype=np.float64)
+                dn = float(np.linalg.norm(dv))
+                if dn > 1e-4:
+                    h_dir = (float(dv[0] / dn), float(dv[1] / dn))
+                h_reason = "external_part_region_handle_grasp_certified"
+            elif handle is not None and handle.is_detected:
+                h_xyz = handle.handle_center_xyz_m
+                h_dir = handle.handle_direction_xy
+                h_width = handle.handle_width_m
+                h_center_xy = handle.core_center_xy_m
+
+            if h_xyz is not None and not _near_forbidden(h_xyz):
+                safe_z = max(h_xyz[2] - 0.012, support_z + min_support_clearance_m)
+                t_clr = safe_z - support_z
+                pre_xyz = (h_xyz[0], h_xyz[1], float(h_xyz[2] + approach_height_m))
+                app = self.evaluator.assess_approach_clearance(
+                    pre_xyz,
+                    (h_xyz[0], h_xyz[1], float(h_xyz[2] + 0.018)),
+                    cursor=rec.cursor,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    maximum_age_ns=maximum_age_ns,
+                    corridor_radius_m=0.018,
+                    step_m=0.020,
+                    safety_margin_m=0.012,
+                )
+                if app.decision == "clear":
+                    if best_approach is None:
+                        best_approach = app
+                    h_yaw = float(np.arctan2(h_dir[1], h_dir[0]))
+                    p_xy = np.array([h_xyz[0], h_xyz[1]], dtype=np.float64)
+                    out_clr = (
+                        float(np.min(np.linalg.norm(obs_xy - p_xy, axis=1))) - 0.5 * finger_thickness_m
+                        if len(obs_xy) > 0
+                        else 0.10
+                    )
+                    base_score = max(0.01, float(out_clr))
+                    # Boost handle for liquid/pour/use intents or when rim is avoided;
+                    # if prior explicitly says has_handle=False (e.g. soup can) and handle wasn't
+                    # externally segmented, rank below solid grasp_body so body grasp wins when feasible!
+                    ext_handle = "handle" in ext_regions and ext_regions["handle"].size >= 3
+                    if intent_norm in ("pour", "transport_liquid", "grasp_handle", "use") or "rim" in blocked_parts or ext_handle:
+                        intent_boost = 0.25
+                    elif spec is not None and not spec.has_handle:
+                        intent_boost = -0.05
+                    else:
+                        intent_boost = 0.05
+                    ext_boost = ext_scores.get("handle", 0.0) * 0.20
+                    proposals.append(
+                        AffordanceProposal(
+                            affordance_type="grasp_handle",
+                            target_part="handle",
+                            approach_mode="side_radial",
+                            grasp_xyz_m=(float(h_xyz[0]), float(h_xyz[1]), float(safe_z)),
+                            safe_top_reference_xyz_m=(float(h_xyz[0]), float(h_xyz[1]), float(safe_z + 0.012)),
+                            pregrasp_xyz_m=pre_xyz,
+                            jaw_yaw_rad=h_yaw,
+                            required_jaw_width_m=float(min(max_jaw_width_m, h_width + 0.022)),
+                            clearance_m=float(out_clr),
+                            table_clearance_m=float(t_clr),
+                            score=float(base_score + intent_boost + ext_boost),
+                            reason=h_reason,
+                            entity_center_xy_m=h_center_xy,
+                            grasp_offset_from_center_xy_m=(float(h_xyz[0] - h_center_xy[0]), float(h_xyz[1] - h_center_xy[1])),
+                        )
+                    )
+
+        # 2. Hollow-vessel radial rim-wall grasps (class-agnostic 3D hollow detection)
+        use_rim = bool((spec is not None and spec.is_hollow) or (hollow is not None and hollow.is_hollow))
+        if use_rim and hollow is not None and "rim" not in blocked_parts and intent_norm in ("grasp", "grasp_rim", "transport"):
             cx_r, cy_r = hollow.center_xy_m
             grasp_depth = 0.015
             safe_z = max(hollow.rim_z_m - grasp_depth, support_z + min_support_clearance_m)
@@ -1087,7 +1921,8 @@ class AffordanceAnalyzer:
                 ux, uy = float(np.cos(theta)), float(np.sin(theta))
                 rx = cx_r + hollow.rim_radius_m * ux
                 ry = cy_r + hollow.rim_radius_m * uy
-                # Outer finger sits just outside the rim wall; inner finger sits inside the hollow cavity!
+                if _near_forbidden((rx, ry, safe_z)):
+                    continue
                 p_out = np.array([rx + outer_pad_offset * ux, ry + outer_pad_offset * uy], dtype=np.float64)
                 out_clr = (
                     float(np.min(np.linalg.norm(obs_xy - p_out, axis=1))) - 0.5 * finger_thickness_m
@@ -1112,6 +1947,8 @@ class AffordanceAnalyzer:
                     continue
                 if best_approach is None:
                     best_approach = app
+                rim_boost = 0.15 if hollow.is_hollow else 0.0
+                ext_boost = ext_scores.get("rim", 0.0) * 0.20
                 proposals.append(
                     AffordanceProposal(
                         affordance_type="grasp_rim",
@@ -1124,69 +1961,73 @@ class AffordanceAnalyzer:
                         required_jaw_width_m=float(min(max_jaw_width_m, hollow.wall_thickness_m + 0.025)),
                         clearance_m=float(out_clr),
                         table_clearance_m=float(t_clr),
-                        score=float(out_clr),
+                        score=float(out_clr + rim_boost + ext_boost),
                         reason="radial_rim_wall_grasp_certified_avoiding_hollow_center",
                         entity_center_xy_m=(float(cx_r), float(cy_r)),
                         grasp_offset_from_center_xy_m=(float(rx - cx_r), float(ry - cy_r)),
                     )
                 )
-            proposals.sort(key=lambda p: p.score, reverse=True)
-            if proposals:
-                return AffordanceQueryVerdict(
-                    decision="ready",
-                    entity_id=entity_id,
-                    intent=intent,
-                    entity_geometry=geom,
-                    hollow_rim=hollow,
-                    prior_consistency=prior_verdict,
-                    proposals=tuple(proposals),
-                    approach_clearance=best_approach,
-                    scene_cursor=rec.cursor,
-                    supporting_observations=supporting,
-                    decision_ns=decision_ns,
-                    decision_clock_id=decision_clock_id,
-                    freshness_status=fresh_status,
-                    reason="hollow_vessel_rim_grasp_affordance_certified",
-                    metrics={**fresh_metrics, **prior_verdict.metrics, "rim_radius_m": hollow.rim_radius_m},
+
+        # 3. Standard solid body / tapered neck grasp via evaluator.assess_grasp_geometry
+        # Skip plunging into hollow bowl centers unless rim is explicitly forbidden AND body fits inside max jaw width!
+        is_tapered = bool((neck is not None and neck.is_tapered) or (spec is not None and spec.archetype == "tapered_bottle"))
+        aff_type = "grasp_neck" if is_tapered else "grasp_body"
+        part_name = "neck" if is_tapered else "body"
+        allow_body_candidate = (
+            part_name not in blocked_parts
+            and not (hollow is not None and hollow.is_hollow and "rim" not in blocked_parts and proposals)
+        )
+        g_verdict = None
+        if allow_body_candidate:
+            g_depth = 0.022 if is_tapered else 0.018
+            g_verdict = self.evaluator.assess_grasp_geometry(
+                entity_id,
+                cursor=rec.cursor,
+                seed_world_xyz_m=raw_seed,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                maximum_age_ns=maximum_age_ns,
+                max_jaw_width_m=max_jaw_width_m,
+                finger_thickness_m=finger_thickness_m,
+                grasp_depth_below_top_m=g_depth,
+                min_support_clearance_m=min_support_clearance_m,
+                approach_height_m=approach_height_m,
+            )
+            if (
+                g_verdict.decision == "ready"
+                and g_verdict.grasp_xyz_m is not None
+                and g_verdict.safe_top_reference_xyz_m is not None
+                and g_verdict.pregrasp_xyz_m is not None
+                and not _near_forbidden(g_verdict.grasp_xyz_m)
+            ):
+                if best_approach is None:
+                    best_approach = g_verdict.approach_clearance
+                ext_boost = ext_scores.get(part_name, 0.0) * 0.20
+                proposals.append(
+                    AffordanceProposal(
+                        affordance_type=aff_type,
+                        target_part=part_name,
+                        approach_mode="top_down",
+                        grasp_xyz_m=g_verdict.grasp_xyz_m,
+                        safe_top_reference_xyz_m=g_verdict.safe_top_reference_xyz_m,
+                        pregrasp_xyz_m=g_verdict.pregrasp_xyz_m,
+                        jaw_yaw_rad=float(g_verdict.grasp_yaw_rad or 0.0),
+                        required_jaw_width_m=float(min(max_jaw_width_m, geom.minor_width_m + 0.015)),
+                        clearance_m=float(g_verdict.jaw_clearance_m or 0.0),
+                        table_clearance_m=float(g_verdict.table_clearance_m or 0.0),
+                        score=float((g_verdict.jaw_clearance_m or 0.0) + ext_boost),
+                        reason=g_verdict.reason,
+                        entity_center_xy_m=(float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])),
+                        grasp_offset_from_center_xy_m=(
+                            float(g_verdict.grasp_xyz_m[0] - geom.centroid_xyz_m[0]),
+                            float(g_verdict.grasp_xyz_m[1] - geom.centroid_xyz_m[1]),
+                        ),
+                    )
                 )
 
-        # Standard solid body / neck grasp via evaluator.assess_grasp_geometry
-        g_depth = 0.022 if (spec is not None and spec.archetype == "tapered_bottle") else 0.018
-        g_verdict = self.evaluator.assess_grasp_geometry(
-            entity_id,
-            cursor=rec.cursor,
-            seed_world_xyz_m=raw_seed,
-            decision_ns=decision_ns,
-            decision_clock_id=decision_clock_id,
-            maximum_age_ns=maximum_age_ns,
-            max_jaw_width_m=max_jaw_width_m,
-            finger_thickness_m=finger_thickness_m,
-            grasp_depth_below_top_m=g_depth,
-            min_support_clearance_m=min_support_clearance_m,
-            approach_height_m=approach_height_m,
-        )
-        if g_verdict.decision == "ready" and g_verdict.grasp_xyz_m is not None and g_verdict.safe_top_reference_xyz_m is not None and g_verdict.pregrasp_xyz_m is not None:
-            aff_type = "grasp_neck" if (spec is not None and spec.archetype == "tapered_bottle") else "grasp_body"
-            part_name = "neck" if aff_type == "grasp_neck" else "body"
-            prop = AffordanceProposal(
-                affordance_type=aff_type,
-                target_part=part_name,
-                approach_mode="top_down",
-                grasp_xyz_m=g_verdict.grasp_xyz_m,
-                safe_top_reference_xyz_m=g_verdict.safe_top_reference_xyz_m,
-                pregrasp_xyz_m=g_verdict.pregrasp_xyz_m,
-                jaw_yaw_rad=float(g_verdict.grasp_yaw_rad or 0.0),
-                required_jaw_width_m=float(min(max_jaw_width_m, geom.minor_width_m + 0.015)),
-                clearance_m=float(g_verdict.jaw_clearance_m or 0.0),
-                table_clearance_m=float(g_verdict.table_clearance_m or 0.0),
-                score=float(g_verdict.jaw_clearance_m or 0.0),
-                reason=g_verdict.reason,
-                entity_center_xy_m=(float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])),
-                grasp_offset_from_center_xy_m=(
-                    float(g_verdict.grasp_xyz_m[0] - geom.centroid_xyz_m[0]),
-                    float(g_verdict.grasp_xyz_m[1] - geom.centroid_xyz_m[1]),
-                ),
-            )
+        proposals.sort(key=lambda p: p.score, reverse=True)
+        if proposals:
+            top_prop = proposals[0]
             return AffordanceQueryVerdict(
                 decision="ready",
                 entity_id=entity_id,
@@ -1194,36 +2035,265 @@ class AffordanceAnalyzer:
                 entity_geometry=geom,
                 hollow_rim=hollow,
                 prior_consistency=prior_verdict,
-                proposals=(prop,),
-                approach_clearance=g_verdict.approach_clearance,
+                proposals=tuple(proposals),
+                approach_clearance=best_approach,
                 scene_cursor=rec.cursor,
                 supporting_observations=supporting,
                 decision_ns=decision_ns,
                 decision_clock_id=decision_clock_id,
                 freshness_status=fresh_status,
-                reason=f"{aff_type}_affordance_certified",
-                metrics={**fresh_metrics, **prior_verdict.metrics, **g_verdict.metrics},
+                reason=f"{top_prop.affordance_type}_affordance_certified",
+                metrics={
+                    **fresh_metrics,
+                    **prior_verdict.metrics,
+                    **(g_verdict.metrics if g_verdict is not None else {}),
+                    "rim_radius_m": hollow.rim_radius_m if hollow is not None else None,
+                    "handle_detected": bool(handle is not None and handle.is_detected),
+                    "tapered_neck_detected": bool(neck is not None and neck.is_tapered),
+                    "avoid_parts": sorted(blocked_parts),
+                },
+                protruding_handle=handle,
+                tapered_neck=neck,
+            )
+
+        # No certified proposal survived (e.g., forbidden parts excluded rim/body and handle is occluded)
+        if blocked_parts:
+            return AffordanceQueryVerdict(
+                decision="unknown",
+                entity_id=entity_id,
+                intent=intent,
+                entity_geometry=geom,
+                hollow_rim=hollow,
+                prior_consistency=prior_verdict,
+                proposals=(),
+                approach_clearance=g_verdict.approach_clearance if g_verdict is not None else None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason=f"no_allowed_graspable_part_visible_given_avoid_parts:{','.join(sorted(blocked_parts))}",
+                missing_evidence=(f"unoccluded_safe_part:{entity_id}",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"unoccluded_safe_part:{entity_id}",),
+                    target_entity_id=entity_id,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        geom.centroid_xyz_m[0],
+                        geom.centroid_xyz_m[1],
+                        geom.top_z_m + 0.22,
+                    ),
+                    reason="No allowed functional part (e.g., handle) is observable from current views; inspect around the object before grasping.",
+                ),
+                metrics={**fresh_metrics, **prior_verdict.metrics, "avoid_parts": sorted(blocked_parts)},
+                protruding_handle=handle,
+                tapered_neck=neck,
             )
 
         return AffordanceQueryVerdict(
-            decision=g_verdict.decision,
+            decision=g_verdict.decision if g_verdict is not None else "blocked",
             entity_id=entity_id,
             intent=intent,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
             proposals=(),
-            approach_clearance=g_verdict.approach_clearance,
+            approach_clearance=g_verdict.approach_clearance if g_verdict is not None else None,
             scene_cursor=rec.cursor,
             supporting_observations=supporting,
             decision_ns=decision_ns,
             decision_clock_id=decision_clock_id,
             freshness_status=fresh_status,
-            reason=g_verdict.reason,
-            missing_evidence=g_verdict.missing_evidence,
-            reobservation_hint=g_verdict.reobservation_hint,
-            metrics={**fresh_metrics, **prior_verdict.metrics, **g_verdict.metrics},
+            reason=g_verdict.reason if g_verdict is not None else "no_feasible_affordance_proposal",
+            missing_evidence=g_verdict.missing_evidence if g_verdict is not None else (),
+            reobservation_hint=g_verdict.reobservation_hint if g_verdict is not None else None,
+            metrics={**fresh_metrics, **prior_verdict.metrics, **(g_verdict.metrics if g_verdict is not None else {})},
+            protruding_handle=handle,
+            tapered_neck=neck,
         )
+
+    def discover_prior_consistent_candidates(
+        self,
+        prior_label_or_spec_id: str | None = None,
+        *,
+        prior_spec: ObjectAffordanceSpec | None = None,
+        exclude_xy_m: Sequence[tuple[float, float]] = (),
+        exclude_radius_m: float = 0.065,
+        exclude_registered_regions: bool = True,
+        cursor: SceneCursor | None = None,
+        pitch_m: float = 0.004,
+        min_height_m: float = 0.020,
+        max_candidates: int = 8,
+    ) -> list[PriorConsistentCandidate3D]:
+        """Segment tabletop 3D foreground clusters and return those physically consistent with a prior.
+
+        Purely geometric and oracle-free: enables upstream orchestrators (e.g., SIRA) to
+        run evidence-guided visual re-verification or closed-loop recovery when an initial
+        VLM grounding triggers a ``prior_consistency.status == "conflict"``.
+        """
+        rec = self.evaluator._resolve_record(cursor)
+        spec = prior_spec if prior_spec is not None else self.registry.resolve(prior_label_or_spec_id)
+        if rec is None or spec is None:
+            return []
+
+        primary_cam = self.evaluator._select_primary_camera(rec)
+        primary_view = rec.views[primary_cam]
+        first_region = next(iter(self.evaluator._regions.values()), None)
+        support_z = (
+            first_region.support_plane_z_m
+            if first_region is not None
+            else estimate_support_plane_z(
+                primary_view.depth_to_world()[primary_view.effective_valid_mask()],
+                workspace_xy=self.evaluator._workspace_bounds_xy_m,
+            )
+        )
+
+        x0, x1, y0, y1 = self.evaluator._workspace_bounds_xy_m
+        nx = max(16, int(np.ceil((x1 - x0) / pitch_m)))
+        ny = max(16, int(np.ceil((y1 - y0) / pitch_m)))
+        zmax = np.full((nx, ny), -np.inf, dtype=np.float64)
+        obs = np.zeros((nx, ny), dtype=bool)
+        for view in rec.views.values():
+            pw = view.depth_to_world()
+            val = view.effective_valid_mask()
+            if not val.any():
+                continue
+            pts = pw[val]
+            in_ws = (
+                (pts[:, 0] >= x0)
+                & (pts[:, 0] < x1)
+                & (pts[:, 1] >= y0)
+                & (pts[:, 1] < y1)
+                & (pts[:, 2] >= support_z - 0.02)
+                & (pts[:, 2] <= support_z + 0.30)
+            )
+            pts = pts[in_ws]
+            if len(pts) == 0:
+                continue
+            ix = np.clip(((pts[:, 0] - x0) / pitch_m).astype(np.int32), 0, nx - 1)
+            iy = np.clip(((pts[:, 1] - y0) / pitch_m).astype(np.int32), 0, ny - 1)
+            np.maximum.at(zmax, (ix, iy), pts[:, 2])
+            obs[ix, iy] = True
+
+        fg = obs & (zmax > support_z + min_height_m)
+        if exclude_registered_regions:
+            gx_grid = x0 + (np.arange(nx) + 0.5) * pitch_m
+            gy_grid = y0 + (np.arange(ny) + 0.5) * pitch_m
+            GX, GY = np.meshgrid(gx_grid, gy_grid, indexing="ij")
+            for reg in self.evaluator._regions.values():
+                if ":" in reg.region_id:
+                    continue
+                rx0, rx1, ry0, ry1 = reg.outer_bounds_xy_m
+                fg &= ~((GX >= rx0 - 0.015) & (GX <= rx1 + 0.015) & (GY >= ry0 - 0.015) & (GY <= ry1 + 0.015))
+
+        if not fg.any():
+            return []
+
+        # Morphological closing slightly bridges sparse depth pixels without merging distinct objects
+        grouped = ndimage.binary_dilation(fg, iterations=1)
+        labels, n_comp = ndimage.label(grouped)
+        candidates: list[PriorConsistentCandidate3D] = []
+        mobile_cam = self.evaluator._select_mobile_camera_id(rec)
+
+        for cid in range(1, n_comp + 1):
+            comp_mask = (labels == cid) & fg
+            if int(comp_mask.sum()) < 14:
+                continue
+            ixs, iys = np.where(comp_mask)
+            cx = float(np.median(x0 + (ixs + 0.5) * pitch_m))
+            cy = float(np.median(y0 + (iys + 0.5) * pitch_m))
+            cz = float(np.percentile(zmax[ixs, iys], 85))
+            if any(float(np.hypot(cx - ex, cy - ey)) < exclude_radius_m for ex, ey in exclude_xy_m):
+                continue
+
+            geom, (lzmax, _, lmask, lgx0, lgy0) = reconstruct_entity_geometry_from_rgbd(
+                list(rec.views.values()),
+                entity_id=f"cand_{cid}",
+                seed_world_xyz_m=(cx, cy, cz),
+                support_plane_z_m=support_z,
+                search_radius_m=0.13,
+                pitch_m=0.003,
+            )
+            if geom is None:
+                continue
+            hollow = detect_hollow_rim_geometry(
+                lzmax, lmask, gx0=lgx0, gy0=lgy0, pitch_m=0.003, support_plane_z_m=support_z
+            )
+            p_verdict = check_prior_consistency(geom, spec, hollow_rim=hollow)
+            if p_verdict.status != "consistent":
+                continue
+
+            # Score by closeness to the midpoint of the prior's expected height & footprint ranges
+            err = 0.0
+            if spec.height_range_m is not None:
+                h_mid = 0.5 * (spec.height_range_m[0] + spec.height_range_m[1])
+                h_half = max(0.015, 0.5 * (spec.height_range_m[1] - spec.height_range_m[0]))
+                err += abs(geom.height_m - h_mid) / h_half
+            if spec.minor_width_range_m is not None:
+                w_mid = 0.5 * (spec.minor_width_range_m[0] + spec.minor_width_range_m[1])
+                w_half = max(0.015, 0.5 * (spec.minor_width_range_m[1] - spec.minor_width_range_m[0]))
+                err += abs(geom.minor_width_m - w_mid) / w_half
+            if spec.major_length_range_m is not None:
+                l_mid = 0.5 * (spec.major_length_range_m[0] + spec.major_length_range_m[1])
+                l_half = max(0.015, 0.5 * (spec.major_length_range_m[1] - spec.major_length_range_m[0]))
+                err += abs(geom.major_length_m - l_mid) / l_half
+            score = float(1.0 / (1.0 + err))
+
+            # Pick an actual observed foreground pixel on the candidate's surface in primary_view
+            # (avoids 1px oblique top-rim overshoot onto background behind the object!)
+            p_pw = primary_view.depth_to_world()
+            p_val = primary_view.effective_valid_mask()
+            on_obj = (
+                p_val
+                & (np.hypot(p_pw[..., 0] - geom.centroid_xyz_m[0], p_pw[..., 1] - geom.centroid_xyz_m[1]) <= max(0.035, 0.5 * geom.major_length_m))
+                & (p_pw[..., 2] >= support_z + 0.015)
+            )
+            if on_obj.any():
+                ov, ou = np.where(on_obj)
+                target_pt = np.asarray(geom.top_centroid_xyz_m, dtype=np.float64)
+                d_surf = np.linalg.norm(p_pw[ov, ou] - target_pt, axis=1)
+                best_idx = int(np.argmin(d_surf))
+                uv = (
+                    int(np.clip(int(ou[best_idx]), self.evaluator.patch_radius, primary_view.image_width - self.evaluator.patch_radius - 1)),
+                    int(np.clip(int(ov[best_idx]), self.evaluator.patch_radius, primary_view.image_height - self.evaluator.patch_radius - 1)),
+                )
+            else:
+                u, v, _ = primary_view.project_world_to_pixel(geom.top_centroid_xyz_m)
+                uv = (
+                    int(np.clip(round(u), self.evaluator.patch_radius, primary_view.image_width - self.evaluator.patch_radius - 1)),
+                    int(np.clip(round(v), self.evaluator.patch_radius, primary_view.image_height - self.evaluator.patch_radius - 1)),
+                )
+            hint = ReobservationHint(
+                missing_evidence=(f"visual_identity_reverification:{spec.spec_id}",),
+                target_entity_id=f"cand_{cid}",
+                region_id=None,
+                recommended_camera_role="mobile",
+                recommended_camera_id=mobile_cam,
+                recommended_viewpoint_xyz_m=(
+                    geom.top_centroid_xyz_m[0],
+                    geom.top_centroid_xyz_m[1],
+                    geom.top_z_m + 0.18,
+                ),
+                reason=f"Physically consistent 3D tabletop candidate for {spec.spec_id}; inspect close-up to confirm identity.",
+            )
+            candidates.append(
+                PriorConsistentCandidate3D(
+                    candidate_id=f"cand_{cid}",
+                    camera_id=primary_cam,
+                    pixel_uv=uv,
+                    world_xyz_m=geom.top_centroid_xyz_m,
+                    entity_geometry=geom,
+                    hollow_rim=hollow,
+                    prior_consistency=p_verdict,
+                    reobservation_hint=hint,
+                    score=score,
+                )
+            )
+
+        candidates.sort(key=lambda c: c.score, reverse=True)
+        return candidates[:max_candidates]
 
 
 __all__ = [
@@ -1235,7 +2305,17 @@ __all__ = [
     "ObjectAffordanceSpec",
     "ObjectKnowledgeRegistry",
     "PriorConsistencyVerdict",
+    "PriorConsistentCandidate3D",
     "PrismaticArticulationVerdict",
+    "ProtrudingHandleGeometry3D",
+    "RevoluteArticulationVerdict",
+    "TaperedNeckGeometry3D",
     "check_prior_consistency",
+    "default_catalog_path",
     "detect_hollow_rim_geometry",
+    "detect_protruding_handle_geometry",
+    "detect_tapered_neck_geometry",
+    "estimate_local_surface_normal_3d",
+    "estimate_local_surface_normal_xy",
+    "project_2d_part_hints_to_3d",
 ]
