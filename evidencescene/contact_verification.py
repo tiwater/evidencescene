@@ -231,7 +231,7 @@ def evaluate_point_ray_observability(
     """Evaluate 3D camera-ray visibility at `point_world_xyz_m` without fabricating geometry.
 
     Returns:
-      - `status`: `"observed_surface"` | `"observed_free"` | `"occluded_unknown"` | `"unknown"`
+      - `status`: `"observed_surface"` | `"observed_free"` | `"multi_view_conflict"` | `"occluded_unknown"` | `"unknown"`
       - `surface_cameras`, `free_cameras`, `occluded_cameras`
       - `max_penetration_behind_surface_m`: positive if `point_world_xyz_m` lies behind a measured foreground surface
     """
@@ -328,19 +328,9 @@ def _estimate_local_normal(
         return None, False
     normal = normal / n_norm
 
-    # 1. Volumetric 3D entity interior disambiguation: when `points_m` has real 3D thickness along `normal`
-    # and `query_xyz` lies on an outer boundary face, the rest of the entity sits on the inward (-normal) side,
-    # even when an overhead/front camera views a side or back face at a grazing or occluded angle!
-    if is_closed_entity and len(points_m) >= 8:
-        proj_all = (points_m - query_xyz[None, :]) @ normal
-        span_n = float(np.percentile(proj_all, 95) - np.percentile(proj_all, 5))
-        med_proj = float(np.median(proj_all))
-        if span_n >= 0.015 and abs(med_proj) >= 0.006:
-            if med_proj > 0.0:
-                normal = -normal
-            return (float(normal[0]), float(normal[1]), float(normal[2])), True
-
-    # 2. Non-grazing observing camera ray disambiguation (`|cos_incidence| >= 0.15`)
+    # 1. Non-grazing observing `surface_cameras` ray disambiguation (`|cos_incidence| >= 0.15`).
+    #    Direct physical visibility proof of which side faces free space — valid for both convex
+    #    objects AND concave containers (bowls, open drawers, trays) where interior-median fails.
     if camera_positions_m:
         unit_rays: list[np.ndarray] = []
         for cam_p in camera_positions_m:
@@ -358,6 +348,19 @@ def _estimate_local_normal(
                     if cos_inc < 0.0:
                         normal = -normal
                     return (float(normal[0]), float(normal[1]), float(normal[2])), True
+
+    # 2. Volumetric 3D entity interior fallback: when no non-grazing surface camera observed the face
+    #    (e.g., side or back wall under an overhead camera), orient outward away from the body's slab center
+    #    using robust [5%, 95%] bounds (unlike median, works even when one sampled face holds >=50% of points).
+    if is_closed_entity and len(points_m) >= 8:
+        proj_all = (points_m - query_xyz[None, :]) @ normal
+        p5, p95 = np.percentile(proj_all, [5, 95])
+        span_n = float(p95 - p5)
+        mid_proj = 0.5 * float(p5 + p95)
+        if span_n >= 0.015 and abs(mid_proj) >= max(0.006, 0.20 * span_n):
+            if mid_proj > 0.0:
+                normal = -normal
+            return (float(normal[0]), float(normal[1]), float(normal[2])), True
 
     # 3. Calibrated horizontal tabletop upward normal (+Z)
     if is_tabletop and abs(float(normal[2])) >= 0.5:
@@ -467,11 +470,9 @@ def verify_contact_against_snapshot(
         for rv in ray_views
     }
     surf_cam_ids = ray_info["surface_cameras"]
-    orient_cam_positions = (
-        [cam_pos_by_id[cid] for cid in surf_cam_ids if cid in cam_pos_by_id]
-        if surf_cam_ids
-        else list(cam_pos_by_id.values())
-    )
+    # Only cameras that directly observed the surface at `query_xyz` are valid visibility proofs
+    # of outward normal orientation; never fall back to occluded or out-of-FOV cameras.
+    orient_cam_positions = [cam_pos_by_id[cid] for cid in surf_cam_ids if cid in cam_pos_by_id]
     nearest_id, nearest_dist, surf_normal, norm_disambiguated = _find_nearest_measured_surface(
         snapshot,
         query_xyz,
@@ -606,7 +607,14 @@ def verify_contact_against_snapshot(
         )
 
     if obs.post_stop_state == "contact_lost":
-        obs_mode = "observed_free" if ray_status == "observed_free" else ("observed_surface" if near_surface else "unknown")
+        if ray_status == "multi_view_conflict":
+            obs_mode = "multi_view_conflict"
+        elif ray_status == "observed_free":
+            obs_mode = "observed_free"
+        elif near_surface:
+            obs_mode = "observed_surface"
+        else:
+            obs_mode = "unknown"
         return SpatialContactVerification(
             verdict="surface_yielded_or_separated",
             consistent=True if ray_status == "observed_free" else None,
@@ -658,7 +666,14 @@ def verify_contact_against_snapshot(
             evidence_source=ev_src,
         )
 
-    obs_free_label = "observed_free" if ray_status == "observed_free" else ("observed_surface" if near_surface else "unknown")
+    if ray_status == "multi_view_conflict":
+        obs_free_label = "multi_view_conflict"
+    elif ray_status == "observed_free":
+        obs_free_label = "observed_free"
+    elif near_surface:
+        obs_free_label = "observed_surface"
+    else:
+        obs_free_label = "unknown"
     return SpatialContactVerification(
         verdict="consistent_free_motion",
         consistent=True,

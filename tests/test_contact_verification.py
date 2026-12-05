@@ -499,3 +499,161 @@ def test_overhead_camera_3d_entity_side_wall_normal_not_inverted() -> None:
     )
     assert invalid_side.verdict == "direction_inconsistent_contact"
     assert invalid_side.consistent is False
+
+
+def test_concave_container_floor_normal_uses_observing_surface_camera() -> None:
+    """Downward contact on the inside bottom of a concave bowl/drawer must orient normal +Z via observing camera."""
+    from evidencescene.observability.factor_graph_observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, SceneStore
+
+    store = SceneStore("ws_concave_bowl")
+    snap = store.snapshot()
+    # Flat inner floor at z=0.01 (r <= 0.042) plus raised cylindrical rim/walls up to z=0.07
+    xs = np.linspace(-0.04, 0.04, 7)
+    floor_pts = np.array([[0.30 + x, y, 0.01] for x in xs for y in xs if x * x + y * y <= 0.042**2], dtype=np.float64)
+    thetas = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
+    zs = np.linspace(0.015, 0.07, 10)
+    wall_pts = np.array(
+        [[0.30 + 0.05 * np.cos(t), 0.05 * np.sin(t), z] for t in thetas for z in zs],
+        dtype=np.float64,
+    )
+    all_pts = np.vstack([floor_pts, wall_pts])
+    geom = ObjectSurface.from_points(
+        "bowl",
+        GeometryRef("test", 1, 1),
+        ("obs_1",),
+        all_pts,
+        np.ones((len(all_pts),), dtype=np.int64),
+    )
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+    snap = store.publish_pose(
+        snap.cursor,
+        "bowl",
+        np.eye(4, dtype=np.float64),
+        frame_id=snap.frame_id,
+        gate=gate,
+        source_id="rgbd",
+        observation_id="obs_1",
+        sensor_clock_id="clk",
+        observation_ns=1_000,
+        geometry=geom,
+        tangent=PoseTangent("entity_from_scene", "right"),
+    )
+
+    T_wc = np.array(
+        [
+            [0.0, 1.0, 0.0, 0.30],
+            [1.0, 0.0, 0.0, 0.00],
+            [0.0, 0.0, -1.0, 0.70],
+            [0.0, 0.0, 0.0, 1.00],
+        ],
+        dtype=np.float64,
+    )
+    K = np.array([[180.0, 0.0, 80.0], [0.0, 180.0, 60.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    dep = np.full((120, 160), 0.69, dtype=np.float32)  # overhead camera directly observes floor at z=0.01
+    overhead_ray = CalibratedDepthRayView(
+        camera_id="overhead",
+        depth_m=dep,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T_wc,
+    )
+
+    # 1. Valid downward placement (-Z) onto bowl inner bottom
+    valid_drop = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.30, 0.00, 0.011],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [0.0, 0.0, -1.0],
+            "expected_target_id": "bowl",
+            "evidence_source": "simulator",
+        },
+        ray_views=[overhead_ray],
+    )
+    assert valid_drop.verdict == "expected_surface_contact"
+    assert valid_drop.consistent is True
+    assert valid_drop.estimated_surface_normal_xyz is not None
+    assert valid_drop.estimated_surface_normal_xyz[2] > 0.95
+    assert valid_drop.normal_opposition_cos is not None and valid_drop.normal_opposition_cos > 0.95
+
+    # 2. Invalid upward pull (+Z) away from bowl inner bottom is still rejected
+    invalid_pull = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.30, 0.00, 0.011],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [0.0, 0.0, 1.0],
+            "expected_target_id": "bowl",
+            "evidence_source": "simulator",
+        },
+        ray_views=[overhead_ray],
+    )
+    assert invalid_pull.verdict == "direction_inconsistent_contact"
+    assert invalid_pull.consistent is False
+
+
+def test_occluded_camera_does_not_force_thin_wall_normal_inversion() -> None:
+    """An occluded camera that cannot see a single-sided wall must not disambiguate its normal and falsely reject contact."""
+    from evidencescene.observability.factor_graph_observability import evaluate_schur_observability_gate
+    from evidencescene.spatial_state import GeometryRef, ObjectSurface, PoseTangent, SceneStore
+
+    store = SceneStore("ws_occluded_sheet")
+    snap = store.snapshot()
+    ys = np.linspace(-0.03, 0.03, 7)
+    zs = np.linspace(0.01, 0.07, 7)
+    sheet = np.array([[0.33, y, z] for y in ys for z in zs], dtype=np.float64)
+    geom = ObjectSurface.from_points(
+        "thin_wall",
+        GeometryRef("test", 1, 1),
+        ("obs_1",),
+        sheet,
+        np.ones((len(sheet),), dtype=np.int64),
+    )
+    gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+    snap = store.publish_pose(
+        snap.cursor,
+        "thin_wall",
+        np.eye(4, dtype=np.float64),
+        frame_id=snap.frame_id,
+        gate=gate,
+        source_id="rgbd",
+        observation_id="obs_1",
+        sensor_clock_id="clk",
+        observation_ns=1_000,
+        geometry=geom,
+        tangent=PoseTangent("entity_from_scene", "right"),
+    )
+
+    # Camera at x=0.0 looking +X, occluded by a foreground obstacle at x=0.15 (depth=0.15 < 0.33)
+    T_wc = np.array(
+        [
+            [0.0, 0.0, 1.0, 0.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, -1.0, 0.0, 0.04],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    K = np.array([[180.0, 0.0, 80.0], [0.0, 180.0, 60.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    dep = np.full((120, 160), 0.15, dtype=np.float32)
+    occluded_ray = CalibratedDepthRayView(
+        camera_id="cam_occluded",
+        depth_m=dep,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T_wc,
+    )
+
+    res = verify_contact_against_snapshot(
+        snap,
+        {
+            "contact_point_xyz_m": [0.331, 0.00, 0.04],
+            "post_stop_state": "sustained_preload",
+            "push_direction_xyz": [-1.0, 0.0, 0.0],
+            "expected_target_id": "thin_wall",
+            "evidence_source": "simulator",
+        },
+        ray_views=[occluded_ray],
+    )
+    assert res.verdict == "expected_surface_contact"
+    assert res.consistent is True
+    assert res.normal_opposition_cos is not None and res.normal_opposition_cos > 0.95
