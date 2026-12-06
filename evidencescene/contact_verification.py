@@ -837,6 +837,11 @@ def verify_contact_against_evaluator(
             T_wc = np.eye(4, dtype=np.float64)
             T_wc[:3, :3] = rot
             T_wc[:3, 3] = np.asarray(view.camera_position_m, dtype=np.float64)
+            eff_mask = view.valid_mask
+            excl_mask = getattr(view, "exclude_mask", None)
+            if excl_mask is not None:
+                excl_bool = np.asarray(excl_mask, dtype=bool)
+                eff_mask = (~excl_bool) if eff_mask is None else (np.asarray(eff_mask, dtype=bool) & (~excl_bool))
             ray_views.append(
                 CalibratedDepthRayView(
                     camera_id=str(cam_id),
@@ -845,7 +850,7 @@ def verify_contact_against_evaluator(
                     world_from_camera_4x4=T_wc,
                     min_depth_m=float(view.min_depth_m),
                     max_depth_m=float(view.max_depth_m),
-                    valid_mask=view.valid_mask,
+                    valid_mask=eff_mask,
                 )
             )
     return verify_contact_against_snapshot(

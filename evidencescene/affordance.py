@@ -44,9 +44,11 @@ import numpy as np
 from scipy import ndimage
 
 from evidencescene.spatial_relations import (
+    ActiveEntitiesProjection,
     ApproachClearanceVerdict,
     CalibratedCameraObservation,
     EntityGeometry3D,
+    MeasuredAffordanceAnchor,
     RegionClearanceVerdict,
     ReobservationHint,
     SpatialRelationEvaluator,
@@ -382,6 +384,31 @@ class PriorConsistentCandidate3D:
     prior_consistency: PriorConsistencyVerdict
     reobservation_hint: ReobservationHint
     score: float
+
+
+def _dominant_angular_cluster_median(angles: Sequence[float], *, half_width_rad: float = 0.15) -> float:
+    """Return the median of the densest angular cluster within ``±half_width_rad`` (robust to adjacent doors/walls)."""
+    arr = np.sort(np.asarray(angles, dtype=np.float64))
+    n = len(arr)
+    if n == 0:
+        raise ValueError("angles must be non-empty")
+    if n <= 3:
+        return float(np.median(arr))
+    width = 2.0 * max(0.02, float(half_width_rad))
+    best_lo = 0
+    best_hi = 0
+    best_count = 0
+    j = 0
+    for i in range(n):
+        limit = arr[i] + width
+        while j < n and arr[j] <= limit:
+            j += 1
+        cnt = j - i
+        if cnt > best_count:
+            best_count = cnt
+            best_lo = i
+            best_hi = j
+    return float(np.median(arr[best_lo:best_hi]))
 
 
 def estimate_local_surface_normal_3d(
@@ -878,6 +905,7 @@ class AffordanceAnalyzer:
                 str,  # axis ("z" | "horizontal")
                 int,  # epoch
                 str,  # baseline_state ("closed" | "open")
+                tuple[float, float] | None,  # outward door_front_xy (when disambiguated)
             ],
         ] = {}
 
@@ -1045,6 +1073,14 @@ class AffordanceAnalyzer:
             return False
         n_unit = (float(n_vec[0] / norm), float(n_vec[1] / norm))
         self._prismatic_baselines[str(fixture_id)] = (face_xyz, n_unit, rec.cursor.epoch, baseline_state)
+        self.evaluator.register_affordance_anchor(
+            f"{fixture_id}:front_face",
+            face_xyz,
+            entity_id=str(fixture_id),
+            kind="prismatic_front_face",
+            cursor=rec.cursor,
+            metadata={"pull_normal_xy": list(n_unit), "baseline_state": baseline_state},
+        )
         return True
 
     def assess_prismatic_articulation(
@@ -1057,8 +1093,13 @@ class AffordanceAnalyzer:
         maximum_age_ns: int | None = None,
         closed_threshold_m: float = 0.025,
         open_threshold_m: float = 0.080,
+        max_travel_m: float = 0.45,
+        camera_ids: Sequence[str] | None = None,
     ) -> PrismaticArticulationVerdict:
         """Measure signed 3D prismatic extension along a registered fixture's pull normal."""
+        if not np.isfinite(max_travel_m) or float(max_travel_m) <= 0.0:
+            raise ValueError("max_travel_m must be a positive finite float")
+        travel = max(0.05, float(max_travel_m))
         rec = self.evaluator._resolve_record(cursor)
         if rec is None or fixture_id not in self._prismatic_baselines:
             cur = self.evaluator.store.snapshot().cursor
@@ -1096,7 +1137,11 @@ class AffordanceAnalyzer:
                 missing_evidence=(f"prismatic_baseline:{fixture_id}",),
             )
 
-        active_cams = list(rec.views.keys())
+        active_cams = self.evaluator._active_camera_ids_for_record(
+            rec,
+            camera_ids=camera_ids,
+            prefer_current_station=True,
+        )
         supporting = tuple(rec.supporting[c] for c in active_cams)
         fresh_status, fresh_missing, fresh_metrics = self.evaluator._check_freshness(
             rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
@@ -1140,7 +1185,7 @@ class AffordanceAnalyzer:
             dxy = pts[:, :2] - base_xy
             lat = np.abs(dxy @ t_arr)
             along = dxy @ n_arr
-            along_lo, along_hi = (-0.22, 0.04) if baseline_state == "open" else (-0.04, 0.22)
+            along_lo, along_hi = (-travel, 0.04) if baseline_state == "open" else (-0.04, travel)
             sel = (dz <= 0.030) & (lat <= 0.035) & (along >= along_lo) & (along <= along_hi)
             if sel.any():
                 proj_vals.extend(along[sel].tolist())
@@ -1204,6 +1249,23 @@ class AffordanceAnalyzer:
             else:
                 state = "open"
 
+        self.evaluator.register_affordance_anchor(
+            f"{fixture_id}:front_face",
+            cur_face_xyz,
+            entity_id=str(fixture_id),
+            kind="prismatic_front_face",
+            cursor=rec.cursor,
+            metadata={"extension_m": round(ext_m, 5), "state": state},
+        )
+        self.evaluator.register_affordance_anchor(
+            f"{fixture_id}:pull_approach",
+            approach_xyz,
+            entity_id=str(fixture_id),
+            kind="prismatic_pull_approach",
+            cursor=rec.cursor,
+            metadata={"extension_m": round(ext_m, 5), "state": state},
+        )
+
         return PrismaticArticulationVerdict(
             decision=state,
             fixture_id=fixture_id,
@@ -1217,7 +1279,13 @@ class AffordanceAnalyzer:
             decision_clock_id=decision_clock_id,
             freshness_status=fresh_status,
             reason=f"prismatic_front_face_extension_measured_{state}",
-            metrics={**fresh_metrics, "extension_m": ext_m, "face_sample_count": len(proj_vals)},
+            metrics={
+                **fresh_metrics,
+                "extension_m": ext_m,
+                "max_travel_m": travel,
+                "face_sample_count": len(proj_vals),
+                "active_cameras": list(active_cams),
+            },
         )
 
     def register_revolute_fixture(
@@ -1255,7 +1323,35 @@ class AffordanceAnalyzer:
         lever = float(np.linalg.norm(np.asarray(panel_xyz[:2]) - np.asarray(hinge_t[:2]))) if hinge_axis == "z" else float(np.linalg.norm(np.asarray(panel_xyz) - np.asarray(hinge_t)))
         if lever < 0.03:
             return False
-        self._revolute_baselines[str(fixture_id)] = (hinge_t, panel_xyz, hinge_axis, rec.cursor.epoch, baseline_state)
+        door_front_xy: tuple[float, float] | None = None
+        if hinge_axis == "z" and baseline_state == "closed":
+            v0_xy = np.asarray(panel_xyz[:2], dtype=np.float64) - np.asarray(hinge_t[:2], dtype=np.float64)
+            v0_n = float(np.linalg.norm(v0_xy))
+            if v0_n > 1e-6:
+                perp = np.array([-v0_xy[1] / v0_n, v0_xy[0] / v0_n], dtype=np.float64)
+                to_cam_xy = np.asarray(view.camera_position_m[:2], dtype=np.float64) - np.asarray(panel_xyz[:2], dtype=np.float64)
+                proj_front = float(np.dot(to_cam_xy, perp))
+                if abs(proj_front) >= 0.05:
+                    if proj_front < 0.0:
+                        perp = -perp
+                    door_front_xy = (float(perp[0]), float(perp[1]))
+        self._revolute_baselines[str(fixture_id)] = (hinge_t, panel_xyz, hinge_axis, rec.cursor.epoch, baseline_state, door_front_xy)
+        self.evaluator.register_affordance_anchor(
+            f"{fixture_id}:hinge",
+            hinge_t,
+            entity_id=str(fixture_id),
+            kind="revolute_hinge",
+            cursor=rec.cursor,
+            metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
+        )
+        self.evaluator.register_affordance_anchor(
+            f"{fixture_id}:panel_point",
+            panel_xyz,
+            entity_id=str(fixture_id),
+            kind="revolute_panel_point",
+            cursor=rec.cursor,
+            metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
+        )
         return True
 
     def assess_revolute_articulation(
@@ -1268,6 +1364,8 @@ class AffordanceAnalyzer:
         maximum_age_ns: int | None = None,
         closed_threshold_rad: float = 0.14,
         open_threshold_rad: float = 0.45,
+        max_opening_angle_rad: float = 2.4,
+        camera_ids: Sequence[str] | None = None,
     ) -> RevoluteArticulationVerdict:
         """Measure 3D swing angle of a registered revolute door/lid around its hinge axis."""
         rec = self.evaluator._resolve_record(cursor)
@@ -1289,7 +1387,12 @@ class AffordanceAnalyzer:
                 missing_evidence=(f"revolute_baseline:{fixture_id}",),
             )
 
-        hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state = self._revolute_baselines[fixture_id]
+        rev_entry = self._revolute_baselines[fixture_id]
+        if len(rev_entry) == 6:
+            hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy = rev_entry
+        else:
+            hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state = rev_entry
+            door_front_xy = None
         if base_epoch != rec.cursor.epoch:
             return RevoluteArticulationVerdict(
                 decision="unknown",
@@ -1307,7 +1410,11 @@ class AffordanceAnalyzer:
                 missing_evidence=(f"revolute_baseline:{fixture_id}",),
             )
 
-        active_cams = list(rec.views.keys())
+        active_cams = self.evaluator._active_camera_ids_for_record(
+            rec,
+            camera_ids=camera_ids,
+            prefer_current_station=True,
+        )
         supporting = tuple(rec.supporting[c] for c in active_cams)
         fresh_status, fresh_missing, fresh_metrics = self.evaluator._check_freshness(
             rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
@@ -1335,6 +1442,7 @@ class AffordanceAnalyzer:
         # Sample points along the arc swept by base_panel_xyz around hinge_xyz at lever radius r_lever
         h_arr = np.asarray(hinge_xyz, dtype=np.float64)
         b_arr = np.asarray(base_panel_xyz, dtype=np.float64)
+        max_ang = max(0.3, float(max_opening_angle_rad))
         if hinge_axis == "z":
             v0 = b_arr[:2] - h_arr[:2]
             r_lever = float(np.linalg.norm(v0))
@@ -1352,10 +1460,13 @@ class AffordanceAnalyzer:
                 dxy = pts[:, :2] - h_arr[:2]
                 rs = np.linalg.norm(dxy, axis=1)
                 sel = (dz <= 0.030) & (np.abs(rs - r_lever) <= 0.025)
+                if door_front_xy is not None:
+                    f_arr = np.asarray(door_front_xy, dtype=np.float64)
+                    sel &= (dxy @ f_arr) >= -0.035
                 if sel.any():
                     cur_ang = np.arctan2(dxy[sel, 1], dxy[sel, 0])
                     delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
-                    arc_sel = np.abs(delta) <= 2.1
+                    arc_sel = np.abs(delta) <= max_ang
                     if arc_sel.any():
                         angles.extend(delta[arc_sel].tolist())
                         arc_pts.append(pts[sel][arc_sel])
@@ -1385,8 +1496,8 @@ class AffordanceAnalyzer:
                     ),
                     metrics=fresh_metrics,
                 )
-            # Pick the dominant angular cluster (median of arc samples)
-            delta_ang = float(np.median(angles))
+            # Pick the dominant angular cluster (robust to adjacent doors or cabinet side panels)
+            delta_ang = _dominant_angular_cluster_median(angles, half_width_rad=0.15)
             cur_ang_world = ang0 + delta_ang
             cur_pt = (
                 float(hinge_xyz[0] + r_lever * np.cos(cur_ang_world)),
@@ -1425,7 +1536,9 @@ class AffordanceAnalyzer:
                 if sel.any():
                     cur_ang = np.arctan2(dz[sel], rad_xy[sel])
                     delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
-                    angles.extend(delta.tolist())
+                    arc_sel = np.abs(delta) <= max_ang
+                    if arc_sel.any():
+                        angles.extend(delta[arc_sel].tolist())
             if len(angles) < 8:
                 return RevoluteArticulationVerdict(
                     decision="unknown",
@@ -1443,7 +1556,7 @@ class AffordanceAnalyzer:
                     missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
                     metrics=fresh_metrics,
                 )
-            delta_ang = float(np.median(angles))
+            delta_ang = _dominant_angular_cluster_median(angles, half_width_rad=0.15)
             cur_ang_world = ang0 + delta_ang
             cur_pt = (
                 float(hinge_xyz[0] + r_lever * np.cos(cur_ang_world) * u_xy[0]),
@@ -1468,6 +1581,23 @@ class AffordanceAnalyzer:
             else:
                 state = "open"
 
+        self.evaluator.register_affordance_anchor(
+            f"{fixture_id}:panel_point",
+            cur_pt,
+            entity_id=str(fixture_id),
+            kind="revolute_panel_point",
+            cursor=rec.cursor,
+            metadata={"opening_angle_rad": round(delta_ang, 5), "state": state},
+        )
+        self.evaluator.register_affordance_anchor(
+            f"{fixture_id}:swing_approach",
+            approach_pt,
+            entity_id=str(fixture_id),
+            kind="revolute_swing_approach",
+            cursor=rec.cursor,
+            metadata={"opening_angle_rad": round(delta_ang, 5), "state": state},
+        )
+
         return RevoluteArticulationVerdict(
             decision=state,
             fixture_id=fixture_id,
@@ -1481,7 +1611,12 @@ class AffordanceAnalyzer:
             decision_clock_id=decision_clock_id,
             freshness_status=fresh_status,
             reason=f"revolute_opening_angle_measured_{state}",
-            metrics={**fresh_metrics, "opening_angle_rad": delta_ang, "arc_sample_count": len(angles)},
+            metrics={
+                **fresh_metrics,
+                "opening_angle_rad": delta_ang,
+                "arc_sample_count": len(angles),
+                "active_cameras": list(active_cams),
+            },
         )
 
     def query_entity_affordances(
@@ -2028,6 +2163,27 @@ class AffordanceAnalyzer:
         proposals.sort(key=lambda p: p.score, reverse=True)
         if proposals:
             top_prop = proposals[0]
+            self.evaluator.set_entity_affordance_anchors(
+                entity_id,
+                [
+                    MeasuredAffordanceAnchor(
+                        anchor_id=f"{entity_id}:{top_prop.affordance_type}:grasp",
+                        entity_id=str(entity_id),
+                        kind=str(top_prop.affordance_type),
+                        world_xyz_m=top_prop.grasp_xyz_m,
+                        cursor=rec.cursor,
+                        metadata={"target_part": top_prop.target_part, "score": round(float(top_prop.score), 4)},
+                    ),
+                    MeasuredAffordanceAnchor(
+                        anchor_id=f"{entity_id}:{top_prop.affordance_type}:pregrasp",
+                        entity_id=str(entity_id),
+                        kind=f"{top_prop.affordance_type}_approach",
+                        world_xyz_m=top_prop.pregrasp_xyz_m,
+                        cursor=rec.cursor,
+                        metadata={"target_part": top_prop.target_part, "score": round(float(top_prop.score), 4)},
+                    ),
+                ],
+            )
             return AffordanceQueryVerdict(
                 decision="ready",
                 entity_id=entity_id,
@@ -2294,6 +2450,30 @@ class AffordanceAnalyzer:
 
         candidates.sort(key=lambda c: c.score, reverse=True)
         return candidates[:max_candidates]
+
+    def project_active_entities(
+        self,
+        camera_obs: CalibratedCameraObservation,
+        *,
+        include_affordances: bool = True,
+        query_points_xyz_m: Sequence[Sequence[float]] | Mapping[str, Sequence[float]] | None = None,
+        cursor: SceneCursor | None = None,
+        surface_tol_m: float = 0.025,
+        free_margin_m: float = 0.025,
+        occluder_margin_m: float = 0.020,
+        patch_radius_px: int = 1,
+    ) -> ActiveEntitiesProjection:
+        """Delegate pure-geometry 2D projection to the underlying ``SpatialRelationEvaluator``."""
+        return self.evaluator.project_active_entities(
+            camera_obs,
+            include_affordances=include_affordances,
+            query_points_xyz_m=query_points_xyz_m,
+            cursor=cursor,
+            surface_tol_m=surface_tol_m,
+            free_margin_m=free_margin_m,
+            occluder_margin_m=occluder_margin_m,
+            patch_radius_px=patch_radius_px,
+        )
 
 
 __all__ = [

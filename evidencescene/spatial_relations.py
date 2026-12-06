@@ -47,6 +47,9 @@ import numpy as np
 from scipy import ndimage
 
 from evidencescene.spatial_state import (
+    ENTITY_FOV_STATUSES,
+    ENTITY_LIFECYCLE_STATES,
+    EntityLifecycleRecord,
     ObservationFreshness,
     RegisteredDepth,
     RevisionConflict,
@@ -104,6 +107,7 @@ class CalibratedCameraObservation:
     max_depth_m: float = 5.0
     valid_mask: np.ndarray | None = None
     camera_role: str = "general"  # e.g. "static", "mobile", "wrist", "head", "general"
+    exclude_mask: np.ndarray | None = None  # True = excluded pixel (e.g., robot arm/gripper mask)
 
     def __post_init__(self) -> None:
         rgb = np.asarray(self.rgb, dtype=np.uint8)
@@ -131,12 +135,19 @@ class CalibratedCameraObservation:
             if vm.shape != depth.shape:
                 raise ValueError("valid_mask shape must match depth_m shape")
             mask_copy = vm.copy()
+        excl_copy: np.ndarray | None = None
+        if self.exclude_mask is not None:
+            em = np.asarray(self.exclude_mask, dtype=bool)
+            if em.shape != depth.shape:
+                raise ValueError("exclude_mask shape must match depth_m shape")
+            excl_copy = em.copy()
         object.__setattr__(self, "rgb", rgb.copy())
         object.__setattr__(self, "depth_m", depth.copy())
         object.__setattr__(self, "intrinsics_matrix", k.copy())
         object.__setattr__(self, "camera_position_m", pos)
         object.__setattr__(self, "camera_quaternion_wxyz", quat)
         object.__setattr__(self, "valid_mask", mask_copy)
+        object.__setattr__(self, "exclude_mask", excl_copy)
 
     @property
     def image_height(self) -> int:
@@ -226,11 +237,13 @@ class CalibratedCameraObservation:
         return (u, v, z)
 
     def effective_valid_mask(self) -> np.ndarray:
-        """Boolean mask of valid depth pixels respecting sensor range and host self-occlusion mask."""
+        """Boolean mask of valid depth pixels respecting sensor range, valid_mask, and robot/exclude mask."""
         d = self.depth_m
         valid = np.isfinite(d) & (d >= self.min_depth_m) & (d <= self.max_depth_m)
         if self.valid_mask is not None:
             valid &= self.valid_mask
+        if self.exclude_mask is not None:
+            valid &= ~self.exclude_mask
         return valid
 
     def pixel_area_cm2(self) -> np.ndarray:
@@ -443,6 +456,120 @@ class BoundEntitySurface:
     lab_hist: tuple[float, ...]
     cluster: SurfaceCluster3D | None
     source_observation: SupportingObservation
+
+
+@dataclass(frozen=True)
+class MeasuredAffordanceAnchor:
+    """Task-agnostic measured 3D affordance or articulation anchor stored for geometric projection."""
+
+    anchor_id: str
+    entity_id: str | None
+    kind: str
+    world_xyz_m: tuple[float, float, float]
+    cursor: SceneCursor | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "anchor_id": self.anchor_id,
+            "entity_id": self.entity_id,
+            "kind": self.kind,
+            "world_xyz_m": list(self.world_xyz_m),
+            "cursor": asdict(self.cursor) if self.cursor is not None else None,
+            "metadata": dict(self.metadata),
+        }
+
+
+@dataclass(frozen=True)
+class ProjectedPoint2D:
+    """Pure geometric 2D projection of a 3D entity, affordance anchor, or external query point."""
+
+    point_id: str
+    kind: str  # "entity" | "affordance" | "query_point"
+    world_xyz_m: tuple[float, float, float]
+    pixel_uv: tuple[float, float] | None
+    in_frustum: bool
+    camera_depth_m: float | None
+    measured_depth_m: float | None
+    occlusion_status: str  # "visible_surface" | "free_space" | "occluded" | "masked" | "out_of_frustum" | "unknown"
+    entity_id: str | None = None
+    lifecycle_state: str | None = None
+    affordance_kind: str | None = None
+    age_revisions: int | None = None
+    last_verified_cursor: SceneCursor | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "point_id": self.point_id,
+            "kind": self.kind,
+            "world_xyz_m": list(self.world_xyz_m),
+            "pixel_uv": list(self.pixel_uv) if self.pixel_uv is not None else None,
+            "in_frustum": bool(self.in_frustum),
+            "camera_depth_m": float(self.camera_depth_m) if self.camera_depth_m is not None else None,
+            "measured_depth_m": float(self.measured_depth_m) if self.measured_depth_m is not None else None,
+            "occlusion_status": self.occlusion_status,
+            "entity_id": self.entity_id,
+            "lifecycle_state": self.lifecycle_state,
+            "affordance_kind": self.affordance_kind,
+            "age_revisions": self.age_revisions,
+            "last_verified_cursor": asdict(self.last_verified_cursor) if self.last_verified_cursor is not None else None,
+            "metadata": dict(self.metadata),
+        }
+
+
+@dataclass(frozen=True)
+class ActiveEntitiesProjection:
+    """Structured pure-geometry 2D projection bundle for a calibrated camera (zero rendering)."""
+
+    camera_id: str
+    observation_id: str
+    image_width: int
+    image_height: int
+    scene_cursor: SceneCursor
+    entities: tuple[ProjectedPoint2D, ...]
+    affordances: tuple[ProjectedPoint2D, ...]
+    query_points: tuple[ProjectedPoint2D, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "camera_id": self.camera_id,
+            "observation_id": self.observation_id,
+            "image_width": int(self.image_width),
+            "image_height": int(self.image_height),
+            "scene_cursor": asdict(self.scene_cursor),
+            "entities": [item.to_dict() for item in self.entities],
+            "affordances": [item.to_dict() for item in self.affordances],
+            "query_points": [item.to_dict() for item in self.query_points],
+        }
+
+
+@dataclass(frozen=True)
+class LocalROIChangeVerdict:
+    """Evidence-gated micro-change verdict for a small 3D-ROI sphere across two revisions."""
+
+    decision: str  # "changed" | "unchanged" | "unknown" | "unavailable"
+    roi_center_xyz_m: tuple[float, float, float]
+    radius_m: float
+    before_cursor: SceneCursor
+    after_cursor: SceneCursor
+    before_visibility: str  # "visible" | "occluded" | "out_of_fov" | "masked" | "unknown"
+    after_visibility: str  # "visible" | "occluded" | "out_of_fov" | "masked" | "unknown"
+    depth_delta_m: float | None
+    appearance_delta: float | None
+    normal_delta_deg: float | None
+    corroborating_cameras: tuple[str, ...]
+    supporting_observations: tuple[SupportingObservation, ...]
+    decision_ns: int | None
+    decision_clock_id: str | None
+    freshness_status: str
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass
@@ -982,6 +1109,32 @@ def reconstruct_entity_geometry_from_rgbd(
     return geom, (zmax, obs, comp_mask, x0, y0)
 
 
+def _normalize_station_xyyaw(
+    station_xyyaw: Sequence[float] | None,
+) -> tuple[float, float, float] | None:
+    if station_xyyaw is None:
+        return None
+    arr = np.asarray(station_xyyaw, dtype=np.float64).reshape(3)
+    if not np.isfinite(arr).all():
+        raise ValueError("station_xyyaw must contain finite (x, y, yaw) values")
+    return (float(arr[0]), float(arr[1]), float(arr[2]))
+
+
+def _stations_close(
+    a: tuple[float, float, float] | None,
+    b: tuple[float, float, float] | None,
+    *,
+    pos_tol_m: float = 0.025,
+    yaw_tol_rad: float = 0.05,
+) -> bool:
+    if a is None or b is None:
+        return a is b
+    if float(np.hypot(a[0] - b[0], a[1] - b[1])) > pos_tol_m:
+        return False
+    dyaw = float(np.arctan2(np.sin(a[2] - b[2]), np.cos(a[2] - b[2])))
+    return abs(dyaw) <= yaw_tol_rad
+
+
 @dataclass(frozen=True)
 class _PublishedRevisionRecord:
     cursor: SceneCursor
@@ -991,6 +1144,9 @@ class _PublishedRevisionRecord:
     publication_ns: dict[str, int]
     supporting: dict[str, SupportingObservation]
     reference_poses_xyz_m: dict[str, tuple[float, float, float]]
+    station_xyyaw: tuple[float, float, float] | None = None
+    updated_cameras: tuple[str, ...] = ()
+    camera_stations: dict[str, tuple[float, float, float] | None] = field(default_factory=dict)
 
 
 class SpatialRelationEvaluator:
@@ -1023,6 +1179,10 @@ class SpatialRelationEvaluator:
         self._baseline_clusters: list[SurfaceCluster3D] = []
         self._bound_entities: dict[str, BoundEntitySurface] = {}
         self._history_verdicts: list[SpatialRelationVerdict] = []
+        self._entity_lifecycles: dict[str, EntityLifecycleRecord] = {}
+        self._lifecycles_by_cursor: dict[tuple[int, int], dict[str, EntityLifecycleRecord]] = {}
+        self._station_xyyaw: tuple[float, float, float] | None = None
+        self._affordance_anchors: dict[str, MeasuredAffordanceAnchor] = {}
 
     @property
     def regions(self) -> dict[str, WorkspaceRegion3D]:
@@ -1034,6 +1194,18 @@ class SpatialRelationEvaluator:
     @property
     def bound_entities(self) -> dict[str, BoundEntitySurface]:
         return dict(self._bound_entities)
+
+    @property
+    def entity_lifecycles(self) -> dict[str, EntityLifecycleRecord]:
+        return self.list_entity_lifecycles()
+
+    @property
+    def affordance_anchors(self) -> dict[str, MeasuredAffordanceAnchor]:
+        return dict(self._affordance_anchors)
+
+    @property
+    def station_xyyaw(self) -> tuple[float, float, float] | None:
+        return self._station_xyyaw
 
     @property
     def baseline_clusters(self) -> tuple[SurfaceCluster3D, ...]:
@@ -1050,21 +1222,28 @@ class SpatialRelationEvaluator:
         reference_poses_xyz_m: Mapping[str, tuple[float, float, float]] | None = None,
         publication_ns_override: int | None = None,
         preserve_other_cameras: bool = True,
+        station_xyyaw: tuple[float, float, float] | None = None,
     ) -> _PublishedRevisionRecord:
         if not views:
             raise ValueError("At least one CalibratedCameraObservation is required")
         snap = self.store.snapshot()
+        norm_station = _normalize_station_xyyaw(station_xyyaw)
         depth_mm_map: dict[str, np.ndarray] = {}
         pub_ns_map: dict[str, int] = {}
         supp_map: dict[str, SupportingObservation] = {}
         stored_views: dict[str, CalibratedCameraObservation] = {}
         stored_refs: dict[str, tuple[float, float, float]] = {}
+        cam_stations: dict[str, tuple[float, float, float] | None] = {}
+        effective_station = norm_station
         if preserve_other_cameras and self._latest_record is not None and self._latest_record.cursor.epoch == snap.cursor.epoch:
             stored_views.update(self._latest_record.views)
             depth_mm_map.update(self._latest_record.depth_mm)
             pub_ns_map.update(self._latest_record.publication_ns)
             supp_map.update(self._latest_record.supporting)
             stored_refs.update(self._latest_record.reference_poses_xyz_m)
+            cam_stations.update(self._latest_record.camera_stations)
+            if effective_station is None:
+                effective_station = self._latest_record.station_xyyaw
 
         if reference_poses_xyz_m:
             for ref_id, xyz in reference_poses_xyz_m.items():
@@ -1073,6 +1252,7 @@ class SpatialRelationEvaluator:
                     raise ValueError(f"Invalid 3D reference pose for {ref_id!r}")
                 stored_refs[str(ref_id)] = (float(arr[0]), float(arr[1]), float(arr[2]))
 
+        updated_cam_ids: list[str] = []
         for cam_id, view in views.items():
             if cam_id != view.camera_id:
                 raise ValueError(f"Camera key {cam_id!r} mismatches view.camera_id {view.camera_id!r}")
@@ -1082,6 +1262,8 @@ class SpatialRelationEvaluator:
             stored_views[cam_id] = view
             depth_mm_map[cam_id] = mm
             pub_ns_map[cam_id] = pub_ns
+            cam_stations[cam_id] = effective_station
+            updated_cam_ids.append(str(cam_id))
             supp_map[cam_id] = SupportingObservation(
                 camera_id=cam_id,
                 observation_id=view.observation_id,
@@ -1100,9 +1282,13 @@ class SpatialRelationEvaluator:
             publication_ns=pub_ns_map,
             supporting=supp_map,
             reference_poses_xyz_m=stored_refs,
+            station_xyyaw=effective_station,
+            updated_cameras=tuple(updated_cam_ids),
+            camera_stations=cam_stations,
         )
         self._records_by_cursor[(snap.cursor.epoch, snap.cursor.revision)] = rec
         self._latest_record = rec
+        self._station_xyyaw = effective_station
         return rec
 
     def register_baseline(
@@ -1113,6 +1299,7 @@ class SpatialRelationEvaluator:
         entity_bindings: Mapping[str, tuple[str, tuple[int, int]]] | None = None,
         reference_poses_xyz_m: Mapping[str, tuple[float, float, float]] | None = None,
         publication_ns_override: int | None = None,
+        station_xyyaw: tuple[float, float, float] | None = None,
     ) -> SceneCursor:
         """Publish baseline calibrated observations, reconstruct requested regions, and bind entities.
 
@@ -1129,11 +1316,15 @@ class SpatialRelationEvaluator:
             reference_poses_xyz_m=reference_poses_xyz_m,
             publication_ns_override=publication_ns_override,
             preserve_other_cameras=False,
+            station_xyyaw=station_xyyaw,
         )
         self._baseline_record = rec
         self._regions.clear()
         self._region_baseline_heightfields.clear()
         self._bound_entities.clear()
+        self._entity_lifecycles.clear()
+        self._lifecycles_by_cursor.clear()
+        self._affordance_anchors.clear()
 
         if self._explicit_workspace_bounds is not None:
             self._workspace_bounds_xy_m = self._explicit_workspace_bounds
@@ -1188,8 +1379,9 @@ class SpatialRelationEvaluator:
 
         if entity_bindings:
             for entity_id, (cam_id, pixel_uv) in entity_bindings.items():
-                self.bind_entity(entity_id, cam_id, pixel_uv, cursor=rec.cursor)
+                self.bind_entity(entity_id, cam_id, pixel_uv, cursor=rec.cursor, station_xyyaw=rec.station_xyyaw)
 
+        self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
         return rec.cursor
 
     def register_region(self, region: WorkspaceRegion3D, *, cursor: SceneCursor | None = None) -> None:
@@ -1212,6 +1404,7 @@ class SpatialRelationEvaluator:
         pixel_uv: tuple[int, int],
         *,
         cursor: SceneCursor | None = None,
+        station_xyyaw: tuple[float, float, float] | None = None,
     ) -> BoundEntitySurface | None:
         """Bind an entity identity to a calibrated 3D surface patch at the specified revision."""
         rec = self._resolve_record(cursor)
@@ -1238,8 +1431,10 @@ class SpatialRelationEvaluator:
             if d_xy < best_d:
                 best_d = d_xy
                 matched_cluster = cl
+        eid = str(entity_id)
+        prev_lc = self._entity_lifecycles.get(eid)
         bound = BoundEntitySurface(
-            entity_id=str(entity_id),
+            entity_id=eid,
             camera_id=camera_id,
             calibration_id=view.calibration_id,
             pixel_uv=(u, v),
@@ -1252,7 +1447,27 @@ class SpatialRelationEvaluator:
             cluster=matched_cluster,
             source_observation=rec.supporting[camera_id],
         )
-        self._bound_entities[str(entity_id)] = bound
+        self._bound_entities[eid] = bound
+        eff_station = _normalize_station_xyyaw(station_xyyaw) if station_xyyaw is not None else rec.station_xyyaw
+        moved_dist = (
+            float(np.linalg.norm(np.asarray(xyz, dtype=np.float64) - np.asarray(prev_lc.world_xyz_m, dtype=np.float64)))
+            if prev_lc is not None and prev_lc.world_xyz_m is not None
+            else 0.0
+        )
+        lc_state = "relocated_verified" if (prev_lc is not None and (prev_lc.state == "held_by_effector" or moved_dist >= 0.04)) else "in_fov_verified"
+        self._entity_lifecycles[eid] = EntityLifecycleRecord(
+            entity_id=eid,
+            state=lc_state,
+            world_xyz_m=xyz,
+            last_verified_cursor=rec.cursor,
+            last_station_xyyaw=eff_station,
+            age_revisions=0,
+            fov_status="in_fov",
+            observing_camera_id=camera_id,
+            reason="entity_bound_relocated" if lc_state == "relocated_verified" else "entity_bound_in_fov",
+            metrics={"pixel_uv": [u, v], "displacement_m": round(moved_dist, 5)},
+        )
+        self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
         return bound
 
     def ingest_observations(
@@ -1262,6 +1477,7 @@ class SpatialRelationEvaluator:
         reference_poses_xyz_m: Mapping[str, tuple[float, float, float]] | None = None,
         publication_ns_override: int | None = None,
         preserve_other_cameras: bool = True,
+        station_xyyaw: tuple[float, float, float] | None = None,
     ) -> SceneCursor:
         """Publish a new calibrated RGB-D observation bundle at a new monotonic scene revision."""
         rec = self._publish_bundle(
@@ -1269,6 +1485,7 @@ class SpatialRelationEvaluator:
             reference_poses_xyz_m=reference_poses_xyz_m,
             publication_ns_override=publication_ns_override,
             preserve_other_cameras=preserve_other_cameras,
+            station_xyyaw=station_xyyaw,
         )
         if self._workspace_bounds_xy_m is None:
             self._workspace_bounds_xy_m = (
@@ -1276,6 +1493,7 @@ class SpatialRelationEvaluator:
                 if self._explicit_workspace_bounds is not None
                 else infer_workspace_bounds_xy(rec.views)
             )
+        self._refresh_entity_lifecycles(rec)
         return rec.cursor
 
     def reset(self) -> SceneCursor:
@@ -1288,6 +1506,10 @@ class SpatialRelationEvaluator:
         self._region_baseline_heightfields.clear()
         self._baseline_clusters = []
         self._bound_entities.clear()
+        self._entity_lifecycles.clear()
+        self._lifecycles_by_cursor.clear()
+        self._station_xyyaw = None
+        self._affordance_anchors.clear()
         return snap.cursor
 
     def _select_primary_camera(self, rec: _PublishedRevisionRecord) -> str:
@@ -3776,14 +3998,1362 @@ class SpatialRelationEvaluator:
             },
         )
 
+    # ------------------------------------------------------------------
+    # EvidenceScene v3.6.0: Multi-station entity lifecycle, pure-geometry
+    # 2D projection, and small 3D-ROI micro-change verification
+    # ------------------------------------------------------------------
+
+    def _active_camera_ids_for_record(
+        self,
+        rec: _PublishedRevisionRecord,
+        *,
+        camera_ids: Sequence[str] | None = None,
+        prefer_current_station: bool = True,
+    ) -> list[str]:
+        """Select non-stale cameras for ``rec`` (respecting mobile-base station shifts)."""
+        if camera_ids is not None:
+            return [str(cid) for cid in camera_ids if str(cid) in rec.views]
+        if prefer_current_station and rec.station_xyyaw is not None:
+            same_station = [
+                cid
+                for cid in rec.views.keys()
+                if cid in rec.updated_cameras
+                or _stations_close(rec.camera_stations.get(cid), rec.station_xyyaw)
+            ]
+            if same_station:
+                return same_station
+        if prefer_current_station and rec.updated_cameras:
+            return [cid for cid in rec.updated_cameras if cid in rec.views]
+        return list(rec.views.keys())
+
+    def register_affordance_anchor(
+        self,
+        anchor_id: str,
+        world_xyz_m: Sequence[float],
+        *,
+        entity_id: str | None = None,
+        kind: str = "affordance",
+        cursor: SceneCursor | None = None,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> MeasuredAffordanceAnchor:
+        """Register or update a measured 3D affordance/articulation anchor for pure-geometry projection."""
+        arr = np.asarray(world_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(arr).all():
+            raise ValueError("world_xyz_m must contain finite 3D coordinates")
+        cur = cursor if cursor is not None else (self._latest_record.cursor if self._latest_record is not None else self.store.snapshot().cursor)
+        anchor = MeasuredAffordanceAnchor(
+            anchor_id=str(anchor_id),
+            entity_id=str(entity_id) if entity_id is not None else None,
+            kind=str(kind),
+            world_xyz_m=(float(arr[0]), float(arr[1]), float(arr[2])),
+            cursor=cur,
+            metadata=dict(metadata) if metadata else {},
+        )
+        self._affordance_anchors[anchor.anchor_id] = anchor
+        return anchor
+
+    def set_entity_affordance_anchors(
+        self,
+        entity_id: str,
+        anchors: Sequence[MeasuredAffordanceAnchor],
+    ) -> None:
+        """Replace all cached affordance anchors belonging to ``entity_id``."""
+        eid = str(entity_id)
+        for key in [k for k, v in self._affordance_anchors.items() if v.entity_id == eid]:
+            del self._affordance_anchors[key]
+        for anc in anchors:
+            self._affordance_anchors[anc.anchor_id] = anc
+
+    def clear_affordance_anchors(self, entity_id: str | None = None) -> None:
+        """Clear cached affordance anchors globally or for a single ``entity_id``."""
+        if entity_id is None:
+            self._affordance_anchors.clear()
+            return
+        eid = str(entity_id)
+        for key in [k for k, v in self._affordance_anchors.items() if v.entity_id == eid]:
+            del self._affordance_anchors[key]
+
+    def register_entity_lifecycle(
+        self,
+        entity_id: str,
+        world_xyz_m: Sequence[float],
+        *,
+        state: str = "in_fov_verified",
+        station_xyyaw: Sequence[float] | None = None,
+        cursor: SceneCursor | None = None,
+        fov_status: str = "in_fov",
+        observing_camera_id: str | None = None,
+        effector_id: str | None = None,
+        reason: str = "explicit_registration",
+        metrics: Mapping[str, Any] | None = None,
+    ) -> EntityLifecycleRecord:
+        """Explicitly register or seed a tracked entity's multi-station lifecycle state."""
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        eff_station = (
+            _normalize_station_xyyaw(station_xyyaw)
+            if station_xyyaw is not None
+            else (rec.station_xyyaw if rec is not None else self._station_xyyaw)
+        )
+        arr = np.asarray(world_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(arr).all():
+            raise ValueError("world_xyz_m must contain finite 3D coordinates")
+        eid = str(entity_id)
+        entry = EntityLifecycleRecord(
+            entity_id=eid,
+            state=str(state),
+            world_xyz_m=(float(arr[0]), float(arr[1]), float(arr[2])),
+            last_verified_cursor=cur,
+            last_station_xyyaw=eff_station,
+            age_revisions=0,
+            fov_status=str(fov_status),
+            observing_camera_id=observing_camera_id,
+            effector_id=effector_id,
+            reason=str(reason),
+            metrics=dict(metrics) if metrics else {},
+        )
+        self._entity_lifecycles[eid] = entry
+        if rec is not None:
+            self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
+        return entry
+
+    def _evaluate_single_entity_lifecycle(
+        self,
+        rec: _PublishedRevisionRecord,
+        prev: EntityLifecycleRecord,
+        *,
+        active_cam_ids: Sequence[str],
+        surface_tol_m: float = 0.025,
+        free_margin_m: float = 0.015,
+        occlude_margin_m: float = 0.020,
+    ) -> EntityLifecycleRecord:
+        """Update one entity's epistemic lifecycle record against ``rec`` without fabricating unobserved state."""
+        cur_rev = int(rec.cursor.revision)
+        last_cur = prev.last_verified_cursor
+        age_rev = max(0, cur_rev - int(last_cur.revision)) if (last_cur is not None and last_cur.epoch == rec.cursor.epoch) else 0
+
+        # Held entities travel with the robot across stations until explicitly released/relocated.
+        if prev.state == "held_by_effector":
+            eff_xyz = prev.world_xyz_m
+            if prev.effector_id and prev.effector_id in rec.reference_poses_xyz_m:
+                eff_xyz = rec.reference_poses_xyz_m[prev.effector_id]
+            elif "effector" in rec.reference_poses_xyz_m:
+                eff_xyz = rec.reference_poses_xyz_m["effector"]
+            fov_st = "unknown"
+            obs_cam: str | None = None
+            if eff_xyz is not None and active_cam_ids:
+                any_in = False
+                for cid in active_cam_ids:
+                    view = rec.views[cid]
+                    proj = view.project_world_to_pixel(eff_xyz)
+                    if proj is not None:
+                        uf, vf, zc = proj
+                        if 0.0 <= uf < view.image_width and 0.0 <= vf < view.image_height and view.min_depth_m <= zc <= view.max_depth_m:
+                            any_in = True
+                            obs_cam = cid
+                            break
+                fov_st = "in_fov" if any_in else "out_of_fov"
+            return EntityLifecycleRecord(
+                entity_id=prev.entity_id,
+                state="held_by_effector",
+                world_xyz_m=eff_xyz,
+                last_verified_cursor=last_cur,
+                last_station_xyyaw=prev.last_station_xyyaw,
+                age_revisions=age_rev,
+                fov_status=fov_st,
+                observing_camera_id=obs_cam,
+                effector_id=prev.effector_id,
+                reason="entity_held_by_effector",
+                metrics={"station_xyyaw": list(rec.station_xyyaw) if rec.station_xyyaw is not None else None},
+            )
+
+        if prev.world_xyz_m is None or not active_cam_ids:
+            return EntityLifecycleRecord(
+                entity_id=prev.entity_id,
+                state="unknown" if prev.world_xyz_m is None else prev.state,
+                world_xyz_m=prev.world_xyz_m,
+                last_verified_cursor=last_cur,
+                last_station_xyyaw=prev.last_station_xyyaw,
+                age_revisions=age_rev,
+                fov_status="unknown",
+                observing_camera_id=None,
+                reason="no_active_views_for_lifecycle_evaluation",
+            )
+
+        target_xyz = np.asarray(prev.world_xyz_m, dtype=np.float64)
+        bound = self._bound_entities.get(prev.entity_id)
+
+        best_verified: tuple[float, str, tuple[float, float, float], dict[str, Any]] | None = None
+        clear_missing: tuple[str, dict[str, Any]] | None = None
+        saw_occluded: tuple[str, dict[str, Any]] | None = None
+        saw_masked: tuple[str, dict[str, Any]] | None = None
+        saw_ambiguous: tuple[str, dict[str, Any]] | None = None
+        any_in_frustum = False
+
+        for cid in active_cam_ids:
+            view = rec.views[cid]
+            proj = view.project_world_to_pixel(target_xyz)
+            if proj is None:
+                continue
+            uf, vf, z_exp = proj
+            if not (view.min_depth_m <= z_exp <= view.max_depth_m):
+                continue
+            ui, vi = int(round(uf)), int(round(vf))
+            h, w = view.image_height, view.image_width
+            if not (0 <= ui < w and 0 <= vi < h):
+                continue
+            any_in_frustum = True
+            self._verify_registered_depths(rec, [cid])
+
+            r = max(1, min(self.patch_radius, 2))
+            v0, v1 = max(0, vi - r), min(h, vi + r + 1)
+            u0, u1 = max(0, ui - r), min(w, ui + r + 1)
+            patch_d = view.depth_m[v0:v1, u0:u1]
+            patch_val = view.effective_valid_mask()[v0:v1, u0:u1]
+            valid_frac = float(np.mean(patch_val)) if patch_val.size else 0.0
+            if valid_frac < 0.50:
+                saw_masked = (
+                    cid,
+                    {"camera_id": cid, "valid_fraction": round(valid_frac, 4), "pixel_uv": [ui, vi]},
+                )
+                continue
+
+            valid_d = patch_d[patch_val]
+            z_med = float(np.median(valid_d))
+            z_min = float(np.min(valid_d))
+            dz_med = z_med - z_exp
+            dz_min = z_min - z_exp
+
+            # 1. Foreground occlusion (arm/door/obstacle strictly in front of entity) -> MUST abstain as unknown!
+            if dz_med < -occlude_margin_m:
+                saw_occluded = (
+                    cid,
+                    {
+                        "camera_id": cid,
+                        "expected_depth_m": round(z_exp, 4),
+                        "observed_depth_m": round(z_med, 4),
+                        "depth_delta_m": round(dz_med, 4),
+                        "pixel_uv": [ui, vi],
+                    },
+                )
+                continue
+
+            # 2. Surface hit at expected 3D position -> verify appearance if bound
+            if abs(dz_med) <= surface_tol_m:
+                sim = 1.0
+                if bound is not None:
+                    patch_rgb = view.rgb[v0:v1, u0:u1]
+                    if view.calibration_id == bound.calibration_id and cid == bound.camera_id and patch_rgb.shape == bound.patch_rgb.shape:
+                        c_err = np.max(np.abs(patch_rgb.astype(np.float64) - bound.patch_rgb.astype(np.float64)), axis=-1)
+                        d_err = np.abs(patch_d - bound.patch_depth_m)
+                        agree = float(np.mean((c_err <= self.color_tolerance) & (d_err <= max(self.depth_tolerance_m, 0.010))))
+                        m_lab, h_lab = compute_lab_signature(patch_rgb[patch_val])
+                        lab_sim = lab_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
+                        sim = max(agree, lab_sim)
+                    else:
+                        m_lab, h_lab = compute_lab_signature(patch_rgb[patch_val])
+                        sim = lab_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
+                if sim >= 0.55:
+                    pw = view.depth_to_world()
+                    cur_xyz = tuple(float(c) for c in pw[vi, ui]) if patch_val[vi - v0, ui - u0] else prev.world_xyz_m
+                    if best_verified is None or sim > best_verified[0]:
+                        best_verified = (
+                            sim,
+                            cid,
+                            cur_xyz,
+                            {
+                                "camera_id": cid,
+                                "appearance_similarity": round(sim, 4),
+                                "depth_delta_m": round(dz_med, 4),
+                                "pixel_uv": [ui, vi],
+                            },
+                        )
+                else:
+                    saw_ambiguous = (
+                        cid,
+                        {
+                            "camera_id": cid,
+                            "appearance_similarity": round(sim, 4),
+                            "depth_delta_m": round(dz_med, 4),
+                            "pixel_uv": [ui, vi],
+                        },
+                    )
+                continue
+
+            # 3. Clear depth ray penetrating prior 3D position to background/support plane behind it!
+            if dz_min > free_margin_m:
+                fs = rec.snapshot.free_space_at_points(
+                    cid,
+                    view.observation_id,
+                    view.world_to_optical(target_xyz.reshape(1, 3)),
+                    rec.depth_mm[cid],
+                    minimum_depth_m=view.min_depth_m,
+                    maximum_depth_m=view.max_depth_m,
+                    uncertainty_m=max(0.012, free_margin_m * 0.9),
+                )
+                fs_status = fs["samples"][0]["status"]
+                if fs_status == "observed_free":
+                    clear_missing = (
+                        cid,
+                        {
+                            "camera_id": cid,
+                            "expected_depth_m": round(z_exp, 4),
+                            "observed_min_depth_m": round(z_min, 4),
+                            "observed_median_depth_m": round(z_med, 4),
+                            "depth_delta_m": round(dz_med, 4),
+                            "free_space_status": fs_status,
+                            "pixel_uv": [ui, vi],
+                        },
+                    )
+                    continue
+
+            saw_ambiguous = (
+                cid,
+                {
+                    "camera_id": cid,
+                    "expected_depth_m": round(z_exp, 4),
+                    "observed_depth_m": round(z_med, 4),
+                    "depth_delta_m": round(dz_med, 4),
+                    "pixel_uv": [ui, vi],
+                },
+            )
+
+        if best_verified is not None:
+            _, cid, cur_xyz, m = best_verified
+            verified_state = "relocated_verified" if prev.state == "relocated_verified" else "in_fov_verified"
+            return EntityLifecycleRecord(
+                entity_id=prev.entity_id,
+                state=verified_state,
+                world_xyz_m=cur_xyz,
+                last_verified_cursor=rec.cursor,
+                last_station_xyyaw=rec.station_xyyaw if rec.station_xyyaw is not None else prev.last_station_xyyaw,
+                age_revisions=0,
+                fov_status="in_fov",
+                observing_camera_id=cid,
+                reason="entity_surface_verified_in_fov",
+                metrics=m,
+            )
+
+        if clear_missing is not None:
+            cid, m = clear_missing
+            return EntityLifecycleRecord(
+                entity_id=prev.entity_id,
+                state="missing_after_revisit",
+                world_xyz_m=prev.world_xyz_m,
+                last_verified_cursor=last_cur,
+                last_station_xyyaw=prev.last_station_xyyaw,
+                age_revisions=age_rev,
+                fov_status="in_fov",
+                observing_camera_id=cid,
+                reason="clear_depth_ray_penetrated_prior_position_to_background",
+                metrics=m,
+            )
+
+        if not any_in_frustum:
+            out_state = "missing_after_revisit" if prev.state == "missing_after_revisit" else "remembered_out_of_fov"
+            return EntityLifecycleRecord(
+                entity_id=prev.entity_id,
+                state=out_state,
+                world_xyz_m=prev.world_xyz_m,
+                last_verified_cursor=last_cur,
+                last_station_xyyaw=prev.last_station_xyyaw,
+                age_revisions=age_rev,
+                fov_status="out_of_fov",
+                observing_camera_id=None,
+                reason="entity_outside_active_camera_frustums",
+                metrics={"active_cameras": list(active_cam_ids)},
+            )
+
+        if saw_occluded is not None:
+            cid, m = saw_occluded
+            return EntityLifecycleRecord(
+                entity_id=prev.entity_id,
+                state="unknown",
+                world_xyz_m=prev.world_xyz_m,
+                last_verified_cursor=last_cur,
+                last_station_xyyaw=prev.last_station_xyyaw,
+                age_revisions=age_rev,
+                fov_status="occluded",
+                observing_camera_id=cid,
+                reason="revisit_ray_occluded_by_foreground_surface",
+                metrics=m,
+            )
+
+        if saw_masked is not None:
+            cid, m = saw_masked
+            return EntityLifecycleRecord(
+                entity_id=prev.entity_id,
+                state="unknown",
+                world_xyz_m=prev.world_xyz_m,
+                last_verified_cursor=last_cur,
+                last_station_xyyaw=prev.last_station_xyyaw,
+                age_revisions=age_rev,
+                fov_status="masked",
+                observing_camera_id=cid,
+                reason="revisit_region_masked_by_robot_or_invalid_depth",
+                metrics=m,
+            )
+
+        cid_amb, m_amb = saw_ambiguous if saw_ambiguous is not None else (None, {})
+        return EntityLifecycleRecord(
+            entity_id=prev.entity_id,
+            state="unknown",
+            world_xyz_m=prev.world_xyz_m,
+            last_verified_cursor=last_cur,
+            last_station_xyyaw=prev.last_station_xyyaw,
+            age_revisions=age_rev,
+            fov_status="in_fov",
+            observing_camera_id=cid_amb,
+            reason="revisit_observation_ambiguous_or_appearance_changed",
+            metrics=m_amb,
+        )
+
+    def _refresh_entity_lifecycles(self, rec: _PublishedRevisionRecord) -> None:
+        if not self._entity_lifecycles:
+            self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = {}
+            return
+        active_cams = self._active_camera_ids_for_record(rec, prefer_current_station=True)
+        updated: dict[str, EntityLifecycleRecord] = {}
+        for eid, prev in self._entity_lifecycles.items():
+            updated[eid] = self._evaluate_single_entity_lifecycle(rec, prev, active_cam_ids=active_cams)
+        self._entity_lifecycles = updated
+        self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(updated)
+
+    def mark_entity_held(
+        self,
+        entity_id: str,
+        *,
+        effector_id: str = "default",
+        cursor: SceneCursor | None = None,
+        station_xyyaw: Sequence[float] | None = None,
+    ) -> EntityLifecycleRecord:
+        """Mark a tracked entity as held by an effector (preserved across mobile base moves)."""
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        eid = str(entity_id)
+        prev = self._entity_lifecycles.get(eid)
+        world_xyz = prev.world_xyz_m if prev is not None else (self._bound_entities[eid].world_xyz_m if eid in self._bound_entities else None)
+        last_cur = prev.last_verified_cursor if prev is not None else cur
+        eff_station = (
+            _normalize_station_xyyaw(station_xyyaw)
+            if station_xyyaw is not None
+            else (rec.station_xyyaw if rec is not None else (prev.last_station_xyyaw if prev is not None else self._station_xyyaw))
+        )
+        age_rev = max(0, int(cur.revision) - int(last_cur.revision)) if (last_cur is not None and last_cur.epoch == cur.epoch) else 0
+        updated = EntityLifecycleRecord(
+            entity_id=eid,
+            state="held_by_effector",
+            world_xyz_m=world_xyz,
+            last_verified_cursor=last_cur,
+            last_station_xyyaw=eff_station,
+            age_revisions=age_rev,
+            fov_status="unknown",
+            observing_camera_id=None,
+            effector_id=str(effector_id),
+            reason="entity_marked_held_by_effector",
+        )
+        self._entity_lifecycles[eid] = updated
+        if rec is not None:
+            self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
+        return updated
+
+    def mark_entity_relocated(
+        self,
+        entity_id: str,
+        world_xyz_m: Sequence[float],
+        *,
+        camera_id: str | None = None,
+        pixel_uv: tuple[int, int] | None = None,
+        cursor: SceneCursor | None = None,
+        station_xyyaw: Sequence[float] | None = None,
+        verify: bool = True,
+        surface_tol_m: float = 0.025,
+        occlude_margin_m: float = 0.020,
+    ) -> EntityLifecycleRecord:
+        """Record an entity relocated to ``world_xyz_m``; verifies against live depth when ``verify=True``.
+
+        Never fabricates ``relocated_verified`` if the target point is occluded, masked, or out-of-FOV.
+        """
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        eid = str(entity_id)
+        arr = np.asarray(world_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(arr).all():
+            raise ValueError("world_xyz_m must contain finite 3D coordinates")
+        xyz = (float(arr[0]), float(arr[1]), float(arr[2]))
+        eff_station = (
+            _normalize_station_xyyaw(station_xyyaw)
+            if station_xyyaw is not None
+            else (rec.station_xyyaw if rec is not None else self._station_xyyaw)
+        )
+        prev = self._entity_lifecycles.get(eid)
+
+        if rec is not None and camera_id is not None and pixel_uv is not None and camera_id in rec.views:
+            bound = self.bind_entity(eid, camera_id, pixel_uv, cursor=rec.cursor, station_xyyaw=eff_station)
+            if bound is not None:
+                # Ensure state reflects relocation even if distance was small after holding
+                entry = EntityLifecycleRecord(
+                    entity_id=eid,
+                    state="relocated_verified",
+                    world_xyz_m=bound.world_xyz_m,
+                    last_verified_cursor=rec.cursor,
+                    last_station_xyyaw=eff_station,
+                    age_revisions=0,
+                    fov_status="in_fov",
+                    observing_camera_id=camera_id,
+                    reason="entity_relocated_and_bound_verified",
+                    metrics={"pixel_uv": list(bound.pixel_uv)},
+                )
+                self._entity_lifecycles[eid] = entry
+                self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
+                return entry
+
+        if not verify or rec is None:
+            entry = EntityLifecycleRecord(
+                entity_id=eid,
+                state="relocated_verified" if not verify else "unknown",
+                world_xyz_m=xyz,
+                last_verified_cursor=cur if not verify else (prev.last_verified_cursor if prev is not None else None),
+                last_station_xyyaw=eff_station,
+                age_revisions=0,
+                fov_status="unknown",
+                reason="entity_relocated_unverified_explicit" if not verify else "no_observation_record_for_verification",
+            )
+            self._entity_lifecycles[eid] = entry
+            if rec is not None:
+                self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
+            return entry
+
+        # Verify against active calibrated camera views without fabricating unobserved state!
+        active_cams = self._active_camera_ids_for_record(
+            rec,
+            camera_ids=[camera_id] if camera_id is not None else None,
+            prefer_current_station=True,
+        )
+        verified_cam: str | None = None
+        verified_uv: tuple[int, int] | None = None
+        saw_occluded = False
+        saw_masked = False
+        saw_free = False
+        any_in_fov = False
+        for cid in active_cams:
+            view = rec.views[cid]
+            proj = view.project_world_to_pixel(arr)
+            if proj is None:
+                continue
+            uf, vf, z_exp = proj
+            if not (view.min_depth_m <= z_exp <= view.max_depth_m):
+                continue
+            ui, vi = int(round(uf)), int(round(vf))
+            if not (0 <= ui < view.image_width and 0 <= vi < view.image_height):
+                continue
+            any_in_fov = True
+            r = max(1, min(self.patch_radius, 2))
+            v0, v1 = max(0, vi - r), min(view.image_height, vi + r + 1)
+            u0, u1 = max(0, ui - r), min(view.image_width, ui + r + 1)
+            patch_val = view.effective_valid_mask()[v0:v1, u0:u1]
+            if float(np.mean(patch_val)) < 0.50:
+                saw_masked = True
+                continue
+            valid_d = view.depth_m[v0:v1, u0:u1][patch_val]
+            z_med = float(np.median(valid_d))
+            if abs(z_med - z_exp) <= surface_tol_m:
+                verified_cam = cid
+                verified_uv = (ui, vi)
+                break
+            if z_med < z_exp - occlude_margin_m:
+                saw_occluded = True
+            else:
+                saw_free = True
+
+        if verified_cam is not None and verified_uv is not None:
+            # Refresh BoundEntitySurface at the relocated pixel if within patch_radius border
+            self.bind_entity(eid, verified_cam, verified_uv, cursor=rec.cursor, station_xyyaw=eff_station)
+            entry = EntityLifecycleRecord(
+                entity_id=eid,
+                state="relocated_verified",
+                world_xyz_m=xyz,
+                last_verified_cursor=rec.cursor,
+                last_station_xyyaw=eff_station,
+                age_revisions=0,
+                fov_status="in_fov",
+                observing_camera_id=verified_cam,
+                reason="relocated_surface_verified_in_fov",
+                metrics={"pixel_uv": list(verified_uv)},
+            )
+        else:
+            last_cur = prev.last_verified_cursor if prev is not None else None
+            age_rev = (
+                max(0, int(rec.cursor.revision) - int(last_cur.revision))
+                if (last_cur is not None and last_cur.epoch == rec.cursor.epoch)
+                else 0
+            )
+            if not any_in_fov:
+                st, fov, rsn = "remembered_out_of_fov", "out_of_fov", "relocated_point_out_of_fov"
+            elif saw_occluded:
+                st, fov, rsn = "unknown", "occluded", "relocated_point_occluded"
+            elif saw_masked:
+                st, fov, rsn = "unknown", "masked", "relocated_point_masked"
+            elif saw_free:
+                st, fov, rsn = "missing_after_revisit", "in_fov", "relocated_point_observed_free"
+            else:
+                st, fov, rsn = "unknown", "unknown", "relocated_point_unverified"
+            entry = EntityLifecycleRecord(
+                entity_id=eid,
+                state=st,
+                world_xyz_m=xyz,
+                last_verified_cursor=last_cur,
+                last_station_xyyaw=prev.last_station_xyyaw if prev is not None else eff_station,
+                age_revisions=age_rev,
+                fov_status=fov,
+                observing_camera_id=None,
+                reason=rsn,
+            )
+        self._entity_lifecycles[eid] = entry
+        self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
+        return entry
+
+    def mark_entity_released(
+        self,
+        entity_id: str,
+        *,
+        world_xyz_m: Sequence[float] | None = None,
+        camera_id: str | None = None,
+        pixel_uv: tuple[int, int] | None = None,
+        cursor: SceneCursor | None = None,
+        station_xyyaw: Sequence[float] | None = None,
+    ) -> EntityLifecycleRecord:
+        """Release a held entity and immediately verify its state against current observations."""
+        if world_xyz_m is not None:
+            return self.mark_entity_relocated(
+                entity_id,
+                world_xyz_m,
+                camera_id=camera_id,
+                pixel_uv=pixel_uv,
+                cursor=cursor,
+                station_xyyaw=station_xyyaw,
+                verify=True,
+            )
+        rec = self._resolve_record(cursor)
+        eid = str(entity_id)
+        prev = self._entity_lifecycles.get(eid)
+        if prev is None:
+            return self.get_entity_lifecycle(eid, cursor=cursor)
+        released_prev = EntityLifecycleRecord(
+            entity_id=eid,
+            state="unknown",
+            world_xyz_m=prev.world_xyz_m,
+            last_verified_cursor=prev.last_verified_cursor,
+            last_station_xyyaw=prev.last_station_xyyaw,
+            age_revisions=prev.age_revisions,
+            fov_status="unknown",
+            reason="entity_released_rechecking",
+        )
+        if rec is None:
+            self._entity_lifecycles[eid] = released_prev
+            return released_prev
+        active_cams = self._active_camera_ids_for_record(rec, prefer_current_station=True)
+        updated = self._evaluate_single_entity_lifecycle(rec, released_prev, active_cam_ids=active_cams)
+        self._entity_lifecycles[eid] = updated
+        self._lifecycles_by_cursor[(rec.cursor.epoch, rec.cursor.revision)] = dict(self._entity_lifecycles)
+        return updated
+
+    def get_entity_lifecycle(
+        self,
+        entity_id: str,
+        *,
+        cursor: SceneCursor | None = None,
+    ) -> EntityLifecycleRecord:
+        """Return the multi-station epistemic lifecycle record for ``entity_id`` at ``cursor``."""
+        rec = self._resolve_record(cursor)
+        eid = str(entity_id)
+        if cursor is not None and rec is not None:
+            snap_map = self._lifecycles_by_cursor.get((rec.cursor.epoch, rec.cursor.revision))
+            if snap_map is not None and eid in snap_map:
+                return snap_map[eid]
+            if eid in rec.snapshot.entity_lifecycles:
+                return rec.snapshot.entity_lifecycles[eid]
+        if eid in self._entity_lifecycles:
+            return self._entity_lifecycles[eid]
+        snap = rec.snapshot if rec is not None else self.store.snapshot()
+        if eid in snap.entity_lifecycles:
+            return snap.entity_lifecycles[eid]
+        return EntityLifecycleRecord(
+            entity_id=eid,
+            state="unknown",
+            world_xyz_m=None,
+            last_verified_cursor=None,
+            last_station_xyyaw=None,
+            age_revisions=0,
+            fov_status="unknown",
+            reason="entity_not_tracked",
+        )
+
+    def list_entity_lifecycles(
+        self,
+        *,
+        cursor: SceneCursor | None = None,
+        states: Sequence[str] | None = None,
+    ) -> dict[str, EntityLifecycleRecord]:
+        """Return all tracked entity lifecycle records at ``cursor`` (optionally filtered by ``states``)."""
+        rec = self._resolve_record(cursor)
+        merged: dict[str, EntityLifecycleRecord] = {}
+        snap = rec.snapshot if rec is not None else self.store.snapshot()
+        merged.update(snap.entity_lifecycles)
+        if cursor is not None and rec is not None:
+            hist = self._lifecycles_by_cursor.get((rec.cursor.epoch, rec.cursor.revision))
+            if hist is not None:
+                merged.update(hist)
+        else:
+            merged.update(self._entity_lifecycles)
+        if states is not None:
+            allowed = set(states)
+            return {k: v for k, v in merged.items() if v.state in allowed}
+        return merged
+
+    def project_active_entities(
+        self,
+        camera_obs: CalibratedCameraObservation,
+        *,
+        include_affordances: bool = True,
+        query_points_xyz_m: Sequence[Sequence[float]] | Mapping[str, Sequence[float]] | None = None,
+        cursor: SceneCursor | None = None,
+        surface_tol_m: float = 0.025,
+        free_margin_m: float = 0.025,
+        occluder_margin_m: float = 0.020,
+        patch_radius_px: int = 1,
+    ) -> ActiveEntitiesProjection:
+        """Pure geometric 2D projection of tracked entities, measured affordance anchors, and query points.
+
+        Performs zero image drawing/rendering; returns structured pixel coordinates, frustum membership,
+        optical depth, measured depth, and ray occlusion status for every item (respecting ``valid_mask``
+        and ``exclude_mask``).
+        """
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        h, w = camera_obs.image_height, camera_obs.image_width
+        depth = camera_obs.depth_m
+        eff_val = camera_obs.effective_valid_mask()
+        r = max(0, int(patch_radius_px))
+
+        def _project_one(
+            point_id: str,
+            kind: str,
+            world_xyz: Sequence[float],
+            *,
+            entity_id: str | None = None,
+            lifecycle_state: str | None = None,
+            affordance_kind: str | None = None,
+            age_revisions: int | None = None,
+            last_verified_cursor: SceneCursor | None = None,
+            metadata: Mapping[str, Any] | None = None,
+        ) -> ProjectedPoint2D:
+            arr = np.asarray(world_xyz, dtype=np.float64).reshape(3)
+            if not np.isfinite(arr).all():
+                raise ValueError(f"Non-finite 3D world point for {point_id!r}")
+            xyz_t = (float(arr[0]), float(arr[1]), float(arr[2]))
+            proj = camera_obs.project_world_to_pixel(arr)
+            if proj is None:
+                return ProjectedPoint2D(
+                    point_id=point_id,
+                    kind=kind,
+                    world_xyz_m=xyz_t,
+                    pixel_uv=None,
+                    in_frustum=False,
+                    camera_depth_m=None,
+                    measured_depth_m=None,
+                    occlusion_status="out_of_frustum",
+                    entity_id=entity_id,
+                    lifecycle_state=lifecycle_state,
+                    affordance_kind=affordance_kind,
+                    age_revisions=age_revisions,
+                    last_verified_cursor=last_verified_cursor,
+                    metadata=dict(metadata) if metadata else {},
+                )
+            uf, vf, z_cam = proj
+            in_frustum = bool(
+                0.0 <= uf < float(w)
+                and 0.0 <= vf < float(h)
+                and camera_obs.min_depth_m <= z_cam <= camera_obs.max_depth_m
+            )
+            if not in_frustum:
+                return ProjectedPoint2D(
+                    point_id=point_id,
+                    kind=kind,
+                    world_xyz_m=xyz_t,
+                    pixel_uv=(float(uf), float(vf)),
+                    in_frustum=False,
+                    camera_depth_m=float(z_cam),
+                    measured_depth_m=None,
+                    occlusion_status="out_of_frustum",
+                    entity_id=entity_id,
+                    lifecycle_state=lifecycle_state,
+                    affordance_kind=affordance_kind,
+                    age_revisions=age_revisions,
+                    last_verified_cursor=last_verified_cursor,
+                    metadata=dict(metadata) if metadata else {},
+                )
+            ui = int(np.clip(round(uf), 0, w - 1))
+            vi = int(np.clip(round(vf), 0, h - 1))
+            v0, v1 = max(0, vi - r), min(h, vi + r + 1)
+            u0, u1 = max(0, ui - r), min(w, ui + r + 1)
+            patch_val = eff_val[v0:v1, u0:u1]
+            if not patch_val.any():
+                return ProjectedPoint2D(
+                    point_id=point_id,
+                    kind=kind,
+                    world_xyz_m=xyz_t,
+                    pixel_uv=(float(uf), float(vf)),
+                    in_frustum=True,
+                    camera_depth_m=float(z_cam),
+                    measured_depth_m=None,
+                    occlusion_status="masked",
+                    entity_id=entity_id,
+                    lifecycle_state=lifecycle_state,
+                    affordance_kind=affordance_kind,
+                    age_revisions=age_revisions,
+                    last_verified_cursor=last_verified_cursor,
+                    metadata=dict(metadata) if metadata else {},
+                )
+            valid_d = depth[v0:v1, u0:u1][patch_val]
+            z_med = float(np.median(valid_d))
+            z_min = float(np.min(valid_d))
+            z_max = float(np.max(valid_d))
+            if abs(z_cam - z_med) <= float(surface_tol_m):
+                occ_status = "visible_surface"
+            elif z_cam <= z_min - float(free_margin_m):
+                occ_status = "free_space"
+            elif z_cam >= z_max + float(occluder_margin_m):
+                occ_status = "occluded"
+            else:
+                occ_status = "unknown"
+            return ProjectedPoint2D(
+                point_id=point_id,
+                kind=kind,
+                world_xyz_m=xyz_t,
+                pixel_uv=(float(uf), float(vf)),
+                in_frustum=True,
+                camera_depth_m=float(z_cam),
+                measured_depth_m=z_med,
+                occlusion_status=occ_status,
+                entity_id=entity_id,
+                lifecycle_state=lifecycle_state,
+                affordance_kind=affordance_kind,
+                age_revisions=age_revisions,
+                last_verified_cursor=last_verified_cursor,
+                metadata=dict(metadata) if metadata else {},
+            )
+
+        lifecycles = self.list_entity_lifecycles(cursor=cursor)
+        proj_entities: list[ProjectedPoint2D] = []
+        seen_eids: set[str] = set()
+        for eid, lc in lifecycles.items():
+            seen_eids.add(eid)
+            if lc.world_xyz_m is None:
+                continue
+            proj_entities.append(
+                _project_one(
+                    eid,
+                    "entity",
+                    lc.world_xyz_m,
+                    entity_id=eid,
+                    lifecycle_state=lc.state,
+                    age_revisions=lc.age_revisions,
+                    last_verified_cursor=lc.last_verified_cursor,
+                    metadata={"fov_status": lc.fov_status, "last_station_xyyaw": list(lc.last_station_xyyaw) if lc.last_station_xyyaw is not None else None},
+                )
+            )
+        # Also include any SceneStore entity_poses not already represented in lifecycles
+        snap = rec.snapshot if rec is not None else self.store.snapshot()
+        for eid, pose in snap.entity_poses.items():
+            if eid in seen_eids or eid == "fixed_tabletop":
+                continue
+            t_xyz = tuple(float(v) for v in pose.scene_from_entity[:3, 3])
+            proj_entities.append(
+                _project_one(
+                    eid,
+                    "entity",
+                    t_xyz,
+                    entity_id=eid,
+                    lifecycle_state="unknown",
+                    age_revisions=max(0, int(cur.revision) - int(pose.revision)),
+                    last_verified_cursor=SceneCursor(cur.scene_id, cur.epoch, int(pose.revision)),
+                )
+            )
+
+        proj_affordances: list[ProjectedPoint2D] = []
+        if include_affordances:
+            for anc_id, anc in self._affordance_anchors.items():
+                if anc.cursor is not None and anc.cursor.epoch != cur.epoch:
+                    continue
+                linked_lc = lifecycles.get(anc.entity_id) if anc.entity_id is not None else None
+                proj_affordances.append(
+                    _project_one(
+                        anc_id,
+                        "affordance",
+                        anc.world_xyz_m,
+                        entity_id=anc.entity_id,
+                        lifecycle_state=linked_lc.state if linked_lc is not None else None,
+                        affordance_kind=anc.kind,
+                        last_verified_cursor=anc.cursor,
+                        metadata=anc.metadata,
+                    )
+                )
+
+        proj_queries: list[ProjectedPoint2D] = []
+        if query_points_xyz_m is not None:
+            if isinstance(query_points_xyz_m, Mapping):
+                q_items = [(str(k), v) for k, v in query_points_xyz_m.items()]
+            else:
+                q_items = [(f"query_{idx}", pt) for idx, pt in enumerate(query_points_xyz_m)]
+            for qid, qxyz in q_items:
+                proj_queries.append(_project_one(qid, "query_point", qxyz))
+
+        return ActiveEntitiesProjection(
+            camera_id=camera_obs.camera_id,
+            observation_id=camera_obs.observation_id,
+            image_width=w,
+            image_height=h,
+            scene_cursor=cur,
+            entities=tuple(proj_entities),
+            affordances=tuple(proj_affordances),
+            query_points=tuple(proj_queries),
+        )
+
+    @staticmethod
+    def _inspect_local_roi_view(
+        view: CalibratedCameraObservation,
+        center_xyz: np.ndarray,
+        radius_m: float,
+        *,
+        min_visible_pixels: int = 8,
+        occluder_margin_m: float = 0.015,
+    ) -> dict[str, Any]:
+        """Project a 3D sphere ROI into ``view`` with strict FOV, valid/exclude mask, and foreground occlusion gating."""
+        proj = view.project_world_to_pixel(center_xyz)
+        if proj is None:
+            return {"visibility": "out_of_fov", "reason": "roi_behind_camera"}
+        uf, vf, z_c = proj
+        h, w = view.image_height, view.image_width
+        if not (view.min_depth_m <= z_c <= view.max_depth_m) or not (0.0 <= uf < float(w) and 0.0 <= vf < float(h)):
+            return {"visibility": "out_of_fov", "reason": "roi_center_outside_frustum"}
+
+        fx, fy, _, _ = view.intrinsics_tuple
+        ru = max(2, min(w // 2, int(np.ceil(fx * radius_m / max(z_c, 1e-4)))))
+        rv = max(2, min(h // 2, int(np.ceil(fy * radius_m / max(z_c, 1e-4)))))
+        uc_i, vc_i = int(round(uf)), int(round(vf))
+
+        # Evaluate ideal ellipse footprint vs clipped in-image footprint
+        yy_full, xx_full = np.ogrid[-rv : rv + 1, -ru : ru + 1]
+        ideal_disk = ((xx_full.astype(np.float64) / float(ru)) ** 2 + (yy_full.astype(np.float64) / float(rv)) ** 2) <= 1.0
+        n_ideal = int(np.sum(ideal_disk))
+
+        v0, v1 = max(0, vc_i - rv), min(h, vc_i + rv + 1)
+        u0, u1 = max(0, uc_i - ru), min(w, uc_i + ru + 1)
+        disk_sub = ideal_disk[(v0 - (vc_i - rv)) : (v1 - (vc_i - rv)), (u0 - (uc_i - ru)) : (u1 - (uc_i - ru))]
+        n_in_img = int(np.sum(disk_sub))
+        if n_ideal <= 0 or (n_in_img / float(n_ideal)) < 0.50:
+            return {"visibility": "out_of_fov", "reason": "roi_partially_cropped_outside_image"}
+
+        eff_val = view.effective_valid_mask()[v0:v1, u0:u1]
+        val_disk = eff_val & disk_sub
+        n_val = int(np.sum(val_disk))
+        if n_val < int(min_visible_pixels) or (n_val / float(max(1, n_in_img))) < 0.45:
+            return {
+                "visibility": "masked",
+                "reason": "roi_masked_by_robot_or_invalid_depth",
+                "valid_pixels": n_val,
+                "disk_pixels": n_in_img,
+            }
+
+        depth_sub = view.depth_m[v0:v1, u0:u1]
+        rgb_sub = view.rgb[v0:v1, u0:u1]
+        d_val = depth_sub[val_disk]
+        front_cut = z_c - float(radius_m) - float(occluder_margin_m)
+        occluded_mask = d_val < front_cut
+        occluded_frac = float(np.mean(occluded_mask))
+        if occluded_frac >= 0.35:
+            return {
+                "visibility": "occluded",
+                "reason": "roi_occluded_by_foreground_surface",
+                "occluded_fraction": round(occluded_frac, 4),
+                "front_cut_m": round(front_cut, 4),
+                "median_depth_m": round(float(np.median(d_val)), 4),
+            }
+
+        unocc_disk = val_disk & (depth_sub >= front_cut)
+        n_unocc = int(np.sum(unocc_disk))
+        if n_unocc < int(min_visible_pixels):
+            return {"visibility": "occluded", "reason": "insufficient_unoccluded_roi_pixels", "unoccluded_pixels": n_unocc}
+
+        # Back-project ONLY the local ROI patch to world 3D (fast O(ru*rv))
+        vs_loc, us_loc = np.nonzero(unocc_disk)
+        zs = depth_sub[vs_loc, us_loc]
+        u_abs = (u0 + us_loc).astype(np.float64)
+        v_abs = (v0 + vs_loc).astype(np.float64)
+        _, _, cx, cy = view.intrinsics_tuple
+        if view.camera_convention == "opengl":
+            pts_cam = np.column_stack([(u_abs - cx) * zs / fx, -(v_abs - cy) * zs / fy, -zs])
+        else:
+            pts_cam = np.column_stack([(u_abs - cx) * zs / fx, (v_abs - cy) * zs / fy, zs])
+        rot = quat_wxyz_to_rotation_matrix(view.camera_quaternion_wxyz)
+        trans = np.asarray(view.camera_position_m, dtype=np.float64)
+        pts_w = pts_cam @ rot.T + trans
+        rgb_unocc = rgb_sub[vs_loc, us_loc]
+        mean_lab, lab_hist = compute_lab_signature(rgb_unocc)
+
+        # Points lying inside the 3D ROI sphere (and tight core for planar normal fitting)
+        dists_c = np.linalg.norm(pts_w - center_xyz[None, :], axis=1)
+        in_sphere = dists_c <= (float(radius_m) + 0.015)
+        sphere_pts = pts_w[in_sphere]
+        core_pts = pts_w[dists_c <= float(radius_m)]
+
+        # Estimate local 3D surface normal on core ROI points oriented toward camera
+        norm_pts = core_pts if len(core_pts) >= 6 else (sphere_pts if len(sphere_pts) >= 6 else pts_w)
+        normal_3d: np.ndarray | None = None
+        if len(norm_pts) >= 6:
+            centered = norm_pts - np.mean(norm_pts, axis=0)
+            cov = (centered.T @ centered) / float(len(centered))
+            eigvals, eigvecs = np.linalg.eigh(cov)
+            if float(eigvals[1]) > 1e-8 and float(eigvals[0]) / max(float(eigvals[1]), 1e-12) <= 0.40:
+                n = eigvecs[:, 0].astype(np.float64)
+                nn = float(np.linalg.norm(n))
+                if nn > 1e-9:
+                    n = n / nn
+                    if float(np.dot(n, trans - center_xyz)) < 0.0:
+                        n = -n
+                    normal_3d = n
+
+        return {
+            "visibility": "visible",
+            "box": (v0, v1, u0, u1),
+            "unocc_disk": unocc_disk,
+            "depth_sub": depth_sub,
+            "rgb_sub": rgb_sub,
+            "pts_w": pts_w,
+            "sphere_pts": sphere_pts,
+            "mean_lab": mean_lab,
+            "lab_hist": lab_hist,
+            "normal_3d": normal_3d,
+            "valid_pixels": n_unocc,
+            "occluded_fraction": round(occluded_frac, 4),
+            "center_depth_m": float(z_c),
+        }
+
+    def assess_local_roi_change(
+        self,
+        roi_center_xyz_m: Sequence[float],
+        radius_m: float,
+        *,
+        before_cursor: SceneCursor,
+        after_cursor: SceneCursor | None = None,
+        camera_ids: Sequence[str] | None = None,
+        depth_change_threshold_m: float = 0.006,
+        appearance_change_threshold: float = 0.14,
+        normal_change_threshold_deg: float = 12.0,
+        min_visible_pixels: int = 8,
+        occluder_margin_m: float = 0.015,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+    ) -> LocalROIChangeVerdict:
+        """Evidence-gated micro-change verification for a small (3-8 cm) 3D-ROI across two revisions.
+
+        Mandatory ray-visibility gate: if the ROI is occluded by a foreground surface, masked out by
+        ``valid_mask``/``exclude_mask``, or out-of-FOV in EITHER ``before_cursor`` OR ``after_cursor``,
+        unconditionally returns ``decision="unknown"`` with a read-only ``ReobservationHint``.
+        """
+        center = np.asarray(roi_center_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(center).all():
+            raise ValueError("roi_center_xyz_m must contain finite 3D coordinates")
+        rad = float(radius_m)
+        if not np.isfinite(rad) or rad <= 0.0:
+            raise ValueError("radius_m must be a positive finite float")
+        center_t = (float(center[0]), float(center[1]), float(center[2]))
+
+        before_rec = self._resolve_record(before_cursor)
+        after_rec = self._resolve_record(after_cursor)
+        if before_rec is None or after_rec is None:
+            cur = self.store.snapshot().cursor
+            return LocalROIChangeVerdict(
+                decision="unavailable",
+                roi_center_xyz_m=center_t,
+                radius_m=rad,
+                before_cursor=before_cursor,
+                after_cursor=after_cursor if after_cursor is not None else cur,
+                before_visibility="unknown",
+                after_visibility="unknown",
+                depth_delta_m=None,
+                appearance_delta=None,
+                normal_delta_deg=None,
+                corroborating_cameras=(),
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="missing_before_or_after_revision_record",
+                missing_evidence=("before_or_after_cursor_record",),
+            )
+
+        before_cams = self._active_camera_ids_for_record(before_rec, camera_ids=camera_ids, prefer_current_station=True)
+        after_cams = self._active_camera_ids_for_record(after_rec, camera_ids=camera_ids, prefer_current_station=True)
+        supporting = tuple(
+            dict.fromkeys(
+                [before_rec.supporting[c] for c in before_cams if c in before_rec.supporting]
+                + [after_rec.supporting[c] for c in after_cams if c in after_rec.supporting]
+            )
+        )
+
+        fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
+            after_rec,
+            after_cams,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+        )
+        if fresh_status != "fresh":
+            return LocalROIChangeVerdict(
+                decision="unknown",
+                roi_center_xyz_m=center_t,
+                radius_m=rad,
+                before_cursor=before_rec.cursor,
+                after_cursor=after_rec.cursor,
+                before_visibility="unknown",
+                after_visibility="unknown",
+                depth_delta_m=None,
+                appearance_delta=None,
+                normal_delta_deg=None,
+                corroborating_cameras=(),
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="after_observation_not_fresh_for_local_roi_query",
+                missing_evidence=tuple(fresh_missing),
+                metrics=fresh_metrics,
+            )
+
+        self._verify_registered_depths(before_rec, before_cams)
+        self._verify_registered_depths(after_rec, after_cams)
+
+        before_insp: dict[str, dict[str, Any]] = {
+            cid: self._inspect_local_roi_view(
+                before_rec.views[cid],
+                center,
+                rad,
+                min_visible_pixels=min_visible_pixels,
+                occluder_margin_m=occluder_margin_m,
+            )
+            for cid in before_cams
+        }
+        after_insp: dict[str, dict[str, Any]] = {
+            cid: self._inspect_local_roi_view(
+                after_rec.views[cid],
+                center,
+                rad,
+                min_visible_pixels=min_visible_pixels,
+                occluder_margin_m=occluder_margin_m,
+            )
+            for cid in after_cams
+        }
+
+        vis_priority = {"visible": 4, "occluded": 3, "masked": 2, "out_of_fov": 1, "unknown": 0}
+        b_vis_cams = [cid for cid, d in before_insp.items() if d["visibility"] == "visible"]
+        a_vis_cams = [cid for cid, d in after_insp.items() if d["visibility"] == "visible"]
+        b_status = (
+            "visible"
+            if b_vis_cams
+            else max((d["visibility"] for d in before_insp.values()), key=lambda s: vis_priority.get(s, 0), default="unknown")
+        )
+        a_status = (
+            "visible"
+            if a_vis_cams
+            else max((d["visibility"] for d in after_insp.values()), key=lambda s: vis_priority.get(s, 0), default="unknown")
+        )
+
+        # Mandatory ray-visibility gate: BOTH before AND after must have clear unoccluded ROI visibility!
+        if not b_vis_cams or not a_vis_cams:
+            missing_ev: list[str] = []
+            if not b_vis_cams:
+                missing_ev.append(f"before_roi_visibility:{b_status}")
+            if not a_vis_cams:
+                missing_ev.append(f"after_roi_visibility:{a_status}")
+            return LocalROIChangeVerdict(
+                decision="unknown",
+                roi_center_xyz_m=center_t,
+                radius_m=rad,
+                before_cursor=before_rec.cursor,
+                after_cursor=after_rec.cursor,
+                before_visibility=b_status,
+                after_visibility=a_status,
+                depth_delta_m=None,
+                appearance_delta=None,
+                normal_delta_deg=None,
+                corroborating_cameras=(),
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="local_roi_occluded_masked_or_out_of_fov",
+                missing_evidence=tuple(missing_ev),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(missing_ev),
+                    target_entity_id=None,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(after_rec),
+                    recommended_viewpoint_xyz_m=(center_t[0], center_t[1], center_t[2] + max(0.20, 4.0 * rad)),
+                    reason="Re-observe 3D-ROI from an unoccluded viewpoint before evaluating micro-change.",
+                ),
+                metrics={
+                    **fresh_metrics,
+                    "before_visibility_by_camera": {c: d["visibility"] for c, d in before_insp.items()},
+                    "after_visibility_by_camera": {c: d["visibility"] for c, d in after_insp.items()},
+                },
+            )
+
+        # Compare visible pairs: prefer stationary pixel-aligned same-camera pairs, else 3D world-space comparison.
+        shared_vis = [c for c in b_vis_cams if c in a_vis_cams]
+        depth_deltas: list[float] = []
+        signed_depth_deltas: list[float] = []
+        app_deltas: list[float] = []
+        norm_deltas: list[float] = []
+        corroborating: list[str] = []
+        mode_used = "world_3d"
+
+        for cid in shared_vis:
+            b_view = before_rec.views[cid]
+            a_view = after_rec.views[cid]
+            bi = before_insp[cid]
+            ai = after_insp[cid]
+            corroborating.append(cid)
+            if b_view.calibration_id == a_view.calibration_id and bi["box"] == ai["box"]:
+                mode_used = "stationary_pixel_aligned"
+                common = bi["unocc_disk"] & ai["unocc_disk"]
+                if int(np.sum(common)) >= max(4, min_visible_pixels // 2):
+                    d_b = bi["depth_sub"][common]
+                    d_a = ai["depth_sub"][common]
+                    d_abs = np.abs(d_a - d_b)
+                    depth_deltas.append(float(np.percentile(d_abs, 85)))
+                    signed_depth_deltas.append(float(np.median(d_a - d_b)))
+                    rgb_b = bi["rgb_sub"][common].astype(np.float64)
+                    rgb_a = ai["rgb_sub"][common].astype(np.float64)
+                    rgb_p85 = float(np.percentile(np.max(np.abs(rgb_a - rgb_b), axis=-1), 85)) / 255.0
+                    lab_d = 1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])
+                    app_deltas.append(max(float(lab_d), 0.75 * rgb_p85))
+                    if bi["normal_3d"] is not None and ai["normal_3d"] is not None:
+                        cos_n = float(np.clip(np.dot(bi["normal_3d"], ai["normal_3d"]), -1.0, 1.0))
+                        norm_deltas.append(float(np.degrees(np.arccos(cos_n))))
+                    continue
+
+            # Moving same-id camera -> 3D world-space ROI comparison
+            sp_b, sp_a = bi["sphere_pts"], ai["sphere_pts"]
+            if len(sp_b) >= 4 and len(sp_a) >= 4:
+                c_shift = float(np.linalg.norm(np.mean(sp_a, axis=0) - np.mean(sp_b, axis=0)))
+                z_q_shift = abs(float(np.percentile(sp_a[:, 2], 85)) - float(np.percentile(sp_b[:, 2], 85)))
+                r_q_shift = abs(
+                    float(np.percentile(np.linalg.norm(sp_a - center[None, :], axis=1), 85))
+                    - float(np.percentile(np.linalg.norm(sp_b - center[None, :], axis=1), 85))
+                )
+                depth_deltas.append(max(c_shift, z_q_shift, r_q_shift))
+                signed_depth_deltas.append(float(np.median(sp_a[:, 2]) - np.median(sp_b[:, 2])))
+            elif (len(sp_b) >= 4) != (len(sp_a) >= 4):
+                depth_deltas.append(rad)
+                signed_depth_deltas.append(rad if len(sp_a) >= 4 else -rad)
+            else:
+                # Both rays pass through empty ROI to background behind it -> compare unoccluded world points
+                depth_deltas.append(float(np.linalg.norm(np.median(ai["pts_w"], axis=0) - np.median(bi["pts_w"], axis=0))))
+                signed_depth_deltas.append(float(np.median(ai["pts_w"][:, 2]) - np.median(bi["pts_w"][:, 2])))
+            lab_d = 1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])
+            app_deltas.append(float(lab_d))
+            if bi["normal_3d"] is not None and ai["normal_3d"] is not None:
+                cos_n = float(np.clip(np.dot(bi["normal_3d"], ai["normal_3d"]), -1.0, 1.0))
+                norm_deltas.append(float(np.degrees(np.arccos(cos_n))))
+
+        if not corroborating:
+            # Cross-camera 3D world-space comparison (e.g., mobile robot switched cameras between stations)
+            mode_used = "cross_camera_world_3d"
+            b_best = max(b_vis_cams, key=lambda c: before_insp[c]["valid_pixels"])
+            a_best = max(a_vis_cams, key=lambda c: after_insp[c]["valid_pixels"])
+            bi, ai = before_insp[b_best], after_insp[a_best]
+            corroborating = list(dict.fromkeys([b_best, a_best]))
+            sp_b, sp_a = bi["sphere_pts"], ai["sphere_pts"]
+            if len(sp_b) >= 4 and len(sp_a) >= 4:
+                c_shift = float(np.linalg.norm(np.mean(sp_a, axis=0) - np.mean(sp_b, axis=0)))
+                z_q_shift = abs(float(np.percentile(sp_a[:, 2], 85)) - float(np.percentile(sp_b[:, 2], 85)))
+                depth_deltas.append(max(c_shift, z_q_shift))
+                signed_depth_deltas.append(float(np.median(sp_a[:, 2]) - np.median(sp_b[:, 2])))
+            elif (len(sp_b) >= 4) != (len(sp_a) >= 4):
+                depth_deltas.append(rad)
+                signed_depth_deltas.append(rad if len(sp_a) >= 4 else -rad)
+            else:
+                depth_deltas.append(float(np.linalg.norm(np.median(ai["pts_w"], axis=0) - np.median(bi["pts_w"], axis=0))))
+                signed_depth_deltas.append(float(np.median(ai["pts_w"][:, 2]) - np.median(bi["pts_w"][:, 2])))
+            lab_d = 1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])
+            app_deltas.append(float(lab_d))
+            if bi["normal_3d"] is not None and ai["normal_3d"] is not None:
+                cos_n = float(np.clip(np.dot(bi["normal_3d"], ai["normal_3d"]), -1.0, 1.0))
+                norm_deltas.append(float(np.degrees(np.arccos(cos_n))))
+
+        depth_delta = float(max(depth_deltas)) if depth_deltas else None
+        signed_delta = float(signed_depth_deltas[int(np.argmax(depth_deltas))]) if signed_depth_deltas else None
+        app_delta = float(max(app_deltas)) if app_deltas else None
+        norm_delta = float(max(norm_deltas)) if norm_deltas else None
+
+        changed_depth = depth_delta is not None and depth_delta >= float(depth_change_threshold_m)
+        changed_app = app_delta is not None and app_delta >= float(appearance_change_threshold)
+        changed_norm = norm_delta is not None and norm_delta >= float(normal_change_threshold_deg)
+
+        if changed_depth or changed_app or changed_norm:
+            triggers = [name for name, flag in (("depth", changed_depth), ("appearance", changed_app), ("normal", changed_norm)) if flag]
+            decision = "changed"
+            reason = f"local_roi_micro_change_detected:{'+'.join(triggers)}"
+        else:
+            decision = "unchanged"
+            reason = "local_roi_verified_unchanged"
+
+        return LocalROIChangeVerdict(
+            decision=decision,
+            roi_center_xyz_m=center_t,
+            radius_m=rad,
+            before_cursor=before_rec.cursor,
+            after_cursor=after_rec.cursor,
+            before_visibility="visible",
+            after_visibility="visible",
+            depth_delta_m=depth_delta,
+            appearance_delta=app_delta,
+            normal_delta_deg=norm_delta,
+            corroborating_cameras=tuple(corroborating),
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason=reason,
+            metrics={
+                **fresh_metrics,
+                "comparison_mode": mode_used,
+                "signed_depth_delta_m": signed_delta,
+                "changed_depth": changed_depth,
+                "changed_appearance": changed_app,
+                "changed_normal": changed_norm,
+            },
+        )
+
 
 __all__ = [
+    "ActiveEntitiesProjection",
     "ApproachClearanceVerdict",
     "BoundEntitySurface",
     "CalibratedCameraObservation",
+    "ENTITY_FOV_STATUSES",
+    "ENTITY_LIFECYCLE_STATES",
     "EntityGeometry3D",
+    "EntityLifecycleRecord",
     "FreshnessAudit",
     "GraspGeometryVerdict",
+    "LocalROIChangeVerdict",
+    "MeasuredAffordanceAnchor",
+    "ProjectedPoint2D",
     "RegionClearanceVerdict",
     "ReobservationHint",
     "SpatialRelationEvaluator",

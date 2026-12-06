@@ -22,7 +22,7 @@ from evidencescene.tracking.object_centric_observation_session import (
 
 
 def test_package_exports_and_version() -> None:
-    assert evidencescene.__version__ == "3.5.0"
+    assert evidencescene.__version__ == "3.6.0"
     assert evidencescene.spatial_relations is not None
     assert evidencescene.affordance is not None
     assert evidencescene.contact_verification is not None

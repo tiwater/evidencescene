@@ -12,6 +12,7 @@ import re
 from threading import Condition, Lock
 from time import monotonic_ns
 from types import MappingProxyType
+from typing import Any
 from uuid import uuid4
 
 import numpy as np
@@ -591,6 +592,98 @@ class SelectedSurfaceTarget:
     scene_point_m: tuple[float, float, float] | None
 
 
+ENTITY_LIFECYCLE_STATES = frozenset(
+    {
+        "in_fov_verified",
+        "remembered_out_of_fov",
+        "held_by_effector",
+        "relocated_verified",
+        "missing_after_revisit",
+        "unknown",
+    }
+)
+
+ENTITY_FOV_STATUSES = frozenset(
+    {
+        "in_fov",
+        "out_of_fov",
+        "occluded",
+        "masked",
+        "unknown",
+    }
+)
+
+
+@dataclass(frozen=True)
+class EntityLifecycleRecord:
+    """Epistemic lifecycle record for a tracked 3D entity across multi-station views.
+
+    Honesty invariant: leaving FOV transitions to ``remembered_out_of_fov`` preserving
+    the last verified 3D position and cursor without fabricating live observation;
+    revisit occlusion reports ``unknown`` rather than guessing presence or absence.
+    """
+
+    entity_id: str
+    state: str
+    world_xyz_m: tuple[float, float, float] | None
+    last_verified_cursor: SceneCursor | None
+    last_station_xyyaw: tuple[float, float, float] | None = None
+    age_revisions: int = 0
+    fov_status: str = "unknown"
+    observing_camera_id: str | None = None
+    effector_id: str | None = None
+    reason: str = ""
+    metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.entity_id, str) or not self.entity_id.strip():
+            raise ValueError("entity_id must be a non-empty string")
+        if self.state not in ENTITY_LIFECYCLE_STATES:
+            raise ValueError(
+                f"Invalid entity lifecycle state {self.state!r}; expected one of {sorted(ENTITY_LIFECYCLE_STATES)}"
+            )
+        if self.fov_status not in ENTITY_FOV_STATUSES:
+            raise ValueError(
+                f"Invalid fov_status {self.fov_status!r}; expected one of {sorted(ENTITY_FOV_STATUSES)}"
+            )
+        if self.world_xyz_m is not None:
+            arr = np.asarray(self.world_xyz_m, dtype=np.float64).reshape(3)
+            if not np.isfinite(arr).all():
+                raise ValueError("world_xyz_m must contain finite 3D coordinates")
+            object.__setattr__(self, "world_xyz_m", (float(arr[0]), float(arr[1]), float(arr[2])))
+        if self.last_station_xyyaw is not None:
+            st_arr = np.asarray(self.last_station_xyyaw, dtype=np.float64).reshape(3)
+            if not np.isfinite(st_arr).all():
+                raise ValueError("last_station_xyyaw must contain finite (x, y, yaw) values")
+            object.__setattr__(self, "last_station_xyyaw", (float(st_arr[0]), float(st_arr[1]), float(st_arr[2])))
+        if type(self.age_revisions) is not int or self.age_revisions < 0:
+            raise ValueError("age_revisions must be a non-negative integer")
+        object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "entity_id": self.entity_id,
+            "state": self.state,
+            "world_xyz_m": list(self.world_xyz_m) if self.world_xyz_m is not None else None,
+            "last_verified_cursor": (
+                {
+                    "scene_id": self.last_verified_cursor.scene_id,
+                    "epoch": int(self.last_verified_cursor.epoch),
+                    "revision": int(self.last_verified_cursor.revision),
+                }
+                if self.last_verified_cursor is not None
+                else None
+            ),
+            "last_station_xyyaw": list(self.last_station_xyyaw) if self.last_station_xyyaw is not None else None,
+            "age_revisions": int(self.age_revisions),
+            "fov_status": self.fov_status,
+            "observing_camera_id": self.observing_camera_id,
+            "effector_id": self.effector_id,
+            "reason": self.reason,
+            "metrics": dict(self.metrics),
+        }
+
+
 @dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
@@ -605,6 +698,7 @@ class SpatialSnapshot:
     past_semantic_views: tuple[PastSemanticView, ...] = ()
     evicted_semantic_views: int = 0
     selected_point: SurfaceSelection | None = None
+    entity_lifecycles: Mapping[str, EntityLifecycleRecord] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=1, init=False)
 
     def is_active(self, entity_id: str) -> bool:
@@ -1380,12 +1474,53 @@ class SceneStore:
         candidates[candidate_index] = replace(candidate, surface_location=location)
         return self.publish_semantics(expected, replace(view, candidates=tuple(candidates)))
 
+    def publish_entity_lifecycle(
+        self,
+        expected: SceneCursor,
+        record: EntityLifecycleRecord,
+        *,
+        cause: str = "observation",
+    ) -> SpatialSnapshot:
+        """Atomically record or update an entity's multi-station epistemic lifecycle state."""
+        if not isinstance(record, EntityLifecycleRecord):
+            raise TypeError("record must be an EntityLifecycleRecord")
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before lifecycle publication", cursor=head.cursor)
+        if record.entity_id not in head.entity_lifecycles and len(head.entity_lifecycles) >= self._max_entities:
+            raise SceneCapacityError("Entity lifecycle count exceeds scene capacity", cursor=head.cursor)
+        if record.last_verified_cursor is not None and (
+            record.last_verified_cursor.scene_id != head.cursor.scene_id
+            or record.last_verified_cursor.epoch != head.cursor.epoch
+        ):
+            raise RevisionConflict("Lifecycle last_verified_cursor belongs to a different epoch", cursor=head.cursor)
+        cursor = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
+        lifecycles = dict(head.entity_lifecycles)
+        lifecycles[record.entity_id] = record
+        change = SceneChange(
+            cursor=cursor,
+            kind="entity_lifecycle",
+            subject_id=record.entity_id,
+            cause=cause,
+            previous_geometry=None,
+            current_geometry=None,
+        )
+        return self._commit(
+            head,
+            cursor,
+            head.surfaces,
+            head.entity_poses,
+            change=change,
+            lifecycles=MappingProxyType(lifecycles),
+        )
+
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset", cursor=head.cursor)
         return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}),
-                            MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), past_views=(), evicted_views=0, change=None)
+                            MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), past_views=(),
+                            evicted_views=0, lifecycles=MappingProxyType({}), change=None)
 
     def _commit(
         self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
@@ -1394,6 +1529,7 @@ class SceneStore:
         unavailable: Mapping[str, UnavailablePose] | None = None,
         past_views: tuple[PastSemanticView, ...] | None = None, evicted_views: int | None = None,
         selection: SurfaceSelection | None = None,
+        lifecycles: Mapping[str, EntityLifecycleRecord] | None = None,
     ) -> SpatialSnapshot:
         id_bytes = 0
         if change is not None:
@@ -1427,7 +1563,8 @@ class SceneStore:
                                        head.retired_entities if retired is None else retired, unavailable,
                                        head.past_semantic_views if past_views is None else past_views,
                                        head.evicted_semantic_views if evicted_views is None else evicted_views,
-                                       (selection or head.selected_point) if change is not None else None)
+                                       (selection or head.selected_point) if change is not None else None,
+                                       head.entity_lifecycles if lifecycles is None else lifecycles)
             if change is None:  # The new epoch starts at revision zero.
                 self._history.clear()
                 self._history_id_bytes = 0
