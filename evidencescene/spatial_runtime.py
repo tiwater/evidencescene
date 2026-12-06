@@ -4820,20 +4820,24 @@ class EvidenceSceneRuntime:
                 if step_res["states_3d"]:
                     states_commit = dict(cur_head.entity_states_3d)
                     states_commit.update(step_res["states_3d"])
-                snap = self._store.commit_bundle(
-                    cur_head.cursor,
-                    entity_lifecycles=lc_commit or None,
-                    entity_states_3d=states_commit,
-                    entity_tracks_4d=tracks_commit,
-                    cause=cause,
-                )
+                has_mutation = bool(lc_commit) or (states_commit is not None) or (tracks_commit is not None)
+                if has_mutation:
+                    snap = self._store.commit_bundle(
+                        cur_head.cursor,
+                        entity_lifecycles=lc_commit or None,
+                        entity_states_3d=states_commit,
+                        entity_tracks_4d=tracks_commit,
+                        cause=cause,
+                    )
+                    self._concurrency_counters["track_commits"] += 1
+                else:
+                    snap = cur_head
                 if retain_frames:
                     self._last_volumetric_views = list(vol_views)
                 if eff_ns is not None:
                     self._last_track_obs_ns_by_clock[eff_clock] = eff_ns
                     self._last_obs_ns = max(self._last_obs_ns, eff_ns) if eff_clock == self._last_clock_id else eff_ns
                 self._last_clock_id = eff_clock
-                self._concurrency_counters["track_commits"] += 1
 
         total_ms = (time.perf_counter() - t_wall0) * 1000.0
         tracked_summary: dict[str, dict[str, Any]] = {}
@@ -4865,6 +4869,7 @@ class EvidenceSceneRuntime:
             "latency_ms": round(float(total_ms), 4),
             "metrics": {
                 "fast_path": True,
+                "empty_scene_noop": not has_mutation,
                 "cause": cause,
                 "tracked_entity_count": len(tracked_summary),
                 "compute_ms": round(float(step_res["latency_ms"]), 4),
@@ -4874,6 +4879,322 @@ class EvidenceSceneRuntime:
                 "stride": max(1, int(stride)),
                 "roi_radius_m": float(roi_radius_m),
             },
+        }
+
+    def merge_region_observation(
+        self,
+        region_id: str,
+        frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
+        *,
+        evaluator: Any | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        replace: bool = False,
+        max_age_revisions: int | None = None,
+        mask_hints: Sequence[EntityMaskHint2D] = (),
+        update_entity_graph: bool = True,
+        update_clearance_field: bool = True,
+        clock_id: str | None = None,
+        observation_ns: int | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Fuse close-up/wrist calibrated RGB-D frames into persistent interior memory for ``region_id``.
+
+        Preserves interior cavity heightfields, calibrated close-up views, interior 3D entities, and
+        non-robot clearance voxels inside a registered ``ReceptacleModel3D`` so subsequent retracted
+        fixed-camera frames that cannot see past tall rims do NOT carve or overwrite the occluded cavity.
+        Any newer view that directly observes the cavity unobstructed automatically overwrites/carves it.
+        """
+        from dataclasses import replace as _dc_replace
+        from evidencescene.spatial_relations import CalibratedCameraObservation
+
+        if not frames:
+            raise ValueError("merge_region_observation requires at least one calibrated RGB-D frame")
+        rid = str(region_id)
+        coerced_frames = [_coerce_rectified_frame(fr) for fr in frames]
+        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
+        ev = evaluator if evaluator is not None else self.create_relation_evaluator()
+
+        with self._lock:
+            base_head = self._store.snapshot()
+            if expected_cursor is not None:
+                self._require_cursor(base_head, expected_cursor)
+            receptacle = ev.get_receptacle(rid)
+            if receptacle is None:
+                return {
+                    "ok": False,
+                    "decision": "unknown_region",
+                    "cursor": self._cursor_dict(base_head.cursor),
+                    "region_id": rid,
+                    "visible_cavity_fraction": 0.0,
+                    "observed_cells": 0,
+                    "total_cells": 0,
+                    "merged_voxel_count": 0,
+                    "interior_entity_ids": [],
+                    "observation_revision": None,
+                    "replaced": bool(replace),
+                    "reason": f"region_or_receptacle_not_registered:{rid}",
+                }
+            eff_clock = str(clock_id or self._last_clock_id)
+            eff_ns = int(observation_ns) if observation_ns is not None else self._last_obs_ns
+            geom_epoch = self._geom_epoch
+            min_next_entity_seq = int(self._next_entity_seq)
+
+        in_x0, in_x1, in_y0, in_y1 = receptacle.interior_bounds_xy_m
+        floor_z = float(receptacle.floor_z_m)
+        rim_z = float(receptacle.rim_z_m)
+        z_lo = floor_z - 0.025
+        z_hi = max(rim_z + 0.14, floor_z + 0.22)
+
+        views_by_cam: dict[str, CalibratedCameraObservation] = {}
+        vol_views: list[CalibratedViewAdapter] = []
+        interior_pts_chunks: list[np.ndarray] = []
+
+        for fr in coerced_frames:
+            rgb_u8 = np.asarray(fr.rgb_u8, dtype=np.uint8)
+            depth_f32 = np.asarray(fr.depth_m, dtype=np.float32)
+            K = np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3)
+            T = _normalize_se3(fr.world_from_camera_4x4)
+            mount_norm = str(fr.mount).strip().lower()
+            is_wrist = mount_norm in ("wrist", "eye_in_hand", "hand", "mobile_wrist", "tool_facing")
+            raw_min_d = float(getattr(fr, "min_depth_m", 0.03))
+            raw_max_d = float(getattr(fr, "max_depth_m", 4.00))
+            cam_min_d = max(0.025, min(raw_min_d, 0.05)) if is_wrist else max(0.03, raw_min_d)
+            cam_max_d = min(raw_max_d, 1.20) if is_wrist else raw_max_d
+            qx, qy, qz, qw = _ScipyRotation.from_matrix(T[:3, :3]).as_quat()
+            vm_b = np.asarray(fr.valid_mask, dtype=np.bool_) if fr.valid_mask is not None else None
+            em_b = np.asarray(fr.exclude_mask, dtype=np.bool_) if fr.exclude_mask is not None else None
+
+            views_by_cam[str(fr.camera_id)] = CalibratedCameraObservation(
+                camera_id=str(fr.camera_id),
+                observation_id=f"region_merge_{rid}_{eff_ns}_{fr.camera_id}",
+                rgb=rgb_u8,
+                depth_m=depth_f32,
+                intrinsics_matrix=K,
+                camera_position_m=(float(T[0, 3]), float(T[1, 3]), float(T[2, 3])),
+                camera_quaternion_wxyz=(float(qw), float(qx), float(qy), float(qz)),
+                sensor_clock_id=eff_clock,
+                observation_ns=eff_ns,
+                camera_convention="opencv",
+                min_depth_m=cam_min_d,
+                max_depth_m=cam_max_d,
+                valid_mask=vm_b,
+                exclude_mask=em_b,
+                camera_role=str(fr.mount),
+            )
+            vol_views.append(
+                CalibratedViewAdapter(
+                    camera_id=str(fr.camera_id),
+                    rgb_u8=rgb_u8,
+                    depth_m=depth_f32,
+                    intrinsics_3x3=K,
+                    world_from_camera_4x4=T,
+                    min_depth_m=cam_min_d,
+                    max_depth_m=cam_max_d,
+                    valid_mask=vm_b,
+                    exclude_mask=em_b,
+                    camera_role=str(fr.mount),
+                )
+            )
+            # Extract cavity-cropped 3D points for ClearanceField fusion
+            st = 1 if max(depth_f32.shape[:2]) <= 240 else 2
+            d_sub = depth_f32[::st, ::st].astype(np.float64, copy=False)
+            val = np.isfinite(d_sub) & (d_sub >= cam_min_d) & (d_sub <= cam_max_d)
+            if vm_b is not None:
+                val &= vm_b[::st, ::st]
+            if em_b is not None:
+                val &= ~em_b[::st, ::st]
+            vs, us = np.nonzero(val)
+            if len(vs) > 0:
+                zs = d_sub[vs, us]
+                xc = (us.astype(np.float64) * st - K[0, 2]) * zs / K[0, 0]
+                yc = (vs.astype(np.float64) * st - K[1, 2]) * zs / K[1, 1]
+                pts_w = np.column_stack((xc, yc, zs)) @ T[:3, :3].T + T[:3, 3]
+                in_cav = (
+                    (pts_w[:, 0] >= in_x0)
+                    & (pts_w[:, 0] <= in_x1)
+                    & (pts_w[:, 1] >= in_y0)
+                    & (pts_w[:, 1] <= in_y1)
+                    & (pts_w[:, 2] >= z_lo)
+                    & (pts_w[:, 2] <= z_hi)
+                )
+                if np.any(in_cav):
+                    interior_pts_chunks.append(pts_w[in_cav])
+
+        interior_pts = (
+            np.vstack(interior_pts_chunks)
+            if interior_pts_chunks
+            else np.empty((0, 3), dtype=np.float64)
+        )
+
+        with self._mapping_lock:
+            merged_vox_cnt = 0
+            clearance_ref: GeometryRef | object = _UNSET
+            if update_clearance_field:
+                cf_ver, merged_vox_cnt = self._clearance_field.integrate_region_points(
+                    rid,
+                    interior_pts,
+                    views=vol_views,
+                    carve_region=True,
+                    replace=bool(replace),
+                    robot_link_capsules_world=norm_robot_capsules or None,
+                )
+                clearance_ref = GeometryRef("clearance-field", geom_epoch, cf_ver)
+
+            interior_states_tagged: dict[str, Any] = {}
+            existing_interior_ids: set[str] = set()
+            if update_entity_graph:
+                cav_dx = max(1e-3, in_x1 - in_x0)
+                cav_dy = max(1e-3, in_y1 - in_y0)
+                existing_interior: dict[str, Any] = {}
+                for peid, pst in base_head.entity_states_3d.items():
+                    if not hasattr(pst, "obb") or pst.obb is None:
+                        continue
+                    if str(peid) == (receptacle.source_entity_id or ""):
+                        continue
+                    pc = pst.obb.center_xyz_m
+                    ext_p = pst.obb.extents_array()
+                    # Exclude container walls / shell clusters spanning the bin exterior
+                    if max(float(ext_p[0]), float(ext_p[1])) >= 0.72 * max(cav_dx, cav_dy):
+                        continue
+                    if (
+                        (in_x0 + 0.002) <= pc[0] <= (in_x1 - 0.002)
+                        and (in_y0 + 0.002) <= pc[1] <= (in_y1 - 0.002)
+                        and (floor_z - 0.01) <= pc[2] <= (rim_z + 0.12)
+                    ):
+                        existing_interior[str(peid)] = pst
+                        existing_interior_ids.add(str(peid))
+
+                next_cur = SceneCursor(
+                    base_head.cursor.scene_id,
+                    base_head.cursor.epoch,
+                    base_head.cursor.revision + 1,
+                )
+                roi_cav = ((in_x0, in_x1), (in_y0, in_y1), (z_lo, z_hi))
+                vol_res = build_volumetric_entity_graph(
+                    vol_views,
+                    mask_hints=mask_hints,
+                    support_plane_z_m=floor_z,
+                    prev_states=None if replace else (existing_interior or None),
+                    cursor=next_cur,
+                    voxel_size_m=0.006,
+                    stride=1,
+                    min_cluster_points=10,
+                    max_entities=16,
+                    min_next_entity_seq=min_next_entity_seq,
+                    roi_bounds_m=roi_cav,
+                    clustering_mode="hybrid" if mask_hints else "mask_free",
+                    robot_link_capsules_world=norm_robot_capsules or None,
+                )
+                for ieid, ist in vol_res.entity_states_3d.items():
+                    if getattr(ist, "visibility", "unknown") not in ("verified", "partial"):
+                        continue
+                    new_contained = tuple(sorted(set((*ist.contained_in, rid))))
+                    new_prov = tuple(dict.fromkeys((*ist.provenance_sources, "merged_region_observation", f"region:{rid}")))
+                    new_metrics = {**dict(ist.metrics), "merged_region_id": rid}
+                    interior_states_tagged[str(ieid)] = _dc_replace(
+                        ist,
+                        contained_in=new_contained,
+                        provenance_sources=new_prov,
+                        metrics=new_metrics,
+                    )
+
+            with self._lock:
+                cur_head = self._store.snapshot()
+                if cur_head.cursor.epoch != base_head.cursor.epoch:
+                    self._concurrency_counters["revision_conflicts"] += 1
+                    raise RevisionConflict("Scene reset during merge_region_observation", cursor=cur_head.cursor)
+                if expected_cursor is not None:
+                    self._require_cursor(cur_head, expected_cursor)
+
+                states_commit: dict[str, Any] | None = None
+                if update_entity_graph:
+                    merged_states = dict(cur_head.entity_states_3d)
+                    for old_ieid in existing_interior_ids:
+                        if old_ieid not in interior_states_tagged:
+                            merged_states.pop(old_ieid, None)
+                    merged_states.update(interior_states_tagged)
+                    states_commit = merged_states
+                    self._advance_entity_seq_locked(interior_states_tagged.keys())
+
+                has_mutation = (states_commit is not None) or (clearance_ref is not _UNSET)
+                if has_mutation:
+                    snap = self._store.commit_bundle(
+                        cur_head.cursor,
+                        entity_states_3d=states_commit,
+                        replace_entity_states_3d=bool(states_commit is not None),
+                        clearance_field_ref=clearance_ref,
+                        cause="observation",
+                    )
+                else:
+                    snap = cur_head
+
+                if interior_states_tagged:
+                    with self._tracking_lock:
+                        self._tracker_4d.sync_from_entity_states(
+                            interior_states_tagged,
+                            support_plane_z_m=floor_z,
+                        )
+
+                mem, vis_frac, obs_cells, total_cells = ev.record_region_interior_memory(
+                    rid,
+                    receptacle,
+                    views_by_cam,
+                    cursor=snap.cursor,
+                    observation_ns=eff_ns,
+                    replace=bool(replace),
+                    max_age_revisions=max_age_revisions,
+                    robot_link_capsules_world=norm_robot_capsules or None,
+                    interior_entity_ids=sorted(interior_states_tagged.keys()),
+                    merged_voxel_count=merged_vox_cnt,
+                )
+
+        return {
+            "ok": True,
+            "decision": "merged",
+            "cursor": self._cursor_dict(snap.cursor),
+            "region_id": rid,
+            "visible_cavity_fraction": round(float(vis_frac), 4),
+            "observed_cells": int(obs_cells),
+            "total_cells": int(total_cells),
+            "merged_voxel_count": int(merged_vox_cnt),
+            "interior_entity_ids": sorted(interior_states_tagged.keys()),
+            "observation_revision": int(mem.observation_cursor.revision),
+            "replaced": bool(replace),
+            "reason": "region_interior_merged",
+        }
+
+    def clear_region_observation(
+        self,
+        region_id: str,
+        *,
+        evaluator: Any | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Explicitly clear persisted interior memory and region clearance voxels for ``region_id``."""
+        rid = str(region_id)
+        ev = evaluator if evaluator is not None else self.create_relation_evaluator()
+        with self._mapping_lock:
+            prev_ver = self._clearance_field.version
+            new_ver = self._clearance_field.clear_region_voxels(rid)
+            with self._lock:
+                cur_head = self._store.snapshot()
+                if expected_cursor is not None:
+                    self._require_cursor(cur_head, expected_cursor)
+                cleared_mem = ev.clear_region_interior_memory(rid)
+                if new_ver != prev_ver:
+                    snap = self._store.commit_bundle(
+                        cur_head.cursor,
+                        clearance_field_ref=GeometryRef("clearance-field", self._geom_epoch, new_ver),
+                        cause="observation",
+                    )
+                else:
+                    snap = cur_head
+        return {
+            "ok": True,
+            "cursor": self._cursor_dict(snap.cursor),
+            "region_id": rid,
+            "cleared": bool(cleared_mem or new_ver != prev_ver),
+            "reason": "region_interior_cleared" if (cleared_mem or new_ver != prev_ver) else "region_interior_already_empty",
         }
 
     def get_entity_track(

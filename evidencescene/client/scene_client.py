@@ -287,6 +287,61 @@ class SceneWriter:
             },
         )
 
+    def merge_region_observation(
+        self,
+        region_id: str,
+        frames: Sequence[Any],
+        *,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        replace: bool = False,
+        max_age_revisions: int | None = None,
+        mask_hints: Sequence[Any] = (),
+        update_entity_graph: bool = True,
+        update_clearance_field: bool = True,
+        clock_id: str | None = None,
+        observation_ns: int | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Fuse close-up/wrist calibrated frames into persistent interior memory for a registered receptacle."""
+        payload: dict[str, Any] = {
+            "region_id": str(region_id),
+            "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+            "replace": bool(replace),
+            "max_age_revisions": int(max_age_revisions) if max_age_revisions is not None else None,
+            "update_entity_graph": bool(update_entity_graph),
+            "update_clearance_field": bool(update_clearance_field),
+            "clock_id": clock_id,
+            "observation_ns": observation_ns,
+            "expected_cursor": _cursor_opt(expected_cursor),
+            "transaction_id": transaction_id,
+        }
+        return self._transport.write(
+            self._scene_id,
+            "merge_region_observation",
+            payload,
+            frames=frames,
+            mask_hints=mask_hints,
+        )
+
+    def clear_region_observation(
+        self,
+        region_id: str,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Explicitly clear persisted interior memory and region clearance voxels for ``region_id``."""
+        return self._transport.write(
+            self._scene_id,
+            "clear_region_observation",
+            {
+                "region_id": str(region_id),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
     def publish_entity_lifecycle(
         self,
         entity_id: str,
@@ -923,6 +978,7 @@ class SceneQueries:
         max_slots: int = 4,
         min_wall_margin_m: float = 0.015,
         min_clearance_m: float = 0.020,
+        use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -937,6 +993,7 @@ class SceneQueries:
                 "max_slots": int(max_slots),
                 "min_wall_margin_m": float(min_wall_margin_m),
                 "min_clearance_m": float(min_clearance_m),
+                "use_merged_region_memory": bool(use_merged_region_memory),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
@@ -952,6 +1009,7 @@ class SceneQueries:
         before_cursor: SceneCursor | Mapping[str, Any] | None = None,
         min_added_volume_cm3: float = 3.0,
         allow_cross_id_association: bool = True,
+        use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -966,6 +1024,7 @@ class SceneQueries:
                 "before_cursor": _cursor_opt(before_cursor),
                 "min_added_volume_cm3": float(min_added_volume_cm3),
                 "allow_cross_id_association": bool(allow_cross_id_association),
+                "use_merged_region_memory": bool(use_merged_region_memory),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
@@ -1057,6 +1116,7 @@ class SceneQueries:
         finger_thickness_m: float = 0.015,
         min_grasp_depth_m: float = 0.012,
         check_neighbor_clearance: bool = True,
+        use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -1071,6 +1131,7 @@ class SceneQueries:
                 "finger_thickness_m": float(finger_thickness_m),
                 "min_grasp_depth_m": float(min_grasp_depth_m),
                 "check_neighbor_clearance": bool(check_neighbor_clearance),
+                "use_merged_region_memory": bool(use_merged_region_memory),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),

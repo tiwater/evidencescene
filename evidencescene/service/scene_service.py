@@ -797,6 +797,36 @@ class SceneService:
                     "receptacle": json_sanitize(receptacle),
                 }
 
+            if action == "merge_region_observation":
+                raw_frames = frames if frames is not None else p.get("frames", ())
+                coerced_frames = [_coerce_frame(f) for f in raw_frames]
+                raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+                coerced_masks = [_coerce_mask_hint(m) for m in raw_masks]
+                max_age_raw = p.get("max_age_revisions")
+                res = rt.merge_region_observation(
+                    str(p["region_id"]),
+                    coerced_frames,
+                    evaluator=ev,
+                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                    replace=bool(p.get("replace", False)),
+                    max_age_revisions=int(max_age_raw) if max_age_raw is not None else None,
+                    mask_hints=coerced_masks,
+                    update_entity_graph=bool(p.get("update_entity_graph", True)),
+                    update_clearance_field=bool(p.get("update_clearance_field", True)),
+                    clock_id=p.get("clock_id"),
+                    observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
+                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
+                )
+                return json_sanitize(res)
+
+            if action == "clear_region_observation":
+                res = rt.clear_region_observation(
+                    str(p["region_id"]),
+                    evaluator=ev,
+                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
+                )
+                return json_sanitize(res)
+
             if action == "publish_entity_lifecycle":
                 res = rt.publish_entity_lifecycle(
                     str(p["entity_id"]),
@@ -1290,6 +1320,7 @@ class SceneService:
                 clearance_field=cf,
                 clearance_field_version=cf_ver,
                 robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
             )
             return _wrap(res, at_cur)
 
@@ -1304,6 +1335,7 @@ class SceneService:
                 min_added_volume_cm3=float(p.get("min_added_volume_cm3", 3.0)),
                 allow_cross_id_association=bool(p.get("allow_cross_id_association", True)),
                 robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
             )
             return _wrap(res, at_cur)
 
@@ -1374,6 +1406,7 @@ class SceneService:
                 corridor_radius_m=float(p.get("corridor_radius_m", 0.025)),
                 entity_obb=_coerce_obb(p.get("entity_obb")),
                 support_plane_z_m=p.get("support_plane_z_m"),
+                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
             )
             return _wrap(res, at_cur)
 
@@ -1407,6 +1440,7 @@ class SceneService:
                 entity_obb=_coerce_obb(p.get("entity_obb")),
                 support_plane_z_m=p.get("support_plane_z_m"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
+                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
             )
             return _wrap(res, at_cur)
 

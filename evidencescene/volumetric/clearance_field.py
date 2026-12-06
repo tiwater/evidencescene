@@ -800,7 +800,104 @@ class VolumetricClearanceField:
             elif cid not in self._cam_voxels:
                 self._cam_voxels[cid] = (np.empty((0,), dtype=np.int64), np.empty((0, 3), dtype=np.float64))
 
-        # 4. Merge active per-camera voxel tables into the immutable version snapshot
+        return self._commit_merged_snapshot(
+            norm_robot_caps=norm_robot_caps,
+            caps_sig=caps_sig,
+            robot_cap_filtered=robot_cap_filtered,
+        )
+
+    def integrate_region_points(
+        self,
+        region_id: str,
+        pts_world: np.ndarray,
+        *,
+        views: Sequence[CalibratedViewAdapter] = (),
+        carve_region: bool = True,
+        replace: bool = False,
+        carve_margin_m: float = 0.020,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+    ) -> tuple[int, int]:
+        """Persist non-robot interior voxels for a registered receptacle without disturbing outside space.
+
+        Voxels are stored under ``__region__:<region_id>`` so subsequent retracted fixed-camera frames
+        that are occluded by tall rims preserve them, while any newer camera that directly observes
+        the cavity empty automatically carves stale voxels free. Returns ``(field_version, region_voxel_count)``.
+        """
+        rkey = f"__region__:{str(region_id)}"
+        norm_robot_caps = normalize_world_capsules(robot_link_capsules_world)
+        if norm_robot_caps:
+            cap_arr = np.array(
+                [[*c.p0_local_m, *c.p1_local_m, c.radius_m] for c in norm_robot_caps],
+                dtype=np.float64,
+            )
+            caps_sig = hashlib.blake2b(cap_arr.tobytes(), digest_size=16).digest()
+        else:
+            caps_sig = self._last_capsules_sig
+
+        robot_cap_filtered = 0
+        if replace:
+            self._cam_voxels.pop(rkey, None)
+        elif carve_region and views and rkey in self._cam_voxels:
+            ckeys, cxyz = self._cam_voxels[rkey]
+            if len(cxyz) > 0:
+                carved = _classify_probes_observed_free(cxyz, views, ray_free_margin_m=carve_margin_m)
+                if np.any(carved):
+                    self._carved_voxels_total += int(np.sum(carved))
+                    keep = ~carved
+                    self._cam_voxels[rkey] = (ckeys[keep], cxyz[keep])
+
+        pw = np.asarray(pts_world, dtype=np.float64).reshape(-1, 3) if len(pts_world) else np.empty((0, 3), dtype=np.float64)
+        if norm_robot_caps and len(pw) > 0:
+            in_rcap = mask_points_in_world_capsules(pw, norm_robot_caps, pad_m=self.voxel_size_m + 0.008)
+            if np.any(in_rcap):
+                robot_cap_filtered += int(np.sum(in_rcap))
+                pw = pw[~in_rcap]
+
+        inv_v = 1.0 / self.voxel_size_m
+        if len(pw) > 0:
+            ijk = np.floor(pw * inv_v).astype(np.int32)
+            keys = _pack_voxel_keys(ijk)
+            uniq_keys, first_idx = np.unique(keys, return_index=True)
+            uniq_xyz = pw[first_idx]
+            prev_pair = self._cam_voxels.get(rkey)
+            if prev_pair is not None and len(prev_pair[0]) > 0:
+                all_k = np.concatenate([uniq_keys, prev_pair[0]])
+                all_x = np.vstack([uniq_xyz, prev_pair[1]])
+                mk, mi = np.unique(all_k, return_index=True)
+                self._cam_voxels[rkey] = (mk, all_x[mi])
+            else:
+                self._cam_voxels[rkey] = (uniq_keys, uniq_xyz)
+        elif rkey not in self._cam_voxels:
+            self._cam_voxels[rkey] = (np.empty((0,), dtype=np.int64), np.empty((0, 3), dtype=np.float64))
+
+        reg_cnt = int(len(self._cam_voxels[rkey][0]))
+        ver = self._commit_merged_snapshot(
+            norm_robot_caps=norm_robot_caps,
+            caps_sig=caps_sig,
+            robot_cap_filtered=robot_cap_filtered,
+        )
+        return ver, reg_cnt
+
+    def clear_region_voxels(self, region_id: str) -> int:
+        """Remove persisted interior voxels for ``region_id`` and commit a new field version if changed."""
+        rkey = f"__region__:{str(region_id)}"
+        if rkey not in self._cam_voxels:
+            return self._version
+        self._cam_voxels.pop(rkey, None)
+        return self._commit_merged_snapshot(
+            norm_robot_caps=(),
+            caps_sig=self._last_capsules_sig,
+            robot_cap_filtered=0,
+        )
+
+    def _commit_merged_snapshot(
+        self,
+        *,
+        norm_robot_caps: tuple[Capsule3D, ...],
+        caps_sig: bytes,
+        robot_cap_filtered: int,
+    ) -> int:
+        # 4. Merge active per-camera & per-region voxel tables into the immutable version snapshot
         nonempty = [pair for pair in self._cam_voxels.values() if len(pair[0]) > 0]
         if not nonempty:
             merged_keys = np.empty((0,), dtype=np.int64)

@@ -801,6 +801,25 @@ class ReceptacleModel3D:
         return asdict(self)
 
 
+@dataclass
+class RegionInteriorMemory3D:
+    """MVCC-scoped persistent multi-view interior cavity memory for a registered ReceptacleModel3D."""
+
+    region_id: str
+    interior_bounds_xy_m: tuple[float, float, float, float]
+    floor_z_m: float
+    rim_z_m: float
+    pitch_m: float
+    zmax_grid: np.ndarray
+    obs_mask: np.ndarray
+    views: dict[str, CalibratedCameraObservation]
+    observation_cursor: SceneCursor
+    observation_ns: int | None = None
+    max_age_revisions: int | None = None
+    interior_entity_ids: tuple[str, ...] = ()
+    merged_voxel_count: int = 0
+
+
 @dataclass(frozen=True)
 class DropSlot3D:
     """Collision-free, wall-cleared interior placement slot inside a ReceptacleModel3D."""
@@ -2031,6 +2050,269 @@ class SpatialRelationEvaluator:
     @property
     def _region_baseline_heightfields(self) -> dict[str, tuple[np.ndarray, np.ndarray]]:
         return self.store._aux_region_baseline_heightfields
+
+    @property
+    def _region_interiors(self) -> dict[str, list[RegionInteriorMemory3D]]:
+        return self.store._aux_region_interiors
+
+    def get_region_interior_memory(
+        self,
+        region_id: str,
+        target_cursor: SceneCursor | None = None,
+    ) -> RegionInteriorMemory3D | None:
+        """Resolve the latest valid ``RegionInteriorMemory3D`` for ``region_id`` at ``target_cursor``."""
+        rid = str(region_id)
+        hist = self._region_interiors.get(rid)
+        if not hist:
+            return None
+        cur = target_cursor if target_cursor is not None else self.store.snapshot().cursor
+        best: RegionInteriorMemory3D | None = None
+        for mem in hist:
+            if mem.observation_cursor.epoch != cur.epoch:
+                continue
+            if mem.observation_cursor.revision > cur.revision:
+                continue
+            if best is None or mem.observation_cursor.revision >= best.observation_cursor.revision:
+                best = mem
+        if best is None:
+            return None
+        if best.max_age_revisions is not None:
+            age = int(cur.revision) - int(best.observation_cursor.revision)
+            if age > int(best.max_age_revisions):
+                return None
+        return best
+
+    def clear_region_interior_memory(self, region_id: str) -> bool:
+        """Clear persisted interior memory for ``region_id``. Returns True if any entry existed."""
+        return self._region_interiors.pop(str(region_id), None) is not None
+
+    def record_region_interior_memory(
+        self,
+        region_id: str,
+        receptacle: ReceptacleModel3D,
+        views_by_cam: Mapping[str, CalibratedCameraObservation],
+        *,
+        cursor: SceneCursor,
+        observation_ns: int | None = None,
+        replace: bool = False,
+        max_age_revisions: int | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        interior_entity_ids: Sequence[str] = (),
+        merged_voxel_count: int = 0,
+    ) -> tuple[RegionInteriorMemory3D, float, int, int]:
+        """Fuse close-up calibrated views into ``RegionInteriorMemory3D`` for ``region_id``.
+
+        Cells unobstructed in the incoming views overwrite/carve previous memory (occlusion-honest);
+        cells occluded in the incoming views retain prior memory unless ``replace=True``.
+        """
+        rid = str(region_id)
+        in_x0, in_x1, in_y0, in_y1 = receptacle.interior_bounds_xy_m
+        floor_z = float(receptacle.floor_z_m)
+        rim_z = float(receptacle.rim_z_m)
+        pitch = 0.005
+        z_lo = floor_z - 0.025
+        z_hi = max(rim_z + 0.14, floor_z + 0.22)
+
+        new_z, new_obs = build_world_heightfield(
+            list(views_by_cam.values()),
+            bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+            z_min_m=z_lo,
+            z_max_m=z_hi,
+            pitch_m=pitch,
+            robot_link_capsules_world=robot_link_capsules_world,
+        )
+        nx, ny = new_z.shape
+        gx_coords = in_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
+        gy_coords = in_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
+        gx, gy = np.meshgrid(gx_coords, gy_coords, indexing="ij")
+        grid_xy = np.column_stack([gx.ravel(), gy.ravel()])
+        new_vis_flat, _ = self._compute_cavity_visibility(
+            views_by_cam,
+            grid_xy,
+            new_obs.ravel(),
+            floor_z_m=floor_z,
+        )
+        new_vis = new_vis_flat.reshape(nx, ny)
+
+        prev_mem = None if replace else self.get_region_interior_memory(rid, target_cursor=cursor)
+        if prev_mem is not None and prev_mem.zmax_grid.shape == (nx, ny):
+            # Live unobstructed incoming cells overwrite/carve; occluded cells preserve prior interior!
+            merged_z = np.where(new_vis, new_z, prev_mem.zmax_grid)
+            merged_obs = np.where(new_vis, new_obs, prev_mem.obs_mask)
+            merged_views = {**prev_mem.views, **dict(views_by_cam)}
+        else:
+            merged_z = new_z.copy()
+            merged_obs = new_obs.copy()
+            merged_views = dict(views_by_cam)
+
+        mem = RegionInteriorMemory3D(
+            region_id=rid,
+            interior_bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+            floor_z_m=floor_z,
+            rim_z_m=rim_z,
+            pitch_m=pitch,
+            zmax_grid=merged_z,
+            obs_mask=merged_obs,
+            views=merged_views,
+            observation_cursor=cursor,
+            observation_ns=observation_ns,
+            max_age_revisions=int(max_age_revisions) if max_age_revisions is not None else None,
+            interior_entity_ids=tuple(str(e) for e in interior_entity_ids),
+            merged_voxel_count=int(merged_voxel_count),
+        )
+        hist = self._region_interiors.setdefault(rid, [])
+        if replace:
+            hist.clear()
+        hist.append(mem)
+        if len(hist) > 8:
+            del hist[:-8]
+
+        total_cells = int(nx * ny)
+        obs_cells = int(np.sum(merged_obs | new_vis))
+        vis_frac = float(obs_cells) / float(max(1, total_cells))
+        return mem, vis_frac, obs_cells, total_cells
+
+    def _merge_cavity_heightfield_with_memory(
+        self,
+        region_id: str,
+        target_cursor: SceneCursor,
+        grid_xy: np.ndarray,
+        live_z: np.ndarray,
+        live_obs: np.ndarray,
+        live_vis_flat: np.ndarray,
+        live_cert: list[str | None],
+        *,
+        use_merged_region_memory: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str | None], RegionInteriorMemory3D | None]:
+        """Occlusion-honest merge of live cavity heightfield with persistent ``RegionInteriorMemory3D``.
+
+        Unobstructed live cells always take precedence (carving away removed objects when newly visible);
+        only rim-occluded/unobserved live cells pull persisted interior memory.
+        """
+        if not use_merged_region_memory:
+            return live_z, live_obs, live_vis_flat, live_cert, None
+        mem = self.get_region_interior_memory(region_id, target_cursor=target_cursor)
+        if mem is None or mem.obs_mask.size == 0:
+            return live_z, live_obs, live_vis_flat, live_cert, None
+
+        nx, ny = live_z.shape
+        out_z = live_z.copy()
+        out_obs = live_obs.copy()
+        out_vis = live_vis_flat.copy()
+        out_cert = list(live_cert)
+
+        mx0, _, my0, _ = mem.interior_bounds_xy_m
+        mp = float(mem.pitch_m)
+        mnx, mny = mem.zmax_grid.shape
+        occluded_idx = np.flatnonzero(~out_vis)
+        if len(occluded_idx) == 0:
+            return out_z, out_obs, out_vis, out_cert, mem
+
+        pts_occ = grid_xy[occluded_idx]
+        mi = np.floor((pts_occ[:, 0] - mx0) / mp).astype(int)
+        mj = np.floor((pts_occ[:, 1] - my0) / mp).astype(int)
+        in_m = (mi >= 0) & (mi < mnx) & (mj >= 0) & (mj < mny)
+        if not np.any(in_m):
+            return out_z, out_obs, out_vis, out_cert, mem
+
+        sel_occ = occluded_idx[in_m]
+        mi_s = mi[in_m]
+        mj_s = mj[in_m]
+        m_has = mem.obs_mask[mi_s, mj_s]
+        if not np.any(m_has):
+            return out_z, out_obs, out_vis, out_cert, mem
+
+        fill_flat = sel_occ[m_has]
+        fill_z = mem.zmax_grid[mi_s[m_has], mj_s[m_has]]
+        out_z_flat = out_z.ravel()
+        out_obs_flat = out_obs.ravel()
+        out_z_flat[fill_flat] = fill_z
+        out_obs_flat[fill_flat] = True
+        out_vis[fill_flat] = True
+        cert_tag = f"merged_region:{mem.region_id}"
+        for fk in fill_flat.tolist():
+            if out_cert[fk] is None:
+                out_cert[fk] = cert_tag
+        return out_z_flat.reshape(nx, ny), out_obs_flat.reshape(nx, ny), out_vis, out_cert, mem
+
+    def find_merged_region_memory_for_point(
+        self,
+        point_xyz_m: Sequence[float],
+        target_cursor: SceneCursor | None = None,
+        *,
+        live_views: Mapping[str, CalibratedCameraObservation] | None = None,
+    ) -> RegionInteriorMemory3D | None:
+        """Return valid ``RegionInteriorMemory3D`` enclosing ``point_xyz_m`` unless live rays observe it empty."""
+        pt = np.asarray(point_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(pt).all():
+            return None
+        px, py, pz = float(pt[0]), float(pt[1]), float(pt[2])
+        cur = target_cursor if target_cursor is not None else self.store.snapshot().cursor
+        for rid in list(self._region_interiors.keys()):
+            mem = self.get_region_interior_memory(rid, target_cursor=cur)
+            if mem is None or not mem.views:
+                continue
+            in_x0, in_x1, in_y0, in_y1 = mem.interior_bounds_xy_m
+            pad = 0.015
+            if not (
+                (in_x0 - pad) <= px <= (in_x1 + pad)
+                and (in_y0 - pad) <= py <= (in_y1 + pad)
+                and (mem.floor_z_m - 0.02) <= pz <= (mem.rim_z_m + 0.14)
+            ):
+                continue
+            # Epistemic honesty guard: if a live view directly observes empty air strictly behind `pt`,
+            # do NOT revive stale merged interior memory!
+            if live_views:
+                probe = pt.reshape(1, 3)
+                carved_empty = False
+                for view in live_views.values():
+                    opt = view.world_to_optical(probe)
+                    zp = float(opt[0, 2])
+                    if not (view.min_depth_m < zp < view.max_depth_m):
+                        continue
+                    fx, fy, cx, cy = view.intrinsics_tuple
+                    u = int(round(float(opt[0, 0]) * fx / zp + cx))
+                    v = int(round(float(opt[0, 1]) * fy / zp + cy))
+                    h_img, w_img = view.depth_m.shape
+                    if not (0 <= u < w_img and 0 <= v < h_img):
+                        continue
+                    z_m = float(view.depth_m[v, u])
+                    if not (np.isfinite(z_m) and view.min_depth_m <= z_m <= view.max_depth_m):
+                        continue
+                    if view.valid_mask is not None and not bool(view.valid_mask[v, u]):
+                        continue
+                    if view.exclude_mask is not None and bool(view.exclude_mask[v, u]):
+                        continue
+                    if z_m > zp + 0.025:
+                        carved_empty = True
+                        break
+                if carved_empty:
+                    continue
+            return mem
+        return None
+
+    def augment_views_with_region_memory(
+        self,
+        views_list: list[CalibratedCameraObservation],
+        seed_xyz_m: Sequence[float] | None,
+        target_cursor: SceneCursor | None = None,
+        *,
+        live_views: Mapping[str, CalibratedCameraObservation] | None = None,
+        use_merged_region_memory: bool = True,
+    ) -> tuple[list[CalibratedCameraObservation], str | None]:
+        """Append persisted close-up region views when ``seed_xyz_m`` sits inside a merged receptacle."""
+        if not use_merged_region_memory or seed_xyz_m is None:
+            return views_list, None
+        mem = self.find_merged_region_memory_for_point(
+            seed_xyz_m,
+            target_cursor=target_cursor,
+            live_views=live_views,
+        )
+        if mem is None or not mem.views:
+            return views_list, None
+        out = list(views_list)
+        out.extend(mem.views.values())
+        return out, mem.region_id
 
     @property
     def _bound_entities(self) -> dict[str, BoundEntitySurface]:
@@ -5222,6 +5504,7 @@ class SpatialRelationEvaluator:
         clearance_field: Any | None = None,
         clearance_field_version: int | None = None,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        use_merged_region_memory: bool = True,
     ) -> DropSlotProposalVerdict:
         """Propose ranked, collision-free interior drop slots inside a registered receptacle or region."""
         rec = self._resolve_record(cursor)
@@ -5308,6 +5591,18 @@ class SpatialRelationEvaluator:
             obs_flat,
             floor_z_m=floor_z,
         )
+        zmax_cav, obs_cav, vis_mask, cert_cams, used_region_mem = self._merge_cavity_heightfield_with_memory(
+            rid,
+            rec.cursor,
+            grid_xy,
+            zmax_cav,
+            obs_cav,
+            vis_mask,
+            cert_cams,
+            use_merged_region_memory=use_merged_region_memory,
+        )
+        obs_flat = obs_cav.ravel()
+        zmax_flat = zmax_cav.ravel()
         vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
 
         # Collect occupied interior obstacle XY points (above floor + 15 mm, excluding robot capsules)
@@ -5468,6 +5763,10 @@ class SpatialRelationEvaluator:
                 "feasible_cell_count": int(len(cand_indices)),
                 "item_radius_m": round(float(item_r), 5),
                 "visible_cavity_fraction": round(vis_frac, 4),
+                "used_merged_region_memory": used_region_mem is not None,
+                "merged_region_observation_revision": (
+                    int(used_region_mem.observation_cursor.revision) if used_region_mem is not None else None
+                ),
             },
         )
 
@@ -5482,6 +5781,7 @@ class SpatialRelationEvaluator:
         min_added_volume_cm3: float = 3.0,
         allow_cross_id_association: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        use_merged_region_memory: bool = True,
     ) -> RelocationVerificationVerdict:
         """Verify entity relocation via whole-cavity 3D volumetric delta + cross-ID association.
 
@@ -5628,12 +5928,41 @@ class SpatialRelationEvaluator:
         gx, gy = np.meshgrid(gx_coords, gy_coords, indexing="ij")
         grid_xy = np.column_stack([gx.ravel(), gy.ravel()])
 
-        vis_mask, _ = self._compute_cavity_visibility(
+        vis_mask, cert_after = self._compute_cavity_visibility(
             after_rec.views,
             grid_xy,
             after_obs.ravel(),
             floor_z_m=floor_z,
         )
+        used_after_mem: RegionInteriorMemory3D | None = None
+        if receptacle is not None and use_merged_region_memory:
+            after_z, after_obs, vis_mask, cert_after, used_after_mem = self._merge_cavity_heightfield_with_memory(
+                receptacle.receptacle_id,
+                after_rec.cursor,
+                grid_xy,
+                after_z,
+                after_obs,
+                vis_mask,
+                cert_after,
+                use_merged_region_memory=True,
+            )
+            if before_rec is not None and before_rec.views:
+                b_vis_mask, b_cert = self._compute_cavity_visibility(
+                    before_rec.views,
+                    grid_xy,
+                    before_obs.ravel(),
+                    floor_z_m=floor_z,
+                )
+                before_z, before_obs, _, _, _ = self._merge_cavity_heightfield_with_memory(
+                    receptacle.receptacle_id,
+                    before_rec.cursor,
+                    grid_xy,
+                    before_z,
+                    before_obs,
+                    b_vis_mask,
+                    b_cert,
+                    use_merged_region_memory=True,
+                )
         vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
 
         ref_z = np.where(before_obs, before_z, floor_z)
@@ -5872,6 +6201,7 @@ class SpatialRelationEvaluator:
         held_obb: Any | None = None,
         held_exclusion_radius_m: float | None = None,
         auto_exclude_held_lifecycle: bool = True,
+        use_merged_region_memory: bool = True,
     ) -> ApproachClearanceVerdict:
         """Check 3D free-space clearance along a straight approach corridor via ``SpatialSnapshot``.
 
@@ -6059,6 +6389,15 @@ class SpatialRelationEvaluator:
             u_hit_tol = ru_corridor + 0.020
             v_hit_tol = rv_corridor + 0.020
             pillar_xy_tol = ru_corridor + 0.020
+        # Resolve optional persistent merged region memory when approaching inside a deep receptacle
+        region_mem: RegionInteriorMemory3D | None = None
+        if use_merged_region_memory:
+            region_mem = self.find_merged_region_memory_for_point(
+                target,
+                target_cursor=rec.cursor,
+                live_views=rec.views,
+            )
+
         for cam in active_cams:
             view = rec.views[cam]
             opt_pts = view.world_to_optical(all_pts)
@@ -6086,6 +6425,17 @@ class SpatialRelationEvaluator:
                             if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
                                 held_hits_ignored += 1
                                 continue
+                            p_cur = all_pts[idx]
+                            xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
+                            # When entering a registered receptacle with merged interior memory, an oblique
+                            # ray grazing the container's outer rim/wall outside the interior cavity must not
+                            # false-block a corridor that clears the wall by >= corridor_radius + 12 mm!
+                            if region_mem is not None:
+                                rx0, rx1, ry0, ry1 = region_mem.interior_bounds_xy_m
+                                p_in_cav = (rx0 <= float(p_cur[0]) <= rx1) and (ry0 <= float(p_cur[1]) <= ry1)
+                                s_outside_cav = not ((rx0 <= float(surf_xyz[0]) <= rx1) and (ry0 <= float(surf_xyz[1]) <= ry1))
+                                if p_in_cav and s_outside_cav and xy_dist >= (eff_corridor_radius + 0.012):
+                                    continue
                             # 1) Anisotropic 3D distance to swept corridor cross-section (catches overhanging shelves
                             #    and narrow side walls without false-blocking on wide adjacent shelf walls!)
                             rel_s = surf_xyz - start
@@ -6098,11 +6448,35 @@ class SpatialRelationEvaluator:
                             )
                             # 2) Directly above corridor footprint (catches solid pillars seen from overhead
                             #    while rejecting distant foreground occluders like a robot arm along an oblique ray!)
-                            p_cur = all_pts[idx]
-                            xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
                             above_pillar = xy_dist <= pillar_xy_tol and float(surf_xyz[2]) >= float(p_cur[2]) - 0.015
                             if near_3d or above_pillar:
                                 blocked_any[idx] = True
+
+        # Certify interior cavity corridor points via persisted close-up region views when available
+        if region_mem is not None and region_mem.views:
+            for mem_view in region_mem.views.values():
+                opt_m = mem_view.world_to_optical(all_pts)
+                fx_m, fy_m, cx_m, cy_m = mem_view.intrinsics_tuple
+                hm, wm = mem_view.image_height, mem_view.image_width
+                for idx in range(len(all_pts)):
+                    oz = float(opt_m[idx, 2])
+                    if not (max(0.03, mem_view.min_depth_m) <= oz <= mem_view.max_depth_m):
+                        continue
+                    u_i = int(round(float(opt_m[idx, 0]) * fx_m / oz + cx_m))
+                    v_i = int(round(float(opt_m[idx, 1]) * fy_m / oz + cy_m))
+                    if not (0 <= u_i < wm and 0 <= v_i < hm and mem_view.is_pixel_valid(u_i, v_i)):
+                        continue
+                    z_obs = float(mem_view.depth_m[v_i, u_i])
+                    if z_obs > (oz + 0.015):
+                        free_any[idx] = True
+                    elif z_obs <= (oz + 0.015):
+                        surf_m = mem_view.backproject_pixel(u_i, v_i)
+                        if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_m):
+                            continue
+                        p_cur = all_pts[idx]
+                        xy_d = float(np.hypot(surf_m[0] - p_cur[0], surf_m[1] - p_cur[1]))
+                        if xy_d <= (eff_corridor_radius + 0.012) and float(surf_m[2]) >= float(p_cur[2]) - 0.015:
+                            blocked_any[idx] = True
 
         held_meta = {
             "excluded_held_entity_ids": sorted(effective_held_ids),
@@ -6384,6 +6758,7 @@ class SpatialRelationEvaluator:
         entity_mask_by_camera: Mapping[str, np.ndarray] | None = None,
         entity_obb: Any | None = None,
         support_plane_z_m: float | None = None,
+        use_merged_region_memory: bool = True,
     ) -> GraspGeometryVerdict:
         """Synthesize and certify a collision-free, table-cleared 3D grasp geometry for ``entity_id``.
 
@@ -6456,7 +6831,7 @@ class SpatialRelationEvaluator:
 
         self._verify_registered_depths(rec, active_cams)
 
-        # Resolve 3D seed: explicit, bound entity, or verified Pillar 1 ObjectState3D at rec.cursor!
+        # Resolve 3D seed: explicit, bound entity, or verified/region-backed Pillar 1 ObjectState3D at rec.cursor!
         raw_seed: tuple[float, float, float] | None = seed_world_xyz_m
         if raw_seed is None:
             if entity_id not in self._bound_entities:
@@ -6466,9 +6841,22 @@ class SpatialRelationEvaluator:
                     if snap_rec is not None and snap_rec.entity_states_3d
                     else None
                 )
+                p1_vis = getattr(st_p1, "visibility", "unknown") if st_p1 is not None else "unknown"
+                p1_mem_ok = (
+                    use_merged_region_memory
+                    and st_p1 is not None
+                    and p1_vis == "occluded"
+                    and hasattr(st_p1, "obb")
+                    and self.find_merged_region_memory_for_point(
+                        st_p1.obb.center_xyz_m,
+                        target_cursor=rec.cursor,
+                        live_views=rec.views,
+                    )
+                    is not None
+                )
                 if (
                     st_p1 is not None
-                    and getattr(st_p1, "visibility", "unknown") in ("verified", "partial")
+                    and (p1_vis in ("verified", "partial") or p1_mem_ok)
                     and hasattr(st_p1, "obb")
                 ):
                     raw_seed = tuple(float(v) for v in st_p1.obb.center_xyz_m)
@@ -6498,38 +6886,51 @@ class SpatialRelationEvaluator:
                 b_status, b_reason, _, _, b_xyz, b_metrics = self._evaluate_bound_entity(rec, entity_id)
                 if b_status != "stationary" or b_xyz is None:
                     bound = self._bound_entities[entity_id]
-                    hint_xyz = (bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22)
-                    return GraspGeometryVerdict(
-                        decision="unknown",
-                        entity_id=entity_id,
-                        entity_geometry=None,
-                        grasp_xyz_m=None,
-                        safe_top_reference_xyz_m=None,
-                        pregrasp_xyz_m=None,
-                        grasp_yaw_rad=None,
-                        table_clearance_m=None,
-                        jaw_clearance_m=None,
-                        refinement_shift_m=None,
-                        approach_clearance=None,
-                        scene_cursor=rec.cursor,
-                        supporting_observations=supporting,
-                        decision_ns=decision_ns,
-                        decision_clock_id=decision_clock_id,
-                        freshness_status=fresh_status,
-                        reason=f"bound_entity_not_confirmed_stationary:{b_status}:{b_reason}",
-                        missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                        reobservation_hint=ReobservationHint(
+                    if (
+                        use_merged_region_memory
+                        and b_status in ("occluded", "out_of_fov", "unknown")
+                        and self.find_merged_region_memory_for_point(
+                            bound.world_xyz_m,
+                            target_cursor=rec.cursor,
+                            live_views=rec.views,
+                        )
+                        is not None
+                    ):
+                        raw_seed = tuple(float(v) for v in bound.world_xyz_m)
+                    else:
+                        hint_xyz = (bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22)
+                        return GraspGeometryVerdict(
+                            decision="unknown",
+                            entity_id=entity_id,
+                            entity_geometry=None,
+                            grasp_xyz_m=None,
+                            safe_top_reference_xyz_m=None,
+                            pregrasp_xyz_m=None,
+                            grasp_yaw_rad=None,
+                            table_clearance_m=None,
+                            jaw_clearance_m=None,
+                            refinement_shift_m=None,
+                            approach_clearance=None,
+                            scene_cursor=rec.cursor,
+                            supporting_observations=supporting,
+                            decision_ns=decision_ns,
+                            decision_clock_id=decision_clock_id,
+                            freshness_status=fresh_status,
+                            reason=f"bound_entity_not_confirmed_stationary:{b_status}:{b_reason}",
                             missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                            target_entity_id=entity_id,
-                            region_id=None,
-                            recommended_camera_role="mobile",
-                            recommended_camera_id=self._select_mobile_camera_id(rec),
-                            recommended_viewpoint_xyz_m=hint_xyz,
-                            reason="Re-observe target entity surface before synthesizing grasp geometry.",
-                        ),
-                        metrics={**fresh_metrics, **b_metrics},
-                    )
-                raw_seed = b_xyz
+                            reobservation_hint=ReobservationHint(
+                                missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                                target_entity_id=entity_id,
+                                region_id=None,
+                                recommended_camera_role="mobile",
+                                recommended_camera_id=self._select_mobile_camera_id(rec),
+                                recommended_viewpoint_xyz_m=hint_xyz,
+                                reason="Re-observe target entity surface before synthesizing grasp geometry.",
+                            ),
+                            metrics={**fresh_metrics, **b_metrics},
+                        )
+                else:
+                    raw_seed = b_xyz
 
         # Resolve Pillar 1 entity OBB / local support plane Z without inheriting a lower global countertop
         ctx = self._resolve_pillar1_entity_and_support(
@@ -6542,9 +6943,16 @@ class SpatialRelationEvaluator:
         )
         support_z = float(ctx["support_z"])
 
+        recon_views, merged_reg_id = self.augment_views_with_region_memory(
+            list(rec.views.values()),
+            raw_seed,
+            target_cursor=rec.cursor,
+            live_views=rec.views,
+            use_merged_region_memory=use_merged_region_memory,
+        )
         pitch = 0.003
         geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
-            list(rec.views.values()),
+            recon_views,
             entity_id=entity_id,
             seed_world_xyz_m=raw_seed,
             support_plane_z_m=support_z,

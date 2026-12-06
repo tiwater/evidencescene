@@ -1329,6 +1329,7 @@ class SceneStore:
         self._aux_regions: dict[str, Any] = {}
         self._aux_receptacles: dict[str, Any] = {}
         self._aux_region_baseline_heightfields: dict[str, Any] = {}
+        self._aux_region_interiors: dict[str, Any] = {}
         self._aux_bound_entities: dict[str, Any] = {}
         self._aux_baseline_clusters: list[Any] = []
         self._aux_baseline_cursor: SceneCursor | None = None
@@ -2561,6 +2562,7 @@ class SceneStore:
                 self._aux_regions.clear()
                 self._aux_receptacles.clear()
                 self._aux_region_baseline_heightfields.clear()
+                self._aux_region_interiors.clear()
                 self._aux_bound_entities.clear()
                 self._aux_baseline_clusters.clear()
                 self._aux_baseline_cursor = None

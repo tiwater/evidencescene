@@ -1866,6 +1866,7 @@ class AffordanceAnalyzer:
         entity_obb: Any | None = None,
         support_plane_z_m: float | None = None,
         publish_anchors: bool = True,
+        use_merged_region_memory: bool = True,
     ) -> AffordanceQueryVerdict:
         """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
 
@@ -1941,9 +1942,22 @@ class AffordanceAnalyzer:
                     if snap_rec is not None and snap_rec.entity_states_3d
                     else None
                 )
+                p1_vis = getattr(st_p1, "visibility", "unknown") if st_p1 is not None else "unknown"
+                p1_mem_ok = (
+                    use_merged_region_memory
+                    and st_p1 is not None
+                    and p1_vis == "occluded"
+                    and hasattr(st_p1, "obb")
+                    and self.evaluator.find_merged_region_memory_for_point(
+                        st_p1.obb.center_xyz_m,
+                        target_cursor=rec.cursor,
+                        live_views=rec.views,
+                    )
+                    is not None
+                )
                 if (
                     st_p1 is not None
-                    and getattr(st_p1, "visibility", "unknown") in ("verified", "partial")
+                    and (p1_vis in ("verified", "partial") or p1_mem_ok)
                     and hasattr(st_p1, "obb")
                 ):
                     raw_seed = tuple(float(v) for v in st_p1.obb.center_xyz_m)
@@ -1970,34 +1984,47 @@ class AffordanceAnalyzer:
                 b_status, b_reason, _, _, b_xyz, _ = self.evaluator._evaluate_bound_entity(rec, entity_id)
                 if b_status != "stationary" or b_xyz is None:
                     bound = self.evaluator._bound_entities[entity_id]
-                    return AffordanceQueryVerdict(
-                        decision="unknown",
-                        entity_id=entity_id,
-                        intent=intent,
-                        entity_geometry=None,
-                        hollow_rim=None,
-                        prior_consistency=empty_prior,
-                        proposals=(),
-                        approach_clearance=None,
-                        scene_cursor=rec.cursor,
-                        supporting_observations=supporting,
-                        decision_ns=decision_ns,
-                        decision_clock_id=decision_clock_id,
-                        freshness_status=fresh_status,
-                        reason=f"bound_entity_not_stationary:{b_status}:{b_reason}",
-                        missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                        reobservation_hint=ReobservationHint(
+                    if (
+                        use_merged_region_memory
+                        and b_status in ("occluded", "out_of_fov", "unknown")
+                        and self.evaluator.find_merged_region_memory_for_point(
+                            bound.world_xyz_m,
+                            target_cursor=rec.cursor,
+                            live_views=rec.views,
+                        )
+                        is not None
+                    ):
+                        raw_seed = tuple(float(v) for v in bound.world_xyz_m)
+                    else:
+                        return AffordanceQueryVerdict(
+                            decision="unknown",
+                            entity_id=entity_id,
+                            intent=intent,
+                            entity_geometry=None,
+                            hollow_rim=None,
+                            prior_consistency=empty_prior,
+                            proposals=(),
+                            approach_clearance=None,
+                            scene_cursor=rec.cursor,
+                            supporting_observations=supporting,
+                            decision_ns=decision_ns,
+                            decision_clock_id=decision_clock_id,
+                            freshness_status=fresh_status,
+                            reason=f"bound_entity_not_stationary:{b_status}:{b_reason}",
                             missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                            target_entity_id=entity_id,
-                            region_id=None,
-                            recommended_camera_role="mobile",
-                            recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
-                            recommended_viewpoint_xyz_m=(bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22),
-                            reason="Re-observe target entity surface before synthesizing affordances.",
-                        ),
-                        metrics=fresh_metrics,
-                    )
-                raw_seed = b_xyz
+                            reobservation_hint=ReobservationHint(
+                                missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                                target_entity_id=entity_id,
+                                region_id=None,
+                                recommended_camera_role="mobile",
+                                recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                                recommended_viewpoint_xyz_m=(bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22),
+                                reason="Re-observe target entity surface before synthesizing affordances.",
+                            ),
+                            metrics=fresh_metrics,
+                        )
+                else:
+                    raw_seed = b_xyz
 
         primary_cam = self.evaluator._select_primary_camera(rec)
         ctx = self.evaluator._resolve_pillar1_entity_and_support(
@@ -2011,6 +2038,13 @@ class AffordanceAnalyzer:
         support_z = float(ctx["support_z"])
         resolved_obb = ctx["entity_obb"]
         exclude_obbs = ctx["exclude_obbs"]
+        recon_views, merged_region_id = self.evaluator.augment_views_with_region_memory(
+            list(rec.views.values()),
+            raw_seed,
+            target_cursor=rec.cursor,
+            live_views=rec.views,
+            use_merged_region_memory=use_merged_region_memory,
+        )
         isolation_metrics = {
             "support_z_m": round(support_z, 5),
             "support_z_source": ctx["support_z_source"],
@@ -2018,11 +2052,13 @@ class AffordanceAnalyzer:
             "obb_source": ctx["obb_source"],
             "used_entity_mask": bool(entity_mask_by_camera),
             "used_entity_obb": resolved_obb is not None,
+            "used_merged_region_memory": merged_region_id is not None,
+            "merged_region_id": merged_region_id,
         }
 
         pitch = 0.003
         geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
-            list(rec.views.values()),
+            recon_views,
             entity_id=entity_id,
             seed_world_xyz_m=raw_seed,
             support_plane_z_m=support_z,
