@@ -575,3 +575,338 @@ def test_height_continuity_splits_touching_shorter_bowl_from_taller_drawer_wall(
     assert aff.best_proposal is not None and aff.best_proposal.affordance_type == "grasp_rim", aff
     assert 0.045 <= aff.metrics["measured_height_m"] <= 0.068, aff.metrics
     assert aff.metrics["measured_minor_width_m"] >= 0.10, aff.metrics
+
+
+def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve_conflict_gate() -> None:
+    """Regression for RoboCasa365 PrepareCoffee: upper-cabinet mug 1.5cm from back wall + elevated shelf.
+
+    Verifies:
+      1. Pillar 1 EntityGraph OBB + local shelf support_z isolate the true 9.2cm hollow mug on a
+         z=1.35m upper shelf (even when a lower z=0.85m countertop region is registered!) and
+         certify `grasp_rim` strictly away from the adjacent back wall 1.5cm behind the mug.
+      2. Mask-backed Pillar 1 seed proximity match (when query entity_id != Pillar 1 entity_id),
+         explicit `entity_mask_by_camera`, and explicit `entity_obb` all isolate the mug cleanly.
+      3. A genuinely oversized 22cm vessel on the same elevated shelf falsely claimed as `"red mug"`
+         is still strictly rejected as `prior_consistency.status == "conflict"`.
+      4. Without Pillar 1 entity/mask/OBB, local support_z is still used and the strict conflict
+         gate is never relaxed when unmasked geometry overflows into touching same-height clutter.
+    """
+    from scipy.spatial.transform import Rotation
+
+    from evidencescene.spatial_runtime import EvidenceSceneRuntime, RGBDFrameInput
+    from evidencescene.spatial_relations import WorkspaceRegion3D
+    from evidencescene.volumetric.entity_graph import EntityMaskHint2D
+
+    # Geometry: lower countertop at z=0.85m (registered as first_region), upper cabinet shelf at z=1.35m
+    shelf_z = 1.35
+    counter_z = 0.85
+    mug_cx, mug_cy = 0.0, 0.0
+    mug_half = 0.046  # 9.2cm outer width/diameter (inside handled_mug 0.065..0.155m prior)
+    mug_wall = 0.012
+    mug_h = 0.095
+    mug_top_z = shelf_z + mug_h
+
+    # Upper cabinet shelf + tall back wall only 1.5cm behind the mug (+Y = mug_half + 0.015 = 0.061m)
+    shelf_box = ((-0.30, 0.30, -0.22, 0.12, shelf_z - 0.025, shelf_z), (165, 140, 110))
+    back_wall_box = ((-0.30, 0.30, mug_half + 0.015, mug_half + 0.045, shelf_z, shelf_z + 0.38), (185, 180, 175))
+    # Lower countertop far below in the background
+    counter_box = ((-0.60, 0.60, -0.60, 0.40, counter_z - 0.03, counter_z), (140, 140, 145))
+
+    def _hollow_vessel_boxes(cx: float, cy: float, half: float, wall: float, z0: float, h: float, col: tuple[int, int, int]):
+        return [
+            ((cx - half, cx + half, cy - half, cy + half, z0, z0 + 0.014), col),               # floor
+            ((cx - half, cx - half + wall, cy - half, cy + half, z0 + 0.014, z0 + h), col),    # -X wall
+            ((cx + half - wall, cx + half, cy - half, cy + half, z0 + 0.014, z0 + h), col),    # +X wall
+            ((cx - half, cx + half, cy - half, cy - half + wall, z0 + 0.014, z0 + h), col),    # -Y wall
+            ((cx - half, cx + half, cy + half - wall, cy + half, z0 + 0.014, z0 + h), col),    # +Y wall
+        ]
+
+    mug_col = (210, 45, 40)
+    mug_boxes = _hollow_vessel_boxes(mug_cx, mug_cy, mug_half, mug_wall, shelf_z, mug_h, mug_col)
+
+    # Steep front-overhead camera looking into the open upper cabinet
+    width, height = 160, 160
+    intr = np.array([[220.0, 0.0, 80.0], [0.0, 220.0, 80.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    cam_pos = (0.0, -0.34, shelf_z + 0.44)
+    target = (0.0, 0.0, shelf_z + 0.04)
+    fwd = np.asarray(target) - np.asarray(cam_pos)
+    fwd /= np.linalg.norm(fwd)
+    right = np.cross(fwd, np.array([0.0, 0.0, 1.0]))
+    right /= np.linalg.norm(right)
+    up = np.cross(right, fwd)
+    rot_gl = np.column_stack([right, up, -fwd])  # OpenGL: -Z forward, +Y up
+    q_xyzw = Rotation.from_matrix(rot_gl).as_quat()
+    cam_q_gl = (float(q_xyzw[3]), float(q_xyzw[0]), float(q_xyzw[1]), float(q_xyzw[2]))
+
+    # OpenCV world_from_camera for EvidenceSceneRuntime.ingest_frames (+Z forward, +Y down)
+    T_wc_cv = np.eye(4, dtype=np.float64)
+    T_wc_cv[:3, 0] = right
+    T_wc_cv[:3, 1] = -up
+    T_wc_cv[:3, 2] = fwd
+    T_wc_cv[:3, 3] = np.asarray(cam_pos)
+
+    def _render_cabinet(extra_boxes, obs_id: str, obs_ns: int = 100):
+        obs = _render_scene(
+            camera_id="head",
+            observation_id=obs_id,
+            cam_pos=cam_pos,
+            cam_quat_wxyz=cam_q_gl,
+            intrinsics=intr,
+            boxes=[counter_box, shelf_box, back_wall_box, *extra_boxes],
+            observation_ns=obs_ns,
+            width=width,
+            height=height,
+        )
+        # Pixel mask of the red vessel strictly by rendered color (simulating SAM3 mask)
+        mask_bool = (obs.rgb[..., 0] > 180) & (obs.rgb[..., 1] < 80) & (obs.rgb[..., 2] < 80)
+        rgbd_in = RGBDFrameInput(
+            camera_id="head",
+            rgb_u8=obs.rgb,
+            depth_m=obs.depth_m.astype(np.float32),
+            intrinsics_3x3=intr,
+            world_from_camera_4x4=T_wc_cv,
+        )
+        return obs, mask_bool, rgbd_in
+
+    obs_mug, mug_mask, rgbd_mug = _render_cabinet(mug_boxes, "cab_mug_0", obs_ns=100)
+    mug_seed = (mug_cx, mug_cy - mug_half + 0.006, mug_top_z - 0.004)
+
+    def _attach_lower_counter_region(ev: SpatialRelationEvaluator, cursor) -> None:
+        rec = ev._resolve_record(cursor)
+        assert rec is not None
+        # Register a lower countertop region at z=0.85m as the first region (reproducing PrepareCoffee!)
+        ev._regions["countertop"] = WorkspaceRegion3D(
+            region_id="countertop",
+            mode="support_surface",
+            support_plane_z_m=counter_z,
+            floor_z_m=counter_z,
+            rim_z_m=counter_z,
+            outer_bounds_xy_m=(-0.50, 0.50, -0.50, 0.30),
+            interior_bounds_xy_m=(-0.45, 0.45, -0.45, 0.25),
+            center_xy_m=(0.0, -0.10),
+            source_observation=rec.supporting["head"],
+        )
+
+    # 1. Pillar 1 EntityGraph via shared SceneStore (exact RoboCasa365 pattern!) with exact entity_id
+    rt = EvidenceSceneRuntime(frame_id="world")
+    ev = rt.create_relation_evaluator()
+    analyzer = AffordanceAnalyzer(ev)
+    rt.ingest_frames(
+        [rgbd_mug],
+        clock_id="rig",
+        observation_ns=100,
+        stride=1,
+        mask_hints=[
+            EntityMaskHint2D(
+                camera_id="head",
+                mask_bool_hw=mug_mask,
+                hint_id="sam3_mug",
+                source_id="sam3",
+                entity_id_hint="red mug",
+            )
+        ],
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+    )
+    c0 = ev.register_baseline({"head": obs_mug})
+    _attach_lower_counter_region(ev, c0)
+
+    res_p1 = analyzer.query_entity_affordances(
+        "red mug",
+        intent="grasp",
+        prior_label_or_spec_id="red mug",
+        cursor=c0,
+        seed_world_xyz_m=mug_seed,
+        decision_ns=110,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_p1.decision == "ready", res_p1
+    assert res_p1.prior_consistency.status == "consistent", res_p1.prior_consistency
+    assert res_p1.entity_geometry is not None
+    assert abs(res_p1.entity_geometry.support_plane_z_m - shelf_z) <= 0.02, res_p1.entity_geometry
+    assert res_p1.entity_geometry.major_length_m <= 0.135, res_p1.entity_geometry
+    assert res_p1.metrics["used_entity_obb"] is True
+    assert res_p1.metrics["pillar1_entity_id"] == "red mug"
+    assert res_p1.best_proposal is not None and res_p1.best_proposal.affordance_type == "grasp_rim", res_p1.best_proposal
+    # Rim grasp must avoid the cabinet back wall at +Y = +0.061m!
+    assert res_p1.best_proposal.grasp_xyz_m[1] < mug_cy + 0.035, res_p1.best_proposal
+
+    # 2. Pillar 1 seed-proximity match when queried ID ("coffee mug") differs from Pillar 1 mask ID ("sam_obj_0")
+    rt2 = EvidenceSceneRuntime(frame_id="world")
+    ev2 = rt2.create_relation_evaluator()
+    analyzer2 = AffordanceAnalyzer(ev2)
+    rt2.ingest_frames(
+        [rgbd_mug],
+        clock_id="rig",
+        observation_ns=100,
+        stride=1,
+        mask_hints=[
+            EntityMaskHint2D(
+                camera_id="head",
+                mask_bool_hw=mug_mask,
+                hint_id="sam3_0",
+                source_id="sam3",
+                entity_id_hint="sam_obj_0",
+            )
+        ],
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+    )
+    c2 = ev2.register_baseline({"head": obs_mug})
+    _attach_lower_counter_region(ev2, c2)
+    res_prox = analyzer2.query_entity_affordances(
+        "coffee mug",
+        intent="grasp",
+        prior_label_or_spec_id="coffee mug",
+        cursor=c2,
+        seed_world_xyz_m=mug_seed,
+        decision_ns=110,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_prox.decision == "ready", res_prox
+    assert res_prox.metrics["pillar1_entity_id"] == "sam_obj_0"
+    assert res_prox.best_proposal is not None and res_prox.best_proposal.affordance_type == "grasp_rim"
+
+    # 3. Standalone evaluator (no Pillar 1 EntityGraph) with explicit entity_mask_by_camera and explicit entity_obb
+    ev_plain = SpatialRelationEvaluator("plain-cab", workspace_bounds_xy_m=(-0.40, 0.40, -0.40, 0.30), patch_radius=1)
+    c_plain = ev_plain.register_baseline({"head": obs_mug})
+    _attach_lower_counter_region(ev_plain, c_plain)
+    an_plain = AffordanceAnalyzer(ev_plain)
+
+    res_mask = an_plain.query_entity_affordances(
+        "red mug",
+        intent="grasp",
+        prior_label_or_spec_id="red mug",
+        cursor=c_plain,
+        seed_world_xyz_m=mug_seed,
+        entity_mask_by_camera={"head": mug_mask},
+        decision_ns=110,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_mask.decision == "ready", res_mask
+    assert res_mask.metrics["used_entity_mask"] is True
+    assert res_mask.best_proposal is not None and res_mask.best_proposal.affordance_type == "grasp_rim"
+    assert res_mask.best_proposal.grasp_xyz_m[1] < mug_cy + 0.035
+
+    res_obb = an_plain.query_entity_affordances(
+        "red mug",
+        intent="grasp",
+        prior_label_or_spec_id="red mug",
+        cursor=c_plain,
+        seed_world_xyz_m=mug_seed,
+        entity_obb={
+            "center_xyz_m": (mug_cx, mug_cy, shelf_z + 0.5 * mug_h),
+            "extents_xyz_m": (2.0 * mug_half, 2.0 * mug_half, mug_h),
+        },
+        decision_ns=110,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_obb.decision == "ready", res_obb
+    assert res_obb.metrics["used_entity_obb"] is True
+    assert res_obb.best_proposal is not None and res_obb.best_proposal.affordance_type == "grasp_rim"
+    assert res_obb.best_proposal.grasp_xyz_m[1] < mug_cy + 0.035
+
+    # 4. Negative control: genuinely oversized 22cm hollow pot on the same elevated shelf claimed as "red mug"
+    #    MUST STILL BE STRICTLY REJECTED as `conflict` even with Pillar 1 OBB and pixel mask!
+    pot_half = 0.110  # 22.0cm diameter >> handled_mug major_length max (15.5cm + 1.8cm tol = 17.3cm)
+    pot_boxes = _hollow_vessel_boxes(0.0, -0.06, pot_half, 0.015, shelf_z, 0.10, mug_col)
+    obs_pot, pot_mask, rgbd_pot = _render_cabinet(pot_boxes, "cab_pot_0", obs_ns=200)
+    pot_seed = (0.0, -0.06 - pot_half + 0.008, shelf_z + 0.095)
+
+    rt_pot = EvidenceSceneRuntime(frame_id="world")
+    ev_pot = rt_pot.create_relation_evaluator()
+    an_pot = AffordanceAnalyzer(ev_pot)
+    rt_pot.ingest_frames(
+        [rgbd_pot],
+        clock_id="rig",
+        observation_ns=200,
+        stride=1,
+        mask_hints=[
+            EntityMaskHint2D(
+                camera_id="head",
+                mask_bool_hw=pot_mask,
+                hint_id="sam3_pot",
+                source_id="sam3",
+                entity_id_hint="red mug",
+            )
+        ],
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+    )
+    c_pot = ev_pot.register_baseline({"head": obs_pot})
+    _attach_lower_counter_region(ev_pot, c_pot)
+
+    res_conflict_p1 = an_pot.query_entity_affordances(
+        "red mug",
+        intent="grasp",
+        prior_label_or_spec_id="red mug",
+        cursor=c_pot,
+        seed_world_xyz_m=pot_seed,
+        decision_ns=210,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_conflict_p1.decision == "unknown", res_conflict_p1
+    assert res_conflict_p1.prior_consistency.status == "conflict", res_conflict_p1.prior_consistency
+    assert res_conflict_p1.entity_geometry is not None and res_conflict_p1.entity_geometry.major_length_m > 0.18
+    assert res_conflict_p1.reobservation_hint is not None
+
+    res_conflict_mask = an_pot.query_entity_affordances(
+        "red mug",
+        intent="grasp",
+        prior_label_or_spec_id="red mug",
+        cursor=c_pot,
+        seed_world_xyz_m=pot_seed,
+        entity_mask_by_camera={"head": pot_mask},
+        decision_ns=210,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_conflict_mask.decision == "unknown", res_conflict_mask
+    assert res_conflict_mask.prior_consistency.status == "conflict", res_conflict_mask.prior_consistency
+
+    # 5. Unmasked fallback control (no Pillar 1, no mask, no OBB) on a mug flush against a same-height
+    #    shelf divider: local shelf support_z still resolves to ~1.35m (not 0.85m), unmasked clustering
+    #    overflows into the flush divider and is strictly rejected as `conflict` (never relaxed!), while
+    #    supplying the mug mask on the EXACT SAME observation isolates the mug and certifies `grasp_rim`!
+    same_height_bar = ((-0.16, 0.16, mug_half - 0.001, mug_half + 0.025, shelf_z, mug_top_z), (185, 180, 175))
+    obs_touch, touch_mug_mask, _ = _render_cabinet([*mug_boxes, same_height_bar], "cab_touch_0", obs_ns=300)
+    ev_unmasked = SpatialRelationEvaluator("unmasked-cab", workspace_bounds_xy_m=(-0.40, 0.40, -0.40, 0.30), patch_radius=1)
+    c_unm = ev_unmasked.register_baseline({"head": obs_touch})
+    _attach_lower_counter_region(ev_unmasked, c_unm)
+    an_unm = AffordanceAnalyzer(ev_unmasked)
+    res_unm = an_unm.query_entity_affordances(
+        "red mug",
+        intent="grasp",
+        prior_label_or_spec_id="red mug",
+        cursor=c_unm,
+        seed_world_xyz_m=mug_seed,
+        decision_ns=310,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_unm.entity_geometry is not None
+    assert abs(res_unm.entity_geometry.support_plane_z_m - shelf_z) <= 0.025, res_unm.entity_geometry
+    assert res_unm.entity_geometry.major_length_m > 0.18, res_unm.entity_geometry
+    assert res_unm.decision == "unknown", res_unm
+    assert res_unm.prior_consistency.status == "conflict", res_unm.prior_consistency
+
+    # Same flush-divider frame WITH entity_mask_by_camera isolates the true mug and certifies grasp_rim!
+    res_touch_masked = an_unm.query_entity_affordances(
+        "red mug",
+        intent="grasp",
+        prior_label_or_spec_id="red mug",
+        cursor=c_unm,
+        seed_world_xyz_m=mug_seed,
+        entity_mask_by_camera={"head": touch_mug_mask},
+        decision_ns=310,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
+    assert res_touch_masked.decision == "ready", res_touch_masked
+    assert res_touch_masked.best_proposal is not None and res_touch_masked.best_proposal.affordance_type == "grasp_rim"
+    assert res_touch_masked.best_proposal.grasp_xyz_m[1] < mug_cy + 0.035

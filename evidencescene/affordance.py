@@ -1639,6 +1639,9 @@ class AffordanceAnalyzer:
         finger_thickness_m: float = 0.015,
         min_support_clearance_m: float = 0.018,
         approach_height_m: float = 0.085,
+        entity_mask_by_camera: Mapping[str, np.ndarray] | None = None,
+        entity_obb: Any | None = None,
+        support_plane_z_m: float | None = None,
     ) -> AffordanceQueryVerdict:
         """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
 
@@ -1759,15 +1762,25 @@ class AffordanceAnalyzer:
             raw_seed = b_xyz
 
         primary_cam = self.evaluator._select_primary_camera(rec)
-        first_region = next(iter(self.evaluator._regions.values()), None)
-        support_z = (
-            first_region.support_plane_z_m
-            if first_region is not None
-            else estimate_support_plane_z(
-                rec.views[primary_cam].depth_to_world()[rec.views[primary_cam].effective_valid_mask()],
-                workspace_xy=self.evaluator._workspace_bounds_xy_m,
-            )
+        ctx = self.evaluator._resolve_pillar1_entity_and_support(
+            rec,
+            entity_id,
+            raw_seed,
+            cursor_supplied=(cursor is not None),
+            explicit_entity_obb=entity_obb,
+            explicit_support_plane_z_m=support_plane_z_m,
         )
+        support_z = float(ctx["support_z"])
+        resolved_obb = ctx["entity_obb"]
+        exclude_obbs = ctx["exclude_obbs"]
+        isolation_metrics = {
+            "support_z_m": round(support_z, 5),
+            "support_z_source": ctx["support_z_source"],
+            "pillar1_entity_id": ctx["pillar1_entity_id"],
+            "obb_source": ctx["obb_source"],
+            "used_entity_mask": bool(entity_mask_by_camera),
+            "used_entity_obb": resolved_obb is not None,
+        }
 
         pitch = 0.003
         geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
@@ -1777,6 +1790,9 @@ class AffordanceAnalyzer:
             support_plane_z_m=support_z,
             search_radius_m=0.14,
             pitch_m=pitch,
+            entity_mask_by_camera=entity_mask_by_camera,
+            entity_obb=resolved_obb,
+            exclude_obbs=exclude_obbs,
         )
         if geom is None:
             return AffordanceQueryVerdict(
@@ -1841,7 +1857,7 @@ class AffordanceAnalyzer:
                     ),
                     reason="Measured 3D dimensions contradict claimed object category; inspect close-up to re-verify identity before grasping.",
                 ),
-                metrics={**fresh_metrics, **prior_verdict.metrics},
+                metrics={**fresh_metrics, **prior_verdict.metrics, **isolation_metrics},
                 protruding_handle=handle,
                 tapered_neck=neck,
             )
@@ -2127,6 +2143,9 @@ class AffordanceAnalyzer:
                 grasp_depth_below_top_m=g_depth,
                 min_support_clearance_m=min_support_clearance_m,
                 approach_height_m=approach_height_m,
+                entity_mask_by_camera=entity_mask_by_camera,
+                entity_obb=resolved_obb,
+                support_plane_z_m=support_z,
             )
             if (
                 g_verdict.decision == "ready"
@@ -2207,6 +2226,7 @@ class AffordanceAnalyzer:
                     "handle_detected": bool(handle is not None and handle.is_detected),
                     "tapered_neck_detected": bool(neck is not None and neck.is_tapered),
                     "avoid_parts": sorted(blocked_parts),
+                    **isolation_metrics,
                 },
                 protruding_handle=handle,
                 tapered_neck=neck,

@@ -792,9 +792,12 @@ def build_world_heightfield(
     z_min_m: float,
     z_max_m: float,
     pitch_m: float = 0.005,
+    pixel_masks_by_camera: Mapping[str, np.ndarray] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Fuse multi-view calibrated RGB-D observations into a world-frame 2.5D max-Z heightfield.
 
+    When ``pixel_masks_by_camera`` is provided, only views present in the mapping contribute
+    and only pixels where the per-camera boolean mask is True are projected.
     Returns ``(z_max_grid, observed_mask)`` of shape ``(nx, ny)``.
     """
     x0, x1, y0, y1 = bounds_xy_m
@@ -803,10 +806,21 @@ def build_world_heightfield(
     zmax = np.full((nx, ny), -np.inf, dtype=np.float64)
     obs = np.zeros((nx, ny), dtype=bool)
     for view in views:
-        pw = view.depth_to_world()
-        val = view.effective_valid_mask()
+        if pixel_masks_by_camera is not None:
+            cam_mask = pixel_masks_by_camera.get(view.camera_id)
+            if cam_mask is None:
+                continue
+            m_bool = np.asarray(cam_mask, dtype=bool)
+            if m_bool.shape != view.depth_m.shape:
+                raise ValueError(
+                    f"entity_mask_by_camera[{view.camera_id!r}] shape {m_bool.shape} mismatches depth shape {view.depth_m.shape}"
+                )
+            val = view.effective_valid_mask() & m_bool
+        else:
+            val = view.effective_valid_mask()
         if not val.any():
             continue
+        pw = view.depth_to_world()
         pts = pw[val]
         in_box = (
             (pts[:, 0] >= x0)
@@ -1023,6 +1037,150 @@ def extract_surface_clusters(
     return clusters
 
 
+def _normalize_obb_spec(
+    obb_like: Any | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Normalize an ``ObjectState3D``, ``OrientedBox3D``, or mapping into ``(center_3, extents_3, R_3x3)``."""
+    if obb_like is None:
+        return None
+    if hasattr(obb_like, "obb") and getattr(obb_like, "obb") is not None:
+        obb_like = getattr(obb_like, "obb")
+    if hasattr(obb_like, "center_xyz_m") and hasattr(obb_like, "extents_xyz_m"):
+        center = np.asarray(obb_like.center_xyz_m, dtype=np.float64).reshape(3)
+        extents = np.asarray(obb_like.extents_xyz_m, dtype=np.float64).reshape(3)
+        if hasattr(obb_like, "rotation_matrix") and callable(obb_like.rotation_matrix):
+            rot = np.asarray(obb_like.rotation_matrix(), dtype=np.float64).reshape(3, 3)
+        elif hasattr(obb_like, "rotation_3x3"):
+            rot = np.asarray(obb_like.rotation_3x3, dtype=np.float64).reshape(3, 3)
+        else:
+            rot = np.eye(3, dtype=np.float64)
+    elif isinstance(obb_like, Mapping):
+        if "obb" in obb_like and obb_like["obb"] is not None:
+            return _normalize_obb_spec(obb_like["obb"])
+        if "center_xyz_m" in obb_like and "extents_xyz_m" in obb_like:
+            center = np.asarray(obb_like["center_xyz_m"], dtype=np.float64).reshape(3)
+            extents = np.asarray(obb_like["extents_xyz_m"], dtype=np.float64).reshape(3)
+            raw_r = obb_like.get("rotation_3x3")
+            rot = np.asarray(raw_r, dtype=np.float64).reshape(3, 3) if raw_r is not None else np.eye(3, dtype=np.float64)
+        elif "bounds_xyz_m" in obb_like:
+            b = np.asarray(obb_like["bounds_xyz_m"], dtype=np.float64).reshape(6)
+            center = np.array([0.5 * (b[0] + b[1]), 0.5 * (b[2] + b[3]), 0.5 * (b[4] + b[5])], dtype=np.float64)
+            extents = np.array([max(1e-4, b[1] - b[0]), max(1e-4, b[3] - b[2]), max(1e-4, b[5] - b[4])], dtype=np.float64)
+            rot = np.eye(3, dtype=np.float64)
+        else:
+            return None
+    else:
+        return None
+    if not (np.isfinite(center).all() and np.isfinite(extents).all() and np.isfinite(rot).all()):
+        return None
+    if np.any(extents <= 0.0):
+        return None
+    return center, extents, rot
+
+
+def _obb_xy_mask_on_grid(
+    obb_spec: tuple[np.ndarray, np.ndarray, np.ndarray],
+    gx: np.ndarray,
+    gy: np.ndarray,
+    *,
+    margin_xy_m: float = 0.0,
+) -> np.ndarray:
+    """Evaluate oriented 2D XY membership on a ``(nx, ny)`` world coordinate meshgrid."""
+    c, ext, R = obb_spec
+    dx = gx - c[0]
+    dy = gy - c[1]
+    # Project horizontal displacement onto OBB local X/Y axes (columns 0 and 1 of R)
+    lx = dx * R[0, 0] + dy * R[1, 0]
+    ly = dx * R[0, 1] + dy * R[1, 1]
+    hx = max(1e-4, 0.5 * float(ext[0]) + float(margin_xy_m))
+    hy = max(1e-4, 0.5 * float(ext[1]) + float(margin_xy_m))
+    return (np.abs(lx) <= hx) & (np.abs(ly) <= hy)
+
+
+def estimate_local_support_plane_z(
+    views: Sequence[CalibratedCameraObservation],
+    seed_world_xyz_m: tuple[float, float, float],
+    *,
+    obb_spec: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+    obb_min_z_m: float | None = None,
+    inner_exclude_radius_m: float = 0.055,
+    outer_search_radius_m: float = 0.22,
+    max_drop_m: float = 0.28,
+) -> float | None:
+    """Estimate the local supporting surface height directly beneath ``seed_world_xyz_m``.
+
+    Prevents objects resting on elevated shelves or upper cabinet dividers from inheriting a
+    lower global countertop height. When ``obb_min_z_m`` is available (e.g., from Pillar 1
+    ``ObjectState3D``), snaps to a measured horizontal surface in the surrounding shelf annulus
+    near ``obb_min_z_m`` and otherwise falls back cleanly to ``obb_min_z_m``.
+    """
+    sx, sy, sz = (float(seed_world_xyz_m[0]), float(seed_world_xyz_m[1]), float(seed_world_xyz_m[2]))
+    pts_list: list[np.ndarray] = []
+    for view in views:
+        val = view.effective_valid_mask()
+        if not val.any():
+            continue
+        pts = view.depth_to_world()[val]
+        d_xy = np.hypot(pts[:, 0] - sx, pts[:, 1] - sy)
+        keep = d_xy <= float(outer_search_radius_m)
+        if keep.any():
+            pts_list.append(pts[keep])
+    pts_all = np.vstack(pts_list) if pts_list else np.zeros((0, 3), dtype=np.float64)
+
+    def _hist_peak_z(zs: np.ndarray, *, prefer_highest_significant: bool) -> float | None:
+        if len(zs) < 16:
+            return None
+        lo = float(np.percentile(zs, 2))
+        hi = float(np.percentile(zs, 98))
+        if hi - lo < 0.01:
+            return float(np.median(zs))
+        bins = max(6, int(np.ceil((hi - lo) / 0.005)))
+        counts, edges = np.histogram(zs, bins=bins, range=(lo, hi))
+        max_c = int(np.max(counts))
+        if max_c < 12:
+            return None
+        if prefer_highest_significant:
+            sig = np.where(counts >= max(15, int(0.25 * max_c)))[0]
+            peak = int(sig[-1]) if len(sig) > 0 else int(np.argmax(counts))
+        else:
+            peak = int(np.argmax(counts))
+        band = (zs >= edges[peak] - 0.008) & (zs <= edges[peak + 1] + 0.008)
+        return float(np.median(zs[band])) if int(np.sum(band)) >= 12 else float(np.median(zs))
+
+    if len(pts_all) > 0:
+        if obb_spec is not None:
+            c, ext, R = obb_spec
+            rel_xy = pts_all[:, :2] - c[:2]
+            lx = rel_xy[:, 0] * R[0, 0] + rel_xy[:, 1] * R[1, 0]
+            ly = rel_xy[:, 0] * R[0, 1] + rel_xy[:, 1] * R[1, 1]
+            outside_obj = (np.abs(lx) > 0.5 * float(ext[0]) + 0.012) | (np.abs(ly) > 0.5 * float(ext[1]) + 0.012)
+        else:
+            outside_obj = np.hypot(pts_all[:, 0] - sx, pts_all[:, 1] - sy) >= float(inner_exclude_radius_m)
+    else:
+        outside_obj = np.zeros((0,), dtype=bool)
+
+    if obb_min_z_m is not None and np.isfinite(float(obb_min_z_m)):
+        ref_z = float(obb_min_z_m)
+        if len(pts_all) > 0:
+            near_base = outside_obj & (pts_all[:, 2] >= ref_z - 0.045) & (pts_all[:, 2] <= min(ref_z + 0.020, sz - 0.004))
+            z_snap = _hist_peak_z(pts_all[near_base, 2], prefer_highest_significant=False)
+            if z_snap is not None and z_snap <= ref_z + 0.015:
+                return z_snap
+        return ref_z
+
+    if len(pts_all) == 0:
+        return None
+    below_seed = (pts_all[:, 2] >= sz - float(max_drop_m)) & (pts_all[:, 2] <= sz - 0.012)
+    annulus_sel = outside_obj & below_seed
+    if int(np.sum(annulus_sel)) >= 20:
+        z_local = _hist_peak_z(pts_all[annulus_sel, 2], prefer_highest_significant=True)
+        if z_local is not None:
+            return z_local
+    if int(np.sum(below_seed)) >= 20:
+        return _hist_peak_z(pts_all[below_seed, 2], prefer_highest_significant=True)
+    return None
+
+
 def reconstruct_entity_geometry_from_rgbd(
     views: Sequence[CalibratedCameraObservation],
     *,
@@ -1031,18 +1189,46 @@ def reconstruct_entity_geometry_from_rgbd(
     support_plane_z_m: float,
     search_radius_m: float = 0.14,
     pitch_m: float = 0.003,
+    entity_mask_by_camera: Mapping[str, np.ndarray] | None = None,
+    entity_obb: Any | None = None,
+    exclude_obbs: Sequence[Any] = (),
+    obb_margin_xy_m: float = 0.018,
+    obb_margin_z_m: float = 0.015,
 ) -> tuple[EntityGeometry3D | None, tuple[np.ndarray, np.ndarray, np.ndarray, float, float]]:
     """Fuse multi-view calibrated RGB-D into a 3D entity surface cluster centered on its true top face.
 
     Isolates the upper surface band to eliminate oblique-view front-wall centroid/height bias,
     returning ``(EntityGeometry3D | None, (zmax, obs, entity_cell_mask, x0, y0))``.
+
+    When ``entity_mask_by_camera`` or ``entity_obb`` (e.g. from Pillar 1 ``ObjectState3D``) is
+    supplied, foreground extraction is constrained to that entity mask / oriented bounding box
+    (excluding adjacent walls and known neighboring OBBs) while preserving the full surrounding
+    heightfield ``(zmax, obs)`` for obstacle clearance checks.
     """
     sx, sy, sz = (float(seed_world_xyz_m[0]), float(seed_world_xyz_m[1]), float(seed_world_xyz_m[2]))
-    x0, x1 = sx - search_radius_m, sx + search_radius_m
-    y0, y1 = sy - search_radius_m, sy + search_radius_m
-    # Cap z_max relative to seed height so overhanging shelves/cabinets above a low object
+    obb_spec = _normalize_obb_spec(entity_obb)
+    eff_radius = float(search_radius_m)
+    grid_cx, grid_cy = sx, sy
+    if obb_spec is not None:
+        c_obb, ext_obb, _ = obb_spec
+        half_diag_xy = 0.5 * float(np.hypot(ext_obb[0], ext_obb[1]))
+        # Ensure genuinely oversized OBBs are never truncated by the 14 cm default window
+        eff_radius = min(0.35, max(eff_radius, half_diag_xy + float(obb_margin_xy_m) + 0.04))
+        if float(np.hypot(c_obb[0] - sx, c_obb[1] - sy)) <= max(0.08, half_diag_xy + 0.03):
+            grid_cx, grid_cy = float(c_obb[0]), float(c_obb[1])
+    x0, x1 = grid_cx - eff_radius, grid_cx + eff_radius
+    y0, y1 = grid_cy - eff_radius, grid_cy + eff_radius
+    # Cap z_max relative to seed/OBB height so overhanging shelves/cabinets above a low object
     # do not overwrite the object's own 2.5D heightfield (approach corridor check catches them!).
-    z_cap = min(support_plane_z_m + 0.28, max(support_plane_z_m + 0.10, sz + 0.09))
+    if obb_spec is not None:
+        obb_z_min = float(obb_spec[0][2] - 0.5 * obb_spec[1][2])
+        obb_z_max = float(obb_spec[0][2] + 0.5 * obb_spec[1][2])
+        z_cap = min(support_plane_z_m + 0.35, max(support_plane_z_m + 0.10, obb_z_max + float(obb_margin_z_m), sz + 0.06))
+    else:
+        obb_z_min = None
+        obb_z_max = None
+        z_cap = min(support_plane_z_m + 0.28, max(support_plane_z_m + 0.10, sz + 0.09))
+
     zmax, obs = build_world_heightfield(
         views,
         bounds_xy_m=(x0, x1, y0, y1),
@@ -1052,15 +1238,20 @@ def reconstruct_entity_geometry_from_rgbd(
     )
     empty_aux = (zmax, obs, np.zeros_like(obs, dtype=bool), x0, y0)
     occ = obs & (zmax > support_plane_z_m + 0.008)
-    if not occ.any():
-        return None, empty_aux
 
-    def _pick_component(mask: np.ndarray, *, group_dilate: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    def _pick_component(
+        mask: np.ndarray,
+        *,
+        group_dilate: int = 1,
+        anchor_xy: tuple[float, float] = (sx, sy),
+        max_anchor_dist: float = 0.045,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
         # Bridge sub-pixel sampling gaps on coarse/far depth sensors without inflating measured coordinates!
         grouped = ndimage.binary_dilation(mask, iterations=group_dilate) if group_dilate > 0 else mask
         lbl, n = ndimage.label(grouped)
-        best_dist = 0.045
+        best_dist = float(max_anchor_dist)
         best_k = -1
+        ax, ay = anchor_xy
         for k in range(1, n + 1):
             # Restrict back to true measured cells inside this connected group
             comp = (lbl == k) & mask
@@ -1069,7 +1260,7 @@ def reconstruct_entity_geometry_from_rgbd(
                 continue
             wx = x0 + (ixs + 0.5) * pitch_m
             wy = y0 + (iys + 0.5) * pitch_m
-            d_min = float(np.min(np.hypot(wx - sx, wy - sy)))
+            d_min = float(np.min(np.hypot(wx - ax, wy - ay)))
             if d_min < best_dist:
                 best_dist = d_min
                 best_k = k
@@ -1088,45 +1279,142 @@ def reconstruct_entity_geometry_from_rgbd(
         default=pitch_m,
     )
     dilate_iters = max(1, min(3, int(np.ceil(0.65 * min_gsd / pitch_m))))
-    picked = _pick_component(occ, group_dilate=dilate_iters)
-    if picked is None:
-        return None, empty_aux
-    comp_mask, ixs, iys = picked
-    wx = x0 + (ixs + 0.5) * pitch_m
-    wy = y0 + (iys + 0.5) * pitch_m
-    # If touching neighbors merged into an oversized component (> 18cm span), split!
-    if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
-        # 1. Try 3D height-continuity split first (preserves coarse-depth Moiré bridging while
-        # cleanly shearing off taller adjacent fixtures/walls > 1.5cm above the seed object).
-        zs_all = zmax[ixs, iys]
-        d_seed = np.hypot(wx - sx, wy - sy)
-        local_sel = d_seed <= 0.065
-        height_split_done = False
-        if int(local_sel.sum()) >= 8:
-            local_top_z = float(np.percentile(zs_all[local_sel], 92))
-            if (local_top_z - support_plane_z_m) < 0.025:
-                wider = d_seed <= 0.085
-                if int(wider.sum()) >= 12:
-                    local_top_z = float(np.percentile(zs_all[wider], 85))
-            global_top_z = float(np.percentile(zs_all, 95))
-            if (global_top_z - local_top_z) >= 0.015:
-                occ_h = comp_mask & (zmax <= local_top_z + 0.012)
-                alt_h = _pick_component(occ_h, group_dilate=dilate_iters)
-                if alt_h is not None and len(alt_h[1]) >= 25:
-                    comp_mask, ixs, iys = alt_h
+
+    zmax_for_entity = zmax
+    comp_mask: np.ndarray | None = None
+    ixs = np.zeros((0,), dtype=int)
+    iys = np.zeros((0,), dtype=int)
+
+    # Path 1: Per-camera entity pixel mask (strictest wall/background isolation; zero spillover!)
+    if entity_mask_by_camera:
+        zmax_ent, obs_ent = build_world_heightfield(
+            views,
+            bounds_xy_m=(x0, x1, y0, y1),
+            z_min_m=support_plane_z_m - 0.02,
+            z_max_m=z_cap,
+            pitch_m=pitch_m,
+            pixel_masks_by_camera=entity_mask_by_camera,
+        )
+        occ_ent = obs_ent & (zmax_ent > support_plane_z_m + 0.008)
+        if int(np.sum(occ_ent)) >= 8:
+            picked_m = _pick_component(occ_ent, group_dilate=dilate_iters, max_anchor_dist=max(0.08, eff_radius))
+            if picked_m is None:
+                # All masked cells belong to the entity even if seed is slightly offset from sparse depth
+                ixs_m, iys_m = np.where(occ_ent)
+                picked_m = (occ_ent, ixs_m, iys_m)
+            comp_mask, ixs, iys = picked_m
+            zmax_for_entity = np.where(comp_mask & obs_ent, zmax_ent, zmax)
+
+    # Path 2: Pillar 1 oriented 3D bounding box constraint (with neighbor & vertical-wall exclusion)
+    if comp_mask is None and obb_spec is not None and obb_z_min is not None and obb_z_max is not None:
+        nx, ny = zmax.shape
+        gx_1d = x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch_m
+        gy_1d = y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch_m
+        gx_grid, gy_grid = np.meshgrid(gx_1d, gy_1d, indexing="ij")
+
+        core_obb_mask = _obb_xy_mask_on_grid(obb_spec, gx_grid, gy_grid, margin_xy_m=0.004)
+        padded_obb_mask = _obb_xy_mask_on_grid(obb_spec, gx_grid, gy_grid, margin_xy_m=float(obb_margin_xy_m))
+
+        excluded_bg = np.zeros((nx, ny), dtype=bool)
+        for ex_raw in exclude_obbs:
+            ex_spec = _normalize_obb_spec(ex_raw)
+            if ex_spec is None:
+                continue
+            ex_xy = _obb_xy_mask_on_grid(ex_spec, gx_grid, gy_grid, margin_xy_m=-0.002)
+            excluded_bg |= ex_xy & (~core_obb_mask)
+
+        # Exclude adjacent vertical wall / divider columns rising continuously above the entity's OBB top
+        # outside the core OBB (while ignoring overhead ceilings > 14 cm above the entity).
+        wall_z_lo = obb_z_max + float(obb_margin_z_m)
+        wall_z_hi = obb_z_max + 0.14
+        _, tall_wall_obs = build_world_heightfield(
+            views,
+            bounds_xy_m=(x0, x1, y0, y1),
+            z_min_m=wall_z_lo,
+            z_max_m=wall_z_hi,
+            pitch_m=pitch_m,
+        )
+        excluded_bg |= tall_wall_obs & (~core_obb_mask)
+
+        zmax_obb, obs_obb = build_world_heightfield(
+            views,
+            bounds_xy_m=(x0, x1, y0, y1),
+            z_min_m=max(support_plane_z_m - 0.02, obb_z_min - 0.02),
+            z_max_m=obb_z_max + float(obb_margin_z_m),
+            pitch_m=pitch_m,
+        )
+        occ_core = obs_obb & (zmax_obb > support_plane_z_m + 0.008) & core_obb_mask & (~excluded_bg)
+        occ_padded = obs_obb & (zmax_obb > support_plane_z_m + 0.008) & padded_obb_mask & (~excluded_bg)
+
+        if int(np.sum(occ_core)) >= 8:
+            # Allow sparse-GSD bridging strictly inside the core OBB, then absorb ONLY directly
+            # 8-connected (undilated) rim continuation cells in the outer margin ring so a 1-2 cm
+            # air gap to an adjacent wall/divider is NEVER bridged!
+            anchor_xy = (float(obb_spec[0][0]), float(obb_spec[0][1]))
+            picked_core = _pick_component(
+                occ_core,
+                group_dilate=dilate_iters,
+                anchor_xy=anchor_xy,
+                max_anchor_dist=max(0.06, 0.5 * float(np.hypot(obb_spec[1][0], obb_spec[1][1]))),
+            )
+            if picked_core is not None:
+                core_comp = picked_core[0]
+                lbl_pad, _ = ndimage.label(occ_padded, structure=np.ones((3, 3), dtype=int))
+                touching_labels = set(np.unique(lbl_pad[core_comp]).tolist()) - {0}
+                if touching_labels:
+                    grown = core_comp | np.isin(lbl_pad, list(touching_labels))
+                else:
+                    grown = core_comp
+                ixs, iys = np.where(grown)
+                comp_mask = grown
+                zmax_for_entity = np.where(comp_mask & obs_obb, zmax_obb, zmax)
+
+    # Path 3: Unmasked fallback (exact legacy clustering & strict conflict gating when no mask/OBB)
+    if comp_mask is None:
+        if not occ.any():
+            return None, empty_aux
+        picked = _pick_component(occ, group_dilate=dilate_iters)
+        if picked is None:
+            return None, empty_aux
+        comp_mask, ixs, iys = picked
+        wx = x0 + (ixs + 0.5) * pitch_m
+        wy = y0 + (iys + 0.5) * pitch_m
+        # If touching neighbors merged into an oversized component (> 18cm span), split!
+        if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
+            # 1. Try 3D height-continuity split first (preserves coarse-depth Moiré bridging while
+            # cleanly shearing off taller adjacent fixtures/walls > 1.5cm above the seed object).
+            zs_all = zmax[ixs, iys]
+            d_seed = np.hypot(wx - sx, wy - sy)
+            local_sel = d_seed <= 0.065
+            height_split_done = False
+            if int(local_sel.sum()) >= 8:
+                local_top_z = float(np.percentile(zs_all[local_sel], 92))
+                if (local_top_z - support_plane_z_m) < 0.025:
+                    wider = d_seed <= 0.085
+                    if int(wider.sum()) >= 12:
+                        local_top_z = float(np.percentile(zs_all[wider], 85))
+                global_top_z = float(np.percentile(zs_all, 95))
+                if (global_top_z - local_top_z) >= 0.015:
+                    occ_h = comp_mask & (zmax <= local_top_z + 0.012)
+                    alt_h = _pick_component(occ_h, group_dilate=dilate_iters)
+                    if alt_h is not None and len(alt_h[1]) >= 25:
+                        comp_mask, ixs, iys = alt_h
+                        wx = x0 + (ixs + 0.5) * pitch_m
+                        wy = y0 + (iys + 0.5) * pitch_m
+                        height_split_done = True
+            # 2. If still oversized (e.g. same-height touching neighbors), fall back to undilated split
+            # provided it does not shatter a sparse-GSD surface into a tiny Moiré fragment.
+            if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
+                alt = _pick_component(occ if not height_split_done else comp_mask, group_dilate=0)
+                if alt is not None and len(alt[1]) >= max(25, int(0.15 * len(ixs))):
+                    comp_mask, ixs, iys = alt
                     wx = x0 + (ixs + 0.5) * pitch_m
                     wy = y0 + (iys + 0.5) * pitch_m
-                    height_split_done = True
-        # 2. If still oversized (e.g. same-height touching neighbors), fall back to undilated split
-        # provided it does not shatter a sparse-GSD surface into a tiny Moiré fragment.
-        if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
-            alt = _pick_component(occ if not height_split_done else comp_mask, group_dilate=0)
-            if alt is not None and len(alt[1]) >= max(25, int(0.15 * len(ixs))):
-                comp_mask, ixs, iys = alt
-                wx = x0 + (ixs + 0.5) * pitch_m
-                wy = y0 + (iys + 0.5) * pitch_m
+    else:
+        wx = x0 + (ixs + 0.5) * pitch_m
+        wy = y0 + (iys + 0.5) * pitch_m
 
-    zs = zmax[ixs, iys]
+    zs = zmax_for_entity[ixs, iys]
     top_z = float(np.percentile(zs, 92))
     base_z = float(min(support_plane_z_m, float(np.percentile(zs, 5))))
     height_m = max(0.005, top_z - support_plane_z_m)
@@ -1189,7 +1477,7 @@ def reconstruct_entity_geometry_from_rgbd(
         point_count=int(len(ixs)),
         raw_seed_xyz_m=(sx, sy, sz),
     )
-    return geom, (zmax, obs, comp_mask, x0, y0)
+    return geom, (zmax_for_entity, obs, comp_mask, x0, y0)
 
 
 def _normalize_station_xyyaw(
@@ -4112,6 +4400,193 @@ class SpatialRelationEvaluator:
             metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists)},
         )
 
+    def _resolve_pillar1_entity_and_support(
+        self,
+        rec: _PublishedRevisionRecord,
+        entity_id: str,
+        raw_seed: tuple[float, float, float],
+        *,
+        cursor_supplied: bool = False,
+        explicit_entity_obb: Any | None = None,
+        explicit_support_plane_z_m: float | None = None,
+    ) -> dict[str, Any]:
+        """Resolve matching Pillar 1 ``ObjectState3D`` OBB, neighbor exclusions, and local ``support_z``.
+
+        Strictly honors the queried revision ``rec.cursor`` (only consulting current store head on
+        same epoch when ``cursor_supplied=False`` and ``rec.cursor`` carries no ``entity_states_3d``).
+        """
+        sx, sy, sz = (float(raw_seed[0]), float(raw_seed[1]), float(raw_seed[2]))
+        views_list = list(rec.views.values())
+        snap = self.store.snapshot_at(rec.cursor)
+        if snap is None:
+            snap = rec.snapshot
+        states_3d: Mapping[str, Any] = getattr(snap, "entity_states_3d", None) or {}
+        if not states_3d and not cursor_supplied:
+            head_snap = self.store.snapshot()
+            if head_snap.cursor.epoch == rec.cursor.epoch:
+                states_3d = getattr(head_snap, "entity_states_3d", None) or {}
+
+        matched_state: Any | None = None
+        matched_eid: str | None = None
+        resolved_obb: Any | None = explicit_entity_obb
+        obb_source = "explicit_obb" if explicit_entity_obb is not None else "none"
+
+        if resolved_obb is None and states_3d:
+            # 1. Exact entity_id match in Pillar 1 EntityGraph
+            cand_exact = states_3d.get(str(entity_id))
+            if cand_exact is not None and getattr(cand_exact, "visibility", "unknown") in ("verified", "partial"):
+                spec_e = _normalize_obb_spec(cand_exact)
+                if spec_e is not None:
+                    c_e, ext_e, R_e = spec_e
+                    rel = np.array([sx - c_e[0], sy - c_e[1], sz - c_e[2]], dtype=np.float64)
+                    loc = R_e.T @ rel
+                    gap = np.maximum(0.0, np.abs(loc) - 0.5 * ext_e)
+                    if float(np.linalg.norm(gap)) <= 0.12:
+                        matched_state = cand_exact
+                        matched_eid = str(entity_id)
+                        resolved_obb = cand_exact.obb
+                        obb_source = "pillar1_entity_id"
+
+            # 2. Nearest mask-backed (or bound) Pillar 1 entity enclosing/abutting raw_seed
+            if matched_state is None:
+                best_key: tuple[int, float, float] | None = None
+                for eid_k, st_k in states_3d.items():
+                    if getattr(st_k, "visibility", "unknown") not in ("verified", "partial"):
+                        continue
+                    prov = getattr(st_k, "provenance_sources", ()) or ()
+                    is_mask_backed = any(str(p).startswith("mask:") for p in prov)
+                    if not is_mask_backed and str(eid_k) not in self._bound_entities:
+                        continue
+                    spec_k = _normalize_obb_spec(st_k)
+                    if spec_k is None:
+                        continue
+                    c_k, ext_k, R_k = spec_k
+                    if max(float(ext_k[0]), float(ext_k[1])) > 0.45:
+                        continue
+                    rel_xy = np.array([sx - c_k[0], sy - c_k[1]], dtype=np.float64)
+                    lx = float(rel_xy[0] * R_k[0, 0] + rel_xy[1] * R_k[1, 0])
+                    ly = float(rel_xy[0] * R_k[0, 1] + rel_xy[1] * R_k[1, 1])
+                    z_lo = float(c_k[2] - 0.5 * ext_k[2])
+                    z_hi = float(c_k[2] + 0.5 * ext_k[2])
+                    if (
+                        abs(lx) <= 0.5 * float(ext_k[0]) + 0.025
+                        and abs(ly) <= 0.5 * float(ext_k[1]) + 0.025
+                        and (z_lo - 0.03) <= sz <= (z_hi + 0.04)
+                    ):
+                        cdist = float(np.hypot(sx - c_k[0], sy - c_k[1]))
+                        area = float(ext_k[0] * ext_k[1])
+                        rank_key = (0 if is_mask_backed else 1, cdist, area)
+                        if best_key is None or rank_key < best_key:
+                            best_key = rank_key
+                            matched_state = st_k
+                            matched_eid = str(eid_k)
+                            resolved_obb = st_k.obb
+                            obb_source = "pillar1_seed_mask_match"
+
+        # Collect disjoint neighboring Pillar 1 entities so nearby walls/neighbors are excluded
+        exclude_obbs: list[Any] = []
+        if states_3d:
+            sup_ids = set(getattr(matched_state, "supported_by", ()) or ()) if matched_state is not None else set()
+            con_ids = set(getattr(matched_state, "contained_in", ()) or ()) if matched_state is not None else set()
+            for eid_o, st_o in states_3d.items():
+                if matched_eid is not None and str(eid_o) == matched_eid:
+                    continue
+                if str(eid_o) in sup_ids or str(eid_o) in con_ids:
+                    continue
+                if getattr(st_o, "visibility", "unknown") not in ("verified", "partial"):
+                    continue
+                spec_o = _normalize_obb_spec(st_o)
+                if spec_o is None:
+                    continue
+                c_o, ext_o, R_o = spec_o
+                if float(np.hypot(sx - c_o[0], sy - c_o[1])) > 0.45:
+                    continue
+                # Never exclude an enclosing container that covers the seed itself
+                rel_xy = np.array([sx - c_o[0], sy - c_o[1]], dtype=np.float64)
+                lx = float(rel_xy[0] * R_o[0, 0] + rel_xy[1] * R_o[1, 0])
+                ly = float(rel_xy[0] * R_o[0, 1] + rel_xy[1] * R_o[1, 1])
+                z_lo_o = float(c_o[2] - 0.5 * ext_o[2])
+                z_hi_o = float(c_o[2] + 0.5 * ext_o[2])
+                if abs(lx) <= 0.5 * float(ext_o[0]) and abs(ly) <= 0.5 * float(ext_o[1]) and z_lo_o <= sz <= z_hi_o:
+                    continue
+                exclude_obbs.append(st_o.obb)
+
+        # Resolve local support_z cleanly without inheriting a lower global countertop for elevated shelves
+        support_z: float | None = None
+        support_z_source = "global_plane"
+        obb_spec = _normalize_obb_spec(resolved_obb)
+
+        if explicit_support_plane_z_m is not None and np.isfinite(float(explicit_support_plane_z_m)):
+            support_z = float(explicit_support_plane_z_m)
+            support_z_source = "explicit"
+        elif obb_spec is not None:
+            obb_min_z = float(obb_spec[0][2] - 0.5 * obb_spec[1][2])
+            height_obj = getattr(matched_state, "height", None) if matched_state is not None else None
+            # If Pillar 1 extended an OBB down to a lower plane, check if a local shelf sits right at height.z_min_m
+            cand_min_z = obb_min_z
+            if height_obj is not None and hasattr(height_obj, "z_min_m"):
+                hz_min = float(height_obj.z_min_m)
+                if np.isfinite(hz_min) and (hz_min - obb_min_z) > 0.04:
+                    z_shelf_probe = estimate_local_support_plane_z(
+                        views_list,
+                        raw_seed,
+                        obb_spec=obb_spec,
+                        obb_min_z_m=hz_min,
+                    )
+                    if z_shelf_probe is not None and abs(z_shelf_probe - hz_min) <= 0.03:
+                        cand_min_z = hz_min
+            z_from_obb = estimate_local_support_plane_z(
+                views_list,
+                raw_seed,
+                obb_spec=obb_spec,
+                obb_min_z_m=cand_min_z,
+            )
+            support_z = float(z_from_obb) if z_from_obb is not None else cand_min_z
+            support_z_source = "pillar1_obb_local_support"
+
+        if support_z is None:
+            # Only reuse a registered region's support plane when the seed actually lies inside/above that region
+            best_reg: WorkspaceRegion3D | None = None
+            for reg in self._regions.values():
+                rx0, rx1, ry0, ry1 = reg.outer_bounds_xy_m
+                if (rx0 - 0.04) <= sx <= (rx1 + 0.04) and (ry0 - 0.04) <= sy <= (ry1 + 0.04):
+                    dz = sz - float(reg.support_plane_z_m)
+                    if 0.005 <= dz <= 0.28:
+                        if best_reg is None or float(reg.support_plane_z_m) > float(best_reg.support_plane_z_m):
+                            best_reg = reg
+            if best_reg is not None:
+                support_z = float(best_reg.support_plane_z_m)
+                support_z_source = f"region:{best_reg.region_id}"
+
+        if support_z is None:
+            z_local = estimate_local_support_plane_z(views_list, raw_seed)
+            if z_local is not None:
+                support_z = float(z_local)
+                support_z_source = "local_rgbd_support"
+
+        if support_z is None:
+            first_region = next(iter(self._regions.values()), None)
+            if first_region is not None and 0.005 <= (sz - float(first_region.support_plane_z_m)) <= 0.30:
+                support_z = float(first_region.support_plane_z_m)
+                support_z_source = f"fallback_region:{first_region.region_id}"
+            else:
+                primary_cam = self._select_primary_camera(rec)
+                v_p = rec.views[primary_cam]
+                support_z = estimate_support_plane_z(
+                    v_p.depth_to_world()[v_p.effective_valid_mask()],
+                    workspace_xy=self._workspace_bounds_xy_m,
+                )
+                support_z_source = "global_plane"
+
+        return {
+            "support_z": float(support_z),
+            "support_z_source": support_z_source,
+            "entity_obb": resolved_obb,
+            "obb_source": obb_source,
+            "pillar1_entity_id": matched_eid,
+            "exclude_obbs": tuple(exclude_obbs),
+        }
+
     def assess_grasp_geometry(
         self,
         entity_id: str,
@@ -4128,6 +4603,9 @@ class SpatialRelationEvaluator:
         min_support_clearance_m: float = 0.018,
         approach_height_m: float = 0.085,
         corridor_radius_m: float = 0.020,
+        entity_mask_by_camera: Mapping[str, np.ndarray] | None = None,
+        entity_obb: Any | None = None,
+        support_plane_z_m: float | None = None,
     ) -> GraspGeometryVerdict:
         """Synthesize and certify a collision-free, table-cleared 3D grasp geometry for ``entity_id``.
 
@@ -4261,17 +4739,16 @@ class SpatialRelationEvaluator:
                 )
             raw_seed = b_xyz
 
-        # Estimate support plane Z from existing region or primary overview camera
-        primary_cam = self._select_primary_camera(rec)
-        first_region = next(iter(self._regions.values()), None)
-        if first_region is not None:
-            support_z = first_region.support_plane_z_m
-        else:
-            v_p = rec.views[primary_cam]
-            support_z = estimate_support_plane_z(
-                v_p.depth_to_world()[v_p.effective_valid_mask()],
-                workspace_xy=self._workspace_bounds_xy_m,
-            )
+        # Resolve Pillar 1 entity OBB / local support plane Z without inheriting a lower global countertop
+        ctx = self._resolve_pillar1_entity_and_support(
+            rec,
+            entity_id,
+            raw_seed,
+            cursor_supplied=(cursor is not None),
+            explicit_entity_obb=entity_obb,
+            explicit_support_plane_z_m=support_plane_z_m,
+        )
+        support_z = float(ctx["support_z"])
 
         pitch = 0.003
         geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
@@ -4281,6 +4758,9 @@ class SpatialRelationEvaluator:
             support_plane_z_m=support_z,
             search_radius_m=0.14,
             pitch_m=pitch,
+            entity_mask_by_camera=entity_mask_by_camera,
+            entity_obb=ctx["entity_obb"],
+            exclude_obbs=ctx["exclude_obbs"],
         )
         if geom is None:
             return GraspGeometryVerdict(
