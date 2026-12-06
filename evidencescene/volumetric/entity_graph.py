@@ -131,6 +131,72 @@ class CalibratedViewAdapter:
     max_depth_m: float = 4.00
     valid_mask: np.ndarray | None = None
     exclude_mask: np.ndarray | None = None
+    distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
+    already_rectified: bool = False
+
+    def __post_init__(self) -> None:
+        if self.distortion_coeffs is not None and not self.already_rectified:
+            from evidencescene.primitives.calibrated_frame import (
+                has_nonzero_distortion,
+                normalize_distortion_coeffs,
+                undistort_rgbd_frame,
+            )
+
+            coeffs = normalize_distortion_coeffs(self.distortion_coeffs)
+            if has_nonzero_distortion(coeffs):
+                rgb_r, dep_r, vm_r, em_r, K_r, did_rect = undistort_rgbd_frame(
+                    self.rgb_u8,
+                    self.depth_m,
+                    self.intrinsics_3x3,
+                    coeffs,
+                    valid_mask=self.valid_mask,
+                    exclude_mask=self.exclude_mask,
+                )
+                if did_rect:
+                    object.__setattr__(self, "rgb_u8", rgb_r)
+                    object.__setattr__(self, "depth_m", dep_r)
+                    object.__setattr__(self, "intrinsics_3x3", K_r)
+                    object.__setattr__(self, "valid_mask", vm_r)
+                    object.__setattr__(self, "exclude_mask", em_r)
+                    object.__setattr__(self, "distortion_coeffs", ())
+                    object.__setattr__(self, "already_rectified", True)
+
+    def to_calibrated_frame(self) -> Any:
+        from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame, normalize_distortion_coeffs
+
+        return CalibratedRGBDFrame(
+            camera_id=self.camera_id,
+            rgb_u8=self.rgb_u8,
+            depth_m=self.depth_m,
+            intrinsics_3x3=self.intrinsics_3x3,
+            world_from_camera_4x4=self.world_from_camera_4x4,
+            distortion_coeffs=normalize_distortion_coeffs(self.distortion_coeffs),
+            already_rectified=self.already_rectified,
+            min_depth_m=self.min_depth_m,
+            max_depth_m=self.max_depth_m,
+            valid_mask=self.valid_mask,
+            exclude_mask=self.exclude_mask,
+        )
+
+    @classmethod
+    def from_calibrated_frame(cls, frame: Any) -> CalibratedViewAdapter:
+        from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+
+        cf = CalibratedRGBDFrame.from_any(frame).rectified()
+        rgb = cf.rgb_u8 if cf.rgb_u8 is not None else np.zeros((cf.height, cf.width, 3), dtype=np.uint8)
+        return cls(
+            camera_id=cf.camera_id,
+            rgb_u8=rgb,
+            depth_m=cf.depth_m,
+            intrinsics_3x3=cf.intrinsics_3x3,
+            world_from_camera_4x4=cf.world_from_optical_4x4,
+            min_depth_m=cf.min_depth_m,
+            max_depth_m=cf.max_depth_m,
+            valid_mask=cf.valid_mask,
+            exclude_mask=cf.exclude_mask,
+            distortion_coeffs=(),
+            already_rectified=True,
+        )
 
     @property
     def height(self) -> int:

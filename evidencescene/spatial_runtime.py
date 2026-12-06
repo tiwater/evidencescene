@@ -34,6 +34,17 @@ from evidencescene.observability.factor_graph_observability import (
     build_se3_landmark_jacobians,
     evaluate_schur_observability_gate,
 )
+from evidencescene.primitives.calibrated_frame import (
+    LIFT_EVACUATION_CONTRACT_VERSION,
+    TOOL_TIP_CLEARANCE_CONTRACT_VERSION,
+    CalibratedRGBDFrame,
+    assess_lift_site_evacuation as _assess_lift_site_evacuation_impl,
+    assess_tool_tip_depth_clearance as _assess_tool_tip_depth_clearance_impl,
+    get_undistort_remap_cache_stats,
+    has_nonzero_distortion,
+    normalize_distortion_coeffs,
+    undistort_rgbd_frame,
+)
 from evidencescene.spatial_state import (
     EntityLifecycleRecord,
     GeometryRef,
@@ -85,7 +96,7 @@ from evidencescene.volumetric import (
 
 @dataclass(frozen=True)
 class RGBDFrameInput:
-    """One calibrated RGB-D camera frame in the scene frame."""
+    """Backward-compatible calibrated RGB-D camera frame input (converged with ``CalibratedRGBDFrame``)."""
 
     camera_id: str
     rgb_u8: np.ndarray  # HxWx3 uint8
@@ -98,6 +109,79 @@ class RGBDFrameInput:
     valid_mask: np.ndarray | None = None
     exclude_mask: np.ndarray | None = None
     pose_source: str = "calibrated_known"  # "calibrated_known" | "noisy_odometry" | "unknown"
+    distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
+    already_rectified: bool = False
+
+    def to_calibrated_frame(self) -> CalibratedRGBDFrame:
+        return CalibratedRGBDFrame(
+            camera_id=self.camera_id,
+            rgb_u8=self.rgb_u8,
+            depth_m=self.depth_m,
+            intrinsics_3x3=self.intrinsics_3x3,
+            world_from_camera_4x4=self.world_from_camera_4x4,
+            distortion_coeffs=normalize_distortion_coeffs(self.distortion_coeffs),
+            already_rectified=self.already_rectified,
+            camera_convention="opencv",
+            mount=self.mount,
+            valid_mask=self.valid_mask,
+            exclude_mask=self.exclude_mask,
+            fovy_deg=self.fovy_deg,
+            aspect=self.aspect,
+            pose_source=self.pose_source,
+        )
+
+    @classmethod
+    def from_calibrated_frame(cls, frame: Any) -> RGBDFrameInput:
+        cf = CalibratedRGBDFrame.from_any(frame).rectified()
+        rgb = cf.rgb_u8 if cf.rgb_u8 is not None else np.zeros((cf.height, cf.width, 3), dtype=np.uint8)
+        return cls(
+            camera_id=cf.camera_id,
+            rgb_u8=rgb,
+            depth_m=cf.depth_m,
+            intrinsics_3x3=cf.intrinsics_3x3,
+            world_from_camera_4x4=cf.world_from_optical_4x4,
+            mount=cf.mount,
+            fovy_deg=cf.fovy_deg,
+            aspect=cf.aspect,
+            valid_mask=cf.valid_mask,
+            exclude_mask=cf.exclude_mask,
+            pose_source=cf.pose_source,
+            distortion_coeffs=(),
+            already_rectified=True,
+        )
+
+
+def _coerce_rectified_frame(fr: Any) -> RGBDFrameInput:
+    """Normalize any calibrated camera frame contract and rectify distortion ONCE via cached remap."""
+    if isinstance(fr, RGBDFrameInput):
+        if fr.already_rectified or not has_nonzero_distortion(fr.distortion_coeffs):
+            return fr
+        rgb_r, dep_r, vm_r, em_r, K_r, did_rect = undistort_rgbd_frame(
+            fr.rgb_u8,
+            fr.depth_m,
+            fr.intrinsics_3x3,
+            fr.distortion_coeffs,
+            valid_mask=fr.valid_mask,
+            exclude_mask=fr.exclude_mask,
+        )
+        if not did_rect or rgb_r is None:
+            return fr
+        return RGBDFrameInput(
+            camera_id=fr.camera_id,
+            rgb_u8=rgb_r,
+            depth_m=dep_r,
+            intrinsics_3x3=K_r,
+            world_from_camera_4x4=fr.world_from_camera_4x4,
+            mount=fr.mount,
+            fovy_deg=fr.fovy_deg,
+            aspect=fr.aspect,
+            valid_mask=vm_r,
+            exclude_mask=em_r,
+            pose_source=fr.pose_source,
+            distortion_coeffs=(),
+            already_rectified=True,
+        )
+    return RGBDFrameInput.from_calibrated_frame(fr)
 
 
 @dataclass(frozen=True)
@@ -871,7 +955,7 @@ class EvidenceSceneRuntime:
 
     def ingest_frames(
         self,
-        frames: Sequence[RGBDFrameInput],
+        frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
         *,
         clock_id: str,
         observation_ns: int,
@@ -923,7 +1007,7 @@ class EvidenceSceneRuntime:
 
     def ingest_rgbd_bundle(
         self,
-        frames: Sequence[RGBDFrameInput],
+        frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
         *,
         clock_id: str,
         observation_ns: int,
@@ -951,6 +1035,8 @@ class EvidenceSceneRuntime:
         t0 = time.monotonic()
         if not frames:
             raise ValueError("At least one calibrated RGB-D frame is required")
+
+        frames = [_coerce_rectified_frame(fr) for fr in frames]
 
         if len({frame.camera_id for frame in frames}) != len(frames):
             raise ValueError("Each RGB-D frame in a bundle must have a distinct camera ID")
@@ -2615,6 +2701,171 @@ class EvidenceSceneRuntime:
             cursor=cursor,
         )
 
+    def verify_tool_tip_clearance(
+        self,
+        tool_center_xyz_m: Sequence[float],
+        *,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        camera_ids: Sequence[str] | None = None,
+        patch_radius_px: int = 2,
+        surface_tol_m: float = 0.030,
+        free_gap_threshold_m: float = 0.035,
+        occluder_tol_m: float = 0.025,
+        min_valid_fraction: float = 0.5,
+        prefer_camera_roles: Sequence[str] = ("tool_facing", "wrist"),
+    ) -> dict[str, Any]:
+        """Task-neutral read-only tool-tip local depth-patch clearance check over retained calibrated views.
+
+        Strictly distinguishes ``observed_free``, ``occupied``, ``occluded_unknown``,
+        ``marginal_free``, and ``multi_view_conflict``. Supports retained historical cursors.
+        """
+        q_cur: SceneCursor | None = None
+        if cursor is not None and expected_cursor is not None:
+            c1 = self._parse_cursor(cursor)
+            c2 = self._parse_cursor(expected_cursor)
+            if c1 != c2:
+                raise RevisionConflict("Conflicting cursor and expected_cursor supplied", cursor=self._store.snapshot().cursor)
+            q_cur = c1
+        elif cursor is not None:
+            q_cur = self._parse_cursor(cursor)
+        elif expected_cursor is not None:
+            q_cur = self._parse_cursor(expected_cursor)
+
+        with self._lock:
+            head = self._store.snapshot()
+            ev_src = self._evidence_source
+            if q_cur is None:
+                snap = head
+            else:
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+                snap = head if q_cur == head.cursor else self._store.snapshot_at(q_cur)
+                if snap is None:
+                    raise RevisionConflict(
+                        f"Requested cursor revision {q_cur.revision} is unavailable or evicted from SceneStore",
+                        cursor=head.cursor,
+                    )
+            rec = self._get_retained_record_for_snapshot_locked(snap)
+            if rec is None or not rec.get("views"):
+                if q_cur is not None and snap.semantic_views:
+                    raise RevisionConflict(
+                        f"Retained RGB-D views for revision {q_cur.revision} have been evicted",
+                        cursor=head.cursor,
+                    )
+                views_map: dict[str, Any] = dict(self._last_camera_views) if snap.cursor == head.cursor else {}
+            else:
+                views_map = dict(rec["views"])
+            snap_cur_dict = self._cursor_dict(snap.cursor)
+
+        allowed = set(camera_ids) if camera_ids is not None else None
+        cal_frames = [
+            CalibratedRGBDFrame.from_any(v)
+            for cid, v in views_map.items()
+            if allowed is None or cid in allowed
+        ]
+        return _assess_tool_tip_depth_clearance_impl(
+            tool_center_xyz_m,
+            cal_frames,
+            cursor=snap_cur_dict,
+            patch_radius_px=patch_radius_px,
+            surface_tol_m=surface_tol_m,
+            free_gap_threshold_m=free_gap_threshold_m,
+            occluder_tol_m=occluder_tol_m,
+            min_valid_fraction=min_valid_fraction,
+            prefer_camera_roles=prefer_camera_roles,
+            evidence_source=ev_src,
+        )
+
+    def verify_lift_evacuation(
+        self,
+        reference_point_xyz_m: Sequence[float],
+        *,
+        before_cursor: SceneCursor | Mapping[str, Any],
+        after_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        camera_ids: Sequence[str] | None = None,
+        fixed_camera_roles: Sequence[str] = ("fixed", "fixed_world", "head", "overhead", "static", "overview"),
+        wrist_camera_id: str | None = None,
+        tool_center_after_xyz_m: Sequence[float] | None = None,
+        patch_radius_px: int = 2,
+        evacuation_threshold_m: float = 0.025,
+        stay_tolerance_m: float = 0.018,
+        occlusion_threshold_m: float = 0.025,
+        min_valid_fraction: float = 0.5,
+    ) -> dict[str, Any]:
+        """Task-neutral post-lift in-place evacuation check comparing retained ``before_cursor`` vs ``after_cursor``.
+
+        Strictly distinguishes ``observed_free`` (site positively vacated), ``occupied`` (object
+        remained in place), ``occluded_unknown`` (arm/gripper occluded site or missing depth), and
+        ``multi_view_conflict``. Optional ``wrist_camera_id`` reports near-field wrist occupancy.
+        """
+        with self._lock:
+            head = self._store.snapshot()
+            ev_src = self._evidence_source
+            b_cur = self._parse_cursor(before_cursor)
+            a_cur = self._parse_cursor(after_cursor) if after_cursor is not None else head.cursor
+            if b_cur.scene_id != head.cursor.scene_id or b_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict("before_cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+            if a_cur.scene_id != head.cursor.scene_id or a_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict("after_cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+            b_snap = head if b_cur == head.cursor else self._store.snapshot_at(b_cur)
+            a_snap = head if a_cur == head.cursor else self._store.snapshot_at(a_cur)
+            if b_snap is None or a_snap is None:
+                raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            b_rec = self._get_retained_record_for_snapshot_locked(b_snap)
+            a_rec = self._get_retained_record_for_snapshot_locked(a_snap)
+            b_views = dict(b_rec["views"]) if (b_rec is not None and b_rec.get("views")) else {}
+            a_views = dict(a_rec["views"]) if (a_rec is not None and a_rec.get("views")) else {}
+            evicted_hint = bool(self._rgbd_evicted_any and (not b_views or not a_views))
+            b_cur_dict = self._cursor_dict(b_cur)
+            a_cur_dict = self._cursor_dict(a_cur)
+
+        if not b_views or not a_views:
+            ref_arr = np.asarray(reference_point_xyz_m, dtype=np.float64).reshape(3)
+            return {
+                "contract_version": LIFT_EVACUATION_CONTRACT_VERSION,
+                "state": "occluded_unknown",
+                "before_cursor": b_cur_dict,
+                "after_cursor": a_cur_dict,
+                "reference_point_xyz_m": [round(float(v), 6) for v in ref_arr.tolist()],
+                "evacuated_cameras": [],
+                "remained_cameras": [],
+                "occluded_cameras": [],
+                "cameras": {},
+                "wrist_occupancy": None,
+                "reason": "evicted_rgbd_views_for_cursor" if evicted_hint else "missing_ingested_rgbd_views_for_cursor",
+                "evidence_source": ev_src,
+                "hardware_approval": False,
+            }
+
+        allowed = set(camera_ids) if camera_ids is not None else None
+        b_frames = {
+            cid: CalibratedRGBDFrame.from_any(v)
+            for cid, v in b_views.items()
+            if allowed is None or cid in allowed
+        }
+        a_frames = {
+            cid: CalibratedRGBDFrame.from_any(v)
+            for cid, v in a_views.items()
+            if allowed is None or cid in allowed or cid == wrist_camera_id
+        }
+        return _assess_lift_site_evacuation_impl(
+            reference_point_xyz_m,
+            b_frames,
+            a_frames,
+            before_cursor=b_cur_dict,
+            after_cursor=a_cur_dict,
+            fixed_camera_roles=fixed_camera_roles,
+            wrist_camera_id=wrist_camera_id,
+            tool_center_after_xyz_m=tool_center_after_xyz_m,
+            patch_radius_px=patch_radius_px,
+            evacuation_threshold_m=evacuation_threshold_m,
+            stay_tolerance_m=stay_tolerance_m,
+            occlusion_threshold_m=occlusion_threshold_m,
+            min_valid_fraction=min_valid_fraction,
+            evidence_source=ev_src,
+        )
+
     def create_relation_evaluator(self, **kwargs: Any) -> Any:
         """Create a :class:`SpatialRelationEvaluator` backed by this runtime's authoritative ``SceneStore``."""
         from evidencescene.spatial_relations import SpatialRelationEvaluator
@@ -3333,13 +3584,14 @@ class EvidenceSceneRuntime:
 
     def align_vo_frame(
         self,
-        frame: RGBDFrameInput,
+        frame: RGBDFrameInput | CalibratedRGBDFrame,
         *,
         dynamic_entities: Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> VOFrameAlignment:
         """Run read-only Schur-gated RGB-D visual odometry alignment for a single frame (lock-free w.r.t. `_lock`)."""
+        frame = _coerce_rectified_frame(frame)
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         with self._lock:
             snap = self._store.snapshot()
@@ -3381,7 +3633,7 @@ class EvidenceSceneRuntime:
 
     def track_step(
         self,
-        frames: Sequence[RGBDFrameInput],
+        frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
         *,
         clock_id: str | None = None,
         observation_ns: int | None = None,
@@ -3400,6 +3652,7 @@ class EvidenceSceneRuntime:
         t_wall0 = time.perf_counter()
         if not frames:
             raise ValueError("track_step requires at least one RGBDFrameInput")
+        frames = [_coerce_rectified_frame(fr) for fr in frames]
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eff_ns = int(observation_ns) if observation_ns is not None else None
 

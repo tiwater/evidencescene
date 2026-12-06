@@ -24,8 +24,11 @@ from evidencescene import (
     volumetric,
 )
 
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+
 __version__ = "4.0.0"
 __all__ = [
+    "CalibratedRGBDFrame",
     "__version__",
     "affordance",
     "contact_verification",

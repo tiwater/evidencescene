@@ -112,6 +112,8 @@ class CalibratedCameraObservation:
     valid_mask: np.ndarray | None = None
     camera_role: str = "general"  # e.g. "static", "mobile", "wrist", "head", "general"
     exclude_mask: np.ndarray | None = None  # True = excluded pixel (e.g., robot arm/gripper mask)
+    distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
+    already_rectified: bool = False
 
     def __post_init__(self) -> None:
         rgb = np.asarray(self.rgb, dtype=np.uint8)
@@ -135,19 +137,51 @@ class CalibratedCameraObservation:
             raise ValueError("camera_convention must be 'opengl' or 'opencv'")
         if not (np.isfinite(self.min_depth_m) and np.isfinite(self.max_depth_m) and 0.0 < self.min_depth_m < self.max_depth_m):
             raise ValueError("Invalid depth range bounds")
-        mask_copy: np.ndarray | None = None
+        vm_in: np.ndarray | None = None
         if self.valid_mask is not None:
             vm = np.asarray(self.valid_mask, dtype=bool)
             if vm.shape != depth.shape:
                 raise ValueError("valid_mask shape must match depth_m shape")
-            mask_copy = vm.copy()
-            mask_copy.setflags(write=False)
-        excl_copy: np.ndarray | None = None
+            vm_in = vm
+        em_in: np.ndarray | None = None
         if self.exclude_mask is not None:
             em = np.asarray(self.exclude_mask, dtype=bool)
             if em.shape != depth.shape:
                 raise ValueError("exclude_mask shape must match depth_m shape")
-            excl_copy = em.copy()
+            em_in = em
+        dist_out: tuple[float, ...] = ()
+        rect_flag = bool(self.already_rectified)
+        if self.distortion_coeffs is not None and not rect_flag:
+            from evidencescene.primitives.calibrated_frame import (
+                has_nonzero_distortion,
+                normalize_distortion_coeffs,
+                undistort_rgbd_frame,
+            )
+
+            coeffs = normalize_distortion_coeffs(self.distortion_coeffs)
+            if has_nonzero_distortion(coeffs):
+                rgb_r, dep_r, vm_r, em_r, k_r, did_rect = undistort_rgbd_frame(
+                    rgb,
+                    depth,
+                    k,
+                    coeffs,
+                    valid_mask=vm_in,
+                    exclude_mask=em_in,
+                )
+                if did_rect and rgb_r is not None:
+                    rgb = rgb_r
+                    depth = dep_r
+                    vm_in = vm_r
+                    em_in = em_r
+                    k = k_r
+                    rect_flag = True
+        mask_copy: np.ndarray | None = None
+        if vm_in is not None:
+            mask_copy = vm_in.copy()
+            mask_copy.setflags(write=False)
+        excl_copy: np.ndarray | None = None
+        if em_in is not None:
+            excl_copy = em_in.copy()
             excl_copy.setflags(write=False)
         rgb_copy = rgb.copy()
         rgb_copy.setflags(write=False)
@@ -162,6 +196,57 @@ class CalibratedCameraObservation:
         object.__setattr__(self, "camera_quaternion_wxyz", quat)
         object.__setattr__(self, "valid_mask", mask_copy)
         object.__setattr__(self, "exclude_mask", excl_copy)
+        object.__setattr__(self, "distortion_coeffs", dist_out)
+        object.__setattr__(self, "already_rectified", rect_flag)
+
+    def to_calibrated_frame(self) -> Any:
+        from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+
+        return CalibratedRGBDFrame.from_pose_quat(
+            camera_id=self.camera_id,
+            rgb_u8=self.rgb,
+            depth_m=self.depth_m,
+            intrinsics_3x3=self.intrinsics_matrix,
+            camera_position_m=self.camera_position_m,
+            camera_quaternion_wxyz=self.camera_quaternion_wxyz,
+            distortion_coeffs=self.distortion_coeffs,
+            already_rectified=self.already_rectified,
+            camera_convention=self.camera_convention,
+            mount=self.camera_role,
+            min_depth_m=self.min_depth_m,
+            max_depth_m=self.max_depth_m,
+            valid_mask=self.valid_mask,
+            exclude_mask=self.exclude_mask,
+            observation_id=self.observation_id,
+            sensor_clock_id=self.sensor_clock_id,
+            observation_ns=self.observation_ns,
+        )
+
+    @classmethod
+    def from_calibrated_frame(cls, frame: Any) -> CalibratedCameraObservation:
+        from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+
+        cf = CalibratedRGBDFrame.from_any(frame).rectified()
+        rgb = cf.rgb_u8 if cf.rgb_u8 is not None else np.zeros((cf.height, cf.width, 3), dtype=np.uint8)
+        return cls(
+            camera_id=cf.camera_id,
+            observation_id=cf.observation_id or f"{cf.camera_id}_{cf.observation_ns or 0}",
+            rgb=rgb,
+            depth_m=cf.depth_m,
+            intrinsics_matrix=cf.intrinsics_3x3,
+            camera_position_m=cf.camera_position_m,
+            camera_quaternion_wxyz=cf.camera_quaternion_wxyz,
+            sensor_clock_id=cf.sensor_clock_id,
+            observation_ns=cf.observation_ns,
+            camera_convention="opencv",
+            min_depth_m=cf.min_depth_m,
+            max_depth_m=cf.max_depth_m,
+            valid_mask=cf.valid_mask,
+            camera_role=cf.camera_role,
+            exclude_mask=cf.exclude_mask,
+            distortion_coeffs=(),
+            already_rectified=True,
+        )
 
     @classmethod
     def from_shared_buffers(
@@ -224,6 +309,8 @@ class CalibratedCameraObservation:
         object.__setattr__(obj, "valid_mask", valid_mask)
         object.__setattr__(obj, "camera_role", str(camera_role))
         object.__setattr__(obj, "exclude_mask", exclude_mask)
+        object.__setattr__(obj, "distortion_coeffs", ())
+        object.__setattr__(obj, "already_rectified", True)
         return obj
 
     @property

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from evidencescene.primitives import (
     bundletrack_live_input,
+    calibrated_frame,
     content_hash,
     feature_continuity_shadow,
     geometry,
@@ -14,6 +15,18 @@ from evidencescene.primitives import (
     sam2_observation_session,
     shadow_pose_owner,
     task_profile,
+)
+from evidencescene.primitives.calibrated_frame import (
+    LIFT_EVACUATION_CONTRACT_VERSION,
+    TOOL_TIP_CLEARANCE_CONTRACT_VERSION,
+    CalibratedRGBDFrame,
+    assess_lift_site_evacuation,
+    assess_tool_tip_depth_clearance,
+    clear_undistort_remap_cache,
+    get_undistort_remap_cache_stats,
+    has_nonzero_distortion,
+    normalize_distortion_coeffs,
+    undistort_rgbd_frame,
 )
 from evidencescene.primitives.bundletrack_live_input import (
     PreparedFeatureSourceBinding,
@@ -62,7 +75,9 @@ from evidencescene.primitives.shadow_pose_owner import (
 )
 
 __all__ = [
+    "CalibratedRGBDFrame",
     "CameraInfoRecord",
+    "LIFT_EVACUATION_CONTRACT_VERSION",
     "MaskDepthComponentSelection",
     "PreparedFeatureSourceBinding",
     "RegisteredBundleTrackInput",
@@ -71,10 +86,15 @@ __all__ = [
     "SAM2ObservationSession",
     "ShadowPoseOwner",
     "ShadowPoseTick",
+    "TOOL_TIP_CLEARANCE_CONTRACT_VERSION",
+    "assess_lift_site_evacuation",
+    "assess_tool_tip_depth_clearance",
     "backproject_masked_depth_points",
     "bound_witness",
     "bundletrack_live_input",
+    "calibrated_frame",
     "canonical_json_bytes",
+    "clear_undistort_remap_cache",
     "content_hash",
     "content_sha256",
     "decode_mask_rle",
@@ -84,8 +104,11 @@ __all__ = [
     "feature_continuity_shadow",
     "finite_json_value",
     "geometry",
+    "get_undistort_remap_cache_stats",
+    "has_nonzero_distortion",
     "image_mask",
     "mask_depth_pca_pose",
+    "normalize_distortion_coeffs",
     "object_bound_evidence",
     "prepare_tracking_observation",
     "recover_camera_from_object_with_prior",
@@ -98,6 +121,7 @@ __all__ = [
     "rle_intersection_runs",
     "rle_iou",
     "rle_union_runs",
+    "undistort_rgbd_frame",
     "sam2_observation_session",
     "score_controlled_reanchor_policy",
     "shadow_pose_owner",
