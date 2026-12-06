@@ -720,3 +720,97 @@ def test_v42_p0_tracking_4d_frame0_flat_topped_and_thin_objects() -> None:
     lc_after_swap = scene.queries.entity_lifecycles()["lifecycles"][tall_eid]
     assert lc_after_swap["state"] == "unknown" and lc_after_swap["reason"] == "occlusion_reentry_rejected_foreign_object", lc_after_swap
 
+
+def test_v421_verify_relocation_sparse_stereo_zero_valid_depth_fails_closed() -> None:
+    """v4.2.1 polish (wt_s6zdpely80hz): verify_relocation must fail closed to occluded_unknown + reobservation_hint
+    when a far-edge cavity has 0 valid stereo depth points (valid_mask=False or far-background dropout), even if
+    pre-drop baseline region memory existed."""
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    scene = client.open_scene("sparse_stereo_dustbin")
+
+    # Far-edge dustbin at x in [-0.63, -0.47], y in [-0.08, 0.08]
+    bx0, bx1, by0, by1 = -0.63, -0.47, -0.08, 0.08
+    bin_walls = _bin_wall_boxes(bx0, bx1, by0, by1, wall_t=0.014, rim_z=0.140)
+    bottle_in = ((-0.57, -0.53, -0.02, 0.02, 0.0, 0.11), (40, 180, 220))
+
+    # 1. Baseline observation + pre-drop wrist peek merged into region memory
+    f_before = _render_scene(
+        "head",
+        cam_pos=(-0.55, -0.02, 0.56),
+        target=(-0.55, 0.0, 0.02),
+        boxes=bin_walls,
+        observation_ns=10_000_000,
+    )
+    scene.writer.ingest_frames([f_before], plane_hint=PlaneHint.horizontal(0.0))
+    scene.writer.register_receptacle(
+        "dustbin",
+        mode="container",
+        bounds_xy_m=(bx0, bx1, by0, by1),
+        floor_z_m=0.0,
+        rim_z_m=0.140,
+        wall_peel_m=0.016,
+    )
+    m_pre = scene.writer.merge_region_observation("dustbin", [f_before], observation_ns=15_000_000)
+    c_before = m_pre["cursor"]
+
+    # 2. Case A: Post-drop sparse-stereo frame where valid_mask=False across the ENTIRE cavity interior!
+    f_after_raw = _render_scene(
+        "head",
+        cam_pos=(-0.55, -0.02, 0.56),
+        target=(-0.55, 0.0, 0.02),
+        boxes=[*bin_walls, bottle_in],
+        observation_ns=30_000_000,
+    )
+    invalid_mask = np.zeros(f_after_raw.depth_m.shape, dtype=np.bool_)
+    f_after_invalid = CalibratedRGBDFrame(
+        camera_id=f_after_raw.camera_id,
+        rgb_u8=f_after_raw.rgb_u8,
+        depth_m=f_after_raw.depth_m,
+        intrinsics_3x3=f_after_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_after_raw.world_from_camera_4x4,
+        camera_convention="opencv",
+        mount="head",
+        valid_mask=invalid_mask,
+        observation_ns=30_000_000,
+        sensor_clock_id="sim",
+    )
+    scene.writer.ingest_frames([f_after_invalid], plane_hint=PlaneHint.horizontal(0.0))
+    v_invalid = scene.queries.verify_relocation("bottle", region_id="dustbin", before_cursor=c_before)
+    assert v_invalid["decision"] == "occluded_unknown", v_invalid
+    assert v_invalid["visible_cavity_fraction"] < 0.15, v_invalid
+    assert v_invalid["metrics"]["observed_interior_fraction"] == 0.0, v_invalid
+    assert v_invalid["reobservation_hint"] is not None, v_invalid
+
+    # 3. Case B: Far-background stereo depth bleed behind cavity (valid_mask=True, but depth=1.8m >> floor_z, 0 interior hits!)
+    f_bg_bleed = CalibratedRGBDFrame(
+        camera_id=f_after_raw.camera_id,
+        rgb_u8=f_after_raw.rgb_u8,
+        depth_m=np.full_like(f_after_raw.depth_m, 1.80, dtype=np.float32),
+        intrinsics_3x3=f_after_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_after_raw.world_from_camera_4x4,
+        camera_convention="opencv",
+        mount="head",
+        observation_ns=50_000_000,
+        sensor_clock_id="sim",
+    )
+    scene.writer.ingest_frames([f_bg_bleed], plane_hint=PlaneHint.horizontal(0.0))
+    v_bleed = scene.queries.verify_relocation("bottle", region_id="dustbin", before_cursor=c_before)
+    assert v_bleed["decision"] == "occluded_unknown", v_bleed
+    assert v_bleed["metrics"]["observed_interior_fraction"] == 0.0, v_bleed
+    assert v_bleed["reobservation_hint"] is not None, v_bleed
+
+    # 4. Control: Clean unobstructed empty view DOES observe cavity floor -> accurately returns "not_present"!
+    f_clean_empty = _render_scene(
+        "head",
+        cam_pos=(-0.55, -0.02, 0.56),
+        target=(-0.55, 0.0, 0.02),
+        boxes=bin_walls,
+        observation_ns=70_000_000,
+    )
+    scene.writer.ingest_frames([f_clean_empty], plane_hint=PlaneHint.horizontal(0.0))
+    v_empty = scene.queries.verify_relocation("bottle", region_id="dustbin", before_cursor=c_before)
+    assert v_empty["decision"] == "not_present", v_empty
+    assert v_empty["metrics"]["observed_interior_fraction"] >= 0.70, v_empty
+
+

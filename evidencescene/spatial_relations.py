@@ -6106,16 +6106,24 @@ class SpatialRelationEvaluator:
         )
         used_after_mem: RegionInteriorMemory3D | None = None
         if receptacle is not None and use_merged_region_memory:
-            after_z, after_obs, vis_mask, cert_after, used_after_mem = self._merge_cavity_heightfield_with_memory(
-                receptacle.receptacle_id,
-                after_rec.cursor,
-                grid_xy,
-                after_z,
-                after_obs,
-                vis_mask,
-                cert_after,
-                use_merged_region_memory=True,
-            )
+            # Never backfill pre-action (<= before_cursor) region memory into a post-action `after` cavity
+            # that has lost live visibility / valid stereo depth; only newer post-before memory counts!
+            allow_after_mem = True
+            if before_rec is not None and after_rec.cursor.revision > before_rec.cursor.revision:
+                cand_after_mem = self.get_region_interior_memory(receptacle.receptacle_id, target_cursor=after_rec.cursor)
+                if cand_after_mem is not None and cand_after_mem.observation_cursor.revision <= before_rec.cursor.revision:
+                    allow_after_mem = False
+            if allow_after_mem:
+                after_z, after_obs, vis_mask, cert_after, used_after_mem = self._merge_cavity_heightfield_with_memory(
+                    receptacle.receptacle_id,
+                    after_rec.cursor,
+                    grid_xy,
+                    after_z,
+                    after_obs,
+                    vis_mask,
+                    cert_after,
+                    use_merged_region_memory=True,
+                )
             if before_rec is not None and before_rec.views:
                 b_vis_mask, b_cert = self._compute_cavity_visibility(
                     before_rec.views,
@@ -6134,6 +6142,7 @@ class SpatialRelationEvaluator:
                     use_merged_region_memory=True,
                 )
         vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
+        after_obs_frac = float(np.mean(after_obs)) if after_obs.size > 0 else 0.0
 
         ref_z = np.where(before_obs, before_z, floor_z)
         dz = np.where(after_obs, np.maximum(0.0, after_z - ref_z), 0.0)
@@ -6300,7 +6309,8 @@ class SpatialRelationEvaluator:
                 matched_ctr = largest_blob_centroid
                 cross_id = True
 
-        # Decision logic (fail-closed on occluded interior without positive added volume!)
+        # Decision logic (fail-closed on occluded or depth-sparse/invalid interior without positive added volume!)
+        reported_vis_frac = vis_frac
         if added_volume_cm3 >= float(min_added_volume_cm3):
             decision = "verified"
             reason = "whole_cavity_cross_id_volume_verified" if cross_id else "whole_cavity_volume_delta_verified"
@@ -6311,9 +6321,13 @@ class SpatialRelationEvaluator:
             reason = "entity_id_verified_inside_cavity"
             reobs = None
             missing = ()
-        elif vis_frac < 0.35:
+        elif vis_frac < 0.35 or after_obs_frac < 0.15:
             decision = "occluded_unknown"
-            reason = "cavity_interior_occluded_without_positive_added_volume"
+            if after_obs_frac < 0.15:
+                reported_vis_frac = min(vis_frac, after_obs_frac)
+                reason = "cavity_interior_insufficient_valid_depth_evidence"
+            else:
+                reason = "cavity_interior_occluded_without_positive_added_volume"
             missing = (f"unoccluded_cavity_view:{region_id or eid}",)
             reobs = ReobservationHint(
                 missing_evidence=missing,
@@ -6322,7 +6336,7 @@ class SpatialRelationEvaluator:
                 recommended_camera_role="mobile",
                 recommended_camera_id=self._select_mobile_camera_id(after_rec),
                 recommended_viewpoint_xyz_m=(cav_cx, cav_cy, rim_z + 0.32),
-                reason="Cavity interior is occluded without positive volumetric evidence; re-observe from above before certifying relocation.",
+                reason="Cavity interior has insufficient valid depth observations or is occluded without positive volumetric evidence; re-observe from above before certifying relocation.",
             )
         else:
             decision = "not_present"
@@ -6335,7 +6349,7 @@ class SpatialRelationEvaluator:
             entity_id=eid,
             region_id=region_id,
             added_volume_cm3=round(float(added_volume_cm3), 3),
-            visible_cavity_fraction=round(float(vis_frac), 4),
+            visible_cavity_fraction=round(float(reported_vis_frac), 4),
             matched_entity_id=matched_eid,
             matched_centroid_xyz_m=matched_ctr,
             cross_id_associated=bool(cross_id),
@@ -6349,7 +6363,8 @@ class SpatialRelationEvaluator:
                 "min_added_volume_cm3": float(min_added_volume_cm3),
                 "added_cell_count": int(np.sum(valid_delta)),
                 "largest_blob_volume_cm3": round(float(largest_blob_vol_cm3), 3),
-                "visible_cavity_fraction": round(float(vis_frac), 4),
+                "visible_cavity_fraction": round(float(reported_vis_frac), 4),
+                "observed_interior_fraction": round(float(after_obs_frac), 4),
                 "robot_capsules_excluded": bool(robot_link_capsules_world),
             },
         )
