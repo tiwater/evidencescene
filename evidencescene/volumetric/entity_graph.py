@@ -579,6 +579,234 @@ def _estimate_support_plane_z(pts_w: np.ndarray) -> float:
     return float(np.median(inliers)) if len(inliers) >= 12 else float(np.median(z))
 
 
+def _detect_support_planes(
+    pts_w: np.ndarray,
+    *,
+    explicit_support_z_m: float | None = None,
+    min_plane_area_m2: float = 0.035,
+    min_plane_major_span_m: float = 0.20,
+    min_plane_minor_span_m: float = 0.12,
+    min_plane_separation_m: float = 0.095,
+    sheet_cell_m: float = 0.018,
+) -> tuple[float, list[dict[str, Any]]]:
+    """Detect one or more continuous horizontal support planes (e.g. floor, counter, upper shelf).
+
+    Uses 4-connected planar-sheet area, span, and compactness checks so collections of small
+    same-height objects (e.g. tabletop blocks) or thin vertical walls are never mistaken for a shelf.
+    """
+    if len(pts_w) < 16:
+        z0 = float(explicit_support_z_m) if explicit_support_z_m is not None else (float(np.min(pts_w[:, 2])) if len(pts_w) else 0.0)
+        return z0, [{"plane_id": "plane:0", "z_m": z0, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
+
+    z = pts_w[:, 2]
+    z_lo = float(np.percentile(z, 0.5))
+    z_hi = float(np.percentile(z, 99.5))
+    detected: list[dict[str, Any]] = []
+    conn4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=np.int32)
+
+    if math.isfinite(z_lo) and math.isfinite(z_hi) and (z_hi - z_lo) >= 0.008:
+        bins = max(4, min(240, int(math.ceil((z_hi - z_lo) / 0.008))))
+        hist, edges = np.histogram(z, bins=bins, range=(z_lo, z_hi))
+        min_bin_pts = max(48, int(0.025 * len(pts_w)))
+        bin_w = (z_hi - z_lo) / float(bins)
+        suppress_bins = max(2, int(round(0.055 / max(bin_w, 1e-4))))
+        order_bins = np.argsort(hist)[::-1]
+        cand_centers: list[float] = []
+        used_bins: list[int] = []
+        for b_idx in order_bins:
+            bi = int(b_idx)
+            if int(hist[bi]) < min_bin_pts:
+                break
+            if any(abs(bi - ub) <= suppress_bins for ub in used_bins):
+                continue
+            used_bins.append(bi)
+            cand_centers.append(0.5 * float(edges[bi] + edges[bi + 1]))
+            if len(cand_centers) >= 6:
+                break
+
+        for z_cand in cand_centers:
+            if any(abs(z_cand - d["z_m"]) < min_plane_separation_m for d in detected):
+                continue
+            sl_mask = np.abs(z - z_cand) <= 0.014
+            if int(np.sum(sl_mask)) < min_bin_pts:
+                continue
+            sl_pts = pts_w[sl_mask]
+            xy = sl_pts[:, :2]
+            ox = float(xy[:, 0].min())
+            oy = float(xy[:, 1].min())
+            ix = np.floor((xy[:, 0] - ox) / sheet_cell_m).astype(np.int32)
+            iy = np.floor((xy[:, 1] - oy) / sheet_cell_m).astype(np.int32)
+            nx = int(ix.max()) + 1
+            ny = int(iy.max()) + 1
+            if nx > 400 or ny > 400:
+                eff_c = max(sheet_cell_m, float(xy[:, 0].max() - ox) / 360.0, float(xy[:, 1].max() - oy) / 360.0)
+                ix = np.floor((xy[:, 0] - ox) / eff_c).astype(np.int32)
+                iy = np.floor((xy[:, 1] - oy) / eff_c).astype(np.int32)
+                nx = int(ix.max()) + 1
+                ny = int(iy.max()) + 1
+            else:
+                eff_c = sheet_cell_m
+            eff_cell_area = eff_c * eff_c
+            eff_min_cells = max(12, int(math.ceil(min_plane_area_m2 / eff_cell_area)))
+            occ = np.zeros((ny, nx), dtype=bool)
+            occ[iy, ix] = True
+            lbl, n_c = ndimage.label(occ, structure=conn4)
+            if n_c == 0:
+                continue
+            cell_counts = np.bincount(lbl.ravel())
+            keep_sheet_mask = np.zeros((ny, nx), dtype=bool)
+            total_sheet_area = 0.0
+            for cid in range(1, len(cell_counts)):
+                cnt = int(cell_counts[cid])
+                if cnt < eff_min_cells:
+                    continue
+                comp = lbl == cid
+                ys_c, xs_c = np.nonzero(comp)
+                sx = (int(xs_c.max()) - int(xs_c.min()) + 1) * eff_c
+                sy = (int(ys_c.max()) - int(ys_c.min()) + 1) * eff_c
+                if max(sx, sy) < min_plane_major_span_m or min(sx, sy) < min_plane_minor_span_m:
+                    continue
+                filled_comp = ndimage.binary_fill_holes(comp)
+                area_m2 = int(np.sum(filled_comp)) * eff_cell_area
+                if area_m2 / max(sx * sy, 1e-6) < 0.35:
+                    continue
+                keep_sheet_mask |= filled_comp
+                total_sheet_area += area_m2
+            if not np.any(keep_sheet_mask):
+                continue
+            in_sheet = keep_sheet_mask[iy, ix]
+            if int(np.sum(in_sheet)) < 32:
+                continue
+            z_sheet = sl_pts[in_sheet, 2]
+            if float(np.std(z_sheet)) > 0.009:
+                continue
+            z_med = float(np.median(z_sheet))
+            if any(abs(z_med - d["z_m"]) < min_plane_separation_m for d in detected):
+                continue
+            dil_mask = ndimage.binary_dilation(keep_sheet_mask, iterations=1)
+            detected.append(
+                {
+                    "plane_id": "",
+                    "z_m": z_med,
+                    "mask_2d": dil_mask,
+                    "origin_xy": (ox, oy),
+                    "cell_m": eff_c,
+                    "area_m2": float(total_sheet_area),
+                }
+            )
+
+    if explicit_support_z_m is not None:
+        exp_z = float(explicit_support_z_m)
+        matched_idx: int | None = None
+        for idx, pl in enumerate(detected):
+            if abs(pl["z_m"] - exp_z) <= 0.028:
+                matched_idx = idx
+                break
+        if matched_idx is not None:
+            base_pl = detected.pop(matched_idx)
+            base_pl["z_m"] = exp_z
+        else:
+            base_pl = {"plane_id": "plane:0", "z_m": exp_z, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}
+        extras = [pl for pl in detected if abs(pl["z_m"] - exp_z) >= min_plane_separation_m]
+        extras.sort(key=lambda pl: pl["z_m"])
+        base_pl["plane_id"] = "plane:0"
+        planes = [base_pl]
+        for k, pl in enumerate(extras, start=1):
+            pl["plane_id"] = f"plane:{k}"
+            planes.append(pl)
+        return exp_z, planes
+
+    if not detected:
+        z0 = _estimate_support_plane_z(pts_w)
+        return z0, [{"plane_id": "plane:0", "z_m": z0, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
+
+    detected.sort(key=lambda pl: pl["z_m"])
+    for k, pl in enumerate(detected):
+        pl["plane_id"] = f"plane:{k}"
+    return float(detected[0]["z_m"]), detected
+
+
+def _point_in_plane_xy(xy: np.ndarray, plane: Mapping[str, Any]) -> np.ndarray:
+    mask_2d = plane.get("mask_2d")
+    if mask_2d is None:
+        return np.ones((len(xy),), dtype=bool)
+    ox, oy = plane["origin_xy"]
+    cell = float(plane["cell_m"])
+    ny, nx = mask_2d.shape
+    ix = np.floor((xy[:, 0] - ox) / cell).astype(np.int32)
+    iy = np.floor((xy[:, 1] - oy) / cell).astype(np.int32)
+    in_b = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
+    out = np.zeros((len(xy),), dtype=bool)
+    if np.any(in_b):
+        out[in_b] = mask_2d[iy[in_b], ix[in_b]]
+    return out
+
+
+def _filter_multi_plane_foreground(
+    pts_w: np.ndarray,
+    planes: Sequence[Mapping[str, Any]],
+    primary_z: float,
+) -> np.ndarray:
+    if len(pts_w) == 0:
+        return np.zeros((0,), dtype=bool)
+    if len(planes) <= 1:
+        return pts_w[:, 2] >= (float(primary_z) + 0.010)
+    z = pts_w[:, 2]
+    xy = pts_w[:, :2]
+    min_z = min(float(pl["z_m"]) for pl in planes)
+    fg = z >= (min_z + 0.010)
+    for pl in planes:
+        pz = float(pl["z_m"])
+        is_base_global = pl["mask_2d"] is None and abs(pz - min_z) < 1e-6
+        if is_base_global:
+            in_z = z <= (pz + 0.012)
+        elif pz > min_z + 0.05:
+            # Elevated horizontal shelf/counter slab: strip top surface (+12 mm) and standard board thickness (-26 mm)
+            in_z = (z >= (pz - 0.026)) & (z <= (pz + 0.012))
+        else:
+            in_z = np.abs(z - pz) <= 0.014
+        if not np.any(in_z & fg):
+            continue
+        if pl["mask_2d"] is None:
+            fg &= ~in_z
+        else:
+            cand_idx = np.flatnonzero(fg & in_z)
+            if len(cand_idx):
+                on_sheet = _point_in_plane_xy(xy[cand_idx], pl)
+                if np.any(on_sheet):
+                    fg[cand_idx[on_sheet]] = False
+    return fg
+
+
+def _resolve_local_support_plane(
+    center_xy: tuple[float, float],
+    z_q10: float,
+    planes: Sequence[Mapping[str, Any]],
+    fallback_z: float,
+) -> tuple[str, float]:
+    if len(planes) <= 1:
+        if planes:
+            return str(planes[0]["plane_id"]), float(planes[0]["z_m"])
+        return "plane:0", float(fallback_z)
+    pt_xy = np.array([[float(center_xy[0]), float(center_xy[1])]], dtype=np.float64)
+    best: tuple[str, float] | None = None
+    for pl in planes:
+        pz = float(pl["z_m"])
+        if pz > float(z_q10) + 0.022:
+            continue
+        if pl["mask_2d"] is None or bool(_point_in_plane_xy(pt_xy, pl)[0]):
+            if best is None or pz > best[1]:
+                best = (str(pl["plane_id"]), pz)
+    if best is not None:
+        return best
+    # Fallback to highest detected plane below the object
+    below = [pl for pl in planes if float(pl["z_m"]) <= float(z_q10) + 0.022]
+    if below:
+        top_below = max(below, key=lambda pl: float(pl["z_m"]))
+        return str(top_below["plane_id"]), float(top_below["z_m"])
+    return str(planes[0]["plane_id"]), float(planes[0]["z_m"])
+
+
 def _backproject_view_points(
     view: CalibratedViewAdapter,
     *,
@@ -720,6 +948,148 @@ def _detect_cavity_and_interior_split(
     return cavity_metrics, children
 
 
+def _is_vertical_gap_solid_bridge(
+    pts_a: np.ndarray,
+    pts_b: np.ndarray,
+    views: Sequence[CalibratedViewAdapter] | None,
+) -> bool:
+    """Return True if full-resolution calibrated depth views show a solid surface bridging ``pts_a`` and ``pts_b``.
+
+    Prevents coarse subsampling (`stride >= 2`) on steep solid box walls from falsely splitting
+    a single object, while allowing genuine air gaps (observed-free rays or sharp depth steps with
+    zero intermediate wall pixels) to split cleanly.
+    """
+    if not views or len(pts_a) == 0 or len(pts_b) == 0:
+        return False
+    # Identify the closest 3D pair (p_lo, p_hi) between the two sub-components (subsampled for O(1) cost)
+    sub_a = pts_a[:: max(1, len(pts_a) // 48)] if len(pts_a) > 48 else pts_a
+    sub_b = pts_b[:: max(1, len(pts_b) // 48)] if len(pts_b) > 48 else pts_b
+    d2 = np.sum((sub_a[:, None, :] - sub_b[None, :, :]) ** 2, axis=2)
+    flat_idx = int(np.argmin(d2))
+    ia, ib = divmod(flat_idx, len(sub_b))
+    p_a = sub_a[ia]
+    p_b = sub_b[ib]
+    gap_3d = float(np.linalg.norm(p_b - p_a))
+    if gap_3d > 0.065:
+        # Wide physical gap (> 6.5 cm) is never a single stride-2 wall pixel skip
+        return False
+    ts = np.linspace(0.20, 0.80, 5, dtype=np.float64)[:, None]
+    probes = (1.0 - ts) * p_a[None, :] + ts * p_b[None, :]
+    solid_cam_hits = 0
+    free_cam_hits = 0
+    for view in views:
+        u, v, z_exp = view.project_world_points(probes)
+        h, w = view.height, view.width
+        in_fov = (
+            (z_exp >= view.min_depth_m)
+            & (z_exp <= view.max_depth_m)
+            & (u >= 0.0)
+            & (u < float(w))
+            & (v >= 0.0)
+            & (v < float(h))
+        )
+        if not np.any(in_fov):
+            continue
+        ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
+        vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
+        val, z_obs_all = view.effective_valid_at(vi, ui)
+        if not np.any(val):
+            continue
+        dz = z_obs_all[val] - z_exp[in_fov][val]
+        if int(np.sum(dz > 0.016)) >= 2:
+            free_cam_hits += 1
+        if int(np.sum(np.abs(dz) <= 0.012)) >= 2:
+            solid_cam_hits += 1
+    return solid_cam_hits >= 1 and free_cam_hits == 0
+
+
+def _split_vertical_air_gap_3d(
+    pts_w: np.ndarray,
+    rgb_u8: np.ndarray,
+    cam_indices: np.ndarray,
+    *,
+    xy_cell_m: float = 0.008,
+    z_cell_m: float = 0.012,
+    min_cluster_points: int = 16,
+    views: Sequence[CalibratedViewAdapter] | None = None,
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, bool]]:
+    """Split a 2D-XY component along genuine vertical air gaps (>= ~2.5 cm) using a compact 3D voxel grid.
+
+    Uses full-resolution depth-ray bridge verification so coarse subsampling on steep solid box
+    walls never falsely splits a single object, while XY-overlapping airborne objects, overhanging
+    cup-tree branches, and two-tier shelves split cleanly.
+    """
+    z = pts_w[:, 2]
+    z_min = float(z.min())
+    z_max = float(z.max())
+    z_span = z_max - z_min
+    if z_span < 0.045 or len(pts_w) < 2 * int(min_cluster_points):
+        return [(pts_w, rgb_u8, cam_indices, False)]
+
+    xy = pts_w[:, :2]
+    xy_min = xy.min(axis=0)
+    xy_max = xy.max(axis=0)
+    span_xy = np.maximum(xy_max - xy_min, 1e-4)
+    eff_xy = max(0.008, float(xy_cell_m), float(span_xy[0]) / 64.0, float(span_xy[1]) / 64.0)
+    eff_z = max(float(z_cell_m), z_span / 64.0)
+
+    ix = np.floor((xy[:, 0] - xy_min[0]) / eff_xy).astype(np.int32)
+    iy = np.floor((xy[:, 1] - xy_min[1]) / eff_xy).astype(np.int32)
+    iz = np.floor((z - z_min) / eff_z).astype(np.int32)
+    nx = int(ix.max()) + 1
+    ny = int(iy.max()) + 1
+    nz = int(iz.max()) + 1
+    if nz < 3:
+        return [(pts_w, rgb_u8, cam_indices, False)]
+
+    grid_3d = np.zeros((nz, ny, nx), dtype=bool)
+    grid_3d[iz, iy, ix] = True
+    lbl_3d, n_3d = ndimage.label(grid_3d, structure=np.ones((3, 3, 3), dtype=np.int32))
+    if n_3d <= 1:
+        return [(pts_w, rgb_u8, cam_indices, False)]
+
+    pt_lbl = lbl_3d[iz, iy, ix]
+    counts = np.bincount(pt_lbl)
+    valid_ids = [int(cid) for cid in range(1, len(counts)) if int(counts[cid]) >= int(min_cluster_points)]
+    if len(valid_ids) <= 1:
+        return [(pts_w, rgb_u8, cam_indices, False)]
+
+    valid_ids.sort(key=lambda cid: int(counts[cid]), reverse=True)
+    raw_groups: list[list[int]] = [[cid] for cid in valid_ids]
+    # Re-merge any sub-components bridged by a solid continuous full-res wall surface in calibrated depth
+    if views:
+        pts_by_cid = {cid: pts_w[pt_lbl == cid] for cid in valid_ids}
+        parent = {cid: cid for cid in valid_ids}
+
+        def _find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for i in range(len(valid_ids)):
+            for j in range(i + 1, len(valid_ids)):
+                ci, cj = valid_ids[i], valid_ids[j]
+                ri, rj = _find(ci), _find(cj)
+                if ri == rj:
+                    continue
+                if _is_vertical_gap_solid_bridge(pts_by_cid[ci], pts_by_cid[cj], views):
+                    parent[rj] = ri
+
+        merged_map: dict[int, list[int]] = {}
+        for cid in valid_ids:
+            merged_map.setdefault(_find(cid), []).append(cid)
+        raw_groups = list(merged_map.values())
+        if len(raw_groups) <= 1:
+            return [(pts_w, rgb_u8, cam_indices, False)]
+
+    parts: list[tuple[np.ndarray, np.ndarray, np.ndarray, bool]] = []
+    for grp in raw_groups:
+        sel = np.isin(pt_lbl, grp) if len(grp) > 1 else (pt_lbl == grp[0])
+        parts.append((pts_w[sel], rgb_u8[sel], cam_indices[sel], True))
+    return parts
+
+
 def _cluster_mask_free_3d(
     pts_w: np.ndarray,
     rgb_u8: np.ndarray,
@@ -728,12 +1098,14 @@ def _cluster_mask_free_3d(
     voxel_size_m: float = 0.008,
     min_cluster_points: int = 16,
     max_entities: int = 32,
+    views: Sequence[CalibratedViewAdapter] | None = None,
 ) -> list[dict[str, Any]]:
     """Fast 2D-XY column connected-component clustering with vertical air-gap & concave-cavity splitting.
 
     Grouping in 2D XY avoids splitting steep vertical box walls or concave bowl rims caused by
     oblique RGB-D depth stepping, while explicitly splitting vertically disconnected layers
-    (e.g. airborne objects overhanging lower ones) and nested objects inside concave rims.
+    (e.g. airborne objects overhanging lower ones, cup-tree branches, two-tier shelves) and
+    nested objects inside concave rims.
     """
     if len(pts_w) < min_cluster_points:
         return []
@@ -767,22 +1139,28 @@ def _cluster_mask_free_3d(
     starts = np.searchsorted(sorted_lbl, valid_ids, side="left")
     ends = np.searchsorted(sorted_lbl, valid_ids, side="right")
 
-    clusters: list[dict[str, Any]] = []
-    for cid_idx, cid in enumerate(valid_ids):
-        idx_slice = order[int(starts[cid_idx]) : int(ends[cid_idx])]
-        c_pts = pts_w[idx_slice]
-        c_rgb = rgb_u8[idx_slice]
-        c_cams = np.unique(cam_indices[idx_slice])
-        cavity, children = _detect_cavity_and_interior_split(c_pts, c_rgb, cell_m=max(0.008, eff_cell))
+    def _emit_with_cavity(
+        sub_pts: np.ndarray,
+        sub_rgb: np.ndarray,
+        sub_cam_idx: np.ndarray,
+        *,
+        base_prov: tuple[str, ...],
+        precomputed_cavity: tuple[dict[str, Any], list[tuple[np.ndarray, np.ndarray]]] | None = None,
+    ) -> None:
+        c_cams = np.unique(sub_cam_idx)
+        if precomputed_cavity is not None:
+            cavity, children = precomputed_cavity
+        else:
+            cavity, children = _detect_cavity_and_interior_split(sub_pts, sub_rgb, cell_m=max(0.008, eff_cell))
         keep_mask = cavity.pop("_container_keep_mask", None)
         if keep_mask is not None and int(np.sum(keep_mask)) >= min_cluster_points:
             clusters.append(
                 {
-                    "pts_w": c_pts[keep_mask],
-                    "rgb_u8": c_rgb[keep_mask],
+                    "pts_w": sub_pts[keep_mask],
+                    "rgb_u8": sub_rgb[keep_mask],
                     "cam_indices": c_cams,
                     "entity_id_hint": None,
-                    "provenance": ("rgbd_cluster",),
+                    "provenance": base_prov,
                     "cavity": cavity,
                 }
             )
@@ -800,14 +1178,88 @@ def _cluster_mask_free_3d(
         else:
             clusters.append(
                 {
-                    "pts_w": c_pts,
-                    "rgb_u8": c_rgb,
+                    "pts_w": sub_pts,
+                    "rgb_u8": sub_rgb,
                     "cam_indices": c_cams,
                     "entity_id_hint": None,
-                    "provenance": ("rgbd_cluster",),
+                    "provenance": base_prov,
                     "cavity": cavity,
                 }
             )
+
+    clusters: list[dict[str, Any]] = []
+    for cid_idx, cid in enumerate(valid_ids):
+        idx_slice = order[int(starts[cid_idx]) : int(ends[cid_idx])]
+        c_pts = pts_w[idx_slice]
+        c_rgb = rgb_u8[idx_slice]
+        c_cam_arr = cam_indices[idx_slice]
+
+        # Check concave container first so steep-walled bowl floors are never torn from their rims;
+        # airborne layers strictly above the rim (or open-sided overhanging tiers where rays penetrate
+        # the underside gap!) split cleanly in 3D!
+        cavity0, children0 = _detect_cavity_and_interior_split(c_pts, c_rgb, cell_m=max(0.008, eff_cell))
+        is_closed_bowl = bool(cavity0.get("is_concave_container", False))
+        if is_closed_bowl and views:
+            c_xy_med = np.median(c_pts[:, :2], axis=0)
+            if _is_underside_gap_observed_free(
+                float(c_xy_med[0]),
+                float(c_xy_med[1]),
+                float(cavity0["interior_floor_z_m"]),
+                float(cavity0["rim_z_m"]),
+                views,
+            ):
+                # Rays penetrate sideways underneath -> open-sided overhang/tier, NOT a closed bowl!
+                is_closed_bowl = False
+        if is_closed_bowl:
+            rim_z = float(cavity0["rim_z_m"])
+            above_mask = c_pts[:, 2] >= (rim_z + 0.026)
+            if int(np.sum(above_mask)) >= min_cluster_points and int(np.sum(~above_mask)) >= min_cluster_points:
+                below_max_z = float(c_pts[~above_mask, 2].max())
+                above_min_z = float(c_pts[above_mask, 2].min())
+                if (above_min_z - below_max_z) >= 0.022:
+                    # Emit container below + recursively Z-split overhanging airborne layer above
+                    _emit_with_cavity(c_pts[~above_mask], c_rgb[~above_mask], c_cam_arr[~above_mask], base_prov=("rgbd_cluster",))
+                    for sp_pts, sp_rgb, sp_cams, _ in _split_vertical_air_gap_3d(
+                        c_pts[above_mask],
+                        c_rgb[above_mask],
+                        c_cam_arr[above_mask],
+                        xy_cell_m=eff_cell,
+                        min_cluster_points=min_cluster_points,
+                        views=views,
+                    ):
+                        _emit_with_cavity(sp_pts, sp_rgb, sp_cams, base_prov=("rgbd_z_gap_split",))
+                    continue
+            _emit_with_cavity(
+                c_pts,
+                c_rgb,
+                c_cam_arr,
+                base_prov=("rgbd_cluster",),
+                precomputed_cavity=(cavity0, children0),
+            )
+            continue
+
+        z_parts = _split_vertical_air_gap_3d(
+            c_pts,
+            c_rgb,
+            c_cam_arr,
+            xy_cell_m=eff_cell,
+            min_cluster_points=min_cluster_points,
+            views=views,
+        )
+        if len(z_parts) == 1:
+            _emit_with_cavity(
+                c_pts,
+                c_rgb,
+                c_cam_arr,
+                base_prov=("rgbd_cluster",),
+                precomputed_cavity=(cavity0, children0),
+            )
+        else:
+            for sp_pts, sp_rgb, sp_cams, _ in z_parts:
+                _emit_with_cavity(sp_pts, sp_rgb, sp_cams, base_prov=("rgbd_z_gap_split",))
+
+    # Keep deterministic largest-first ordering capped at max_entities
+    clusters.sort(key=lambda item: int(len(item["pts_w"])), reverse=True)
     return clusters[:max_entities]
 
 
@@ -1133,7 +1585,7 @@ def build_volumetric_entity_graph(
         all_cam_idx = np.zeros((0,), dtype=np.int32)
 
     input_point_count = int(len(all_pts))
-    z_plane = float(support_plane_z_m) if support_plane_z_m is not None else _estimate_support_plane_z(all_pts)
+    z_plane, support_planes = _detect_support_planes(all_pts, explicit_support_z_m=support_plane_z_m)
 
     # Step 2: Dual-mode cluster extraction (mask-assisted vs mask-free)
     foreground_point_count = 0
@@ -1149,7 +1601,7 @@ def build_volumetric_entity_graph(
         foreground_point_count = sum(int(len(rc["pts_w"])) for rc in raw_clusters)
     else:
         mode = "mask_free"
-        fg_mask = all_pts[:, 2] >= (z_plane + 0.010) if len(all_pts) else np.zeros((0,), dtype=bool)
+        fg_mask = _filter_multi_plane_foreground(all_pts, support_planes, z_plane)
         foreground_point_count = int(np.sum(fg_mask))
         raw_c = _cluster_mask_free_3d(
             all_pts[fg_mask],
@@ -1158,6 +1610,7 @@ def build_volumetric_entity_graph(
             voxel_size_m=voxel_size_m,
             min_cluster_points=min_cluster_points,
             max_entities=max_entities,
+            views=views,
         )
         raw_clusters = [
             {
@@ -1183,14 +1636,20 @@ def build_volumetric_entity_graph(
         obb = fit_oriented_box_3d(pts_w, min_extent_m=max(0.006, voxel_size_m * 0.75))
         zs = pts_w[:, 2]
         q0, q10, q50, q90, q100 = (float(v) for v in np.percentile(zs, [0, 10, 50, 90, 100]))
+        local_plane_id, local_plane_z = _resolve_local_support_plane(
+            (obb.center_xyz_m[0], obb.center_xyz_m[1]),
+            q10,
+            support_planes,
+            z_plane,
+        )
         height = HeightDistribution3D(
             z_min_m=q0,
             z_p10_m=q10,
             z_p50_m=q50,
             z_p90_m=q90,
             z_max_m=q100,
-            support_plane_z_m=z_plane,
-            clearance_above_support_m=q10 - z_plane,
+            support_plane_z_m=local_plane_z,
+            clearance_above_support_m=q10 - local_plane_z,
         )
         mean_lab, lab_hist = _fast_lab_signature(rgb_u8)
         ijk = np.floor(pts_w * inv_v_cnt).astype(np.int64)
@@ -1201,6 +1660,8 @@ def build_volumetric_entity_graph(
                 "pts_w": pts_w,
                 "obb": obb,
                 "height": height,
+                "local_plane_id": local_plane_id,
+                "local_plane_z_m": local_plane_z,
                 "mean_lab": mean_lab,
                 "lab_hist": lab_hist,
                 "voxel_count": vox_cnt,
@@ -1466,31 +1927,34 @@ def build_volumetric_entity_graph(
                     )
                 )
 
-    # 5b. Grounded static-plane support (`plane:0`):
-    # Under steep/overhead views, a solid grounded object self-occludes its own base at `z_plane`;
-    # classify as grounded on `plane:0` unless a calibrated ray positively carves an air gap underneath!
+    # 5b. Grounded static-plane support (`plane:0`, `plane:1`, ...):
+    # Under steep/overhead views, a solid grounded object self-occludes its own base at its local support plane;
+    # classify as grounded on its local plane unless a calibrated ray positively carves an air gap underneath!
     for a_id in eids_list:
         if supported_by_map[a_id]:
             continue
-        a_h = visible_meta_by_id[a_id]["height"]
-        a_obb = visible_meta_by_id[a_id]["obb"]
-        vgap_plane = float(a_h.z_min_m - z_plane)
+        a_meta = visible_meta_by_id[a_id]
+        a_h = a_meta["height"]
+        a_obb = a_meta["obb"]
+        local_z = float(a_meta.get("local_plane_z_m", z_plane))
+        local_pid = str(a_meta.get("local_plane_id", "plane:0"))
+        vgap_plane = float(a_h.z_min_m - local_z)
         if vgap_plane < -0.015:
             continue
         directly_grounded = vgap_plane <= (support_gap_tol_m + 0.008)
         airborne_carved = (
             not directly_grounded
             and _is_underside_gap_observed_free(
-                a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], z_plane, a_h.z_min_m, views
+                a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], local_z, a_h.z_min_m, views
             )
         )
         if directly_grounded or (not airborne_carved and vgap_plane <= 0.16):
-            supported_by_map[a_id].append("plane:0")
+            supported_by_map[a_id].append(local_pid)
             # Extend self-occluded grounded OBB down to its supporting plane so center/extents reflect the solid body
             if not directly_grounded:
                 z_top = a_h.z_max_m
-                full_dz = max(a_obb.extents_xyz_m[2], z_top - z_plane)
-                full_cz = z_plane + 0.5 * full_dz
+                full_dz = max(a_obb.extents_xyz_m[2], z_top - local_z)
+                full_cz = local_z + 0.5 * full_dz
                 visible_meta_by_id[a_id]["obb"] = OrientedBox3D(
                     center_xyz_m=(a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], full_cz),
                     extents_xyz_m=(a_obb.extents_xyz_m[0], a_obb.extents_xyz_m[1], full_dz),
@@ -1501,7 +1965,7 @@ def build_volumetric_entity_graph(
             relation_edges.append(
                 VolumetricRelationEdge(
                     subject_id=a_id,
-                    object_id="plane:0",
+                    object_id=local_pid,
                     relation="supported_by",
                     confidence=0.95 if directly_grounded else 0.80,
                     overlap_xy_ratio=1.0,
@@ -1628,6 +2092,7 @@ def build_volumetric_entity_graph(
             "entity_count": len(states_3d),
             "edge_count": len(relation_edges),
             "mask_hint_count": len(mask_hints),
+            "support_planes_z_m": [round(float(pl["z_m"]), 5) for pl in support_planes],
             "next_entity_seq": int(next_seq),
         },
     )

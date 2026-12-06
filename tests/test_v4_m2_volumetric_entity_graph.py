@@ -671,3 +671,98 @@ def test_mask_free_entity_ids_monotonic_after_clear_and_snapshot_eviction():
     r_new_epoch = rt_evict.ingest_frames([_overhead_tabletop_frame(8, (210, 60, 30), height_m=0.08)], clock_id="demo", observation_ns=10_000_000)
     assert r_new_epoch["cursor"]["epoch"] > r_post["cursor"]["epoch"]
     assert list(r_new_epoch["entity_states_3d"].keys()) == ["obj_0"]
+
+
+def test_es_1dt_mask_free_vertical_air_gap_splits_airborne_overhanging_and_cup_tree_branch() -> None:
+    """es-1dt: Mask-free clustering splits XY-overlapping airborne objects and overhanging cup-tree branches via Z air gap."""
+    # 1. Airborne block directly overhanging a lower tabletop block (heavily overlapping in XY, 8 cm Z air gap)
+    air_boxes = [
+        {"name": "lower_blk", "center": (0.00, 0.00, 0.03), "extents": (0.07, 0.07, 0.06), "color": (215, 55, 50)},
+        {"name": "upper_blk", "center": (0.015, 0.00, 0.17), "extents": (0.07, 0.07, 0.06), "color": (45, 110, 225)},
+    ]
+    f0, _ = _render_opencv_rgbd("c0", (-0.34, -0.36, 0.36), (0.0, 0.0, 0.10), boxes=air_boxes, width=180, height=140)
+    f1, _ = _render_opencv_rgbd("c1", (0.34, -0.36, 0.36), (0.0, 0.0, 0.10), boxes=air_boxes, width=180, height=140)
+    views_air = [
+        CalibratedViewAdapter(f0.camera_id, f0.rgb_u8, f0.depth_m, f0.intrinsics_3x3, f0.world_from_camera_4x4),
+        CalibratedViewAdapter(f1.camera_id, f1.rgb_u8, f1.depth_m, f1.intrinsics_3x3, f1.world_from_camera_4x4),
+    ]
+    res_air = build_volumetric_entity_graph(views_air, support_plane_z_m=0.0, stride=1)
+    assert len(res_air.entity_states_3d) == 2, res_air.entity_states_3d
+    states_sorted = sorted(res_air.entity_states_3d.values(), key=lambda st: st.height.z_p50_m)
+    lo_st, hi_st = states_sorted[0], states_sorted[1]
+    assert lo_st.height.z_max_m <= 0.075 and lo_st.supported_by == ("plane:0",)
+    assert hi_st.height.z_min_m >= 0.125 and hi_st.supported_by == ()
+    assert any("rgbd_z_gap_split" in st.provenance_sources for st in states_sorted)
+
+    # 2. Cup-tree branch overhanging a lower mug (XY overlap with branch, 10 cm vertical air gap, separated from trunk)
+    cup_tree_boxes = [
+        {"name": "trunk", "center": (-0.11, 0.00, 0.11), "extents": (0.035, 0.035, 0.22), "color": (165, 115, 70)},
+        {"name": "branch", "center": (-0.03, 0.00, 0.185), "extents": (0.14, 0.03, 0.025), "color": (165, 115, 70)},
+        {"name": "mug", "center": (0.02, 0.00, 0.035), "extents": (0.06, 0.06, 0.07), "color": (45, 185, 95)},
+    ]
+    ft0, _ = _render_opencv_rgbd("c0", (-0.28, -0.36, 0.48), (-0.03, 0.0, 0.08), boxes=cup_tree_boxes, width=180, height=140)
+    ft1, _ = _render_opencv_rgbd("c1", (0.28, -0.36, 0.48), (-0.03, 0.0, 0.08), boxes=cup_tree_boxes, width=180, height=140)
+    views_tree = [
+        CalibratedViewAdapter(ft0.camera_id, ft0.rgb_u8, ft0.depth_m, ft0.intrinsics_3x3, ft0.world_from_camera_4x4),
+        CalibratedViewAdapter(ft1.camera_id, ft1.rgb_u8, ft1.depth_m, ft1.intrinsics_3x3, ft1.world_from_camera_4x4),
+    ]
+    res_tree = build_volumetric_entity_graph(views_tree, support_plane_z_m=0.0, stride=1)
+    assert len(res_tree.entity_states_3d) == 2, res_tree.entity_states_3d
+    mug_candidates = [st for st in res_tree.entity_states_3d.values() if st.height.z_max_m <= 0.085 and st.obb.center_xyz_m[0] > -0.02]
+    tree_candidates = [st for st in res_tree.entity_states_3d.values() if st.height.z_max_m >= 0.18]
+    assert len(mug_candidates) == 1 and len(tree_candidates) == 1
+
+
+def test_es_1dt_multi_support_plane_two_tier_shelf_and_multi_height_workstation() -> None:
+    """es-1dt: Multi-support-plane filtering cleanly segments objects across two-tier shelves & multi-height workstations."""
+    # 1. Two-tier shelf (table z=0.0 + upper shelf top z=0.22) with objects on BOTH tiers, NO explicit plane_hint!
+    shelf_boxes = [
+        # Thin horizontal upper shelf slab (44 cm x 24 cm, top at z=0.22 m)
+        {"name": "upper_shelf", "center": (0.00, 0.00, 0.212), "extents": (0.44, 0.24, 0.016), "color": (175, 165, 150)},
+        # Lower-tier block directly beneath the upper shelf (overlapping in XY!)
+        {"name": "lower_obj", "center": (0.00, -0.04, 0.035), "extents": (0.06, 0.06, 0.07), "color": (215, 55, 50)},
+        # Two distinct objects resting on top of the upper shelf
+        {"name": "upper_left", "center": (-0.11, 0.00, 0.255), "extents": (0.06, 0.06, 0.07), "color": (45, 120, 225)},
+        {"name": "upper_right", "center": (0.11, 0.00, 0.255), "extents": (0.06, 0.06, 0.07), "color": (55, 190, 90)},
+    ]
+    fs0, _ = _render_opencv_rgbd("c0", (-0.34, -0.48, 0.62), (0.0, 0.0, 0.12), boxes=shelf_boxes, width=200, height=160)
+    fs1, _ = _render_opencv_rgbd("c1", (0.34, -0.48, 0.62), (0.0, 0.0, 0.12), boxes=shelf_boxes, width=200, height=160)
+    views_shelf = [
+        CalibratedViewAdapter(fs0.camera_id, fs0.rgb_u8, fs0.depth_m, fs0.intrinsics_3x3, fs0.world_from_camera_4x4),
+        CalibratedViewAdapter(fs1.camera_id, fs1.rgb_u8, fs1.depth_m, fs1.intrinsics_3x3, fs1.world_from_camera_4x4),
+    ]
+    res_shelf = build_volumetric_entity_graph(views_shelf, support_plane_z_m=None, stride=1)
+    planes_z = res_shelf.metrics["support_planes_z_m"]
+    assert len(planes_z) == 2, planes_z
+    assert abs(planes_z[0] - 0.0) <= 0.015 and abs(planes_z[1] - 0.22) <= 0.015
+    assert len(res_shelf.entity_states_3d) == 3, res_shelf.entity_states_3d
+    lower_objs = [st for st in res_shelf.entity_states_3d.values() if st.height.z_p50_m < 0.12]
+    upper_objs = [st for st in res_shelf.entity_states_3d.values() if st.height.z_p50_m > 0.22]
+    assert len(lower_objs) == 1 and lower_objs[0].supported_by == ("plane:0",)
+    assert len(upper_objs) == 2 and all(st.supported_by == ("plane:1",) for st in upper_objs)
+    assert all(abs(st.height.support_plane_z_m - 0.22) <= 0.015 for st in upper_objs)
+
+    # 2. Multi-height workstation: floor z=0.0 with floor object + raised counter slab z=0.28 with 2 distinct mugs
+    ws_boxes = [
+        {"name": "floor_crate", "center": (-0.28, 0.00, 0.045), "extents": (0.08, 0.08, 0.09), "color": (215, 140, 45)},
+        # Solid raised counter block (44 cm x 32 cm, top at z=0.28 m)
+        {"name": "counter_island", "center": (0.18, 0.00, 0.14), "extents": (0.44, 0.32, 0.28), "color": (165, 165, 170)},
+        {"name": "mug_a", "center": (0.08, 0.00, 0.315), "extents": (0.06, 0.06, 0.07), "color": (220, 50, 50)},
+        {"name": "mug_b", "center": (0.26, 0.00, 0.315), "extents": (0.06, 0.06, 0.07), "color": (45, 115, 225)},
+    ]
+    fw0, _ = _render_opencv_rgbd("c0", (-0.28, -0.60, 0.78), (0.02, 0.0, 0.16), boxes=ws_boxes, width=220, height=160)
+    fw1, _ = _render_opencv_rgbd("c1", (0.36, -0.60, 0.78), (0.02, 0.0, 0.16), boxes=ws_boxes, width=220, height=160)
+    views_ws = [
+        CalibratedViewAdapter(fw0.camera_id, fw0.rgb_u8, fw0.depth_m, fw0.intrinsics_3x3, fw0.world_from_camera_4x4),
+        CalibratedViewAdapter(fw1.camera_id, fw1.rgb_u8, fw1.depth_m, fw1.intrinsics_3x3, fw1.world_from_camera_4x4),
+    ]
+    res_ws = build_volumetric_entity_graph(views_ws, support_plane_z_m=None, stride=1)
+    ws_planes = res_ws.metrics["support_planes_z_m"]
+    assert len(ws_planes) == 2, ws_planes
+    assert abs(ws_planes[0] - 0.0) <= 0.015 and abs(ws_planes[1] - 0.28) <= 0.015
+    # Floor crate MUST NOT be dropped, and BOTH counter mugs MUST stay cleanly separated on plane:1 (not merged with island!)
+    floor_ents = [st for st in res_ws.entity_states_3d.values() if st.obb.center_xyz_m[0] < -0.15 and st.height.z_p50_m < 0.15]
+    counter_mugs = [st for st in res_ws.entity_states_3d.values() if st.height.z_p50_m > 0.28]
+    assert len(floor_ents) == 1 and floor_ents[0].supported_by == ("plane:0",)
+    assert len(counter_mugs) == 2 and all(st.supported_by == ("plane:1",) for st in counter_mugs)
+    assert all(abs(st.height.support_plane_z_m - 0.28) <= 0.015 for st in counter_mugs)
