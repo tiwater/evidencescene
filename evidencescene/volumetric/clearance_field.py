@@ -36,6 +36,7 @@ from evidencescene.volumetric.entity_graph import (
 
 CLEARANCE_DECISIONS = frozenset({"clear", "blocked", "unknown"})
 UNKNOWN_POLICIES = frozenset({"conservative", "allow_unknown_with_ratio"})
+HELD_OBB_FRAMES = frozenset({"tool", "world"})
 
 
 @dataclass(frozen=True)
@@ -261,11 +262,13 @@ def _interpolate_se3_segment(
     return rots, trans, ts, seg_len
 
 
-def _obb_local_probes(obb: OrientedBox3D) -> np.ndarray:
+def _obb_local_probes_from_parts(
+    center_local: np.ndarray,
+    rot_local: np.ndarray,
+    half_ext: np.ndarray,
+) -> np.ndarray:
     """Return 15 representative points (center + 8 corners + 6 face centers) in tool local frame."""
-    c = obb.center_array()
-    R = obb.rotation_matrix()
-    hx, hy, hz = 0.5 * obb.extents_xyz_m[0], 0.5 * obb.extents_xyz_m[1], 0.5 * obb.extents_xyz_m[2]
+    hx, hy, hz = float(half_ext[0]), float(half_ext[1]), float(half_ext[2])
     local_box = np.array(
         [
             [0.0, 0.0, 0.0],
@@ -286,7 +289,27 @@ def _obb_local_probes(obb: OrientedBox3D) -> np.ndarray:
         ],
         dtype=np.float64,
     )
-    return local_box @ R.T + c[None, :]
+    return local_box @ rot_local.T + center_local[None, :]
+
+
+def _obb_local_probes(obb: OrientedBox3D) -> np.ndarray:
+    """Return 15 representative points (center + 8 corners + 6 face centers) in tool local frame."""
+    return _obb_local_probes_from_parts(
+        obb.center_array(),
+        obb.rotation_matrix(),
+        0.5 * obb.extents_array(),
+    )
+
+
+def _capsule_sdf_points(pts_world: np.ndarray, a_w: np.ndarray, b_w: np.ndarray, radius_m: float) -> np.ndarray:
+    """Signed distance from ``(N, 3)`` world points to a rigid capsule ``(a_w, b_w, radius_m)`` (<=0 inside)."""
+    ab = b_w - a_w
+    ab_sq = float(np.dot(ab, ab))
+    if ab_sq <= 1e-12:
+        return np.linalg.norm(pts_world - a_w[None, :], axis=1) - float(radius_m)
+    t = np.clip(((pts_world - a_w[None, :]) @ ab) / ab_sq, 0.0, 1.0)
+    proj = a_w[None, :] + t[:, None] * ab[None, :]
+    return np.linalg.norm(pts_world - proj, axis=1) - float(radius_m)
 
 
 def _box_sdf_points(pts_world: np.ndarray, obb_center_w: np.ndarray, obb_rot_w: np.ndarray, half_ext: np.ndarray) -> np.ndarray:
@@ -667,6 +690,8 @@ class VolumetricClearanceField:
         held_entity_ids: Sequence[str] = (),
         held_exclusion_radius_m: float | None = None,
         exclude_initial_held_volume: bool = True,
+        exclude_initial_tool_volume: bool = False,
+        held_obb_frame: str = "tool",
         entity_states_3d: Mapping[str, ObjectState3D] | None = None,
         views_override: Sequence[CalibratedViewAdapter] | None = None,
         unknown_policy: str = "conservative",
@@ -675,11 +700,23 @@ class VolumetricClearanceField:
     ) -> SweptCollisionVerdict:
         """Evaluate tri-state 3D swept collision & clearance along ``waypoints``.
 
+        Frame contract:
+        - ``tool_capsule`` is always expressed in the **tool-local frame**.
+        - ``held_obb`` is expressed in the **tool-local frame** by default
+          (``held_obb_frame="tool"``). To pass a world-frame ``ObjectState3D.obb``
+          directly, set ``held_obb_frame="world"`` so it is rigidly attached to
+          ``waypoints[0]`` and converted into the tool-local frame automatically.
+
         Guarantees:
         - Held-object self-voxels (from ``held_entity_ids``, ``exclude_entity_ids``, and the
           initial-pose ``held_obb`` at ``waypoints[0]``) are excluded from the static external
           obstacle map so a carried object never falsely self-blocks at step 0, while the
           swept ``held_obb`` is rigorously checked against ALL external scene obstacles.
+        - When ``exclude_initial_tool_volume=True`` (opt-in, default ``False``), static voxels
+          strictly inside the tool capsule(s) at ``waypoints[0]`` are excluded as robot-self
+          geometry (e.g. unmasked wrist-camera close-ups of the gripper) without hiding any
+          external obstacles along the rest of the trajectory or fabricating free-space inside
+          unobserved blind pockets.
         - ``blocked`` when any swept capsule or rotated held OBB comes within ``safety_margin_m``
           of an external measured occupied surface voxel.
         - ``unknown`` (with capped ``safe_travel_distance_m`` and a ``reobservation_hint``)
@@ -691,6 +728,8 @@ class VolumetricClearanceField:
         t0 = time.perf_counter()
         if unknown_policy not in UNKNOWN_POLICIES:
             raise ValueError(f"Invalid unknown_policy {unknown_policy!r}; expected one of {sorted(UNKNOWN_POLICIES)}")
+        if held_obb_frame not in HELD_OBB_FRAMES:
+            raise ValueError(f"Invalid held_obb_frame {held_obb_frame!r}; expected one of {sorted(HELD_OBB_FRAMES)}")
         if not waypoints:
             raise ValueError("At least one waypoint is required")
 
@@ -724,15 +763,42 @@ class VolumetricClearanceField:
 
         held_half_ext = 0.5 * held_obb.extents_array() if held_obb is not None else None
         held_bound_r = float(np.linalg.norm(held_half_ext)) if held_half_ext is not None else 0.0
-        held_c_local = held_obb.center_array() if held_obb is not None else None
-        held_R_local = held_obb.rotation_matrix() if held_obb is not None else None
-        held_probes_local = _obb_local_probes(held_obb) if held_obb is not None else np.zeros((0, 3), dtype=np.float64)
+        held_obb_local_offset_m: float | None = None
+        held_obb_frame_warning: str | None = None
+        if held_obb is not None and held_half_ext is not None:
+            if held_obb_frame == "world":
+                T0_ref = wps[0]
+                R0_ref = T0_ref[:3, :3]
+                t0_ref = T0_ref[:3, 3]
+                held_c_local: np.ndarray | None = R0_ref.T @ (held_obb.center_array() - t0_ref)
+                held_R_local: np.ndarray | None = R0_ref.T @ held_obb.rotation_matrix()
+                held_probes_local = _obb_local_probes_from_parts(held_c_local, held_R_local, held_half_ext)
+            else:
+                held_c_local = held_obb.center_array()
+                held_R_local = held_obb.rotation_matrix()
+                held_probes_local = _obb_local_probes(held_obb)
+            held_obb_local_offset_m = float(np.linalg.norm(held_c_local))
+            if held_obb_local_offset_m > 0.5:
+                if held_obb_frame == "tool":
+                    held_obb_frame_warning = (
+                        f"held_obb center offset {held_obb_local_offset_m:.3f}m exceeds 0.5m in 'tool' frame; "
+                        "pass held_obb_frame='world' if supplying a world-frame ObjectState3D.obb"
+                    )
+                else:
+                    held_obb_frame_warning = (
+                        f"world-frame held_obb center is {held_obb_local_offset_m:.3f}m away from waypoints[0]"
+                    )
+        else:
+            held_c_local = None
+            held_R_local = None
+            held_probes_local = np.zeros((0, 3), dtype=np.float64)
         all_probes_local = np.vstack([cap_probes_local, held_probes_local]) if len(held_probes_local) else cap_probes_local
 
         # Build held-object & caller-excluded self-volume filters (applied at initial pose T0 + named entities)
         all_exclude_ids = tuple(dict.fromkeys([*(str(e) for e in exclude_entity_ids), *(str(e) for e in held_entity_ids)]))
         excl_obbs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
         excl_spheres: list[tuple[np.ndarray, float]] = []
+        excl_tool_capsules: list[tuple[np.ndarray, np.ndarray, float]] = []
         matched_held_state = False
 
         if all_exclude_ids and entity_states_3d:
@@ -753,13 +819,23 @@ class VolumetricClearanceField:
             h0_pad = held_half_ext + self.voxel_size_m + 0.008
             excl_obbs.append((c0_w, R0_w, h0_pad))
 
+        # Opt-in: exclude voxels belonging to the robot's own tool capsule(s) at initial pose T0 = waypoints[0]
+        if exclude_initial_tool_volume:
+            T0_init = wps[0]
+            R0_t, p0_t = T0_init[:3, :3], T0_init[:3, 3]
+            for cap in capsules:
+                a0_w = R0_t @ np.asarray(cap.p0_local_m, dtype=np.float64) + p0_t
+                a1_w = R0_t @ np.asarray(cap.p1_local_m, dtype=np.float64) + p0_t
+                r_pad = float(cap.radius_m) + self.voxel_size_m + 0.008
+                excl_tool_capsules.append((a0_w, a1_w, r_pad))
+
         if held_exclusion_radius_m is not None and float(held_exclusion_radius_m) > 0.0:
             excl_spheres.append((wps[0][:3, 3].copy(), float(held_exclusion_radius_m)))
         elif held_entity_ids and held_obb is None and not matched_held_state:
             # Fallback local held-volume sphere around TCP at T0 when held entity is not in entity_states_3d
             excl_spheres.append((wps[0][:3, 3].copy(), max(0.065, max(cap_radii) + 0.040)))
 
-        def _mask_in_excluded_volumes(pts_w: np.ndarray) -> np.ndarray:
+        def _mask_in_held_excluded_volumes(pts_w: np.ndarray) -> np.ndarray:
             if len(pts_w) == 0 or (not excl_obbs and not excl_spheres):
                 return np.zeros((len(pts_w),), dtype=bool)
             hit = np.zeros((len(pts_w),), dtype=bool)
@@ -769,11 +845,23 @@ class VolumetricClearanceField:
                 hit |= np.sum((pts_w - c_s[None, :]) ** 2, axis=1) <= (r_s * r_s)
             return hit
 
+        def _mask_in_tool_excluded_volumes(pts_w: np.ndarray) -> np.ndarray:
+            if len(pts_w) == 0 or not excl_tool_capsules:
+                return np.zeros((len(pts_w),), dtype=bool)
+            hit = np.zeros((len(pts_w),), dtype=bool)
+            for a_w, b_w, r_pad in excl_tool_capsules:
+                hit |= _capsule_sdf_points(pts_w, a_w, b_w, r_pad) <= 1e-6
+            return hit
+
         excluded_held_voxels = 0
-        if (excl_obbs or excl_spheres) and len(occ_xyz) > 0:
-            in_ex = _mask_in_excluded_volumes(occ_xyz)
+        excluded_tool_voxels = 0
+        if (excl_obbs or excl_spheres or excl_tool_capsules) and len(occ_xyz) > 0:
+            in_held = _mask_in_held_excluded_volumes(occ_xyz)
+            in_tool = _mask_in_tool_excluded_volumes(occ_xyz)
+            in_ex = in_held | in_tool
             if np.any(in_ex):
-                excluded_held_voxels = int(np.sum(in_ex))
+                excluded_held_voxels = int(np.sum(in_held))
+                excluded_tool_voxels = int(np.sum(in_tool & (~in_held)))
                 occ_xyz = occ_xyz[~in_ex]
                 tree = cKDTree(occ_xyz, balanced_tree=False, compact_nodes=False, leafsize=24) if len(occ_xyz) > 0 else None
 
@@ -884,13 +972,15 @@ class VolumetricClearanceField:
             active_views,
             ray_free_margin_m=ray_free_margin_m,
         )
-        # Probes strictly inside the initial held-object volume at T0 (occupied only by the robot's
-        # own grasped object right now, NOT an unobserved shadow behind external walls!) are self-cleared
-        # so carrying an object never triggers a false 0-step `unknown`. Probes outside the initial held
-        # volume STILL strictly require positive calibrated depth-ray free-space carving!
-        if (excl_obbs or excl_spheres) and np.any(~free_flat_all):
+        # Probes strictly inside the initial held-object volume at T0 (or the initial tool capsule at T0
+        # when opt-in `exclude_initial_tool_volume=True` actually excluded self-voxels there — never clearing
+        # an unobserved blind pocket where 0 self-voxels existed!) are self-cleared so carrying an object or
+        # unmasked close-up gripper pixels never trigger a false 0-step `unknown`.
+        if (excl_obbs or excl_spheres or (excl_tool_capsules and excluded_tool_voxels > 0)) and np.any(~free_flat_all):
             unfree_idx = np.flatnonzero(~free_flat_all)
-            self_occ = _mask_in_excluded_volumes(probes_flat[unfree_idx])
+            self_occ = _mask_in_held_excluded_volumes(probes_flat[unfree_idx])
+            if excl_tool_capsules and excluded_tool_voxels > 0:
+                self_occ |= _mask_in_tool_excluded_volumes(probes_flat[unfree_idx])
             if np.any(self_occ):
                 free_flat_all[unfree_idx[self_occ]] = True
         free_by_pose_all = free_flat_all.reshape(p_tot, n_q)
@@ -1038,6 +1128,23 @@ class VolumetricClearanceField:
             }
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        verdict_metrics: dict[str, Any] = {
+            "clearance_field_version": resolved_version,
+            "occupied_voxel_count": int(len(occ_xyz)),
+            "excluded_held_voxel_count": int(excluded_held_voxels),
+            "excluded_tool_voxel_count": int(excluded_tool_voxels),
+            "excluded_entity_ids": list(all_exclude_ids),
+            "active_camera_count": len(active_views),
+            "unknown_policy": unknown_policy,
+            "min_observed_free_ratio": float(min_observed_free_ratio),
+            "safety_margin_m": float(safety_margin_m),
+            "held_obb_frame": held_obb_frame,
+        }
+        if held_obb_local_offset_m is not None:
+            verdict_metrics["held_obb_local_offset_m"] = round(held_obb_local_offset_m, 5)
+        if held_obb_frame_warning is not None:
+            verdict_metrics["held_obb_frame_warning"] = held_obb_frame_warning
+
         return SweptCollisionVerdict(
             decision=overall_decision,
             cursor=cursor,
@@ -1053,14 +1160,5 @@ class VolumetricClearanceField:
             reobservation_hint=reobs_hint,
             latency_ms=elapsed_ms,
             reason=overall_reason,
-            metrics={
-                "clearance_field_version": resolved_version,
-                "occupied_voxel_count": int(len(occ_xyz)),
-                "excluded_held_voxel_count": int(excluded_held_voxels),
-                "excluded_entity_ids": list(all_exclude_ids),
-                "active_camera_count": len(active_views),
-                "unknown_policy": unknown_policy,
-                "min_observed_free_ratio": float(min_observed_free_ratio),
-                "safety_margin_m": float(safety_margin_m),
-            },
+            metrics=verdict_metrics,
         )

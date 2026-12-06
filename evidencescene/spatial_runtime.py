@@ -2457,6 +2457,8 @@ class EvidenceSceneRuntime:
         held_entity_ids: Sequence[str] = (),
         held_exclusion_radius_m: float | None = None,
         exclude_initial_held_volume: bool = True,
+        exclude_initial_tool_volume: bool = False,
+        held_obb_frame: str = "tool",
         auto_exclude_held_lifecycle: bool = True,
         unknown_policy: str = "conservative",
         min_observed_free_ratio: float = 0.85,
@@ -2464,10 +2466,20 @@ class EvidenceSceneRuntime:
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
+        Frame contract:
+        - ``tool_capsule`` is always in the **tool-local frame**.
+        - ``held_obb`` is interpreted in the **tool-local frame** by default
+          (``held_obb_frame="tool"``). Pass ``held_obb_frame="world"`` when supplying a
+          world-frame ``ObjectState3D.obb`` so it is rigidly converted to tool-local coordinates
+          relative to ``waypoints[0]``.
+
         Excludes self-voxels belonging to ``held_entity_ids`` (and any entity currently in
         ``state=="held_by_effector"`` when ``auto_exclude_held_lifecycle=True``) plus the
         initial-pose ``held_obb`` at ``waypoints[0]`` so carried objects never self-block at step 0,
-        while strictly sweeping ``held_obb`` against ALL external scene obstacles.
+        while strictly sweeping ``held_obb`` against ALL external scene obstacles. Setting
+        ``exclude_initial_tool_volume=True`` (opt-in, default ``False``) additionally excludes
+        static voxels strictly inside ``tool_capsule`` at ``waypoints[0]`` (e.g. unmasked wrist
+        camera views of the gripper) without hiding downstream obstacles or unobserved blind pockets.
 
         Under ``unknown_policy="conservative"`` (default), any unobserved/occluded blind pocket
         along the swept trajectory caps ``safe_travel_distance_m`` and returns ``decision="unknown"``
@@ -2537,6 +2549,8 @@ class EvidenceSceneRuntime:
                 held_entity_ids=eff_held_ids,
                 held_exclusion_radius_m=held_exclusion_radius_m,
                 exclude_initial_held_volume=exclude_initial_held_volume,
+                exclude_initial_tool_volume=exclude_initial_tool_volume,
+                held_obb_frame=held_obb_frame,
                 entity_states_3d=entity_states,
                 unknown_policy=unknown_policy,
                 min_observed_free_ratio=min_observed_free_ratio,
