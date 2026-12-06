@@ -1085,6 +1085,7 @@ def build_volumetric_entity_graph(
     max_entities: int = 32,
     adjacent_contact_tol_m: float = 0.022,
     support_gap_tol_m: float = 0.022,
+    min_next_entity_seq: int = 0,
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
@@ -1311,14 +1312,19 @@ def build_volumetric_entity_graph(
                         used_prev_ids.add(peid)
                         used_all_ids.add(peid)
 
-    # 4c. Deterministic ID allocation for newly appeared entities
-    next_seq = 0
+    # 4c. Deterministic monotonic ID allocation for newly appeared entities
+    next_seq = max(0, int(min_next_entity_seq))
     if prev_states:
         for peid in prev_states.keys():
             if peid.startswith("obj_"):
                 tail = peid[4:]
                 if tail.isdigit():
                     next_seq = max(next_seq, int(tail) + 1)
+    for eid in used_all_ids:
+        if eid.startswith("obj_"):
+            tail = eid[4:]
+            if tail.isdigit():
+                next_seq = max(next_seq, int(tail) + 1)
     for idx in range(len(candidates)):
         if assigned_eids[idx] is None:
             while f"obj_{next_seq}" in used_all_ids:
@@ -1622,6 +1628,7 @@ def build_volumetric_entity_graph(
             "entity_count": len(states_3d),
             "edge_count": len(relation_edges),
             "mask_hint_count": len(mask_hints),
+            "next_entity_seq": int(next_seq),
         },
     )
 

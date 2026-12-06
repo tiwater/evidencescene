@@ -540,3 +540,134 @@ def test_m2_volumetric_update_and_diff_latency_budget() -> None:
     print(f"[M2 Latency] update p50={upd_p50:.3f}ms p95={upd_p95:.3f}ms | diff p50={dif_p50:.3f}ms p95={dif_p95:.3f}ms")
     assert upd_p50 <= 6.0, f"Volumetric entity graph update p50 {upd_p50:.3f} ms exceeded 6.0 ms target"
     assert dif_p50 <= 0.8, f"compute_scene_delta p50 {dif_p50:.3f} ms exceeded 0.8 ms target"
+
+
+def test_mask_free_entity_ids_monotonic_after_clear_and_snapshot_eviction():
+    """Regression for es-dgd: cleared mask-free entity IDs must never be reused within an epoch.
+
+    Covers:
+      1. Pure RGB-D clear-and-reappear with a different-colored object (no false `translated`).
+      2. Continuous small displacement of the same visible object still yields `translated`.
+      3. Occlusion still retains `occluded_unknown` while a new visible object gets a fresh ID.
+      4. Monotonic ID safety across >max_retained_snapshots commits after history eviction,
+         and clean sequence restart after explicit epoch `reset()`.
+    """
+
+    def _overhead_tabletop_frame(
+        left_px: int | None,
+        color: tuple[int, int, int] = (210, 60, 30),
+        height_m: float = 0.08,
+        exclude_box: tuple[int, int, int, int] | None = None,
+    ) -> RGBDFrameInput:
+        rgb = np.full((96, 96, 3), 150, dtype=np.uint8)
+        depth = np.full((96, 96), 0.60, dtype=np.float32)
+        if left_px is not None:
+            rgb[36:60, left_px : left_px + 16] = color
+            depth[36:60, left_px : left_px + 16] = 0.60 - height_m
+        excl = None
+        if exclude_box is not None:
+            v0, v1, u0, u1 = exclude_box
+            excl = np.zeros((96, 96), dtype=np.bool_)
+            excl[v0:v1, u0:u1] = True
+        return RGBDFrameInput(
+            camera_id="overhead",
+            rgb_u8=rgb,
+            depth_m=depth,
+            intrinsics_3x3=np.array([[150.0, 0.0, 48.0], [0.0, 150.0, 48.0], [0.0, 0.0, 1.0]], dtype=np.float64),
+            world_from_camera_4x4=np.array(
+                [
+                    [1.0, 0.0, 0.0, 0.0],
+                    [0.0, -1.0, 0.0, 0.0],
+                    [0.0, 0.0, -1.0, 0.60],
+                    [0.0, 0.0, 0.0, 1.0],
+                ],
+                dtype=np.float64,
+            ),
+            exclude_mask=excl,
+        )
+
+    # 1. Exact es-dgd repro: red block -> cleared empty table -> blue block far away
+    rt = EvidenceSceneRuntime(frame_id="world")
+    r1 = rt.ingest_frames([_overhead_tabletop_frame(8, (210, 60, 30), height_m=0.08)], clock_id="demo", observation_ns=10_000_000)
+    r2 = rt.ingest_frames([_overhead_tabletop_frame(None)], clock_id="demo", observation_ns=20_000_000)
+    r3 = rt.ingest_frames([_overhead_tabletop_frame(72, (20, 45, 230), height_m=0.08)], clock_id="demo", observation_ns=30_000_000)
+
+    assert sorted(r1["entity_states_3d"].keys()) == ["obj_0"]
+    assert sorted(r2["entity_states_3d"].keys()) == []
+    assert sorted(r3["entity_states_3d"].keys()) == ["obj_1"]
+
+    d12 = rt.compute_scene_delta(r1["cursor"], r2["cursor"])
+    assert d12.entity_deltas["obj_0"].delta_class == "disappeared_observed_free"
+
+    d23 = rt.compute_scene_delta(r2["cursor"], r3["cursor"])
+    assert d23.entity_deltas["obj_1"].delta_class == "appeared"
+
+    d13 = rt.compute_scene_delta(r1["cursor"], r3["cursor"])
+    assert set(d13.entity_deltas.keys()) == {"obj_0", "obj_1"}
+    assert d13.entity_deltas["obj_0"].delta_class == "disappeared_observed_free"
+    assert d13.entity_deltas["obj_1"].delta_class == "appeared"
+
+    # 2. Same object continuously visible undergoing a small shift still reports `translated`
+    rt_move = EvidenceSceneRuntime(frame_id="world")
+    m1 = rt_move.ingest_frames([_overhead_tabletop_frame(40, (210, 60, 30), height_m=0.04)], clock_id="demo", observation_ns=10_000_000)
+    m2 = rt_move.ingest_frames([_overhead_tabletop_frame(48, (210, 60, 30), height_m=0.04)], clock_id="demo", observation_ns=20_000_000)
+    assert list(m1["entity_states_3d"].keys()) == ["obj_0"]
+    assert list(m2["entity_states_3d"].keys()) == ["obj_0"]
+    dm = rt_move.compute_scene_delta(m1["cursor"], m2["cursor"])
+    assert dm.entity_deltas["obj_0"].delta_class == "translated"
+    assert dm.entity_deltas["obj_0"].translation_norm_m is not None and dm.entity_deltas["obj_0"].translation_norm_m > 0.02
+
+    # 3. Occluded object retains uncertainty (`occluded_unknown`) while a new visible object gets a fresh ID
+    rt_occ = EvidenceSceneRuntime(frame_id="world")
+    o1 = rt_occ.ingest_frames([_overhead_tabletop_frame(8, (210, 60, 30), height_m=0.08)], clock_id="demo", observation_ns=10_000_000)
+    # Mask/occlude the left region [28:68, 0:30] while introducing a blue object on the right at x=72
+    o2 = rt_occ.ingest_frames(
+        [_overhead_tabletop_frame(72, (20, 45, 230), height_m=0.08, exclude_box=(28, 68, 0, 30))],
+        clock_id="demo",
+        observation_ns=20_000_000,
+    )
+    assert o2["entity_states_3d"]["obj_0"]["visibility"] == "occluded"
+    assert "obj_1" in o2["entity_states_3d"] and o2["entity_states_3d"]["obj_1"]["visibility"] == "verified"
+    do12 = rt_occ.compute_scene_delta(o1["cursor"], o2["cursor"])
+    assert do12.entity_deltas["obj_0"].delta_class == "occluded_unknown"
+    assert do12.entity_deltas["obj_1"].delta_class == "appeared"
+
+    # 4. Monotonic ID safety across snapshot/RGB-D history eviction in the same epoch, and reset on new epoch
+    rt_evict = EvidenceSceneRuntime(frame_id="world", max_retained_rgbd_revisions=2)
+    seen_ids: set[str] = set()
+    ts = 10_000_000
+    # Push > max_retained_snapshots (256) commits via 135 clear/appear pairs (= 270 commits)
+    for cycle in range(135):
+        ts += 10_000_000
+        ra = rt_evict.ingest_frames(
+            [_overhead_tabletop_frame(8 if cycle % 2 == 0 else 72, (210, 60, 30) if cycle % 2 == 0 else (20, 45, 230), height_m=0.08)],
+            clock_id="demo",
+            observation_ns=ts,
+            enable_clearance_field=False,
+        )
+        eids = list(ra["entity_states_3d"].keys())
+        assert len(eids) == 1
+        assert eids[0] not in seen_ids, f"Entity ID {eids[0]!r} reused in same epoch at cycle {cycle}"
+        assert eids[0] == f"obj_{cycle}"
+        seen_ids.add(eids[0])
+        ts += 10_000_000
+        rb = rt_evict.ingest_frames(
+            [_overhead_tabletop_frame(None)],
+            clock_id="demo",
+            observation_ns=ts,
+            enable_clearance_field=False,
+        )
+        assert rb["entity_states_3d"] == {}
+
+    # Confirm early SceneStore snapshot was evicted (rev 1 no longer retained) while sequence stayed strictly monotonic
+    assert len(rt_evict._store._snapshots) <= rt_evict._store._max_retained_snapshots
+    assert rt_evict._store.snapshot().cursor.revision >= 270
+    ts += 10_000_000
+    r_post = rt_evict.ingest_frames([_overhead_tabletop_frame(8, (210, 60, 30), height_m=0.08)], clock_id="demo", observation_ns=ts)
+    assert list(r_post["entity_states_3d"].keys()) == ["obj_135"]
+
+    # After explicit epoch reset(), a new epoch restarts cleanly at obj_0
+    rt_evict.reset(reason="new_episode")
+    r_new_epoch = rt_evict.ingest_frames([_overhead_tabletop_frame(8, (210, 60, 30), height_m=0.08)], clock_id="demo", observation_ns=10_000_000)
+    assert r_new_epoch["cursor"]["epoch"] > r_post["cursor"]["epoch"]
+    assert list(r_new_epoch["entity_states_3d"].keys()) == ["obj_0"]

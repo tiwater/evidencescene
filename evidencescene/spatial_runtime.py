@@ -275,6 +275,7 @@ class EvidenceSceneRuntime:
         self._geom_epoch = 1
         self._geom_version = 0
         self._ingest_seq = 0
+        self._next_entity_seq = 0
         self._published_entity_xyz: dict[str, tuple[float, float, float]] = {}
         self._entity_measured_primitives: dict[str, dict[str, Any]] = {}
         self._pinned_assessments: dict[str, dict[str, Any]] = {}
@@ -572,6 +573,18 @@ class EvidenceSceneRuntime:
     def vo_adapter(self) -> RgbdVisualOdometryAdapter:
         return self._vo_adapter
 
+    def _advance_entity_seq_locked(self, entity_ids: Any) -> None:
+        nxt = self._next_entity_seq
+        for raw_eid in entity_ids:
+            eid = str(raw_eid)
+            if eid.startswith("obj_"):
+                tail = eid[4:]
+                if tail.isdigit():
+                    cand = int(tail) + 1
+                    if cand > nxt:
+                        nxt = cand
+        self._next_entity_seq = nxt
+
     def reset(self, *, reason: str = "explicit_reset") -> dict[str, Any]:
         """Atomically advance scene epoch and clear persistent surface + assessment caches."""
         with self._mapping_lock, self._vo_lock, self._tracking_lock, self._lock:
@@ -583,6 +596,7 @@ class EvidenceSceneRuntime:
             self._last_support_plane_z_m = 0.0
             self._geom_epoch += 1
             self._geom_version = 0
+            self._next_entity_seq = 0
             self._pinned_assessments.clear()
             self._published_entity_xyz.clear()
             self._entity_measured_primitives.clear()
@@ -946,6 +960,7 @@ class EvidenceSceneRuntime:
                 next_ingest_seq = self._ingest_seq + 1
                 geom_epoch = self._geom_epoch
                 geom_version_cursor = self._geom_version
+                min_next_entity_seq = int(self._next_entity_seq)
                 published_xyz_snap = dict(self._published_entity_xyz)
 
             cloud_hash = hashlib.sha256(
@@ -1207,6 +1222,7 @@ class EvidenceSceneRuntime:
                         stride=max(1, min(step, 2)),
                         min_cluster_points=int(entity_graph_min_points),
                         max_entities=int(entity_graph_max_entities),
+                        min_next_entity_seq=min_next_entity_seq,
                     )
                     vol_states = vol_res.entity_states_3d
                     vol_edges = vol_res.relation_edges
@@ -1318,6 +1334,13 @@ class EvidenceSceneRuntime:
                 self._last_ray_views = ray_views_bundle
                 if new_support_z is not None:
                     self._last_support_plane_z_m = new_support_z
+                if vol_enabled:
+                    if vol_metrics is not None and "next_entity_seq" in vol_metrics:
+                        self._next_entity_seq = max(self._next_entity_seq, int(vol_metrics["next_entity_seq"]))
+                    if vol_states:
+                        self._advance_entity_seq_locked(vol_states.keys())
+                if staged_xyz:
+                    self._advance_entity_seq_locked(staged_xyz.keys())
                 self._published_entity_xyz.update(staged_xyz)
                 self._entity_measured_primitives.update(staged_primitives)
                 self._last_cameras = cameras_meta
@@ -2116,6 +2139,7 @@ class EvidenceSceneRuntime:
                 metrics=dict(metrics) if metrics else {},
             )
             new_snap = self._store.publish_entity_lifecycle(snap.cursor, record, cause=cause)
+            self._advance_entity_seq_locked((str(entity_id),))
             return {
                 "cursor": self._cursor_dict(new_snap.cursor),
                 "lifecycle": record.to_dict(),
