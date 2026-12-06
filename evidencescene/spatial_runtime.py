@@ -1191,12 +1191,13 @@ class EvidenceSceneRuntime:
         nxt = self._next_entity_seq
         for raw_eid in entity_ids:
             eid = str(raw_eid)
-            if eid.startswith("obj_"):
-                tail = eid[4:]
-                if tail.isdigit():
-                    cand = int(tail) + 1
-                    if cand > nxt:
-                        nxt = cand
+            for pfx in ("obj_", "res_"):
+                if eid.startswith(pfx):
+                    tail = eid[len(pfx):]
+                    if tail.isdigit():
+                        cand = int(tail) + 1
+                        if cand > nxt:
+                            nxt = cand
         self._next_entity_seq = nxt
 
     def reset(self, *, reason: str = "explicit_reset") -> dict[str, Any]:
@@ -1248,6 +1249,7 @@ class EvidenceSceneRuntime:
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         drop_stale_observation: bool = False,
+        camera_fusion_policy: str = "auto",
     ) -> dict[str, Any]:
         """Commit a synchronized acquisition. Timestamped frames can supply the bundle clock and time."""
         if clock_id is None or observation_ns is None:
@@ -1287,6 +1289,7 @@ class EvidenceSceneRuntime:
             station_xyyaw=station_xyyaw,
             expected_cursor=expected_cursor,
             drop_stale_observation=drop_stale_observation,
+            camera_fusion_policy=camera_fusion_policy,
         )
 
     def ingest_rgbd_bundle(
@@ -1316,6 +1319,7 @@ class EvidenceSceneRuntime:
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         drop_stale_observation: bool = False,
+        camera_fusion_policy: str = "auto",
     ) -> dict[str, Any]:
         """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
@@ -1429,18 +1433,42 @@ class EvidenceSceneRuntime:
         ingest_epoch = self._store.snapshot().cursor.epoch
         t_bp0 = time.perf_counter()
         step = max(1, int(stride))
+        fusion_policy = str(camera_fusion_policy or "auto").strip().lower()
         obs_by_cam: dict[str, tuple[str, np.ndarray]] = {}
         world_from_cam_map: dict[int, np.ndarray] = {}
         cameras_meta: list[dict[str, Any]] = []
         cam_world_points: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]] = []
+        fixed_plane_points: list[np.ndarray] = []
+        wrist_cam_ids: list[str] = []
+        fixed_cam_ids: list[str] = []
         ray_views_bundle: list[Any] = []
         prepared_frames: list[dict[str, Any]] = []
 
         for cam_idx, fr in enumerate(frames):
             rgb_full = np.asarray(fr.rgb_u8, dtype=np.uint8)
             depth_f32_full = np.asarray(fr.depth_m, dtype=np.float32)
-            rgb = rgb_full[::step, ::step]
-            depth = depth_f32_full[::step, ::step].astype(np.float64, copy=False)
+            mount_norm = str(fr.mount).strip().lower()
+            is_wrist_cam = mount_norm in ("wrist", "eye_in_hand", "hand", "mobile_wrist")
+            if is_wrist_cam:
+                wrist_cam_ids.append(str(fr.camera_id))
+            else:
+                fixed_cam_ids.append(str(fr.camera_id))
+
+            raw_min_d = float(getattr(fr, "min_depth_m", 0.03))
+            raw_max_d = float(getattr(fr, "max_depth_m", 4.00))
+            if is_wrist_cam and fusion_policy in ("auto", "near_field_priority"):
+                cam_step = max(1, min(step, 2))
+                cam_min_d = max(0.025, min(raw_min_d, 0.05))
+                cam_max_d = min(raw_max_d, 0.65 if fusion_policy == "near_field_priority" else 0.90)
+                surfel_max_d = cam_max_d
+            else:
+                cam_step = step
+                cam_min_d = max(0.03, raw_min_d)
+                cam_max_d = raw_max_d
+                surfel_max_d = min(raw_max_d, 2.4)
+
+            rgb = rgb_full[::cam_step, ::cam_step]
+            depth = depth_f32_full[::cam_step, ::cam_step].astype(np.float64, copy=False)
             K = np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3)
             T = _normalize_se3(fr.world_from_camera_4x4)
             eff_mask_full = fr.valid_mask
@@ -1470,8 +1498,8 @@ class EvidenceSceneRuntime:
                     "valid_mask": fr.valid_mask,
                     "exclude_mask": fr.exclude_mask,
                     "camera_role": str(fr.mount),
-                    "min_depth_m": float(getattr(fr, "min_depth_m", 0.03)),
-                    "max_depth_m": float(getattr(fr, "max_depth_m", 4.00)),
+                    "min_depth_m": cam_min_d,
+                    "max_depth_m": cam_max_d,
                 }
             )
             world_from_cam_map[cam_idx] = T
@@ -1486,15 +1514,15 @@ class EvidenceSceneRuntime:
                 }
             )
 
-            valid = np.isfinite(depth) & (depth > 0.04) & (depth < 2.4)
+            valid = np.isfinite(depth) & (depth >= cam_min_d) & (depth <= surfel_max_d)
             if eff_mask_full is not None:
-                valid &= np.asarray(eff_mask_full, dtype=bool)[::step, ::step]
+                valid &= np.asarray(eff_mask_full, dtype=bool)[::cam_step, ::cam_step]
             v_idx, u_idx = np.nonzero(valid)
             if len(v_idx) == 0:
                 continue
             z = depth[v_idx, u_idx]
-            x = (u_idx.astype(np.float64) * float(step) - K[0, 2]) * z / K[0, 0]
-            y = (v_idx.astype(np.float64) * float(step) - K[1, 2]) * z / K[1, 1]
+            x = (u_idx.astype(np.float64) * float(cam_step) - K[0, 2]) * z / K[0, 0]
+            y = (v_idx.astype(np.float64) * float(cam_step) - K[1, 2]) * z / K[1, 1]
             pts_cam = np.column_stack((x, y, z))
             pts_world = pts_cam @ T[:3, :3].T + T[:3, 3]
             cols_u8 = rgb[v_idx, u_idx]
@@ -1527,6 +1555,8 @@ class EvidenceSceneRuntime:
 
             obs_by_cam[fr.camera_id] = (fr.camera_id, pts_roi)
             cam_world_points.append((fr.camera_id, pts_roi, cols_roi_u8, T))
+            if not is_wrist_cam:
+                fixed_plane_points.append(pts_roi)
         backproject_ms = (time.perf_counter() - t_bp0) * 1000.0
 
         # 1. Multi-camera surfel fusion via EvidenceScene RevisableSurfelMap (lock-free, wide-room adaptive!)
@@ -1671,6 +1701,7 @@ class EvidenceSceneRuntime:
 
             # 3a. Persistent measured planar surface (support tabletop) — runs outside `_lock`!
             t_planar0 = time.perf_counter()
+            fixed_anchor_plane_z: float | None = None
             if plane_hint is not None:
                 p_owner = plane_hint.owner_id
                 p_norm = np.asarray(plane_hint.normal, dtype=np.float64)
@@ -1679,7 +1710,13 @@ class EvidenceSceneRuntime:
                 p_rmse = float(plane_hint.rmse_m)
             else:
                 p_owner = "tabletop"
-                est_z = _estimate_dominant_horizontal_plane_z(pts)
+                # When fixed overhead + moving wrist cameras fuse together under "auto", anchor global
+                # support plane estimation on fixed overhead points so near-field wrist views never drift it.
+                use_fixed_anchor = bool(fixed_plane_points and wrist_cam_ids and fusion_policy != "uniform")
+                plane_src = np.vstack(fixed_plane_points) if use_fixed_anchor else pts
+                est_z = _estimate_dominant_horizontal_plane_z(plane_src)
+                if use_fixed_anchor and est_z is not None:
+                    fixed_anchor_plane_z = float(est_z)
                 p_norm = np.array([0.0, 0.0, 1.0], dtype=np.float64)
                 p_off = -float(est_z) if est_z is not None else 0.0
                 p_rmse = 0.004
@@ -1927,7 +1964,11 @@ class EvidenceSceneRuntime:
                     vol_res = build_volumetric_entity_graph(
                         vol_views,
                         mask_hints=mask_hints,
-                        support_plane_z_m=plane_z if plane_hint is not None else None,
+                        support_plane_z_m=(
+                            plane_z
+                            if plane_hint is not None
+                            else fixed_anchor_plane_z
+                        ),
                         prev_states=base_head.entity_states_3d,
                         verified_entity_anchors=verified_anchors or None,
                         cursor=next_cur,
@@ -3698,8 +3739,15 @@ class EvidenceSceneRuntime:
         entity_id: str | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        include_projected_bboxes: bool = True,
     ) -> dict[str, Any]:
         """Read committed 3D volumetric entity states and relation edges from ``SceneStore``."""
+        def _ser_state(st_obj: Any) -> Any:
+            d = st_obj.to_dict() if hasattr(st_obj, "to_dict") else (dict(st_obj) if isinstance(st_obj, Mapping) else st_obj)
+            if isinstance(d, dict) and not include_projected_bboxes:
+                d = {k: v for k, v in d.items() if k != "projected_bboxes_by_cam"}
+            return d
+
         with self._lock:
             head = self._store.snapshot()
             self._require_cursor(head, expected_cursor)
@@ -3716,12 +3764,12 @@ class EvidenceSceneRuntime:
                 st = snap.entity_states_3d.get(str(entity_id))
                 return {
                     "cursor": self._cursor_dict(snap.cursor),
-                    "entity_state": st.to_dict() if hasattr(st, "to_dict") else st,
+                    "entity_state": _ser_state(st),
                 }
             return {
                 "cursor": self._cursor_dict(snap.cursor),
                 "entity_states_3d": {
-                    eid: (st.to_dict() if hasattr(st, "to_dict") else st)
+                    eid: _ser_state(st)
                     for eid, st in snap.entity_states_3d.items()
                 },
                 "relation_edges": [
@@ -4644,6 +4692,173 @@ class EvidenceSceneRuntime:
                     "rebased": rebased,
                 },
             )
+
+    def track_step_fast(
+        self,
+        frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
+        *,
+        clock_id: str | None = None,
+        observation_ns: int | None = None,
+        entity_ids: Sequence[str] | None = None,
+        effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        roi_radius_m: float = 0.18,
+        stride: int = 4,
+        retain_frames: bool = False,
+        detect_intruders: bool = False,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Ultra-low-latency (<2 ms p95) mid-primitive sub-step tracking tick.
+
+        Skips surfel, planar, clearance-field rebuild, and RGB-D buffer copying (when
+        ``retain_frames=False``) while strictly preserving the latest committed surfels,
+        ``VolumetricClearanceField``, ``ReceptacleModel3D`` registry, and full entity graph so
+        subsequent ``swept_clearance`` / ``entity_affordances`` / ``propose_drop_slots`` queries
+        remain fully backed. Emits ``mid_flight_drop``, ``post_release_settled``, and
+        ``planar_displacement`` physical events into ``SceneStore`` and ``scene.watcher``.
+        """
+        t_wall0 = time.perf_counter()
+        if not frames:
+            raise ValueError("track_step_fast requires at least one calibrated RGB-D frame")
+        frames = [_coerce_rectified_frame(fr) for fr in frames]
+        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
+        req_cursor = expected_cursor if expected_cursor is not None else cursor
+        eff_ns = int(observation_ns) if observation_ns is not None else None
+
+        vol_views: list[CalibratedViewAdapter] = []
+        for fr in frames:
+            T_in = _normalize_se3(fr.world_from_camera_4x4)
+            vol_views.append(
+                CalibratedViewAdapter(
+                    camera_id=fr.camera_id,
+                    rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
+                    depth_m=np.asarray(fr.depth_m, dtype=np.float32),
+                    intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
+                    world_from_camera_4x4=T_in,
+                    min_depth_m=float(getattr(fr, "min_depth_m", 0.03)),
+                    max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
+                    valid_mask=fr.valid_mask,
+                    exclude_mask=fr.exclude_mask,
+                )
+            )
+
+        with self._tracking_lock:
+            with self._lock:
+                base_head = self._store.snapshot()
+                if req_cursor is not None:
+                    self._require_cursor(base_head, req_cursor)
+                eff_clock = str(clock_id or self._last_clock_id)
+                support_z_snap = float(self._last_support_plane_z_m)
+
+            prov_next_cur = SceneCursor(base_head.cursor.scene_id, base_head.cursor.epoch, base_head.cursor.revision + 1)
+            step_res = self._tracker_4d.step(
+                vol_views,
+                next_cursor=prov_next_cur,
+                observation_ns=eff_ns,
+                sensor_clock_id=eff_clock,
+                prev_tracks=base_head.entity_tracks_4d,
+                prev_states_3d=base_head.entity_states_3d,
+                prev_lifecycles=base_head.entity_lifecycles,
+                entity_ids=entity_ids,
+                effector_poses_world=effector_poses_world,
+                detect_intruders=bool(detect_intruders),
+                support_plane_z_m=support_z_snap,
+                robot_link_capsules_world=norm_robot_capsules or None,
+                fast_mode=True,
+                roi_radius_m=float(roi_radius_m),
+                stride=max(1, int(stride)),
+            )
+
+            cause = "physical_motion" if step_res["events"] else "observation"
+            with self._lock:
+                cur_head = self._store.snapshot()
+                if cur_head.cursor.epoch != base_head.cursor.epoch:
+                    self._concurrency_counters["revision_conflicts"] += 1
+                    raise RevisionConflict("Scene reset during fast tracking step", cursor=cur_head.cursor)
+                if req_cursor is not None:
+                    self._require_cursor(cur_head, req_cursor)
+                final_next_cur = SceneCursor(cur_head.cursor.scene_id, cur_head.cursor.epoch, cur_head.cursor.revision + 1)
+                tracks_commit = dict(step_res["tracks"]) if step_res["tracks"] else None
+                lc_commit: dict[str, EntityLifecycleRecord] = {}
+                for eid, upd in step_res["lifecycle_updates"].items():
+                    prev_lc = cur_head.entity_lifecycles.get(eid)
+                    newly_ver = bool(upd.get("newly_verified", upd["state"] in ("in_fov_verified", "relocated_verified", "post_release_settling")))
+                    last_cur = final_next_cur if newly_ver else (prev_lc.last_verified_cursor if prev_lc is not None else None)
+                    age_rev = 0 if newly_ver else (max(0, final_next_cur.revision - last_cur.revision) if last_cur is not None else 0)
+                    lc_commit[eid] = EntityLifecycleRecord(
+                        entity_id=eid,
+                        state=str(upd["state"]),
+                        world_xyz_m=upd.get("world_xyz_m"),
+                        last_verified_cursor=last_cur,
+                        last_station_xyyaw=cur_head.station_xyyaw,
+                        age_revisions=age_rev,
+                        fov_status=str(upd.get("fov_status", "unknown")),
+                        observing_camera_id=upd.get("observing_camera_id"),
+                        effector_id=upd.get("effector_id"),
+                        reason=str(upd.get("reason", "")),
+                        metrics=dict(upd.get("metrics", {})),
+                    )
+                # Strictly preserve all existing entity states while merging tracked updates
+                states_commit: dict[str, Any] | None = None
+                if step_res["states_3d"]:
+                    states_commit = dict(cur_head.entity_states_3d)
+                    states_commit.update(step_res["states_3d"])
+                snap = self._store.commit_bundle(
+                    cur_head.cursor,
+                    entity_lifecycles=lc_commit or None,
+                    entity_states_3d=states_commit,
+                    entity_tracks_4d=tracks_commit,
+                    cause=cause,
+                )
+                if retain_frames:
+                    self._last_volumetric_views = list(vol_views)
+                if eff_ns is not None:
+                    self._last_track_obs_ns_by_clock[eff_clock] = eff_ns
+                    self._last_obs_ns = max(self._last_obs_ns, eff_ns) if eff_clock == self._last_clock_id else eff_ns
+                self._last_clock_id = eff_clock
+                self._concurrency_counters["track_commits"] += 1
+
+        total_ms = (time.perf_counter() - t_wall0) * 1000.0
+        tracked_summary: dict[str, dict[str, Any]] = {}
+        for eid, tr in (tracks_commit or {}).items():
+            last_s = tr.samples[-1] if tr.samples else None
+            prev_s = tr.samples[-2] if len(tr.samples) >= 2 else None
+            disp_m = (
+                float(np.linalg.norm(np.asarray(last_s.centroid_xyz_m) - np.asarray(prev_s.centroid_xyz_m)))
+                if (last_s is not None and prev_s is not None)
+                else 0.0
+            )
+            tracked_summary[eid] = {
+                "center_xyz_m": [round(float(v), 5) for v in last_s.centroid_xyz_m] if last_s is not None else None,
+                "velocity_xyz_mps": (
+                    [round(float(v), 5) for v in tr.current_velocity_xyz_mps]
+                    if tr.current_velocity_xyz_mps is not None
+                    else None
+                ),
+                "displacement_m": round(disp_m, 5),
+                "state": last_s.lifecycle_state if last_s is not None else "unknown",
+                "is_settling": bool(tr.is_settling),
+            }
+        return {
+            "cursor": self._cursor_dict(snap.cursor),
+            "events": [e.to_dict() for e in step_res["events"]],
+            "tracked_entities": tracked_summary,
+            "tracks": {eid: tr.to_dict() for eid, tr in (tracks_commit or {}).items()},
+            "intruder_verdict": step_res["intruder_verdict"].to_dict(),
+            "latency_ms": round(float(total_ms), 4),
+            "metrics": {
+                "fast_path": True,
+                "cause": cause,
+                "tracked_entity_count": len(tracked_summary),
+                "compute_ms": round(float(step_res["latency_ms"]), 4),
+                "retained_frames": bool(retain_frames),
+                "preserved_clearance_field": snap.clearance_field_ref is not None,
+                "preserved_surface_count": len(snap.surfaces),
+                "stride": max(1, int(stride)),
+                "roi_radius_m": float(roi_radius_m),
+            },
+        }
 
     def get_entity_track(
         self,

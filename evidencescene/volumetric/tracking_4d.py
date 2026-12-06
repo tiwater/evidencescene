@@ -41,6 +41,7 @@ DYNAMIC_EVENT_KINDS = frozenset(
         "post_release_motion",
         "post_release_settled",
         "mid_flight_drop",
+        "planar_displacement",
         "occlusion_reentry",
         "intruder_interference",
         "external_perturbation",
@@ -244,6 +245,10 @@ def _extract_roi_cluster(
     min_height_above_support_m: float = 0.010,
     occluder_margin_m: float = 0.018,
     robot_link_capsules_world: Sequence[Any] = (),
+    min_stride: int = 1,
+    ref_mean_lab: tuple[float, float, float] | None = None,
+    ref_lab_hist: tuple[float, ...] | None = None,
+    ref_extents_xyz_m: tuple[float, float, float] | None = None,
 ) -> dict[str, Any]:
     """Fast ROI-cropped calibrated RGB-D cluster extraction + ray-occlusion diagnostics."""
     pts_chunks: list[np.ndarray] = []
@@ -312,7 +317,9 @@ def _extract_roi_cluster(
 
         # Backproject strictly unoccluded pixels in ROI sub-window (global-parity aligned to prevent sub-pixel aliasing)
         roi_area = max(1, (v1 - v0) * (u1 - u0))
-        sub_stride = max(2, int(math.ceil(math.sqrt(roi_area / 2000.0)))) if roi_area > 2500 else 1
+        auto_stride = max(2, int(math.ceil(math.sqrt(roi_area / 2000.0)))) if roi_area > 2500 else 1
+        max_safe_stride = max(1, int(math.floor(math.sqrt(roi_area / 225.0))))
+        sub_stride = max(auto_stride, min(int(min_stride), max_safe_stride))
         v_off = (-v0) % sub_stride if sub_stride > 1 else 0
         u_off = (-u0) % sub_stride if sub_stride > 1 else 0
         unocc = eff_sub[v_off::sub_stride, u_off::sub_stride] & (d_sub[v_off::sub_stride, u_off::sub_stride] >= front_cut)
@@ -383,6 +390,75 @@ def _extract_roi_cluster(
             "oof_cams": tuple(oof_cams),
             "free_ratio": free_ratio,
         }
+
+    # In cluttered workspaces, a wide tracking ROI (e.g. 18 cm) can catch a neighboring object.
+    # When the raw ROI span clearly exceeds the tracked object's footprint, split into 2D grid
+    # connected components (<0.1 ms) and select the component matching the tracked entity signature.
+    if ref_extents_xyz_m is not None:
+        raw_span_xy = max(
+            float(all_pts[:, 0].max() - all_pts[:, 0].min()),
+            float(all_pts[:, 1].max() - all_pts[:, 1].min()),
+        )
+        ref_xy = max(float(ref_extents_xyz_m[0]), float(ref_extents_xyz_m[1]))
+        if raw_span_xy > (1.40 * ref_xy + 0.025):
+            cell_xy = np.floor(all_pts[:, :2] / 0.015).astype(np.int64)
+            cell_map: dict[tuple[int, int], list[int]] = {}
+            for pt_i, (gx, gy) in enumerate(cell_xy.tolist()):
+                cell_map.setdefault((gx, gy), []).append(pt_i)
+            visited_cells: set[tuple[int, int]] = set()
+            comps: list[list[int]] = []
+            for c_key in cell_map:
+                if c_key in visited_cells:
+                    continue
+                stack = [c_key]
+                visited_cells.add(c_key)
+                comp_idx: list[int] = []
+                while stack:
+                    cx_i, cy_i = stack.pop()
+                    comp_idx.extend(cell_map[(cx_i, cy_i)])
+                    for dx in (-1, 0, 1):
+                        for dy in (-1, 0, 1):
+                            if dx == 0 and dy == 0:
+                                continue
+                            nb = (cx_i + dx, cy_i + dy)
+                            if nb in cell_map and nb not in visited_cells:
+                                visited_cells.add(nb)
+                                stack.append(nb)
+                if len(comp_idx) >= 6:
+                    comps.append(comp_idx)
+            if comps:
+                best_comp: list[int] | None = None
+                best_score = -1e9
+                for comp_idx in comps:
+                    c_pts = all_pts[comp_idx]
+                    c_rgb = all_rgb[comp_idx]
+                    c_min = c_pts.min(axis=0)
+                    c_max = c_pts.max(axis=0)
+                    cz_lo = float(support_z_m) if (float(c_min[2]) - float(support_z_m)) <= 0.065 else float(c_min[2])
+                    c_ext = (
+                        max(0.008, float(c_max[0] - c_min[0])),
+                        max(0.008, float(c_max[1] - c_min[1])),
+                        max(0.008, float(c_max[2] - cz_lo)),
+                    )
+                    c_ctr = np.array(
+                        [0.5 * (c_min[0] + c_max[0]), 0.5 * (c_min[1] + c_max[1]), 0.5 * (cz_lo + c_max[2])],
+                        dtype=np.float64,
+                    )
+                    gs = obb_geometry_similarity(ref_extents_xyz_m, c_ext)
+                    if ref_mean_lab is not None and ref_lab_hist is not None:
+                        c_mlab, c_lhist = _fast_lab_signature(c_rgb)
+                        ls = _lab_similarity(ref_mean_lab, ref_lab_hist, c_mlab, c_lhist)
+                    else:
+                        ls = 0.5
+                    dist_c = float(np.linalg.norm(c_ctr - center_xyz))
+                    prox = max(0.0, 1.0 - dist_c / max(float(radius_m), 0.05))
+                    score = 0.45 * ls + 0.35 * gs + 0.20 * prox
+                    if score > best_score:
+                        best_score = score
+                        best_comp = comp_idx
+                if best_comp is not None:
+                    all_pts = all_pts[best_comp]
+                    all_rgb = all_rgb[best_comp]
 
     # Estimate compact 3D centroid & extents (O(N) partition quantiles, ground extension for overhead self-occluded undersides)
     n_pts = len(all_pts)
@@ -680,6 +756,9 @@ class DynamicTracker4D:
         support_plane_z_m: float = 0.0,
         precomputed_ws_clusters: list[dict[str, Any]] | None = None,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        fast_mode: bool = False,
+        roi_radius_m: float | None = None,
+        stride: int = 1,
     ) -> dict[str, Any]:
         """Run one fast-path 4D tracking tick, returning atomic updates for ``SceneStore.commit_bundle``."""
         t0 = time.perf_counter()
@@ -737,7 +816,10 @@ class DynamicTracker4D:
             prev_lc = prev_lifecycles.get(eid)
             mem = self._memory.get(eid)
 
-            # Initialize minimal memory from lifecycle if never seen in ObjectState3D
+            # Initialize memory from ObjectState3D (e.g. newly promoted residual via bind_entity) or lifecycle
+            if mem is None and prev_st is not None and hasattr(prev_st, "obb"):
+                self.sync_from_entity_states({eid: prev_st}, support_plane_z_m=support_plane_z_m)
+                mem = self._memory.get(eid)
             if mem is None:
                 if prev_lc is not None and getattr(prev_lc, "world_xyz_m", None) is not None:
                     c0 = tuple(float(v) for v in prev_lc.world_xyz_m)
@@ -789,10 +871,11 @@ class DynamicTracker4D:
                 eff_roi = _extract_roi_cluster(
                     views,
                     eff_pos,
-                    r_eff,
+                    min(r_eff, float(roi_radius_m)) if roi_radius_m is not None else r_eff,
                     support_plane_z_m,
                     min_height_above_support_m=0.015,
                     robot_link_capsules_world=norm_rcaps,
+                    min_stride=max(1, int(stride)) if fast_mode else 1,
                 )
                 in_hand_ok = False
                 if eff_roi["status"] == "cluster":
@@ -831,17 +914,50 @@ class DynamicTracker4D:
                 # Check if dropped object re-appeared on support plane below OR effector ROI is observed_free!
                 best_drop: dict[str, Any] | None = None
                 best_drop_score = -1.0
-                for cand in _get_ws_clusters():
-                    if float(np.linalg.norm(np.asarray(cand["centroid_xyz_m"]) - eff_pos)) < 0.055:
-                        continue
-                    c_mlab, c_lhist = _ensure_cluster_lab(cand)
-                    ls = _lab_similarity(mem.mean_lab, mem.lab_hist, c_mlab, c_lhist)
-                    gs = obb_geometry_similarity(mem.extents_xyz_m, cand["extents_xyz_m"])
-                    if ls >= self.min_reentry_lab_similarity and gs >= self.min_reentry_geometry_similarity:
-                        sc = 0.5 * (ls + gs)
-                        if sc > best_drop_score:
-                            best_drop_score = sc
-                            best_drop = {**cand, "lab_sim": ls, "geom_sim": gs}
+                if fast_mode:
+                    # Fast-mode <2 ms budget: probe strictly the vertical column below effector instead of full workspace scan
+                    drop_probe_c = np.array(
+                        [
+                            float(eff_pos[0]),
+                            float(eff_pos[1]),
+                            float(support_plane_z_m) + 0.5 * float(mem.extents_xyz_m[2]),
+                        ],
+                        dtype=np.float64,
+                    )
+                    drop_roi = _extract_roi_cluster(
+                        views,
+                        drop_probe_c,
+                        max(0.14, float(roi_radius_m or 0.18)),
+                        support_plane_z_m,
+                        robot_link_capsules_world=norm_rcaps,
+                        min_stride=max(1, int(stride)),
+                        ref_mean_lab=mem.mean_lab,
+                        ref_lab_hist=mem.lab_hist,
+                        ref_extents_xyz_m=mem.extents_xyz_m,
+                    )
+                    if drop_roi["status"] == "cluster":
+                        if float(np.linalg.norm(np.asarray(drop_roi["centroid_xyz_m"]) - eff_pos)) >= 0.055:
+                            ls = _lab_similarity(mem.mean_lab, mem.lab_hist, drop_roi["mean_lab"], drop_roi["lab_hist"])
+                            gs = obb_geometry_similarity(mem.extents_xyz_m, drop_roi["extents_xyz_m"])
+                            if ls >= self.min_reentry_lab_similarity and gs >= self.min_reentry_geometry_similarity:
+                                best_drop = {
+                                    **drop_roi,
+                                    "camera_id": drop_roi["vis_cams"][0] if drop_roi["vis_cams"] else None,
+                                    "lab_sim": ls,
+                                    "geom_sim": gs,
+                                }
+                else:
+                    for cand in _get_ws_clusters():
+                        if float(np.linalg.norm(np.asarray(cand["centroid_xyz_m"]) - eff_pos)) < 0.055:
+                            continue
+                        c_mlab, c_lhist = _ensure_cluster_lab(cand)
+                        ls = _lab_similarity(mem.mean_lab, mem.lab_hist, c_mlab, c_lhist)
+                        gs = obb_geometry_similarity(mem.extents_xyz_m, cand["extents_xyz_m"])
+                        if ls >= self.min_reentry_lab_similarity and gs >= self.min_reentry_geometry_similarity:
+                            sc = 0.5 * (ls + gs)
+                            if sc > best_drop_score:
+                                best_drop_score = sc
+                                best_drop = {**cand, "lab_sim": ls, "geom_sim": gs}
 
                 if eff_roi["status"] == "empty_free" or best_drop is not None:
                     drop_loc = best_drop["centroid_xyz_m"] if best_drop is not None else tuple(float(v) for v in eff_pos)
@@ -925,12 +1041,18 @@ class DynamicTracker4D:
 
             # --- BRANCH B: Free / Settling / Occluded entity tracking ---
             search_r = max(0.085, 1.8 * float(max(mem.extents_xyz_m[:2])))
+            if roi_radius_m is not None:
+                search_r = max(0.06, float(roi_radius_m))
             roi = _extract_roi_cluster(
                 views,
                 prev_c_arr,
                 search_r,
                 mem.support_plane_z_m,
                 robot_link_capsules_world=norm_rcaps,
+                min_stride=max(1, int(stride)) if fast_mode else 1,
+                ref_mean_lab=mem.mean_lab,
+                ref_lab_hist=mem.lab_hist,
+                ref_extents_xyz_m=mem.extents_xyz_m,
             )
 
             # Handle occlusion or out-of-FOV honestly (preserve prior verified signature & location!)
@@ -976,7 +1098,7 @@ class DynamicTracker4D:
                 else:
                     rejected_foreign = True
 
-            if matched_cluster is None and (roi["status"] != "cluster" or not rejected_foreign):
+            if matched_cluster is None and (not fast_mode) and (roi["status"] != "cluster" or not rejected_foreign):
                 # Workspace fallback search (catches long post-release rolls!)
                 best_sc = -1.0
                 for cand in _get_ws_clusters():
@@ -1117,7 +1239,27 @@ class DynamicTracker4D:
                     new_lc_state = "post_release_settling"
                     new_reason = "post_release_settling_in_progress"
             else:
-                if not was_occ and (disp_prev > 0.018 or (prev_sample is not None and speed_mps > 0.045)):
+                planar_disp = float(math.hypot(c_now_arr[0] - prev_c_arr[0], c_now_arr[1] - prev_c_arr[1]))
+                vert_disp = float(abs(c_now_arr[2] - prev_c_arr[2]))
+                if not was_occ and planar_disp >= 0.015 and vert_disp <= 0.025:
+                    new_lc_state = "relocated_verified"
+                    new_reason = "planar_displacement_detected"
+                    ev_pl = DynamicEvent4D(
+                        event_id=self._next_event_id(eid, "planar_displacement"),
+                        entity_id=eid,
+                        kind="planar_displacement",
+                        cursor=next_cursor,
+                        observation_ns=observation_ns,
+                        displacement_m=planar_disp,
+                        speed_mps=speed_mps,
+                        location_xyz_m=c_now,
+                        reason="entity_displaced_laterally_on_support_plane",
+                        metrics={"planar_displacement_m": round(planar_disp, 5), "vertical_delta_m": round(vert_disp, 5)},
+                    )
+                    ent_events.append(ev_pl)
+                    step_events.append(ev_pl)
+                    prev_events.append(ev_pl)
+                elif not was_occ and (disp_prev > 0.018 or (prev_sample is not None and speed_mps > 0.045)):
                     new_lc_state = "relocated_verified"
                     new_reason = "external_perturbation_detected"
                     ev_p = DynamicEvent4D(
@@ -1321,5 +1463,6 @@ class DynamicTracker4D:
             prev_st,
             visibility=visibility,
             observing_camera_ids=(),
+            projected_bboxes_by_cam=MappingProxyType({}),
             metrics={**dict(prev_st.metrics), "tracker_visibility_reason": reason},
         )

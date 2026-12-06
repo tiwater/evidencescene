@@ -5664,6 +5664,67 @@ class SpatialRelationEvaluator:
 
         added_volume_cm3 = float(np.sum(dz[valid_delta]) * (pitch * pitch) * 1e6) if np.any(valid_delta) else 0.0
 
+        # Overhung cubby / shelf / cabinet roof peeling: if an overhead ceiling at >= rim_z - 0.025
+        # dominates the top-down heightmap, also compare strictly inside [floor_z, rim_z - 0.018]
+        # so near-field wrist views peering under the roof still verify interior added volume!
+        if (
+            added_volume_cm3 < float(min_added_volume_cm3)
+            and receptacle is not None
+            and receptacle.mode == "container"
+            and (rim_z - floor_z) >= 0.045
+            and np.any(after_obs)
+            and float(np.mean(after_z[after_obs] >= (rim_z - 0.025))) >= 0.35
+        ):
+            z_hi_inner = rim_z - 0.018
+            in_after_z, in_after_obs = build_world_heightfield(
+                list(after_rec.views.values()),
+                bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                z_min_m=z_lo,
+                z_max_m=z_hi_inner,
+                pitch_m=pitch,
+                robot_link_capsules_world=robot_link_capsules_world,
+            )
+            if before_rec is not None and before_rec.views:
+                in_before_z, in_before_obs = build_world_heightfield(
+                    list(before_rec.views.values()),
+                    bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                    z_min_m=z_lo,
+                    z_max_m=z_hi_inner,
+                    pitch_m=pitch,
+                    robot_link_capsules_world=robot_link_capsules_world,
+                )
+            else:
+                in_before_z = np.full((nx, ny), floor_z, dtype=np.float64)
+                in_before_obs = np.zeros((nx, ny), dtype=bool)
+            in_ref_z = np.where(in_before_obs, in_before_z, floor_z)
+            in_dz = np.where(in_after_obs, np.maximum(0.0, in_after_z - in_ref_z), 0.0)
+            in_raw_pos = in_after_obs & (in_dz >= 0.008)
+            if np.any(in_raw_pos):
+                in_valid = np.zeros_like(in_raw_pos)
+                in_blob_ctr: tuple[float, float, float] | None = None
+                in_blob_vol = 0.0
+                in_labels, in_n = ndimage.label(in_raw_pos)
+                for cid_i in range(1, int(in_n) + 1):
+                    comp_i = in_labels == cid_i
+                    if int(np.sum(comp_i)) < 3:
+                        continue
+                    in_valid |= comp_i
+                    vc_i = float(np.sum(in_dz[comp_i]) * (pitch * pitch) * 1e6)
+                    if vc_i > in_blob_vol:
+                        in_blob_vol = vc_i
+                        ci_i, cj_i = np.where(comp_i)
+                        in_blob_ctr = (
+                            round(float(np.mean(in_x0 + (ci_i + 0.5) * pitch)), 5),
+                            round(float(np.mean(in_y0 + (cj_i + 0.5) * pitch)), 5),
+                            round(float(np.mean(in_after_z[comp_i])), 5),
+                        )
+                in_vol_total = float(np.sum(in_dz[in_valid]) * (pitch * pitch) * 1e6) if np.any(in_valid) else 0.0
+                if in_vol_total > added_volume_cm3:
+                    added_volume_cm3 = in_vol_total
+                    valid_delta = in_valid
+                    largest_blob_centroid = in_blob_ctr
+                    largest_blob_vol_cm3 = in_blob_vol
+
         # Check entity_states_3d inside cavity (exact ID first, then cross-ID association)
         pad_xy = 0.015
         matched_eid: str | None = None
@@ -6395,66 +6456,80 @@ class SpatialRelationEvaluator:
 
         self._verify_registered_depths(rec, active_cams)
 
-        # Resolve 3D seed: either explicit or from a freshly verified bound entity!
+        # Resolve 3D seed: explicit, bound entity, or verified Pillar 1 ObjectState3D at rec.cursor!
         raw_seed: tuple[float, float, float] | None = seed_world_xyz_m
         if raw_seed is None:
             if entity_id not in self._bound_entities:
-                return GraspGeometryVerdict(
-                    decision="unknown",
-                    entity_id=entity_id,
-                    entity_geometry=None,
-                    grasp_xyz_m=None,
-                    safe_top_reference_xyz_m=None,
-                    pregrasp_xyz_m=None,
-                    grasp_yaw_rad=None,
-                    table_clearance_m=None,
-                    jaw_clearance_m=None,
-                    refinement_shift_m=None,
-                    approach_clearance=None,
-                    scene_cursor=rec.cursor,
-                    supporting_observations=supporting,
-                    decision_ns=decision_ns,
-                    decision_clock_id=decision_clock_id,
-                    freshness_status=fresh_status,
-                    reason="entity_not_bound_and_no_seed_provided",
-                    missing_evidence=(f"entity_binding:{entity_id}",),
-                    metrics=fresh_metrics,
+                snap_rec = self.store.snapshot_at(rec.cursor)
+                st_p1 = (
+                    snap_rec.entity_states_3d.get(entity_id)
+                    if snap_rec is not None and snap_rec.entity_states_3d
+                    else None
                 )
-            b_status, b_reason, _, _, b_xyz, b_metrics = self._evaluate_bound_entity(rec, entity_id)
-            if b_status != "stationary" or b_xyz is None:
-                bound = self._bound_entities[entity_id]
-                hint_xyz = (bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22)
-                return GraspGeometryVerdict(
-                    decision="unknown",
-                    entity_id=entity_id,
-                    entity_geometry=None,
-                    grasp_xyz_m=None,
-                    safe_top_reference_xyz_m=None,
-                    pregrasp_xyz_m=None,
-                    grasp_yaw_rad=None,
-                    table_clearance_m=None,
-                    jaw_clearance_m=None,
-                    refinement_shift_m=None,
-                    approach_clearance=None,
-                    scene_cursor=rec.cursor,
-                    supporting_observations=supporting,
-                    decision_ns=decision_ns,
-                    decision_clock_id=decision_clock_id,
-                    freshness_status=fresh_status,
-                    reason=f"bound_entity_not_confirmed_stationary:{b_status}:{b_reason}",
-                    missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                    reobservation_hint=ReobservationHint(
+                if (
+                    st_p1 is not None
+                    and getattr(st_p1, "visibility", "unknown") in ("verified", "partial")
+                    and hasattr(st_p1, "obb")
+                ):
+                    raw_seed = tuple(float(v) for v in st_p1.obb.center_xyz_m)
+                else:
+                    return GraspGeometryVerdict(
+                        decision="unknown",
+                        entity_id=entity_id,
+                        entity_geometry=None,
+                        grasp_xyz_m=None,
+                        safe_top_reference_xyz_m=None,
+                        pregrasp_xyz_m=None,
+                        grasp_yaw_rad=None,
+                        table_clearance_m=None,
+                        jaw_clearance_m=None,
+                        refinement_shift_m=None,
+                        approach_clearance=None,
+                        scene_cursor=rec.cursor,
+                        supporting_observations=supporting,
+                        decision_ns=decision_ns,
+                        decision_clock_id=decision_clock_id,
+                        freshness_status=fresh_status,
+                        reason="entity_not_bound_and_no_seed_provided",
+                        missing_evidence=(f"entity_binding:{entity_id}",),
+                        metrics=fresh_metrics,
+                    )
+            else:
+                b_status, b_reason, _, _, b_xyz, b_metrics = self._evaluate_bound_entity(rec, entity_id)
+                if b_status != "stationary" or b_xyz is None:
+                    bound = self._bound_entities[entity_id]
+                    hint_xyz = (bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22)
+                    return GraspGeometryVerdict(
+                        decision="unknown",
+                        entity_id=entity_id,
+                        entity_geometry=None,
+                        grasp_xyz_m=None,
+                        safe_top_reference_xyz_m=None,
+                        pregrasp_xyz_m=None,
+                        grasp_yaw_rad=None,
+                        table_clearance_m=None,
+                        jaw_clearance_m=None,
+                        refinement_shift_m=None,
+                        approach_clearance=None,
+                        scene_cursor=rec.cursor,
+                        supporting_observations=supporting,
+                        decision_ns=decision_ns,
+                        decision_clock_id=decision_clock_id,
+                        freshness_status=fresh_status,
+                        reason=f"bound_entity_not_confirmed_stationary:{b_status}:{b_reason}",
                         missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                        target_entity_id=entity_id,
-                        region_id=None,
-                        recommended_camera_role="mobile",
-                        recommended_camera_id=self._select_mobile_camera_id(rec),
-                        recommended_viewpoint_xyz_m=hint_xyz,
-                        reason="Re-observe target entity surface before synthesizing grasp geometry.",
-                    ),
-                    metrics={**fresh_metrics, **b_metrics},
-                )
-            raw_seed = b_xyz
+                        reobservation_hint=ReobservationHint(
+                            missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                            target_entity_id=entity_id,
+                            region_id=None,
+                            recommended_camera_role="mobile",
+                            recommended_camera_id=self._select_mobile_camera_id(rec),
+                            recommended_viewpoint_xyz_m=hint_xyz,
+                            reason="Re-observe target entity surface before synthesizing grasp geometry.",
+                        ),
+                        metrics={**fresh_metrics, **b_metrics},
+                    )
+                raw_seed = b_xyz
 
         # Resolve Pillar 1 entity OBB / local support plane Z without inheriting a lower global countertop
         ctx = self._resolve_pillar1_entity_and_support(
@@ -6807,24 +6882,31 @@ class SpatialRelationEvaluator:
             reason=entry.reason,
             metrics=dict(entry.metrics),
         )
-        # Unify semantic bind_entity IDs with anonymous Pillar 1 `obj_*` clusters atomically
-        # so downstream swept_clearance / mark_entity_held / scene_delta share ONE entity ID.
+        # Unify semantic bind_entity IDs with anonymous Pillar 1 `obj_*` / hybrid residual `res_*` clusters
+        # atomically so downstream swept_clearance / mark_entity_held / scene_delta share ONE entity ID.
         promoted_states: dict[str, Any] | None = None
         promoted_edges: tuple[Any, ...] | None = None
         eid_str = str(entry.entity_id)
+
+        def _is_anon_cluster_id(raw_id: str) -> bool:
+            for pfx in ("obj_", "res_"):
+                if raw_id.startswith(pfx) and raw_id[len(pfx):].isdigit():
+                    return True
+            return False
+
         if (
             newly_verified
             and entry.world_xyz_m is not None
             and head.entity_states_3d
             and eid_str not in head.entity_states_3d
-            and not (eid_str.startswith("obj_") and eid_str[4:].isdigit())
+            and not _is_anon_cluster_id(eid_str)
         ):
             pt_b = np.asarray(entry.world_xyz_m, dtype=np.float64).reshape(3)
             best_anon: str | None = None
             best_gap = 0.045
             for cand_id, cand_st in head.entity_states_3d.items():
                 cid_s = str(cand_id)
-                if not (cid_s.startswith("obj_") and cid_s[4:].isdigit()):
+                if not _is_anon_cluster_id(cid_s):
                     continue
                 if cid_s in self._bound_entities:
                     continue
@@ -6846,7 +6928,15 @@ class SpatialRelationEvaluator:
                 for k_id, st_val in head.entity_states_3d.items():
                     if k_id == best_anon:
                         prov = tuple(dict.fromkeys((*st_val.provenance_sources, f"bind:{eid_str}", f"alias_from:{best_anon}")))
-                        new_states[eid_str] = _dc_replace(st_val, entity_id=eid_str, provenance_sources=prov)
+                        replace_kwargs: dict[str, Any] = {
+                            "entity_id": eid_str,
+                            "provenance_sources": prov,
+                        }
+                        if hasattr(st_val, "is_residual"):
+                            replace_kwargs["is_residual"] = False
+                        if hasattr(st_val, "promoted_from_residual_id"):
+                            replace_kwargs["promoted_from_residual_id"] = best_anon
+                        new_states[eid_str] = _dc_replace(st_val, **replace_kwargs)
                     else:
                         sup_b = tuple(eid_str if s == best_anon else s for s in st_val.supported_by)
                         con_b = tuple(eid_str if c == best_anon else c for c in st_val.contained_in)

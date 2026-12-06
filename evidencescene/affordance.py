@@ -1935,55 +1935,69 @@ class AffordanceAnalyzer:
         raw_seed = seed_world_xyz_m
         if raw_seed is None:
             if entity_id not in self.evaluator._bound_entities:
-                return AffordanceQueryVerdict(
-                    decision="unknown",
-                    entity_id=entity_id,
-                    intent=intent,
-                    entity_geometry=None,
-                    hollow_rim=None,
-                    prior_consistency=empty_prior,
-                    proposals=(),
-                    approach_clearance=None,
-                    scene_cursor=rec.cursor,
-                    supporting_observations=supporting,
-                    decision_ns=decision_ns,
-                    decision_clock_id=decision_clock_id,
-                    freshness_status=fresh_status,
-                    reason="entity_not_bound_and_no_seed_provided",
-                    missing_evidence=(f"entity_binding:{entity_id}",),
-                    metrics=fresh_metrics,
+                snap_rec = self.evaluator.store.snapshot_at(rec.cursor)
+                st_p1 = (
+                    snap_rec.entity_states_3d.get(entity_id)
+                    if snap_rec is not None and snap_rec.entity_states_3d
+                    else None
                 )
-            b_status, b_reason, _, _, b_xyz, _ = self.evaluator._evaluate_bound_entity(rec, entity_id)
-            if b_status != "stationary" or b_xyz is None:
-                bound = self.evaluator._bound_entities[entity_id]
-                return AffordanceQueryVerdict(
-                    decision="unknown",
-                    entity_id=entity_id,
-                    intent=intent,
-                    entity_geometry=None,
-                    hollow_rim=None,
-                    prior_consistency=empty_prior,
-                    proposals=(),
-                    approach_clearance=None,
-                    scene_cursor=rec.cursor,
-                    supporting_observations=supporting,
-                    decision_ns=decision_ns,
-                    decision_clock_id=decision_clock_id,
-                    freshness_status=fresh_status,
-                    reason=f"bound_entity_not_stationary:{b_status}:{b_reason}",
-                    missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                    reobservation_hint=ReobservationHint(
+                if (
+                    st_p1 is not None
+                    and getattr(st_p1, "visibility", "unknown") in ("verified", "partial")
+                    and hasattr(st_p1, "obb")
+                ):
+                    raw_seed = tuple(float(v) for v in st_p1.obb.center_xyz_m)
+                else:
+                    return AffordanceQueryVerdict(
+                        decision="unknown",
+                        entity_id=entity_id,
+                        intent=intent,
+                        entity_geometry=None,
+                        hollow_rim=None,
+                        prior_consistency=empty_prior,
+                        proposals=(),
+                        approach_clearance=None,
+                        scene_cursor=rec.cursor,
+                        supporting_observations=supporting,
+                        decision_ns=decision_ns,
+                        decision_clock_id=decision_clock_id,
+                        freshness_status=fresh_status,
+                        reason="entity_not_bound_and_no_seed_provided",
+                        missing_evidence=(f"entity_binding:{entity_id}",),
+                        metrics=fresh_metrics,
+                    )
+            else:
+                b_status, b_reason, _, _, b_xyz, _ = self.evaluator._evaluate_bound_entity(rec, entity_id)
+                if b_status != "stationary" or b_xyz is None:
+                    bound = self.evaluator._bound_entities[entity_id]
+                    return AffordanceQueryVerdict(
+                        decision="unknown",
+                        entity_id=entity_id,
+                        intent=intent,
+                        entity_geometry=None,
+                        hollow_rim=None,
+                        prior_consistency=empty_prior,
+                        proposals=(),
+                        approach_clearance=None,
+                        scene_cursor=rec.cursor,
+                        supporting_observations=supporting,
+                        decision_ns=decision_ns,
+                        decision_clock_id=decision_clock_id,
+                        freshness_status=fresh_status,
+                        reason=f"bound_entity_not_stationary:{b_status}:{b_reason}",
                         missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
-                        target_entity_id=entity_id,
-                        region_id=None,
-                        recommended_camera_role="mobile",
-                        recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
-                        recommended_viewpoint_xyz_m=(bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22),
-                        reason="Re-observe target entity surface before synthesizing affordances.",
-                    ),
-                    metrics=fresh_metrics,
-                )
-            raw_seed = b_xyz
+                        reobservation_hint=ReobservationHint(
+                            missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                            target_entity_id=entity_id,
+                            region_id=None,
+                            recommended_camera_role="mobile",
+                            recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                            recommended_viewpoint_xyz_m=(bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22),
+                            reason="Re-observe target entity surface before synthesizing affordances.",
+                        ),
+                        metrics=fresh_metrics,
+                    )
+                raw_seed = b_xyz
 
         primary_cam = self.evaluator._select_primary_camera(rec)
         ctx = self.evaluator._resolve_pillar1_entity_and_support(

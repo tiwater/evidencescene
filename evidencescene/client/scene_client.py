@@ -76,6 +76,7 @@ class SceneWriter:
         station_xyyaw: Sequence[float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         drop_stale_observation: bool = False,
+        camera_fusion_policy: str = "auto",
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -101,6 +102,7 @@ class SceneWriter:
             "station_xyyaw": list(station_xyyaw) if station_xyyaw is not None else None,
             "expected_cursor": _cursor_opt(expected_cursor),
             "drop_stale_observation": drop_stale_observation,
+            "camera_fusion_policy": str(camera_fusion_policy),
             "transaction_id": transaction_id,
         }
         return self._transport.write(
@@ -137,6 +139,40 @@ class SceneWriter:
             "transaction_id": transaction_id,
         }
         return self._transport.write(self._scene_id, "track_step", payload, frames=frames)
+
+    def track_step_fast(
+        self,
+        frames: Sequence[Any],
+        *,
+        clock_id: str | None = None,
+        observation_ns: int | None = None,
+        entity_ids: Sequence[str] | None = None,
+        effector_poses_world: Mapping[str, Any] | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        roi_radius_m: float = 0.18,
+        stride: int = 4,
+        retain_frames: bool = False,
+        detect_intruders: bool = False,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Ultra-low-latency (<2 ms p95) sub-step tracking tick preserving surfels, clearance, and receptacles."""
+        payload: dict[str, Any] = {
+            "clock_id": clock_id,
+            "observation_ns": observation_ns,
+            "entity_ids": list(entity_ids) if entity_ids is not None else None,
+            "effector_poses_world": effector_poses_world,
+            "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+            "roi_radius_m": float(roi_radius_m),
+            "stride": int(stride),
+            "retain_frames": bool(retain_frames),
+            "detect_intruders": bool(detect_intruders),
+            "expected_cursor": _cursor_opt(expected_cursor),
+            "cursor": _cursor_opt(cursor),
+            "transaction_id": transaction_id,
+        }
+        return self._transport.write(self._scene_id, "track_step_fast", payload, frames=frames)
 
     def select_surface_target(
         self,
@@ -554,6 +590,7 @@ class SceneQueries:
         self,
         *,
         entity_id: str | None = None,
+        include_projected_bboxes: bool = True,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -561,6 +598,7 @@ class SceneQueries:
             "entity_states",
             {
                 "entity_id": entity_id,
+                "include_projected_bboxes": bool(include_projected_bboxes),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
             },

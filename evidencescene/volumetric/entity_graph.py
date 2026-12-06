@@ -436,6 +436,11 @@ class ObjectState3D:
     last_verified_cursor: Any | None
     provenance_sources: tuple[str, ...]
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    projected_bboxes_by_cam: Mapping[str, tuple[int, int, int, int]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+    is_residual: bool = False
+    promoted_from_residual_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.entity_id, str) or not self.entity_id.strip():
@@ -443,6 +448,17 @@ class ObjectState3D:
         if self.visibility not in ENTITY_VISIBILITY_STATES:
             raise ValueError(f"Invalid visibility {self.visibility!r}")
         object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
+        norm_boxes: dict[str, tuple[int, int, int, int]] = {}
+        for cid, box in dict(self.projected_bboxes_by_cam or {}).items():
+            if len(box) == 4:
+                norm_boxes[str(cid)] = (int(box[0]), int(box[1]), int(box[2]), int(box[3]))
+        object.__setattr__(self, "projected_bboxes_by_cam", MappingProxyType(norm_boxes))
+        object.__setattr__(self, "is_residual", bool(self.is_residual))
+        object.__setattr__(
+            self,
+            "promoted_from_residual_id",
+            str(self.promoted_from_residual_id) if self.promoted_from_residual_id is not None else None,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -466,6 +482,12 @@ class ObjectState3D:
             "observing_camera_ids": list(self.observing_camera_ids),
             "last_verified_cursor": _cursor_to_dict(self.last_verified_cursor),
             "provenance_sources": list(self.provenance_sources),
+            "projected_bboxes_by_cam": {
+                str(cid): [int(c) for c in box]
+                for cid, box in self.projected_bboxes_by_cam.items()
+            },
+            "is_residual": bool(self.is_residual),
+            "promoted_from_residual_id": self.promoted_from_residual_id,
             "metrics": dict(self.metrics),
         }
 
@@ -1776,6 +1798,98 @@ def _min_surface_distance_m(pts_a: np.ndarray, pts_b: np.ndarray) -> float:
     return float(d.min())
 
 
+_OBB_UNIT_CORNERS = np.array(
+    [
+        [-0.5, -0.5, -0.5],
+        [-0.5, -0.5, 0.5],
+        [-0.5, 0.5, -0.5],
+        [-0.5, 0.5, 0.5],
+        [0.5, -0.5, -0.5],
+        [0.5, -0.5, 0.5],
+        [0.5, 0.5, -0.5],
+        [0.5, 0.5, 0.5],
+    ],
+    dtype=np.float64,
+)
+
+
+def _is_anonymous_entity_id(entity_id: str) -> bool:
+    for pfx in ("obj_", "res_"):
+        if entity_id.startswith(pfx) and entity_id[len(pfx):].isdigit():
+            return True
+    return False
+
+
+def _project_obb_bboxes_by_cam(
+    obb: OrientedBox3D,
+    pts_w: np.ndarray | None,
+    views: Sequence[CalibratedViewAdapter],
+    observing_camera_ids: Sequence[str],
+) -> dict[str, tuple[int, int, int, int]]:
+    """Project an entity's 3D OBB into every calibrated view where it is unoccluded and in-FOV.
+
+    Returns ``{camera_id: (x0, y0, x1, y1)}`` clamped strictly to ``[0, W-1] x [0, H-1]``.
+    """
+    if not views:
+        return {}
+    c = obb.center_array()
+    ext = obb.extents_array()
+    R = obb.rotation_matrix()
+    corners_w = (_OBB_UNIT_CORNERS * ext[None, :]) @ R.T + c[None, :]
+    core_w = obb.sample_core_points_world()
+    obs_set = {str(cid) for cid in observing_camera_ids}
+    occ_tol = max(0.035, 0.55 * float(np.max(ext)))
+    out: dict[str, tuple[int, int, int, int]] = {}
+
+    for view in views:
+        h, w = view.height, view.width
+        if h <= 1 or w <= 1:
+            continue
+        is_obs_cam = str(view.camera_id) in obs_set
+        if not is_obs_cam:
+            # Verify the entity is genuinely unoccluded in this camera before emitting a 2D crop box
+            uc, vc, zc = view.project_world_points(core_w)
+            in_c = (zc >= view.min_depth_m) & (zc <= view.max_depth_m) & (uc >= 0.0) & (uc < w) & (vc >= 0.0) & (vc < h)
+            if int(np.sum(in_c)) < 2:
+                continue
+            ui = np.clip(np.rint(uc[in_c]).astype(np.int32), 0, w - 1)
+            vi = np.clip(np.rint(vc[in_c]).astype(np.int32), 0, h - 1)
+            val_c, z_obs = view.effective_valid_at(vi, ui)
+            if int(np.sum(val_c)) < 2:
+                continue
+            z_e = zc[in_c][val_c]
+            z_o = z_obs[val_c]
+            # Exclude cameras where an occluder sits strictly in front OR rays pass strictly behind
+            unoccluded = np.abs(z_o - z_e) <= occ_tol
+            if int(np.sum(unoccluded)) < 1:
+                continue
+
+        u, v, z = view.project_world_points(corners_w)
+        front = np.isfinite(z) & (z > 1e-3) & np.isfinite(u) & np.isfinite(v)
+        if int(np.sum(front)) < 2:
+            if pts_w is not None and len(pts_w) >= 2:
+                sub = pts_w[:: max(1, len(pts_w) // 32)][:32]
+                u, v, z = view.project_world_points(sub)
+                front = np.isfinite(z) & (z > 1e-3) & np.isfinite(u) & np.isfinite(v)
+            if int(np.sum(front)) < 2:
+                continue
+
+        u_f = u[front]
+        v_f = v[front]
+        u_min, u_max = float(np.min(u_f)), float(np.max(u_f))
+        v_min, v_max = float(np.min(v_f)), float(np.max(v_f))
+        if u_max < 0.0 or u_min >= float(w) or v_max < 0.0 or v_min >= float(h):
+            continue
+        x0 = max(0, min(w - 1, int(math.floor(u_min))))
+        y0 = max(0, min(h - 1, int(math.floor(v_min))))
+        x1 = max(0, min(w - 1, int(math.ceil(u_max))))
+        y1 = max(0, min(h - 1, int(math.ceil(v_max))))
+        if (x1 - x0) < 2 or (y1 - y0) < 2:
+            continue
+        out[str(view.camera_id)] = (x0, y0, x1, y1)
+    return out
+
+
 def build_volumetric_entity_graph(
     views: Sequence[CalibratedViewAdapter],
     *,
@@ -2150,23 +2264,28 @@ def build_volumetric_entity_graph(
                         used_all_ids.add(peid)
 
     # 4c. Deterministic monotonic ID allocation for newly appeared entities
+    # Hybrid unmasked residual clusters receive stable `res_XXXX` IDs (for zero-miss discovery);
+    # pure mask-free clusters retain `obj_N` IDs for full v4.0 compatibility.
     next_seq = max(0, int(min_next_entity_seq))
     if prev_states:
         for peid in prev_states.keys():
-            if peid.startswith("obj_"):
-                tail = peid[4:]
+            for pfx in ("obj_", "res_"):
+                if peid.startswith(pfx):
+                    tail = peid[len(pfx):]
+                    if tail.isdigit():
+                        next_seq = max(next_seq, int(tail) + 1)
+    for eid in used_all_ids:
+        for pfx in ("obj_", "res_"):
+            if eid.startswith(pfx):
+                tail = eid[len(pfx):]
                 if tail.isdigit():
                     next_seq = max(next_seq, int(tail) + 1)
-    for eid in used_all_ids:
-        if eid.startswith("obj_"):
-            tail = eid[4:]
-            if tail.isdigit():
-                next_seq = max(next_seq, int(tail) + 1)
     for idx in range(len(candidates)):
         if assigned_eids[idx] is None:
-            while f"obj_{next_seq}" in used_all_ids:
+            is_hybrid_res = "rgbd_residual_unmasked" in candidates[idx]["provenance"]
+            while f"obj_{next_seq}" in used_all_ids or f"res_{next_seq:04d}" in used_all_ids:
                 next_seq += 1
-            eid = f"obj_{next_seq}"
+            eid = f"res_{next_seq:04d}" if is_hybrid_res else f"obj_{next_seq}"
             next_seq += 1
             assigned_eids[idx] = eid
             used_all_ids.add(eid)
@@ -2398,6 +2517,22 @@ def build_volumetric_entity_graph(
         meta = dict(cand["cavity"])
         meta["point_count"] = int(len(cand["pts_w"]))
         meta["backface_observed"] = bool(n_cams >= 2)
+        prev_st = prev_states.get(eid) if prev_states else None
+        is_anon_eid = _is_anonymous_entity_id(eid)
+        is_res = bool(
+            is_anon_eid
+            and (
+                "rgbd_residual_unmasked" in cand["provenance"]
+                or cand["entity_id_hint"] is None
+            )
+        )
+        promoted_from = prev_st.promoted_from_residual_id if prev_st is not None else None
+        proj_boxes = _project_obb_bboxes_by_cam(
+            cand["obb"],
+            cand["pts_w"],
+            views,
+            cand["camera_ids"],
+        )
         states_3d[eid] = ObjectState3D(
             entity_id=eid,
             obb=cand["obb"],
@@ -2413,6 +2548,9 @@ def build_volumetric_entity_graph(
             last_verified_cursor=cursor,
             provenance_sources=cand["provenance"],
             metrics=meta,
+            projected_bboxes_by_cam=proj_boxes,
+            is_residual=is_res,
+            promoted_from_residual_id=promoted_from,
         )
 
     # Step 6: Mandatory ray-visibility & occlusion honesty for unmatched prior entities!
@@ -2449,6 +2587,9 @@ def build_volumetric_entity_graph(
                 last_verified_cursor=pstate.last_verified_cursor,
                 provenance_sources=pstate.provenance_sources,
                 metrics={**dict(pstate.metrics), "ray_visibility_status": ray_status, **ray_info},
+                projected_bboxes_by_cam=MappingProxyType({}),
+                is_residual=pstate.is_residual,
+                promoted_from_residual_id=pstate.promoted_from_residual_id,
             )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

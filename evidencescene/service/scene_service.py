@@ -682,6 +682,7 @@ class SceneService:
                     station_xyyaw=station_t,
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
                     drop_stale_observation=bool(p.get("drop_stale_observation", False)),
+                    camera_fusion_policy=str(p.get("camera_fusion_policy", "auto")),
                 )
                 return json_sanitize(res)
 
@@ -702,6 +703,31 @@ class SceneService:
                     effector_poses_world=eff_poses,
                     robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
                     detect_intruders=bool(p.get("detect_intruders", True)),
+                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
+                    cursor=self._parse_optional_cursor(p.get("cursor")),
+                )
+                return json_sanitize(res)
+
+            if action == "track_step_fast":
+                raw_frames = frames if frames is not None else p.get("frames", ())
+                coerced_frames = [_coerce_frame(f) for f in raw_frames]
+                eff_poses = None
+                if p.get("effector_poses_world") is not None:
+                    eff_poses = {
+                        str(k): np.asarray(v, dtype=np.float64)
+                        for k, v in p["effector_poses_world"].items()
+                    }
+                res = rt.track_step_fast(
+                    coerced_frames,
+                    clock_id=p.get("clock_id"),
+                    observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
+                    entity_ids=p.get("entity_ids"),
+                    effector_poses_world=eff_poses,
+                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                    roi_radius_m=float(p.get("roi_radius_m", 0.18)),
+                    stride=int(p.get("stride", 4)),
+                    retain_frames=bool(p.get("retain_frames", False)),
+                    detect_intruders=bool(p.get("detect_intruders", False)),
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
                     cursor=self._parse_optional_cursor(p.get("cursor")),
                 )
@@ -979,6 +1005,7 @@ class SceneService:
                     entity_id=p.get("entity_id"),
                     cursor=at_cur,
                     expected_cursor=exp_cur,
+                    include_projected_bboxes=bool(p.get("include_projected_bboxes", True)),
                 ),
                 at_cur,
             )
