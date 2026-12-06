@@ -895,14 +895,14 @@ class VolumetricClearanceField:
                 free_flat_all[unfree_idx[self_occ]] = True
         free_by_pose_all = free_flat_all.reshape(p_tot, n_q)
 
-        # 4. Aggregate exact per-segment verdicts & conservative safe travel distance
-        safe_dist = 0.0
-        stopped = False
-        overall_decision = "clear"
-        overall_reason = "swept_corridor_verified_observed_free"
-        first_block_seg: int | None = None
-        first_block_xyz: tuple[float, float, float] | None = None
-        blocking_eid: str | None = None
+        # 4. Aggregate exact per-segment verdicts & strict tri-state priority (blocked > unknown > clear)
+        #    while keeping safe_travel_distance_m conservatively bounded by min(first_unknown, first_collision).
+        first_collision_seg: int | None = None
+        first_collision_dist: float | None = None
+        first_collision_xyz: tuple[float, float, float] | None = None
+        first_collision_eid: str | None = None
+        first_unknown_seg: int | None = None
+        first_unknown_dist: float | None = None
         global_min_clear: float | None = float(pose_min_clear.min()) if np.isfinite(pose_min_clear).any() else None
         total_probes_all = int(free_flat_all.size)
         free_probes_all = int(np.sum(free_flat_all))
@@ -963,36 +963,58 @@ class VolumetricClearanceField:
                 )
             )
 
-            # Advance bounded safe_travel_distance_m until first block or conservative unknown boundary
-            if not stopped:
-                if seg_blocked_alpha is not None and (
-                    unknown_policy != "conservative"
-                    or seg_unobs_alpha is None
-                    or seg_blocked_alpha <= seg_unobs_alpha
-                ):
-                    prev_alpha = max(0.0, seg_blocked_alpha - (1.0 / max(1, n_poses - 1)))
-                    safe_dist = seg_start_dist + prev_alpha * seg_len
-                    overall_decision = "blocked"
-                    overall_reason = "swept_volume_collision_with_measured_surface"
-                    first_block_seg = seg_idx
-                    first_block_xyz = seg_first_contact
-                    blocking_eid = seg_block_eid
-                    stopped = True
-                elif seg_status == "unknown" and unknown_policy == "conservative":
-                    stop_alpha = seg_unobs_alpha if seg_unobs_alpha is not None else 0.0
-                    prev_alpha = max(0.0, stop_alpha - (1.0 / max(1, n_poses - 1)))
-                    safe_dist = seg_start_dist + prev_alpha * seg_len
-                    overall_decision = "unknown"
-                    overall_reason = "swept_corridor_enters_unobserved_or_occluded_space"
-                    first_block_seg = seg_idx
-                    stopped = True
-                else:
-                    safe_dist = seg_start_dist + seg_len
+            # Record earliest measured collision across ALL segments (never masked by earlier unknown!)
+            if seg_blocked_alpha is not None and first_collision_seg is None:
+                prev_alpha = max(0.0, seg_blocked_alpha - (1.0 / max(1, n_poses - 1)))
+                first_collision_seg = seg_idx
+                first_collision_dist = seg_start_dist + prev_alpha * seg_len
+                first_collision_xyz = seg_first_contact
+                first_collision_eid = seg_block_eid
+
+            # Record earliest conservative unknown boundary across ALL segments
+            if (
+                unknown_policy == "conservative"
+                and first_unknown_seg is None
+                and (seg_free_ratio < float(min_observed_free_ratio) or seg_unobs_alpha is not None)
+            ):
+                stop_alpha = seg_unobs_alpha if seg_unobs_alpha is not None else 0.0
+                prev_alpha = max(0.0, stop_alpha - (1.0 / max(1, n_poses - 1)))
+                first_unknown_seg = seg_idx
+                first_unknown_dist = seg_start_dist + prev_alpha * seg_len
 
         overall_free_ratio = free_probes_all / float(max(1, total_probes_all))
-        if overall_decision == "clear" and unknown_policy == "conservative" and overall_free_ratio < float(min_observed_free_ratio):
+        if first_collision_seg is not None:
+            # Strict priority: measured physical collision (`blocked`) always dominates `unknown`!
+            overall_decision = "blocked"
+            overall_reason = "swept_volume_collision_with_measured_surface"
+            first_block_seg: int | None = first_collision_seg
+            first_block_xyz: tuple[float, float, float] | None = first_collision_xyz
+            blocking_eid: str | None = first_collision_eid
+            assert first_collision_dist is not None
+            if unknown_policy == "conservative" and first_unknown_dist is not None:
+                safe_dist = min(first_collision_dist, first_unknown_dist)
+            else:
+                safe_dist = first_collision_dist
+        elif unknown_policy == "conservative" and (
+            first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)
+        ):
             overall_decision = "unknown"
-            overall_reason = "insufficient_observed_free_coverage"
+            overall_reason = (
+                "swept_corridor_enters_unobserved_or_occluded_space"
+                if first_unknown_seg is not None
+                else "insufficient_observed_free_coverage"
+            )
+            first_block_seg = first_unknown_seg
+            first_block_xyz = None
+            blocking_eid = None
+            safe_dist = first_unknown_dist if first_unknown_dist is not None else 0.0
+        else:
+            overall_decision = "clear"
+            overall_reason = "swept_corridor_verified_observed_free"
+            first_block_seg = None
+            first_block_xyz = None
+            blocking_eid = None
+            safe_dist = total_length
 
         safe_frac = (safe_dist / total_length) if total_length > 1e-9 else (1.0 if overall_decision == "clear" else 0.0)
         safe_frac = float(np.clip(safe_frac, 0.0, 1.0))

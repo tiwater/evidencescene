@@ -1721,3 +1721,117 @@ def test_field_bug2_held_object_self_obstruction_clearance_and_narrow_shelf() ->
     assert ver_app_wall.decision == "blocked", ver_app_wall
     assert ver_app_wall.max_safe_distance_m >= 0.08, ver_app_wall
     assert ver_app_wall.first_obstacle_xyz_m is not None and ver_app_wall.first_obstacle_xyz_m[0] >= -0.06
+
+
+def test_swept_clearance_blocked_dominates_exclude_mask_unknown_prefix() -> None:
+    """Pillar 2 regression (RoboColiseum v3.5): head-camera `exclude_mask` over `waypoints[0]`
+    makes seg 0 start `unknown` at alpha=0.0, which MUST NOT mask measured physical collisions
+    later in the same segment or subsequent segments (`blocked > unknown > clear`), while keeping
+    `safe_travel_distance_m` conservatively capped at `min(first_unknown_dist, first_collision_dist)`."""
+    cam_head = _look_at_opencv((0.0, -0.55, 0.72), (0.0, 0.0, 0.08))
+    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
+    # Front face at y = -0.02 is directly visible to `cam_head` and intersects the swept capsule at y = 0.0
+    wall_box = ((0.06, 0.14, -0.02, 0.06, 0.0, 0.22), (200, 60, 50))
+    tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.05), radius_m=0.018)
+
+    def _build_exclude_mask_over_point(frame: RGBDFrameInput, world_pt: tuple[float, float, float], pad_px: int = 18) -> np.ndarray:
+        h, w = frame.depth_m.shape
+        T_inv = np.linalg.inv(frame.world_from_camera_4x4)
+        p_cam = T_inv[:3, :3] @ np.asarray(world_pt, dtype=np.float64) + T_inv[:3, 3]
+        K = frame.intrinsics_3x3
+        uc = int(round(p_cam[0] * K[0, 0] / p_cam[2] + K[0, 2]))
+        vc = int(round(p_cam[1] * K[1, 1] / p_cam[2] + K[1, 2]))
+        mask = np.zeros((h, w), dtype=bool)
+        mask[max(0, vc - pad_px) : min(h, vc + pad_px + 1), max(0, uc - pad_px) : min(w, uc + pad_px + 1)] = True
+        return mask
+
+    wp0 = (-0.18, 0.0, 0.10)
+    wp_mid = (-0.06, 0.0, 0.10)
+    wp_hit = (0.12, 0.0, 0.10)
+
+    # Scene 1: head camera with robot-arm `exclude_mask` covering `waypoints[0]` + physical obstacle ahead!
+    raw_obs = _render_raycast_frame(
+        camera_id="head",
+        width=200,
+        height=150,
+        fx=180.0,
+        fy=180.0,
+        world_from_camera=cam_head,
+        boxes=[wall_box],
+    )
+    excl = _build_exclude_mask_over_point(raw_obs, wp0, pad_px=20)
+    masked_obs = RGBDFrameInput(
+        camera_id=raw_obs.camera_id,
+        rgb_u8=raw_obs.rgb_u8,
+        depth_m=raw_obs.depth_m,
+        intrinsics_3x3=raw_obs.intrinsics_3x3,
+        world_from_camera_4x4=raw_obs.world_from_camera_4x4,
+        mount=raw_obs.mount,
+        exclude_mask=excl,
+    )
+    rt = EvidenceSceneRuntime(frame_id="world")
+    rt.ingest_frames(
+        [masked_obs],
+        clock_id="clk",
+        observation_ns=100_000_000,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=True,
+    )
+
+    # Case A: multi-segment (seg 0 starts in exclude_mask -> unknown; seg 1 collides with wall_box!)
+    ver_multi = rt.check_swept_clearance([wp0, wp_mid, wp_hit], tool_cap, step_m=0.010)
+    assert ver_multi.decision == "blocked", ver_multi
+    assert ver_multi.first_blocking_segment == 1, ver_multi
+    assert ver_multi.first_blocking_xyz_m is not None, ver_multi
+    assert 0.04 <= ver_multi.first_blocking_xyz_m[0] <= 0.16, ver_multi.first_blocking_xyz_m
+    assert ver_multi.blocking_entity_id is not None, ver_multi
+    assert ver_multi.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6), ver_multi
+    assert ver_multi.safe_travel_fraction == pytest.approx(0.0, abs=1e-6), ver_multi
+    assert ver_multi.reobservation_hint is None, ver_multi
+    assert ver_multi.segments[0].status == "unknown"
+    assert ver_multi.segments[1].status == "blocked" and ver_multi.segments[1].occupied_voxel_count > 0
+
+    # Case B: single-segment (seg 0 starts in exclude_mask at alpha=0.0 AND hits wall_box later in seg 0!)
+    ver_single = rt.check_swept_clearance([wp0, wp_hit], tool_cap, step_m=0.010)
+    assert ver_single.decision == "blocked", ver_single
+    assert ver_single.first_blocking_segment == 0, ver_single
+    assert ver_single.first_blocking_xyz_m is not None, ver_single
+    assert ver_single.blocking_entity_id is not None, ver_single
+    assert ver_single.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6), ver_single
+    assert ver_single.safe_travel_fraction == pytest.approx(0.0, abs=1e-6), ver_single
+    assert ver_single.reobservation_hint is None, ver_single
+
+    # Case C (Control): no physical obstacle ahead -> exclude_mask over wp0 MUST still stay `unknown` (never `clear`!)
+    raw_clear = _render_raycast_frame(
+        camera_id="head",
+        width=200,
+        height=150,
+        fx=180.0,
+        fy=180.0,
+        world_from_camera=cam_head,
+        boxes=[],
+    )
+    masked_clear = RGBDFrameInput(
+        camera_id=raw_clear.camera_id,
+        rgb_u8=raw_clear.rgb_u8,
+        depth_m=raw_clear.depth_m,
+        intrinsics_3x3=raw_clear.intrinsics_3x3,
+        world_from_camera_4x4=raw_clear.world_from_camera_4x4,
+        mount=raw_clear.mount,
+        exclude_mask=_build_exclude_mask_over_point(raw_clear, wp0, pad_px=20),
+    )
+    rt_clear = EvidenceSceneRuntime(frame_id="world")
+    rt_clear.ingest_frames(
+        [masked_clear],
+        clock_id="clk",
+        observation_ns=100_000_000,
+        plane_hint=plane,
+        enable_entity_graph=False,
+        enable_clearance_field=True,
+    )
+    ver_ctrl = rt_clear.check_swept_clearance([wp0, wp_mid, wp_hit], tool_cap, step_m=0.010)
+    assert ver_ctrl.decision == "unknown", ver_ctrl
+    assert ver_ctrl.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6), ver_ctrl
+    assert ver_ctrl.reobservation_hint is not None, ver_ctrl
+
