@@ -21,9 +21,10 @@ from evidencescene import (
     surface,
     teleop,
     tracking,
+    volumetric,
 )
 
-__version__ = "4.0.0a1"
+__version__ = "4.0.0a2"
 __all__ = [
     "__version__",
     "affordance",
@@ -40,4 +41,5 @@ __all__ = [
     "surface",
     "teleop",
     "tracking",
+    "volumetric",
 ]

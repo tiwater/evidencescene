@@ -1,0 +1,1791 @@
+"""Unified 3D Volumetric Entity Graph & automatic ``pre -> post`` SceneStateDiff.
+
+Implements EvidenceScene v4 Pillar 1:
+- Dual-mode multi-view RGB-D fusion:
+  1. Mask-assisted mode (consumes optional external 2D masks/boxes from SAM3/GDINO
+     without ever calling a VLM inside EvidenceScene);
+  2. Mask-free pure RGB-D mode (fast bounded 3D voxel connected-component clustering
+     with concave-container interior-object splitting).
+- Persistent per-entity ``ObjectState3D`` (3D OBB, principal axis, vertical height
+  distribution, Lab appearance signature, ``supported_by`` / ``contained_in`` /
+  ``adjacent_contact`` relation edges, and explicit epistemic visibility).
+- Automatic ``compute_scene_delta(before_state, after_state)`` with mandatory
+  calibrated depth-ray occlusion honesty: occluded, masked, or out-of-FOV entities
+  MUST report ``delta_class="occluded_unknown"`` and are NEVER falsely classified
+  as ``"disappeared_observed_free"``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+import time
+from types import MappingProxyType
+from typing import Any, Mapping, Sequence
+
+import cv2
+import numpy as np
+from scipy import ndimage
+
+VOLUMETRIC_RELATIONS = frozenset({"supported_by", "contained_in", "adjacent_contact"})
+
+ENTITY_VISIBILITY_STATES = frozenset(
+    {
+        "verified",
+        "partial",
+        "occluded",
+        "out_of_fov",
+        "held",
+        "unknown",
+    }
+)
+
+DELTA_CLASSES = frozenset(
+    {
+        "stationary",
+        "translated",
+        "rotated",
+        "translated_and_rotated",
+        "lifted",
+        "placed_on",
+        "placed_in",
+        "removed_from",
+        "appeared",
+        "disappeared_observed_free",
+        "occluded_unknown",
+        "unknown",
+    }
+)
+
+
+def _cursor_to_dict(cursor: Any) -> dict[str, Any] | None:
+    if cursor is None:
+        return None
+    if isinstance(cursor, Mapping):
+        return {
+            "scene_id": str(cursor["scene_id"]),
+            "epoch": int(cursor["epoch"]),
+            "revision": int(cursor["revision"]),
+        }
+    return {
+        "scene_id": str(cursor.scene_id),
+        "epoch": int(cursor.epoch),
+        "revision": int(cursor.revision),
+    }
+
+
+def _fast_lab_signature(rgb_u8: np.ndarray, *, max_samples: int = 256, bins: int = 8) -> tuple[tuple[float, float, float], tuple[float, ...]]:
+    """Fast vectorized Lab mean + normalized 3x8 histogram using OpenCV C++ kernels."""
+    arr = np.asarray(rgb_u8)
+    if arr.size == 0:
+        return (0.0, 128.0, 128.0), tuple(0.0 for _ in range(3 * bins))
+    flat = arr.reshape(-1, 3)
+    if len(flat) > max_samples:
+        step = max(1, len(flat) // max_samples)
+        flat = flat[::step][:max_samples]
+    flat_u8 = np.ascontiguousarray(flat, dtype=np.uint8).reshape(1, -1, 3)
+    lab = cv2.cvtColor(flat_u8, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float64)
+    mean_lab = (float(lab[:, 0].mean()), float(lab[:, 1].mean()), float(lab[:, 2].mean()))
+    hists = []
+    for ch in range(3):
+        h, _ = np.histogram(lab[:, ch], bins=bins, range=(0.0, 256.0))
+        hf = h.astype(np.float64)
+        s = float(hf.sum())
+        if s > 0.0:
+            hf /= s
+        hists.append(hf)
+    vec = np.concatenate(hists)
+    norm = float(np.linalg.norm(vec))
+    if norm > 1e-9:
+        vec /= norm
+    return mean_lab, tuple(float(x) for x in vec)
+
+
+def _lab_similarity(
+    mean_a: tuple[float, float, float],
+    hist_a: tuple[float, ...],
+    mean_b: tuple[float, float, float],
+    hist_b: tuple[float, ...],
+) -> float:
+    ha = np.asarray(hist_a, dtype=np.float64)
+    hb = np.asarray(hist_b, dtype=np.float64)
+    cos_sim = float(np.clip(np.dot(ha, hb), 0.0, 1.0)) if ha.size == hb.size and ha.size > 0 else 0.0
+    ma = np.asarray(mean_a, dtype=np.float64)
+    mb = np.asarray(mean_b, dtype=np.float64)
+    # Weight chroma (a, b) slightly higher than luminance L for lighting robustness
+    d = float(np.sqrt(0.35 * (ma[0] - mb[0]) ** 2 + (ma[1] - mb[1]) ** 2 + (ma[2] - mb[2]) ** 2))
+    mean_sim = float(np.clip(1.0 - d / 72.0, 0.0, 1.0))
+    return float(0.55 * cos_sim + 0.45 * mean_sim)
+
+
+@dataclass(frozen=True)
+class CalibratedViewAdapter:
+    """Normalized OpenCV-convention calibrated RGB-D frame consumed by volumetric builders."""
+
+    camera_id: str
+    rgb_u8: np.ndarray  # HxWx3 uint8
+    depth_m: np.ndarray  # HxW float metric depth
+    intrinsics_3x3: np.ndarray  # 3x3 K
+    world_from_camera_4x4: np.ndarray  # 4x4 SE(3), OpenCV (+Z forward, +Y down)
+    min_depth_m: float = 0.03
+    max_depth_m: float = 4.00
+    valid_mask: np.ndarray | None = None
+    exclude_mask: np.ndarray | None = None
+
+    @property
+    def height(self) -> int:
+        return int(self.depth_m.shape[0])
+
+    @property
+    def width(self) -> int:
+        return int(self.depth_m.shape[1])
+
+    def effective_valid_mask(self) -> np.ndarray:
+        z = self.depth_m
+        mask = np.isfinite(z) & (z >= float(self.min_depth_m)) & (z <= float(self.max_depth_m))
+        if self.valid_mask is not None:
+            mask &= np.asarray(self.valid_mask, dtype=np.bool_)
+        if self.exclude_mask is not None:
+            mask &= ~np.asarray(self.exclude_mask, dtype=np.bool_)
+        return mask
+
+    def camera_from_world(self) -> tuple[np.ndarray, np.ndarray]:
+        R = self.world_from_camera_4x4[:3, :3]
+        t = self.world_from_camera_4x4[:3, 3]
+        return R.T, -(R.T @ t)
+
+    def project_world_points(self, pts_world: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        R_cw, t_cw = self.camera_from_world()
+        pts_c = np.asarray(pts_world, dtype=np.float64).reshape(-1, 3) @ R_cw.T + t_cw[None, :]
+        z = pts_c[:, 2]
+        K = self.intrinsics_3x3
+        safe_z = np.where(z > 1e-6, z, 1.0)
+        u = K[0, 0] * (pts_c[:, 0] / safe_z) + K[0, 2]
+        v = K[1, 1] * (pts_c[:, 1] / safe_z) + K[1, 2]
+        return u, v, z
+
+
+@dataclass(frozen=True)
+class EntityMaskHint2D:
+    """Optional provenance-tagged 2D mask/box cue supplied by an upstream detector (e.g. SAM3/GDINO)."""
+
+    camera_id: str
+    mask_bool_hw: np.ndarray | None = None
+    bbox_xyxy: tuple[float, float, float, float] | None = None
+    hint_id: str = ""
+    source_id: str = "external_2d_detector"
+    entity_id_hint: str | None = None
+    confidence: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.camera_id, str) or not self.camera_id.strip():
+            raise ValueError("camera_id must be a non-empty string")
+        if self.mask_bool_hw is None and self.bbox_xyxy is None:
+            raise ValueError("EntityMaskHint2D requires either mask_bool_hw or bbox_xyxy")
+        if self.bbox_xyxy is not None:
+            arr = tuple(float(v) for v in self.bbox_xyxy)
+            if len(arr) != 4 or not all(math.isfinite(v) for v in arr):
+                raise ValueError("bbox_xyxy must contain 4 finite numbers")
+            object.__setattr__(self, "bbox_xyxy", arr)
+        if not math.isfinite(float(self.confidence)):
+            raise ValueError("confidence must be finite")
+
+
+@dataclass(frozen=True)
+class OrientedBox3D:
+    """Right-handed 3D oriented bounding box in the scene frame."""
+
+    center_xyz_m: tuple[float, float, float]
+    extents_xyz_m: tuple[float, float, float]
+    rotation_3x3: tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]
+    principal_axis_xyz: tuple[float, float, float]
+    up_alignment_cos: float
+
+    def rotation_matrix(self) -> np.ndarray:
+        return np.asarray(self.rotation_3x3, dtype=np.float64).reshape(3, 3)
+
+    def center_array(self) -> np.ndarray:
+        return np.asarray(self.center_xyz_m, dtype=np.float64)
+
+    def extents_array(self) -> np.ndarray:
+        return np.asarray(self.extents_xyz_m, dtype=np.float64)
+
+    def xy_area_m2(self) -> float:
+        return float(max(1e-6, self.extents_xyz_m[0] * self.extents_xyz_m[1]))
+
+    def contains_xy(self, xy_world: Sequence[float], *, margin_m: float = 0.0) -> bool:
+        c = self.center_array()
+        R = self.rotation_matrix()
+        d = np.array([float(xy_world[0]) - c[0], float(xy_world[1]) - c[1], 0.0], dtype=np.float64)
+        local = R.T @ d
+        hx = 0.5 * self.extents_xyz_m[0] + float(margin_m)
+        hy = 0.5 * self.extents_xyz_m[1] + float(margin_m)
+        return bool(abs(local[0]) <= hx and abs(local[1]) <= hy)
+
+    def sample_core_points_world(self) -> np.ndarray:
+        """Return 7 representative points (center + 6 inset face centers) in world frame."""
+        c = self.center_array()
+        R = self.rotation_matrix()
+        hx, hy, hz = 0.35 * self.extents_xyz_m[0], 0.35 * self.extents_xyz_m[1], 0.35 * self.extents_xyz_m[2]
+        local = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [hx, 0.0, 0.0],
+                [-hx, 0.0, 0.0],
+                [0.0, hy, 0.0],
+                [0.0, -hy, 0.0],
+                [0.0, 0.0, hz],
+                [0.0, 0.0, -hz],
+            ],
+            dtype=np.float64,
+        )
+        return local @ R.T + c[None, :]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "center_xyz_m": [round(float(v), 5) for v in self.center_xyz_m],
+            "extents_xyz_m": [round(float(v), 5) for v in self.extents_xyz_m],
+            "rotation_3x3": [[round(float(x), 6) for x in row] for row in self.rotation_3x3],
+            "principal_axis_xyz": [round(float(v), 6) for v in self.principal_axis_xyz],
+            "up_alignment_cos": round(float(self.up_alignment_cos), 5),
+        }
+
+
+@dataclass(frozen=True)
+class HeightDistribution3D:
+    """Robust vertical profile relative to scene frame and local support plane."""
+
+    z_min_m: float
+    z_p10_m: float
+    z_p50_m: float
+    z_p90_m: float
+    z_max_m: float
+    support_plane_z_m: float | None
+    clearance_above_support_m: float | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "z_min_m": round(float(self.z_min_m), 5),
+            "z_p10_m": round(float(self.z_p10_m), 5),
+            "z_p50_m": round(float(self.z_p50_m), 5),
+            "z_p90_m": round(float(self.z_p90_m), 5),
+            "z_max_m": round(float(self.z_max_m), 5),
+            "support_plane_z_m": round(float(self.support_plane_z_m), 5) if self.support_plane_z_m is not None else None,
+            "clearance_above_support_m": (
+                round(float(self.clearance_above_support_m), 5) if self.clearance_above_support_m is not None else None
+            ),
+        }
+
+
+@dataclass(frozen=True)
+class VolumetricRelationEdge:
+    """Directed physical relation edge in the 3D volumetric entity graph."""
+
+    subject_id: str
+    object_id: str
+    relation: str  # "supported_by" | "contained_in" | "adjacent_contact"
+    confidence: float
+    overlap_xy_ratio: float
+    vertical_gap_m: float
+    observability: str = "verified"  # "verified" | "partial" | "unknown"
+
+    def __post_init__(self) -> None:
+        if self.relation not in VOLUMETRIC_RELATIONS:
+            raise ValueError(f"Invalid relation {self.relation!r}; expected one of {sorted(VOLUMETRIC_RELATIONS)}")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "subject_id": self.subject_id,
+            "object_id": self.object_id,
+            "relation": self.relation,
+            "confidence": round(float(self.confidence), 4),
+            "overlap_xy_ratio": round(float(self.overlap_xy_ratio), 4),
+            "vertical_gap_m": round(float(self.vertical_gap_m), 5),
+            "observability": self.observability,
+        }
+
+
+@dataclass(frozen=True)
+class ObjectState3D:
+    """Persistent multi-view 3D volumetric entity state committed into SceneStore."""
+
+    entity_id: str
+    obb: OrientedBox3D
+    height: HeightDistribution3D
+    surface_ref: Any | None
+    voxel_count: int
+    mean_lab: tuple[float, float, float]
+    lab_hist: tuple[float, ...]
+    supported_by: tuple[str, ...]
+    contained_in: tuple[str, ...]
+    visibility: str
+    observing_camera_ids: tuple[str, ...]
+    last_verified_cursor: Any | None
+    provenance_sources: tuple[str, ...]
+    metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.entity_id, str) or not self.entity_id.strip():
+            raise ValueError("entity_id must be a non-empty string")
+        if self.visibility not in ENTITY_VISIBILITY_STATES:
+            raise ValueError(f"Invalid visibility {self.visibility!r}")
+        object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "entity_id": self.entity_id,
+            "obb": self.obb.to_dict(),
+            "height": self.height.to_dict(),
+            "surface_ref": (
+                {
+                    "owner_id": self.surface_ref.owner_id,
+                    "owner_epoch": int(self.surface_ref.owner_epoch),
+                    "owner_version": int(self.surface_ref.owner_version),
+                }
+                if self.surface_ref is not None
+                else None
+            ),
+            "voxel_count": int(self.voxel_count),
+            "mean_lab": [round(float(v), 3) for v in self.mean_lab],
+            "supported_by": list(self.supported_by),
+            "contained_in": list(self.contained_in),
+            "visibility": self.visibility,
+            "observing_camera_ids": list(self.observing_camera_ids),
+            "last_verified_cursor": _cursor_to_dict(self.last_verified_cursor),
+            "provenance_sources": list(self.provenance_sources),
+            "metrics": dict(self.metrics),
+        }
+
+
+@dataclass(frozen=True)
+class ObjectStateDelta:
+    """Evidence-gated geometric & relational diff for one entity across ``[before, after]``."""
+
+    entity_id: str
+    before_cursor: Any
+    after_cursor: Any
+    delta_class: str
+    translation_xyz_m: tuple[float, float, float] | None
+    translation_norm_m: float | None
+    rotation_angle_deg: float | None
+    tilt_change_deg: float | None
+    height_p50_delta_m: float | None
+    support_added: tuple[str, ...]
+    support_removed: tuple[str, ...]
+    containment_added: tuple[str, ...]
+    containment_removed: tuple[str, ...]
+    before_visibility: str
+    after_visibility: str
+    reason: str
+    metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        if self.delta_class not in DELTA_CLASSES:
+            raise ValueError(f"Invalid delta_class {self.delta_class!r}")
+        object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "entity_id": self.entity_id,
+            "before_cursor": _cursor_to_dict(self.before_cursor),
+            "after_cursor": _cursor_to_dict(self.after_cursor),
+            "delta_class": self.delta_class,
+            "translation_xyz_m": [round(float(v), 5) for v in self.translation_xyz_m] if self.translation_xyz_m is not None else None,
+            "translation_norm_m": round(float(self.translation_norm_m), 5) if self.translation_norm_m is not None else None,
+            "rotation_angle_deg": round(float(self.rotation_angle_deg), 3) if self.rotation_angle_deg is not None else None,
+            "tilt_change_deg": round(float(self.tilt_change_deg), 3) if self.tilt_change_deg is not None else None,
+            "height_p50_delta_m": round(float(self.height_p50_delta_m), 5) if self.height_p50_delta_m is not None else None,
+            "support_added": list(self.support_added),
+            "support_removed": list(self.support_removed),
+            "containment_added": list(self.containment_added),
+            "containment_removed": list(self.containment_removed),
+            "before_visibility": self.before_visibility,
+            "after_visibility": self.after_visibility,
+            "reason": self.reason,
+            "metrics": dict(self.metrics),
+        }
+
+
+@dataclass(frozen=True)
+class SceneStateDiff:
+    """Complete ``pre -> post`` volumetric spatial state diff."""
+
+    before_cursor: Any
+    after_cursor: Any
+    entity_deltas: Mapping[str, ObjectStateDelta]
+    changed_entity_ids: tuple[str, ...]
+    unobserved_entity_ids: tuple[str, ...]
+    support_edges_added: tuple[VolumetricRelationEdge, ...]
+    support_edges_removed: tuple[VolumetricRelationEdge, ...]
+    containment_edges_added: tuple[VolumetricRelationEdge, ...]
+    containment_edges_removed: tuple[VolumetricRelationEdge, ...]
+    latency_ms: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "entity_deltas", MappingProxyType(dict(self.entity_deltas)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "before_cursor": _cursor_to_dict(self.before_cursor),
+            "after_cursor": _cursor_to_dict(self.after_cursor),
+            "entity_deltas": {eid: d.to_dict() for eid, d in self.entity_deltas.items()},
+            "changed_entity_ids": list(self.changed_entity_ids),
+            "unobserved_entity_ids": list(self.unobserved_entity_ids),
+            "support_edges_added": [e.to_dict() for e in self.support_edges_added],
+            "support_edges_removed": [e.to_dict() for e in self.support_edges_removed],
+            "containment_edges_added": [e.to_dict() for e in self.containment_edges_added],
+            "containment_edges_removed": [e.to_dict() for e in self.containment_edges_removed],
+            "latency_ms": round(float(self.latency_ms), 4),
+        }
+
+
+@dataclass(frozen=True)
+class VolumetricEntityGraphResult:
+    """Output bundle produced by :func:`build_volumetric_entity_graph` for atomic ``commit_bundle``."""
+
+    entity_states_3d: Mapping[str, ObjectState3D]
+    relation_edges: tuple[VolumetricRelationEdge, ...]
+    support_plane_z_m: float
+    mode: str  # "mask_assisted" | "mask_free"
+    latency_ms: float
+    metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+
+def fit_oriented_box_3d(
+    points_world_m: np.ndarray,
+    *,
+    min_extent_m: float = 0.006,
+) -> OrientedBox3D:
+    """Fit a right-handed 3D OBB (minimum-area XY hull + robust vertical span + 3D PCA principal axis)."""
+    pts = np.asarray(points_world_m, dtype=np.float64).reshape(-1, 3)
+    if len(pts) == 0:
+        raise ValueError("fit_oriented_box_3d requires at least one 3D point")
+
+    z = pts[:, 2]
+    z_lo = float(np.percentile(z, 2)) if len(pts) >= 12 else float(z.min())
+    z_hi = float(np.percentile(z, 98)) if len(pts) >= 12 else float(z.max())
+    dz = max(float(min_extent_m), z_hi - z_lo)
+    cz = 0.5 * (z_lo + z_hi)
+
+    # Subsample XY for ultra-fast C++ minAreaRect (< 0.03 ms)
+    xy = pts[:, :2]
+    if len(xy) > 256:
+        step = max(1, len(xy) // 256)
+        xy_sub = xy[::step][:256]
+    else:
+        xy_sub = xy
+
+    if len(xy_sub) >= 3:
+        xy_mm = np.ascontiguousarray((xy_sub * 1000.0).astype(np.float32))
+        (rcx_mm, rcy_mm), (rw_mm, rh_mm), angle_deg = cv2.minAreaRect(xy_mm)
+        cx = float(rcx_mm) / 1000.0
+        cy = float(rcy_mm) / 1000.0
+        w_m = max(float(min_extent_m), float(rw_mm) / 1000.0)
+        h_m = max(float(min_extent_m), float(rh_mm) / 1000.0)
+        theta = math.radians(float(angle_deg))
+        if w_m < h_m:
+            w_m, h_m = h_m, w_m
+            theta += 0.5 * math.pi
+        # Canonicalize XY major axis into [-pi/2, pi/2) to prevent arbitrary 180-deg flips
+        c_th = math.cos(theta)
+        s_th = math.sin(theta)
+        if c_th < -1e-9 or (abs(c_th) <= 1e-9 and s_th < 0.0):
+            c_th, s_th = -c_th, -s_th
+        e1 = np.array([c_th, s_th, 0.0], dtype=np.float64)
+        e2 = np.array([-s_th, c_th, 0.0], dtype=np.float64)
+        e3 = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+        dx, dy = w_m, h_m
+    else:
+        cx = float(0.5 * (xy[:, 0].min() + xy[:, 0].max()))
+        cy = float(0.5 * (xy[:, 1].min() + xy[:, 1].max()))
+        dx = max(float(min_extent_m), float(xy[:, 0].max() - xy[:, 0].min()))
+        dy = max(float(min_extent_m), float(xy[:, 1].max() - xy[:, 1].min()))
+        e1 = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        e2 = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+        e3 = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+
+    R = np.column_stack([e1, e2, e3])
+    if float(np.linalg.det(R)) < 0.0:
+        R[:, 1] *= -1.0
+
+    # Dominant 3D principal axis via 3D PCA (captures tilted rods / tall cylinders / elongated boxes)
+    if len(pts) >= 4:
+        p_sub = pts[:: max(1, len(pts) // 256)] if len(pts) > 256 else pts
+        centered = p_sub - p_sub.mean(axis=0, keepdims=True)
+        cov = (centered.T @ centered) / float(len(centered))
+        evals, evecs = np.linalg.eigh(cov)
+        dom = evecs[:, 2].astype(np.float64)
+        nrm = float(np.linalg.norm(dom))
+        if nrm > 1e-9:
+            dom /= nrm
+        else:
+            dom = e3.copy()
+        if dom[2] < -1e-9 or (abs(dom[2]) <= 1e-9 and (dom[0] < -1e-9 or (abs(dom[0]) <= 1e-9 and dom[1] < 0.0))):
+            dom = -dom
+    else:
+        dom = e3.copy()
+
+    return OrientedBox3D(
+        center_xyz_m=(cx, cy, cz),
+        extents_xyz_m=(float(dx), float(dy), float(dz)),
+        rotation_3x3=(
+            (float(R[0, 0]), float(R[0, 1]), float(R[0, 2])),
+            (float(R[1, 0]), float(R[1, 1]), float(R[1, 2])),
+            (float(R[2, 0]), float(R[2, 1]), float(R[2, 2])),
+        ),
+        principal_axis_xyz=(float(dom[0]), float(dom[1]), float(dom[2])),
+        up_alignment_cos=float(abs(dom[2])),
+    )
+
+
+def _estimate_support_plane_z(pts_w: np.ndarray) -> float:
+    if len(pts_w) < 16:
+        return float(np.min(pts_w[:, 2])) if len(pts_w) else 0.0
+    z = pts_w[:, 2]
+    z_lo = float(np.percentile(z, 1))
+    z_hi = float(np.percentile(z, 95))
+    if not (math.isfinite(z_lo) and math.isfinite(z_hi)) or (z_hi - z_lo) < 0.006:
+        return float(np.median(z))
+    bins = max(4, min(180, int(math.ceil((z_hi - z_lo) / 0.008))))
+    hist, edges = np.histogram(z, bins=bins, range=(z_lo, z_hi))
+    # Support plane lies in the lower 65% of the scene Z span
+    max_idx = max(1, int(math.ceil(0.65 * len(hist))))
+    peak = int(np.argmax(hist[:max_idx]))
+    lo, hi = float(edges[peak]) - 0.008, float(edges[peak + 1]) + 0.008
+    inliers = z[(z >= lo) & (z <= hi)]
+    return float(np.median(inliers)) if len(inliers) >= 12 else float(np.median(z))
+
+
+def _backproject_view_points(
+    view: CalibratedViewAdapter,
+    *,
+    stride: int = 2,
+    pixel_mask: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Vectorized OpenCV back-projection returning (world_pts_nx3, rgb_nx3)."""
+    st = max(1, int(stride))
+    eff = view.effective_valid_mask()
+    if pixel_mask is not None:
+        eff = eff & pixel_mask
+    if st > 1:
+        sub_mask = eff[::st, ::st]
+        vs, us = np.nonzero(sub_mask)
+        if len(vs) == 0:
+            return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.uint8)
+        vs_abs = vs * st
+        us_abs = us * st
+    else:
+        vs_abs, us_abs = np.nonzero(eff)
+        if len(vs_abs) == 0:
+            return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.uint8)
+
+    zs = view.depth_m[vs_abs, us_abs].astype(np.float64)
+    K = view.intrinsics_3x3
+    fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+    xc = (us_abs.astype(np.float64) - cx) * zs / fx
+    yc = (vs_abs.astype(np.float64) - cy) * zs / fy
+    pts_c = np.column_stack([xc, yc, zs])
+    R = view.world_from_camera_4x4[:3, :3]
+    t = view.world_from_camera_4x4[:3, 3]
+    pts_w = pts_c @ R.T + t[None, :]
+    rgb = view.rgb_u8[vs_abs, us_abs]
+    return pts_w, rgb
+
+
+def _detect_cavity_and_interior_split(
+    pts_w: np.ndarray,
+    rgb_u8: np.ndarray,
+    *,
+    cell_m: float = 0.008,
+    min_rim_drop_m: float = 0.014,
+) -> tuple[dict[str, Any], list[tuple[np.ndarray, np.ndarray]]]:
+    """Detect whether a 3D cluster is a concave container and split any nested interior foreground objects.
+
+    Returns ``(cavity_metrics, split_children)``. When no interior child object is found,
+    ``split_children`` is empty while ``cavity_metrics["is_concave_container"]`` still flags
+    empty concave vessels (bowls/boxes/trays) for downstream containment relations.
+    """
+    if len(pts_w) < 28:
+        return {"is_concave_container": False}, []
+    xy = pts_w[:, :2]
+    z = pts_w[:, 2]
+    x_min, y_min = float(xy[:, 0].min()), float(xy[:, 1].min())
+    x_max, y_max = float(xy[:, 0].max()), float(xy[:, 1].max())
+    span_x, span_y = x_max - x_min, y_max - y_min
+    if min(span_x, span_y) < 0.065:
+        return {"is_concave_container": False}, []
+
+    nx = max(6, min(64, int(math.ceil(span_x / cell_m)) + 1))
+    ny = max(6, min(64, int(math.ceil(span_y / cell_m)) + 1))
+    ix = np.clip(((xy[:, 0] - x_min) / max(span_x, 1e-6) * (nx - 1)).astype(np.int32), 0, nx - 1)
+    iy = np.clip(((xy[:, 1] - y_min) / max(span_y, 1e-6) * (ny - 1)).astype(np.int32), 0, ny - 1)
+
+    z_grid = np.full((ny, nx), -np.inf, dtype=np.float64)
+    np.maximum.at(z_grid, (iy, ix), z)
+    occ = np.isfinite(z_grid)
+    if int(occ.sum()) < 16:
+        return {"is_concave_container": False}, []
+
+    filled = ndimage.binary_fill_holes(occ)
+    eroded = ndimage.binary_erosion(filled, iterations=max(1, int(round(0.016 / max(cell_m, 1e-3)))))
+    ring = occ & (~eroded)
+    inner_occ = occ & eroded
+    if int(ring.sum()) < 8 or int(inner_occ.sum()) < 4:
+        return {"is_concave_container": False}, []
+
+    rim_z = float(np.percentile(z_grid[ring], 82))
+    inner_zs = z_grid[inner_occ]
+    floor_z = float(np.percentile(inner_zs, 18))
+    rim_drop = rim_z - floor_z
+    # Require a substantial perimeter rim enclosure (at least 60% of ring cells elevated above floor)
+    elevated_ring_frac = float(np.mean(z_grid[ring] >= (floor_z + 0.55 * min_rim_drop_m)))
+    if rim_drop < min_rim_drop_m or elevated_ring_frac < 0.55:
+        return {"is_concave_container": False}, []
+
+    cavity_metrics = {
+        "is_concave_container": True,
+        "rim_z_m": round(rim_z, 5),
+        "interior_floor_z_m": round(floor_z, 5),
+        "rim_depth_m": round(rim_drop, 5),
+    }
+
+    # Check for interior elevated island(s) rising cleanly above the interior floor and disconnected from the rim wall!
+    # A cell in `inner_occ` belongs to a nested child if it rises >= 12 mm above `floor_z`,
+    # while leaving a recessed moat (< floor_z + 8 mm) or remaining strictly inside a further inset.
+    deep_inner = ndimage.binary_erosion(eroded, iterations=1)
+    if not np.any(deep_inner):
+        return cavity_metrics, []
+    child_cells = deep_inner & occ & (z_grid >= (floor_z + 0.012))
+    # Require that some recessed floor moat surrounds the child (so a flat tilted ramp is not mis-split!)
+    moat_cells = eroded & occ & (z_grid <= (floor_z + 0.008))
+    if int(child_cells.sum()) < 3 or int(moat_cells.sum()) < 3:
+        return cavity_metrics, []
+
+    lbl_grid, n_lbl = ndimage.label(child_cells, structure=np.ones((3, 3), dtype=np.int32))
+    if n_lbl == 0:
+        return cavity_metrics, []
+
+    # Verify child island does not form a continuous bridge at rim height into the outer ring
+    rim_band = occ & (z_grid >= (rim_z - 0.008))
+    children: list[tuple[np.ndarray, np.ndarray]] = []
+    child_pt_mask = np.zeros(len(pts_w), dtype=bool)
+    for lid in range(1, n_lbl + 1):
+        comp = lbl_grid == lid
+        if int(comp.sum()) < 3:
+            continue
+        # Ensure dilated component doesn't merge smoothly into the rim at the same height across >25% of its perimeter
+        dil = ndimage.binary_dilation(comp) & (~comp)
+        if np.any(dil & ring & rim_band):
+            if float(np.mean(dil & moat_cells)) < 0.15:
+                continue
+        sel = comp[iy, ix] & (z >= (floor_z + 0.004))
+        if int(sel.sum()) >= 8:
+            children.append((pts_w[sel], rgb_u8[sel]))
+            child_pt_mask |= sel
+
+    if children:
+        cavity_metrics["split_child_count"] = len(children)
+        cavity_metrics["_container_keep_mask"] = ~child_pt_mask
+    return cavity_metrics, children
+
+
+def _cluster_mask_free_3d(
+    pts_w: np.ndarray,
+    rgb_u8: np.ndarray,
+    cam_indices: np.ndarray,
+    *,
+    voxel_size_m: float = 0.008,
+    min_cluster_points: int = 16,
+    max_entities: int = 32,
+) -> list[dict[str, Any]]:
+    """Fast 2D-XY column connected-component clustering with vertical air-gap & concave-cavity splitting.
+
+    Grouping in 2D XY avoids splitting steep vertical box walls or concave bowl rims caused by
+    oblique RGB-D depth stepping, while explicitly splitting vertically disconnected layers
+    (e.g. airborne objects overhanging lower ones) and nested objects inside concave rims.
+    """
+    if len(pts_w) < min_cluster_points:
+        return []
+    xy = pts_w[:, :2]
+    xy_min = xy.min(axis=0)
+    xy_max = xy.max(axis=0)
+    span_xy = np.maximum(xy_max - xy_min, 1e-4)
+    eff_cell = max(float(voxel_size_m), float(span_xy[0]) / 160.0, float(span_xy[1]) / 160.0)
+
+    ix = np.floor((xy[:, 0] - xy_min[0]) / eff_cell).astype(np.int32)
+    iy = np.floor((xy[:, 1] - xy_min[1]) / eff_cell).astype(np.int32)
+    nx = int(ix.max()) + 1
+    ny = int(iy.max()) + 1
+    grid_2d = np.zeros((ny, nx), dtype=bool)
+    grid_2d[iy, ix] = True
+    lbl_2d, n_comp = ndimage.label(grid_2d, structure=np.ones((3, 3), dtype=np.int32))
+    if n_comp == 0:
+        return []
+
+    pt_labels = lbl_2d[iy, ix]
+    counts = np.bincount(pt_labels)
+    valid_ids = [int(cid) for cid in range(1, len(counts)) if int(counts[cid]) >= int(min_cluster_points)]
+    valid_ids.sort(key=lambda cid: int(counts[cid]), reverse=True)
+    valid_ids = valid_ids[:max_entities]
+
+    clusters: list[dict[str, Any]] = []
+    for cid in valid_ids:
+        sel = pt_labels == cid
+        c_pts = pts_w[sel]
+        c_rgb = rgb_u8[sel]
+        c_cams = np.unique(cam_indices[sel])
+        cavity, children = _detect_cavity_and_interior_split(c_pts, c_rgb, cell_m=max(0.008, eff_cell))
+        keep_mask = cavity.pop("_container_keep_mask", None)
+        if keep_mask is not None and int(np.sum(keep_mask)) >= min_cluster_points:
+            clusters.append(
+                {
+                    "pts_w": c_pts[keep_mask],
+                    "rgb_u8": c_rgb[keep_mask],
+                    "cam_indices": c_cams,
+                    "entity_id_hint": None,
+                    "provenance": ("rgbd_cluster",),
+                    "cavity": cavity,
+                }
+            )
+            for ch_pts, ch_rgb in children:
+                clusters.append(
+                    {
+                        "pts_w": ch_pts,
+                        "rgb_u8": ch_rgb,
+                        "cam_indices": c_cams,
+                        "entity_id_hint": None,
+                        "provenance": ("rgbd_cavity_split",),
+                        "cavity": {"is_concave_container": False},
+                    }
+                )
+        else:
+            clusters.append(
+                {
+                    "pts_w": c_pts,
+                    "rgb_u8": c_rgb,
+                    "cam_indices": c_cams,
+                    "entity_id_hint": None,
+                    "provenance": ("rgbd_cluster",),
+                    "cavity": cavity,
+                }
+            )
+    return clusters[:max_entities]
+
+
+def _extract_mask_proposals_3d(
+    views_by_id: Mapping[str, CalibratedViewAdapter],
+    mask_hints: Sequence[EntityMaskHint2D],
+    *,
+    support_plane_z_m: float,
+    min_cluster_points: int = 12,
+    voxel_size_m: float = 0.008,
+) -> list[dict[str, Any]]:
+    """Back-project external 2D masks/boxes with MAD denoising and multi-view 3D corroboration merging."""
+    raw_props: list[dict[str, Any]] = []
+    for idx, hint in enumerate(mask_hints):
+        view = views_by_id.get(hint.camera_id)
+        if view is None:
+            continue
+        h, w = view.height, view.width
+        if hint.mask_bool_hw is not None:
+            m = np.asarray(hint.mask_bool_hw, dtype=np.bool_)
+            if m.shape != (h, w):
+                raise ValueError(f"Mask shape {m.shape} mismatches camera {view.camera_id!r} {(h, w)}")
+        else:
+            x0, y0, x1, y1 = hint.bbox_xyxy  # type: ignore[misc]
+            u0 = max(0, min(w, int(math.floor(x0))))
+            u1 = max(0, min(w, int(math.ceil(x1))))
+            v0 = max(0, min(h, int(math.floor(y0))))
+            v1 = max(0, min(h, int(math.ceil(y1))))
+            m = np.zeros((h, w), dtype=np.bool_)
+            m[v0:v1, u0:u1] = True
+
+        # Use stride=1 inside small masks (<= 4000 px), stride=2 for large masks to stay < 6 ms!
+        m_count = int(np.sum(m))
+        st = 1 if m_count <= 4000 else 2
+        pts_w, rgb = _backproject_view_points(view, stride=st, pixel_mask=m)
+        if len(pts_w) < min_cluster_points:
+            continue
+
+        # Remove tabletop pixels inside loose bounding boxes if object rises above support plane
+        fg_sel = pts_w[:, 2] >= (support_plane_z_m + 0.006)
+        if int(np.sum(fg_sel)) >= min_cluster_points:
+            pts_w = pts_w[fg_sel]
+            rgb = rgb[fg_sel]
+
+        # 3D MAD spatial outlier rejection strips flying boundary / background pixels
+        med = np.median(pts_w, axis=0)
+        dists = np.linalg.norm(pts_w - med[None, :], axis=1)
+        mad = float(np.median(np.abs(dists - float(np.median(dists)))))
+        cutoff = max(0.06, float(np.median(dists)) + 3.5 * max(mad, 0.012))
+        inliers = dists <= cutoff
+        if int(np.sum(inliers)) >= min_cluster_points:
+            pts_w = pts_w[inliers]
+            rgb = rgb[inliers]
+
+        mean_lab, lab_hist = _fast_lab_signature(rgb)
+        vox = np.unique(np.floor(pts_w / voxel_size_m).astype(np.int64), axis=0)
+        vox_set = {(int(r[0]), int(r[1]), int(r[2])) for r in vox}
+        raw_props.append(
+            {
+                "pts_w": pts_w,
+                "rgb_u8": rgb,
+                "cameras": [view.camera_id],
+                "entity_id_hint": hint.entity_id_hint,
+                "provenance": [f"mask:{hint.source_id}:{hint.hint_id or idx}"],
+                "mean_lab": mean_lab,
+                "lab_hist": lab_hist,
+                "centroid": pts_w.mean(axis=0),
+                "radius": max(0.015, float(np.percentile(np.linalg.norm(pts_w - pts_w.mean(axis=0), axis=1), 85))),
+                "vox_set": vox_set,
+            }
+        )
+
+    # Multi-view merge of matching proposals from distinct cameras
+    merged: list[dict[str, Any]] = []
+    for prop in raw_props:
+        matched_idx: int | None = None
+        for midx, mitem in enumerate(merged):
+            h_a, h_b = mitem["entity_id_hint"], prop["entity_id_hint"]
+            if h_a is not None and h_b is not None:
+                if h_a == h_b:
+                    matched_idx = midx
+                    break
+                continue  # Never merge two explicitly distinct caller entity IDs!
+            if prop["cameras"][0] in mitem["cameras"]:
+                continue  # Two masks in the same camera stay distinct!
+            inter = len(mitem["vox_set"] & prop["vox_set"])
+            union = max(1, len(mitem["vox_set"] | prop["vox_set"]))
+            iou = inter / float(union)
+            cdist = float(np.linalg.norm(mitem["centroid"] - prop["centroid"]))
+            lsim = _lab_similarity(mitem["mean_lab"], mitem["lab_hist"], prop["mean_lab"], prop["lab_hist"])
+            if iou >= 0.15 or (cdist <= 0.55 * (mitem["radius"] + prop["radius"]) and lsim >= 0.55):
+                matched_idx = midx
+                break
+        if matched_idx is None:
+            merged.append(prop)
+        else:
+            mitem = merged[matched_idx]
+            mitem["pts_w"] = np.vstack([mitem["pts_w"], prop["pts_w"]])
+            mitem["rgb_u8"] = np.vstack([mitem["rgb_u8"], prop["rgb_u8"]])
+            mitem["cameras"].extend(c for c in prop["cameras"] if c not in mitem["cameras"])
+            mitem["provenance"].extend(prop["provenance"])
+            mitem["vox_set"] |= prop["vox_set"]
+            mitem["centroid"] = mitem["pts_w"].mean(axis=0)
+            if mitem["entity_id_hint"] is None:
+                mitem["entity_id_hint"] = prop["entity_id_hint"]
+
+    out: list[dict[str, Any]] = []
+    for mitem in merged:
+        cavity, _ = _detect_cavity_and_interior_split(mitem["pts_w"], mitem["rgb_u8"], cell_m=max(0.008, voxel_size_m))
+        cavity.pop("_container_keep_mask", None)
+        out.append(
+            {
+                "pts_w": mitem["pts_w"],
+                "rgb_u8": mitem["rgb_u8"],
+                "camera_ids": tuple(mitem["cameras"]),
+                "entity_id_hint": mitem["entity_id_hint"],
+                "provenance": tuple(mitem["provenance"]),
+                "cavity": cavity,
+            }
+        )
+    return out
+
+
+def _evaluate_obb_ray_visibility(
+    obb: OrientedBox3D,
+    views: Sequence[CalibratedViewAdapter],
+    *,
+    surface_tol_m: float = 0.025,
+    free_margin_m: float = 0.022,
+    occlude_margin_m: float = 0.018,
+) -> tuple[str, dict[str, Any]]:
+    """Evaluate calibrated depth-ray visibility for an entity OBB across active cameras.
+
+    Returns ``(status, metrics)`` where ``status`` is one of:
+    - ``"observed_free"``: >=1 camera penetrates cleanly behind the OBB with ZERO occluding/present/masked conflicts
+    - ``"occluded"``: foreground surface strictly in front of the OBB in >=1 camera (or conflict)
+    - ``"masked"``: projected region masked out by robot/invalid depth
+    - ``"out_of_fov"``: OBB outside every active camera frustum
+    - ``"present"``: surface hit detected at OBB depth
+    - ``"unknown"``: multi-view conflict or ambiguous depth evidence
+    """
+    if not views:
+        return "unknown", {"reason": "no_active_views"}
+
+    sample_pts = obb.sample_core_points_world()
+    free_cams: list[str] = []
+    occluded_cams: list[str] = []
+    masked_cams: list[str] = []
+    present_cams: list[str] = []
+    any_in_fov = False
+
+    for view in views:
+        u, v, z_exp = view.project_world_points(sample_pts)
+        h, w = view.height, view.width
+        in_fov = (z_exp >= view.min_depth_m) & (z_exp <= view.max_depth_m) & (u >= 0.0) & (u < w) & (v >= 0.0) & (v < h)
+        if not np.any(in_fov):
+            continue
+        any_in_fov = True
+        eff = view.effective_valid_mask()
+        ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
+        vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
+        z_e = z_exp[in_fov]
+        val = eff[vi, ui]
+        if float(np.mean(val)) < 0.45:
+            masked_cams.append(view.camera_id)
+            continue
+        z_obs = view.depth_m[vi[val], ui[val]].astype(np.float64)
+        z_e_v = z_e[val]
+        dz = z_obs - z_e_v
+        # Foreground occlusion (strictly closer to camera than OBB front!)
+        if float(np.mean(dz < -occlude_margin_m)) >= 0.40:
+            occluded_cams.append(view.camera_id)
+            continue
+        # Surface hit near expected OBB
+        if float(np.mean(np.abs(dz) <= surface_tol_m)) >= 0.40:
+            present_cams.append(view.camera_id)
+            continue
+        # Clear ray penetrating strictly behind the OBB (observed free!)
+        if float(np.mean(dz > free_margin_m)) >= 0.70:
+            free_cams.append(view.camera_id)
+            continue
+        occluded_cams.append(view.camera_id)
+
+    info = {
+        "free_cameras": free_cams,
+        "occluded_cameras": occluded_cams,
+        "masked_cameras": masked_cams,
+        "present_cameras": present_cams,
+    }
+    if not any_in_fov:
+        return "out_of_fov", info
+    if free_cams and (occluded_cams or present_cams or masked_cams):
+        return "unknown", {**info, "multi_view_conflict": True}
+    if present_cams:
+        return "present", info
+    if free_cams:
+        return "observed_free", info
+    if occluded_cams:
+        return "occluded", info
+    if masked_cams:
+        return "masked", info
+    return "unknown", info
+
+
+def _xy_overlap_ratio(a_pts: np.ndarray, b_obb: OrientedBox3D) -> float:
+    """Compute fraction of ``a_pts`` projected into XY that fall inside ``b_obb``."""
+    if len(a_pts) == 0:
+        return 0.0
+    sub = a_pts[:: max(1, len(a_pts) // 64)] if len(a_pts) > 64 else a_pts
+    c = b_obb.center_array()
+    R = b_obb.rotation_matrix()
+    rel = sub - c[None, :]
+    rel[:, 2] = 0.0
+    local = rel @ R
+    hx = 0.5 * b_obb.extents_xyz_m[0] + 0.008
+    hy = 0.5 * b_obb.extents_xyz_m[1] + 0.008
+    inside = (np.abs(local[:, 0]) <= hx) & (np.abs(local[:, 1]) <= hy)
+    return float(np.mean(inside))
+
+
+def _is_underside_gap_observed_free(
+    cx: float,
+    cy: float,
+    z_low: float,
+    z_high: float,
+    views: Sequence[CalibratedViewAdapter],
+    *,
+    free_margin_m: float = 0.018,
+) -> bool:
+    """Return True when >=1 calibrated depth ray positively penetrates the underside air gap ``[z_low, z_high]``."""
+    gap = float(z_high) - float(z_low)
+    if gap < 0.036 or not views:
+        return False
+    margin = min(0.022, 0.25 * gap)
+    zs = np.linspace(float(z_low) + margin, float(z_high) - margin, 5)
+    probe = np.column_stack([np.full(5, float(cx)), np.full(5, float(cy)), zs])
+    for view in views:
+        u, v, z_exp = view.project_world_points(probe)
+        h, w = view.height, view.width
+        in_fov = (z_exp >= view.min_depth_m) & (z_exp <= view.max_depth_m) & (u >= 0.0) & (u < w) & (v >= 0.0) & (v < h)
+        if not np.any(in_fov):
+            continue
+        eff = view.effective_valid_mask()
+        ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
+        vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
+        val = eff[vi, ui]
+        if not np.any(val):
+            continue
+        z_obs = view.depth_m[vi[val], ui[val]].astype(np.float64)
+        z_e = z_exp[in_fov][val]
+        carved = int(np.sum((z_obs - z_e) > free_margin_m))
+        if carved >= 2 or (gap < 0.065 and carved >= 1):
+            return True
+    return False
+
+
+def _min_surface_distance_m(pts_a: np.ndarray, pts_b: np.ndarray) -> float:
+    if len(pts_a) == 0 or len(pts_b) == 0:
+        return float("inf")
+    sa = pts_a[:: max(1, len(pts_a) // 48)][:48]
+    sb = pts_b[:: max(1, len(pts_b) // 48)][:48]
+    d = np.linalg.norm(sa[:, None, :] - sb[None, :, :], axis=-1)
+    return float(d.min())
+
+
+def build_volumetric_entity_graph(
+    views: Sequence[CalibratedViewAdapter],
+    *,
+    mask_hints: Sequence[EntityMaskHint2D] = (),
+    support_plane_z_m: float | None = None,
+    prev_states: Mapping[str, ObjectState3D] | None = None,
+    cursor: Any | None = None,
+    voxel_size_m: float = 0.008,
+    stride: int = 2,
+    min_cluster_points: int = 16,
+    max_entities: int = 32,
+    adjacent_contact_tol_m: float = 0.022,
+    support_gap_tol_m: float = 0.022,
+) -> VolumetricEntityGraphResult:
+    """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
+
+    Supports both mask-assisted fusion (external SAM3/GDINO 2D masks/boxes) and pure
+    mask-free RGB-D 3D clustering, preserving occluded/out-of-FOV prior entities honestly
+    without fabricating visibility or falsely marking them disappeared.
+    """
+    t0 = time.perf_counter()
+    if not views:
+        return VolumetricEntityGraphResult(
+            entity_states_3d=MappingProxyType({}),
+            relation_edges=(),
+            support_plane_z_m=0.0 if support_plane_z_m is None else float(support_plane_z_m),
+            mode="mask_assisted" if mask_hints else "mask_free",
+            latency_ms=0.0,
+            metrics={"camera_count": 0},
+        )
+
+    views_by_id = {v.camera_id: v for v in views}
+    cam_id_list = [v.camera_id for v in views]
+
+    # Step 1: Back-project calibrated views (auto-stride so large frames stay within <= 6 ms budget)
+    all_pts_list: list[np.ndarray] = []
+    all_rgb_list: list[np.ndarray] = []
+    all_cam_idx_list: list[np.ndarray] = []
+    for cidx, view in enumerate(views):
+        eff_st = max(int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 28000.0))))
+        pw, rgb = _backproject_view_points(view, stride=eff_st)
+        if len(pw):
+            all_pts_list.append(pw)
+            all_rgb_list.append(rgb)
+            all_cam_idx_list.append(np.full(len(pw), cidx, dtype=np.int32))
+
+    if all_pts_list:
+        all_pts = np.vstack(all_pts_list)
+        all_rgb = np.vstack(all_rgb_list)
+        all_cam_idx = np.concatenate(all_cam_idx_list)
+    else:
+        all_pts = np.zeros((0, 3), dtype=np.float64)
+        all_rgb = np.zeros((0, 3), dtype=np.uint8)
+        all_cam_idx = np.zeros((0,), dtype=np.int32)
+
+    z_plane = float(support_plane_z_m) if support_plane_z_m is not None else _estimate_support_plane_z(all_pts)
+
+    # Step 2: Dual-mode cluster extraction (mask-assisted vs mask-free)
+    if mask_hints:
+        mode = "mask_assisted"
+        raw_clusters = _extract_mask_proposals_3d(
+            views_by_id,
+            mask_hints,
+            support_plane_z_m=z_plane,
+            min_cluster_points=min(min_cluster_points, 10),
+            voxel_size_m=voxel_size_m,
+        )
+    else:
+        mode = "mask_free"
+        fg_mask = all_pts[:, 2] >= (z_plane + 0.010) if len(all_pts) else np.zeros((0,), dtype=bool)
+        raw_c = _cluster_mask_free_3d(
+            all_pts[fg_mask],
+            all_rgb[fg_mask],
+            all_cam_idx[fg_mask],
+            voxel_size_m=voxel_size_m,
+            min_cluster_points=min_cluster_points,
+            max_entities=max_entities,
+        )
+        raw_clusters = [
+            {
+                "pts_w": rc["pts_w"],
+                "rgb_u8": rc["rgb_u8"],
+                "camera_ids": tuple(cam_id_list[int(i)] for i in rc["cam_indices"]),
+                "entity_id_hint": rc["entity_id_hint"],
+                "provenance": tuple(f"rgbd:{cam_id_list[int(i)]}" for i in rc["cam_indices"]) + tuple(rc["provenance"]),
+                "cavity": rc["cavity"],
+            }
+            for rc in raw_c
+        ]
+
+    # Step 3: Fit OrientedBox3D, HeightDistribution3D, Lab signature per candidate
+    candidates: list[dict[str, Any]] = []
+    for rc in raw_clusters:
+        pts_w = rc["pts_w"]
+        rgb_u8 = rc["rgb_u8"]
+        if len(pts_w) < 6:
+            continue
+        obb = fit_oriented_box_3d(pts_w, min_extent_m=max(0.006, voxel_size_m * 0.75))
+        zs = pts_w[:, 2]
+        q0, q10, q50, q90, q100 = (float(v) for v in np.percentile(zs, [0, 10, 50, 90, 100]))
+        height = HeightDistribution3D(
+            z_min_m=q0,
+            z_p10_m=q10,
+            z_p50_m=q50,
+            z_p90_m=q90,
+            z_max_m=q100,
+            support_plane_z_m=z_plane,
+            clearance_above_support_m=q10 - z_plane,
+        )
+        mean_lab, lab_hist = _fast_lab_signature(rgb_u8)
+        vox_cnt = int(len(np.unique(np.floor(pts_w / max(voxel_size_m, 1e-3)).astype(np.int64), axis=0)))
+        candidates.append(
+            {
+                "pts_w": pts_w,
+                "obb": obb,
+                "height": height,
+                "mean_lab": mean_lab,
+                "lab_hist": lab_hist,
+                "voxel_count": vox_cnt,
+                "camera_ids": rc["camera_ids"],
+                "entity_id_hint": rc["entity_id_hint"],
+                "provenance": rc["provenance"],
+                "cavity": rc["cavity"],
+            }
+        )
+
+    # Step 4: Associate candidates to previous ObjectState3D identities for stable cross-frame IDs
+    assigned_eids: list[str | None] = [None] * len(candidates)
+    used_prev_ids: set[str] = set()
+    used_all_ids: set[str] = set()
+
+    # 4a. Honor explicit entity_id_hint first
+    for idx, cand in enumerate(candidates):
+        hint_eid = cand["entity_id_hint"]
+        if hint_eid is not None and str(hint_eid).strip():
+            eid = str(hint_eid).strip()
+            if eid in used_all_ids:
+                eid = f"{eid}_{idx}"
+            assigned_eids[idx] = eid
+            used_all_ids.add(eid)
+            if prev_states and eid in prev_states:
+                used_prev_ids.add(eid)
+
+    # 4b. Greedy cost matching for remaining candidates against unmatched previous states
+    if prev_states:
+        pairs: list[tuple[float, int, str]] = []
+        for idx, cand in enumerate(candidates):
+            if assigned_eids[idx] is not None:
+                continue
+            c_pos = cand["obb"].center_array()
+            c_ext = cand["obb"].extents_array()
+            for peid, pstate in prev_states.items():
+                if peid in used_prev_ids or peid in used_all_ids:
+                    continue
+                p_pos = pstate.obb.center_array()
+                dist = float(np.linalg.norm(c_pos - p_pos))
+                if dist > 0.30:
+                    continue
+                p_ext = pstate.obb.extents_array()
+                ext_err = float(np.linalg.norm(np.sort(c_ext) - np.sort(p_ext))) / max(0.04, float(np.linalg.norm(p_ext)))
+                lsim = _lab_similarity(cand["mean_lab"], cand["lab_hist"], pstate.mean_lab, pstate.lab_hist)
+                # Reject wildly foreign color/size matches if displaced significantly
+                if dist > 0.05 and (lsim < 0.50 or ext_err > 0.75):
+                    continue
+                if lsim < 0.35 and ext_err > 0.60:
+                    continue
+                cost = dist + 0.12 * ext_err + 0.10 * (1.0 - lsim)
+                pairs.append((cost, idx, peid))
+        pairs.sort(key=lambda item: item[0])
+        for _cost, idx, peid in pairs:
+            if assigned_eids[idx] is not None or peid in used_prev_ids:
+                continue
+            assigned_eids[idx] = peid
+            used_prev_ids.add(peid)
+            used_all_ids.add(peid)
+
+    # 4c. Deterministic ID allocation for newly appeared entities
+    next_seq = 0
+    if prev_states:
+        for peid in prev_states.keys():
+            if peid.startswith("obj_"):
+                tail = peid[4:]
+                if tail.isdigit():
+                    next_seq = max(next_seq, int(tail) + 1)
+    for idx in range(len(candidates)):
+        if assigned_eids[idx] is None:
+            while f"obj_{next_seq}" in used_all_ids:
+                next_seq += 1
+            eid = f"obj_{next_seq}"
+            next_seq += 1
+            assigned_eids[idx] = eid
+            used_all_ids.add(eid)
+
+    # Step 5: Build visible entity states + volumetric relation graph (support, containment, adjacent_contact)
+    visible_pts_by_id: dict[str, np.ndarray] = {}
+    visible_meta_by_id: dict[str, dict[str, Any]] = {}
+    for idx, cand in enumerate(candidates):
+        eid = assigned_eids[idx]
+        assert eid is not None
+        visible_pts_by_id[eid] = cand["pts_w"]
+        visible_meta_by_id[eid] = cand
+
+    supported_by_map: dict[str, list[str]] = {eid: [] for eid in visible_meta_by_id}
+    contained_in_map: dict[str, list[str]] = {eid: [] for eid in visible_meta_by_id}
+    relation_edges: list[VolumetricRelationEdge] = []
+
+    eids_list = list(visible_meta_by_id.keys())
+    # 5a. Containment (`contained_in`) & Object-on-Object Support (`supported_by`)
+    for i, a_id in enumerate(eids_list):
+        a_cand = visible_meta_by_id[a_id]
+        a_obb: OrientedBox3D = a_cand["obb"]
+        a_h: HeightDistribution3D = a_cand["height"]
+        a_pts = visible_pts_by_id[a_id]
+        for j, b_id in enumerate(eids_list):
+            if i == j:
+                continue
+            b_cand = visible_meta_by_id[b_id]
+            b_obb: OrientedBox3D = b_cand["obb"]
+            b_h: HeightDistribution3D = b_cand["height"]
+            b_cav = b_cand["cavity"]
+
+            ov = _xy_overlap_ratio(a_pts, b_obb)
+            if ov < 0.25:
+                continue
+
+            # Check concave / enclosing container relation: A contained inside larger B
+            b_is_larger_xy = b_obb.xy_area_m2() > 1.15 * a_obb.xy_area_m2()
+            a_center_in_b = b_obb.contains_xy(a_obb.center_xyz_m[:2], margin_m=0.008)
+            b_rim_z = float(b_cav.get("rim_z_m", b_h.z_max_m))
+            b_floor_z = float(b_cav.get("interior_floor_z_m", b_h.z_min_m))
+            if (
+                b_is_larger_xy
+                and a_center_in_b
+                and ov >= 0.50
+                and (b_cav.get("is_concave_container", False) or a_h.z_p10_m <= b_h.z_max_m - 0.012)
+                and a_h.z_p10_m >= b_floor_z - 0.022
+                and a_h.z_p50_m <= b_rim_z + 0.030
+            ):
+                contained_in_map[a_id].append(b_id)
+                vgap_c = float(a_h.z_min_m - b_floor_z)
+                relation_edges.append(
+                    VolumetricRelationEdge(
+                        subject_id=a_id,
+                        object_id=b_id,
+                        relation="contained_in",
+                        confidence=min(1.0, 0.5 + 0.5 * ov),
+                        overlap_xy_ratio=ov,
+                        vertical_gap_m=vgap_c,
+                        observability="verified",
+                    )
+                )
+                directly_seated = abs(vgap_c) <= support_gap_tol_m + 0.012
+                gap_carved = (
+                    not directly_seated
+                    and vgap_c > 0.0
+                    and _is_underside_gap_observed_free(
+                        a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], b_floor_z, a_h.z_min_m, views
+                    )
+                )
+                if directly_seated or (vgap_c >= -0.020 and not gap_carved):
+                    supported_by_map[a_id].append(b_id)
+                    if not directly_seated and a_h.z_min_m > b_floor_z:
+                        full_dz = max(a_obb.extents_xyz_m[2], a_h.z_max_m - b_floor_z)
+                        full_cz = b_floor_z + 0.5 * full_dz
+                        visible_meta_by_id[a_id]["obb"] = OrientedBox3D(
+                            center_xyz_m=(a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], full_cz),
+                            extents_xyz_m=(a_obb.extents_xyz_m[0], a_obb.extents_xyz_m[1], full_dz),
+                            rotation_3x3=a_obb.rotation_3x3,
+                            principal_axis_xyz=a_obb.principal_axis_xyz,
+                            up_alignment_cos=a_obb.up_alignment_cos,
+                        )
+                    relation_edges.append(
+                        VolumetricRelationEdge(
+                            subject_id=a_id,
+                            object_id=b_id,
+                            relation="supported_by",
+                            confidence=min(1.0, 0.5 + 0.5 * ov),
+                            overlap_xy_ratio=ov,
+                            vertical_gap_m=vgap_c,
+                            observability="verified" if directly_seated else "partial",
+                        )
+                    )
+                continue
+
+            # Check stacked support: A resting on top of B (allow self-occluded bottom under overhead views
+            # as long as no calibrated camera ray carves an observed-free air gap between B's top and A's bottom!)
+            vgap_top = float(a_h.z_min_m - b_h.z_max_m)
+            if (
+                a_h.z_max_m > b_h.z_max_m + 0.012
+                and vgap_top >= -0.022
+                and (
+                    vgap_top <= support_gap_tol_m
+                    or (
+                        vgap_top <= 0.12
+                        and not _is_underside_gap_observed_free(
+                            a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], b_h.z_max_m, a_h.z_min_m, views
+                        )
+                    )
+                )
+            ):
+                supported_by_map[a_id].append(b_id)
+                obs_flag = "verified" if vgap_top <= support_gap_tol_m else "partial"
+                relation_edges.append(
+                    VolumetricRelationEdge(
+                        subject_id=a_id,
+                        object_id=b_id,
+                        relation="supported_by",
+                        confidence=min(1.0, 0.45 + 0.55 * ov),
+                        overlap_xy_ratio=ov,
+                        vertical_gap_m=vgap_top,
+                        observability=obs_flag,
+                    )
+                )
+
+    # 5b. Grounded static-plane support (`plane:0`):
+    # Under steep/overhead views, a solid grounded object self-occludes its own base at `z_plane`;
+    # classify as grounded on `plane:0` unless a calibrated ray positively carves an air gap underneath!
+    for a_id in eids_list:
+        if supported_by_map[a_id]:
+            continue
+        a_h = visible_meta_by_id[a_id]["height"]
+        a_obb = visible_meta_by_id[a_id]["obb"]
+        vgap_plane = float(a_h.z_min_m - z_plane)
+        if vgap_plane < -0.015:
+            continue
+        directly_grounded = vgap_plane <= (support_gap_tol_m + 0.008)
+        airborne_carved = (
+            not directly_grounded
+            and _is_underside_gap_observed_free(
+                a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], z_plane, a_h.z_min_m, views
+            )
+        )
+        if directly_grounded or (not airborne_carved and vgap_plane <= 0.16):
+            supported_by_map[a_id].append("plane:0")
+            # Extend self-occluded grounded OBB down to its supporting plane so center/extents reflect the solid body
+            if not directly_grounded:
+                z_top = a_h.z_max_m
+                full_dz = max(a_obb.extents_xyz_m[2], z_top - z_plane)
+                full_cz = z_plane + 0.5 * full_dz
+                visible_meta_by_id[a_id]["obb"] = OrientedBox3D(
+                    center_xyz_m=(a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], full_cz),
+                    extents_xyz_m=(a_obb.extents_xyz_m[0], a_obb.extents_xyz_m[1], full_dz),
+                    rotation_3x3=a_obb.rotation_3x3,
+                    principal_axis_xyz=a_obb.principal_axis_xyz,
+                    up_alignment_cos=a_obb.up_alignment_cos,
+                )
+            relation_edges.append(
+                VolumetricRelationEdge(
+                    subject_id=a_id,
+                    object_id="plane:0",
+                    relation="supported_by",
+                    confidence=0.95 if directly_grounded else 0.80,
+                    overlap_xy_ratio=1.0,
+                    vertical_gap_m=vgap_plane,
+                    observability="verified" if directly_grounded else "partial",
+                )
+            )
+
+    # 5c. Adjacent / touching contact edges (`adjacent_contact`)
+    for i in range(len(eids_list)):
+        a_id = eids_list[i]
+        a_h = visible_meta_by_id[a_id]["height"]
+        a_obb = visible_meta_by_id[a_id]["obb"]
+        for j in range(i + 1, len(eids_list)):
+            b_id = eids_list[j]
+            if (
+                b_id in supported_by_map[a_id]
+                or a_id in supported_by_map[b_id]
+                or b_id in contained_in_map[a_id]
+                or a_id in contained_in_map[b_id]
+            ):
+                continue
+            b_h = visible_meta_by_id[b_id]["height"]
+            b_obb = visible_meta_by_id[b_id]["obb"]
+            # Fast bounding-sphere pre-filter
+            r_sum = 0.5 * (
+                float(np.linalg.norm(a_obb.extents_array())) + float(np.linalg.norm(b_obb.extents_array()))
+            ) + adjacent_contact_tol_m
+            if float(np.linalg.norm(a_obb.center_array() - b_obb.center_array())) > r_sum:
+                continue
+            z_overlap = min(a_h.z_max_m, b_h.z_max_m) - max(a_h.z_min_m, b_h.z_min_m)
+            if z_overlap < -adjacent_contact_tol_m:
+                continue
+            d_surf = _min_surface_distance_m(visible_pts_by_id[a_id], visible_pts_by_id[b_id])
+            if d_surf <= adjacent_contact_tol_m:
+                conf = float(np.clip(1.0 - d_surf / max(adjacent_contact_tol_m * 1.5, 1e-4), 0.35, 1.0))
+                relation_edges.append(
+                    VolumetricRelationEdge(
+                        subject_id=a_id,
+                        object_id=b_id,
+                        relation="adjacent_contact",
+                        confidence=conf,
+                        overlap_xy_ratio=0.0,
+                        vertical_gap_m=d_surf,
+                        observability="verified",
+                    )
+                )
+
+    states_3d: dict[str, ObjectState3D] = {}
+    for eid in eids_list:
+        cand = visible_meta_by_id[eid]
+        n_cams = len(cand["camera_ids"])
+        vis_state = "verified" if n_cams >= 1 else "partial"
+        meta = dict(cand["cavity"])
+        meta["point_count"] = int(len(cand["pts_w"]))
+        meta["backface_observed"] = bool(n_cams >= 2)
+        states_3d[eid] = ObjectState3D(
+            entity_id=eid,
+            obb=cand["obb"],
+            height=cand["height"],
+            surface_ref=None,
+            voxel_count=int(cand["voxel_count"]),
+            mean_lab=cand["mean_lab"],
+            lab_hist=cand["lab_hist"],
+            supported_by=tuple(sorted(set(supported_by_map[eid]))),
+            contained_in=tuple(sorted(set(contained_in_map[eid]))),
+            visibility=vis_state,
+            observing_camera_ids=cand["camera_ids"],
+            last_verified_cursor=cursor,
+            provenance_sources=cand["provenance"],
+            metrics=meta,
+        )
+
+    # Step 6: Mandatory ray-visibility & occlusion honesty for unmatched prior entities!
+    # An entity absent from current clustering is preserved as `occluded` / `out_of_fov` / `unknown`
+    # whenever depth rays are blocked/masked/out-of-FOV; ONLY positively observed-free rays retire it.
+    if prev_states:
+        for peid, pstate in prev_states.items():
+            if peid in states_3d:
+                continue
+            if pstate.visibility == "held":
+                states_3d[peid] = pstate
+                continue
+            ray_status, ray_info = _evaluate_obb_ray_visibility(pstate.obb, views)
+            if ray_status == "observed_free":
+                # Positively verified gone -> omit from active entity_states_3d so SceneStateDiff emits `disappeared_observed_free`
+                continue
+            vis_mapped = (
+                "occluded"
+                if ray_status in ("occluded", "masked")
+                else ("out_of_fov" if ray_status == "out_of_fov" else "unknown")
+            )
+            states_3d[peid] = ObjectState3D(
+                entity_id=pstate.entity_id,
+                obb=pstate.obb,
+                height=pstate.height,
+                surface_ref=pstate.surface_ref,
+                voxel_count=pstate.voxel_count,
+                mean_lab=pstate.mean_lab,
+                lab_hist=pstate.lab_hist,
+                supported_by=pstate.supported_by,
+                contained_in=pstate.contained_in,
+                visibility=vis_mapped,
+                observing_camera_ids=(),
+                last_verified_cursor=pstate.last_verified_cursor,
+                provenance_sources=pstate.provenance_sources,
+                metrics={**dict(pstate.metrics), "ray_visibility_status": ray_status, **ray_info},
+            )
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return VolumetricEntityGraphResult(
+        entity_states_3d=MappingProxyType(states_3d),
+        relation_edges=tuple(relation_edges),
+        support_plane_z_m=z_plane,
+        mode=mode,
+        latency_ms=elapsed_ms,
+        metrics={
+            "camera_count": len(views),
+            "entity_count": len(states_3d),
+            "edge_count": len(relation_edges),
+            "mask_hint_count": len(mask_hints),
+        },
+    )
+
+
+def _symmetric_obb_rotation_deg(obb_a: OrientedBox3D, obb_b: OrientedBox3D) -> float:
+    """Compute minimal rotation angle (deg) accounting for 180-deg and square 90-deg XY OBB symmetry."""
+    Ra = obb_a.rotation_matrix()
+    Rb = obb_b.rotation_matrix()
+    asp_a = max(obb_a.extents_xyz_m[0], obb_a.extents_xyz_m[1]) / max(min(obb_a.extents_xyz_m[0], obb_a.extents_xyz_m[1]), 1e-6)
+    asp_b = max(obb_b.extents_xyz_m[0], obb_b.extents_xyz_m[1]) / max(min(obb_b.extents_xyz_m[0], obb_b.extents_xyz_m[1]), 1e-6)
+    sym_mats = [np.eye(3), np.diag([-1.0, -1.0, 1.0])]
+    if asp_a <= 1.22 and asp_b <= 1.22:
+        # Near-square footprint has 90-degree rotational axis ambiguity under discrete pixel sampling
+        sym_mats.extend(
+            [
+                np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64),
+                np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64),
+            ]
+        )
+    best_deg = 180.0
+    for S in sym_mats:
+        dR = Ra.T @ (Rb @ S)
+        tr = float(np.clip(0.5 * (np.trace(dR) - 1.0), -1.0, 1.0))
+        ang = float(math.degrees(math.acos(tr)))
+        if ang < best_deg:
+            best_deg = ang
+    return best_deg
+
+
+def compute_scene_delta(
+    before_states: Mapping[str, ObjectState3D],
+    after_states: Mapping[str, ObjectState3D],
+    *,
+    before_cursor: Any,
+    after_cursor: Any,
+    before_edges: Sequence[VolumetricRelationEdge] = (),
+    after_edges: Sequence[VolumetricRelationEdge] = (),
+    after_views: Sequence[CalibratedViewAdapter] | None = None,
+    entity_ids: Sequence[str] | None = None,
+    translation_threshold_m: float = 0.012,
+    rotation_threshold_deg: float = 8.0,
+    lift_threshold_m: float = 0.015,
+) -> SceneStateDiff:
+    """Compute evidence-gated ``pre -> post`` volumetric ``SceneStateDiff``.
+
+    Mandatory occlusion honesty: any entity occluded, masked, or out-of-FOV in ``after``
+    (or lacking positive ``observed_free`` ray confirmation when absent) MUST report
+    ``delta_class="occluded_unknown"`` and is NEVER misclassified as disappeared.
+    """
+    t0 = time.perf_counter()
+    if entity_ids is not None:
+        target_ids = list(dict.fromkeys(str(eid) for eid in entity_ids))
+    else:
+        target_ids = sorted(set(before_states.keys()) | set(after_states.keys()))
+
+    deltas: dict[str, ObjectStateDelta] = {}
+    changed_ids: list[str] = []
+    unobserved_ids: list[str] = []
+
+    for eid in target_ids:
+        b = before_states.get(eid)
+        a = after_states.get(eid)
+
+        # Case 1: Appeared in `after`
+        if b is None and a is not None:
+            if a.visibility in ("verified", "partial"):
+                deltas[eid] = ObjectStateDelta(
+                    entity_id=eid,
+                    before_cursor=before_cursor,
+                    after_cursor=after_cursor,
+                    delta_class="appeared",
+                    translation_xyz_m=None,
+                    translation_norm_m=None,
+                    rotation_angle_deg=None,
+                    tilt_change_deg=None,
+                    height_p50_delta_m=None,
+                    support_added=a.supported_by,
+                    support_removed=(),
+                    containment_added=a.contained_in,
+                    containment_removed=(),
+                    before_visibility="unknown",
+                    after_visibility=a.visibility,
+                    reason="entity_appeared_in_after_snapshot",
+                )
+                changed_ids.append(eid)
+            else:
+                deltas[eid] = ObjectStateDelta(
+                    entity_id=eid,
+                    before_cursor=before_cursor,
+                    after_cursor=after_cursor,
+                    delta_class="occluded_unknown",
+                    translation_xyz_m=None,
+                    translation_norm_m=None,
+                    rotation_angle_deg=None,
+                    tilt_change_deg=None,
+                    height_p50_delta_m=None,
+                    support_added=(),
+                    support_removed=(),
+                    containment_added=(),
+                    containment_removed=(),
+                    before_visibility="unknown",
+                    after_visibility=a.visibility,
+                    reason="entity_unobserved_in_after_snapshot",
+                )
+                unobserved_ids.append(eid)
+            continue
+
+        # Case 2: Present in `before`, absent from `after` -> MUST verify observed_free rays!
+        if b is not None and a is None:
+            if after_views is not None:
+                ray_status, ray_info = _evaluate_obb_ray_visibility(b.obb, after_views)
+            else:
+                # Without calibrated after_views, cannot fabricate observed_free unless already absent in verified build!
+                ray_status, ray_info = ("unknown", {"reason": "no_after_views_supplied"})
+
+            if ray_status == "observed_free":
+                deltas[eid] = ObjectStateDelta(
+                    entity_id=eid,
+                    before_cursor=before_cursor,
+                    after_cursor=after_cursor,
+                    delta_class="disappeared_observed_free",
+                    translation_xyz_m=None,
+                    translation_norm_m=None,
+                    rotation_angle_deg=None,
+                    tilt_change_deg=None,
+                    height_p50_delta_m=None,
+                    support_added=(),
+                    support_removed=b.supported_by,
+                    containment_added=(),
+                    containment_removed=b.contained_in,
+                    before_visibility=b.visibility,
+                    after_visibility="unknown",
+                    reason="prior_obb_positively_carved_observed_free",
+                    metrics=ray_info,
+                )
+                changed_ids.append(eid)
+            else:
+                mapped_vis = "occluded" if ray_status in ("occluded", "masked") else ("out_of_fov" if ray_status == "out_of_fov" else "unknown")
+                deltas[eid] = ObjectStateDelta(
+                    entity_id=eid,
+                    before_cursor=before_cursor,
+                    after_cursor=after_cursor,
+                    delta_class="occluded_unknown",
+                    translation_xyz_m=None,
+                    translation_norm_m=None,
+                    rotation_angle_deg=None,
+                    tilt_change_deg=None,
+                    height_p50_delta_m=None,
+                    support_added=(),
+                    support_removed=(),
+                    containment_added=(),
+                    containment_removed=(),
+                    before_visibility=b.visibility,
+                    after_visibility=mapped_vis,
+                    reason=f"absent_entity_not_observed_free:{ray_status}",
+                    metrics=ray_info,
+                )
+                unobserved_ids.append(eid)
+            continue
+
+        assert b is not None and a is not None
+
+        # Case 3: Unobserved / occluded / out-of-FOV in either `before` or `after` -> MANDATORY `occluded_unknown`!
+        if b.visibility not in ("verified", "partial") or a.visibility not in ("verified", "partial"):
+            deltas[eid] = ObjectStateDelta(
+                entity_id=eid,
+                before_cursor=before_cursor,
+                after_cursor=after_cursor,
+                delta_class="occluded_unknown",
+                translation_xyz_m=None,
+                translation_norm_m=None,
+                rotation_angle_deg=None,
+                tilt_change_deg=None,
+                height_p50_delta_m=None,
+                support_added=(),
+                support_removed=(),
+                containment_added=(),
+                containment_removed=(),
+                before_visibility=b.visibility,
+                after_visibility=a.visibility,
+                reason=f"entity_unobserved_before_{b.visibility}_after_{a.visibility}",
+                metrics=dict(a.metrics),
+            )
+            unobserved_ids.append(eid)
+            continue
+
+        # Case 4: Both `before` and `after` are visibly verified -> compute geometric & relational delta
+        t_vec = a.obb.center_array() - b.obb.center_array()
+        t_norm = float(np.linalg.norm(t_vec))
+        rot_deg = _symmetric_obb_rotation_deg(b.obb, a.obb)
+        tilt_a = math.degrees(math.asin(float(np.clip(a.obb.up_alignment_cos, 0.0, 1.0))))
+        tilt_b = math.degrees(math.asin(float(np.clip(b.obb.up_alignment_cos, 0.0, 1.0))))
+        ext_a_s = sorted(a.obb.extents_xyz_m)
+        ext_b_s = sorted(b.obb.extents_xyz_m)
+        well_conditioned_3d_axis = (
+            (ext_a_s[2] / max(ext_a_s[1], 1e-6)) >= 1.65
+            and (ext_b_s[2] / max(ext_b_s[1], 1e-6)) >= 1.65
+        )
+        tilt_delta = abs(tilt_a - tilt_b) if well_conditioned_3d_axis else 0.0
+        h_delta = float(a.height.z_p50_m - b.height.z_p50_m)
+
+        b_sup, a_sup = set(b.supported_by), set(a.supported_by)
+        b_con, a_con = set(b.contained_in), set(a.contained_in)
+        sup_added = tuple(sorted(a_sup - b_sup))
+        sup_removed = tuple(sorted(b_sup - a_sup))
+        con_added = tuple(sorted(a_con - b_con))
+        con_removed = tuple(sorted(b_con - a_con))
+
+        moved_t = t_norm >= float(translation_threshold_m)
+        moved_r = rot_deg >= float(rotation_threshold_deg) or tilt_delta >= float(rotation_threshold_deg)
+
+        if con_added:
+            d_class = "placed_in"
+            reason = f"contained_in_added:{','.join(con_added)}"
+        elif con_removed:
+            d_class = "removed_from"
+            reason = f"contained_in_removed:{','.join(con_removed)}"
+        elif h_delta >= float(lift_threshold_m) and not a.supported_by:
+            d_class = "lifted"
+            reason = "entity_lifted_above_support"
+        elif sup_added and (sup_removed or moved_t):
+            d_class = "placed_on"
+            reason = f"supported_by_changed:{','.join(sup_added)}"
+        elif moved_t and moved_r:
+            d_class = "translated_and_rotated"
+            reason = "entity_translated_and_rotated"
+        elif moved_t:
+            d_class = "translated"
+            reason = "entity_translated"
+        elif moved_r:
+            d_class = "rotated"
+            reason = "entity_rotated"
+        else:
+            d_class = "stationary"
+            reason = "entity_verified_stationary"
+
+        deltas[eid] = ObjectStateDelta(
+            entity_id=eid,
+            before_cursor=before_cursor,
+            after_cursor=after_cursor,
+            delta_class=d_class,
+            translation_xyz_m=(float(t_vec[0]), float(t_vec[1]), float(t_vec[2])),
+            translation_norm_m=t_norm,
+            rotation_angle_deg=rot_deg,
+            tilt_change_deg=tilt_delta,
+            height_p50_delta_m=h_delta,
+            support_added=sup_added,
+            support_removed=sup_removed,
+            containment_added=con_added,
+            containment_removed=con_removed,
+            before_visibility=b.visibility,
+            after_visibility=a.visibility,
+            reason=reason,
+        )
+        if d_class != "stationary":
+            changed_ids.append(eid)
+
+    # Edge-level diff across support & containment relations
+    def _edge_key(e: VolumetricRelationEdge) -> tuple[str, str, str]:
+        return (e.subject_id, e.object_id, e.relation)
+
+    b_sup_edges = {_edge_key(e): e for e in before_edges if e.relation == "supported_by"}
+    a_sup_edges = {_edge_key(e): e for e in after_edges if e.relation == "supported_by"}
+    b_con_edges = {_edge_key(e): e for e in before_edges if e.relation == "contained_in"}
+    a_con_edges = {_edge_key(e): e for e in after_edges if e.relation == "contained_in"}
+
+    sup_e_added = tuple(e for k, e in a_sup_edges.items() if k not in b_sup_edges)
+    sup_e_removed = tuple(e for k, e in b_sup_edges.items() if k not in a_sup_edges)
+    con_e_added = tuple(e for k, e in a_con_edges.items() if k not in b_con_edges)
+    con_e_removed = tuple(e for k, e in b_con_edges.items() if k not in a_con_edges)
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return SceneStateDiff(
+        before_cursor=before_cursor,
+        after_cursor=after_cursor,
+        entity_deltas=deltas,
+        changed_entity_ids=tuple(changed_ids),
+        unobserved_entity_ids=tuple(unobserved_ids),
+        support_edges_added=sup_e_added,
+        support_edges_removed=sup_e_removed,
+        containment_edges_added=con_e_added,
+        containment_edges_removed=con_e_removed,
+        latency_ms=elapsed_ms,
+    )

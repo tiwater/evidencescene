@@ -1,0 +1,542 @@
+"""M2 (Pillar 1) adversarial & latency verification suite for EvidenceScene v4.0.0a2.
+
+Covers:
+1. Mask-free cluttered tabletop (6 objects, rotated OBB accuracy, single-revision atomic commit).
+2. Nested concave container (`contained_in` + `supported_by`, both mask-free interior split &
+   mask-assisted, plus `placed_in` / `removed_from` SceneStateDiff transitions).
+3. Adjacent / touching objects (`adjacent_contact` edges, mask-assisted 0 mm gap splitting,
+   multi-view mask fusion, `translated_and_rotated` accuracy).
+4. Mandatory occlusion honesty: foreground occlusion, out-of-FOV, robot `exclude_mask`, and
+   multi-view conflict MUST emit `occluded_unknown` (NEVER `disappeared_observed_free`);
+   genuine observed-free removal emits `disappeared_observed_free`.
+5. Stacked support (`placed_on`), airborne (`lifted`), and newly introduced (`appeared`) deltas.
+6. Latency receipts: CPU p50 <= 6.0 ms entity graph update and p50 <= 0.8 ms `compute_scene_delta`.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
+from evidencescene.spatial_state import RevisionConflict
+from evidencescene.volumetric import (
+    CalibratedViewAdapter,
+    EntityMaskHint2D,
+    build_volumetric_entity_graph,
+    compute_scene_delta,
+)
+
+
+def _look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
+    """Build 4x4 OpenCV world_from_camera (+Z forward toward target, +Y image down, +X image right)."""
+    pos = np.asarray(cam_pos, dtype=np.float64)
+    tgt = np.asarray(target, dtype=np.float64)
+    z_axis = tgt - pos
+    z_axis /= np.linalg.norm(z_axis)
+    world_up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if abs(float(np.dot(z_axis, world_up))) > 0.99:
+        world_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    x_axis = np.cross(z_axis, world_up)
+    x_axis /= np.linalg.norm(x_axis)
+    y_axis = np.cross(z_axis, x_axis)
+    y_axis /= np.linalg.norm(y_axis)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0] = x_axis
+    T[:3, 1] = y_axis
+    T[:3, 2] = z_axis
+    T[:3, 3] = pos
+    return T
+
+
+def _render_opencv_rgbd(
+    camera_id: str,
+    cam_pos: tuple[float, float, float],
+    target: tuple[float, float, float],
+    *,
+    boxes: list[dict] = (),
+    hollow_boxes: list[dict] = (),
+    width: int = 128,
+    height: int = 128,
+    fx: float = 175.0,
+    table_z: float = 0.0,
+    exclude_mask: np.ndarray | None = None,
+) -> tuple[RGBDFrameInput, dict[str, np.ndarray]]:
+    """Fast vectorized analytic ray-caster for oriented/axis-aligned boxes & concave containers.
+
+    Returns ``(RGBDFrameInput, label_masks_by_name)`` where each box/hollow_box dict supports:
+      - ``name``: optional mask label name
+      - ``center``: (cx, cy, cz)
+      - ``extents``: (dx, dy, dz)
+      - ``yaw_deg``: optional Z rotation in degrees (default 0)
+      - ``color``: (r, g, b) uint8
+      - ``wall_m`` / ``floor_m``: for hollow_boxes (open-top concave container!)
+    """
+    cx_p, cy_p = width * 0.5, height * 0.5
+    K = np.array([[fx, 0.0, cx_p], [0.0, fx, cy_p], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T_wc = _look_at_opencv(cam_pos, target)
+    R_wc = T_wc[:3, :3]
+    origin = T_wc[:3, 3]
+
+    us, vs = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    rays_c = np.stack([(us - cx_p) / fx, (vs - cy_p) / fx, np.ones_like(us)], axis=-1)  # (H, W, 3)
+    rays_w = rays_c @ R_wc.T  # Note: ray parameter t equals OpenCV depth Z!
+
+    # Start with tabletop plane z = table_z
+    rz = rays_w[..., 2]
+    t_best = np.where(rz < -1e-6, (table_z - origin[2]) / np.where(rz < -1e-6, rz, -1.0), 3.0)
+    t_best = np.where((t_best > 0.05) & (t_best < 3.5), t_best, 3.0)
+    rgb = np.full((height, width, 3), 170, dtype=np.uint8)
+    label_id = np.full((height, width), -1, dtype=np.int32)
+    names: list[str] = []
+
+    def _intersect_obb(center, extents, yaw_deg: float, color, lbl_idx: int) -> None:
+        nonlocal t_best
+        c = np.asarray(center, dtype=np.float64)
+        half = 0.5 * np.asarray(extents, dtype=np.float64)
+        th = math.radians(float(yaw_deg))
+        ct, st = math.cos(th), math.sin(th)
+        R_box = np.array([[ct, -st, 0.0], [st, ct, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+        # Transform rays into box local frame
+        o_loc = (origin - c) @ R_box
+        d_loc = rays_w @ R_box
+        inv_d = np.where(np.abs(d_loc) > 1e-9, 1.0 / np.where(np.abs(d_loc) > 1e-9, d_loc, 1.0), 1e9)
+        t0 = (-half - o_loc) * inv_d
+        t1 = (half - o_loc) * inv_d
+        tmin = np.minimum(t0, t1).max(axis=-1)
+        tmax = np.maximum(t0, t1).min(axis=-1)
+        hit = (tmax >= np.maximum(tmin, 0.05)) & (tmin < t_best) & (tmin > 0.05)
+        if np.any(hit):
+            t_best[hit] = tmin[hit]
+            rgb[hit] = np.asarray(color, dtype=np.uint8)
+            label_id[hit] = lbl_idx
+
+    for b in boxes:
+        idx = len(names)
+        names.append(str(b.get("name", f"box_{idx}")))
+        _intersect_obb(b["center"], b["extents"], b.get("yaw_deg", 0.0), b["color"], idx)
+
+    for hb in hollow_boxes:
+        idx = len(names)
+        names.append(str(hb.get("name", f"container_{idx}")))
+        cx, cy, cz = hb["center"]
+        dx, dy, dz = hb["extents"]
+        wall = float(hb.get("wall_m", 0.014))
+        floor_h = float(hb.get("floor_m", 0.012))
+        col = hb["color"]
+        z0 = cz - 0.5 * dz
+        # Floor + 4 perimeter walls (all sharing same container label!)
+        _intersect_obb((cx, cy, z0 + 0.5 * floor_h), (dx, dy, floor_h), 0.0, col, idx)
+        _intersect_obb((cx - 0.5 * dx + 0.5 * wall, cy, cz), (wall, dy, dz), 0.0, col, idx)
+        _intersect_obb((cx + 0.5 * dx - 0.5 * wall, cy, cz), (wall, dy, dz), 0.0, col, idx)
+        _intersect_obb((cx, cy - 0.5 * dy + 0.5 * wall, cz), (dx, wall, dz), 0.0, col, idx)
+        _intersect_obb((cx, cy + 0.5 * dy - 0.5 * wall, cz), (dx, wall, dz), 0.0, col, idx)
+
+    masks = {name: (label_id == i) for i, name in enumerate(names)}
+    frame = RGBDFrameInput(
+        camera_id=camera_id,
+        rgb_u8=rgb,
+        depth_m=t_best.astype(np.float32),
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T_wc,
+        exclude_mask=exclude_mask,
+    )
+    return frame, masks
+
+
+def test_mask_free_cluttered_tabletop_obb_accuracy_and_single_revision_commit() -> None:
+    """Cluttered 6-object tabletop in mask-free mode: accurate OBBs, support edges, single revision+1."""
+    scene_boxes = [
+        {"name": "rot_box", "center": (-0.18, -0.10, 0.04), "extents": (0.11, 0.055, 0.08), "yaw_deg": 35.0, "color": (210, 60, 50)},
+        {"name": "tall_box", "center": (0.16, -0.10, 0.06), "extents": (0.055, 0.055, 0.12), "yaw_deg": 0.0, "color": (50, 195, 70)},
+        {"name": "flat_slab", "center": (0.0, -0.12, 0.02), "extents": (0.08, 0.07, 0.04), "yaw_deg": 0.0, "color": (60, 100, 220)},
+        {"name": "cube_nw", "center": (-0.16, 0.11, 0.035), "extents": (0.06, 0.06, 0.07), "yaw_deg": 0.0, "color": (220, 185, 45)},
+        {"name": "cube_n", "center": (0.0, 0.12, 0.045), "extents": (0.065, 0.055, 0.09), "yaw_deg": 0.0, "color": (190, 60, 200)},
+        {"name": "cube_ne", "center": (0.17, 0.11, 0.035), "extents": (0.06, 0.06, 0.07), "yaw_deg": 0.0, "color": (50, 200, 200)},
+    ]
+    f0, _ = _render_opencv_rgbd("cam0", (0.0, -0.35, 0.65), (0.0, 0.0, 0.03), boxes=scene_boxes)
+    f1, _ = _render_opencv_rgbd("cam1", (0.0, 0.35, 0.65), (0.0, 0.0, 0.03), boxes=scene_boxes)
+
+    rt = EvidenceSceneRuntime("world", voxel_size_m=0.008)
+    c0 = rt.snapshot().cursor
+    out = rt.ingest_frames(
+        [f0, f1],
+        clock_id="sim-clk",
+        observation_ns=1_000_000,
+        stride=2,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        enable_entity_graph=True,
+    )
+    snap = rt.snapshot()
+    # Single atomic revision+1 commit for surface + poses + ALL 6 volumetric entity states + relation edges!
+    assert snap.cursor.revision == c0.revision + 1
+    assert out["volumetric_graph"]["mode"] == "mask_free"
+    assert len(snap.entity_states_3d) == 6
+    assert all(st.supported_by == ("plane:0",) for st in snap.entity_states_3d.values())
+
+    # Verify rotated box OBB centroid, extents, and 35-deg orientation accuracy
+    rot_st = min(
+        snap.entity_states_3d.values(),
+        key=lambda st: math.dist(st.obb.center_xyz_m[:2], (-0.18, -0.10)),
+    )
+    assert math.dist(rot_st.obb.center_xyz_m, (-0.18, -0.10, 0.04)) <= 0.012
+    assert abs(rot_st.obb.extents_xyz_m[0] - 0.11) <= 0.014
+    assert abs(rot_st.obb.extents_xyz_m[1] - 0.055) <= 0.014
+    R = rot_st.obb.rotation_matrix()
+    assert abs(float(np.linalg.det(R)) - 1.0) < 1e-6
+    yaw_est = math.degrees(math.atan2(R[1, 0], R[0, 0])) % 180.0
+    assert min(abs(yaw_est - 35.0), abs(yaw_est - 145.0)) <= 6.0
+
+    # Verify changes_since() replays all entity_state_3d + relation_edges cleanly under rev 1
+    batch = rt.store.changes_since(c0)
+    assert not batch.resnapshot_required
+    assert all(ch.cursor == snap.cursor for ch in batch.changes)
+    assert sum(1 for ch in batch.changes if ch.kind == "entity_state_3d") == 6
+    assert any(ch.kind == "relation_edges" for ch in batch.changes)
+
+
+def test_nested_container_containment_and_placed_in_removed_from_deltas() -> None:
+    """Nested container (bowl/box + interior cube): mask-free split + mask-assisted placed_in/removed_from."""
+    bowl = {"name": "bowl", "center": (0.0, 0.0, 0.04), "extents": (0.18, 0.18, 0.08), "wall_m": 0.016, "floor_m": 0.012, "color": (210, 210, 220)}
+    cube_in = {"name": "cube", "center": (0.0, 0.0, 0.042), "extents": (0.05, 0.05, 0.06), "color": (220, 50, 50)}
+    cube_out = {"name": "cube", "center": (0.20, 0.0, 0.03), "extents": (0.05, 0.05, 0.06), "color": (220, 50, 50)}
+
+    # Part A: Mask-free concave container interior splitting detects BOTH bowl & interior cube!
+    f_free, _ = _render_opencv_rgbd("top", (0.0, -0.02, 0.62), (0.0, 0.0, 0.03), boxes=[cube_in], hollow_boxes=[bowl])
+    rt_free = EvidenceSceneRuntime("world")
+    rt_free.ingest_frames(
+        [f_free],
+        clock_id="sim-clk",
+        observation_ns=100,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        enable_entity_graph=True,
+    )
+    st_free = rt_free.snapshot().entity_states_3d
+    assert len(st_free) == 2, f"Expected mask-free cavity split into bowl + cube, got {list(st_free.keys())}"
+    inner = min(st_free.values(), key=lambda s: s.obb.xy_area_m2())
+    outer = max(st_free.values(), key=lambda s: s.obb.xy_area_m2())
+    assert outer.entity_id in inner.contained_in
+    assert outer.entity_id in inner.supported_by
+
+    # Part B: Mask-assisted full pre -> placed_in -> removed_from delta lifecycle
+    rt = EvidenceSceneRuntime("world")
+    f0, m0 = _render_opencv_rgbd("top", (0.05, -0.05, 0.65), (0.05, 0.0, 0.03), boxes=[cube_out], hollow_boxes=[bowl])
+    s0 = rt.ingest_frames(
+        [f0],
+        clock_id="sim-clk",
+        observation_ns=100,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("top", mask_bool_hw=m0["bowl"], entity_id_hint="bowl", source_id="sam3"),
+            EntityMaskHint2D("top", mask_bool_hw=m0["cube"], entity_id_hint="cube", source_id="sam3"),
+        ],
+    )
+    assert rt.snapshot().entity_states_3d["cube"].contained_in == ()
+    assert rt.snapshot().entity_states_3d["cube"].supported_by == ("plane:0",)
+
+    f1, m1 = _render_opencv_rgbd("top", (0.05, -0.05, 0.65), (0.05, 0.0, 0.03), boxes=[cube_in], hollow_boxes=[bowl])
+    s1 = rt.ingest_frames(
+        [f1],
+        clock_id="sim-clk",
+        observation_ns=200,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("top", mask_bool_hw=m1["bowl"], entity_id_hint="bowl", source_id="sam3"),
+            EntityMaskHint2D("top", mask_bool_hw=m1["cube"], entity_id_hint="cube", source_id="sam3"),
+        ],
+    )
+    diff_in = rt.compute_scene_delta(s0["cursor"], s1["cursor"])
+    assert diff_in.entity_deltas["cube"].delta_class == "placed_in"
+    assert diff_in.entity_deltas["cube"].containment_added == ("bowl",)
+    assert diff_in.entity_deltas["cube"].support_added == ("bowl",)
+    assert diff_in.entity_deltas["cube"].support_removed == ("plane:0",)
+    assert any(e.subject_id == "cube" and e.object_id == "bowl" for e in diff_in.containment_edges_added)
+    assert diff_in.entity_deltas["bowl"].delta_class == "stationary"
+
+    # Remove cube from bowl back to tabletop -> `removed_from`
+    f2, m2 = _render_opencv_rgbd("top", (0.05, -0.05, 0.65), (0.05, 0.0, 0.03), boxes=[cube_out], hollow_boxes=[bowl])
+    s2 = rt.ingest_frames(
+        [f2],
+        clock_id="sim-clk",
+        observation_ns=300,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("top", mask_bool_hw=m2["bowl"], entity_id_hint="bowl", source_id="sam3"),
+            EntityMaskHint2D("top", mask_bool_hw=m2["cube"], entity_id_hint="cube", source_id="sam3"),
+        ],
+    )
+    diff_out = rt.compute_scene_delta(s1["cursor"], s2["cursor"])
+    assert diff_out.entity_deltas["cube"].delta_class == "removed_from"
+    assert diff_out.entity_deltas["cube"].containment_removed == ("bowl",)
+    assert any(e.subject_id == "cube" and e.object_id == "bowl" for e in diff_out.containment_edges_removed)
+
+
+def test_adjacent_contact_and_mask_assisted_touching_split() -> None:
+    """Zero-gap touching blocks split via multi-view masks + `adjacent_contact` + `translated_and_rotated`."""
+    boxes0 = [
+        {"name": "block_a", "center": (-0.04, 0.0, 0.035), "extents": (0.08, 0.06, 0.07), "yaw_deg": 0.0, "color": (210, 60, 50)},
+        {"name": "block_b", "center": (0.04, 0.0, 0.035), "extents": (0.08, 0.045, 0.07), "yaw_deg": 0.0, "color": (45, 190, 75)},
+        {"name": "block_far", "center": (0.0, 0.20, 0.035), "extents": (0.06, 0.06, 0.07), "yaw_deg": 0.0, "color": (55, 95, 220)},
+    ]
+    f0a, m0a = _render_opencv_rgbd("c0", (-0.15, -0.32, 0.62), (0.0, 0.05, 0.03), boxes=boxes0)
+    f0b, m0b = _render_opencv_rgbd("c1", (0.15, -0.32, 0.62), (0.0, 0.05, 0.03), boxes=boxes0)
+
+    rt = EvidenceSceneRuntime("world")
+    s0 = rt.ingest_frames(
+        [f0a, f0b],
+        clock_id="sim-clk",
+        observation_ns=100,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("c0", mask_bool_hw=m0a["block_a"], entity_id_hint="block_a", source_id="gdino"),
+            EntityMaskHint2D("c1", mask_bool_hw=m0b["block_a"], entity_id_hint="block_a", source_id="gdino"),
+            EntityMaskHint2D("c0", mask_bool_hw=m0a["block_b"], entity_id_hint="block_b", source_id="gdino"),
+            EntityMaskHint2D("c1", mask_bool_hw=m0b["block_b"], entity_id_hint="block_b", source_id="gdino"),
+            EntityMaskHint2D("c0", mask_bool_hw=m0a["block_far"], entity_id_hint="block_far", source_id="gdino"),
+        ],
+    )
+    snap0 = rt.snapshot()
+    assert set(snap0.entity_states_3d.keys()) == {"block_a", "block_b", "block_far"}
+    # Multi-view fusion merged c0 + c1 masks for block_a & block_b
+    assert set(snap0.entity_states_3d["block_a"].observing_camera_ids) == {"c0", "c1"}
+    adj_pairs = {
+        frozenset((e.subject_id, e.object_id))
+        for e in snap0.relation_edges
+        if e.relation == "adjacent_contact"
+    }
+    assert frozenset(("block_a", "block_b")) in adj_pairs
+    assert frozenset(("block_a", "block_far")) not in adj_pairs
+
+    # Translate + rotate block_b by +9 cm and +35 deg while block_a & block_far stay stationary
+    boxes1 = [
+        boxes0[0],
+        {"name": "block_b", "center": (0.13, 0.0, 0.035), "extents": (0.08, 0.045, 0.07), "yaw_deg": 35.0, "color": (45, 190, 75)},
+        boxes0[2],
+    ]
+    f1a, m1a = _render_opencv_rgbd("c0", (-0.15, -0.32, 0.62), (0.0, 0.05, 0.03), boxes=boxes1)
+    f1b, m1b = _render_opencv_rgbd("c1", (0.15, -0.32, 0.62), (0.0, 0.05, 0.03), boxes=boxes1)
+    s1 = rt.ingest_frames(
+        [f1a, f1b],
+        clock_id="sim-clk",
+        observation_ns=200,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("c0", mask_bool_hw=m1a["block_a"], entity_id_hint="block_a"),
+            EntityMaskHint2D("c1", mask_bool_hw=m1b["block_a"], entity_id_hint="block_a"),
+            EntityMaskHint2D("c0", mask_bool_hw=m1a["block_b"], entity_id_hint="block_b"),
+            EntityMaskHint2D("c1", mask_bool_hw=m1b["block_b"], entity_id_hint="block_b"),
+            EntityMaskHint2D("c0", mask_bool_hw=m1a["block_far"], entity_id_hint="block_far"),
+        ],
+    )
+    diff = rt.compute_scene_delta(s0["cursor"], s1["cursor"])
+    db = diff.entity_deltas["block_b"]
+    assert db.delta_class == "translated_and_rotated", db
+    assert db.translation_norm_m is not None and abs(db.translation_norm_m - 0.09) <= 0.015
+    assert db.rotation_angle_deg is not None and abs(db.rotation_angle_deg - 35.0) <= 8.0
+    assert diff.entity_deltas["block_a"].delta_class == "stationary"
+    assert diff.entity_deltas["block_far"].delta_class == "stationary"
+
+
+def test_mandatory_occlusion_honesty_never_false_disappeared() -> None:
+    """Foreground occlusion, out-of-FOV, exclude_mask, and multi-view conflict MUST emit `occluded_unknown`."""
+    red = {"name": "red", "center": (-0.10, 0.0, 0.04), "extents": (0.07, 0.07, 0.08), "color": (215, 55, 50)}
+    blue = {"name": "blue", "center": (0.12, 0.0, 0.04), "extents": (0.07, 0.07, 0.08), "color": (50, 90, 220)}
+    cam_pos = (0.0, -0.40, 0.55)
+    cam_tgt = (0.0, 0.0, 0.04)
+
+    rt = EvidenceSceneRuntime("world")
+    f0, m0 = _render_opencv_rgbd("head", cam_pos, cam_tgt, boxes=[red, blue])
+    s0 = rt.ingest_frames(
+        [f0],
+        clock_id="sim-clk",
+        observation_ns=100,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("head", mask_bool_hw=m0["red"], entity_id_hint="red"),
+            EntityMaskHint2D("head", mask_bool_hw=m0["blue"], entity_id_hint="blue"),
+        ],
+    )
+
+    # 1. Foreground occluder blocks `red` completely -> MUST emit `occluded_unknown`, NEVER disappeared!
+    occluder = {"name": "arm", "center": (-0.06, -0.18, 0.24), "extents": (0.20, 0.05, 0.22), "color": (85, 85, 90)}
+    f_occ, m_occ = _render_opencv_rgbd("head", cam_pos, cam_tgt, boxes=[red, blue, occluder])
+    s_occ = rt.ingest_frames(
+        [f_occ],
+        clock_id="sim-clk",
+        observation_ns=200,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[EntityMaskHint2D("head", mask_bool_hw=m_occ["blue"], entity_id_hint="blue")],
+    )
+    diff_occ = rt.compute_scene_delta(s0["cursor"], s_occ["cursor"])
+    assert diff_occ.entity_deltas["red"].delta_class == "occluded_unknown", diff_occ.entity_deltas["red"]
+    assert "red" in diff_occ.unobserved_entity_ids
+    assert diff_occ.entity_deltas["blue"].delta_class == "stationary"
+
+    # 2. Camera pans away (`red` out of FOV) -> MUST emit `occluded_unknown` (`out_of_fov`)!
+    f_oof, _ = _render_opencv_rgbd("head", (2.0, -0.40, 0.55), (2.0, 0.0, 0.04), boxes=[])
+    s_oof = rt.ingest_frames(
+        [f_oof],
+        clock_id="sim-clk",
+        observation_ns=300,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        enable_entity_graph=True,
+    )
+    diff_oof = rt.compute_scene_delta(s0["cursor"], s_oof["cursor"])
+    assert diff_oof.entity_deltas["red"].delta_class == "occluded_unknown"
+    assert diff_oof.entity_deltas["red"].after_visibility == "out_of_fov"
+
+    # 3. Robot `exclude_mask` covers `red` -> MUST emit `occluded_unknown`!
+    f_mask, m_mask = _render_opencv_rgbd("head", cam_pos, cam_tgt, boxes=[red, blue], exclude_mask=m0["red"])
+    s_mask = rt.ingest_frames(
+        [f_mask],
+        clock_id="sim-clk",
+        observation_ns=400,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[EntityMaskHint2D("head", mask_bool_hw=m_mask["blue"], entity_id_hint="blue")],
+    )
+    diff_mask = rt.compute_scene_delta(s0["cursor"], s_mask["cursor"])
+    assert diff_mask.entity_deltas["red"].delta_class == "occluded_unknown"
+
+    # 4. Multi-view conflict: cam0 sees empty tabletop at `red`, cam1 sees occluder blocking `red` -> `occluded_unknown`!
+    occluder_c1 = {"name": "arm_c1", "center": (-0.175, -0.175, 0.29), "extents": (0.18, 0.06, 0.22), "color": (85, 85, 90)}
+    f_c0_empty, m_c0_e = _render_opencv_rgbd("c0", cam_pos, cam_tgt, boxes=[blue])
+    f_c1_occ, m_c1_o = _render_opencv_rgbd("c1", (-0.25, -0.35, 0.55), cam_tgt, boxes=[blue, occluder_c1])
+    s_conf = rt.ingest_frames(
+        [f_c0_empty, f_c1_occ],
+        clock_id="sim-clk",
+        observation_ns=500,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[EntityMaskHint2D("c0", mask_bool_hw=m_c0_e["blue"], entity_id_hint="blue")],
+    )
+    diff_conf = rt.compute_scene_delta(s0["cursor"], s_conf["cursor"])
+    assert diff_conf.entity_deltas["red"].delta_class == "occluded_unknown"
+
+    # 5. Genuine removal: clear tabletop observed where `red` stood -> `disappeared_observed_free`!
+    f_gone, m_gone = _render_opencv_rgbd("head", cam_pos, cam_tgt, boxes=[blue])
+    s_gone = rt.ingest_frames(
+        [f_gone],
+        clock_id="sim-clk",
+        observation_ns=600,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[EntityMaskHint2D("head", mask_bool_hw=m_gone["blue"], entity_id_hint="blue")],
+    )
+    diff_gone = rt.compute_scene_delta(s0["cursor"], s_gone["cursor"])
+    assert diff_gone.entity_deltas["red"].delta_class == "disappeared_observed_free", diff_gone.entity_deltas["red"]
+    assert "red" in diff_gone.changed_entity_ids
+
+    # Cross-epoch reset raises RevisionConflict cleanly
+    rt.reset()
+    with pytest.raises(RevisionConflict):
+        rt.compute_scene_delta(s0["cursor"])
+
+
+def test_stacked_support_lifted_and_appeared_deltas() -> None:
+    """Verify `placed_on` (stacking), `lifted` (airborne), and `appeared` (new entity) deltas."""
+    base = {"name": "base", "center": (0.0, 0.0, 0.03), "extents": (0.12, 0.12, 0.06), "color": (90, 95, 195)}
+    top_tbl = {"name": "top_blk", "center": (0.18, 0.0, 0.025), "extents": (0.06, 0.06, 0.05), "color": (215, 65, 55)}
+    top_on = {"name": "top_blk", "center": (0.0, 0.0, 0.085), "extents": (0.06, 0.06, 0.05), "color": (215, 65, 55)}
+    top_air = {"name": "top_blk", "center": (0.18, 0.0, 0.18), "extents": (0.06, 0.06, 0.05), "color": (215, 65, 55)}
+    new_blk = {"name": "new_blk", "center": (-0.18, 0.0, 0.03), "extents": (0.06, 0.06, 0.06), "color": (55, 200, 75)}
+
+    cam = (0.0, -0.42, 0.62)
+    tgt = (0.0, 0.0, 0.04)
+    rt = EvidenceSceneRuntime("world")
+
+    f0, m0 = _render_opencv_rgbd("c0", cam, tgt, boxes=[base, top_tbl])
+    s0 = rt.ingest_frames(
+        [f0], clock_id="clk", observation_ns=100, stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("c0", mask_bool_hw=m0["base"], entity_id_hint="base"),
+            EntityMaskHint2D("c0", mask_bool_hw=m0["top_blk"], entity_id_hint="top_blk"),
+        ],
+    )
+
+    f1, m1 = _render_opencv_rgbd("c0", cam, tgt, boxes=[base, top_on, new_blk])
+    s1 = rt.ingest_frames(
+        [f1], clock_id="clk", observation_ns=200, stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("c0", mask_bool_hw=m1["base"], entity_id_hint="base"),
+            EntityMaskHint2D("c0", mask_bool_hw=m1["top_blk"], entity_id_hint="top_blk"),
+            EntityMaskHint2D("c0", mask_bool_hw=m1["new_blk"], entity_id_hint="new_blk"),
+        ],
+    )
+    d01 = rt.compute_scene_delta(s0["cursor"], s1["cursor"])
+    assert d01.entity_deltas["top_blk"].delta_class == "placed_on", d01.entity_deltas["top_blk"]
+    assert d01.entity_deltas["top_blk"].support_added == ("base",)
+    assert d01.entity_deltas["new_blk"].delta_class == "appeared"
+
+    f2, m2 = _render_opencv_rgbd("c0", cam, tgt, boxes=[base, top_air, new_blk])
+    s2 = rt.ingest_frames(
+        [f2], clock_id="clk", observation_ns=300, stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        mask_hints=[
+            EntityMaskHint2D("c0", mask_bool_hw=m2["base"], entity_id_hint="base"),
+            EntityMaskHint2D("c0", mask_bool_hw=m2["top_blk"], entity_id_hint="top_blk"),
+            EntityMaskHint2D("c0", mask_bool_hw=m2["new_blk"], entity_id_hint="new_blk"),
+        ],
+    )
+    d02 = rt.compute_scene_delta(s0["cursor"], s2["cursor"])
+    assert d02.entity_deltas["top_blk"].delta_class == "lifted", d02.entity_deltas["top_blk"]
+    assert rt.snapshot().entity_states_3d["top_blk"].supported_by == ()
+
+
+def test_m2_volumetric_update_and_diff_latency_budget() -> None:
+    """Verify M2 CPU latency targets: entity graph update p50 <= 6.0 ms and SceneStateDiff p50 <= 0.8 ms."""
+    boxes = [
+        {"name": f"b{i}", "center": (-0.20 + 0.08 * i, -0.05 + 0.05 * (i % 2), 0.04), "extents": (0.055, 0.055, 0.08), "color": (60 + 30 * i, 120, 200 - 25 * i)}
+        for i in range(6)
+    ]
+    f0, _ = _render_opencv_rgbd("c0", (0.0, -0.38, 0.65), (0.0, 0.0, 0.03), boxes=boxes, width=160, height=128)
+    f1, _ = _render_opencv_rgbd("c1", (0.0, 0.38, 0.65), (0.0, 0.0, 0.03), boxes=boxes, width=160, height=128)
+    views = [
+        CalibratedViewAdapter(f0.camera_id, f0.rgb_u8, f0.depth_m, f0.intrinsics_3x3, f0.world_from_camera_4x4),
+        CalibratedViewAdapter(f1.camera_id, f1.rgb_u8, f1.depth_m, f1.intrinsics_3x3, f1.world_from_camera_4x4),
+    ]
+
+    # Warmup
+    res0 = build_volumetric_entity_graph(views, support_plane_z_m=0.0, stride=2)
+    assert len(res0.entity_states_3d) == 6
+
+    update_ms: list[float] = []
+    prev = res0.entity_states_3d
+    for _ in range(30):
+        r = build_volumetric_entity_graph(views, support_plane_z_m=0.0, prev_states=prev, stride=2)
+        update_ms.append(r.latency_ms)
+        prev = r.entity_states_3d
+
+    diff_ms: list[float] = []
+    for _ in range(50):
+        d = compute_scene_delta(
+            res0.entity_states_3d,
+            prev,
+            before_cursor={"scene_id": "s", "epoch": 0, "revision": 1},
+            after_cursor={"scene_id": "s", "epoch": 0, "revision": 2},
+            before_edges=res0.relation_edges,
+            after_edges=res0.relation_edges,
+            after_views=views,
+        )
+        diff_ms.append(d.latency_ms)
+
+    upd_p50 = float(np.percentile(update_ms, 50))
+    upd_p95 = float(np.percentile(update_ms, 95))
+    dif_p50 = float(np.percentile(diff_ms, 50))
+    dif_p95 = float(np.percentile(diff_ms, 95))
+    print(f"[M2 Latency] update p50={upd_p50:.3f}ms p95={upd_p95:.3f}ms | diff p50={dif_p50:.3f}ms p95={dif_p95:.3f}ms")
+    assert upd_p50 <= 6.0, f"Volumetric entity graph update p50 {upd_p50:.3f} ms exceeded 6.0 ms target"
+    assert dif_p50 <= 0.8, f"compute_scene_delta p50 {dif_p50:.3f} ms exceeded 0.8 ms target"

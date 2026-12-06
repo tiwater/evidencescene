@@ -52,6 +52,13 @@ from evidencescene.surface.persistent_static_surface import (
     PersistentPlanarSurfaceConfig,
     PersistentPlanarSurfaceReconstructor,
 )
+from evidencescene.volumetric import (
+    CalibratedViewAdapter,
+    EntityMaskHint2D,
+    SceneStateDiff,
+    build_volumetric_entity_graph,
+    compute_scene_delta as _compute_scene_delta_impl,
+)
 
 
 @dataclass(frozen=True)
@@ -290,11 +297,16 @@ class EvidenceSceneRuntime:
         roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
         plane_hint: PlaneHint | None = None,
         entity_hints: Sequence[EntityObservationHint] = (),
+        mask_hints: Sequence[EntityMaskHint2D] = (),
+        enable_entity_graph: bool = True,
+        entity_graph_voxel_size_m: float = 0.008,
+        entity_graph_min_points: int = 16,
+        entity_graph_max_entities: int = 32,
         observation_tag: str | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Canonical v4 entrypoint: atomically ingest calibrated RGB-D frames in one ``revision + 1``."""
+        """Canonical v4 entrypoint: atomically ingest RGB-D frames + volumetric entity graph in one ``revision + 1``."""
         return self.ingest_rgbd_bundle(
             frames,
             clock_id=clock_id,
@@ -304,6 +316,11 @@ class EvidenceSceneRuntime:
             roi_bounds_m=roi_bounds_m,
             plane_hint=plane_hint,
             entity_hints=entity_hints,
+            mask_hints=mask_hints,
+            enable_entity_graph=enable_entity_graph,
+            entity_graph_voxel_size_m=entity_graph_voxel_size_m,
+            entity_graph_min_points=entity_graph_min_points,
+            entity_graph_max_entities=entity_graph_max_entities,
             observation_tag=observation_tag,
             station_xyyaw=station_xyyaw,
             expected_cursor=expected_cursor,
@@ -320,6 +337,11 @@ class EvidenceSceneRuntime:
         roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
         plane_hint: PlaneHint | None = None,
         entity_hints: Sequence[EntityObservationHint] = (),
+        mask_hints: Sequence[EntityMaskHint2D] = (),
+        enable_entity_graph: bool = False,
+        entity_graph_voxel_size_m: float = 0.008,
+        entity_graph_min_points: int = 16,
+        entity_graph_max_entities: int = 32,
         observation_tag: str | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -748,12 +770,49 @@ class EvidenceSceneRuntime:
                     )
                 )
 
-            # Single atomic SceneStore transaction (`revision + 1`) for surface + all poses + station!
+            # 3d. Pillar 1: Dual-mode 3D volumetric entity graph (mask-assisted or mask-free)
+            vol_enabled = bool(enable_entity_graph) or bool(mask_hints)
+            vol_states = None
+            vol_edges = None
+            vol_metrics: dict[str, Any] | None = None
+            if vol_enabled:
+                next_cur = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
+                vol_views = [
+                    CalibratedViewAdapter(
+                        camera_id=fr.camera_id,
+                        rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
+                        depth_m=np.asarray(fr.depth_m, dtype=np.float64),
+                        intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
+                        world_from_camera_4x4=_normalize_se3(fr.world_from_camera_4x4),
+                        valid_mask=fr.valid_mask,
+                        exclude_mask=fr.exclude_mask,
+                    )
+                    for fr in frames
+                ]
+                vol_res = build_volumetric_entity_graph(
+                    vol_views,
+                    mask_hints=mask_hints,
+                    support_plane_z_m=plane_z if plane_hint is not None else None,
+                    prev_states=head.entity_states_3d,
+                    cursor=next_cur,
+                    voxel_size_m=float(entity_graph_voxel_size_m),
+                    stride=max(1, min(step, 2)),
+                    min_cluster_points=int(entity_graph_min_points),
+                    max_entities=int(entity_graph_max_entities),
+                )
+                vol_states = vol_res.entity_states_3d
+                vol_edges = vol_res.relation_edges
+                vol_metrics = {"mode": vol_res.mode, "latency_ms": round(vol_res.latency_ms, 4), **dict(vol_res.metrics)}
+
+            # Single atomic SceneStore transaction (`revision + 1`) for surface + poses + volumetric graph + station!
             snap = self._store.commit_bundle(
                 head.cursor,
                 surfaces=surface_items,
                 poses=pose_items,
                 unavailable_poses=unavailable_items,
+                entity_states_3d=vol_states,
+                replace_entity_states_3d=vol_enabled,
+                relation_edges=vol_edges,
                 station_xyyaw=norm_station,
                 cause="observation",
             )
@@ -769,7 +828,10 @@ class EvidenceSceneRuntime:
             self._last_total_surfels = total_surfels
             self._last_rig_observability = rig_obs
             self._last_wall_ms = round((time.monotonic() - t0) * 1000.0, 1)
-            return self._serialize_snapshot_locked(snap)
+            out_dict = self._serialize_snapshot_locked(snap)
+            if vol_metrics is not None:
+                out_dict["volumetric_graph"] = vol_metrics
+            return out_dict
 
     # ------------------------------------------------------------------
     # Unified Human & Machine Read Interfaces (Same Committed Cursor)
@@ -1666,3 +1728,113 @@ class EvidenceSceneRuntime:
             occluder_margin_m=occluder_margin_m,
         )
         return ver.to_dict()
+
+    # ------------------------------------------------------------------
+    # EvidenceScene v4 Pillar 1: Volumetric Entity Graph & SceneStateDiff
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _to_volumetric_views(views_map: Mapping[str, Any] | None) -> list[CalibratedViewAdapter] | None:
+        if not views_map:
+            return None
+        from evidencescene.spatial_relations import quat_wxyz_to_rotation_matrix
+
+        out: list[CalibratedViewAdapter] = []
+        for cid, v in views_map.items():
+            T_wc = np.eye(4, dtype=np.float64)
+            rot = quat_wxyz_to_rotation_matrix(v.camera_quaternion_wxyz)
+            if str(getattr(v, "camera_convention", "opencv")).lower() == "opengl":
+                rot = rot @ np.diag([1.0, -1.0, -1.0])
+            T_wc[:3, :3] = rot
+            T_wc[:3, 3] = np.asarray(v.camera_position_m, dtype=np.float64).reshape(3)
+            out.append(
+                CalibratedViewAdapter(
+                    camera_id=str(cid),
+                    rgb_u8=np.asarray(v.rgb, dtype=np.uint8),
+                    depth_m=np.asarray(v.depth_m, dtype=np.float64),
+                    intrinsics_3x3=np.asarray(v.intrinsics_matrix, dtype=np.float64).reshape(3, 3),
+                    world_from_camera_4x4=T_wc,
+                    min_depth_m=float(v.min_depth_m),
+                    max_depth_m=float(v.max_depth_m),
+                    valid_mask=v.valid_mask,
+                    exclude_mask=v.exclude_mask,
+                )
+            )
+        return out
+
+    def get_entity_states(
+        self,
+        *,
+        entity_id: str | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Read committed 3D volumetric entity states and relation edges from ``SceneStore``."""
+        with self._lock:
+            snap = self._store.snapshot()
+            self._require_cursor(snap, expected_cursor)
+            if entity_id is not None:
+                st = snap.entity_states_3d.get(str(entity_id))
+                return {
+                    "cursor": self._cursor_dict(snap.cursor),
+                    "entity_state": st.to_dict() if hasattr(st, "to_dict") else st,
+                }
+            return {
+                "cursor": self._cursor_dict(snap.cursor),
+                "entity_states_3d": {
+                    eid: (st.to_dict() if hasattr(st, "to_dict") else st)
+                    for eid, st in snap.entity_states_3d.items()
+                },
+                "relation_edges": [
+                    e.to_dict() if hasattr(e, "to_dict") else e
+                    for e in snap.relation_edges
+                ],
+            }
+
+    def compute_scene_delta(
+        self,
+        before_cursor: SceneCursor | Mapping[str, Any],
+        after_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        *,
+        entity_ids: Sequence[str] | None = None,
+        translation_threshold_m: float = 0.012,
+        rotation_threshold_deg: float = 8.0,
+        lift_threshold_m: float = 0.015,
+    ) -> SceneStateDiff:
+        """Compute automatic evidence-gated ``pre -> post`` volumetric ``SceneStateDiff``.
+
+        Enforces calibrated depth-ray occlusion honesty: entities occluded, masked, or
+        out-of-FOV at ``after_cursor`` report ``delta_class="occluded_unknown"`` and are
+        never misclassified as disappeared.
+        """
+        def _parse_cur(raw: SceneCursor | Mapping[str, Any]) -> SceneCursor:
+            return raw if isinstance(raw, SceneCursor) else SceneCursor(str(raw["scene_id"]), int(raw["epoch"]), int(raw["revision"]))
+
+        with self._lock:
+            head = self._store.snapshot()
+            b_cur = _parse_cur(before_cursor)
+            a_cur = _parse_cur(after_cursor) if after_cursor is not None else head.cursor
+            if b_cur.scene_id != head.cursor.scene_id or b_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict("before_cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+            if a_cur.scene_id != head.cursor.scene_id or a_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict("after_cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+            b_snap = self._store.snapshot_at(b_cur)
+            a_snap = self._store.snapshot_at(a_cur)
+            if b_snap is None or a_snap is None:
+                raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            after_views_raw = self._lookup_rgbd_views_locked(a_cur)
+            after_views_copy = dict(after_views_raw) if after_views_raw else None
+
+        vol_after_views = self._to_volumetric_views(after_views_copy)
+        return _compute_scene_delta_impl(
+            b_snap.entity_states_3d,
+            a_snap.entity_states_3d,
+            before_cursor=b_cur,
+            after_cursor=a_cur,
+            before_edges=b_snap.relation_edges,
+            after_edges=a_snap.relation_edges,
+            after_views=vol_after_views,
+            entity_ids=entity_ids,
+            translation_threshold_m=translation_threshold_m,
+            rotation_threshold_deg=rotation_threshold_deg,
+            lift_threshold_m=lift_threshold_m,
+        )
