@@ -193,7 +193,7 @@ def test_entity_lifecycle_multistation_leave_revisit_occluded_and_clear_missing(
     assert lc1.fov_status == "out_of_fov"
     assert lc1.last_verified_cursor == r0
     assert lc1.last_station_xyyaw == station1
-    assert lc1.age_revisions == 1
+    assert lc1.age_revisions == r1.revision - r0.revision and lc1.age_revisions > 0
     assert lc1.world_xyz_m == orig_xyz  # Preserves last verified 3D position honestly!
 
     # 2. Revisit Station 1 while a foreground arm/door blocks line-of-sight -> MUST return `unknown`!
@@ -212,7 +212,7 @@ def test_entity_lifecycle_multistation_leave_revisit_occluded_and_clear_missing(
     assert lc2.state == "unknown"
     assert lc2.fov_status == "occluded"
     assert lc2.last_verified_cursor == r0
-    assert lc2.age_revisions == 2
+    assert lc2.age_revisions == r2.revision - r0.revision and lc2.age_revisions > lc1.age_revisions
 
     # 3. Revisit Station 1 where robot exclude_mask covers the mug region -> MUST return `unknown` (`masked`)!
     excl = np.zeros((128, 128), dtype=bool)
@@ -231,7 +231,7 @@ def test_entity_lifecycle_multistation_leave_revisit_occluded_and_clear_missing(
     lc3 = ev.get_entity_lifecycle("mug", cursor=r3)
     assert lc3.state == "unknown"
     assert lc3.fov_status == "masked"
-    assert lc3.age_revisions == 3
+    assert lc3.age_revisions == r3.revision - r0.revision and lc3.age_revisions > lc2.age_revisions
 
     # 4. Revisit Station 1 with UNOCCLUDED view where mug is gone -> clear depth ray hits tabletop -> `missing_after_revisit`!
     v_gone = _render_scene(
@@ -248,7 +248,7 @@ def test_entity_lifecycle_multistation_leave_revisit_occluded_and_clear_missing(
     assert lc4.state == "missing_after_revisit"
     assert lc4.fov_status == "in_fov"
     assert lc4.last_verified_cursor == r0
-    assert lc4.age_revisions == 4
+    assert lc4.age_revisions == r4.revision - r0.revision and lc4.age_revisions > lc3.age_revisions
     assert lc4.to_dict()["state"] == "missing_after_revisit"
 
     # 5. SceneStore direct atomic lifecycle publication + reset epoch isolation
@@ -337,7 +337,7 @@ def test_entity_lifecycle_held_by_effector_and_relocated_no_fabrication() -> Non
     r2 = ev.ingest_observations({"head": v_s2_clear}, station_xyyaw=station2)
     reloc_ok = ev.mark_entity_relocated("cup", (1.20, 0.0, 0.08), cursor=r2, station_xyyaw=station2, verify=True)
     assert reloc_ok.state == "relocated_verified"
-    assert reloc_ok.last_verified_cursor == r2
+    assert reloc_ok.last_verified_cursor == ev.store.snapshot().cursor
     assert reloc_ok.last_station_xyyaw == station2
     assert reloc_ok.age_revisions == 0
     assert reloc_ok.fov_status == "in_fov"
@@ -831,7 +831,7 @@ def test_local_roi_change_micro_features_and_mandatory_visibility_gate() -> None
 
 
 def test_v36_version_and_lifecycle_constants() -> None:
-    assert evidencescene.__version__ == "3.6.0"
+    assert evidencescene.__version__ == "3.6.1"
     assert ENTITY_LIFECYCLE_STATES == frozenset(
         {
             "in_fov_verified",
@@ -842,3 +842,313 @@ def test_v36_version_and_lifecycle_constants() -> None:
             "unknown",
         }
     )
+
+
+def test_scenestore_lifecycle_sync_and_changes_since() -> None:
+    """Adversarial (a): SceneStore.snapshot().entity_lifecycles and changes_since() stay 100% synced (no split-brain)."""
+    k = np.array([[150.0, 0.0, 64.0], [0.0, 150.0, 64.0], [0.0, 0.0, 1.0]])
+    mug_box = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.09), (210, 65, 55))
+    cam_s1 = (0.0, -0.45, 0.55)
+    q_s1 = _look_at_quat_opengl(cam_s1, (0.0, 0.0, 0.05))
+    v0 = _render_scene(
+        camera_id="head",
+        observation_id="sync_0",
+        cam_pos=cam_s1,
+        cam_quat_wxyz=q_s1,
+        intrinsics=k,
+        boxes=[mug_box],
+        observation_ns=100,
+    )
+    ev = SpatialRelationEvaluator("ws_sync_store")
+    c_start = ev.store.snapshot().cursor
+    r0 = ev.register_baseline(
+        {"head": v0},
+        entity_bindings={"mug": ("head", _find_box_center_uv(v0, (0.0, 0.0, 0.09)))},
+        station_xyyaw=(0.0, 0.0, 0.0),
+    )
+
+    # Immediately visible inside SceneStore.snapshot() AND changes_since(c_start)!
+    snap0 = ev.store.snapshot()
+    assert snap0.cursor == r0
+    assert "mug" in snap0.entity_lifecycles
+    assert snap0.entity_lifecycles["mug"].state == "in_fov_verified"
+    assert snap0.entity_lifecycles["mug"] == ev.get_entity_lifecycle("mug", cursor=r0)
+    batch0 = ev.store.changes_since(c_start)
+    assert any(ch.kind == "entity_lifecycle" and ch.subject_id == "mug" for ch in batch0.changes)
+
+    # Move base away -> SceneStore receives `remembered_out_of_fov` change atomically
+    cam_away = (2.0, 0.0, 0.55)
+    q_away = _look_at_quat_opengl(cam_away, (2.0, 1.0, 0.05))
+    v_away = _render_scene(
+        camera_id="head",
+        observation_id="sync_1",
+        cam_pos=cam_away,
+        cam_quat_wxyz=q_away,
+        intrinsics=k,
+        boxes=[],
+        observation_ns=200,
+    )
+    r1 = ev.ingest_observations({"head": v_away}, station_xyyaw=(2.0, 0.0, 1.57))
+    snap1 = ev.store.snapshot()
+    assert snap1.cursor == r1
+    assert snap1.entity_lifecycles["mug"].state == "remembered_out_of_fov"
+    batch1 = ev.store.changes_since(r0)
+    assert any(ch.kind == "entity_lifecycle" and ch.subject_id == "mug" for ch in batch1.changes)
+
+    # Explicit hold -> SceneStore immediately publishes `held_by_effector`
+    held = ev.mark_entity_held("mug", effector_id="arm_l")
+    snap2 = ev.store.snapshot()
+    assert snap2.entity_lifecycles["mug"] == held
+    assert snap2.entity_lifecycles["mug"].state == "held_by_effector"
+    batch2 = ev.store.changes_since(r1)
+    assert any(ch.kind == "entity_lifecycle" and ch.subject_id == "mug" for ch in batch2.changes)
+
+    # Explicit release back at Station 1 (empty) -> SceneStore updates to `missing_after_revisit`
+    v_empty = _render_scene(
+        camera_id="head",
+        observation_id="sync_2",
+        cam_pos=cam_s1,
+        cam_quat_wxyz=q_s1,
+        intrinsics=k,
+        boxes=[],
+        observation_ns=300,
+    )
+    r3 = ev.ingest_observations({"head": v_empty}, station_xyyaw=(0.0, 0.0, 0.0))
+    rel = ev.mark_entity_released("mug", cursor=r3)
+    assert rel.state == "missing_after_revisit"
+    assert ev.store.snapshot().entity_lifecycles["mug"].state == "missing_after_revisit"
+    assert any(ch.kind == "entity_lifecycle" and ch.subject_id == "mug" for ch in ev.store.changes_since(r3).changes)
+
+
+def test_relocation_rejects_empty_tabletop_foreign_object_unverified_and_preserves_cursor() -> None:
+    """Adversarial (b): Empty tabletop/foreign object rejected, verify=False never verified, OOF never dirties cursor/xyz."""
+    k = np.array([[150.0, 0.0, 64.0], [0.0, 150.0, 64.0], [0.0, 0.0, 1.0]])
+    blue_cup = ((-0.12, -0.04, -0.04, 0.04, 0.0, 0.08), (40, 110, 220))
+    green_box = ((0.06, 0.14, -0.04, 0.04, 0.0, 0.08), (40, 210, 50))
+    cam_pos = (0.0, -0.45, 0.55)
+    cam_q = _look_at_quat_opengl(cam_pos, (0.0, 0.0, 0.04))
+
+    v0 = _render_scene(
+        camera_id="head",
+        observation_id="rel_0",
+        cam_pos=cam_pos,
+        cam_quat_wxyz=cam_q,
+        intrinsics=k,
+        boxes=[blue_cup, green_box],
+        observation_ns=100,
+    )
+    ev = SpatialRelationEvaluator("ws_reloc_adv")
+    station0 = (0.0, 0.0, 0.0)
+    r0 = ev.register_baseline(
+        {"head": v0},
+        entity_bindings={"cup": ("head", _find_box_center_uv(v0, (-0.08, 0.0, 0.08)))},
+        station_xyyaw=station0,
+    )
+    orig_lc = ev.get_entity_lifecycle("cup", cursor=r0)
+    orig_bound_lab = ev.bound_entities["cup"].mean_lab
+
+    # 1. `verify=False` MUST NOT label `relocated_verified` and must NOT mix unverified xyz with old verified cursor!
+    unver = ev.mark_entity_relocated("cup", (0.50, 0.50, 0.08), verify=False)
+    assert unver.state == "unknown"
+    assert unver.world_xyz_m == orig_lc.world_xyz_m
+    assert unver.last_verified_cursor == orig_lc.last_verified_cursor
+    assert unver.metrics["proposed_world_xyz_m"] == [0.50, 0.50, 0.08]
+
+    # 2. `verify=True` pointing at EMPTY gray tabletop (0.0, 0.12, 0.0) where depth matches z=0.0 -> REJECTED!
+    empty_tbl = ev.mark_entity_relocated("cup", (0.0, 0.12, 0.0), verify=True)
+    assert empty_tbl.state == "unknown"
+    assert empty_tbl.reason == "relocated_surface_appearance_mismatch"
+    assert empty_tbl.world_xyz_m == orig_lc.world_xyz_m
+    assert empty_tbl.last_verified_cursor == orig_lc.last_verified_cursor
+    assert ev.bound_entities["cup"].mean_lab == orig_bound_lab  # Bound signature NOT overwritten!
+
+    # 3. `verify=True` pointing at FOREIGN green box (0.10, 0.0, 0.08) -> REJECTED!
+    foreign = ev.mark_entity_relocated("cup", (0.10, 0.0, 0.08), verify=True)
+    assert foreign.state == "unknown"
+    assert foreign.reason == "relocated_surface_appearance_mismatch"
+    assert foreign.world_xyz_m == orig_lc.world_xyz_m
+    assert ev.bound_entities["cup"].mean_lab == orig_bound_lab
+
+    # Also test explicit pixel_uv on foreign green box -> REJECTED!
+    uv_green = _find_box_center_uv(v0, (0.10, 0.0, 0.08))
+    foreign_px = ev.mark_entity_relocated("cup", (0.10, 0.0, 0.08), camera_id="head", pixel_uv=uv_green, verify=True)
+    assert foreign_px.state == "unknown"
+    assert foreign_px.reason == "relocated_surface_appearance_mismatch"
+    assert ev.bound_entities["cup"].mean_lab == orig_bound_lab
+
+    # 4. `verify=True` pointing at OUT-OF-FOV point -> NEVER overwrites verified `world_xyz_m` with dirty unverified xyz!
+    oof = ev.mark_entity_relocated("cup", (3.5, 3.5, 0.08), verify=True)
+    assert oof.state == "remembered_out_of_fov"
+    assert oof.fov_status == "out_of_fov"
+    assert oof.world_xyz_m == orig_lc.world_xyz_m
+    assert oof.last_verified_cursor == orig_lc.last_verified_cursor
+    assert oof.last_station_xyyaw == station0
+    assert oof.metrics["proposed_world_xyz_m"] == [3.5, 3.5, 0.08]
+
+
+def test_local_roi_background_isolation_and_3cam_noisy_outlier_rejection() -> None:
+    """Adversarial (c): Background behind thin peg never leaks into ROI; 1 noisy cam of 3 never triggers false positive."""
+    k = np.array([[220.0, 0.0, 64.0], [0.0, 220.0, 64.0], [0.0, 0.0, 1.0]])
+    # Thin 2.4 cm elevated peg at z in [0.11, 0.15] (11+ cm ABOVE the z=0 background table!)
+    peg = ((-0.012, 0.012, -0.012, 0.012, 0.11, 0.15), (90, 95, 100))
+    roi_center = (0.0, 0.0, 0.13)
+    roi_radius = 0.032
+
+    cam0_pos = (0.0, 0.0, 0.50)
+    cam0_q = (1.0, 0.0, 0.0, 0.0)
+    cam1_pos = (0.16, -0.06, 0.48)
+    cam1_q = _look_at_quat_opengl(cam1_pos, roi_center)
+    cam2_pos = (-0.16, 0.06, 0.48)
+    cam2_q = _look_at_quat_opengl(cam2_pos, roi_center)
+
+    # Background block on tabletop far behind the peg (z in [0.0, 0.03]) changes color/presence!
+    bg_before = ((-0.15, 0.15, -0.15, 0.15, 0.0, 0.02), (30, 30, 180))
+    bg_after = ((-0.15, 0.15, -0.15, 0.15, 0.0, 0.05), (240, 220, 30))  # +3cm depth & huge color shift BEHIND peg!
+
+    v0_b = _render_scene(camera_id="c0", observation_id="bg0_b", cam_pos=cam0_pos, cam_quat_wxyz=cam0_q, intrinsics=k, boxes=[peg, bg_before], observation_ns=100)
+    v1_b = _render_scene(camera_id="c1", observation_id="bg1_b", cam_pos=cam1_pos, cam_quat_wxyz=cam1_q, intrinsics=k, boxes=[peg, bg_before], observation_ns=100)
+    v2_b = _render_scene(camera_id="c2", observation_id="bg2_b", cam_pos=cam2_pos, cam_quat_wxyz=cam2_q, intrinsics=k, boxes=[peg, bg_before], observation_ns=100)
+
+    ev = SpatialRelationEvaluator("ws_roi_adv")
+    r_before = ev.register_baseline({"c0": v0_b, "c1": v1_b, "c2": v2_b})
+
+    # 1. Background behind thin peg changes drastically while peg itself is untouched -> MUST remain `unchanged`!
+    v0_a = _render_scene(camera_id="c0", observation_id="bg0_a", cam_pos=cam0_pos, cam_quat_wxyz=cam0_q, intrinsics=k, boxes=[peg, bg_after], observation_ns=200)
+    r_bg = ev.ingest_observations({"c0": v0_a}, preserve_other_cameras=False)
+    ver_bg = ev.assess_local_roi_change(roi_center, roi_radius, before_cursor=r_before, after_cursor=r_bg, camera_ids=["c0"])
+    assert ver_bg.decision == "unchanged", ver_bg
+    assert ver_bg.depth_delta_m is not None and ver_bg.depth_delta_m < 0.002
+
+    # 2. Moving viewpoint with drastic background change behind stationary peg -> MUST remain `unchanged`!
+    cam_shift = (0.10, -0.08, 0.49)
+    q_shift = _look_at_quat_opengl(cam_shift, roi_center)
+    v0_moved = _render_scene(camera_id="c0", observation_id="bg0_mv", cam_pos=cam_shift, cam_quat_wxyz=q_shift, intrinsics=k, boxes=[peg, bg_after], observation_ns=250)
+    r_mv = ev.ingest_observations({"c0": v0_moved}, preserve_other_cameras=False)
+    ver_mv = ev.assess_local_roi_change(roi_center, roi_radius, before_cursor=r_before, after_cursor=r_mv, camera_ids=["c0"])
+    assert ver_mv.decision == "unchanged", ver_mv
+
+    # 3. 3 cameras observe stationary peg, ONLY c2 has a noisy depth+RGB glitch inside the peg ROI -> MUST stay `unchanged`!
+    v0_clean = _render_scene(camera_id="c0", observation_id="n0", cam_pos=cam0_pos, cam_quat_wxyz=cam0_q, intrinsics=k, boxes=[peg, bg_before], observation_ns=300)
+    v1_clean = _render_scene(camera_id="c1", observation_id="n1", cam_pos=cam1_pos, cam_quat_wxyz=cam1_q, intrinsics=k, boxes=[peg, bg_before], observation_ns=300)
+    peg_glitch = ((-0.012, 0.012, -0.012, 0.012, 0.11, 0.172), (250, 20, 20))  # Fake glitch ONLY on c2!
+    v2_noisy = _render_scene(camera_id="c2", observation_id="n2", cam_pos=cam2_pos, cam_quat_wxyz=cam2_q, intrinsics=k, boxes=[peg_glitch, bg_before], observation_ns=300)
+    r_3cam_noisy = ev.ingest_observations({"c0": v0_clean, "c1": v1_clean, "c2": v2_noisy}, preserve_other_cameras=False)
+    ver_3cam = ev.assess_local_roi_change(roi_center, roi_radius, before_cursor=r_before, after_cursor=r_3cam_noisy)
+    assert ver_3cam.decision == "unchanged", ver_3cam
+    assert ver_3cam.metrics["agreeing_changed_cameras"] == 1
+    assert ver_3cam.metrics["evaluated_camera_count"] == 3
+    assert set(ver_3cam.metrics["per_camera"].keys()) == {"c0", "c1", "c2"}
+    assert ver_3cam.metrics["per_camera"]["c2"]["changed"] is True
+    assert ver_3cam.metrics["per_camera"]["c0"]["changed"] is False
+
+    # 4. 2-camera 1-vs-1 conflict (c0 clean, c2 noisy) -> conservatively returns `unknown` with `multi_view_conflict=True`!
+    ver_2cam_tie = ev.assess_local_roi_change(
+        roi_center, roi_radius, before_cursor=r_before, after_cursor=r_3cam_noisy, camera_ids=["c0", "c2"]
+    )
+    assert ver_2cam_tie.decision == "unknown", ver_2cam_tie
+    assert ver_2cam_tie.metrics["multi_view_conflict"] is True
+
+
+def test_multiview_lifecycle_conflict_downgrades_to_unknown_and_runtime_wiring() -> None:
+    """Adversarial (d): Multi-view lifecycle conflict -> `unknown`; EvidenceSceneRuntime exposes lifecycle/projection/ROI cleanly."""
+    from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
+
+    k = np.array([[150.0, 0.0, 64.0], [0.0, 150.0, 64.0], [0.0, 0.0, 1.0]])
+    mug = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.09), (210, 65, 55))
+    cam_a = (0.0, -0.45, 0.55)
+    q_a = _look_at_quat_opengl(cam_a, (0.0, 0.0, 0.05))
+    cam_b = (0.45, 0.0, 0.55)
+    q_b = _look_at_quat_opengl(cam_b, (0.0, 0.0, 0.05))
+
+    va0 = _render_scene(camera_id="cam_a", observation_id="mv_a0", cam_pos=cam_a, cam_quat_wxyz=q_a, intrinsics=k, boxes=[mug], observation_ns=100)
+    vb0 = _render_scene(camera_id="cam_b", observation_id="mv_b0", cam_pos=cam_b, cam_quat_wxyz=q_b, intrinsics=k, boxes=[mug], observation_ns=100)
+    ev = SpatialRelationEvaluator("ws_mv_conflict")
+    ev.register_baseline(
+        {"cam_a": va0, "cam_b": vb0},
+        entity_bindings={"mug": ("cam_a", _find_box_center_uv(va0, (0.0, 0.0, 0.09)))},
+    )
+
+    # Conflict 1: cam_a sees clear empty space (`clear_missing`) while cam_b sees foreground occluder (`saw_occluded`)!
+    occ_for_b = ((0.18, 0.24, -0.15, 0.15, 0.0, 0.35), (75, 75, 80))
+    va1_empty = _render_scene(camera_id="cam_a", observation_id="mv_a1", cam_pos=cam_a, cam_quat_wxyz=q_a, intrinsics=k, boxes=[], observation_ns=200)
+    vb1_occ = _render_scene(camera_id="cam_b", observation_id="mv_b1", cam_pos=cam_b, cam_quat_wxyz=q_b, intrinsics=k, boxes=[occ_for_b], observation_ns=200)
+    r1 = ev.ingest_observations({"cam_a": va1_empty, "cam_b": vb1_occ})
+    lc_conf1 = ev.get_entity_lifecycle("mug", cursor=r1)
+    assert lc_conf1.state == "unknown", lc_conf1
+    assert lc_conf1.metrics.get("multi_view_conflict") is True
+
+    # Conflict 2: cam_a sees clear empty space while cam_b still sees the mug (`verified`) -> MUST downgrade to `unknown`!
+    vb2_still = _render_scene(camera_id="cam_b", observation_id="mv_b2", cam_pos=cam_b, cam_quat_wxyz=q_b, intrinsics=k, boxes=[mug], observation_ns=300)
+    va2_empty = _render_scene(camera_id="cam_a", observation_id="mv_a2", cam_pos=cam_a, cam_quat_wxyz=q_a, intrinsics=k, boxes=[], observation_ns=300)
+    r2 = ev.ingest_observations({"cam_a": va2_empty, "cam_b": vb2_still})
+    lc_conf2 = ev.get_entity_lifecycle("mug", cursor=r2)
+    assert lc_conf2.state == "unknown", lc_conf2
+    assert lc_conf2.metrics.get("multi_view_conflict") is True
+
+    # EvidenceSceneRuntime unified wiring check (lifecycle + pure-geometry projection + local ROI + reset)
+    rt = EvidenceSceneRuntime("ws_rt_v361", voxel_size_m=0.008)
+    h, w = 80, 100
+    K_rt = np.array([[150.0, 0.0, 50.0], [0.0, 150.0, 40.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T_wc = np.array(
+        [
+            [0.0, 1.0, 0.0, 0.30],
+            [1.0, 0.0, 0.0, 0.00],
+            [0.0, 0.0, -1.0, 0.60],
+            [0.0, 0.0, 0.0, 1.00],
+        ],
+        dtype=np.float64,
+    )
+    rgb0 = np.full((h, w, 3), 160, dtype=np.uint8)
+    dep0 = np.full((h, w), 0.60, dtype=np.float32)
+    dep0[34:46, 44:56] = 0.56  # Small 4cm-tall knob at (0.30, 0.00, 0.04)
+    rgb0[34:46, 44:56] = np.array([70, 80, 90], dtype=np.uint8)
+    f0 = RGBDFrameInput(camera_id="top", rgb_u8=rgb0, depth_m=dep0, intrinsics_3x3=K_rt, world_from_camera_4x4=T_wc)
+    s0 = rt.ingest_rgbd_bundle(
+        [f0],
+        clock_id="sim-clk",
+        observation_ns=10_000_000,
+        evidence_source="simulator",
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        station_xyyaw=(0.0, 0.0, 0.0),
+    )
+
+    pub = rt.publish_entity_lifecycle("knob_0", (0.30, 0.00, 0.04), state="in_fov_verified", observing_camera_id="top")
+    assert pub["lifecycle"]["state"] == "in_fov_verified"
+    assert rt.store.snapshot().entity_lifecycles["knob_0"].state == "in_fov_verified"
+    got = rt.get_entity_lifecycles(entity_id="knob_0")
+    assert got["lifecycle"]["state"] == "in_fov_verified"
+
+    rt.register_affordance_anchor("knob_0:turn", (0.30, 0.00, 0.04), entity_id="knob_0", kind="rotary_knob")
+    proj_rt = rt.project_active_entities("top", include_affordances=True, query_points_xyz_m={"hover": (0.30, 0.00, 0.18)})
+    assert any(e["point_id"] == "knob_0" and e["occlusion_status"] == "visible_surface" for e in proj_rt["entities"])
+    assert any(a["point_id"] == "knob_0:turn" for a in proj_rt["affordances"])
+    assert proj_rt["query_points"][0]["occlusion_status"] == "free_space"
+
+    # Raise knob by +18 mm and verify runtime `assess_local_roi_change` detects it!
+    rgb1 = rgb0.copy()
+    dep1 = dep0.copy()
+    dep1[34:46, 44:56] = 0.542
+    f1 = RGBDFrameInput(camera_id="top", rgb_u8=rgb1, depth_m=dep1, intrinsics_3x3=K_rt, world_from_camera_4x4=T_wc)
+    s1 = rt.ingest_rgbd_bundle(
+        [f1],
+        clock_id="sim-clk",
+        observation_ns=20_000_000,
+        evidence_source="simulator",
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+    )
+    roi_rt = rt.assess_local_roi_change(
+        (0.30, 0.00, 0.045),
+        0.030,
+        before_cursor=s0["cursor"],
+        after_cursor=s1["cursor"],
+    )
+    assert roi_rt["decision"] == "changed", roi_rt
+    assert roi_rt["depth_delta_m"] is not None and roi_rt["depth_delta_m"] >= 0.015
+
+    # Reset clears lifecycles and rejects pre-reset ROI cursor with RevisionConflict
+    rt.reset(reason="boundary")
+    assert rt.get_entity_lifecycles()["lifecycles"] == {}
+    with pytest.raises(RevisionConflict):
+        rt.assess_local_roi_change((0.30, 0.00, 0.045), 0.030, before_cursor=s0["cursor"])
