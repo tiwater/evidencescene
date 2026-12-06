@@ -234,6 +234,9 @@ class _EntityTrackMemory:
     release_anchor_xyz_m: tuple[float, float, float] | None = None
     consecutive_still_steps: int = 0
     was_occluded_or_oof: bool = False
+    pending_mobile_centroid_xyz_m: tuple[float, float, float] | None = None
+    mobile_disp_streak: int = 0
+    mobile_reentry_streak: int = 0
 
 
 def _extract_roi_cluster(
@@ -249,11 +252,21 @@ def _extract_roi_cluster(
     ref_mean_lab: tuple[float, float, float] | None = None,
     ref_lab_hist: tuple[float, ...] | None = None,
     ref_extents_xyz_m: tuple[float, float, float] | None = None,
+    mobile_camera_ids: frozenset[str] = frozenset(),
+    border_margin_frac: float = 0.12,
 ) -> dict[str, Any]:
-    """Fast ROI-cropped calibrated RGB-D cluster extraction + ray-occlusion diagnostics."""
-    pts_chunks: list[np.ndarray] = []
-    rgb_chunks: list[np.ndarray] = []
+    """Fast ROI-cropped calibrated RGB-D cluster extraction + ray-occlusion & frustum-border diagnostics."""
+    fixed_pts_chunks: list[np.ndarray] = []
+    fixed_rgb_chunks: list[np.ndarray] = []
+    mob_int_pts_chunks: list[np.ndarray] = []
+    mob_int_rgb_chunks: list[np.ndarray] = []
+    mob_bdr_pts_chunks: list[np.ndarray] = []
+    mob_bdr_rgb_chunks: list[np.ndarray] = []
     vis_cams: list[str] = []
+    fixed_vis_cams: list[str] = []
+    mobile_interior_vis_cams: list[str] = []
+    mobile_border_vis_cams: list[str] = []
+    mobile_border_center_cams: set[str] = set()
     occ_cams: list[str] = []
     oof_cams: list[str] = []
     free_probe_hits = 0
@@ -282,6 +295,13 @@ def _extract_roi_cluster(
             oof_cams.append(view.camera_id)
             continue
 
+        is_mob = (view.camera_id in mobile_camera_ids) or getattr(view, "is_mobile_wrist", False)
+        margin_u = max(8.0, float(border_margin_frac) * float(w))
+        margin_v = max(8.0, float(border_margin_frac) * float(h))
+        center_near_border = is_mob and (
+            uf < margin_u or uf > (float(w) - margin_u) or vf < margin_v or vf > (float(h) - margin_v)
+        )
+
         K = view.intrinsics_3x3
         fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
         ru = max(4, min(w // 2, int(math.ceil(fx * radius_m / max(zf, 1e-4))) + 2))
@@ -304,6 +324,8 @@ def _extract_roi_cluster(
             continue
 
         vis_cams.append(view.camera_id)
+        if center_near_border:
+            mobile_border_center_cams.add(view.camera_id)
         # Check free-space rays on the 7 core probes
         up, vp, zp = view.project_world_points(probes)
         in_p = (zp >= view.min_depth_m) & (zp <= view.max_depth_m) & (up >= 0.0) & (up < w) & (vp >= 0.0) & (vp < h)
@@ -349,24 +371,65 @@ def _extract_roi_cluster(
         d2 = (xw - center_xyz[0]) ** 2 + (yw - center_xyz[1]) ** 2 + (zw_s - center_xyz[2]) ** 2
         in_fg = d2 <= (float(radius_m) * float(radius_m))
         if np.any(in_fg):
-            pts_chunks.append(np.column_stack([xw[in_fg], yw[in_fg], zw_s[in_fg]]))
+            pts_c = np.column_stack([xw[in_fg], yw[in_fg], zw_s[in_fg]])
             sel_idx = np.flatnonzero(above_sup)[in_fg]
-            rgb_chunks.append(view.rgb_u8[v0 + vs_rel[sel_idx], u0 + us_rel[sel_idx]])
+            rgb_c = view.rgb_u8[v0 + vs_rel[sel_idx], u0 + us_rel[sel_idx]]
+            if not is_mob:
+                fixed_pts_chunks.append(pts_c)
+                fixed_rgb_chunks.append(rgb_c)
+                fixed_vis_cams.append(view.camera_id)
+            else:
+                u_fg = u_abs[sel_idx]
+                v_fg = v_abs[sel_idx]
+                pts_touch_border = (
+                    float(u_fg.min()) < margin_u
+                    or float(u_fg.max()) > (float(w) - margin_u)
+                    or float(v_fg.min()) < margin_v
+                    or float(v_fg.max()) > (float(h) - margin_v)
+                )
+                if center_near_border or pts_touch_border:
+                    mob_bdr_pts_chunks.append(pts_c)
+                    mob_bdr_rgb_chunks.append(rgb_c)
+                    mobile_border_vis_cams.append(view.camera_id)
+                else:
+                    mob_int_pts_chunks.append(pts_c)
+                    mob_int_rgb_chunks.append(rgb_c)
+                    mobile_interior_vis_cams.append(view.camera_id)
 
     if not vis_cams:
         return {
             "status": "occluded" if occ_cams else "out_of_fov",
             "vis_cams": (),
+            "fixed_vis_cams": (),
+            "mobile_interior_vis_cams": (),
+            "mobile_border_vis_cams": (),
+            "mobile_border_only": False,
             "occ_cams": tuple(occ_cams),
             "oof_cams": tuple(oof_cams),
             "free_ratio": 0.0,
         }
+
+    # Prefer fixed + interior mobile points so moving-wrist frustum-clipped slivers never bias centroids!
+    if fixed_pts_chunks or mob_int_pts_chunks:
+        pts_chunks = [*fixed_pts_chunks, *mob_int_pts_chunks]
+        rgb_chunks = [*fixed_rgb_chunks, *mob_int_rgb_chunks]
+        mobile_border_only = False
+    else:
+        pts_chunks = mob_bdr_pts_chunks
+        rgb_chunks = mob_bdr_rgb_chunks
+        mobile_border_only = bool(mob_bdr_pts_chunks) or (
+            bool(vis_cams) and all(cid in mobile_border_center_cams for cid in vis_cams)
+        )
 
     free_ratio = free_probe_hits / float(max(1, free_probe_total))
     if not pts_chunks:
         return {
             "status": "empty_free" if free_ratio >= 0.55 else "empty_uncertain",
             "vis_cams": tuple(vis_cams),
+            "fixed_vis_cams": tuple(cid for cid in vis_cams if cid not in mobile_camera_ids),
+            "mobile_interior_vis_cams": tuple(cid for cid in vis_cams if cid in mobile_camera_ids and cid not in mobile_border_center_cams),
+            "mobile_border_vis_cams": tuple(cid for cid in vis_cams if cid in mobile_border_center_cams),
+            "mobile_border_only": bool(vis_cams and all(cid in mobile_border_center_cams for cid in vis_cams)),
             "occ_cams": tuple(occ_cams),
             "oof_cams": tuple(oof_cams),
             "free_ratio": free_ratio,
@@ -386,6 +449,10 @@ def _extract_roi_cluster(
         return {
             "status": "empty_free" if free_ratio >= 0.55 else "empty_uncertain",
             "vis_cams": tuple(vis_cams),
+            "fixed_vis_cams": tuple(fixed_vis_cams),
+            "mobile_interior_vis_cams": tuple(mobile_interior_vis_cams),
+            "mobile_border_vis_cams": tuple(mobile_border_vis_cams),
+            "mobile_border_only": bool(mobile_border_only),
             "occ_cams": tuple(occ_cams),
             "oof_cams": tuple(oof_cams),
             "free_ratio": free_ratio,
@@ -487,6 +554,10 @@ def _extract_roi_cluster(
     return {
         "status": "cluster",
         "vis_cams": tuple(vis_cams),
+        "fixed_vis_cams": tuple(fixed_vis_cams),
+        "mobile_interior_vis_cams": tuple(mobile_interior_vis_cams),
+        "mobile_border_vis_cams": tuple(mobile_border_vis_cams),
+        "mobile_border_only": bool(mobile_border_only),
         "occ_cams": tuple(occ_cams),
         "oof_cams": tuple(oof_cams),
         "free_ratio": free_ratio,
@@ -507,13 +578,20 @@ def _scan_workspace_clusters(
     min_height_m: float = 0.012,
     max_height_m: float = 0.45,
     robot_link_capsules_world: Sequence[Any] = (),
+    mobile_camera_ids: frozenset[str] = frozenset(),
+    border_margin_frac: float = 0.12,
 ) -> list[dict[str, Any]]:
     """Fast stride-4 workspace foreground cluster scan for drop re-acquisition & intruder detection."""
     pts_list: list[np.ndarray] = []
     rgb_list: list[np.ndarray] = []
-    cam_list: list[str] = []
-    for view in views:
-        st = max(2, int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 14000.0))))
+    cam_idx_list: list[np.ndarray] = []
+    in_int_list: list[np.ndarray] = []
+    is_fixed_list: list[np.ndarray] = []
+    view_cids: list[str] = [v.camera_id for v in views]
+
+    for c_i, view in enumerate(views):
+        h, w = view.height, view.width
+        st = max(2, int(stride), int(math.ceil(math.sqrt((h * w) / 14000.0))))
         d_sub = view.depth_m[::st, ::st]
         mask = np.isfinite(d_sub) & (d_sub >= float(view.min_depth_m)) & (d_sub <= float(view.max_depth_m))
         if view.valid_mask is not None:
@@ -525,8 +603,10 @@ def _scan_workspace_clusters(
             continue
         zs = d_sub[vs, us].astype(np.float64, copy=False)
         K = view.intrinsics_3x3
-        xc = (us.astype(np.float64) * st - K[0, 2]) * zs / K[0, 0]
-        yc = (vs.astype(np.float64) * st - K[1, 2]) * zs / K[1, 1]
+        u_px = us.astype(np.float64) * st
+        v_px = vs.astype(np.float64) * st
+        xc = (u_px - K[0, 2]) * zs / K[0, 0]
+        yc = (v_px - K[1, 2]) * zs / K[1, 1]
         R = view.world_from_camera_4x4[:3, :3]
         t = view.world_from_camera_4x4[:3, 3]
         # Filter world Z first to skip ~90% tabletop pixels before projecting X and Y!
@@ -538,14 +618,28 @@ def _scan_workspace_clusters(
             zs_f = zs[fg]
             xw = xc_f * R[0, 0] + yc_f * R[0, 1] + zs_f * R[0, 2] + t[0]
             yw = xc_f * R[1, 0] + yc_f * R[1, 1] + zs_f * R[1, 2] + t[1]
+            n_f = int(len(xw))
             pts_list.append(np.column_stack([xw, yw, zw[fg]]))
             rgb_list.append(view.rgb_u8[vs[fg] * st, us[fg] * st])
-            cam_list.append(view.camera_id)
+            cam_idx_list.append(np.full(n_f, c_i, dtype=np.int32))
+            is_mob = (view.camera_id in mobile_camera_ids) or getattr(view, "is_mobile_wrist", False)
+            is_fixed_list.append(np.full(n_f, not is_mob, dtype=np.bool_))
+            if is_mob:
+                mu = max(8.0, float(border_margin_frac) * float(w))
+                mv = max(8.0, float(border_margin_frac) * float(h))
+                uf = u_px[fg]
+                vf = v_px[fg]
+                in_int_list.append((uf >= mu) & (uf <= (float(w) - mu)) & (vf >= mv) & (vf <= (float(h) - mv)))
+            else:
+                in_int_list.append(np.ones(n_f, dtype=np.bool_))
 
     if not pts_list:
         return []
     all_pts = np.vstack(pts_list)
     all_rgb = np.vstack(rgb_list)
+    all_cidx = np.concatenate(cam_idx_list)
+    all_is_fixed = np.concatenate(is_fixed_list)
+    all_in_int = np.concatenate(in_int_list)
     if robot_link_capsules_world and len(all_pts) > 0:
         from evidencescene.volumetric.clearance_field import mask_points_in_world_capsules
 
@@ -554,6 +648,9 @@ def _scan_workspace_clusters(
             keep_nr = ~in_rcap
             all_pts = all_pts[keep_nr]
             all_rgb = all_rgb[keep_nr]
+            all_cidx = all_cidx[keep_nr]
+            all_is_fixed = all_is_fixed[keep_nr]
+            all_in_int = all_in_int[keep_nr]
     if len(all_pts) < 8:
         return []
 
@@ -577,6 +674,29 @@ def _scan_workspace_clusters(
             continue
         p = all_pts[sel]
         r = all_rgb[sel]
+        c_ids_k = all_cidx[sel]
+        fix_k = all_is_fixed[sel]
+        int_k = all_in_int[sel]
+
+        fixed_cams_k: list[str] = []
+        mob_int_cams_k: list[str] = []
+        mob_bdr_cams_k: list[str] = []
+        for ci_u in np.unique(c_ids_k).tolist():
+            m_ci = c_ids_k == ci_u
+            cid_u = view_cids[int(ci_u)]
+            if bool(fix_k[m_ci][0]):
+                fixed_cams_k.append(cid_u)
+            else:
+                if int(np.sum(m_ci)) >= 6 and float(np.mean(int_k[m_ci])) >= 0.85:
+                    mob_int_cams_k.append(cid_u)
+                else:
+                    mob_bdr_cams_k.append(cid_u)
+        primary_cam = (
+            fixed_cams_k[0]
+            if fixed_cams_k
+            else (mob_int_cams_k[0] if mob_int_cams_k else (mob_bdr_cams_k[0] if mob_bdr_cams_k else view_cids[0]))
+        )
+
         pmin = np.min(p, axis=0)
         pmax = np.max(p, axis=0)
         z_lo = float(support_z_m) if (float(pmin[2]) - float(support_z_m)) <= 0.065 else float(pmin[2])
@@ -595,7 +715,11 @@ def _scan_workspace_clusters(
                 "lab_hist": None,
                 "_rgb": r,
                 "point_count": cnt,
-                "camera_id": cam_list[0],
+                "camera_id": primary_cam,
+                "fixed_vis_cams": tuple(fixed_cams_k),
+                "mobile_interior_vis_cams": tuple(mob_int_cams_k),
+                "mobile_border_vis_cams": tuple(mob_bdr_cams_k),
+                "mobile_border_only": (not fixed_cams_k) and (not mob_int_cams_k),
             }
         )
     return out
@@ -624,6 +748,8 @@ class DynamicTracker4D:
         post_release_speed_threshold_mps: float = 0.030,
         settle_speed_threshold_mps: float = 0.008,
         settle_consecutive_frames: int = 2,
+        mobile_border_margin_frac: float = 0.12,
+        mobile_event_persistence_frames: int = 2,
     ) -> None:
         self.max_samples_per_track = max(4, int(max_samples_per_track))
         self.max_events_per_track = max(4, int(max_events_per_track))
@@ -633,16 +759,38 @@ class DynamicTracker4D:
         self.post_release_speed_threshold_mps = float(post_release_speed_threshold_mps)
         self.settle_speed_threshold_mps = float(settle_speed_threshold_mps)
         self.settle_consecutive_frames = max(2, int(settle_consecutive_frames))
+        self.mobile_border_margin_frac = float(np.clip(mobile_border_margin_frac, 0.02, 0.30))
+        self.mobile_event_persistence_frames = max(2, int(mobile_event_persistence_frames))
         self._memory: dict[str, _EntityTrackMemory] = {}
         self._static_bg_boxes: list[tuple[np.ndarray, np.ndarray]] = []
         self._bg_seeded: bool = False
         self._event_seq = 0
+        self._prev_cam_poses: dict[str, np.ndarray] = {}
+        self._pending_mobile_intruders: list[tuple[np.ndarray, int]] = []
 
     def reset(self) -> None:
         self._memory.clear()
         self._static_bg_boxes.clear()
         self._bg_seeded = False
         self._event_seq = 0
+        self._prev_cam_poses.clear()
+        self._pending_mobile_intruders.clear()
+
+    def _classify_mobile_cameras(self, views: Sequence[CalibratedViewAdapter]) -> frozenset[str]:
+        """Identify wrist/eye-in-hand views and any camera whose extrinsics moved since the prior tick."""
+        mobile: set[str] = set()
+        for view in views:
+            if getattr(view, "is_mobile_wrist", False):
+                mobile.add(view.camera_id)
+                continue
+            prev_T = self._prev_cam_poses.get(view.camera_id)
+            if prev_T is not None:
+                cur_T = view.world_from_camera_4x4
+                dt = float(np.linalg.norm(cur_T[:3, 3] - prev_T[:3, 3]))
+                dR = float(np.linalg.norm(cur_T[:3, :3] - prev_T[:3, :3]))
+                if dt > 0.005 or dR > 0.025:
+                    mobile.add(view.camera_id)
+        return frozenset(mobile)
 
     @property
     def background_seeded(self) -> bool:
@@ -664,7 +812,14 @@ class DynamicTracker4D:
         ws_clusters = (
             list(precomputed_ws_clusters)
             if precomputed_ws_clusters is not None
-            else _scan_workspace_clusters(views, support_plane_z_m, stride=4, robot_link_capsules_world=norm_rcaps)
+            else _scan_workspace_clusters(
+                views,
+                support_plane_z_m,
+                stride=4,
+                robot_link_capsules_world=norm_rcaps,
+                mobile_camera_ids=self._classify_mobile_cameras(views),
+                border_margin_frac=self.mobile_border_margin_frac,
+            )
         )
         if self._bg_seeded and not overwrite:
             return ws_clusters
@@ -795,6 +950,7 @@ class DynamicTracker4D:
         updated_states_3d: dict[str, ObjectState3D] = dict(prev_states_3d)
         lifecycle_updates: dict[str, dict[str, Any]] = {}
         step_events: list[DynamicEvent4D] = []
+        mobile_cam_ids = self._classify_mobile_cameras(views)
         ws_clusters_cache: list[dict[str, Any]] | None = (
             list(precomputed_ws_clusters) if precomputed_ws_clusters is not None else None
         )
@@ -807,6 +963,8 @@ class DynamicTracker4D:
                     support_plane_z_m,
                     stride=4,
                     robot_link_capsules_world=norm_rcaps,
+                    mobile_camera_ids=mobile_cam_ids,
+                    border_margin_frac=self.mobile_border_margin_frac,
                 )
             return ws_clusters_cache
 
@@ -1053,11 +1211,16 @@ class DynamicTracker4D:
                 ref_mean_lab=mem.mean_lab,
                 ref_lab_hist=mem.lab_hist,
                 ref_extents_xyz_m=mem.extents_xyz_m,
+                mobile_camera_ids=mobile_cam_ids,
+                border_margin_frac=self.mobile_border_margin_frac,
             )
 
             # Handle occlusion or out-of-FOV honestly (preserve prior verified signature & location!)
             if roi["status"] in ("occluded", "out_of_fov"):
                 mem.was_occluded_or_oof = True
+                mem.mobile_disp_streak = 0
+                mem.pending_mobile_centroid_xyz_m = None
+                mem.mobile_reentry_streak = 0
                 new_st = "remembered_out_of_fov" if roi["status"] == "out_of_fov" else "unknown"
                 new_fov = "out_of_fov" if roi["status"] == "out_of_fov" else "occluded"
                 if eid in updated_states_3d:
@@ -1102,6 +1265,8 @@ class DynamicTracker4D:
                 # Workspace fallback search (catches long post-release rolls!)
                 best_sc = -1.0
                 for cand in _get_ws_clusters():
+                    if cand.get("mobile_border_only"):
+                        continue
                     c_mlab, c_lhist = _ensure_cluster_lab(cand)
                     ls = _lab_similarity(mem.mean_lab, mem.lab_hist, c_mlab, c_lhist)
                     gs = obb_geometry_similarity(mem.extents_xyz_m, cand["extents_xyz_m"])
@@ -1114,6 +1279,12 @@ class DynamicTracker4D:
                             lab_sim, geom_sim = ls, gs
 
             if matched_cluster is None:
+                # Moving-wrist frustum-border slivers must neither reject nor retire an entity on their own!
+                if roi.get("mobile_border_only"):
+                    mem.mobile_disp_streak = 0
+                    mem.pending_mobile_centroid_xyz_m = None
+                    mem.mobile_reentry_streak = 0
+                    continue
                 # Either foreign object rejected on re-entry OR entity missing after revisit!
                 if rejected_foreign:
                     if eid in updated_states_3d:
@@ -1150,6 +1321,17 @@ class DynamicTracker4D:
                     }
                 continue
 
+            # Moving-wrist frustum-border guard:
+            # Clusters seen ONLY near a moving wrist image border are frustum-clipped and must NOT emit
+            # spurious `occlusion_reentry` / `planar_displacement` / `external_perturbation` or poison centroids.
+            corroborated_by_fixed = bool(matched_cluster.get("fixed_vis_cams"))
+            mobile_border_only = bool(matched_cluster.get("mobile_border_only", False))
+            if mobile_border_only:
+                mem.mobile_disp_streak = 0
+                mem.pending_mobile_centroid_xyz_m = None
+                mem.mobile_reentry_streak = 0
+                continue
+
             # Matched valid entity cluster! Compute 4D kinematics & state transitions
             c_now = matched_cluster["centroid_xyz_m"]
             c_now_arr = np.asarray(c_now, dtype=np.float64)
@@ -1162,32 +1344,48 @@ class DynamicTracker4D:
             vel_t = (float(vel_arr[0]), float(vel_arr[1]), float(vel_arr[2]))
             cam_used = matched_cluster.get("camera_id")
 
-            # Check occlusion re-entry event first
+            # Check occlusion re-entry event first (mobile-only interior requires >= 2 persistent ticks)
             was_occ = mem.was_occluded_or_oof or prev_lc_state in ("unknown", "remembered_out_of_fov")
+            reentry_confirmed = False
             if was_occ:
-                mem.was_occluded_or_oof = False
-                ev_re = DynamicEvent4D(
-                    event_id=self._next_event_id(eid, "occlusion_reentry"),
-                    entity_id=eid,
-                    kind="occlusion_reentry",
-                    cursor=next_cursor,
-                    observation_ns=observation_ns,
-                    displacement_m=disp_prev,
-                    speed_mps=speed_mps,
-                    location_xyz_m=c_now,
-                    reason="entity_reidentified_after_occlusion_with_lab_and_obb_match",
-                    metrics={
-                        "lab_similarity": round(lab_sim, 4),
-                        "geometry_similarity": round(geom_sim, 4),
-                    },
-                )
-                ent_events.append(ev_re)
-                step_events.append(ev_re)
-                prev_events.append(ev_re)
+                if corroborated_by_fixed:
+                    reentry_confirmed = True
+                else:
+                    mem.mobile_reentry_streak += 1
+                    if mem.mobile_reentry_streak >= self.mobile_event_persistence_frames:
+                        reentry_confirmed = True
+                if reentry_confirmed:
+                    mem.was_occluded_or_oof = False
+                    mem.mobile_reentry_streak = 0
+                    ev_re = DynamicEvent4D(
+                        event_id=self._next_event_id(eid, "occlusion_reentry"),
+                        entity_id=eid,
+                        kind="occlusion_reentry",
+                        cursor=next_cursor,
+                        observation_ns=observation_ns,
+                        displacement_m=disp_prev,
+                        speed_mps=speed_mps,
+                        location_xyz_m=c_now,
+                        reason="entity_reidentified_after_occlusion_with_lab_and_obb_match",
+                        metrics={
+                            "lab_similarity": round(lab_sim, 4),
+                            "geometry_similarity": round(geom_sim, 4),
+                            "corroborated_by_fixed": corroborated_by_fixed,
+                        },
+                    )
+                    ent_events.append(ev_re)
+                    step_events.append(ev_re)
+                    prev_events.append(ev_re)
+                else:
+                    # Wait for >= 2 persistent interior-FOV wrist ticks before emitting occlusion_reentry
+                    continue
+            else:
+                mem.mobile_reentry_streak = 0
 
             # Check post-release settling vs motion
             new_lc_state = "in_fov_verified"
             new_reason = "tracked_4d_verified"
+            defer_mobile_commit = False
             if is_settling:
                 anchor = np.asarray(mem.release_anchor_xyz_m or mem.last_centroid_xyz_m, dtype=np.float64)
                 disp_anchor = float(np.linalg.norm(c_now_arr - anchor))
@@ -1241,44 +1439,86 @@ class DynamicTracker4D:
             else:
                 planar_disp = float(math.hypot(c_now_arr[0] - prev_c_arr[0], c_now_arr[1] - prev_c_arr[1]))
                 vert_disp = float(abs(c_now_arr[2] - prev_c_arr[2]))
-                if not was_occ and planar_disp >= 0.015 and vert_disp <= 0.025:
-                    new_lc_state = "relocated_verified"
-                    new_reason = "planar_displacement_detected"
-                    ev_pl = DynamicEvent4D(
-                        event_id=self._next_event_id(eid, "planar_displacement"),
-                        entity_id=eid,
-                        kind="planar_displacement",
-                        cursor=next_cursor,
-                        observation_ns=observation_ns,
-                        displacement_m=planar_disp,
-                        speed_mps=speed_mps,
-                        location_xyz_m=c_now,
-                        reason="entity_displaced_laterally_on_support_plane",
-                        metrics={"planar_displacement_m": round(planar_disp, 5), "vertical_delta_m": round(vert_disp, 5)},
-                    )
-                    ent_events.append(ev_pl)
-                    step_events.append(ev_pl)
-                    prev_events.append(ev_pl)
-                elif not was_occ and (disp_prev > 0.018 or (prev_sample is not None and speed_mps > 0.045)):
-                    new_lc_state = "relocated_verified"
-                    new_reason = "external_perturbation_detected"
-                    ev_p = DynamicEvent4D(
-                        event_id=self._next_event_id(eid, "external_perturbation"),
-                        entity_id=eid,
-                        kind="external_perturbation",
-                        cursor=next_cursor,
-                        observation_ns=observation_ns,
-                        displacement_m=disp_prev,
-                        speed_mps=speed_mps,
-                        location_xyz_m=c_now,
-                        reason="unexpected_entity_displacement_detected",
-                    )
-                    ent_events.append(ev_p)
-                    step_events.append(ev_p)
-                    prev_events.append(ev_p)
-                elif was_occ:
-                    new_lc_state = "relocated_verified" if disp_prev > 0.025 else "in_fov_verified"
-                    new_reason = "occlusion_reentry_verified"
+                wants_planar = (not was_occ) and planar_disp >= 0.015 and vert_disp <= 0.025
+                wants_perturb = (not was_occ) and (not wants_planar) and (
+                    disp_prev > 0.018 or (prev_sample is not None and speed_mps > 0.045)
+                )
+                if wants_planar or wants_perturb:
+                    disp_confirmed = corroborated_by_fixed
+                    if not disp_confirmed:
+                        if (
+                            mem.pending_mobile_centroid_xyz_m is not None
+                            and float(
+                                np.linalg.norm(
+                                    c_now_arr - np.asarray(mem.pending_mobile_centroid_xyz_m, dtype=np.float64)
+                                )
+                            )
+                            <= 0.030
+                        ):
+                            mem.mobile_disp_streak += 1
+                        else:
+                            mem.mobile_disp_streak = 1
+                        mem.pending_mobile_centroid_xyz_m = c_now
+                        if mem.mobile_disp_streak >= self.mobile_event_persistence_frames:
+                            disp_confirmed = True
+                            mem.mobile_disp_streak = 0
+                            mem.pending_mobile_centroid_xyz_m = None
+                        else:
+                            defer_mobile_commit = True
+                    else:
+                        mem.mobile_disp_streak = 0
+                        mem.pending_mobile_centroid_xyz_m = None
+
+                    if disp_confirmed and wants_planar:
+                        new_lc_state = "relocated_verified"
+                        new_reason = "planar_displacement_detected"
+                        ev_pl = DynamicEvent4D(
+                            event_id=self._next_event_id(eid, "planar_displacement"),
+                            entity_id=eid,
+                            kind="planar_displacement",
+                            cursor=next_cursor,
+                            observation_ns=observation_ns,
+                            displacement_m=planar_disp,
+                            speed_mps=speed_mps,
+                            location_xyz_m=c_now,
+                            reason="entity_displaced_laterally_on_support_plane",
+                            metrics={
+                                "planar_displacement_m": round(planar_disp, 5),
+                                "vertical_delta_m": round(vert_disp, 5),
+                                "corroborated_by_fixed": corroborated_by_fixed,
+                            },
+                        )
+                        ent_events.append(ev_pl)
+                        step_events.append(ev_pl)
+                        prev_events.append(ev_pl)
+                    elif disp_confirmed and wants_perturb:
+                        new_lc_state = "relocated_verified"
+                        new_reason = "external_perturbation_detected"
+                        ev_p = DynamicEvent4D(
+                            event_id=self._next_event_id(eid, "external_perturbation"),
+                            entity_id=eid,
+                            kind="external_perturbation",
+                            cursor=next_cursor,
+                            observation_ns=observation_ns,
+                            displacement_m=disp_prev,
+                            speed_mps=speed_mps,
+                            location_xyz_m=c_now,
+                            reason="unexpected_entity_displacement_detected",
+                            metrics={"corroborated_by_fixed": corroborated_by_fixed},
+                        )
+                        ent_events.append(ev_p)
+                        step_events.append(ev_p)
+                        prev_events.append(ev_p)
+                else:
+                    mem.mobile_disp_streak = 0
+                    mem.pending_mobile_centroid_xyz_m = None
+                    if was_occ:
+                        new_lc_state = "relocated_verified" if disp_prev > 0.025 else "in_fov_verified"
+                        new_reason = "occlusion_reentry_verified"
+
+            if defer_mobile_commit:
+                # Hold off committing mobile-only unconfirmed displacement until >= 2 persistent interior ticks
+                continue
 
             mem.last_centroid_xyz_m = c_now
             lifecycle_updates[eid] = {
@@ -1321,6 +1561,7 @@ class DynamicTracker4D:
 
         # --- Intruder detection (fast stride-4 foreground scan outside known entities) ---
         intruder_list: list[dict[str, Any]] = []
+        next_pending_mobile_intruders: list[tuple[np.ndarray, int]] = []
         if detect_intruders:
             known_boxes = [
                 (
@@ -1335,6 +1576,10 @@ class DynamicTracker4D:
                 c_ext = cand["extents_xyz_m"]
                 # Ignore room-scale static background structures (>0.35m)
                 if max(c_ext) > 0.35:
+                    continue
+                # Moving-wrist frustum-border guard: suppress border-only wrist slivers completely,
+                # and require >= 2 persistent interior-FOV ticks for wrist-only (uncorroborated) intruders.
+                if cand.get("mobile_border_only"):
                     continue
                 # Ignore clusters overlapping any known entity's padded XY footprint or active effector
                 overlaps_known = False
@@ -1364,6 +1609,16 @@ class DynamicTracker4D:
                     continue
                 if norm_rcaps and bool(mask_points_in_world_capsules(c_pos.reshape(1, 3), norm_rcaps, pad_m=0.025)[0]):
                     continue
+                corrob_fixed = bool(cand.get("fixed_vis_cams"))
+                if not corrob_fixed:
+                    prev_streak = 0
+                    for p_pos, p_st in self._pending_mobile_intruders:
+                        if float(np.linalg.norm(c_pos - p_pos)) <= 0.10:
+                            prev_streak = max(prev_streak, int(p_st))
+                    cur_streak = prev_streak + 1
+                    next_pending_mobile_intruders.append((c_pos.copy(), cur_streak))
+                    if cur_streak < self.mobile_event_persistence_frames:
+                        continue
                 # Novel dynamic foreground object (e.g., human hand/arm entering workspace)
                 approaching = [
                     eid
@@ -1377,6 +1632,7 @@ class DynamicTracker4D:
                         "extents_xyz_m": [round(float(v), 5) for v in cand["extents_xyz_m"]],
                         "point_count": int(cand["point_count"]),
                         "camera_id": cand["camera_id"],
+                        "corroborated_by_fixed": corrob_fixed,
                         "approaching_entity_ids": approaching,
                     }
                 )
@@ -1391,6 +1647,7 @@ class DynamicTracker4D:
                         speed_mps=None,
                         location_xyz_m=cand["centroid_xyz_m"],
                         reason="untracked_dynamic_intruder_near_entity",
+                        metrics={"corroborated_by_fixed": corrob_fixed},
                     )
                     step_events.append(ev_int)
                     if near_eid in updated_tracks:
@@ -1402,6 +1659,9 @@ class DynamicTracker4D:
                             is_settling=tr_old.is_settling,
                             recent_events=tuple((*tr_old.recent_events, ev_int)[-self.max_events_per_track :]),
                         )
+        self._pending_mobile_intruders = next_pending_mobile_intruders
+        for view in views:
+            self._prev_cam_poses[view.camera_id] = np.asarray(view.world_from_camera_4x4, dtype=np.float64).copy()
 
         intruder_verdict = IntruderAlert4D(
             detected=bool(intruder_list),

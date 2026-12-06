@@ -714,19 +714,25 @@ class SceneQueries:
         self,
         tool_center_xyz_m: Sequence[float],
         *,
+        foreground_occupancy_mode: str = "center_median",
+        jaw_span_m: float | None = None,
+        jaw_axis_world: Sequence[float] | None = None,
+        min_foreground_pixels: int = 3,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        return self._call(
-            "tool_tip_clearance",
-            {
-                "tool_center_xyz_m": list(tool_center_xyz_m),
-                "at_cursor": _cursor_opt(at_cursor),
-                "expected_cursor": _cursor_opt(expected_cursor),
-                **kwargs,
-            },
-        )
+        payload: dict[str, Any] = {
+            "tool_center_xyz_m": list(tool_center_xyz_m),
+            "foreground_occupancy_mode": str(foreground_occupancy_mode),
+            "jaw_span_m": float(jaw_span_m) if jaw_span_m is not None else None,
+            "jaw_axis_world": [float(v) for v in jaw_axis_world] if jaw_axis_world is not None else None,
+            "min_foreground_pixels": int(min_foreground_pixels),
+            "at_cursor": _cursor_opt(at_cursor),
+            "expected_cursor": _cursor_opt(expected_cursor),
+            **kwargs,
+        }
+        return self._call("tool_tip_clearance", payload)
 
     def lift_evacuation(
         self,

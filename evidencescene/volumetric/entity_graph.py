@@ -160,6 +160,17 @@ class CalibratedViewAdapter:
     exclude_mask: np.ndarray | None = None
     distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
     already_rectified: bool = False
+    camera_role: str = "fixed_world"
+
+    @property
+    def is_mobile_wrist(self) -> bool:
+        return str(self.camera_role or "").strip().lower() in (
+            "wrist",
+            "eye_in_hand",
+            "hand",
+            "mobile_wrist",
+            "tool_facing",
+        )
 
     def __post_init__(self) -> None:
         if self.distortion_coeffs is not None and not self.already_rectified:
@@ -203,6 +214,7 @@ class CalibratedViewAdapter:
             max_depth_m=self.max_depth_m,
             valid_mask=self.valid_mask,
             exclude_mask=self.exclude_mask,
+            mount=self.camera_role,
         )
 
     @classmethod
@@ -223,6 +235,7 @@ class CalibratedViewAdapter:
             exclude_mask=cf.exclude_mask,
             distortion_coeffs=(),
             already_rectified=True,
+            camera_role=str(cf.camera_role),
         )
 
     @property

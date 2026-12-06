@@ -605,6 +605,90 @@ class CalibratedRGBDFrame:
         }
 
 
+def _sample_jaw_span_foreground(
+    frame: CalibratedRGBDFrame,
+    tc_arr: np.ndarray,
+    u_r: float,
+    v_r: float,
+    exp_d: float,
+    *,
+    patch_radius_px: int,
+    surface_tol_m: float,
+    jaw_span_m: float,
+    jaw_axis_u: np.ndarray | None,
+    min_foreground_pixels: int,
+) -> dict[str, Any]:
+    """Scan the 3D metric jaw aperture around ``tc_arr`` for thin handles or hollow rims."""
+    half_span = max(0.004, 0.5 * float(jaw_span_m))
+    fx = float(frame.intrinsics_3x3[0, 0])
+    fy = float(frame.intrinsics_3x3[1, 1])
+    cx = float(frame.intrinsics_3x3[0, 2])
+    cy = float(frame.intrinsics_3x3[1, 2])
+    r_u = max(int(patch_radius_px), min(48, int(math.ceil(fx * half_span / max(exp_d, 1e-3))) + 2))
+    r_v = max(int(patch_radius_px), min(48, int(math.ceil(fy * half_span / max(exp_d, 1e-3))) + 2))
+    u0 = int(math.floor(float(u_r) + 0.5))
+    v0 = int(math.floor(float(v_r) + 0.5))
+    h, w = frame.height, frame.width
+    v_lo, v_hi = max(0, v0 - r_v), min(h, v0 + r_v + 1)
+    u_lo, u_hi = max(0, u0 - r_u), min(w, u0 + r_u + 1)
+    if v_hi <= v_lo or u_hi <= u_lo:
+        return {"occupied": False, "hit_pixels": 0}
+
+    patch_d = np.asarray(frame.depth_m[v_lo:v_hi, u_lo:u_hi], dtype=np.float64)
+    valid = np.isfinite(patch_d) & (patch_d >= frame.min_depth_m) & (patch_d <= frame.max_depth_m)
+    if frame.valid_mask is not None:
+        valid &= frame.valid_mask[v_lo:v_hi, u_lo:u_hi]
+    if frame.exclude_mask is not None:
+        valid &= ~frame.exclude_mask[v_lo:v_hi, u_lo:u_hi]
+    if not np.any(valid):
+        return {"occupied": False, "hit_pixels": 0}
+
+    # Pre-filter depth band around expected depth before 3D backprojection
+    d_band = max(float(surface_tol_m), half_span + 0.008)
+    band = valid & (patch_d >= max(frame.min_depth_m, exp_d - d_band)) & (patch_d <= min(frame.max_depth_m, exp_d + d_band))
+    vv, uu = np.nonzero(band)
+    if len(vv) < int(min_foreground_pixels):
+        return {"occupied": False, "hit_pixels": int(len(vv))}
+
+    zs = patch_d[vv, uu]
+    us_abs = (uu + u_lo).astype(np.float64)
+    vs_abs = (vv + v_lo).astype(np.float64)
+    pts_c = np.column_stack([(us_abs - cx) * zs / fx, (vs_abs - cy) * zs / fy, zs])
+    R = frame.world_from_camera_4x4[:3, :3]
+    t = frame.world_from_camera_4x4[:3, 3]
+    pts_w = pts_c @ R.T + t[None, :]
+
+    rel = pts_w - tc_arr[None, :]
+    if jaw_axis_u is not None:
+        along = rel @ jaw_axis_u
+        perp_d = np.linalg.norm(rel - along[:, None] * jaw_axis_u[None, :], axis=1)
+        transverse_tol = max(0.004, float(surface_tol_m))
+        in_ap = (np.abs(along) <= half_span) & (perp_d <= transverse_tol)
+    else:
+        in_ap = np.linalg.norm(rel, axis=1) <= max(half_span, float(surface_tol_m))
+
+    n_hits = int(np.sum(in_ap))
+    if n_hits < int(min_foreground_pixels):
+        return {"occupied": False, "hit_pixels": n_hits}
+
+    hit_zs = zs[in_ap]
+    hit_pts = pts_w[in_ap]
+    q25, med_d, q75 = (float(x) for x in np.percentile(hit_zs, [25, 50, 75]))
+    surf_med = np.median(hit_pts, axis=0)
+    total = int(patch_d.size)
+    val_frac = float(np.sum(valid)) / float(max(1, total))
+    return {
+        "occupied": True,
+        "hit_pixels": n_hits,
+        "measured_depth_m": round(med_d, 6),
+        "depth_iqr_m": round(q75 - q25, 6),
+        "surface_xyz_m": [round(float(c), 6) for c in surf_med.tolist()],
+        "patch_center_uv": [u0, v0],
+        "patch_hw": [int(v_hi - v_lo), int(u_hi - u_lo)],
+        "valid_fraction": round(val_frac, 4),
+    }
+
+
 def assess_tool_tip_depth_clearance(
     tool_center_xyz_m: Sequence[float],
     frames: Sequence[CalibratedRGBDFrame],
@@ -616,6 +700,10 @@ def assess_tool_tip_depth_clearance(
     occluder_tol_m: float = 0.025,
     min_valid_fraction: float = 0.5,
     prefer_camera_roles: Sequence[str] = ("tool_facing", "wrist"),
+    foreground_occupancy_mode: str = "center_median",
+    jaw_span_m: float | None = None,
+    jaw_axis_world: Sequence[float] | None = None,
+    min_foreground_pixels: int = 3,
     evidence_source: str = "sensor",
 ) -> dict[str, Any]:
     """Task-neutral calibrated local depth-patch clearance check at a 3D tool-tip point.
@@ -624,12 +712,34 @@ def assess_tool_tip_depth_clearance(
     ``occupied`` (measured surface within ``surface_tol_m`` of tool tip), ``occluded_unknown``
     (foreground occluder strictly in front of tool tip or unobserved/masked), ``marginal_free``,
     and ``multi_view_conflict``. Never fabricates unobserved free space or surface occupancy.
+
+    When ``foreground_occupancy_mode="any_span"`` (or ``jaw_span_m`` is supplied), scans the
+    3D metric jaw aperture around ``tool_center_xyz_m`` so thin handles and hollow rims whose
+    center ray passes through an open loop still report ``occupied`` honestly while real
+    empty-air misses still report ``observed_free``.
     """
     tc_arr = np.asarray(tool_center_xyz_m, dtype=np.float64).reshape(3)
     if not np.isfinite(tc_arr).all():
         raise ValueError("tool_center_xyz_m must contain 3 finite coordinates")
     tc = (float(tc_arr[0]), float(tc_arr[1]), float(tc_arr[2]))
     preferred = tuple(str(r) for r in prefer_camera_roles)
+    occ_mode = str(foreground_occupancy_mode or "center_median").strip().lower()
+    if occ_mode not in ("center_median", "any_span"):
+        raise ValueError(
+            f"foreground_occupancy_mode must be 'center_median' or 'any_span', got {foreground_occupancy_mode!r}"
+        )
+    has_explicit_span = jaw_span_m is not None and float(jaw_span_m) > 0.0
+    use_any_span = (occ_mode == "any_span") or has_explicit_span
+    eff_mode = "any_span" if use_any_span else "center_median"
+    eff_jaw_span_m = float(jaw_span_m) if has_explicit_span else (0.030 if use_any_span else None)
+    min_fg_px = max(1, int(min_foreground_pixels))
+    jaw_axis_u: np.ndarray | None = None
+    if jaw_axis_world is not None:
+        ja = np.asarray(jaw_axis_world, dtype=np.float64).reshape(3)
+        ja_n = float(np.linalg.norm(ja))
+        if not np.isfinite(ja).all() or ja_n <= 1e-6:
+            raise ValueError("jaw_axis_world must be a finite non-zero 3D vector")
+        jaw_axis_u = ja / ja_n
 
     per_view: dict[str, dict[str, Any]] = {}
     unobstructed: list[tuple[int, str, dict[str, Any]]] = []
@@ -654,6 +764,52 @@ def assess_tool_tip_depth_clearance(
 
         u_r, v_r, exp_d = proj
         sample = frame.sample_depth_patch(u_r, v_r, patch_radius_px=patch_radius_px, min_valid_fraction=min_valid_fraction)
+        span_hit: dict[str, Any] | None = None
+        if use_any_span and eff_jaw_span_m is not None:
+            span_hit = _sample_jaw_span_foreground(
+                frame,
+                tc_arr,
+                u_r,
+                v_r,
+                exp_d,
+                patch_radius_px=patch_radius_px,
+                surface_tol_m=surface_tol_m,
+                jaw_span_m=eff_jaw_span_m,
+                jaw_axis_u=jaw_axis_u,
+                min_foreground_pixels=min_fg_px,
+            )
+
+        if span_hit is not None and span_hit["occupied"]:
+            meas_d = float(span_hit["measured_depth_m"])
+            ray_gap = meas_d - exp_d
+            surf = span_hit["surface_xyz_m"]
+            c_minus_s = (tc[0] - float(surf[0]), tc[1] - float(surf[1]), tc[2] - float(surf[2]))
+            euclid = math.sqrt(c_minus_s[0] ** 2 + c_minus_s[1] ** 2 + c_minus_s[2] ** 2)
+            entry = {
+                "camera_id": frame.camera_id,
+                "camera_role": frame.camera_role,
+                "state": "occupied",
+                "rectified_uv": [round(float(u_r), 3), round(float(v_r), 3)],
+                "patch_center_uv": span_hit["patch_center_uv"],
+                "patch_hw": span_hit["patch_hw"],
+                "valid_fraction": span_hit["valid_fraction"],
+                "expected_depth_m": round(exp_d, 6),
+                "measured_depth_m": round(meas_d, 6),
+                "ray_gap_m": round(ray_gap, 6),
+                "depth_iqr_m": span_hit["depth_iqr_m"],
+                "surface_xyz_m": surf,
+                "center_minus_surface_m": [round(v, 6) for v in c_minus_s],
+                "delta_to_surface_m": [round(-v, 6) for v in c_minus_s],
+                "euclidean_gap_m": round(euclid, 6),
+                "foreground_occupancy_mode": eff_mode,
+                "aperture_hit_pixels": int(span_hit["hit_pixels"]),
+                "jaw_span_m": round(float(eff_jaw_span_m), 5) if eff_jaw_span_m is not None else None,
+            }
+            per_view[frame.camera_id] = entry
+            role_prio = 0 if frame.camera_role in preferred else 1
+            unobstructed.append((role_prio, frame.camera_id, entry))
+            continue
+
         if not sample["valid"]:
             per_view[frame.camera_id] = {
                 "camera_id": frame.camera_id,
@@ -664,6 +820,7 @@ def assess_tool_tip_depth_clearance(
                 "rectified_uv": sample.get("rectified_uv"),
                 "valid_samples": sample.get("valid_samples", 0),
                 "total_samples": sample.get("total_samples", 0),
+                **({"foreground_occupancy_mode": eff_mode, "aperture_hit_pixels": int(span_hit["hit_pixels"])} if span_hit is not None else {}),
             }
             continue
 
@@ -698,6 +855,8 @@ def assess_tool_tip_depth_clearance(
             "center_minus_surface_m": [round(v, 6) for v in c_minus_s],
             "delta_to_surface_m": [round(-v, 6) for v in c_minus_s],
             "euclidean_gap_m": round(euclid, 6),
+            "foreground_occupancy_mode": eff_mode,
+            **({"aperture_hit_pixels": int(span_hit["hit_pixels"]), "jaw_span_m": round(float(eff_jaw_span_m), 5)} if span_hit is not None and eff_jaw_span_m is not None else {}),
         }
         per_view[frame.camera_id] = entry
 
@@ -738,6 +897,8 @@ def assess_tool_tip_depth_clearance(
             "occluded_cameras": occluded_cams,
             "out_of_view_cameras": out_of_view_cams,
             "views": per_view,
+            "foreground_occupancy_mode": eff_mode,
+            "jaw_span_m": round(float(eff_jaw_span_m), 5) if eff_jaw_span_m is not None else None,
             "reason": reason,
             "evidence_source": str(evidence_source),
             "hardware_approval": False,
@@ -761,6 +922,8 @@ def assess_tool_tip_depth_clearance(
         "occluded_cameras": occluded_cams,
         "out_of_view_cameras": out_of_view_cams,
         "views": per_view,
+        "foreground_occupancy_mode": eff_mode,
+        "jaw_span_m": round(float(eff_jaw_span_m), 5) if eff_jaw_span_m is not None else None,
         "reason": reason,
         "evidence_source": str(evidence_source),
         "hardware_approval": False,

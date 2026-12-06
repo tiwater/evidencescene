@@ -1373,6 +1373,7 @@ class EvidenceSceneRuntime:
                         max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
+                        camera_role=str(getattr(fr, "mount", "fixed_world")),
                     )
                     al = self._vo_adapter.align_frame(
                         v_ad,
@@ -1948,6 +1949,7 @@ class EvidenceSceneRuntime:
                         max_depth_m=float(pf.get("max_depth_m", 4.00)),
                         valid_mask=pf["valid_mask"],
                         exclude_mask=pf["exclude_mask"],
+                        camera_role=str(pf.get("camera_role", "fixed_world")),
                     )
                     for pf in prepared_frames
                 ]
@@ -3258,6 +3260,10 @@ class EvidenceSceneRuntime:
         occluder_tol_m: float = 0.025,
         min_valid_fraction: float = 0.5,
         prefer_camera_roles: Sequence[str] = ("tool_facing", "wrist"),
+        foreground_occupancy_mode: str = "center_median",
+        jaw_span_m: float | None = None,
+        jaw_axis_world: Sequence[float] | None = None,
+        min_foreground_pixels: int = 3,
     ) -> dict[str, Any]:
         """Task-neutral read-only tool-tip local depth-patch clearance check over retained calibrated views.
 
@@ -3318,6 +3324,10 @@ class EvidenceSceneRuntime:
             occluder_tol_m=occluder_tol_m,
             min_valid_fraction=min_valid_fraction,
             prefer_camera_roles=prefer_camera_roles,
+            foreground_occupancy_mode=foreground_occupancy_mode,
+            jaw_span_m=jaw_span_m,
+            jaw_axis_world=jaw_axis_world,
+            min_foreground_pixels=min_foreground_pixels,
             evidence_source=ev_src,
         )
 
@@ -3729,6 +3739,7 @@ class EvidenceSceneRuntime:
                     max_depth_m=float(v.max_depth_m),
                     valid_mask=v.valid_mask,
                     exclude_mask=v.exclude_mask,
+                    camera_role=str(getattr(v, "camera_role", "fixed_world")),
                 )
             )
         return out
@@ -4393,6 +4404,7 @@ class EvidenceSceneRuntime:
             max_depth_m=float(getattr(frame, "max_depth_m", 4.00)),
             valid_mask=frame.valid_mask,
             exclude_mask=frame.exclude_mask,
+            camera_role=str(getattr(frame, "mount", "fixed_world")),
         )
         with self._vo_lock:
             if (self._vo_adapter.static_map_size == 0 or self._vo_last_ref_cursor != snap.cursor) and vo_ref_views:
@@ -4478,6 +4490,7 @@ class EvidenceSceneRuntime:
                         max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
+                        camera_role=str(getattr(fr, "mount", "fixed_world")),
                     )
                     if psrc != "calibrated_known":
                         al = self._vo_adapter.align_frame(
@@ -4504,6 +4517,7 @@ class EvidenceSceneRuntime:
                                 max_depth_m=v_ad.max_depth_m,
                                 valid_mask=fr.valid_mask,
                                 exclude_mask=fr.exclude_mask,
+                                camera_role=v_ad.camera_role,
                             )
                     vol_views.append(v_ad)
             with self._lock:
@@ -4524,6 +4538,7 @@ class EvidenceSceneRuntime:
                         max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
+                        camera_role=str(getattr(fr, "mount", "fixed_world")),
                     )
                 )
 
@@ -4740,6 +4755,7 @@ class EvidenceSceneRuntime:
                     max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
                     valid_mask=fr.valid_mask,
                     exclude_mask=fr.exclude_mask,
+                    camera_role=str(getattr(fr, "mount", "fixed_world")),
                 )
             )
 

@@ -1109,6 +1109,7 @@ class SceneService:
 
         if query_name == "tool_tip_clearance":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            raw_span = p.get("jaw_span_m")
             res = rt.verify_tool_tip_clearance(
                 p["tool_center_xyz_m"],
                 cursor=at_cur,
@@ -1120,6 +1121,10 @@ class SceneService:
                 occluder_tol_m=float(p.get("occluder_tol_m", 0.015)),
                 min_valid_fraction=float(p.get("min_valid_fraction", 0.35)),
                 prefer_camera_roles=tuple(p.get("prefer_camera_roles", ("wrist", "eye_in_hand"))),
+                foreground_occupancy_mode=str(p.get("foreground_occupancy_mode", "center_median")),
+                jaw_span_m=float(raw_span) if raw_span is not None else None,
+                jaw_axis_world=p.get("jaw_axis_world"),
+                min_foreground_pixels=int(p.get("min_foreground_pixels", 3)),
             )
             return _wrap(res, at_cur)
 
