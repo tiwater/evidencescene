@@ -36,8 +36,14 @@ import numpy as np
 import pytest
 
 from evidencescene.contact_verification import ContactObservationInput
+from evidencescene.spatial_relations import (
+    CalibratedCameraObservation,
+    SpatialRelationEvaluator,
+    reconstruct_region_from_rgbd,
+)
+from scipy.spatial.transform import Rotation as _Rot
 from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
-from evidencescene.spatial_state import RevisionConflict
+from evidencescene.spatial_state import EntityLifecycleRecord, RevisionConflict
 from evidencescene.volumetric import (
     Capsule3D,
     OrientedBox3D,
@@ -1283,3 +1289,435 @@ def test_m3_clearance_and_precision_latency_budget() -> None:
     assert p50_bi <= 1.8, f"bimodal_fg p50 exceeded: {p50_bi:.3f}ms"
     assert p50_feat <= 2.5, f"precision_feat p50 exceeded: {p50_feat:.3f}ms"
     assert p50_mate <= 3.5 and p95_mate <= 8.0, f"mating_align budget exceeded: p50={p50_mate:.3f}, p95={p95_mate:.3f}"
+
+
+# ---------------------------------------------------------------------------
+# Live RoboCasa365 Field Bug Regression Tests (M3 Field Hardening)
+# ---------------------------------------------------------------------------
+
+
+def _frame_to_cal_obs(
+    fr: RGBDFrameInput,
+    *,
+    observation_id: str,
+    observation_ns: int,
+    camera_role: str = "static",
+    calibration_id: str | None = None,
+) -> CalibratedCameraObservation:
+    """Convert an OpenCV ``RGBDFrameInput`` into ``CalibratedCameraObservation``."""
+    T = np.asarray(fr.world_from_camera_4x4, dtype=np.float64)
+    qx, qy, qz, qw = _Rot.from_matrix(T[:3, :3]).as_quat()
+    q_wxyz = (float(qw), float(qx), float(qy), float(qz))
+    return CalibratedCameraObservation(
+        camera_id=fr.camera_id,
+        observation_id=observation_id,
+        camera_role=camera_role,
+        rgb=np.asarray(fr.rgb_u8, dtype=np.uint8),
+        depth_m=np.asarray(fr.depth_m, dtype=np.float64),
+        intrinsics_matrix=np.asarray(fr.intrinsics_3x3, dtype=np.float64),
+        camera_position_m=tuple(float(v) for v in T[:3, 3]),
+        camera_quaternion_wxyz=q_wxyz,
+        camera_convention="opencv",
+        observation_ns=int(observation_ns),
+        sensor_clock_id="sim-clk",
+        valid_mask=fr.valid_mask,
+        exclude_mask=fr.exclude_mask,
+    )
+
+
+def test_field_bug1_relocated_verified_region_containment_and_pillar1_edges() -> None:
+    """Field Bug #1 (RoboCasa365 WeighIngredients T35): `mark_entity_relocated(..., verify=True)` must
+    propagate cleanly to `assess_region_containment` AND Pillar 1 `contained_in` edges without fabricating
+    under occlusion or unverified relocations."""
+    cam_ov = _look_at_opencv((0.0, -0.52, 0.62), (0.0, 0.0, 0.04))
+    cam_wr = _look_at_opencv((0.17, 0.0, 0.45), (0.17, 0.0, 0.04))
+
+    # Scale platform (`support_surface`) at x in [0.10, 0.24], y in [-0.07, 0.07], z in [0.0, 0.025]
+    scale_box = ((0.10, 0.24, -0.07, 0.07, 0.0, 0.025), (180, 185, 190))
+    # Red food box initially OUTSIDE scale at x in [-0.21, -0.15], y in [-0.03, 0.03], z in [0.0, 0.06]
+    food_outside = ((-0.21, -0.15, -0.03, 0.03, 0.0, 0.060), (215, 45, 40))
+    # Same red food box relocated ONTO scale platform: x in [0.14, 0.20], y in [-0.03, 0.03], z in [0.025, 0.085]
+    food_on_scale = ((0.14, 0.20, -0.03, 0.03, 0.025, 0.085), (215, 45, 40))
+
+    def _obs_bundle(boxes_list, *, obs_ns: int, tag: str) -> dict[str, CalibratedCameraObservation]:
+        f_ov = _render_raycast_frame(
+            camera_id="overview",
+            width=160,
+            height=120,
+            fx=145.0,
+            fy=145.0,
+            world_from_camera=cam_ov,
+            boxes=boxes_list,
+        )
+        f_wr = _render_raycast_frame(
+            camera_id="wrist",
+            width=160,
+            height=120,
+            fx=145.0,
+            fy=145.0,
+            world_from_camera=cam_wr,
+            boxes=boxes_list,
+        )
+        return {
+            "overview": _frame_to_cal_obs(f_ov, observation_id=f"ov_{tag}", observation_ns=obs_ns, camera_role="static"),
+            "wrist": _frame_to_cal_obs(f_wr, observation_id=f"wr_{tag}", observation_ns=obs_ns, camera_role="wrist"),
+        }
+
+    ev = SpatialRelationEvaluator("robocasa_weigh_t35", workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25))
+    b0 = _obs_bundle([scale_box, food_outside], obs_ns=100_000_000, tag="t0")
+    r0 = ev.register_baseline(b0)
+    reg = reconstruct_region_from_rgbd(
+        b0["overview"],
+        ev._latest_record.supporting["overview"],
+        region_id="scale_platform",
+        mode="support_surface",
+        seed_world_xyz=(0.17, 0.0, 0.025),
+        workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25),
+    )
+    assert reg is not None
+    ev.register_region(reg, cursor=r0)
+
+    # Bind `food_box` at its baseline outside location
+    proj_out = b0["overview"].project_world_to_pixel(np.array([-0.18, 0.0, 0.060]))
+    assert proj_out is not None
+    bound0 = ev.bind_entity("food_box", "overview", (int(round(proj_out[0])), int(round(proj_out[1]))), cursor=r0)
+    assert bound0 is not None
+
+    # Frame 1 (still outside): must report `no` (`requested_entity_confirmed_stationary_outside_region`)
+    b1 = _obs_bundle([scale_box, food_outside], obs_ns=200_000_000, tag="t1")
+    r1 = ev.ingest_observations(b1)
+    ver_out = ev.assess_region_containment("food_box", region_id="scale_platform", cursor=r1)
+    assert ver_out.decision == "no", ver_out
+    assert ver_out.reason == "requested_entity_confirmed_stationary_outside_region"
+
+    # Frame 2 (placed ON scale): call `mark_entity_relocated(..., verify=True)` -> `relocated_verified`,
+    # then IMMEDIATELY call `assess_region_containment` -> MUST return `yes` (NOT false `no`!)
+    b2 = _obs_bundle([scale_box, food_on_scale], obs_ns=300_000_000, tag="t2")
+    r2 = ev.ingest_observations(b2)
+    lc_reloc = ev.mark_entity_relocated("food_box", (0.17, 0.0, 0.085), cursor=r2, verify=True)
+    assert lc_reloc.state == "relocated_verified", lc_reloc
+
+    ver_in = ev.assess_region_containment("food_box", region_id="scale_platform")
+    assert ver_in.decision == "yes", f"Relocated-verified entity on scale MUST return yes! Got: {ver_in}"
+    assert "relocated_verified" in ver_in.reason
+
+    # Anti-fabrication guard (a): If scale is now OCCLUDED from BOTH overview and wrist cameras -> MUST NOT return `yes`!
+    occluder = ((0.02, 0.30, -0.32, 0.12, 0.26, 0.34), (60, 60, 65))
+    b3_occ = _obs_bundle([scale_box, food_on_scale, occluder], obs_ns=400_000_000, tag="t3_occ")
+    ev.ingest_observations(b3_occ)
+    ver_occ = ev.assess_region_containment("food_box", region_id="scale_platform")
+    assert ver_occ.decision == "unknown", f"Occluded relocated entity must NEVER fabricate yes! Got: {ver_occ}"
+
+    # Anti-fabrication guard (b): Entity moved back OUTSIDE scale + `mark_entity_relocated(verify=False)` with fake scale xyz -> MUST return `no`!
+    b4_gone = _obs_bundle([scale_box, food_outside], obs_ns=500_000_000, tag="t4_gone")
+    r4 = ev.ingest_observations(b4_gone)
+    lc_unver = ev.mark_entity_relocated("food_box", (0.17, 0.0, 0.085), cursor=r4, verify=False)
+    assert lc_unver.state == "unknown", lc_unver
+    ver_gone = ev.assess_region_containment("food_box", region_id="scale_platform")
+    assert ver_gone.decision == "no", f"Removed entity with unverified fake relocation MUST return no! Got: {ver_gone}"
+
+    # Anti-fabrication guard (c): Concave container (`bowl`) — inside bowl -> `yes`, hovering above rim -> `no`!
+    cam_bowl_ov = _look_at_opencv((0.0, -0.48, 0.62), (0.0, 0.0, 0.05))
+    cam_bowl_wr = _look_at_opencv((0.18, 0.0, 0.48), (0.18, 0.0, 0.05))
+    bowl_rim = ((0.18, 0.0, 0.0), 0.095, 0.068, 0.075, (200, 200, 210))
+    cube_out = ((-0.20, -0.15, -0.025, 0.025, 0.0, 0.045), (220, 50, 45))
+    cube_in = ((0.155, 0.205, -0.025, 0.025, 0.0, 0.045), (220, 50, 45))
+    cube_hover = ((0.155, 0.205, -0.025, 0.025, 0.145, 0.190), (220, 50, 45))
+
+    def _bowl_bundle(cube_boxes, *, obs_ns: int, tag: str) -> dict[str, CalibratedCameraObservation]:
+        f0 = _render_raycast_frame(
+            camera_id="ov", width=160, height=120, fx=145.0, fy=145.0,
+            world_from_camera=cam_bowl_ov, boxes=cube_boxes, hollow_rims=[bowl_rim],
+        )
+        f1 = _render_raycast_frame(
+            camera_id="wr", width=160, height=120, fx=145.0, fy=145.0,
+            world_from_camera=cam_bowl_wr, boxes=cube_boxes, hollow_rims=[bowl_rim],
+        )
+        return {
+            "ov": _frame_to_cal_obs(f0, observation_id=f"bov_{tag}", observation_ns=obs_ns, camera_role="static"),
+            "wr": _frame_to_cal_obs(f1, observation_id=f"bwr_{tag}", observation_ns=obs_ns, camera_role="wrist"),
+        }
+
+    ev_b = SpatialRelationEvaluator("robocasa_bowl", workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25))
+    bb0 = _bowl_bundle([cube_out], obs_ns=100_000_000, tag="b0")
+    rb0 = ev_b.register_baseline(bb0)
+    bowl_reg = reconstruct_region_from_rgbd(
+        bb0["wr"],
+        ev_b._latest_record.supporting["wr"],
+        region_id="bowl",
+        mode="concave_container",
+        seed_world_xyz=(0.18, 0.0, 0.06),
+        workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25),
+    )
+    assert bowl_reg is not None
+    ev_b.register_region(bowl_reg, cursor=rb0)
+    p_co = bb0["ov"].project_world_to_pixel(np.array([-0.175, 0.0, 0.045]))
+    assert p_co is not None
+    assert ev_b.bind_entity("cube", "ov", (int(round(p_co[0])), int(round(p_co[1]))), cursor=rb0) is not None
+
+    # Relocate into bowl + verify -> `yes`
+    rb1 = ev_b.ingest_observations(_bowl_bundle([cube_in], obs_ns=200_000_000, tag="b1"))
+    assert ev_b.mark_entity_relocated("cube", (0.18, 0.0, 0.045), cursor=rb1, verify=True).state == "relocated_verified"
+    assert ev_b.assess_region_containment("cube", region_id="bowl").decision == "yes"
+
+    # Relocate hovering 10 cm ABOVE bowl rim -> `no` (never passes `in_z`!)
+    rb2 = ev_b.ingest_observations(_bowl_bundle([cube_hover], obs_ns=300_000_000, tag="b2"))
+    assert ev_b.mark_entity_relocated("cube", (0.18, 0.0, 0.190), cursor=rb2, verify=True).state == "relocated_verified"
+    assert ev_b.assess_region_containment("cube", region_id="bowl").decision == "no"
+
+    # Part B: Pillar 1 `contained_in` edge preserves relocated-verified semantic ID across a 38 cm jump!
+    rt_p1 = EvidenceSceneRuntime(frame_id="world")
+    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
+    cam_l = _look_at_opencv((-0.38, -0.45, 0.65), (0.0, 0.0, 0.04))
+    cam_r = _look_at_opencv((0.38, -0.45, 0.65), (0.0, 0.0, 0.04))
+    cam_t = _look_at_opencv((0.0, 0.15, 0.72), (0.0, 0.0, 0.04))
+    # Frame 1: cube outside at x=-0.175, bowl at x=+0.18
+    rt_p1.ingest_frames(
+        [
+            _render_raycast_frame(
+                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
+                world_from_camera=T_wc, boxes=[cube_out], hollow_rims=[bowl_rim],
+            )
+            for cid, T_wc in (("cl", cam_l), ("cr", cam_r), ("ct", cam_t))
+        ],
+        clock_id="sim-clk",
+        observation_ns=10_000_000,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+    )
+    # Commit `relocated_verified` lifecycle at (0.18, 0.0, 0.045) inside the bowl (35.5 cm jump!)
+    cur_p1 = rt_p1.snapshot().cursor
+    rt_p1.store.commit_bundle(
+        cur_p1,
+        entity_lifecycles={
+            "food_box": EntityLifecycleRecord(
+                entity_id="food_box",
+                state="relocated_verified",
+                world_xyz_m=(0.18, 0.0, 0.045),
+                last_verified_cursor=cur_p1,
+                age_revisions=0,
+                fov_status="in_fov",
+                observing_camera_id="ct",
+                reason="relocated_surface_verified_in_fov",
+            )
+        },
+        cause="physical_motion",
+    )
+    # Frame 2: cube physically inside bowl -> Pillar 1 binds cluster to `food_box` and emits `contained_in` edge!
+    rt_p1.ingest_frames(
+        [
+            _render_raycast_frame(
+                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
+                world_from_camera=T_wc, boxes=[cube_in], hollow_rims=[bowl_rim],
+            )
+            for cid, T_wc in (("cl", cam_l), ("cr", cam_r), ("ct", cam_t))
+        ],
+        clock_id="sim-clk",
+        observation_ns=20_000_000,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+    )
+    est = rt_p1.get_entity_states()
+    assert "food_box" in est["entity_states_3d"], est["entity_states_3d"].keys()
+    con_edges = [e for e in est["relation_edges"] if e["relation"] == "contained_in" and e["subject_id"] == "food_box"]
+    assert len(con_edges) >= 1, f"Expected Pillar 1 contained_in edge for relocated food_box! Got: {est['relation_edges']}"
+
+    # Anti-fabrication for Pillar 1: if cube is REMOVED (empty bowl!), verified anchor at empty center MUST NOT hijack the bowl!
+    rt_p1.ingest_frames(
+        [
+            _render_raycast_frame(
+                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
+                world_from_camera=T_wc, boxes=[], hollow_rims=[bowl_rim],
+            )
+            for cid, T_wc in (("cl", cam_l), ("cr", cam_r), ("ct", cam_t))
+        ],
+        clock_id="sim-clk",
+        observation_ns=30_000_000,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+    )
+    est_empty = rt_p1.get_entity_states()
+    assert not any(
+        e["relation"] == "contained_in" and e["subject_id"] == "food_box" for e in est_empty["relation_edges"]
+    ), est_empty["relation_edges"]
+
+
+def test_field_bug2_held_object_self_obstruction_clearance_and_narrow_shelf() -> None:
+    """Field Bug #2 (RoboCasa365 held spice bottle / narrow shelf 0-step hesitations):
+    Both `check_swept_clearance` AND `assess_approach_clearance` must exclude carried held-object
+    self-voxels from external obstacles while strictly checking swept collision against external
+    narrow shelf walls and keeping blind pockets honestly `unknown`."""
+    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
+    cam_l = _look_at_opencv((-0.42, -0.52, 0.68), (0.0, 0.0, 0.14))
+    cam_r = _look_at_opencv((0.42, -0.52, 0.68), (0.0, 0.0, 0.14))
+    cam_top = _look_at_opencv((0.0, 0.35, 0.78), (0.0, 0.0, 0.14))
+
+    # Held spice bottle physically sitting right at gripper start pose (-0.18, 0.0, 0.14)
+    # Dimensions: 4.8 cm x 4.8 cm x 10 cm (x in [-0.204, -0.156], y in [-0.024, +0.024], z in [0.09, 0.19])
+    held_bottle_box = ((-0.204, -0.156, -0.024, 0.024, 0.090, 0.190), (205, 90, 35))
+    held_obb = OrientedBox3D(
+        center_xyz_m=(0.0, 0.0, 0.0),
+        extents_xyz_m=(0.050, 0.050, 0.102),
+        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        principal_axis_xyz=(0.0, 0.0, 1.0),
+        up_alignment_cos=1.0,
+    )
+    tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.04), p1_local_m=(0.0, 0.0, 0.10), radius_m=0.015)
+
+    # Shelf walls:
+    # (1) Wide-enough shelf: walls at y = +/- 0.095 (19 cm clear width vs 5 cm bottle -> CLEAR!)
+    wide_walls = [
+        ((-0.02, 0.16, -0.13, -0.095, 0.0, 0.26), (130, 115, 95)),
+        ((-0.02, 0.16, 0.095, 0.13, 0.0, 0.26), (130, 115, 95)),
+    ]
+    # (2) Too-narrow shelf: walls at y = +/- 0.030 (6 cm gap vs 5 cm bottle + 8 mm margin -> BLOCKED at shelf!)
+    narrow_walls = [
+        ((-0.02, 0.16, -0.09, -0.030, 0.0, 0.26), (130, 115, 95)),
+        ((-0.02, 0.16, 0.030, 0.09, 0.0, 0.26), (130, 115, 95)),
+    ]
+    wps_into_shelf = [(-0.18, 0.0, 0.14), (0.08, 0.0, 0.14)]
+
+    # --- Part A: `check_swept_clearance` ---
+    rt_wide = EvidenceSceneRuntime(frame_id="world")
+    rt_wide.ingest_frames(
+        [
+            _render_raycast_frame(
+                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
+                world_from_camera=T_wc, boxes=[held_bottle_box, *wide_walls],
+            )
+            for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
+        ],
+        clock_id="sim-clk",
+        observation_ns=10_000_000,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=True,
+    )
+    # Without held exclusion, the bottle's own voxels at (-0.18, 0, 0.14) self-block at step 0!
+    ver_self_hit = rt_wide.check_swept_clearance(
+        wps_into_shelf, tool_cap, held_obb, exclude_initial_held_volume=False
+    )
+    assert ver_self_hit.decision == "blocked" and ver_self_hit.safe_travel_distance_m <= 0.02, ver_self_hit
+
+    # With default initial held-volume / `held_entity_ids` exclusion: ZERO 0-step self-block -> CLEAR!
+    ver_wide_clear = rt_wide.check_swept_clearance(
+        wps_into_shelf, tool_cap, held_obb, held_entity_ids=["spice_bottle"]
+    )
+    assert ver_wide_clear.decision == "clear", ver_wide_clear
+    assert ver_wide_clear.safe_travel_fraction == pytest.approx(1.0, abs=1e-4)
+    assert ver_wide_clear.metrics["excluded_held_voxel_count"] > 0
+
+    # Narrow shelf: carried `held_obb` MUST STILL collide with external narrow shelf walls (NOT at step 0!)
+    rt_narrow = EvidenceSceneRuntime(frame_id="world")
+    rt_narrow.ingest_frames(
+        [
+            _render_raycast_frame(
+                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
+                world_from_camera=T_wc, boxes=[held_bottle_box, *narrow_walls],
+            )
+            for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
+        ],
+        clock_id="sim-clk",
+        observation_ns=10_000_000,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=True,
+    )
+    ver_narrow = rt_narrow.check_swept_clearance(
+        wps_into_shelf, tool_cap, held_obb, held_entity_ids=["spice_bottle"]
+    )
+    assert ver_narrow.decision == "blocked", ver_narrow
+    assert ver_narrow.safe_travel_distance_m >= 0.08, f"Should travel up to narrow shelf entrance, not 0-step! Got: {ver_narrow}"
+    assert ver_narrow.first_blocking_xyz_m is not None and ver_narrow.first_blocking_xyz_m[0] >= -0.05
+
+    # Blind pocket behind opaque screen while carrying bottle -> MUST STILL return `unknown` (never `clear`!)
+    cam_single = _look_at_opencv((-0.45, 0.0, 0.36), (0.05, 0.0, 0.14))
+    screen = ((-0.04, -0.02, -0.14, 0.14, 0.0, 0.30), (110, 110, 120))
+    rt_blind = EvidenceSceneRuntime(frame_id="world")
+    rt_blind.ingest_frames(
+        [
+            _render_raycast_frame(
+                camera_id="front", width=160, height=120, fx=145.0, fy=145.0,
+                world_from_camera=cam_single, boxes=[held_bottle_box, screen],
+            )
+        ],
+        clock_id="sim-clk",
+        observation_ns=10_000_000,
+        plane_hint=plane,
+        enable_entity_graph=False,
+        enable_clearance_field=True,
+    )
+    # Path detours around screen into occluded shadow behind it while carrying bottle
+    ver_blind = rt_blind.check_swept_clearance(
+        [(-0.18, 0.0, 0.14), (-0.18, 0.22, 0.14), (0.12, 0.22, 0.14), (0.12, 0.0, 0.14)],
+        tool_cap,
+        held_obb,
+        held_entity_ids=["spice_bottle"],
+    )
+    assert ver_blind.decision == "unknown", ver_blind
+    assert ver_blind.reobservation_hint is not None
+
+    # --- Part B: `SpatialRelationEvaluator.assess_approach_clearance` ---
+    def _eval_views(boxes_list, *, obs_ns: int, tag: str) -> dict[str, CalibratedCameraObservation]:
+        return {
+            cid: _frame_to_cal_obs(
+                _render_raycast_frame(
+                    camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
+                    world_from_camera=T_wc, boxes=boxes_list,
+                ),
+                observation_id=f"{cid}_{tag}",
+                observation_ns=obs_ns,
+                camera_role="static",
+            )
+            for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
+        }
+
+    ev = SpatialRelationEvaluator("robocasa_held_approach")
+    ev.register_baseline(_eval_views([held_bottle_box, *wide_walls], obs_ns=100_000_000, tag="open"))
+
+    # Without held exclusion: bottle sitting right at start (-0.18, 0, 0.14) falsely blocks at 0 steps!
+    ver_app_raw = ev.assess_approach_clearance(
+        (-0.18, 0.0, 0.14),
+        (0.08, 0.0, 0.14),
+        corridor_radius_m=0.025,
+        auto_exclude_held_lifecycle=False,
+    )
+    assert ver_app_raw.decision == "blocked" and ver_app_raw.max_safe_distance_m <= 0.02, ver_app_raw
+
+    # With explicit `held_obb` OR `held_entity_ids`: bottle self-points ignored -> `clear`!
+    ver_app_obb = ev.assess_approach_clearance(
+        (-0.18, 0.0, 0.14),
+        (0.08, 0.0, 0.14),
+        corridor_radius_m=0.025,
+        held_obb=held_obb,
+        held_entity_ids=["spice_bottle"],
+    )
+    assert ver_app_obb.decision == "clear", ver_app_obb
+    assert ver_app_obb.metrics["excluded_held_hit_count"] > 0
+
+    # With automatic `mark_entity_held("spice_bottle")` lifecycle (zero caller arg changes!) -> `clear`!
+    ev.mark_entity_held("spice_bottle", effector_id="right_hand")
+    ver_app_auto = ev.assess_approach_clearance(
+        (-0.18, 0.0, 0.14),
+        (0.08, 0.0, 0.14),
+        corridor_radius_m=0.025,
+    )
+    assert ver_app_auto.decision == "clear", ver_app_auto
+    assert "spice_bottle" in ver_app_auto.metrics["excluded_held_entity_ids"]
+
+    # External blocking wall ahead in the corridor -> STILL returns `blocked` at the real wall (not 0-step!)
+    wall_ahead = ((0.00, 0.04, -0.10, 0.10, 0.0, 0.25), (150, 90, 90))
+    ev.ingest_observations(_eval_views([held_bottle_box, wall_ahead], obs_ns=200_000_000, tag="wall"))
+    ver_app_wall = ev.assess_approach_clearance(
+        (-0.18, 0.0, 0.14),
+        (0.08, 0.0, 0.14),
+        corridor_radius_m=0.025,
+        held_obb=held_obb,
+        held_entity_ids=["spice_bottle"],
+    )
+    assert ver_app_wall.decision == "blocked", ver_app_wall
+    assert ver_app_wall.max_safe_distance_m >= 0.08, ver_app_wall
+    assert ver_app_wall.first_obstacle_xyz_m is not None and ver_app_wall.first_obstacle_xyz_m[0] >= -0.06

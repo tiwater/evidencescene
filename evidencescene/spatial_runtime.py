@@ -812,11 +812,22 @@ class EvidenceSceneRuntime:
             if vol_enabled or clearance_enabled:
                 if vol_enabled:
                     next_cur = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
+                    # Pass strictly verified lifecycle anchors (`in_fov_verified` / `relocated_verified` only;
+                    # NEVER unverified/occluded/remembered_out_of_fov) so relocated entities preserve their
+                    # semantic ID in Pillar 1 `contained_in` / `supported_by` edges even across large moves.
+                    verified_anchors = {
+                        eid: lc.world_xyz_m
+                        for eid, lc in head.entity_lifecycles.items()
+                        if lc.state in ("in_fov_verified", "relocated_verified")
+                        and lc.world_xyz_m is not None
+                        and lc.fov_status == "in_fov"
+                    }
                     vol_res = build_volumetric_entity_graph(
                         vol_views,
                         mask_hints=mask_hints,
                         support_plane_z_m=plane_z if plane_hint is not None else None,
                         prev_states=head.entity_states_3d,
+                        verified_entity_anchors=verified_anchors or None,
                         cursor=next_cur,
                         voxel_size_m=float(entity_graph_voxel_size_m),
                         stride=max(1, min(step, 2)),
@@ -1888,11 +1899,20 @@ class EvidenceSceneRuntime:
         step_m: float = 0.010,
         safety_margin_m: float = 0.008,
         exclude_entity_ids: Sequence[str] = (),
+        held_entity_ids: Sequence[str] = (),
+        held_exclusion_radius_m: float | None = None,
+        exclude_initial_held_volume: bool = True,
+        auto_exclude_held_lifecycle: bool = True,
         unknown_policy: str = "conservative",
         min_observed_free_ratio: float = 0.85,
         ray_free_margin_m: float = 0.012,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
+
+        Excludes self-voxels belonging to ``held_entity_ids`` (and any entity currently in
+        ``state=="held_by_effector"`` when ``auto_exclude_held_lifecycle=True``) plus the
+        initial-pose ``held_obb`` at ``waypoints[0]`` so carried objects never self-block at step 0,
+        while strictly sweeping ``held_obb`` against ALL external scene obstacles.
 
         Under ``unknown_policy="conservative"`` (default), any unobserved/occluded blind pocket
         along the swept trajectory caps ``safe_travel_distance_m`` and returns ``decision="unknown"``
@@ -1907,6 +1927,11 @@ class EvidenceSceneRuntime:
                 if lazy_views:
                     self._clearance_field.integrate_views(lazy_views, stride=2, carve_free_space=False)
             entity_states = snap.entity_states_3d
+            eff_held_ids: list[str] = [str(e) for e in held_entity_ids]
+            if auto_exclude_held_lifecycle:
+                for eid, lc in snap.entity_lifecycles.items():
+                    if lc.state == "held_by_effector" and eid not in eff_held_ids:
+                        eff_held_ids.append(eid)
             cur = snap.cursor
             return self._clearance_field.check_swept_clearance(
                 waypoints,
@@ -1916,6 +1941,9 @@ class EvidenceSceneRuntime:
                 step_m=step_m,
                 safety_margin_m=safety_margin_m,
                 exclude_entity_ids=exclude_entity_ids,
+                held_entity_ids=eff_held_ids,
+                held_exclusion_radius_m=held_exclusion_radius_m,
+                exclude_initial_held_volume=exclude_initial_held_volume,
                 entity_states_3d=entity_states,
                 unknown_policy=unknown_policy,
                 min_observed_free_ratio=min_observed_free_ratio,

@@ -2952,12 +2952,37 @@ class SpatialRelationEvaluator:
                 if elev_cells.any():
                     static_in_z50 = float(np.median(z_cur[elev_cells]))
 
-        # Check bound entity continuity if registered
+        # Check bound entity continuity if registered, AND determine whether its verified
+        # 3D position (including after `mark_entity_relocated(..., verify=True)` or rebinding!)
+        # currently lies INSIDE or OUTSIDE `region`!
         bound_status: str | None = None
         bound_reason: str | None = None
+        bound_cur_xyz: tuple[float, float, float] | None = None
         bound_metrics: dict[str, Any] = {}
         if entity_id in self._bound_entities:
-            bound_status, bound_reason, _, _, _, bound_metrics = self._evaluate_bound_entity(rec, entity_id)
+            bound_status, bound_reason, _, _, bound_cur_xyz, bound_metrics = self._evaluate_bound_entity(rec, entity_id)
+
+        def _point_inside_region_3d(pt_xyz: tuple[float, float, float] | None) -> bool:
+            if pt_xyz is None:
+                return False
+            px, py, pz = float(pt_xyz[0]), float(pt_xyz[1]), float(pt_xyz[2])
+            if not (np.isfinite(px) and np.isfinite(py) and np.isfinite(pz)):
+                return False
+            if region.mode == "concave_container":
+                in_xy = (in_x0 - 0.012 <= px <= in_x1 + 0.012) and (in_y0 - 0.012 <= py <= in_y1 + 0.012)
+                in_z = (support_z - 0.012 <= pz <= rim_z + rim_margin)
+                return bool(in_xy and in_z)
+            in_xy = (bx0 - 0.012 <= px <= bx1 + 0.012) and (by0 - 0.012 <= py <= by1 + 0.012)
+            in_z = (rim_z - 0.012 <= pz <= max_obj_z)
+            return bool(in_xy and in_z)
+
+        lc_rec = rec.snapshot.entity_lifecycles.get(entity_id)
+        effective_bound_xyz: tuple[float, float, float] | None = (
+            bound_cur_xyz
+            if bound_cur_xyz is not None
+            else (self._bound_entities[entity_id].world_xyz_m if entity_id in self._bound_entities else None)
+        )
+        bound_inside_region = _point_inside_region_3d(effective_bound_xyz)
 
         appearance_sim: float | None = None
         if len(vacated_clusters) == 1:
@@ -2989,14 +3014,41 @@ class SpatialRelationEvaluator:
             "outside_new_area_cm2": outside_new_area_cm2,
             "bound_entity_status": bound_status,
             "bound_entity_reason": bound_reason,
+            "bound_inside_region": bound_inside_region,
+            "bound_world_xyz_m": [round(float(v), 5) for v in effective_bound_xyz] if effective_bound_xyz is not None else None,
+            "lifecycle_state": lc_rec.state if lc_rec is not None else None,
             "appearance_similarity": appearance_sim,
             "compare_against_revision": ref_rec.cursor.revision,
         }
 
         # --- FAIL-CLOSED EVIDENCE-FIRST DECISION LOGIC ---
 
-        # Case 1: Bound requested entity is STILL confirmed stationary at its original support outside region!
+        # Case 1: Bound (or relocated-verified) entity is confirmed stationary in the CURRENT calibrated frame!
+        # Distinguish whether its verified 3D coordinate lies INSIDE vs OUTSIDE `region` (prevents falsely
+        # returning `no` after `mark_entity_relocated(..., verify=True)` or rebinding inside the target region!).
         if bound_status == "stationary":
+            if bound_inside_region:
+                reason_in = (
+                    "relocated_verified_entity_confirmed_inside_region"
+                    if (lc_rec is not None and lc_rec.state == "relocated_verified")
+                    else "bound_entity_confirmed_stationary_inside_region"
+                )
+                verdict = SpatialRelationVerdict(
+                    relation=relation_name,
+                    decision="yes",
+                    entity_id=entity_id,
+                    related_id=region_id,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason=reason_in,
+                    metrics={**metrics, **bound_metrics},
+                    supersedes_revision=supersedes_revision,
+                )
+                self._history_verdicts.append(verdict)
+                return verdict
             verdict = SpatialRelationVerdict(
                 relation=relation_name,
                 decision="no",
@@ -3009,6 +3061,68 @@ class SpatialRelationEvaluator:
                 freshness_status=fresh_status,
                 reason="requested_entity_confirmed_stationary_outside_region",
                 metrics={**metrics, **bound_metrics},
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # Case 1a: Bound/relocated entity inside `region` is currently OCCLUDED / UNOBSERVED ->
+        # fail-closed `unknown` + ReobservationHint (NEVER fabricate `yes`, NEVER falsely claim empty `no`!).
+        if bound_inside_region and bound_status in ("occluded", "unknown"):
+            hint_xyz = (
+                (effective_bound_xyz[0], effective_bound_xyz[1], max(effective_bound_xyz[2], rim_z) + 0.22)
+                if effective_bound_xyz is not None
+                else inspect_xyz
+            )
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="unknown",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="bound_entity_inside_region_occluded_or_unobserved",
+                metrics={**metrics, **bound_metrics},
+                missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                    target_entity_id=entity_id,
+                    region_id=region_id,
+                    recommended_camera_role="wrist",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=hint_xyz,
+                    reason="Bound entity inside target region is occluded; acquire unoccluded viewpoint before adjudicating containment.",
+                ),
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
+
+        # Case 1b: Entity was freshly verified as `relocated_verified` at this exact revision (`age_revisions == 0`)
+        # directly inside `region` (even if no prior pixel patch was bound); never fires for unverified/occluded states.
+        if (
+            entity_id not in self._bound_entities
+            and lc_rec is not None
+            and lc_rec.state == "relocated_verified"
+            and lc_rec.age_revisions == 0
+            and lc_rec.fov_status == "in_fov"
+            and _point_inside_region_3d(lc_rec.world_xyz_m)
+        ):
+            verdict = SpatialRelationVerdict(
+                relation=relation_name,
+                decision="yes",
+                entity_id=entity_id,
+                related_id=region_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="relocated_verified_entity_confirmed_inside_region",
+                metrics={**metrics, "relocated_world_xyz_m": [round(float(v), 5) for v in lc_rec.world_xyz_m]},
                 supersedes_revision=supersedes_revision,
             )
             self._history_verdicts.append(verdict)
@@ -3568,13 +3682,24 @@ class SpatialRelationEvaluator:
         corridor_radius_m: float = 0.025,
         step_m: float = 0.020,
         safety_margin_m: float = 0.030,
+        held_entity_ids: Sequence[str] = (),
+        exclude_entity_ids: Sequence[str] = (),
+        held_obb: Any | None = None,
+        held_exclusion_radius_m: float | None = None,
+        auto_exclude_held_lifecycle: bool = True,
     ) -> ApproachClearanceVerdict:
         """Check 3D free-space clearance along a straight approach corridor via ``SpatialSnapshot``.
+
+        Excludes depth points belonging to held/carried objects (from ``held_entity_ids``,
+        ``exclude_entity_ids``, active ``held_by_effector`` lifecycles, ``held_obb`` at ``start_xyz_m``,
+        or ``held_exclusion_radius_m``) from being misclassified as external stationary obstacles,
+        while still sweeping the effective corridor/held volume against all external scene obstacles
+        and preserving fail-closed ``"unknown"`` on unobserved space outside the initial held volume.
 
         Returns:
         - ``"clear"`` if every cross-section up to ``target_xyz_m - safety_margin_m`` is certified
           ``observed_free`` by at least one calibrated camera.
-        - ``"blocked"`` if a measured surface obstructs the corridor, reporting ``max_safe_distance_m``
+        - ``"blocked"`` if an external measured surface obstructs the corridor, reporting ``max_safe_distance_m``
           and ``first_obstacle_xyz_m`` (supporting bounded approach moves).
         - ``"unknown"`` if the corridor is unobserved, occluded, or stale.
         """
@@ -3651,21 +3776,104 @@ class SpatialRelationEvaluator:
         u_vec /= np.linalg.norm(u_vec)
         v_vec = np.cross(axis, u_vec)
 
+        # Build held-object self-exclusion volumes (at `start_xyz_m` and for named held/excluded entities)
+        # so depth points of a bottle/cup carried in the gripper NEVER cause 0-step false blocks!
+        effective_held_ids: set[str] = {str(e) for e in held_entity_ids} | {str(e) for e in exclude_entity_ids}
+        held_lifecycle_ids: set[str] = set()
+        if auto_exclude_held_lifecycle:
+            for eid_lc, lc_item in rec.snapshot.entity_lifecycles.items():
+                if lc_item.state == "held_by_effector":
+                    effective_held_ids.add(eid_lc)
+                    held_lifecycle_ids.add(eid_lc)
+
+        excl_boxes: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []  # (center_w, rot_w, half_ext_pad)
+        excl_spheres: list[tuple[np.ndarray, float]] = []  # (center_w, radius_m)
+        ru_corridor = float(corridor_radius_m)
+        rv_corridor = float(corridor_radius_m)
+
+        if held_obb is not None:
+            if hasattr(held_obb, "center_array") and hasattr(held_obb, "extents_array"):
+                c_loc = np.asarray(held_obb.center_array(), dtype=np.float64).reshape(3)
+                ext_h = np.asarray(held_obb.extents_array(), dtype=np.float64).reshape(3)
+                rot_h = np.asarray(held_obb.rotation_matrix(), dtype=np.float64).reshape(3, 3)
+            elif isinstance(held_obb, Mapping):
+                c_loc = np.asarray(held_obb.get("center_xyz_m", (0.0, 0.0, 0.0)), dtype=np.float64).reshape(3)
+                ext_h = np.asarray(held_obb["extents_xyz_m"], dtype=np.float64).reshape(3)
+                raw_r = held_obb.get("rotation_3x3")
+                rot_h = np.asarray(raw_r, dtype=np.float64).reshape(3, 3) if raw_r is not None else np.eye(3, dtype=np.float64)
+            else:
+                raise TypeError("held_obb must be an OrientedBox3D or mapping with 'extents_xyz_m'")
+            excl_boxes.append((start + c_loc, rot_h, 0.5 * ext_h + 0.012))
+            # Project held_obb half-extents anisotropically onto (u_vec, v_vec) so tall thin bottles
+            # do not bloat horizontal shelf clearance while still checking vertical + lateral fit!
+            ru_corridor = max(ru_corridor, 0.5 * float(np.sum(np.abs((rot_h.T @ u_vec) * ext_h))))
+            rv_corridor = max(rv_corridor, 0.5 * float(np.sum(np.abs((rot_h.T @ v_vec) * ext_h))))
+
+        eff_corridor_radius = max(ru_corridor, rv_corridor)
+        if held_exclusion_radius_m is not None and float(held_exclusion_radius_m) > 0.0:
+            excl_spheres.append((start.copy(), float(held_exclusion_radius_m)))
+
+        matched_explicit_held_geom = held_obb is not None or (held_exclusion_radius_m is not None and float(held_exclusion_radius_m) > 0.0)
+        for eid_ex in sorted(effective_held_ids):
+            st3d = rec.snapshot.entity_states_3d.get(eid_ex)
+            if st3d is not None and hasattr(st3d, "obb"):
+                excl_boxes.append(
+                    (
+                        np.asarray(st3d.obb.center_array(), dtype=np.float64).reshape(3),
+                        np.asarray(st3d.obb.rotation_matrix(), dtype=np.float64).reshape(3, 3),
+                        0.5 * np.asarray(st3d.obb.extents_array(), dtype=np.float64).reshape(3) + 0.012,
+                    )
+                )
+                matched_explicit_held_geom = True
+            if eid_ex in self._bound_entities:
+                b_xyz_ex = np.asarray(self._bound_entities[eid_ex].world_xyz_m, dtype=np.float64).reshape(3)
+                excl_spheres.append((b_xyz_ex, max(0.060, float(corridor_radius_m) + 0.030)))
+            if eid_ex in held_lifecycle_ids or eid_ex in held_entity_ids:
+                # Carried entity moves with the gripper TCP at `start_xyz_m`
+                if not matched_explicit_held_geom:
+                    excl_spheres.append((start.copy(), max(0.070, float(corridor_radius_m) + 0.040)))
+
+        def _point_in_held_volume(pt_w: np.ndarray) -> bool:
+            for c_b, R_b, h_b in excl_boxes:
+                loc = R_b.T @ (pt_w - c_b)
+                if np.all(np.abs(loc) <= h_b):
+                    return True
+            for c_s, r_s in excl_spheres:
+                if float(np.sum((pt_w - c_s) ** 2)) <= (r_s * r_s):
+                    return True
+            return False
+
         check_dist = max(0.0, total_dist - safety_margin_m)
         dists = np.arange(min(step_m, check_dist), check_dist + 1e-6, step_m) if check_dist > 0 else np.array([0.0])
         offsets = [np.zeros(3)]
-        if corridor_radius_m > 0:
-            offsets.extend([corridor_radius_m * u_vec, -corridor_radius_m * u_vec, corridor_radius_m * v_vec, -corridor_radius_m * v_vec])
+        if ru_corridor > 0 or rv_corridor > 0:
+            offsets.extend([ru_corridor * u_vec, -ru_corridor * u_vec, rv_corridor * v_vec, -rv_corridor * v_vec])
 
         all_pts = np.asarray([start + d * axis + off for d in dists for off in offsets], dtype=np.float64)
         n_off = len(offsets)
 
-        # Evaluate across all active cameras: distinguish TRUE 3D obstacles inside the corridor
-        # (measured 3D surface within corridor_radius + 3.5cm of the corridor segment) from
-        # distant foreground occluders (e.g. a robot arm 25cm closer to the camera along the ray)!
-        free_any = np.zeros(len(all_pts), dtype=bool)
+        # Samples strictly inside the initial held volume at `start` are occupied only by the carried
+        # object itself (self-cleared); samples outside still strictly require positive ray carving!
+        self_held_sample = (
+            np.asarray([_point_in_held_volume(p) for p in all_pts], dtype=bool)
+            if (excl_boxes or excl_spheres)
+            else np.zeros(len(all_pts), dtype=bool)
+        )
+
+        # Evaluate across all active cameras: distinguish TRUE external 3D obstacles inside the corridor
+        # from held-object self-points and distant foreground occluders along oblique rays!
+        free_any = self_held_sample.copy()
         blocked_any = np.zeros(len(all_pts), dtype=bool)
-        corridor_hit_tol = max(0.085, corridor_radius_m + 0.065)
+        held_hits_ignored = 0
+        is_vertical_corridor = abs(float(axis[2])) > 0.70
+        if is_vertical_corridor:
+            u_hit_tol = max(0.085, ru_corridor + 0.065)
+            v_hit_tol = max(0.085, rv_corridor + 0.065)
+            pillar_xy_tol = max(0.085, eff_corridor_radius + 0.065)
+        else:
+            u_hit_tol = ru_corridor + 0.020
+            v_hit_tol = rv_corridor + 0.020
+            pillar_xy_tol = ru_corridor + 0.020
         for cam in active_cams:
             view = rec.views[cam]
             pw_cam = view.depth_to_world()
@@ -3692,21 +3900,32 @@ class SpatialRelationEvaluator:
                         v_i = int(round(float(opt_pts[idx, 1]) * fy / oz + cy_k))
                         if 0 <= u_i < w_c and 0 <= v_i < h_c and valid_cam[v_i, u_i]:
                             surf_xyz = pw_cam[v_i, u_i]
-                            # 1) 3D distance to corridor segment (catches overhanging shelves & side obstacles)
+                            if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
+                                held_hits_ignored += 1
+                                continue
+                            # 1) Anisotropic 3D distance to swept corridor cross-section (catches overhanging shelves
+                            #    and narrow side walls without false-blocking on wide adjacent shelf walls!)
                             rel_s = surf_xyz - start
                             along = float(np.dot(rel_s, axis))
+                            perp_s = rel_s - np.clip(along, 0.0, total_dist) * axis
                             near_3d = (
                                 -0.04 <= along <= total_dist + 0.02
-                                and float(np.linalg.norm(rel_s - np.clip(along, 0.0, total_dist) * axis)) <= corridor_hit_tol
+                                and abs(float(np.dot(perp_s, u_vec))) <= u_hit_tol
+                                and abs(float(np.dot(perp_s, v_vec))) <= v_hit_tol
                             )
                             # 2) Directly above corridor footprint (catches solid pillars seen from overhead
                             #    while rejecting distant foreground occluders like a robot arm along an oblique ray!)
                             p_cur = all_pts[idx]
                             xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
-                            above_pillar = xy_dist <= corridor_hit_tol and float(surf_xyz[2]) >= float(p_cur[2]) - 0.015
+                            above_pillar = xy_dist <= pillar_xy_tol and float(surf_xyz[2]) >= float(p_cur[2]) - 0.015
                             if near_3d or above_pillar:
                                 blocked_any[idx] = True
 
+        held_meta = {
+            "excluded_held_entity_ids": sorted(effective_held_ids),
+            "excluded_held_hit_count": int(held_hits_ignored),
+            "effective_corridor_radius_m": round(eff_corridor_radius, 5),
+        }
         max_safe = 0.0
         for step_i, d in enumerate(dists):
             sl = slice(step_i * n_off, (step_i + 1) * n_off)
@@ -3727,7 +3946,7 @@ class SpatialRelationEvaluator:
                     decision_clock_id=decision_clock_id,
                     freshness_status=fresh_status,
                     reason="obstacle_surface_measured_in_approach_corridor",
-                    metrics={**fresh_metrics, "corridor_steps": len(dists), "blocked_step_index": step_i},
+                    metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists), "blocked_step_index": step_i},
                 )
             if not free_any[sl].all():
                 return ApproachClearanceVerdict(
@@ -3753,7 +3972,7 @@ class SpatialRelationEvaluator:
                         recommended_viewpoint_xyz_m=tuple(float(v) for v in (start + 0.5 * delta + np.array([0.0, 0.0, 0.15]))),
                         reason="Observe unobserved segment of approach corridor before dispatching motion.",
                     ),
-                    metrics={**fresh_metrics, "corridor_steps": len(dists), "unobserved_step_index": step_i},
+                    metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists), "unobserved_step_index": step_i},
                 )
             max_safe = float(d)
 
@@ -3770,7 +3989,7 @@ class SpatialRelationEvaluator:
             decision_clock_id=decision_clock_id,
             freshness_status=fresh_status,
             reason="approach_corridor_certified_free",
-            metrics={**fresh_metrics, "corridor_steps": len(dists)},
+            metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists)},
         )
 
     def assess_grasp_geometry(
@@ -4872,8 +5091,11 @@ class SpatialRelationEvaluator:
                 saw_free = True
 
         if verified_cam is not None and verified_uv is not None:
-            # Refresh BoundEntitySurface at the verified relocated pixel (without double-committing lifecycle)
-            self.bind_entity(
+            # Refresh BoundEntitySurface at the verified relocated pixel (without double-committing lifecycle).
+            # If the full patch_radius border check fails on a narrow/edge patch even though the inner 5x5 patch
+            # verified depth+appearance, construct the compact BoundEntitySurface directly so `_bound_entities`
+            # NEVER stays stale at the old pre-relocation location!
+            rebound = self.bind_entity(
                 eid,
                 verified_cam,
                 verified_uv,
@@ -4881,6 +5103,30 @@ class SpatialRelationEvaluator:
                 station_xyyaw=eff_station,
                 _commit_lifecycle=False,
             )
+            if rebound is None:
+                v_ver = rec.views[verified_cam]
+                ui, vi = verified_uv
+                r_fb = max(1, min(self.patch_radius, 2))
+                v0_f, v1_f = max(0, vi - r_fb), min(v_ver.image_height, vi + r_fb + 1)
+                u0_f, u1_f = max(0, ui - r_fb), min(v_ver.image_width, ui + r_fb + 1)
+                p_rgb = v_ver.rgb[v0_f:v1_f, u0_f:u1_f].copy()
+                p_dep = v_ver.depth_m[v0_f:v1_f, u0_f:u1_f].copy()
+                p_val = v_ver.effective_valid_mask()[v0_f:v1_f, u0_f:u1_f]
+                m_lab_f, h_lab_f = compute_lab_signature(p_rgb[p_val] if p_val.any() else p_rgb.reshape(-1, 3))
+                self._bound_entities[eid] = BoundEntitySurface(
+                    entity_id=eid,
+                    camera_id=verified_cam,
+                    calibration_id=v_ver.calibration_id,
+                    pixel_uv=verified_uv,
+                    world_xyz_m=xyz,
+                    patch_rgb=p_rgb,
+                    patch_depth_m=p_dep,
+                    patch_radius=r_fb,
+                    mean_lab=m_lab_f,
+                    lab_hist=h_lab_f,
+                    cluster=None,
+                    source_observation=rec.supporting[verified_cam],
+                )
             draft = EntityLifecycleRecord(
                 entity_id=eid,
                 state="relocated_verified",

@@ -1060,6 +1060,7 @@ def build_volumetric_entity_graph(
     mask_hints: Sequence[EntityMaskHint2D] = (),
     support_plane_z_m: float | None = None,
     prev_states: Mapping[str, ObjectState3D] | None = None,
+    verified_entity_anchors: Mapping[str, Sequence[float]] | None = None,
     cursor: Any | None = None,
     voxel_size_m: float = 0.008,
     stride: int = 2,
@@ -1192,6 +1193,42 @@ def build_volumetric_entity_graph(
             eid = str(hint_eid).strip()
             if eid in used_all_ids:
                 eid = f"{eid}_{idx}"
+            assigned_eids[idx] = eid
+            used_all_ids.add(eid)
+            if prev_states and eid in prev_states:
+                used_prev_ids.add(eid)
+
+    # 4a.5. Honor verified relocated/in-FOV lifecycle anchors (`relocated_verified` / `in_fov_verified`)
+    # ONLY when an actual measured 3D point of a visible candidate cluster lies within 3.5 cm of the
+    # verified anchor (never fabricates occluded/absent entities, and lets relocated entities jump >30 cm
+    # while immediately participating in `contained_in` / `supported_by` edges!).
+    if verified_entity_anchors:
+        anchor_pairs: list[tuple[float, int, str]] = []
+        for raw_eid, raw_xyz in verified_entity_anchors.items():
+            eid = str(raw_eid).strip()
+            if not eid or eid in used_all_ids:
+                continue
+            a_xyz = np.asarray(raw_xyz, dtype=np.float64).reshape(3)
+            if not np.isfinite(a_xyz).all():
+                continue
+            for idx, cand in enumerate(candidates):
+                if assigned_eids[idx] is not None:
+                    continue
+                pts_c = cand["pts_w"]
+                if len(pts_c) == 0:
+                    continue
+                d_min_pt = float(np.min(np.linalg.norm(pts_c - a_xyz[None, :], axis=1)))
+                if d_min_pt > 0.035:
+                    continue
+                obb_c = cand["obb"]
+                d_ctr = float(np.linalg.norm(obb_c.center_array() - a_xyz))
+                # Favor compact candidate tightly centered on the anchor over any larger enclosing container
+                score = d_min_pt + 0.65 * d_ctr + 0.08 * math.sqrt(obb_c.xy_area_m2())
+                anchor_pairs.append((score, idx, eid))
+        anchor_pairs.sort(key=lambda item: item[0])
+        for _score, idx, eid in anchor_pairs:
+            if assigned_eids[idx] is not None or eid in used_all_ids:
+                continue
             assigned_eids[idx] = eid
             used_all_ids.add(eid)
             if prev_states and eid in prev_states:
