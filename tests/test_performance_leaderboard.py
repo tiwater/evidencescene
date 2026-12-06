@@ -50,7 +50,12 @@ def test_release_page_matches_receipts_and_homepage_links() -> None:
     from tools.render_performance_leaderboard import PAGE, render
 
     page = (ROOT / "docs" / "index.html").read_text()
-    assert page.index('id="overview"') < page.index('id="abstract"') < page.index('id="papers"')
+    assert (
+        page.index('id="live-twin"')
+        < page.index('id="architecture"')
+        < page.index('id="benchmarks"')
+        < page.index('id="papers"')
+    )
     benchmark = PAGE.read_text()
     assert render(benchmark) == benchmark
     for section in ("texture", "candidate", "stable", "same-host", "shared-state"):

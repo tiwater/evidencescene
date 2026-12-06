@@ -384,8 +384,17 @@ def _extract_roi_cluster(
             "free_ratio": free_ratio,
         }
 
-    # Estimate compact 3D centroid & extents (single percentile call, ground extension for overhead self-occluded undersides)
-    p_min, p_max = np.percentile(all_pts, [3, 97], axis=0)
+    # Estimate compact 3D centroid & extents (O(N) partition quantiles, ground extension for overhead self-occluded undersides)
+    n_pts = len(all_pts)
+    if n_pts >= 4:
+        k_lo = max(0, int(0.03 * (n_pts - 1)))
+        k_hi = min(n_pts - 1, int(0.97 * (n_pts - 1)))
+        part = np.partition(all_pts, (k_lo, k_hi), axis=0)
+        p_min = part[k_lo]
+        p_max = part[k_hi]
+    else:
+        p_min = all_pts.min(axis=0)
+        p_max = all_pts.max(axis=0)
     # If resting near support plane (z_min within 5 cm of support_z), include full height to support_z
     z_lo = float(support_z_m) if (float(p_min[2]) - float(support_z_m)) <= 0.065 else float(p_min[2])
     ext_xyz = (

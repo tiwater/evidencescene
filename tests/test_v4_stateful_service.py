@@ -111,6 +111,7 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
     """Exercise Write, Query, View, and Watch planes identically over Local, HTTP+SHM, HTTP+Binary, and Unix Socket."""
     service = SceneService()
     server: SceneHTTPServer | None = None
+    short_dir: Path | None = None
     try:
         if mode == "in_process":
             cam_client = SceneClient.in_process(service)
@@ -129,7 +130,11 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
             viewer_client = SceneClient.connect(server.url, use_shm=False)
             agent_client = SceneClient.connect(server.url, use_shm=False)
         else:
+            import tempfile
             sock = tmp_path / "evidencescene.sock"
+            if len(str(sock).encode("utf-8")) >= 100:
+                short_dir = Path(tempfile.mkdtemp(prefix="es_sock_"))
+                sock = short_dir / "s.sock"
             server = SceneHTTPServer(service, unix_socket=sock)
             server.start_background()
             cam_client = SceneClient.connect(server.url, use_shm=True)
@@ -315,6 +320,9 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
             server.stop()
         else:
             service.shutdown()
+        if short_dir is not None:
+            import shutil
+            shutil.rmtree(short_dir, ignore_errors=True)
 
 
 def test_evicted_historical_cursor_fails_closed_through_service() -> None:

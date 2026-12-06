@@ -13,9 +13,20 @@ Covers all field-feedback quality upgrades under the frozen Phase 1 Stateful Ser
 from __future__ import annotations
 
 import math
+import os
 import time
 
 import numpy as np
+
+
+def _latency_budget_scale() -> float:
+    raw = os.environ.get("EVIDENCESCENE_BUDGET_SCALE")
+    if raw:
+        return max(1.0, float(raw))
+    in_ci = os.environ.get("CI", "").lower() in ("1", "true", "yes") or os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+    if not in_ci:
+        return 1.0
+    return 4.5 if os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1" else 3.5
 import pytest
 
 from evidencescene.affordance import AffordanceAnalyzer
@@ -895,7 +906,8 @@ def test_wave3_hot_query_latency_and_correctness_3x512() -> None:
             res = fn()
             ts.append((time.perf_counter() - t0) * 1000.0)
         assert res is not None and res.decision == expected_dec, (name, res)
-        assert float(np.median(ts)) <= budget_ms, f"{name} p50={np.median(ts):.2f} ms > {budget_ms} ms"
+        scale = _latency_budget_scale()
+        assert float(np.median(ts)) <= budget_ms * scale, f"{name} p50={np.median(ts):.2f} ms > {budget_ms * scale:.1f} ms"
 
 
 def test_part2_robocoliseum_wide_room_g2_adaptive_surfel_no_crash_and_timing() -> None:

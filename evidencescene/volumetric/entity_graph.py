@@ -74,6 +74,30 @@ def _cursor_to_dict(cursor: Any) -> dict[str, Any] | None:
     }
 
 
+def _fast_quantiles_1d(vals: np.ndarray, probs: Sequence[float]) -> tuple[float, ...]:
+    """Fast 1D linear-interpolated quantiles matching ``np.percentile`` without dispatch overhead."""
+    arr = np.sort(np.asarray(vals, dtype=np.float64).reshape(-1))
+    n = len(arr)
+    if n == 0:
+        return tuple(0.0 for _ in probs)
+    if n == 1:
+        v0 = float(arr[0])
+        return tuple(v0 for _ in probs)
+    last = n - 1
+    out: list[float] = []
+    for p in probs:
+        pos = float(p) * last
+        lo = int(pos)
+        if lo >= last:
+            out.append(float(arr[last]))
+        elif lo <= 0 and pos <= 0.0:
+            out.append(float(arr[0]))
+        else:
+            frac = pos - lo
+            out.append(float(arr[lo] + frac * (arr[lo + 1] - arr[lo])))
+    return tuple(out)
+
+
 def _fast_lab_signature(rgb_u8: np.ndarray, *, max_samples: int = 256, bins: int = 8) -> tuple[tuple[float, float, float], tuple[float, ...]]:
     """Fast vectorized Lab mean + normalized 3x8 histogram using OpenCV C++ kernels."""
     arr = np.asarray(rgb_u8)
@@ -84,17 +108,20 @@ def _fast_lab_signature(rgb_u8: np.ndarray, *, max_samples: int = 256, bins: int
         step = max(1, len(flat) // max_samples)
         flat = flat[::step][:max_samples]
     flat_u8 = np.ascontiguousarray(flat, dtype=np.uint8).reshape(1, -1, 3)
-    lab = cv2.cvtColor(flat_u8, cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float64)
-    mean_lab = (float(lab[:, 0].mean()), float(lab[:, 1].mean()), float(lab[:, 2].mean()))
-    hists = []
-    for ch in range(3):
-        h, _ = np.histogram(lab[:, ch], bins=bins, range=(0.0, 256.0))
-        hf = h.astype(np.float64)
-        s = float(hf.sum())
-        if s > 0.0:
-            hf /= s
-        hists.append(hf)
-    vec = np.concatenate(hists)
+    lab_u8 = cv2.cvtColor(flat_u8, cv2.COLOR_RGB2LAB).reshape(-1, 3)
+    mean_arr = lab_u8.mean(axis=0, dtype=np.float64)
+    mean_lab = (float(mean_arr[0]), float(mean_arr[1]), float(mean_arr[2]))
+    inv_n = 1.0 / float(len(lab_u8))
+    vec = np.empty(3 * bins, dtype=np.float64)
+    if bins == 8:
+        for ch in range(3):
+            cnt = np.bincount(lab_u8[:, ch] >> 5, minlength=8)
+            vec[ch * 8 : (ch + 1) * 8] = cnt * inv_n
+    else:
+        for ch in range(3):
+            idx = (lab_u8[:, ch].astype(np.int32) * bins) >> 8
+            cnt = np.bincount(idx, minlength=bins)
+            vec[ch * bins : (ch + 1) * bins] = cnt[:bins] * inv_n
     norm = float(np.linalg.norm(vec))
     if norm > 1e-9:
         vec /= norm
@@ -549,8 +576,7 @@ def fit_oriented_box_3d(
 
     z = pts[:, 2]
     if len(pts) >= 12:
-        z_lo_f, z_hi_f = np.percentile(z, [2, 98])
-        z_lo, z_hi = float(z_lo_f), float(z_hi_f)
+        z_lo, z_hi = _fast_quantiles_1d(z, (0.02, 0.98))
     else:
         z_lo, z_hi = float(z.min()), float(z.max())
     dz = max(float(min_extent_m), z_hi - z_lo)
@@ -665,15 +691,21 @@ def _detect_support_planes(
         return z0, [{"plane_id": "plane:0", "z_m": z0, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
 
     z = pts_w[:, 2]
-    z_lo = float(np.percentile(z, 0.5))
-    z_hi = float(np.percentile(z, 99.5))
+    min_bin_pts = max(48, int(0.025 * len(pts_w)))
+    if explicit_support_z_m is not None:
+        exp_z = float(explicit_support_z_m)
+        # Fast path: if too few points lie separated from the explicit support plane to form
+        # a secondary shelf/tier, skip 2D planar-sheet labeling completely (bit-exact behavior).
+        if int(np.count_nonzero(np.abs(z - exp_z) >= (min_plane_separation_m - 0.015))) < min_bin_pts:
+            return exp_z, [{"plane_id": "plane:0", "z_m": exp_z, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
+
+    z_lo, z_hi = _fast_quantiles_1d(z, (0.005, 0.995))
     detected: list[dict[str, Any]] = []
     conn4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=np.int32)
 
     if math.isfinite(z_lo) and math.isfinite(z_hi) and (z_hi - z_lo) >= 0.008:
         bins = max(4, min(240, int(math.ceil((z_hi - z_lo) / 0.008))))
         hist, edges = np.histogram(z, bins=bins, range=(z_lo, z_hi))
-        min_bin_pts = max(48, int(0.025 * len(pts_w)))
         bin_w = (z_hi - z_lo) / float(bins)
         suppress_bins = max(2, int(round(0.055 / max(bin_w, 1e-4))))
         order_bins = np.argsort(hist)[::-1]
@@ -1979,7 +2011,7 @@ def build_volumetric_entity_graph(
             continue
         obb = fit_oriented_box_3d(pts_w, min_extent_m=max(0.006, voxel_size_m * 0.75))
         zs = pts_w[:, 2]
-        q0, q10, q50, q90, q100 = (float(v) for v in np.percentile(zs, [0, 10, 50, 90, 100]))
+        q0, q10, q50, q90, q100 = _fast_quantiles_1d(zs, (0.0, 0.10, 0.50, 0.90, 1.0))
         local_plane_id, local_plane_z = _resolve_local_support_plane(
             (obb.center_xyz_m[0], obb.center_xyz_m[1]),
             q10,
