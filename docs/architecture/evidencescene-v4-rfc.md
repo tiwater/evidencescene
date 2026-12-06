@@ -24,6 +24,7 @@
 > **Non-Negotiable Architectural Invariants (Carry Forward Untouched)**
 > - **Zero VLM / LLM Coupling**: EvidenceScene never calls VLMs, never parses natural-language goals, and never holds semantic task progress. Optional 2D masks or region labels enter strictly as provenance-tagged external cues.
 > - **Zero Task / Benchmark / Simulator Coupling**: Zero imports from `benchmarks`, zero benchmark-specific heuristics, zero simulator oracle reads (`tools/check_arch.py` strictly enforced).
+> - **Consumer boundary**: Host adapters translate observations and units into the public scene API. Given the same observations, revision and geometric tolerances, independent clients must receive the same spatial verdict. An episode failure belongs in the runtime only when it exposes a spatial error reproducible from those inputs. The host interprets verdicts as task progress and owns policy and scoring.
 > - **Zero Image Rendering**: Outputs are structured 3D geometry, 2D pixel projections, and typed verdicts — never annotated RGB overlays or UI widgets.
 > - **Zero Unobserved-State Fabrication**: Every spatial query distinguishes `verified / occupied`, `observed_free`, and `unknown / occluded / stale`. Unobserved space is **never** silently treated as free or verified.
 > - **Zero Actuation Ownership**: Read-only queries and optional `ReobservationHint` suggestions only; `hardware_approval` remains unconditionally `False`.

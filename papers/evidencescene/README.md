@@ -2,7 +2,11 @@
 
 > **EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation**
 
-The manuscript studies how a viewer and planner consume the same revision, how operator edits affect a plan, and how tracking and reconstruction quality limit those uses. The SDK uses EvidenceScene’s own CPU/CUDA RGB-D tracker. The BundleTrack and Point2Pose experiments document earlier comparison implementations and ablations.
+EvidenceScene reconstructs a workspace through time. An operator inspects measured geometry and selects a point in 3D. A planning agent can query the same point at the same revision, follow the object across observations and check what changed after an edit. The main text evaluates agreement between these interfaces, the cost of sharing reconstruction and the effect on planning. The appendices document the tracking algorithms, implementation and component benchmarks.
+
+## Version 4.0.0
+
+V3 established the shared reconstruction for operators and agents. V4 development began with the demands of competitive long-horizon manipulation benchmarks. Meeting those demands required tracking object motion and support across actions and resolving thin foreground geometry for precise manipulation. The manuscript uses placement under occlusion and a 4 mm-wide rod against a moving background to explain why later steps need both kinds of evidence. Its v4 evaluation uses synthetic inputs at commit `ef35d916`. The 24 milestone tests passed on a Ryzen 9 9950X. The measurement record identifies the workload and timing boundary for each operation and includes the reproduction command. [Current PDF](evidencescene.pdf) · [v4 CPU measurements](../../docs/benchmarks/v4-synthetic-cpu.json)
 
 ## Shared spatial state
 

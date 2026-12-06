@@ -3196,8 +3196,9 @@ class EvidenceSceneRuntime:
         contact_receipt: Any | None = None,
         female_expected_kind: str = "bore_hole",
         occluder_margin_m: float = 0.015,
+        stationary_anchor_shift_tol_m: float = 0.008,
     ) -> MatingAlignmentVerdict:
-        """Assess peg-in-hole / slot coaxiality & depth with optional ``contact_verification.v1`` cross-check.
+        """Assess peg-in-hole / slot / ring-on-rod coaxiality & depth with optional ``contact_verification.v1`` cross-check.
 
         Hard epistemic rule: occluded mating seams unconditionally return ``decision="unknown"``.
         """
@@ -3224,6 +3225,7 @@ class EvidenceSceneRuntime:
             contact_verdict=contact_verdict,
             female_expected_kind=female_expected_kind,
             occluder_margin_m=occluder_margin_m,
+            stationary_anchor_shift_tol_m=stationary_anchor_shift_tol_m,
         )
 
     # ------------------------------------------------------------------

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EvidenceScene · Shared spatial state for robot operators and agents</title>
-  <meta name="description" content="EvidenceScene connects human 3D review and robot planning to the same revisable spatial state. Explore recorded reconstructions, spatial queries and benchmarks." />
+  <title>EvidenceScene · A shared 3D scene through time</title>
+  <meta name="description" content="EvidenceScene reconstructs a workspace through time from RGB-D observations. Operators inspect its measured geometry in 3D and agents query the same scene history." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -32,10 +32,10 @@
   <header class="hero">
     <div class="hero-container">
       <h1 class="hero-title">
-        EvidenceScene · Shared spatial state for robot operators and agents
+        EvidenceScene · A shared 3D scene through time
       </h1>
 
-      <p class="hero-description">An operator picks a point on a measured surface. A planning agent reads the same selection, checks its evidence, and can revise its plan if the operator changes the target.</p>
+      <p class="hero-description">An operator inspects a reconstructed workspace in 3D. A planning agent queries the same objects and observations. We built v4 because competing on long-horizon manipulation benchmarks required more from the shared v3 scene. To carry a pin to a bore and insert it, an agent needs evidence that it still holds the pin and a precise estimate of the pin’s alignment at the opening.</p>
 
       <div class="authors-block">
         <div class="authors-list">Tiwater</div>
@@ -51,8 +51,8 @@
         <a href="demo/" class="btn-pill btn-dark">
           Replay the operator–agent handoff
         </a>
-        <a href="#shared-spatial-state" class="btn-pill btn-outline">
-          Inspect the shared object
+        <a href="#v4-evidence" class="btn-pill btn-outline">
+          Explore the v4 results
         </a>
         <a href="#comparisons" class="btn-pill btn-outline">
           Archived replays
@@ -74,7 +74,7 @@
     <div class="container">
       <div class="section-header" id="abstract">
         <h2 class="section-title">Project Overview</h2>
-        <p class="section-subtitle">How measured surfaces, object poses and human corrections reach a robot planner</p>
+        <p class="section-subtitle">Select a point in the 3D view and see what the agent can establish from the same observations</p>
       </div>
 
       <section id="shared-spatial-state" class="object-example" aria-labelledby="object-title">
@@ -117,12 +117,7 @@
       </section>
 
       <div class="abstract-box">
-        <p>EvidenceScene is an evidence-aware spatial state runtime for robot manipulation. It serves visualization data to external 3D viewers and spatial queries to planners from the same committed state.
-          Each revision binds an entity to its coordinate frame, geometry and observation history.
-          An operator can select a measured surface point in the 3D view, and a planner can
-          check whether that selection still supports its next action.
-          Try the terminal demo with <code>evidencescene scene-handoff --interactive</code> from the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3">v3.2.0rc3 prerelease</a>. For the stable package and its verified tracking results, see the <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.1.0">v3.1.0 release</a>.</p>
-        <p>EvidenceScene’s own CPU/CUDA RGB-D tracker estimates object poses from registered observations. The viewer and planner can both trace a selection back to the measurements that support it.</p>
+        <p>A selected point carries the identity of the object, its coordinate frame and the revision the operator saw. When the operator changes the selection, the agent can read the new target and check whether its pending plan still applies. <a href="demo/">Replay the operator and agent handoff</a>.</p>
       </div>
       <div class="value-grid-3">
         <div class="value-card">
@@ -274,10 +269,16 @@
   <section id="architecture" class="section">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title">Framework Overview</h2>
-        <p class="section-subtitle">From RGB-D measurements to a scene revision shared by two readers</p>
+        <h2 class="section-title">What does v4 add to the shared reconstruction?</h2>
+        <p class="section-subtitle">Where did the part go, and will it fit?</p>
       </div>
 
+      <div class="abstract-box">
+        <p><strong>Follow the part across actions.</strong> In a synthetic placement test, v4 identified a cube entering and later leaving a container. When a screen hid an object in a separate test, its location became uncertain. A planner can use this distinction when deciding whether it has enough evidence to start the next step.</p>
+        <p><strong>Resolve the geometry that guides the next step.</strong> In a paired replay, a 4 mm-wide rod stayed fixed while the table behind it moved and changed color. V3.6.1 reported a change in the rod’s region. V4 isolated the rod and correctly reported it unchanged. Separate tests measured rod and rim centers and checked alignment at a bore. <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired v3.6.1 and v4 results</a>.</p>
+        <p>These tests measure the reconstruction capabilities that drove v4 development. The next question for leaderboard evaluation is how often those gains carry through to a completed episode.</p>
+      </div>
+      <h3>Earlier reconstruction and affordance methods (v3)</h3>
       <div class="teaser-box" style="margin-bottom:1.25rem;">
         <img src="assets/figures/evidencescene_architecture.svg" alt="EvidenceScene v3.3 end-to-end architecture from calibrated RGB-D ingestion and atomic SceneStore to spatial relations and layered 3D structural affordances" style="width:100%;height:auto;" />
       </div>
@@ -305,8 +306,25 @@ evidencescene scene-handoff --interactive</pre>
     <div class="container">
       <div class="section-header">
         <h2 class="section-title">Benchmarks</h2>
-        <p class="section-subtitle"><a href="benchmark/#texture">rc3 vs. BundleTrack on T4</a> · <a href="benchmark/#candidate">rc2 vs. Open3D</a> · <a href="benchmark/#stable">Stable release</a> · <a href="benchmark/#same-host">Earlier T4 comparison</a> · <a href="benchmark/#shared-state">SIRA handoff</a></p>
+        <p class="section-subtitle"><a href="benchmark/#texture">rc3 vs. BundleTrack on T4</a> · <a href="benchmark/#candidate">rc2 vs. Open3D</a> · <a href="benchmark/#stable">v3.1 release</a> · <a href="benchmark/#same-host">Earlier T4 comparison</a> · <a href="benchmark/#shared-state">SIRA handoff</a></p>
       </div>
+      <section id="v4-evidence" class="object-example" aria-labelledby="v4-results-title">
+        <h3 id="v4-results-title">What does a v4 spatial query cost?</h3>
+        <p>On one AMD Ryzen 9 9950X, the four v4.0.0 test suites passed all 24 checks. These timings measure repeated calls on prepared synthetic RGB-D inputs.</p>
+        <div class="table-wrapper">
+          <table class="benchmark-table" aria-label="Selected v4 CPU timings in milliseconds">
+            <thead><tr><th scope="col">Operation</th><th scope="col">Input</th><th scope="col">Calls</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th></tr></thead>
+            <tbody>
+              <tr><td>Update entity graph</td><td>Six boxes, two 160 × 128 views</td><td>30</td><td>2.723</td><td>3.430</td></tr>
+              <tr><td>Compare scene revisions</td><td>Two states of the six-box scene</td><td>50</td><td>0.150</td><td>0.224</td></tr>
+              <tr><td>Check swept clearance</td><td>20 waypoints on a clear path, warm index</td><td>30</td><td>1.340</td><td>1.544</td></tr>
+              <tr><td>Track and publish</td><td>Two cubes, one 160 × 120 view</td><td>30</td><td>1.888</td><td>2.495</td></tr>
+              <tr><td>Align camera pose</td><td>One textured 160 × 120 query</td><td>20</td><td>8.554</td><td>9.180</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Tracking and camera alignment ran separately in this test. A subsequent replay measured the cost of serving two concurrent readers. With two 640 × 480 cameras, legacy ingest p95 was 17.02 ms on v3.6.1 and 14.26 ms on the v4 candidate. <a href="benchmarks/v4-synthetic-cpu.json">Component measurements</a> · <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired replay and memory measurements</a>.</p>
+      </section>
       <details id="comparisons">
         <summary>Archived research replays</summary>
         <p>These October recordings show the earlier research implementations. For measurements of the released RGB-D engine, see the <a href="benchmark/">benchmark results</a>.</p>
@@ -373,9 +391,7 @@ evidencescene scene-handoff --interactive</pre>
       <div class="figure-card" style="margin-bottom:2rem;">
         <h4>EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation</h4>
         <p class="caption" style="margin-bottom:0.9rem;">
-          The manuscript describes how pose tracking and 3D reconstruction update the spatial state shared by the viewer and planner.
-          It reports the cost of publishing and querying a revision, VLM inventory coverage,
-          and the effect of a changed target on a simulated inspection plan.
+          The paper asks whether a human and an agent can refer to the same object, place and moment. Recorded replays check that both interfaces recover the same geometry. Simulator trials show what happens when an operator changes the target, and v4 scenes test what the agent can infer when an object moves or disappears from view.
         </p>
         <div>
           <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download current manuscript (PDF)</a>

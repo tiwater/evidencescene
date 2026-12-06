@@ -224,6 +224,8 @@ Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewR
 
 ## 🛠️ Installation & Quick Start
 
+For v4, [connect a calibrated RGB-D camera, query a scene change and inspect the matching point cloud](docs/v4-developer-guide.md).
+
 Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc3 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3) with the interactive operator and agent handoff.
 
 **Requirements:** Python $\ge 3.10$, NumPy $\ge 1.26$, SciPy $\ge 1.11$, OpenCV $\ge 4.8$, Pillow $\ge 10$.

@@ -28,6 +28,7 @@ Covers EVERY M3 Exit Gate and Hard Red Line:
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import time
 from typing import Sequence
@@ -1149,6 +1150,240 @@ def test_mating_alignment_coaxial_misaligned_seated_blocked_and_occluded_seam_ga
         rt_slot.measure_precision_feature((0.0, 0.0, 0.100), 0.032, expected_cursor=stale_cur)
     with pytest.raises(RevisionConflict):
         rt_slot.assess_mating_alignment(male_rod_feat, female_slot, expected_cursor=stale_cur)
+
+
+def test_mating_requires_a_current_opening_and_physical_fit() -> None:
+    rt = EvidenceSceneRuntime(frame_id="world")
+    plate = (-0.05, 0.05, -0.05, 0.05, 0.05, 0.10)
+    plate_rgb = (190, 190, 195)
+    bore = (plate, (0.0, 0.0), 0.010, 0.025, plate_rgb, (50, 50, 55))
+    roi = ((0.0, 0.0, 0.10), 0.028)
+    aligned_peg = {"tip_xyz_m": (0.0, 0.0, 0.080), "axis_unit_xyz": (0.0, 0.0, -1.0), "diameter_m": 0.016}
+
+    def ingest_plate(timestamp, **geometry):
+        frames = [
+            _render_raycast_frame(
+                camera_id=cid, width=240, height=240, fx=380.0, fy=380.0,
+                world_from_camera=_look_at_opencv(position, roi[0]), plane_z=0.0, **geometry,
+            )
+            for cid, position in (("left", (0.0, -0.04, 0.48)), ("right", (0.05, 0.03, 0.48)))
+        ]
+        rt.ingest_frames(frames, clock_id="fixture", observation_ns=timestamp,
+                         enable_entity_graph=False, enable_clearance_field=False)
+
+    ingest_plate(10_000_000, bore_plates=[bore])
+    opening = rt.measure_precision_feature(*roi, expected_kind="bore_hole")
+    assert opening is not None and opening.observability == "verified"
+    assert rt.assess_mating_alignment(aligned_peg, opening, target_insertion_depth_m=0.020).decision == "seated"
+    oversized = {**aligned_peg, "diameter_m": 0.030}
+    for target in (None, 0.020):
+        verdict = rt.assess_mating_alignment(oversized, opening, target_insertion_depth_m=target)
+        assert verdict.decision == "blocked"
+        assert verdict.estimated_clearance_m < 0
+    # Axis offset lies within the caller's 3 mm tolerance but outside the measured radial clearance.
+    offset = {**aligned_peg, "tip_xyz_m": (0.0028, 0.0, 0.080)}
+    verdict = rt.assess_mating_alignment(offset, opening, target_insertion_depth_m=0.020)
+    assert verdict.estimated_clearance_m < verdict.radial_offset_m <= 0.003
+    assert verdict.decision == "misaligned"
+
+    rod = replace(opening, kind="thin_rod", primary_size_m=0.016, secondary_size_m=0.040)
+    assert rt.assess_mating_alignment(replace(rod, observability="partial"), opening).decision == "unknown"
+    ingest_plate(15_000_000, bore_plates=[bore])
+    assert rt.assess_mating_alignment(rod, roi).reason == "male_mating_feature_stale"
+
+    ingest_plate(20_000_000, boxes=[(plate, plate_rgb)])
+    partial = rt.measure_precision_feature(*roi, expected_kind="bore_hole")
+    assert partial is not None and partial.metrics["cavity_verified"] is False
+    for target_feature in (opening, partial, roi):
+        verdict = rt.assess_mating_alignment(aligned_peg, target_feature, target_insertion_depth_m=0.020)
+        assert verdict.decision == "unknown"
+        assert verdict.reobservation_hint and verdict.insertion_depth_m is None
+
+
+def test_mating_symmetric_ring_on_stationary_thin_rod_and_seam_visibility_gate() -> None:
+    """es-doi: Symmetric mating role supports held ring/cup-handle over stationary thin_rod with seam visibility gate."""
+    rt = EvidenceSceneRuntime(frame_id="world")
+    rod_geom = (
+        np.array([0.0, 0.0, 0.06], dtype=np.float64),
+        np.array([0.0, 0.0, 0.12], dtype=np.float64),
+        0.005,  # 10 mm diameter, 60 mm tall rod (free tip at z=0.12 m)
+        (195, 130, 70),
+    )
+    roi = ((0.0, 0.0, 0.09), 0.042)
+    cams = (("left", (-0.20, -0.26, 0.30)), ("right", (0.20, -0.26, 0.30)))
+
+    def ingest_rod(timestamp: int, *, boxes: list | None = None) -> None:
+        frames = [
+            _render_raycast_frame(
+                camera_id=cid,
+                width=220,
+                height=220,
+                fx=340.0,
+                fy=340.0,
+                world_from_camera=_look_at_opencv(pos, roi[0]),
+                plane_z=0.0,
+                cylinders=[rod_geom],
+                boxes=boxes or [],
+            )
+            for cid, pos in cams
+        ]
+        rt.ingest_frames(
+            frames,
+            clock_id="fixture",
+            observation_ns=timestamp,
+            enable_entity_graph=False,
+            enable_clearance_field=False,
+        )
+
+    ingest_rod(10_000_000)
+    stationary_rod = rt.measure_precision_feature(*roi, expected_kind="thin_rod")
+    assert stationary_rod is not None and stationary_rod.observability == "verified"
+    assert stationary_rod.kind == "thin_rod"
+    assert abs(stationary_rod.primary_size_m - 0.010) <= 0.004
+
+    rod_tip_z = stationary_rod.center_xyz_m[2] + 0.5 * float(stationary_rod.secondary_size_m or 0.06)
+
+    # 1. Held ring (22 mm inner diameter) coaxially hovering 5 mm above free rod tip -> `aligned`
+    ring_pre = {
+        "center_xyz_m": (stationary_rod.center_xyz_m[0], stationary_rod.center_xyz_m[1], rod_tip_z + 0.005),
+        "axis_unit_xyz": (0.0, 0.0, -1.0),
+        "inner_diameter_m": 0.022,
+    }
+    v_pre = rt.assess_mating_alignment(ring_pre, stationary_rod, target_insertion_depth_m=0.020)
+    assert v_pre.decision == "aligned", v_pre
+    assert v_pre.estimated_clearance_m is not None and v_pre.estimated_clearance_m > 0.004
+    assert v_pre.metrics["mating_role"] == "ring_on_stationary_rod"
+
+    # 2. Ring slid 25 mm down onto the stationary rod -> `seated`
+    ring_seated = {**ring_pre, "center_xyz_m": (stationary_rod.center_xyz_m[0], stationary_rod.center_xyz_m[1], rod_tip_z - 0.025)}
+    v_seat = rt.assess_mating_alignment(ring_seated, stationary_rod, target_insertion_depth_m=0.020)
+    assert v_seat.decision == "seated", v_seat
+    assert v_seat.insertion_depth_m is not None and v_seat.insertion_depth_m >= 0.020
+
+    # 3. Laterally offset ring -> `misaligned`
+    ring_off = {**ring_seated, "center_xyz_m": (stationary_rod.center_xyz_m[0] + 0.009, stationary_rod.center_xyz_m[1], rod_tip_z - 0.025)}
+    v_mis = rt.assess_mating_alignment(ring_off, stationary_rod, target_insertion_depth_m=0.020)
+    assert v_mis.decision == "misaligned", v_mis
+
+    # 4. Undersized ring (6 mm inner diameter < 10 mm rod diameter) -> HARD BLOCKED (`est_clearance < 0`)
+    ring_small = {**ring_seated, "inner_diameter_m": 0.006}
+    v_blk = rt.assess_mating_alignment(ring_small, stationary_rod, target_insertion_depth_m=0.020)
+    assert v_blk.decision == "blocked", v_blk
+    assert v_blk.reason == "male_feature_exceeds_opening_size"
+    assert v_blk.estimated_clearance_m is not None and v_blk.estimated_clearance_m < 0.0
+
+    # 5. Occluder canopy blocking the actual mating seam -> unconditionally `unknown` (NEVER `seated`!)
+    occluder = ((-0.12, 0.12, -0.18, -0.06, 0.06, 0.24), (80, 85, 95))
+    ingest_rod(20_000_000, boxes=[occluder])
+    v_occ = rt.assess_mating_alignment(ring_seated, stationary_rod, target_insertion_depth_m=0.020)
+    assert v_occ.decision == "unknown", v_occ
+    assert v_occ.reobservation_hint is not None
+
+
+def test_mating_cross_revision_preobserved_stationary_feature_reuse_and_shift_rejection() -> None:
+    """es-doi: Pre-observed stationary PrecisionFeature3D (R_pre -> R_approach) is reusable within the same epoch
+    when unshifted, and fails closed (`unknown`) if the anchor moves or across epoch reset.
+    """
+    # Part A: Pre-observed stationary bore_hole reused across R_pre -> R_approach (including with peg approaching!)
+    rt_b = EvidenceSceneRuntime(frame_id="world")
+    plate = (-0.05, 0.05, -0.05, 0.05, 0.05, 0.10)
+    plate_rgb = (190, 190, 195)
+    bore = (plate, (0.0, 0.0), 0.010, 0.025, plate_rgb, (50, 50, 55))
+    roi_b = ((0.0, 0.0, 0.10), 0.028)
+    cams_b = (("left", (0.0, -0.04, 0.48)), ("right", (0.05, 0.03, 0.48)))
+
+    def ingest_bore(ts: int, *, bore_plates=None, cylinders=None) -> None:
+        frames = [
+            _render_raycast_frame(
+                camera_id=cid,
+                width=240,
+                height=240,
+                fx=380.0,
+                fy=380.0,
+                world_from_camera=_look_at_opencv(pos, roi_b[0]),
+                plane_z=0.0,
+                bore_plates=bore_plates or [],
+                cylinders=cylinders or [],
+            )
+            for cid, pos in cams_b
+        ]
+        rt_b.ingest_frames(frames, clock_id="fixture", observation_ns=ts, enable_entity_graph=False, enable_clearance_field=False)
+
+    # R_pre (rev 1): cleanly observe stationary bore_hole before approach
+    ingest_bore(10_000_000, bore_plates=[bore])
+    pre_bore = rt_b.measure_precision_feature(*roi_b, expected_kind="bore_hole")
+    assert pre_bore is not None and pre_bore.observability == "verified"
+
+    # R_approach (rev 2): robot peg approaches & enters the bore (same epoch, stationary bore unshifted!)
+    approaching_peg_cyl = (
+        np.array([0.0, 0.0, 0.082], dtype=np.float64),
+        np.array([0.0, 0.0, 0.135], dtype=np.float64),
+        0.007,
+        (210, 80, 60),
+    )
+    ingest_bore(20_000_000, bore_plates=[bore], cylinders=[approaching_peg_cyl])
+    assert rt_b.snapshot().cursor.revision == 2
+    peg_pose = {"tip_xyz_m": (0.0, 0.0, 0.080), "axis_unit_xyz": (0.0, 0.0, -1.0), "diameter_m": 0.014}
+    v_reuse = rt_b.assess_mating_alignment(peg_pose, pre_bore, target_insertion_depth_m=0.020)
+    assert v_reuse.decision == "seated", v_reuse
+    assert v_reuse.metrics.get("stationary_feature_reused_cross_revision") is True
+
+    # R_shifted (rev 3): stationary plate shifts vertically by +25 mm -> MUST reject stale anchor (`unknown`)!
+    shifted_plate = (-0.05, 0.05, -0.05, 0.05, 0.075, 0.125)
+    shifted_bore = (shifted_plate, (0.0, 0.0), 0.010, 0.025, plate_rgb, (50, 50, 55))
+    ingest_bore(30_000_000, bore_plates=[shifted_bore])
+    v_shift = rt_b.assess_mating_alignment(peg_pose, pre_bore, target_insertion_depth_m=0.020)
+    assert v_shift.decision == "unknown", v_shift
+
+    # Cross-epoch after reset -> MUST reject as `female_mating_feature_stale`!
+    rt_b.reset(reason="episode_reset")
+    ingest_bore(40_000_000, bore_plates=[bore])
+    v_ep = rt_b.assess_mating_alignment(peg_pose, pre_bore, target_insertion_depth_m=0.020)
+    assert v_ep.decision == "unknown" and v_ep.reason == "female_mating_feature_stale", v_ep
+
+    # Part B: Pre-observed stationary thin_rod reused across R_pre -> R_approach and rejected when shifted
+    rt_r = EvidenceSceneRuntime(frame_id="world")
+    rod0 = (np.array([0.0, 0.0, 0.06]), np.array([0.0, 0.0, 0.12]), 0.005, (195, 130, 70))
+    rod_moved = (np.array([0.04, 0.0, 0.06]), np.array([0.04, 0.0, 0.12]), 0.005, (195, 130, 70))
+    roi_r = ((0.0, 0.0, 0.09), 0.042)
+    cams_r = (("left", (-0.20, -0.26, 0.30)), ("right", (0.20, -0.26, 0.30)))
+
+    def ingest_r(ts: int, cyl) -> None:
+        frames = [
+            _render_raycast_frame(
+                camera_id=cid,
+                width=220,
+                height=220,
+                fx=340.0,
+                fy=340.0,
+                world_from_camera=_look_at_opencv(pos, roi_r[0]),
+                plane_z=0.0,
+                cylinders=[cyl],
+            )
+            for cid, pos in cams_r
+        ]
+        rt_r.ingest_frames(frames, clock_id="fixture", observation_ns=ts, enable_entity_graph=False, enable_clearance_field=False)
+
+    ingest_r(10_000_000, rod0)
+    pre_rod = rt_r.measure_precision_feature(*roi_r, expected_kind="thin_rod")
+    assert pre_rod is not None and pre_rod.observability == "verified"
+
+    ingest_r(20_000_000, rod0)
+    assert rt_r.snapshot().cursor.revision == 2
+    tip_z = pre_rod.center_xyz_m[2] + 0.5 * float(pre_rod.secondary_size_m or 0.06)
+    ring_pose = {
+        "center_xyz_m": (pre_rod.center_xyz_m[0], pre_rod.center_xyz_m[1], tip_z - 0.025),
+        "axis_unit_xyz": (0.0, 0.0, -1.0),
+        "inner_diameter_m": 0.022,
+    }
+    vr_reuse = rt_r.assess_mating_alignment(ring_pose, pre_rod, target_insertion_depth_m=0.020)
+    assert vr_reuse.decision == "seated", vr_reuse
+    assert vr_reuse.metrics.get("stationary_feature_reused_cross_revision") is True
+
+    # Shift rod sideways by 4 cm -> MUST fail closed (`unknown`)
+    ingest_r(30_000_000, rod_moved)
+    vr_moved = rt_r.assess_mating_alignment(ring_pose, pre_rod, target_insertion_depth_m=0.020)
+    assert vr_moved.decision == "unknown", vr_moved
 
 
 # ---------------------------------------------------------------------------

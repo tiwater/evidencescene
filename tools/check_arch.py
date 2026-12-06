@@ -5,7 +5,7 @@ Enforces:
   1. Zero circular dependencies across subpackages (`primitives`, `observability`,
      `surface`, `tracking`, `runtime`, `metrics`, `teleop`).
   2. Strict lower-layer purity: `primitives` never imports higher subpackages.
-  3. Zero imports from `benchmarks` inside the `evidencescene` runtime package.
+  3. No runtime imports from SIRA or the benchmark harness.
 """
 from __future__ import annotations
 
@@ -55,16 +55,16 @@ def main() -> int:
         edges.setdefault(src_pkg, set())
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
-            mod = ""
             lineno = getattr(node, "lineno", 0)
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if alias.name.startswith("benchmarks"):
-                        errors.append(f"[pkg-bench] {rel}:{lineno} imports `{alias.name}`")
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                mod = node.module
-                if mod.startswith("benchmarks"):
-                    errors.append(f"[pkg-bench] {rel}:{lineno} imports `{mod}`")
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                modules = [node.module]
+            else:
+                continue
+            for mod in modules:
+                if mod.split(".", 1)[0] in {"sira", "benchmarks"}:
+                    errors.append(f"[runtime-dependency] {rel}:{lineno} imports `{mod}`")
                 if mod.startswith("evidencescene."):
                     parts = mod.split(".")
                     tgt_pkg = parts[1] if len(parts) > 1 else "_root"
