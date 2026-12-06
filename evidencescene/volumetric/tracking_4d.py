@@ -531,11 +531,61 @@ class DynamicTracker4D:
         self.settle_speed_threshold_mps = float(settle_speed_threshold_mps)
         self.settle_consecutive_frames = max(2, int(settle_consecutive_frames))
         self._memory: dict[str, _EntityTrackMemory] = {}
+        self._static_bg_boxes: list[tuple[np.ndarray, np.ndarray]] = []
+        self._bg_seeded: bool = False
         self._event_seq = 0
 
     def reset(self) -> None:
         self._memory.clear()
+        self._static_bg_boxes.clear()
+        self._bg_seeded = False
         self._event_seq = 0
+
+    @property
+    def background_seeded(self) -> bool:
+        return bool(self._bg_seeded)
+
+    def seed_static_background(
+        self,
+        views: Sequence[CalibratedViewAdapter],
+        *,
+        support_plane_z_m: float = 0.0,
+        overwrite: bool = False,
+        precomputed_ws_clusters: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Seed static non-tracked background clusters so >max_entities/unmasked static fixtures never trigger false intruders."""
+        ws_clusters = (
+            list(precomputed_ws_clusters)
+            if precomputed_ws_clusters is not None
+            else _scan_workspace_clusters(views, support_plane_z_m, stride=4)
+        )
+        if self._bg_seeded and not overwrite:
+            return ws_clusters
+        if overwrite:
+            self._static_bg_boxes.clear()
+        known_boxes = [
+            (
+                np.asarray(mem.last_centroid_xyz_m, dtype=np.float64),
+                np.asarray(mem.extents_xyz_m, dtype=np.float64),
+            )
+            for mem in self._memory.values()
+        ]
+        for cand in ws_clusters:
+            c_pos = np.asarray(cand["centroid_xyz_m"], dtype=np.float64)
+            c_ext = np.asarray(cand["extents_xyz_m"], dtype=np.float64)
+            if float(np.max(c_ext)) > 0.35:
+                continue
+            overlaps_known = False
+            for kc, ke in known_boxes:
+                hx = max(0.08, 0.5 * float(ke[0]) + 0.055)
+                hy = max(0.08, 0.5 * float(ke[1]) + 0.055)
+                if abs(float(c_pos[0] - kc[0])) <= hx and abs(float(c_pos[1] - kc[1])) <= hy:
+                    overlaps_known = True
+                    break
+            if not overlaps_known:
+                self._static_bg_boxes.append((c_pos, c_ext))
+        self._bg_seeded = True
+        return ws_clusters
 
     def _next_event_id(self, entity_id: str, kind: str) -> str:
         self._event_seq += 1
@@ -597,6 +647,7 @@ class DynamicTracker4D:
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
         detect_intruders: bool = True,
         support_plane_z_m: float = 0.0,
+        precomputed_ws_clusters: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Run one fast-path 4D tracking tick, returning atomic updates for ``SceneStore.commit_bundle``."""
         t0 = time.perf_counter()
@@ -630,7 +681,9 @@ class DynamicTracker4D:
         updated_states_3d: dict[str, ObjectState3D] = dict(prev_states_3d)
         lifecycle_updates: dict[str, dict[str, Any]] = {}
         step_events: list[DynamicEvent4D] = []
-        ws_clusters_cache: list[dict[str, Any]] | None = None
+        ws_clusters_cache: list[dict[str, Any]] | None = (
+            list(precomputed_ws_clusters) if precomputed_ws_clusters is not None else None
+        )
 
         def _get_ws_clusters() -> list[dict[str, Any]]:
             nonlocal ws_clusters_cache
@@ -913,7 +966,10 @@ class DynamicTracker4D:
             c_now = matched_cluster["centroid_xyz_m"]
             c_now_arr = np.asarray(c_now, dtype=np.float64)
             disp_prev = float(np.linalg.norm(c_now_arr - prev_c_arr))
-            vel_arr = (c_now_arr - prev_c_arr) / dt_s
+            if prev_sample is None and not is_settling and disp_prev <= 0.010:
+                vel_arr = np.zeros(3, dtype=np.float64)
+            else:
+                vel_arr = (c_now_arr - prev_c_arr) / dt_s
             speed_mps = float(np.linalg.norm(vel_arr))
             vel_t = (float(vel_arr[0]), float(vel_arr[1]), float(vel_arr[2]))
             cam_used = matched_cluster.get("camera_id")
@@ -995,7 +1051,7 @@ class DynamicTracker4D:
                     new_lc_state = "post_release_settling"
                     new_reason = "post_release_settling_in_progress"
             else:
-                if not was_occ and (disp_prev > 0.018 or speed_mps > 0.045):
+                if not was_occ and (disp_prev > 0.018 or (prev_sample is not None and speed_mps > 0.045)):
                     new_lc_state = "relocated_verified"
                     new_reason = "external_perturbation_detected"
                     ev_p = DynamicEvent4D(
@@ -1081,6 +1137,20 @@ class DynamicTracker4D:
                         overlaps_known = True
                         break
                 if overlaps_known:
+                    continue
+                overlaps_static_bg = False
+                for bc, be in self._static_bg_boxes:
+                    hx = max(0.06, 0.5 * float(be[0]) + 0.04)
+                    hy = max(0.06, 0.5 * float(be[1]) + 0.04)
+                    hz = max(0.06, 0.5 * float(be[2]) + 0.04)
+                    if (
+                        abs(float(c_pos[0] - bc[0])) <= hx
+                        and abs(float(c_pos[1] - bc[1])) <= hy
+                        and abs(float(c_pos[2] - bc[2])) <= hz
+                    ):
+                        overlaps_static_bg = True
+                        break
+                if overlaps_static_bg:
                     continue
                 if any(float(np.linalg.norm(c_pos - ep)) <= 0.08 for ep in eff_xyz_map.values()):
                     continue

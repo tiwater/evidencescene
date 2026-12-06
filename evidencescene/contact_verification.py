@@ -822,13 +822,42 @@ def verify_contact_against_evaluator(
     surface_tol_m: float = 0.022,
     free_margin_m: float = 0.028,
     expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    cursor: SceneCursor | Mapping[str, Any] | None = None,
 ) -> SpatialContactVerification:
-    """Verify a host contact receipt against a `SpatialRelationEvaluator` instance."""
-    snap = evaluator.store.snapshot()
+    """Verify a host contact receipt against a `SpatialRelationEvaluator` instance (current or retained historical cursor)."""
+    head = evaluator.store.snapshot()
+    req_cur = cursor if cursor is not None else expected_cursor
+    if req_cur is None:
+        snap = head
+        rec = evaluator._resolve_record(None) if hasattr(evaluator, "_resolve_record") else getattr(evaluator, "_latest_record", None)
+        verify_expected: SceneCursor | Mapping[str, Any] | None = None
+    else:
+        q_cur = (
+            req_cur
+            if isinstance(req_cur, SceneCursor)
+            else SceneCursor(str(req_cur["scene_id"]), int(req_cur["epoch"]), int(req_cur["revision"]))
+        )
+        if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+            raise RevisionConflict(
+                "Expected cursor belongs to a different or reset scene epoch",
+                cursor=head.cursor,
+            )
+        snap = head if q_cur == head.cursor else evaluator.store.snapshot_at(q_cur)
+        if snap is None:
+            raise RevisionConflict(
+                f"Requested cursor revision {q_cur.revision} is unavailable or evicted from SceneStore",
+                cursor=head.cursor,
+            )
+        rec = evaluator._resolve_record(q_cur) if hasattr(evaluator, "_resolve_record") else getattr(evaluator, "_latest_record", None)
+        if snap.semantic_views and rec is None:
+            raise RevisionConflict(
+                f"Retained RGB-D views for revision {q_cur.revision} have been evicted",
+                cursor=head.cursor,
+            )
+        verify_expected = q_cur
     ray_views: list[CalibratedDepthRayView] = []
-    latest_rec = getattr(evaluator, "_latest_record", None)
-    if latest_rec is not None:
-        for cam_id, view in latest_rec.views.items():
+    if rec is not None:
+        for cam_id, view in rec.views.items():
             qw, qx, qy, qz = view.camera_quaternion_wxyz
             rot = st.Rotation.from_quat([qx, qy, qz, qw]).as_matrix()
             if getattr(view, "camera_convention", "opengl") == "opengl":
@@ -859,5 +888,5 @@ def verify_contact_against_evaluator(
         ray_views=ray_views,
         surface_tol_m=surface_tol_m,
         free_margin_m=free_margin_m,
-        expected_cursor=expected_cursor,
+        expected_cursor=verify_expected,
     )

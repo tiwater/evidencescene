@@ -1309,18 +1309,24 @@ class SceneCapacityError(SceneStateError):
 class SceneStore:
     """Atomically publish owner snapshots. Readers may retain an earlier revision."""
 
-    def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
+    def __init__(self, frame_id: str, *, scene_id: str | None = None,
+                 max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
                  max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512,
                  max_semantic_text_bytes: int = 4 << 20, max_history: int = 256, max_history_id_bytes: int = 1 << 20,
                  max_affordance_anchors: int = 512, max_retained_snapshots: int = 256):
         if not isinstance(frame_id, str) or not frame_id.strip():
             raise ValueError("A scene frame ID is required")
+        if scene_id is not None:
+            if not isinstance(scene_id, str) or not scene_id.strip():
+                raise ValueError("scene_id must be a non-empty string when specified")
+            resolved_scene_id = scene_id.strip()
+        else:
+            resolved_scene_id = str(uuid4())
         for limit in (max_surfaces, max_mesh_bytes, max_entities, max_semantic_views, max_candidates_per_view,
                       max_semantic_text_bytes, max_history, max_history_id_bytes,
                       max_affordance_anchors, max_retained_snapshots):
             if type(limit) is not int or limit <= 0:
                 raise ValueError("Capacity limits must be positive integers")
-        scene_id = str(uuid4())
         self._lock = Lock()
         self._published = Condition(self._lock)
         self._max_history = max_history
@@ -1336,10 +1342,152 @@ class SceneStore:
         self._max_mesh_bytes = max_mesh_bytes
         self._max_affordance_anchors = max_affordance_anchors
         self._max_retained_snapshots = max_retained_snapshots
-        self._head = SpatialSnapshot(SceneCursor(scene_id, 0, 0), frame_id, monotonic_ns(),
-                                     f"{scene_id}/monotonic", MappingProxyType({}))
+        self._head = SpatialSnapshot(SceneCursor(resolved_scene_id, 0, 0), frame_id, monotonic_ns(),
+                                     f"{resolved_scene_id}/monotonic", MappingProxyType({}))
         self._snapshots: deque[SpatialSnapshot] = deque([self._head])
         self._snapshots_by_rev: dict[int, SpatialSnapshot] = {0: self._head}
+        # Epoch-scoped authoritative evaluator & view registries (cleared atomically on reset).
+        self._aux_regions: dict[str, Any] = {}
+        self._aux_region_baseline_heightfields: dict[str, Any] = {}
+        self._aux_bound_entities: dict[str, Any] = {}
+        self._aux_baseline_clusters: list[Any] = []
+        self._aux_baseline_cursor: SceneCursor | None = None
+        self._aux_baseline_snapshot: SpatialSnapshot | None = None
+        self._aux_workspace_bounds_xy_m: tuple[float, float, float, float] | None = None
+        self._aux_view_records: dict[tuple[int, int], dict[str, Any]] = {}
+        self._aux_view_order: deque[tuple[int, int]] = deque()
+        self._aux_max_view_records: int = max(1, int(max_retained_snapshots))
+
+    @property
+    def scene_id(self) -> str:
+        with self._lock:
+            return self._head.cursor.scene_id
+
+    def baseline_cursor(self) -> SceneCursor | None:
+        with self._lock:
+            cur = self._aux_baseline_cursor
+            if cur is not None and (cur.scene_id != self._head.cursor.scene_id or cur.epoch != self._head.cursor.epoch):
+                return None
+            return cur
+
+    def set_baseline_cursor(self, cursor: SceneCursor | None) -> None:
+        with self._lock:
+            if cursor is not None and (
+                cursor.scene_id != self._head.cursor.scene_id or cursor.epoch != self._head.cursor.epoch
+            ):
+                return
+            self._aux_baseline_cursor = cursor
+            self._aux_baseline_snapshot = (
+                self._snapshots_by_rev.get(cursor.revision) if cursor is not None else None
+            )
+
+    def store_view_record(
+        self,
+        cursor: SceneCursor,
+        record: dict[str, Any],
+        *,
+        max_retained: int | None = None,
+        is_baseline: bool = False,
+    ) -> None:
+        """Retain an epoch-scoped calibrated RGB-D & VerifiedDepthBuffer record for standalone stores."""
+        with self._lock:
+            if cursor.scene_id != self._head.cursor.scene_id or cursor.epoch != self._head.cursor.epoch:
+                return
+            key = (int(cursor.epoch), int(cursor.revision))
+            if key not in self._aux_view_records:
+                self._aux_view_order.append(key)
+            self._aux_view_records[key] = dict(record)
+            if is_baseline or self._aux_baseline_cursor is None:
+                self._aux_baseline_cursor = cursor
+                self._aux_baseline_snapshot = self._snapshots_by_rev.get(cursor.revision)
+            cap = max(1, int(max_retained)) if max_retained is not None else self._aux_max_view_records
+            base_key = (
+                (int(self._aux_baseline_cursor.epoch), int(self._aux_baseline_cursor.revision))
+                if self._aux_baseline_cursor is not None
+                else None
+            )
+            while len(self._aux_view_records) > cap and self._aux_view_order:
+                oldest = self._aux_view_order.popleft()
+                if oldest == base_key or oldest == key:
+                    continue
+                self._aux_view_records.pop(oldest, None)
+
+    def lookup_view_record_for_snapshot(self, snap: SpatialSnapshot) -> dict[str, Any] | None:
+        """Resolve retained standalone RGB-D views & VerifiedDepthBuffers matching ``snap``."""
+        with self._lock:
+            if snap.cursor.scene_id != self._head.cursor.scene_id or snap.cursor.epoch != self._head.cursor.epoch:
+                return None
+            ep = int(snap.cursor.epoch)
+            rev = int(snap.cursor.revision)
+            if not snap.semantic_views:
+                return None
+            # Prefer exact revision match, then newest retained record <= rev matching semantic_views
+            exact = self._aux_view_records.get((ep, rev))
+            if exact is not None:
+                views = exact.get("views", {})
+                if all(
+                    cid in views and getattr(views[cid], "observation_id", None) == sem.observation_id
+                    for cid, sem in snap.semantic_views.items()
+                ):
+                    return exact
+            candidates = sorted(
+                (cap_rev for (c_ep, cap_rev) in self._aux_view_records.keys() if c_ep == ep and cap_rev <= rev),
+                reverse=True,
+            )
+            if not candidates:
+                return None
+            # Fast check on latest candidate <= rev
+            latest = self._aux_view_records[(ep, candidates[0])]
+            l_views = latest.get("views", {})
+            if all(
+                cid in l_views and getattr(l_views[cid], "observation_id", None) == sem.observation_id
+                for cid, sem in snap.semantic_views.items()
+            ):
+                return latest
+            # Assemble across retained revisions if cameras were updated on different revisions
+            merged_views: dict[str, Any] = {}
+            merged_dmm: dict[str, Any] = {}
+            merged_vbuf: dict[str, Any] = {}
+            merged_pub: dict[str, int] = {}
+            merged_supp: dict[str, Any] = {}
+            merged_refs: dict[str, Any] = {}
+            merged_cam_st: dict[str, Any] = {}
+            updated_cams: tuple[str, ...] = tuple(latest.get("updated_cameras", ()))
+            for cap_rev in candidates:
+                entry = self._aux_view_records[(ep, cap_rev)]
+                if not merged_refs and entry.get("reference_poses_xyz_m"):
+                    merged_refs = dict(entry["reference_poses_xyz_m"])
+                e_views = entry.get("views", {})
+                for cid, sem in snap.semantic_views.items():
+                    if cid in merged_views:
+                        continue
+                    v = e_views.get(cid)
+                    if v is not None and getattr(v, "observation_id", None) == sem.observation_id:
+                        merged_views[cid] = v
+                        if cid in entry.get("depth_mm", {}):
+                            merged_dmm[cid] = entry["depth_mm"][cid]
+                        if cid in entry.get("verified_depth", {}):
+                            merged_vbuf[cid] = entry["verified_depth"][cid]
+                        if cid in entry.get("publication_ns", {}):
+                            merged_pub[cid] = entry["publication_ns"][cid]
+                        if cid in entry.get("supporting", {}):
+                            merged_supp[cid] = entry["supporting"][cid]
+                        if cid in entry.get("camera_stations", {}):
+                            merged_cam_st[cid] = entry["camera_stations"][cid]
+                if len(merged_views) == len(snap.semantic_views):
+                    break
+            if not merged_views:
+                return None
+            return {
+                "views": merged_views,
+                "depth_mm": merged_dmm,
+                "verified_depth": merged_vbuf,
+                "publication_ns": merged_pub,
+                "supporting": merged_supp,
+                "reference_poses_xyz_m": merged_refs,
+                "updated_cameras": updated_cams,
+                "camera_stations": merged_cam_st,
+            }
 
     def snapshot(self) -> SpatialSnapshot:
         with self._lock:
@@ -1352,7 +1500,10 @@ class SceneStore:
                     or cursor.epoch != self._head.cursor.epoch
                     or type(cursor.revision) is not int):
                 return None
-            return self._snapshots_by_rev.get(cursor.revision)
+            snap = self._snapshots_by_rev.get(cursor.revision)
+            if snap is None and self._aux_baseline_snapshot is not None and self._aux_baseline_snapshot.cursor == cursor:
+                return self._aux_baseline_snapshot
+            return snap
 
     def preview_semantic_snapshot(
         self, expected: SceneCursor, semantic_views: Sequence[SemanticObservation]
@@ -2357,6 +2508,15 @@ class SceneStore:
                 self._history_id_bytes = 0
                 self._snapshots.clear()
                 self._snapshots_by_rev.clear()
+                self._aux_regions.clear()
+                self._aux_region_baseline_heightfields.clear()
+                self._aux_bound_entities.clear()
+                self._aux_baseline_clusters.clear()
+                self._aux_baseline_cursor = None
+                self._aux_baseline_snapshot = None
+                self._aux_workspace_bounds_xy_m = None
+                self._aux_view_records.clear()
+                self._aux_view_order.clear()
             else:
                 self._history.append((cursor.revision, change_batch, id_bytes))
                 self._history_id_bytes += id_bytes

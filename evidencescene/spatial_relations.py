@@ -1538,7 +1538,7 @@ class SpatialRelationEvaluator:
 
     def __init__(
         self,
-        scene_id: str,
+        scene_id: str | None = None,
         *,
         store: SceneStore | None = None,
         runtime: Any | None = None,
@@ -1548,72 +1548,118 @@ class SpatialRelationEvaluator:
         depth_tolerance_m: float = 0.005,
         max_retained_revisions: int = 64,
     ) -> None:
-        self.scene_id = scene_id
         if store is not None:
             self.store = store
         elif runtime is not None and hasattr(runtime, "store"):
             self.store = runtime.store
         else:
-            self.store = SceneStore(scene_id)
+            self.store = SceneStore(str(scene_id) if scene_id is not None else "world")
+        self.scene_id = str(scene_id) if scene_id is not None else self.store.scene_id
         self._runtime = runtime
         self._explicit_workspace_bounds = workspace_bounds_xy_m
-        self._workspace_bounds_xy_m: tuple[float, float, float, float] | None = workspace_bounds_xy_m
         self.patch_radius = int(patch_radius)
         self.color_tolerance = float(color_tolerance)
         self.depth_tolerance_m = float(depth_tolerance_m)
         self.freshness_audit = FreshnessAudit()
-
         self._max_retained_revisions = max(1, int(max_retained_revisions))
-        self._baseline_record: _PublishedRevisionRecord | None = None
-        self._latest_record: _PublishedRevisionRecord | None = None
-        self._records_by_cursor: dict[tuple[int, int], _PublishedRevisionRecord] = {}
-        self._record_order: deque[tuple[int, int]] = deque()
-        self._regions: dict[str, WorkspaceRegion3D] = {}
-        self._region_baseline_heightfields: dict[str, tuple[np.ndarray, np.ndarray]] = {}
-        self._baseline_clusters: list[SurfaceCluster3D] = []
-        self._bound_entities: dict[str, BoundEntitySurface] = {}
         self._history_verdicts: list[SpatialRelationVerdict] = []
 
-    def _store_record(self, rec: _PublishedRevisionRecord) -> None:
-        key = (rec.cursor.epoch, rec.cursor.revision)
-        if key not in self._records_by_cursor:
-            self._record_order.append(key)
-        self._records_by_cursor[key] = rec
-        self._latest_record = rec
-        baseline_key = (
-            (self._baseline_record.cursor.epoch, self._baseline_record.cursor.revision)
-            if self._baseline_record is not None
-            else None
-        )
-        while len(self._records_by_cursor) > self._max_retained_revisions and self._record_order:
-            oldest = self._record_order.popleft()
-            if oldest == baseline_key or oldest == key:
-                continue
-            self._records_by_cursor.pop(oldest, None)
+    @staticmethod
+    def _coerce_cursor(cursor: SceneCursor | Mapping[str, Any]) -> SceneCursor:
+        if isinstance(cursor, SceneCursor):
+            return cursor
+        return SceneCursor(str(cursor["scene_id"]), int(cursor["epoch"]), int(cursor["revision"]))
 
-    def _attach_snapshot_view_alias(
-        self,
-        base_rec: _PublishedRevisionRecord | None,
-        snap: SpatialSnapshot,
-    ) -> _PublishedRevisionRecord | None:
-        ref = base_rec if base_rec is not None else self._latest_record
-        if ref is None or ref.cursor.epoch != snap.cursor.epoch:
+    @property
+    def _regions(self) -> dict[str, WorkspaceRegion3D]:
+        return self.store._aux_regions
+
+    @property
+    def _region_baseline_heightfields(self) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+        return self.store._aux_region_baseline_heightfields
+
+    @property
+    def _bound_entities(self) -> dict[str, BoundEntitySurface]:
+        return self.store._aux_bound_entities
+
+    @property
+    def _baseline_clusters(self) -> list[SurfaceCluster3D]:
+        return self.store._aux_baseline_clusters
+
+    @_baseline_clusters.setter
+    def _baseline_clusters(self, value: Sequence[SurfaceCluster3D]) -> None:
+        self.store._aux_baseline_clusters[:] = list(value)
+
+    @property
+    def _workspace_bounds_xy_m(self) -> tuple[float, float, float, float] | None:
+        if self._explicit_workspace_bounds is not None:
+            return self._explicit_workspace_bounds
+        bounds = self.store._aux_workspace_bounds_xy_m
+        if bounds is not None:
+            return bounds
+        rec = self._resolve_record(None)
+        if rec is not None and rec.views:
+            inferred = infer_workspace_bounds_xy(rec.views)
+            self.store._aux_workspace_bounds_xy_m = inferred
+            return inferred
+        return None
+
+    @_workspace_bounds_xy_m.setter
+    def _workspace_bounds_xy_m(self, value: tuple[float, float, float, float] | None) -> None:
+        self.store._aux_workspace_bounds_xy_m = value
+
+    @property
+    def _latest_record(self) -> _PublishedRevisionRecord | None:
+        return self._resolve_record(None)
+
+    @property
+    def _baseline_record(self) -> _PublishedRevisionRecord | None:
+        base_cur = self.store.baseline_cursor()
+        if base_cur is None:
             return None
-        new_rec = _PublishedRevisionRecord(
-            cursor=snap.cursor,
-            snapshot=snap,
-            views=dict(ref.views),
-            depth_mm=dict(ref.depth_mm),
-            publication_ns=dict(ref.publication_ns),
-            supporting=dict(ref.supporting),
-            reference_poses_xyz_m=dict(ref.reference_poses_xyz_m),
-            station_xyyaw=snap.station_xyyaw,
-            updated_cameras=ref.updated_cameras,
-            camera_stations=dict(ref.camera_stations),
-            verified_depth=dict(ref.verified_depth),
-        )
-        self._store_record(new_rec)
-        return new_rec
+        return self._resolve_record(base_cur)
+
+    def _publish_retained_views(
+        self,
+        snap: SpatialSnapshot,
+        prep: Mapping[str, Any],
+        *,
+        is_baseline: bool = False,
+    ) -> None:
+        """Retain calibrated views & VerifiedDepthBuffers in the single authoritative pool (zero private shadow copy)."""
+        views: dict[str, CalibratedCameraObservation] = prep["views"]
+        obs_ns_vals = [int(v.observation_ns) for v in views.values() if v.observation_ns is not None]
+        max_obs_ns = max(obs_ns_vals) if obs_ns_vals else None
+        if self._runtime is not None and hasattr(self._runtime, "register_external_rgbd_views"):
+            self._runtime.register_external_rgbd_views(
+                snap.cursor,
+                views,
+                verified_depth=prep["verified_depth"],
+                publication_ns=prep["publication_ns"],
+                supporting=prep["supporting"],
+                reference_poses_xyz_m=prep["reference_poses_xyz_m"],
+                updated_cameras=prep["updated_cameras"],
+                camera_stations=prep["camera_stations"],
+                observation_ns=max_obs_ns,
+            )
+            if is_baseline or self.store.baseline_cursor() is None:
+                self.store.set_baseline_cursor(snap.cursor)
+        else:
+            self.store.store_view_record(
+                snap.cursor,
+                {
+                    "views": dict(views),
+                    "depth_mm": dict(prep["depth_mm"]),
+                    "verified_depth": dict(prep["verified_depth"]),
+                    "publication_ns": dict(prep["publication_ns"]),
+                    "supporting": dict(prep["supporting"]),
+                    "reference_poses_xyz_m": dict(prep["reference_poses_xyz_m"]),
+                    "updated_cameras": tuple(prep["updated_cameras"]),
+                    "camera_stations": dict(prep["camera_stations"]),
+                },
+                max_retained=self._max_retained_revisions,
+                is_baseline=is_baseline,
+            )
 
     @property
     def regions(self) -> dict[str, WorkspaceRegion3D]:
@@ -1668,16 +1714,17 @@ class SpatialRelationEvaluator:
         stored_refs: dict[str, tuple[float, float, float]] = {}
         cam_stations: dict[str, tuple[float, float, float] | None] = {}
         effective_station = norm_station
-        if preserve_other_cameras and self._latest_record is not None and self._latest_record.cursor.epoch == head.cursor.epoch:
-            stored_views.update(self._latest_record.views)
-            depth_mm_map.update(self._latest_record.depth_mm)
-            verified_depth_map.update(self._latest_record.verified_depth)
-            pub_ns_map.update(self._latest_record.publication_ns)
-            supp_map.update(self._latest_record.supporting)
-            stored_refs.update(self._latest_record.reference_poses_xyz_m)
-            cam_stations.update(self._latest_record.camera_stations)
+        latest_rec = self._resolve_record(None) if preserve_other_cameras else None
+        if preserve_other_cameras and latest_rec is not None and latest_rec.cursor.epoch == head.cursor.epoch:
+            stored_views.update(latest_rec.views)
+            depth_mm_map.update(latest_rec.depth_mm)
+            verified_depth_map.update(latest_rec.verified_depth)
+            pub_ns_map.update(latest_rec.publication_ns)
+            supp_map.update(latest_rec.supporting)
+            stored_refs.update(latest_rec.reference_poses_xyz_m)
+            cam_stations.update(latest_rec.camera_stations)
             if effective_station is None:
-                effective_station = head.station_xyyaw if head.station_xyyaw is not None else self._latest_record.station_xyyaw
+                effective_station = head.station_xyyaw if head.station_xyyaw is not None else latest_rec.station_xyyaw
 
         if reference_poses_xyz_m:
             for ref_id, xyz in reference_poses_xyz_m.items():
@@ -1892,21 +1939,7 @@ class SpatialRelationEvaluator:
             station_xyyaw=eff_station,
             cause="observation",
         )
-        rec = _PublishedRevisionRecord(
-            cursor=snap.cursor,
-            snapshot=snap,
-            views=prep_views,
-            depth_mm=prep["depth_mm"],
-            publication_ns=prep["publication_ns"],
-            supporting=prep_supp,
-            reference_poses_xyz_m=prep["reference_poses_xyz_m"],
-            station_xyyaw=snap.station_xyyaw,
-            updated_cameras=prep["updated_cameras"],
-            camera_stations=prep["camera_stations"],
-            verified_depth=prep["verified_depth"],
-        )
-        self._baseline_record = rec
-        self._store_record(rec)
+        self._publish_retained_views(snap, prep, is_baseline=True)
         return snap.cursor
 
     def register_region(self, region: WorkspaceRegion3D, *, cursor: SceneCursor | None = None) -> None:
@@ -2045,33 +2078,15 @@ class SpatialRelationEvaluator:
             station_xyyaw=prep["station_xyyaw"],
             cause="observation",
         )
-        rec = _PublishedRevisionRecord(
-            cursor=snap.cursor,
-            snapshot=snap,
-            views=prep_views,
-            depth_mm=prep["depth_mm"],
-            publication_ns=prep["publication_ns"],
-            supporting=prep["supporting"],
-            reference_poses_xyz_m=prep["reference_poses_xyz_m"],
-            station_xyyaw=snap.station_xyyaw,
-            updated_cameras=prep["updated_cameras"],
-            camera_stations=prep["camera_stations"],
-            verified_depth=prep["verified_depth"],
-        )
-        self._store_record(rec)
+        self._publish_retained_views(snap, prep, is_baseline=False)
         return snap.cursor
 
     def reset(self) -> SceneCursor:
-        """Reset the underlying SceneStore epoch, invalidating all prior revisioned queries."""
+        """Reset the underlying SceneStore epoch (and attached runtime if any), invalidating prior queries."""
+        if self._runtime is not None and hasattr(self._runtime, "reset"):
+            self._runtime.reset(reason="evaluator_reset")
+            return self.store.snapshot().cursor
         snap = self.store.reset(self.store.snapshot().cursor)
-        self._baseline_record = None
-        self._latest_record = None
-        self._records_by_cursor.clear()
-        self._record_order.clear()
-        self._regions.clear()
-        self._region_baseline_heightfields.clear()
-        self._baseline_clusters = []
-        self._bound_entities.clear()
         return snap.cursor
 
     def _select_primary_camera(self, rec: _PublishedRevisionRecord) -> str:
@@ -2090,16 +2105,42 @@ class SpatialRelationEvaluator:
                 return cam_id
         return None
 
-    def _resolve_record(self, cursor: SceneCursor | None) -> _PublishedRevisionRecord | None:
+    def _resolve_record(self, cursor: SceneCursor | Mapping[str, Any] | None) -> _PublishedRevisionRecord | None:
+        head = self.store.snapshot()
         if cursor is None:
-            return self._latest_record
-        current_cursor = self.store.snapshot().cursor
-        if cursor.scene_id != current_cursor.scene_id or cursor.epoch != current_cursor.epoch:
-            raise RevisionConflict(
-                "Queried cursor belongs to a different or reset scene epoch",
-                cursor=current_cursor,
-            )
-        return self._records_by_cursor.get((cursor.epoch, cursor.revision))
+            snap = head
+        else:
+            q_cur = self._coerce_cursor(cursor)
+            if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict(
+                    "Queried cursor belongs to a different or reset scene epoch",
+                    cursor=head.cursor,
+                )
+            snap = head if q_cur == head.cursor else self.store.snapshot_at(q_cur)
+            if snap is None:
+                return None
+        if not snap.semantic_views:
+            return None
+        bundle = (
+            self._runtime.get_retained_record_for_snapshot(snap)
+            if self._runtime is not None and hasattr(self._runtime, "get_retained_record_for_snapshot")
+            else self.store.lookup_view_record_for_snapshot(snap)
+        )
+        if bundle is None or not bundle.get("views"):
+            return None
+        return _PublishedRevisionRecord(
+            cursor=snap.cursor,
+            snapshot=snap,
+            views=bundle["views"],
+            depth_mm=bundle["depth_mm"],
+            publication_ns=bundle["publication_ns"],
+            supporting=bundle["supporting"],
+            reference_poses_xyz_m=bundle.get("reference_poses_xyz_m", {}),
+            station_xyyaw=snap.station_xyyaw,
+            updated_cameras=tuple(bundle.get("updated_cameras", tuple(bundle["views"].keys()))),
+            camera_stations=bundle.get("camera_stations", {}),
+            verified_depth=bundle.get("verified_depth", {}),
+        )
 
     def _verify_registered_depths(self, rec: _PublishedRevisionRecord, camera_ids: Sequence[str]) -> None:
         for cam in camera_ids:
@@ -5015,7 +5056,7 @@ class SpatialRelationEvaluator:
         if not np.isfinite(arr).all():
             raise ValueError("world_xyz_m must contain finite 3D coordinates")
         head = self.store.snapshot()
-        cur = cursor if cursor is not None else (self._latest_record.cursor if self._latest_record is not None else head.cursor)
+        cur = self._coerce_cursor(cursor) if cursor is not None else head.cursor
         anchor = MeasuredAffordanceAnchor(
             anchor_id=str(anchor_id),
             entity_id=str(entity_id) if entity_id is not None else None,
@@ -5026,8 +5067,7 @@ class SpatialRelationEvaluator:
         )
         if head.affordance_anchors.get(anchor.anchor_id) == anchor:
             return anchor
-        snap = self.store.publish_affordance_anchors(head.cursor, {anchor.anchor_id: anchor})
-        self._attach_snapshot_view_alias(self._latest_record, snap)
+        self.store.publish_affordance_anchors(head.cursor, {anchor.anchor_id: anchor})
         return anchor
 
     def set_entity_affordance_anchors(
@@ -5043,8 +5083,7 @@ class SpatialRelationEvaluator:
         if existing_for_eid == incoming:
             return
         remove_ids = [k for k in existing_for_eid.keys() if k not in incoming]
-        snap = self.store.publish_affordance_anchors(head.cursor, incoming or None, remove_ids=remove_ids)
-        self._attach_snapshot_view_alias(self._latest_record, snap)
+        self.store.publish_affordance_anchors(head.cursor, incoming or None, remove_ids=remove_ids)
 
     def clear_affordance_anchors(self, entity_id: str | None = None) -> None:
         """Atomically clear ``SceneStore`` affordance anchors globally or for one ``entity_id``."""
@@ -5052,15 +5091,13 @@ class SpatialRelationEvaluator:
         if not head.affordance_anchors:
             return
         if entity_id is None:
-            snap = self.store.publish_affordance_anchors(head.cursor, clear=True)
-            self._attach_snapshot_view_alias(self._latest_record, snap)
+            self.store.publish_affordance_anchors(head.cursor, clear=True)
             return
         eid = str(entity_id)
         remove_ids = [k for k, v in head.affordance_anchors.items() if v.entity_id == eid]
         if not remove_ids:
             return
-        snap = self.store.publish_affordance_anchors(head.cursor, remove_ids=remove_ids)
-        self._attach_snapshot_view_alias(self._latest_record, snap)
+        self.store.publish_affordance_anchors(head.cursor, remove_ids=remove_ids)
 
     def _commit_entity_lifecycle(
         self,
@@ -5095,7 +5132,7 @@ class SpatialRelationEvaluator:
             metrics=dict(entry.metrics),
         )
         snap = self.store.publish_entity_lifecycle(head.cursor, committed, cause=cause)
-        new_rec = self._attach_snapshot_view_alias(rec, snap)
+        new_rec = self._resolve_record(snap.cursor)
         return committed, new_rec
 
     def register_entity_lifecycle(
@@ -5818,21 +5855,19 @@ class SpatialRelationEvaluator:
         committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=newly_verified, cause="physical_motion")
         return committed
 
-    def _resolve_snapshot(self, cursor: SceneCursor | None) -> SpatialSnapshot:
+    def _resolve_snapshot(self, cursor: SceneCursor | Mapping[str, Any] | None) -> SpatialSnapshot:
         head = self.store.snapshot()
         if cursor is None:
             return head
-        if cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch:
+        q_cur = self._coerce_cursor(cursor)
+        if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
             raise RevisionConflict(
                 "Queried cursor belongs to a different or reset scene epoch",
                 cursor=head.cursor,
             )
-        pinned = self.store.snapshot_at(cursor)
+        pinned = self.store.snapshot_at(q_cur)
         if pinned is not None:
             return pinned
-        rec = self._records_by_cursor.get((cursor.epoch, cursor.revision))
-        if rec is not None:
-            return rec.snapshot
         return head
 
     def get_entity_lifecycle(
@@ -5873,11 +5908,11 @@ class SpatialRelationEvaluator:
 
     def project_active_entities(
         self,
-        camera_obs: CalibratedCameraObservation,
+        camera_obs: CalibratedCameraObservation | str,
         *,
         include_affordances: bool = True,
         query_points_xyz_m: Sequence[Sequence[float]] | Mapping[str, Sequence[float]] | None = None,
-        cursor: SceneCursor | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
         surface_tol_m: float = 0.025,
         free_margin_m: float = 0.025,
         occluder_margin_m: float = 0.020,
@@ -5888,9 +5923,16 @@ class SpatialRelationEvaluator:
         Reads directly from the authoritative ``SceneStore`` snapshot (zero rendering, zero shadow state).
         """
         snap = self._resolve_snapshot(cursor)
+        if isinstance(camera_obs, str):
+            rec = self._resolve_record(cursor)
+            if rec is None or camera_obs not in rec.views:
+                raise KeyError(f"Unknown calibrated camera_id {camera_obs!r} for snapshot {snap.cursor}")
+            cam_view = rec.views[camera_obs]
+        else:
+            cam_view = camera_obs
         return project_snapshot_entities(
             snap,
-            camera_obs,
+            cam_view,
             include_affordances=include_affordances,
             query_points_xyz_m=query_points_xyz_m,
             surface_tol_m=surface_tol_m,
@@ -6186,6 +6228,7 @@ def project_snapshot_entities(
     for eid, pose in snapshot.entity_poses.items():
         if eid in seen_eids or eid == "fixed_tabletop":
             continue
+        seen_eids.add(eid)
         t_xyz = tuple(float(v) for v in pose.scene_from_entity[:3, 3])
         proj_entities.append(
             _project_one(
@@ -6196,6 +6239,28 @@ def project_snapshot_entities(
                 lifecycle_state="unknown",
                 age_revisions=max(0, int(cur.revision) - int(pose.revision)),
                 last_verified_cursor=SceneCursor(cur.scene_id, cur.epoch, int(pose.revision)),
+            )
+        )
+    for eid, st3d in snapshot.entity_states_3d.items():
+        if eid in seen_eids or eid == "fixed_tabletop" or not hasattr(st3d, "obb"):
+            continue
+        seen_eids.add(eid)
+        c_xyz = tuple(float(v) for v in st3d.obb.center_xyz_m)
+        st_cur = getattr(st3d, "cursor", None)
+        st_vis = str(getattr(st3d, "visibility", "unknown"))
+        proj_entities.append(
+            _project_one(
+                eid,
+                "entity",
+                c_xyz,
+                entity_id=eid,
+                lifecycle_state="in_fov_verified" if st_vis == "verified" else "unknown",
+                age_revisions=(
+                    max(0, int(cur.revision) - int(st_cur.revision))
+                    if isinstance(st_cur, SceneCursor) and st_cur.epoch == cur.epoch
+                    else 0
+                ),
+                last_verified_cursor=st_cur if isinstance(st_cur, SceneCursor) and st_vis == "verified" else None,
             )
         )
 
