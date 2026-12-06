@@ -318,6 +318,69 @@ def _capsule_sdf_points(pts_world: np.ndarray, a_w: np.ndarray, b_w: np.ndarray,
     return np.linalg.norm(pts_world - proj, axis=1) - float(radius_m)
 
 
+def normalize_world_capsules(
+    capsules: Sequence[Capsule3D | Mapping[str, Any]] | None,
+) -> tuple[Capsule3D, ...]:
+    """Normalize a sequence of world-frame ``Capsule3D`` or dict specs into immutable ``Capsule3D`` tuples.
+
+    Dict specs may use either ``(p0_xyz_m, p1_xyz_m, radius_m)`` or ``(p0_local_m, p1_local_m, radius_m)``.
+    """
+    if not capsules:
+        return ()
+    out: list[Capsule3D] = []
+    for item in capsules:
+        if isinstance(item, Capsule3D):
+            out.append(item)
+        elif isinstance(item, Mapping):
+            p0 = item.get("p0_xyz_m", item.get("p0_local_m"))
+            p1 = item.get("p1_xyz_m", item.get("p1_local_m"))
+            if p0 is None or p1 is None or "radius_m" not in item:
+                raise ValueError("World capsule mapping requires p0_xyz_m/p1_xyz_m (or p0_local_m/p1_local_m) and radius_m")
+            out.append(
+                Capsule3D(
+                    p0_local_m=(float(p0[0]), float(p0[1]), float(p0[2])),
+                    p1_local_m=(float(p1[0]), float(p1[1]), float(p1[2])),
+                    radius_m=float(item["radius_m"]),
+                )
+            )
+        else:
+            raise TypeError(f"Expected Capsule3D or mapping for robot_link_capsules_world, got {type(item).__name__}")
+    return tuple(out)
+
+
+def mask_points_in_world_capsules(
+    pts_world: np.ndarray,
+    capsules: Sequence[Capsule3D],
+    *,
+    pad_m: float = 0.008,
+) -> np.ndarray:
+    """Return boolean mask ``(N,)`` where True iff world point lies within ``radius_m + pad_m`` of any capsule."""
+    n = len(pts_world)
+    if n == 0 or not capsules:
+        return np.zeros((n,), dtype=bool)
+    hit = np.zeros((n,), dtype=bool)
+    pad = max(0.0, float(pad_m))
+    for cap in capsules:
+        a_w = np.asarray(cap.p0_local_m, dtype=np.float64)
+        b_w = np.asarray(cap.p1_local_m, dtype=np.float64)
+        r_eff = float(cap.radius_m) + pad
+        # Fast AABB pre-filter skips >95% of far scene points in O(N) comparisons
+        lo = np.minimum(a_w, b_w) - r_eff
+        hi = np.maximum(a_w, b_w) + r_eff
+        cand = (
+            (~hit)
+            & (pts_world[:, 0] >= lo[0]) & (pts_world[:, 0] <= hi[0])
+            & (pts_world[:, 1] >= lo[1]) & (pts_world[:, 1] <= hi[1])
+            & (pts_world[:, 2] >= lo[2]) & (pts_world[:, 2] <= hi[2])
+        )
+        if np.any(cand):
+            idx = np.flatnonzero(cand)
+            inside = _capsule_sdf_points(pts_world[idx], a_w, b_w, r_eff) <= 1e-6
+            if np.any(inside):
+                hit[idx[inside]] = True
+    return hit
+
+
 def _box_sdf_points(pts_world: np.ndarray, obb_center_w: np.ndarray, obb_rot_w: np.ndarray, half_ext: np.ndarray) -> np.ndarray:
     """Exact unsigned distance from ``(N, 3)`` world points to a rotated 3D box (0 inside)."""
     rel = pts_world - obb_center_w[None, :]
@@ -523,6 +586,8 @@ class _ClearanceFieldSnapshot:
     voxel_xyz: np.ndarray
     views_by_cam: Mapping[str, CalibratedViewAdapter]
     denoised_isolated_voxel_count: int = 0
+    robot_link_capsules_world: tuple[Capsule3D, ...] = ()
+    robot_capsule_filtered_points: int = 0
 
 
 class VolumetricClearanceField:
@@ -560,6 +625,7 @@ class VolumetricClearanceField:
         self._snapshot_order: deque[int] = deque()
         self._trees_by_version: dict[int, cKDTree] = {}
         self._pinned_versions: dict[int, int] = {}
+        self._last_capsules_sig: bytes = b""
         self._rebuild_count = 0
         self._cache_reuse_count = 0
         self._calibration_invalidations = 0
@@ -622,6 +688,7 @@ class VolumetricClearanceField:
             self._snapshot_order.clear()
             self._trees_by_version.clear()
             self._pinned_versions.clear()
+            self._last_capsules_sig = b""
             self._rebuild_count = 0
             self._cache_reuse_count = 0
             self._calibration_invalidations = 0
@@ -636,10 +703,22 @@ class VolumetricClearanceField:
         carve_free_space: bool = True,
         replace_views: bool = False,
         carve_margin_m: float = 0.020,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
     ) -> int:
         """Selectively fuse changed RGB-D frames, invalidate stale calibrations, and pin an immutable field version."""
         if not views:
             return self._version
+
+        norm_robot_caps = normalize_world_capsules(robot_link_capsules_world)
+        if norm_robot_caps:
+            cap_arr = np.array(
+                [[*c.p0_local_m, *c.p1_local_m, c.radius_m] for c in norm_robot_caps],
+                dtype=np.float64,
+            )
+            caps_sig = hashlib.blake2b(cap_arr.tobytes(), digest_size=16).digest()
+        else:
+            caps_sig = b""
+        caps_changed = caps_sig != self._last_capsules_sig
 
         incoming_ids = {v.camera_id for v in views}
         removed_cams = (
@@ -656,18 +735,19 @@ class VolumetricClearanceField:
             content_sig = _view_content_sig(view)
             new_sigs[view.camera_id] = (cal_sig, content_sig)
             prev_sig = self._view_signatures.get(view.camera_id)
-            if prev_sig == (cal_sig, content_sig):
+            if prev_sig == (cal_sig, content_sig) and not caps_changed:
                 continue
             if prev_sig is not None and prev_sig[0] != cal_sig:
                 cal_changed_ids.add(view.camera_id)
             changed_views.append(_freeze_view_adapter(view))
 
-        # Static-scene fast path: identical calibrations & depth/mask payloads reuse the exact current version!
-        if not changed_views and not removed_cams and self._version > 0:
+        # Static-scene fast path: identical calibrations, payloads & robot capsules reuse exact current version!
+        if not changed_views and not removed_cams and not caps_changed and self._version > 0:
             self._cache_reuse_count += 1
             return self._version
 
         inv_v = 1.0 / self.voxel_size_m
+        robot_cap_filtered = 0
 
         # 1. Remove dropped cameras (if replace_views) and purge voxels from calibration-invalidated cameras
         for cid in removed_cams:
@@ -699,6 +779,11 @@ class VolumetricClearanceField:
             self._view_signatures[cid] = new_sigs[cid]
             eff_st = max(int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 26000.0))))
             pw, _ = _backproject_view_points(view, stride=eff_st)
+            if norm_robot_caps and len(pw) > 0:
+                in_rcap = mask_points_in_world_capsules(pw, norm_robot_caps, pad_m=self.voxel_size_m + 0.008)
+                if np.any(in_rcap):
+                    robot_cap_filtered += int(np.sum(in_rcap))
+                    pw = pw[~in_rcap]
             if len(pw):
                 ijk = np.floor(pw * inv_v).astype(np.int32)
                 keys = _pack_voxel_keys(ijk)
@@ -732,6 +817,13 @@ class VolumetricClearanceField:
             pick = np.linspace(0, len(merged_keys) - 1, self.max_voxels, dtype=np.int64)
             merged_keys = merged_keys[pick]
             merged_xyz = merged_xyz[pick]
+
+        if norm_robot_caps and len(merged_xyz) > 0:
+            in_rcap_m = mask_points_in_world_capsules(merged_xyz, norm_robot_caps, pad_m=self.voxel_size_m + 0.008)
+            if np.any(in_rcap_m):
+                robot_cap_filtered += int(np.sum(in_rcap_m))
+                merged_keys = merged_keys[~in_rcap_m]
+                merged_xyz = merged_xyz[~in_rcap_m]
 
         # 5. Fast O(N) two-grid coarse isolated-voxel denoising (~0.3 ms for 10k voxels):
         #    drops isolated 1-2 voxel floating stereo depth spikes without building a KD-tree,
@@ -774,6 +866,7 @@ class VolumetricClearanceField:
             self._voxel_keys = merged_keys
             self._voxel_xyz = merged_xyz
             self._tree = None
+            self._last_capsules_sig = caps_sig
             self._version += 1
             self._rebuild_count += 1
             ver = self._version
@@ -783,6 +876,8 @@ class VolumetricClearanceField:
                 voxel_xyz=merged_xyz,
                 views_by_cam=MappingProxyType(dict(self._views_by_cam)),
                 denoised_isolated_voxel_count=denoised_count,
+                robot_link_capsules_world=norm_robot_caps,
+                robot_capsule_filtered_points=robot_cap_filtered,
             )
             self._snapshots[ver] = snap
             self._snapshot_order.append(ver)
@@ -850,6 +945,7 @@ class VolumetricClearanceField:
         ray_free_margin_m: float = 0.012,
         exclude_support_plane_m: float | None = None,
         support_plane_z_m: float | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
     ) -> SweptCollisionVerdict:
         """Evaluate tri-state 3D swept collision & clearance along ``waypoints``.
 
@@ -1020,6 +1116,10 @@ class VolumetricClearanceField:
         excluded_held_voxels = 0
         excluded_tool_voxels = 0
         excluded_support_voxels = 0
+        excluded_robot_capsule_voxels = 0
+        active_robot_caps = normalize_world_capsules(robot_link_capsules_world)
+        if snap is not None and snap.robot_link_capsules_world:
+            active_robot_caps = tuple(dict.fromkeys([*active_robot_caps, *snap.robot_link_capsules_world]))
         support_z_cutoff: float | None = None
         if exclude_support_plane_m is not None:
             ex_sup_m = float(exclude_support_plane_m)
@@ -1028,19 +1128,25 @@ class VolumetricClearanceField:
             eff_support_z = float(support_plane_z_m) if support_plane_z_m is not None else 0.0
             support_z_cutoff = eff_support_z + ex_sup_m
 
-        if (excl_obbs or excl_spheres or excl_tool_capsules or support_z_cutoff is not None) and len(occ_xyz) > 0:
+        if (excl_obbs or excl_spheres or excl_tool_capsules or active_robot_caps or support_z_cutoff is not None) and len(occ_xyz) > 0:
             in_held = _mask_in_held_excluded_volumes(occ_xyz)
             in_tool = _mask_in_tool_excluded_volumes(occ_xyz)
+            in_rcap = (
+                mask_points_in_world_capsules(occ_xyz, active_robot_caps, pad_m=self.voxel_size_m + 0.008)
+                if active_robot_caps
+                else np.zeros((len(occ_xyz),), dtype=bool)
+            )
             in_support = (
                 (occ_xyz[:, 2] <= support_z_cutoff)
                 if support_z_cutoff is not None
                 else np.zeros((len(occ_xyz),), dtype=bool)
             )
-            in_ex = in_held | in_tool | in_support
+            in_ex = in_held | in_tool | in_rcap | in_support
             if np.any(in_ex):
                 excluded_held_voxels = int(np.sum(in_held))
                 excluded_tool_voxels = int(np.sum(in_tool & (~in_held)))
-                excluded_support_voxels = int(np.sum(in_support & (~in_held) & (~in_tool)))
+                excluded_robot_capsule_voxels = int(np.sum(in_rcap & (~in_held) & (~in_tool)))
+                excluded_support_voxels = int(np.sum(in_support & (~in_held) & (~in_tool) & (~in_rcap)))
                 occ_xyz = occ_xyz[~in_ex]
                 tree = cKDTree(occ_xyz, balanced_tree=False, compact_nodes=False, leafsize=24) if len(occ_xyz) > 0 else None
 
@@ -1163,23 +1269,34 @@ class VolumetricClearanceField:
             if np.any(self_occ):
                 free_flat_all[unfree_idx[self_occ]] = True
         # Start-pose robot self-masking: probes strictly inside V_tool(T0) that project onto a localized
-        # robot `exclude_mask` confirmed by a physical robot body depth surface at T0 are self-cleared
-        # without ever touching downstream masked corridors, empty-air masks, or behind-wall blind pockets.
+        # robot `exclude_mask` OR lie inside caller-supplied `robot_link_capsules_world` (confirmed by
+        # measured robot-body points at T0) are self-cleared without touching downstream blind pockets.
         self_masked_start_probes = 0
-        if start_tool_capsules and active_views and any(v.exclude_mask is not None for v in active_views) and np.any(~free_flat_all):
+        if start_tool_capsules and active_views and np.any(~free_flat_all):
             unfree_idx = np.flatnonzero(~free_flat_all)
             in_t0 = _mask_in_start_tool_volume(probes_flat[unfree_idx])
             if np.any(in_t0):
                 t0_idx = unfree_idx[in_t0]
-                robot_masked = _classify_probes_in_localized_exclude_mask(
-                    probes_flat[t0_idx],
-                    active_views,
-                    max_depth_behind_m=max(0.05, max(cap_radii) + 0.03),
-                    ray_free_margin_m=ray_free_margin_m,
-                )
-                if np.any(robot_masked):
-                    free_flat_all[t0_idx[robot_masked]] = True
-                    self_masked_start_probes = int(np.sum(robot_masked))
+                t0_cleared = np.zeros((len(t0_idx),), dtype=bool)
+                if any(v.exclude_mask is not None for v in active_views):
+                    t0_cleared |= _classify_probes_in_localized_exclude_mask(
+                        probes_flat[t0_idx],
+                        active_views,
+                        max_depth_behind_m=max(0.05, max(cap_radii) + 0.03),
+                        ray_free_margin_m=ray_free_margin_m,
+                    )
+                if active_robot_caps and (
+                    excluded_robot_capsule_voxels > 0
+                    or (snap is not None and snap.robot_capsule_filtered_points > 0)
+                ):
+                    t0_cleared |= mask_points_in_world_capsules(
+                        probes_flat[t0_idx],
+                        active_robot_caps,
+                        pad_m=max(0.022, self.voxel_size_m + 0.014),
+                    )
+                if np.any(t0_cleared):
+                    free_flat_all[t0_idx[t0_cleared]] = True
+                    self_masked_start_probes = int(np.sum(t0_cleared))
         # When `exclude_support_plane_m` is explicitly opted in, probes inside the tabletop
         # contact band are cleared ONLY if a calibrated ray positively reaches the support surface
         # (never clearing probes behind a foreground occluder!).
@@ -1349,6 +1466,9 @@ class VolumetricClearanceField:
             "occupied_voxel_count": int(len(occ_xyz)),
             "excluded_held_voxel_count": int(excluded_held_voxels),
             "excluded_tool_voxel_count": int(excluded_tool_voxels),
+            "excluded_robot_capsule_voxel_count": int(
+                excluded_robot_capsule_voxels + (snap.robot_capsule_filtered_points if snap is not None else 0)
+            ),
             "excluded_support_voxel_count": int(excluded_support_voxels),
             "self_masked_start_probe_count": int(self_masked_start_probes),
             "denoised_isolated_voxel_count": int(snap.denoised_isolated_voxel_count) if snap is not None else 0,

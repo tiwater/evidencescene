@@ -28,6 +28,20 @@ def _cursor_opt(value: SceneCursor | Mapping[str, Any] | None) -> dict[str, Any]
     return SceneCursor.from_any(value).to_dict()
 
 
+def _capsules_opt(value: Sequence[Any] | None) -> list[dict[str, Any]] | None:
+    if value is None:
+        return None
+    out: list[dict[str, Any]] = []
+    for item in value:
+        if hasattr(item, "to_dict") and callable(item.to_dict):
+            out.append(dict(item.to_dict()))
+        elif isinstance(item, Mapping):
+            out.append(dict(item))
+        else:
+            raise TypeError(f"Unsupported capsule entry type: {type(item).__name__}")
+    return out
+
+
 class SceneWriter:
     """Plane 1 (Write / Command): sensor ingestion, 4D tracking, operator edits, and lifecycle writes."""
 
@@ -51,6 +65,7 @@ class SceneWriter:
         enable_clearance_field: bool = True,
         enable_tracking: bool = False,
         effector_poses_world: Mapping[str, Any] | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         detect_intruders: bool = True,
         tracking_entity_ids: Sequence[str] | None = None,
         entity_graph_voxel_size_m: float = 0.008,
@@ -75,6 +90,7 @@ class SceneWriter:
             "enable_clearance_field": enable_clearance_field,
             "enable_tracking": enable_tracking,
             "effector_poses_world": effector_poses_world,
+            "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
             "detect_intruders": detect_intruders,
             "tracking_entity_ids": list(tracking_entity_ids) if tracking_entity_ids is not None else None,
             "entity_graph_voxel_size_m": entity_graph_voxel_size_m,
@@ -103,6 +119,7 @@ class SceneWriter:
         observation_ns: int | None = None,
         entity_ids: Sequence[str] | None = None,
         effector_poses_world: Mapping[str, Any] | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         detect_intruders: bool = True,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -113,6 +130,7 @@ class SceneWriter:
             "observation_ns": observation_ns,
             "entity_ids": list(entity_ids) if entity_ids is not None else None,
             "effector_poses_world": effector_poses_world,
+            "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
             "detect_intruders": detect_intruders,
             "expected_cursor": _cursor_opt(expected_cursor),
             "cursor": _cursor_opt(cursor),
@@ -582,6 +600,7 @@ class SceneQueries:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         exclude_support_plane_m: float | None = None,
         support_plane_z_m: float | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         return self._call(
@@ -594,6 +613,7 @@ class SceneQueries:
                 "expected_cursor": _cursor_opt(expected_cursor),
                 "exclude_support_plane_m": exclude_support_plane_m,
                 "support_plane_z_m": support_plane_z_m,
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 **kwargs,
             },
         )

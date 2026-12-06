@@ -277,12 +277,13 @@ def _extract_depth_points_and_normals_camera(
     py_p = _bp(vf + rad_n, uf, d_nrm)
     py_m = _bp(vf - rad_n, uf, d_nrm)
 
-    # Reject depth discontinuities (flying edges) before computing cross product
+    # Reject depth discontinuities (flying edges) with depth-adaptive tolerance for room-scale oblique walls
+    jump_tol = np.maximum(0.03, 0.03 * np.maximum(p0[:, 2], 0.5))
     jump_ok = (
-        (np.abs(px_p[:, 2] - p0[:, 2]) < 0.03)
-        & (np.abs(px_m[:, 2] - p0[:, 2]) < 0.03)
-        & (np.abs(py_p[:, 2] - p0[:, 2]) < 0.03)
-        & (np.abs(py_m[:, 2] - p0[:, 2]) < 0.03)
+        (np.abs(px_p[:, 2] - p0[:, 2]) < jump_tol)
+        & (np.abs(px_m[:, 2] - p0[:, 2]) < jump_tol)
+        & (np.abs(py_p[:, 2] - p0[:, 2]) < jump_tol)
+        & (np.abs(py_m[:, 2] - p0[:, 2]) < jump_tol)
     )
     if not np.any(jump_ok):
         return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.float64)
@@ -310,7 +311,7 @@ class RgbdVisualOdometryAdapter:
         *,
         schur_gate_fn: Callable[..., Any] | None = None,
         external_estimator: ExternalVOEstimator | None = None,
-        max_map_points: int = 6000,
+        max_map_points: int = 12000,
         min_inliers: int = 12,
         max_residual_rmse_m: float = 0.025,
         minimum_translational_singular_value: float = 0.05,
@@ -323,7 +324,8 @@ class RgbdVisualOdometryAdapter:
         self.max_residual_rmse_m = float(max_residual_rmse_m)
         self.minimum_translational_singular_value = float(minimum_translational_singular_value)
         self.maximum_translational_condition_number = float(maximum_translational_condition_number)
-        self._sift = cv2.SIFT_create(nfeatures=280)
+        self._sift_small = cv2.SIFT_create(nfeatures=280)
+        self._sift = cv2.SIFT_create(nfeatures=600)
         self._bf = cv2.BFMatcher(cv2.NORM_L2, crossCheck=False)
         self._map_pts_w: np.ndarray = np.zeros((0, 3), dtype=np.float64)
         self._map_normals_w: np.ndarray = np.zeros((0, 3), dtype=np.float64)
@@ -394,11 +396,26 @@ class RgbdVisualOdometryAdapter:
         if dynamic_mask is not None:
             val = val & (~dynamic_mask)
         mask_u8 = (val.astype(np.uint8) * 255)
-        kps, desc = self._sift.detectAndCompute(gray, mask_u8)
+        max_dim = max(view.height, view.width)
+        scale = 1.0
+        if max_dim > 640:
+            scale = 640.0 / float(max_dim)
+            sw = max(32, int(round(view.width * scale)))
+            sh = max(32, int(round(view.height * scale)))
+            gray_det = cv2.resize(gray, (sw, sh), interpolation=cv2.INTER_AREA)
+            mask_det = cv2.resize(mask_u8, (sw, sh), interpolation=cv2.INTER_NEAREST)
+        else:
+            gray_det = gray
+            mask_det = mask_u8
+        sift_det = self._sift_small if max_dim <= 320 else self._sift
+        kps, desc = sift_det.detectAndCompute(gray_det, mask_det)
         if not kps or desc is None or len(kps) == 0:
             return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 128), dtype=np.float32)
 
         pts_uv = np.array([kp.pt for kp in kps], dtype=np.float64)
+        if scale < 1.0:
+            pts_uv[:, 0] *= float(view.width) / float(gray_det.shape[1])
+            pts_uv[:, 1] *= float(view.height) / float(gray_det.shape[0])
         ui = np.clip(np.rint(pts_uv[:, 0]).astype(np.int32), 0, view.width - 1)
         vi = np.clip(np.rint(pts_uv[:, 1]).astype(np.int32), 0, view.height - 1)
         ok_v, z_v = view.effective_valid_at(vi, ui)
@@ -452,9 +469,9 @@ class RgbdVisualOdometryAdapter:
             else:
                 self._ref_kp_xyz_w = kp_w
                 self._ref_desc = desc
-            if len(self._ref_kp_xyz_w) > 1200:
-                self._ref_kp_xyz_w = self._ref_kp_xyz_w[-1200:]
-                self._ref_desc = self._ref_desc[-1200:]
+            if len(self._ref_kp_xyz_w) > 3600:
+                self._ref_kp_xyz_w = self._ref_kp_xyz_w[-3600:]
+                self._ref_desc = self._ref_desc[-3600:]
 
     def _run_schur_gate(self, A_x: np.ndarray) -> dict[str, Any]:
         if self._schur_gate_fn is not None:
@@ -562,6 +579,13 @@ class RgbdVisualOdometryAdapter:
                     if len(pair) == 2 and pair[0].distance < 0.78 * pair[1].distance:
                         cand_q.append(pair[0].queryIdx)
                         cand_r.append(pair[0].trainIdx)
+                if len(cand_q) < 12:
+                    cand_q = []
+                    cand_r = []
+                    for pair in knn_fwd:
+                        if len(pair) == 2 and pair[0].distance < 0.82 * pair[1].distance:
+                            cand_q.append(pair[0].queryIdx)
+                            cand_r.append(pair[0].trainIdx)
                 if len(cand_q) >= 6:
                     src_m = kp_c[cand_q]
                     dst_m = self._ref_kp_xyz_w[cand_r]
@@ -569,8 +593,10 @@ class RgbdVisualOdometryAdapter:
                     n_m = len(src_m)
                     best_inliers = np.zeros((n_m,), dtype=bool)
                     best_cnt = 0
-                    n_iters = min(80, max(25, n_m * 2))
-                    for _ in range(n_iters):
+                    inlier_tol = np.maximum(0.025, 0.022 * np.maximum(src_m[:, 2], 0.5))
+                    n_iters = min(120, max(25, n_m * 2))
+                    early_stop_cnt = max(24, int(0.60 * n_m))
+                    for it_r in range(n_iters):
                         pick = rng.choice(n_m, size=3, replace=False)
                         # Skip near-collinear triplets
                         v1 = src_m[pick[1]] - src_m[pick[0]]
@@ -580,11 +606,13 @@ class RgbdVisualOdometryAdapter:
                         T_h = _kabsch_se3(src_m[pick], dst_m[pick])
                         pred = src_m @ T_h[:3, :3].T + T_h[:3, 3][None, :]
                         errs = np.linalg.norm(pred - dst_m, axis=1)
-                        in_m = errs <= 0.025
+                        in_m = errs <= inlier_tol
                         cnt = int(np.sum(in_m))
                         if cnt > best_cnt:
                             best_cnt = cnt
                             best_inliers = in_m
+                            if it_r >= 18 and best_cnt >= early_stop_cnt:
+                                break
                     if best_cnt >= 6:
                         sift_inlier_src = src_m[best_inliers]
                         sift_inlier_dst = dst_m[best_inliers]
@@ -607,21 +635,30 @@ class RgbdVisualOdometryAdapter:
                 latency_ms=(time.perf_counter() - t0) * 1000.0,
             )
 
-        # 4. Stage B: Fast point-to-plane ICP refinement against committed static map
-        st_icp = max(2, int(math.ceil(math.sqrt((view.height * view.width) / 480.0))))
+        # 4. Stage B: Fast coarse-to-fine point-to-plane ICP refinement against committed static map
+        is_hi_res = max(view.height, view.width) > 320
+        icp_target_pts = 720.0 if is_hi_res else 480.0
+        icp_cap = 640 if is_hi_res else 420
+        st_icp = max(2, int(math.ceil(math.sqrt((view.height * view.width) / icp_target_pts))))
         pts_icp_c, nrm_icp_c = _extract_depth_points_and_normals_camera(view, stride=st_icp, dynamic_mask=dyn)
         icp_J_final = np.zeros((0, 6), dtype=np.float64)
         icp_res_final = np.zeros((0,), dtype=np.float64)
         icp_inliers = 0
+        med_z = 1.0
 
         if len(pts_icp_c) >= 12:
-            if len(pts_icp_c) > 420:
-                idx_sub = np.linspace(0, len(pts_icp_c) - 1, 420, dtype=np.int64)
+            if len(pts_icp_c) > icp_cap:
+                idx_sub = np.linspace(0, len(pts_icp_c) - 1, icp_cap, dtype=np.int64)
                 pts_icp_c = pts_icp_c[idx_sub]
                 nrm_icp_c = nrm_icp_c[idx_sub]
+            med_z = float(np.clip(np.median(pts_icp_c[:, 2]), 0.5, 4.0))
+            fine_d = max(0.025, min(0.050, 0.015 * med_z))
+            if pose_source == "noisy_odometry" and len(sift_inlier_src) < 12:
+                icp_schedule = (0.35, 0.24, 0.16, 0.10, 0.065, 0.045, fine_d, fine_d)
+            else:
+                icp_schedule = (0.090, 0.060, 0.045, 0.035, fine_d, fine_d)
 
-            for it in range(6):
-                max_d = 0.080 if it < 2 else (0.045 if it < 4 else 0.025)
+            for max_d in icp_schedule:
                 R_w = T_cur[:3, :3]
                 t_w = T_cur[:3, 3]
                 p_w = pts_icp_c @ R_w.T + t_w[None, :]
@@ -635,7 +672,8 @@ class RgbdVisualOdometryAdapter:
                 n_q = self._map_normals_w[idxs[valid_c]]
                 n_p = n_w_cur[valid_c]
                 # Normal agreement filter prevents wrong-side wall correspondences
-                n_ok = np.sum(n_p * n_q, axis=1) >= 0.70
+                min_ncos = 0.55 if max_d > 0.12 else 0.70
+                n_ok = np.sum(n_p * n_q, axis=1) >= min_ncos
                 if int(np.sum(n_ok)) < 8:
                     break
                 p_v = p_v[n_ok]
@@ -651,20 +689,32 @@ class RgbdVisualOdometryAdapter:
                 # Damped Gauss-Newton step ONLY when ICP system has meaningful constraints
                 H = J.T @ J + 1e-4 * np.eye(6, dtype=np.float64)
                 g = -(J.T @ res)
-                # Also softly include SIFT 3D correspondences during joint ICP optimization when present
+                # Also softly include SIFT 3D correspondences during joint ICP optimization when present (vectorized)
                 if len(sift_inlier_src) >= 6:
                     sp_w = sift_inlier_src @ R_w.T + t_w[None, :]
                     s_res = sp_w - sift_inlier_dst
                     w_s = 1.5
-                    for k_s in range(len(sp_w)):
-                        Js = np.hstack([-_skew(sp_w[k_s]), np.eye(3, dtype=np.float64)]) * w_s
-                        H += Js.T @ Js
-                        g -= Js.T @ (s_res[k_s] * w_s)
+                    n_s = len(sp_w)
+                    Js_all = np.zeros((n_s, 3, 6), dtype=np.float64)
+                    Js_all[:, 0, 1] = sp_w[:, 2]
+                    Js_all[:, 0, 2] = -sp_w[:, 1]
+                    Js_all[:, 1, 0] = -sp_w[:, 2]
+                    Js_all[:, 1, 2] = sp_w[:, 0]
+                    Js_all[:, 2, 0] = sp_w[:, 1]
+                    Js_all[:, 2, 1] = -sp_w[:, 0]
+                    Js_all[:, 0, 3] = 1.0
+                    Js_all[:, 1, 4] = 1.0
+                    Js_all[:, 2, 5] = 1.0
+                    Js_2d = Js_all.reshape(3 * n_s, 6) * w_s
+                    H += Js_2d.T @ Js_2d
+                    g -= Js_2d.T @ (s_res.reshape(-1) * w_s)
                 try:
                     dx = np.linalg.solve(H, g)
                 except np.linalg.LinAlgError:
                     break
-                if float(np.linalg.norm(dx[:3])) > 0.35 or float(np.linalg.norm(dx[3:])) > 0.20:
+                max_rot_step = 0.45 if max_d > 0.12 else 0.35
+                max_trans_step = 0.40 if max_d > 0.12 else 0.20
+                if float(np.linalg.norm(dx[:3])) > max_rot_step or float(np.linalg.norm(dx[3:])) > max_trans_step:
                     break
                 T_cur = _exp_se3(dx) @ T_cur
                 if float(np.linalg.norm(dx[:3])) < 1e-4 and float(np.linalg.norm(dx[3:])) < 1e-4:
@@ -679,14 +729,23 @@ class RgbdVisualOdometryAdapter:
         if len(sift_inlier_src) >= 6:
             sp_w = sift_inlier_src @ R_f.T + t_f[None, :]
             s_err = np.linalg.norm(sp_w - sift_inlier_dst, axis=1)
-            s_in = s_err <= 0.030
+            s_tol = np.maximum(0.030, 0.025 * np.maximum(sift_inlier_src[:, 2], 0.5))
+            s_in = s_err <= s_tol
             if int(np.sum(s_in)) >= 6:
                 sp_in = sp_w[s_in]
-                sigma_sift = 0.008
-                J_sift = np.zeros((3 * len(sp_in), 6), dtype=np.float64)
-                for i_s in range(len(sp_in)):
-                    J_sift[3 * i_s : 3 * i_s + 3, :3] = -_skew(sp_in[i_s]) / sigma_sift
-                    J_sift[3 * i_s : 3 * i_s + 3, 3:6] = np.eye(3, dtype=np.float64) / sigma_sift
+                inv_sigma_sift = 1.0 / 0.008
+                n_si = len(sp_in)
+                Js_c = np.zeros((n_si, 3, 6), dtype=np.float64)
+                Js_c[:, 0, 1] = sp_in[:, 2]
+                Js_c[:, 0, 2] = -sp_in[:, 1]
+                Js_c[:, 1, 0] = -sp_in[:, 2]
+                Js_c[:, 1, 2] = sp_in[:, 0]
+                Js_c[:, 2, 0] = sp_in[:, 1]
+                Js_c[:, 2, 1] = -sp_in[:, 0]
+                Js_c[:, 0, 3] = 1.0
+                Js_c[:, 1, 4] = 1.0
+                Js_c[:, 2, 5] = 1.0
+                J_sift = Js_c.reshape(3 * n_si, 6) * inv_sigma_sift
                 jac_blocks.append(J_sift)
                 res_blocks.append(s_err[s_in])
 
@@ -716,8 +775,9 @@ class RgbdVisualOdometryAdapter:
         all_res = np.concatenate(res_blocks)
         rmse_m = float(np.sqrt(np.mean(all_res ** 2)))
         gate = self._run_schur_gate(A_x)
+        eff_max_rmse = max(self.max_residual_rmse_m, min(0.045, 0.014 * med_z))
 
-        if not gate["admitted"] or rmse_m > self.max_residual_rmse_m:
+        if not gate["admitted"] or rmse_m > eff_max_rmse:
             return VOFrameAlignment(
                 camera_id=view.camera_id,
                 method="abstained",

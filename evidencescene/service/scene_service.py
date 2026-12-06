@@ -192,14 +192,24 @@ def _coerce_capsule(raw: Any) -> Capsule3D:
     if isinstance(raw, Capsule3D):
         return raw
     if isinstance(raw, Mapping):
-        p0 = raw["p0_local_m"]
-        p1 = raw["p1_local_m"]
+        p0 = raw["p0_xyz_m"] if "p0_xyz_m" in raw else raw["p0_local_m"]
+        p1 = raw["p1_xyz_m"] if "p1_xyz_m" in raw else raw["p1_local_m"]
         return Capsule3D(
             p0_local_m=(float(p0[0]), float(p0[1]), float(p0[2])),
             p1_local_m=(float(p1[0]), float(p1[1]), float(p1[2])),
             radius_m=float(raw["radius_m"]),
         )
     raise InvalidRequestError(f"Unsupported tool_capsule type: {type(raw).__name__}")
+
+
+def _coerce_world_capsules(raw: Any) -> tuple[Capsule3D, ...] | None:
+    if raw is None:
+        return None
+    if isinstance(raw, (Capsule3D, Mapping)):
+        return (_coerce_capsule(raw),)
+    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+        return tuple(_coerce_capsule(item) for item in raw)
+    raise InvalidRequestError(f"Unsupported robot_link_capsules_world type: {type(raw).__name__}")
 
 
 def _coerce_obb(raw: Any) -> OrientedBox3D | None:
@@ -645,6 +655,7 @@ class SceneService:
                     enable_clearance_field=bool(p.get("enable_clearance_field", True)),
                     enable_tracking=bool(p.get("enable_tracking", False)),
                     effector_poses_world=eff_poses,
+                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
                     detect_intruders=bool(p.get("detect_intruders", True)),
                     tracking_entity_ids=p.get("tracking_entity_ids"),
                     entity_graph_voxel_size_m=float(p.get("entity_graph_voxel_size_m", 0.008)),
@@ -673,6 +684,7 @@ class SceneService:
                     observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
                     entity_ids=p.get("entity_ids"),
                     effector_poses_world=eff_poses,
+                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
                     detect_intruders=bool(p.get("detect_intruders", True)),
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
                     cursor=self._parse_optional_cursor(p.get("cursor")),
@@ -1010,6 +1022,7 @@ class SceneService:
                 ray_free_margin_m=float(p.get("ray_free_margin_m", 0.012)),
                 exclude_support_plane_m=float(ex_sup) if ex_sup is not None else None,
                 support_plane_z_m=float(sup_z) if sup_z is not None else None,
+                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
             )
             return _wrap(res, at_cur)
 

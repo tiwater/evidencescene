@@ -28,6 +28,7 @@ from evidencescene.spatial_relations import (
     quat_wxyz_to_rotation_matrix,
     reconstruct_region_from_rgbd,
 )
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
@@ -895,4 +896,354 @@ def test_wave3_hot_query_latency_and_correctness_3x512() -> None:
             ts.append((time.perf_counter() - t0) * 1000.0)
         assert res is not None and res.decision == expected_dec, (name, res)
         assert float(np.median(ts)) <= budget_ms, f"{name} p50={np.median(ts):.2f} ms > {budget_ms} ms"
+
+
+def test_part2_robocoliseum_wide_room_g2_adaptive_surfel_no_crash_and_timing() -> None:
+    """Part 2 P0: G2 3-camera wide-room (640x400 + 2x1280x1056) ingests without 36k voxel crash & reports timing."""
+    rng = np.random.default_rng(7)
+
+    def _wide_room_frame(cam_id: str, w: int, h: int, cam_pos: tuple[float, float, float], target: tuple[float, float, float], mount: str):
+        fx = fy = float(w) * 0.72
+        cx, cy = w * 0.5, h * 0.5
+        K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+        T = _look_at_opencv(cam_pos, target)
+        # Synthesize dense metric wide-room floor + back wall + 2 cartons in vectorized NumPy
+        uu = (np.arange(w, dtype=np.float64) - cx) / fx
+        vv = (np.arange(h, dtype=np.float64) - cy) / fy
+        ug, vg = np.meshgrid(uu, vv)
+        dirs_c = np.stack([ug, vg, np.ones_like(ug)], axis=-1)
+        dirs_w = dirs_c @ T[:3, :3].T
+        ori = T[:3, 3]
+        # Floor z = 0.0
+        dz = dirs_w[..., 2]
+        t_floor = np.where(dz < -1e-4, -ori[2] / np.where(dz < -1e-4, dz, -1.0), np.inf)
+        # Back wall y = 1.6
+        dy = dirs_w[..., 1]
+        t_wall = np.where(dy > 1e-4, (1.6 - ori[1]) / np.where(dy > 1e-4, dy, 1.0), np.inf)
+        t_hit = np.minimum(t_floor, t_wall)
+        # Clamp valid room depth inside [0.25, 2.35] so surfels see full wide-room footprint
+        depth = np.where(np.isfinite(t_hit) & (t_hit > 0.20) & (t_hit < 2.35), t_hit, np.nan).astype(np.float32)
+        rgb = np.full((h, w, 3), 155, dtype=np.uint8)
+        rgb[t_wall < t_floor] = (180, 175, 165)
+        # Add two carton patches on floor
+        rgb[h // 3 : h // 2, w // 3 : w // 2] = (195, 145, 95)
+        depth[h // 3 : h // 2, w // 3 : w // 2] = np.minimum(
+            np.nan_to_num(depth[h // 3 : h // 2, w // 3 : w // 2], nan=1.2), 1.05
+        ).astype(np.float32)
+        noise = rng.normal(0.0, 0.002, size=depth.shape).astype(np.float32)
+        depth = np.where(np.isfinite(depth), depth + noise, np.nan)
+        return CalibratedRGBDFrame(
+            camera_id=cam_id,
+            rgb_u8=rgb,
+            depth_m=depth,
+            intrinsics_3x3=K,
+            world_from_camera_4x4=T,
+            mount=mount,
+            sensor_clock_id="g2_clk",
+            observation_ns=10_000_000,
+        )
+
+    frames = [
+        _wide_room_frame("head", 640, 400, (0.0, -0.8, 1.35), (0.0, 0.8, 0.4), "head"),
+        _wide_room_frame("left_wrist", 1280, 1056, (-0.35, -0.4, 0.95), (-0.1, 0.7, 0.3), "wrist"),
+        _wide_room_frame("right_wrist", 1280, 1056, (0.35, -0.4, 0.95), (0.1, 0.7, 0.3), "wrist"),
+    ]
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("g2_wide_room")
+    res = sc.writer.ingest_frames(
+        frames,
+        stride=3,
+        plane_hint=PlaneHint.horizontal(0.0),
+        enable_entity_graph=True,
+        enable_clearance_field=True,
+        enable_tracking=True,
+    )
+    assert res["cursor"]["revision"] == 1
+    timing = res.get("ingest_timing_ms")
+    assert isinstance(timing, dict), res
+    for key in (
+        "backproject_ms",
+        "surfel_ms",
+        "planar_ms",
+        "volumetric_graph_ms",
+        "clearance_field_ms",
+        "tracking_ms",
+        "hash_and_commit_ms",
+        "total_ms",
+        "surfel_voxel_size_m",
+        "surfel_voxel_budget",
+        "surfel_input_points",
+    ):
+        assert key in timing and timing[key] >= 0, (key, timing)
+    assert timing["surfel_voxel_budget"] >= 65_536
+
+
+@pytest.mark.parametrize("transport_mode", ["in_process", "http_binary"])
+def test_part2_robocoliseum_robot_link_capsules_self_exclusion_and_real_obstacles(transport_mode: str) -> None:
+    """Part 2 P0: robot_link_capsules_world removes unmasked robot links across Pillars 1/2/4 while keeping real obstacles/intruders."""
+    from evidencescene import SceneHTTPServer
+
+    carton = ((-0.18, -0.10, -0.04, 0.04, 0.0, 0.08), (210, 65, 50))
+    wall_obs = ((0.19, 0.25, -0.06, 0.06, 0.0, 0.28), (110, 120, 130))
+    robot_arm_t0 = ((-0.03, 0.03, -0.03, 0.03, 0.14, 0.24), (80, 90, 100))
+    robot_arm_t1 = ((0.01, 0.07, 0.02, 0.08, 0.14, 0.24), (80, 90, 100))
+    foreign_intruder = ((-0.18, -0.10, 0.10, 0.16, 0.0, 0.10), (40, 210, 60))
+
+    cap_t0 = [{"p0_xyz_m": [0.0, 0.0, 0.12], "p1_xyz_m": [0.0, 0.0, 0.26], "radius_m": 0.06}]
+    cap_t1 = [{"p0_xyz_m": [0.04, 0.05, 0.12], "p1_xyz_m": [0.04, 0.05, 0.26], "radius_m": 0.06}]
+
+    def _mk_pair(boxes, obs_ns: int):
+        f_l, _ = _render_opencv("cam_l", cam_pos=(-0.48, -0.52, 0.62), target=(0.02, 0.04, 0.08), boxes=boxes, width=200, height=160, fx=200.0, fy=200.0)
+        f_r, _ = _render_opencv("cam_r", cam_pos=(0.48, -0.52, 0.62), target=(0.02, 0.04, 0.08), boxes=boxes, width=200, height=160, fx=200.0, fy=200.0)
+        return [
+            CalibratedRGBDFrame(
+                camera_id=f.camera_id,
+                rgb_u8=f.rgb_u8,
+                depth_m=f.depth_m,
+                intrinsics_3x3=f.intrinsics_3x3,
+                world_from_camera_4x4=f.world_from_camera_4x4,
+                sensor_clock_id="clk",
+                observation_ns=obs_ns,
+            )
+            for f in (f_l, f_r)
+        ]
+
+    svc = SceneService()
+    server: SceneHTTPServer | None = None
+    try:
+        if transport_mode == "http_binary":
+            server = SceneHTTPServer(svc, host="127.0.0.1", port=0)
+            server.start_background()
+            client = SceneClient.connect(server.url, use_shm=False)
+        else:
+            client = SceneClient.in_process(svc)
+
+        sc = client.open_scene(f"capsules_{transport_mode}")
+        r0 = sc.writer.ingest_frames(
+            _mk_pair([carton, wall_obs, robot_arm_t0], 10_000_000),
+            stride=2,
+            plane_hint=PlaneHint.horizontal(0.0),
+            robot_link_capsules_world=cap_t0,
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            enable_tracking=True,
+        )
+        # 1. No phantom robot-link entity near (0, 0, 0.19) in Pillar 1 entity_states_3d!
+        ents = r0["entity_states_3d"]
+        for eid, st in ents.items():
+            c = st["obb"]["center_xyz_m"]
+            assert not (abs(c[0]) < 0.05 and abs(c[1]) < 0.05 and c[2] > 0.12), f"Phantom robot entity {eid}: {c}"
+        assert any(st["obb"]["center_xyz_m"][0] < -0.08 for st in ents.values()), ents
+        assert r0["ingest_timing_ms"]["robot_capsule_count"] == 1
+
+        # 2. Turn-0 swept clearance: moving from robot arm origin into free space is CLEAR (no self-block!),
+        #    while moving into the real wall obstacle at x=+0.22 is STRICTLY BLOCKED!
+        tool_cap = {"p0_local_m": [0.0, 0.0, -0.03], "p1_local_m": [0.0, 0.0, 0.03], "radius_m": 0.025}
+        v_free = sc.queries.swept_clearance(
+            [[0.0, 0.0, 0.18], [0.0, 0.12, 0.18]],
+            tool_cap,
+            exclude_support_plane_m=0.015,
+            unknown_policy="allow_unknown_with_ratio",
+            min_observed_free_ratio=0.5,
+        )
+        assert v_free["decision"] == "clear", v_free
+
+        v_wall = sc.queries.swept_clearance(
+            [[0.0, 0.0, 0.18], [0.22, 0.0, 0.18]],
+            tool_cap,
+            exclude_support_plane_m=0.015,
+        )
+        assert v_wall["decision"] == "blocked", v_wall
+
+        # 3. Robot arm moves at T1 with updated robot_link_capsules_world -> ZERO false intruder or perturbation!
+        tr1 = sc.writer.track_step(
+            _mk_pair([carton, wall_obs, robot_arm_t1], 40_000_000),
+            robot_link_capsules_world=cap_t1,
+            detect_intruders=True,
+        )
+        ev_kinds_1 = [e["kind"] for e in tr1.get("events", [])]
+        assert "intruder_interference" not in ev_kinds_1, tr1
+        assert "external_perturbation" not in ev_kinds_1, tr1
+        assert tr1["intruder_verdict"]["detected"] is False, tr1["intruder_verdict"]
+
+        # 4. Real foreign intruder appears outside robot_link_capsules_world -> MUST still trigger intruder_interference!
+        tr2 = sc.writer.track_step(
+            _mk_pair([carton, wall_obs, robot_arm_t1, foreign_intruder], 70_000_000),
+            robot_link_capsules_world=cap_t1,
+            detect_intruders=True,
+        )
+        ev_kinds_2 = [e["kind"] for e in tr2.get("events", [])]
+        assert "intruder_interference" in ev_kinds_2, tr2
+        assert tr2["intruder_verdict"]["detected"] is True, tr2["intruder_verdict"]
+        client.close()
+    finally:
+        if server is not None:
+            server.stop()
+        else:
+            svc.shutdown()
+
+
+def test_part2_robocoliseum_wide_baseline_vo_cursor_refresh_and_blank_wall_abstention() -> None:
+    """Part 2 P0: VO refreshes static reference across base moves & aligns 15cm+10deg room drift, while blank wall abstains."""
+    from scipy.spatial.transform import Rotation as _R
+
+    def _render_textured_room_corner(cam_T: np.ndarray, *, blank: bool = False, obs_ns: int = 0, pose_source: str = "calibrated_known", reported_T: np.ndarray | None = None):
+        w, h = 320, 240
+        fx = fy = 260.0
+        cx, cy = w * 0.5, h * 0.5
+        K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+        uu = (np.arange(w, dtype=np.float64) - cx) / fx
+        vv = (np.arange(h, dtype=np.float64) - cy) / fy
+        ug, vg = np.meshgrid(uu, vv)
+        dirs_c = np.stack([ug, vg, np.ones_like(ug)], axis=-1)
+        dirs_w = dirs_c @ cam_T[:3, :3].T
+        ori = cam_T[:3, 3]
+        if blank:
+            # Pure single featureless vertical wall y = 2.2 (rank-deficient!)
+            dy = dirs_w[..., 1]
+            t_w = np.where(dy > 1e-4, (2.2 - ori[1]) / np.where(dy > 1e-4, dy, 1.0), np.inf)
+            depth = np.where(np.isfinite(t_w) & (t_w > 0.2) & (t_w < 3.8), t_w, np.nan).astype(np.float32)
+            rgb = np.full((h, w, 3), 185, dtype=np.uint8)
+        else:
+            # 3 orthogonal room planes (floor z=0, back wall y=2.5, side wall x=2.0) + room crate (rank-6 geometry!)
+            dz = dirs_w[..., 2]
+            dy = dirs_w[..., 1]
+            dx = dirs_w[..., 0]
+            t_z = np.where(dz < -1e-4, (0.0 - ori[2]) / np.where(dz < -1e-4, dz, -1.0), np.inf)
+            t_y = np.where(dy > 1e-4, (2.5 - ori[1]) / np.where(dy > 1e-4, dy, 1.0), np.inf)
+            t_x = np.where(dx > 1e-4, (2.0 - ori[0]) / np.where(dx > 1e-4, dx, 1.0), np.inf)
+            t_hit = np.minimum(np.minimum(t_z, t_y), t_x)
+            valid = np.isfinite(t_hit) & (t_hit > 0.2) & (t_hit < 3.8)
+            depth = np.where(valid, t_hit, np.nan).astype(np.float32)
+            pts_w = ori[None, None, :] + dirs_w * np.nan_to_num(t_hit, nan=0.0)[..., None]
+            # Rich deterministic spatial texture anchored to world coordinates (world-consistent across viewpoints!)
+            pat_a = np.sin(11.0 * pts_w[..., 0]) * np.cos(13.0 * pts_w[..., 1]) * np.sin(9.0 * pts_w[..., 2] + 0.5)
+            pat_b = np.cos(23.0 * pts_w[..., 0] + 17.0 * pts_w[..., 1] - 19.0 * pts_w[..., 2])
+            pat_c = ((np.floor(pts_w[..., 0] * 7.0) + np.floor(pts_w[..., 1] * 7.0) + np.floor(pts_w[..., 2] * 7.0)) % 2) * 2.0 - 1.0
+            r_ch = np.clip(128.0 + 55.0 * pat_a + 35.0 * pat_b + 25.0 * pat_c, 10, 245)
+            g_ch = np.clip(128.0 - 45.0 * pat_a + 50.0 * pat_b - 20.0 * pat_c, 10, 245)
+            b_ch = np.clip(128.0 + 30.0 * pat_a - 40.0 * pat_b + 45.0 * pat_c, 10, 245)
+            rgb = np.stack([r_ch, g_ch, b_ch], axis=-1).astype(np.uint8)
+        return CalibratedRGBDFrame(
+            camera_id="g2_head",
+            rgb_u8=rgb,
+            depth_m=depth,
+            intrinsics_3x3=K,
+            world_from_camera_4x4=reported_T if reported_T is not None else cam_T,
+            mount="head",
+            sensor_clock_id="clk",
+            observation_ns=obs_ns,
+            pose_source=pose_source,
+        )
+
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("vo_wbc_room")
+
+    # Rev 1: robot starts in another zone (x=-1.5)
+    T_rev1 = _look_at_opencv((-1.5, -1.2, 1.3), (-0.8, 1.2, 0.6))
+    sc.writer.ingest_frames(
+        [_render_textured_room_corner(T_rev1, obs_ns=10_000_000)],
+        enable_entity_graph=False,
+        enable_clearance_field=False,
+    )
+    # Trigger VO once so _vo_adapter populates with Rev 1 first!
+    sc.queries.align_vo_frame(_render_textured_room_corner(T_rev1, obs_ns=15_000_000, pose_source="calibrated_known"))
+
+    # Rev 2: robot drives 2.0 m across the room to near the textured corner (2.0-2.6 m away)
+    T_rev2 = _look_at_opencv((0.4, 0.3, 1.2), (1.7, 2.2, 0.5))
+    sc.writer.ingest_frames(
+        [_render_textured_room_corner(T_rev2, obs_ns=30_000_000)],
+        enable_entity_graph=False,
+        enable_clearance_field=False,
+    )
+
+    # Rev 3 query: camera moves +12 cm, +4 deg AND odometry prior has +15 cm translation + 10 deg yaw error!
+    T_true = _look_at_opencv((0.52, 0.36, 1.22), (1.72, 2.22, 0.48))
+    T_noisy = T_true.copy()
+    dR = _R.from_euler("xyz", [2.0, -1.5, 10.0], degrees=True).as_matrix()
+    T_noisy[:3, :3] = dR @ T_true[:3, :3]
+    T_noisy[:3, 3] = T_true[:3, 3] + np.array([0.11, -0.09, 0.05])
+    f_q = _render_textured_room_corner(T_true, obs_ns=50_000_000, pose_source="noisy_odometry", reported_T=T_noisy)
+
+    al = sc.queries.align_vo_frame(f_q)
+    assert al["method"] == "rgbd_icp_sift", al
+    assert al["observability_rank"] == 6, al
+    T_est = np.asarray(al["world_from_camera_4x4"], dtype=np.float64)
+    pos_err = float(np.linalg.norm(T_est[:3, 3] - T_true[:3, 3]))
+    rot_err = float(np.degrees(np.arccos(np.clip(0.5 * (np.trace(T_est[:3, :3].T @ T_true[:3, :3]) - 1.0), -1.0, 1.0))))
+    assert pos_err < 0.04 and rot_err < 2.5, f"VO alignment error too high: {pos_err:.4f}m, {rot_err:.2f}deg"
+
+    # Anti-spoof: blank featureless single wall MUST STILL abstain (Schur rank < 6)!
+    f_blank = _render_textured_room_corner(T_true, blank=True, obs_ns=60_000_000, pose_source="noisy_odometry", reported_T=T_noisy)
+    al_blank = sc.queries.align_vo_frame(f_blank)
+    assert al_blank["method"] == "abstained", al_blank
+    assert int(al_blank["observability_rank"] or 0) < 6, al_blank
+
+
+def test_part2_robocoliseum_precision_unknown_kind_and_high_wrist_mask_ratio() -> None:
+    """Part 2 P1: unknown expected_kind auto-falls back cleanly; wrist-jaw outer masking preserves visible coin core."""
+    coin = ((-0.015, 0.015, -0.015, 0.015, 0.0, 0.008), (210, 185, 70))
+    f_raw, _ = _render_opencv(
+        "wrist",
+        cam_pos=(0.0, -0.04, 0.28),
+        target=(0.0, 0.0, 0.004),
+        boxes=[coin],
+        width=240,
+        height=240,
+        fx=320.0,
+        fy=320.0,
+        plane_z=0.0,
+    )
+    h, w = f_raw.depth_m.shape
+    # Outer wrist jaws mask 75% of the outer ROI disk while leaving central coin core cleanly unmasked!
+    yy, xx = np.ogrid[:h, :w]
+    dist_c = np.hypot(xx - 120.0, yy - 120.0)
+    jaw_mask = dist_c > 24.0  # inner 24px radius clear, outer ROI masked (>70% masked for radius=0.045m!)
+    f_jaw = CalibratedRGBDFrame(
+        camera_id="wrist",
+        rgb_u8=f_raw.rgb_u8,
+        depth_m=f_raw.depth_m,
+        intrinsics_3x3=f_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_raw.world_from_camera_4x4,
+        exclude_mask=jaw_mask,
+        mount="wrist",
+        sensor_clock_id="clk",
+        observation_ns=10_000_000,
+    )
+
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("precision_p1")
+    sc.writer.ingest_frames([f_jaw], enable_entity_graph=False, enable_clearance_field=False)
+
+    # 1. Bimodal foreground with >70% outer wrist-jaw masking + clear coin core succeeds!
+    fg = sc.queries.bimodal_foreground([0.0, 0.0, 0.004], 0.045)
+    assert fg["observability"] == "sufficient", fg
+    assert fg["foreground_top_z_m"] is not None and abs(fg["foreground_top_z_m"] - 0.008) <= 0.004, fg
+
+    # 2. Unknown expected_kind="coin" auto-falls back cleanly instead of raising ValueError!
+    pf = sc.queries.precision_feature([0.0, 0.0, 0.004], 0.045, expected_kind="coin")
+    assert pf is not None, "Expected auto-fallback precision feature instead of None/ValueError"
+    assert pf["metrics"].get("expected_kind_fallback") is True, pf
+    assert pf["metrics"].get("requested_expected_kind") == "coin", pf
+
+    # 3. Anti-spoof: masking the central seam core MUST still return occluded/unknown!
+    core_mask = dist_c <= 42.0
+    f_masked_core = CalibratedRGBDFrame(
+        camera_id="wrist",
+        rgb_u8=f_raw.rgb_u8,
+        depth_m=f_raw.depth_m,
+        intrinsics_3x3=f_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_raw.world_from_camera_4x4,
+        exclude_mask=core_mask,
+        mount="wrist",
+        sensor_clock_id="clk",
+        observation_ns=20_000_000,
+    )
+    sc.writer.ingest_frames([f_masked_core], enable_entity_graph=False, enable_clearance_field=False)
+    fg_masked = sc.queries.bimodal_foreground([0.0, 0.0, 0.004], 0.045)
+    assert fg_masked["observability"] in ("occluded", "unknown"), fg_masked
+
 

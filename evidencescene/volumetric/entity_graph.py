@@ -1761,6 +1761,7 @@ def build_volumetric_entity_graph(
     min_next_entity_seq: int = 0,
     roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
     clustering_mode: str = "auto",
+    robot_link_capsules_world: Sequence[Any] | None = None,
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
@@ -1828,6 +1829,19 @@ def build_volumetric_entity_graph(
         all_rgb = all_rgb[in_roi]
         all_cam_idx = all_cam_idx[in_roi]
         all_rc = all_rc[in_roi]
+
+    if robot_link_capsules_world and len(all_pts) > 0:
+        from evidencescene.volumetric.clearance_field import mask_points_in_world_capsules, normalize_world_capsules
+
+        norm_rcaps = normalize_world_capsules(robot_link_capsules_world)
+        if norm_rcaps:
+            in_rcap = mask_points_in_world_capsules(all_pts, norm_rcaps, pad_m=float(voxel_size_m) + 0.008)
+            if np.any(in_rcap):
+                keep_nr = ~in_rcap
+                all_pts = all_pts[keep_nr]
+                all_rgb = all_rgb[keep_nr]
+                all_cam_idx = all_cam_idx[keep_nr]
+                all_rc = all_rc[keep_nr]
 
     input_point_count = int(len(all_pts))
     z_plane, support_planes = _detect_support_planes(all_pts, explicit_support_z_m=support_plane_z_m)

@@ -18,6 +18,8 @@ from evidencescene.volumetric.clearance_field import (
     SweptCollisionVerdict,
     SweptSegmentResult,
     VolumetricClearanceField,
+    mask_points_in_world_capsules,
+    normalize_world_capsules,
 )
 from evidencescene.volumetric.entity_graph import (
     DELTA_CLASSES,
@@ -107,6 +109,8 @@ __all__ = [
     "compute_scene_delta",
     "extract_bimodal_foreground",
     "fit_oriented_box_3d",
+    "mask_points_in_world_capsules",
     "measure_precision_feature",
+    "normalize_world_capsules",
     "obb_geometry_similarity",
 ]

@@ -275,8 +275,26 @@ def _inspect_precision_roi_view(
     eff_sub = view.effective_valid_submask(v0, v1, u0, u1)
     val_disk = eff_sub & disk
     n_val = int(np.sum(val_disk))
-    if n_val < 6 or (n_val / float(max(1, n_disk))) < 0.35:
+    val_frac = n_val / float(max(1, n_disk))
+    if n_val < 6:
         return {"status": "masked", "reason": "roi_masked_or_invalid_depth", "valid_pixels": n_val}
+    core_disk = (
+        (xx.astype(np.float64) / max(1.0, 0.5 * float(ru))) ** 2
+        + (yy.astype(np.float64) / max(1.0, 0.5 * float(rv))) ** 2
+    ) <= 1.0
+    n_core = int(np.sum(core_disk))
+    if view.exclude_mask is not None and n_core > 0:
+        excl_sub = np.asarray(view.exclude_mask[v0:v1, u0:u1], dtype=bool)
+        if float(np.sum(excl_sub & core_disk)) / float(n_core) >= 0.85:
+            return {"status": "masked", "reason": "roi_core_excluded_by_mask", "valid_pixels": n_val}
+    if val_frac < 0.35:
+        # Close-up wrist cameras often have gripper jaws masking outer ROI pixels while the central
+        # target core (coin / slot / peg tip) remains cleanly visible; admit ONLY when the inner 50%
+        # core around the ROI center is well-observed (>= 30%) and total valid pixels >= 20.
+        n_core_val = int(np.sum(eff_sub & core_disk))
+        core_val_frac = n_core_val / float(max(1, n_core))
+        if not (n_val >= 20 and val_frac >= 0.12 and core_val_frac >= 0.30):
+            return {"status": "masked", "reason": "roi_masked_or_invalid_depth", "valid_pixels": n_val}
 
     depth_sub = view.depth_m[v0:v1, u0:u1].astype(np.float64)
     d_val = depth_sub[val_disk]
@@ -647,8 +665,12 @@ def measure_precision_feature(
     min_separation_m: float = 0.004,
 ) -> PrecisionFeature3D | None:
     """Measure a sub-centimeter (1-15 mm) 3D primitive from bimodal-isolated foreground points."""
+    requested_expected_kind: str | None = None
+    expected_kind_fallback = False
     if expected_kind is not None and expected_kind not in PRECISION_FEATURE_KINDS:
-        raise ValueError(f"Invalid expected_kind {expected_kind!r}")
+        requested_expected_kind = str(expected_kind)
+        expected_kind_fallback = True
+        expected_kind = None
     t0 = time.perf_counter()
     selected = [v for v in views if camera_ids is None or v.camera_id in camera_ids]
     fg = extract_bimodal_foreground(
@@ -713,6 +735,9 @@ def measure_precision_feature(
         "fg_bg_separation_m": fg.fg_bg_separation_m,
         "observing_camera_ids": list(fg.observing_camera_ids),
     }
+    if expected_kind_fallback:
+        extra["requested_expected_kind"] = requested_expected_kind
+        extra["expected_kind_fallback"] = True
 
     if kind == "thin_rod":
         axis = e_max / max(float(np.linalg.norm(e_max)), 1e-9)

@@ -243,6 +243,7 @@ def _extract_roi_cluster(
     *,
     min_height_above_support_m: float = 0.010,
     occluder_margin_m: float = 0.018,
+    robot_link_capsules_world: Sequence[Any] = (),
 ) -> dict[str, Any]:
     """Fast ROI-cropped calibrated RGB-D cluster extraction + ray-occlusion diagnostics."""
     pts_chunks: list[np.ndarray] = []
@@ -366,6 +367,14 @@ def _extract_roi_cluster(
 
     all_pts = np.vstack(pts_chunks)
     all_rgb = np.vstack(rgb_chunks)
+    if robot_link_capsules_world and len(all_pts) > 0:
+        from evidencescene.volumetric.clearance_field import mask_points_in_world_capsules
+
+        in_rcap = mask_points_in_world_capsules(all_pts, robot_link_capsules_world, pad_m=0.012)
+        if np.any(in_rcap):
+            keep_nr = ~in_rcap
+            all_pts = all_pts[keep_nr]
+            all_rgb = all_rgb[keep_nr]
     if len(all_pts) < 6:
         return {
             "status": "empty_free" if free_ratio >= 0.55 else "empty_uncertain",
@@ -412,6 +421,7 @@ def _scan_workspace_clusters(
     stride: int = 4,
     min_height_m: float = 0.012,
     max_height_m: float = 0.45,
+    robot_link_capsules_world: Sequence[Any] = (),
 ) -> list[dict[str, Any]]:
     """Fast stride-4 workspace foreground cluster scan for drop re-acquisition & intruder detection."""
     pts_list: list[np.ndarray] = []
@@ -451,6 +461,14 @@ def _scan_workspace_clusters(
         return []
     all_pts = np.vstack(pts_list)
     all_rgb = np.vstack(rgb_list)
+    if robot_link_capsules_world and len(all_pts) > 0:
+        from evidencescene.volumetric.clearance_field import mask_points_in_world_capsules
+
+        in_rcap = mask_points_in_world_capsules(all_pts, robot_link_capsules_world, pad_m=0.014)
+        if np.any(in_rcap):
+            keep_nr = ~in_rcap
+            all_pts = all_pts[keep_nr]
+            all_rgb = all_rgb[keep_nr]
     if len(all_pts) < 8:
         return []
 
@@ -552,12 +570,16 @@ class DynamicTracker4D:
         support_plane_z_m: float = 0.0,
         overwrite: bool = False,
         precomputed_ws_clusters: list[dict[str, Any]] | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
     ) -> list[dict[str, Any]]:
         """Seed static non-tracked background clusters so >max_entities/unmasked static fixtures never trigger false intruders."""
+        from evidencescene.volumetric.clearance_field import normalize_world_capsules
+
+        norm_rcaps = normalize_world_capsules(robot_link_capsules_world)
         ws_clusters = (
             list(precomputed_ws_clusters)
             if precomputed_ws_clusters is not None
-            else _scan_workspace_clusters(views, support_plane_z_m, stride=4)
+            else _scan_workspace_clusters(views, support_plane_z_m, stride=4, robot_link_capsules_world=norm_rcaps)
         )
         if self._bg_seeded and not overwrite:
             return ws_clusters
@@ -648,9 +670,13 @@ class DynamicTracker4D:
         detect_intruders: bool = True,
         support_plane_z_m: float = 0.0,
         precomputed_ws_clusters: list[dict[str, Any]] | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
     ) -> dict[str, Any]:
         """Run one fast-path 4D tracking tick, returning atomic updates for ``SceneStore.commit_bundle``."""
         t0 = time.perf_counter()
+        from evidencescene.volumetric.clearance_field import mask_points_in_world_capsules, normalize_world_capsules
+
+        norm_rcaps = normalize_world_capsules(robot_link_capsules_world)
         self.sync_from_entity_states(prev_states_3d, support_plane_z_m=support_plane_z_m)
 
         # Determine target entity set
@@ -688,7 +714,12 @@ class DynamicTracker4D:
         def _get_ws_clusters() -> list[dict[str, Any]]:
             nonlocal ws_clusters_cache
             if ws_clusters_cache is None:
-                ws_clusters_cache = _scan_workspace_clusters(views, support_plane_z_m, stride=4)
+                ws_clusters_cache = _scan_workspace_clusters(
+                    views,
+                    support_plane_z_m,
+                    stride=4,
+                    robot_link_capsules_world=norm_rcaps,
+                )
             return ws_clusters_cache
 
         for eid in target_eids:
@@ -752,6 +783,7 @@ class DynamicTracker4D:
                     r_eff,
                     support_plane_z_m,
                     min_height_above_support_m=0.015,
+                    robot_link_capsules_world=norm_rcaps,
                 )
                 in_hand_ok = False
                 if eff_roi["status"] == "cluster":
@@ -884,7 +916,13 @@ class DynamicTracker4D:
 
             # --- BRANCH B: Free / Settling / Occluded entity tracking ---
             search_r = max(0.085, 1.8 * float(max(mem.extents_xyz_m[:2])))
-            roi = _extract_roi_cluster(views, prev_c_arr, search_r, mem.support_plane_z_m)
+            roi = _extract_roi_cluster(
+                views,
+                prev_c_arr,
+                search_r,
+                mem.support_plane_z_m,
+                robot_link_capsules_world=norm_rcaps,
+            )
 
             # Handle occlusion or out-of-FOV honestly (preserve prior verified signature & location!)
             if roi["status"] in ("occluded", "out_of_fov"):
@@ -1172,6 +1210,8 @@ class DynamicTracker4D:
                 if overlaps_static_bg:
                     continue
                 if any(float(np.linalg.norm(c_pos - ep)) <= 0.08 for ep in eff_xyz_map.values()):
+                    continue
+                if norm_rcaps and bool(mask_points_in_world_capsules(c_pos.reshape(1, 3), norm_rcaps, pad_m=0.025)[0]):
                     continue
                 # Novel dynamic foreground object (e.g., human hand/arm entering workspace)
                 approaching = [

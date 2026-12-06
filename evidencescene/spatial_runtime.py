@@ -92,7 +92,9 @@ from evidencescene.volumetric import (
     build_volumetric_entity_graph,
     compute_scene_delta as _compute_scene_delta_impl,
     extract_bimodal_foreground as _extract_bimodal_foreground_impl,
+    mask_points_in_world_capsules,
     measure_precision_feature as _measure_precision_feature_impl,
+    normalize_world_capsules,
 )
 
 
@@ -440,6 +442,8 @@ class EvidenceSceneRuntime:
         self._last_ray_views: list[Any] = []
         self._last_camera_views: dict[str, Any] = {}
         self._last_volumetric_views: list[CalibratedViewAdapter] = []
+        self._vo_last_ref_cursor: SceneCursor | None = None
+        self._last_robot_link_capsules_world: tuple[Capsule3D, ...] = ()
         # Deduplicated, reference-counted RGB-D history ring buffer bounded by count, bytes, and time window
         self._rgbd_views_by_cursor: dict[tuple[int, int], dict[str, Any]] = {}
         self._rgbd_meta_by_cursor: dict[tuple[int, int], tuple[int, dict[str, int]]] = {}
@@ -1206,6 +1210,7 @@ class EvidenceSceneRuntime:
         enable_clearance_field: bool = True,
         enable_tracking: bool = False,
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         detect_intruders: bool = True,
         tracking_entity_ids: Sequence[str] | None = None,
         entity_graph_voxel_size_m: float = 0.008,
@@ -1244,6 +1249,7 @@ class EvidenceSceneRuntime:
             enable_clearance_field=enable_clearance_field,
             enable_tracking=enable_tracking,
             effector_poses_world=effector_poses_world,
+            robot_link_capsules_world=robot_link_capsules_world,
             detect_intruders=detect_intruders,
             tracking_entity_ids=tracking_entity_ids,
             entity_graph_voxel_size_m=entity_graph_voxel_size_m,
@@ -1272,6 +1278,7 @@ class EvidenceSceneRuntime:
         enable_clearance_field: bool = False,
         enable_tracking: bool = False,
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         detect_intruders: bool = True,
         tracking_entity_ids: Sequence[str] | None = None,
         entity_graph_voxel_size_m: float = 0.008,
@@ -1285,10 +1292,12 @@ class EvidenceSceneRuntime:
     ) -> dict[str, Any]:
         """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
+        t_ingest_perf0 = time.perf_counter()
         if not frames:
             raise ValueError("At least one calibrated RGB-D frame is required")
 
         frames = [_coerce_rectified_frame(fr) for fr in frames]
+        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
 
         if len({frame.camera_id for frame in frames}) != len(frames):
             raise ValueError("Each RGB-D frame in a bundle must have a distinct camera ID")
@@ -1309,13 +1318,14 @@ class EvidenceSceneRuntime:
             if not vo_ref_views and vo_cam_views_fallback:
                 vo_ref_views = self._to_volumetric_views(vo_cam_views_fallback) or []
             with self._vo_lock:
-                if self._vo_adapter.static_map_size == 0 and vo_ref_views:
+                if (self._vo_adapter.static_map_size == 0 or self._vo_last_ref_cursor != snap_vo.cursor) and vo_ref_views:
                     for ref_v in vo_ref_views:
                         self._vo_adapter.register_static_reference(
                             ref_v,
                             ref_v.world_from_camera_4x4,
                             dynamic_entities=snap_vo.entity_states_3d,
                         )
+                    self._vo_last_ref_cursor = snap_vo.cursor
                 aligned_frames: list[RGBDFrameInput] = []
                 vo_alignments_commit = {}
                 abstained_count = 0
@@ -1328,6 +1338,8 @@ class EvidenceSceneRuntime:
                         depth_m=np.asarray(fr.depth_m, dtype=np.float32),
                         intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
                         world_from_camera_4x4=T_in,
+                        min_depth_m=float(getattr(fr, "min_depth_m", 0.03)),
+                        max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
                     )
@@ -1388,7 +1400,7 @@ class EvidenceSceneRuntime:
             norm_station = (float(st_arr[0]), float(st_arr[1]), float(st_arr[2]))
 
         ingest_epoch = self._store.snapshot().cursor.epoch
-        inv_voxel = 1.0 / self._voxel_size_m
+        t_bp0 = time.perf_counter()
         step = max(1, int(stride))
         obs_by_cam: dict[str, tuple[str, np.ndarray]] = {}
         world_from_cam_map: dict[int, np.ndarray] = {}
@@ -1431,6 +1443,8 @@ class EvidenceSceneRuntime:
                     "valid_mask": fr.valid_mask,
                     "exclude_mask": fr.exclude_mask,
                     "camera_role": str(fr.mount),
+                    "min_depth_m": float(getattr(fr, "min_depth_m", 0.03)),
+                    "max_depth_m": float(getattr(fr, "max_depth_m", 4.00)),
                 }
             )
             world_from_cam_map[cam_idx] = T
@@ -1444,20 +1458,19 @@ class EvidenceSceneRuntime:
                     "aspect": round(float(fr.aspect), 4),
                 }
             )
-            h, w = depth.shape
-            uu = np.arange(0, w * step, step, dtype=np.float64)
-            vv = np.arange(0, h * step, step, dtype=np.float64)
-            u_grid, v_grid = np.meshgrid(uu, vv)
 
             valid = np.isfinite(depth) & (depth > 0.04) & (depth < 2.4)
             if eff_mask_full is not None:
                 valid &= np.asarray(eff_mask_full, dtype=bool)[::step, ::step]
-            z = depth[valid]
-            x = (u_grid[valid] - K[0, 2]) * z / K[0, 0]
-            y = (v_grid[valid] - K[1, 2]) * z / K[1, 1]
+            v_idx, u_idx = np.nonzero(valid)
+            if len(v_idx) == 0:
+                continue
+            z = depth[v_idx, u_idx]
+            x = (u_idx.astype(np.float64) * float(step) - K[0, 2]) * z / K[0, 0]
+            y = (v_idx.astype(np.float64) * float(step) - K[1, 2]) * z / K[1, 1]
             pts_cam = np.column_stack((x, y, z))
             pts_world = pts_cam @ T[:3, :3].T + T[:3, 3]
-            cols_u8 = rgb[valid]
+            cols_u8 = rgb[v_idx, u_idx]
 
             if roi_bounds_m is not None:
                 (x0, x1), (y0, y1), (z0, z1) = roi_bounds_m
@@ -1475,20 +1488,65 @@ class EvidenceSceneRuntime:
                 pts_roi = np.ascontiguousarray(pts_world, dtype=np.float64)
                 cols_roi_u8 = np.ascontiguousarray(cols_u8, dtype=np.uint8)
 
+            if norm_robot_capsules and len(pts_roi) > 0:
+                in_robot = mask_points_in_world_capsules(pts_roi, norm_robot_capsules)
+                if np.any(in_robot):
+                    keep_env = ~in_robot
+                    pts_roi = np.ascontiguousarray(pts_roi[keep_env], dtype=np.float64)
+                    cols_roi_u8 = np.ascontiguousarray(cols_roi_u8[keep_env], dtype=np.uint8)
+
             if len(pts_roi) == 0:
                 continue
 
             obs_by_cam[fr.camera_id] = (fr.camera_id, pts_roi)
             cam_world_points.append((fr.camera_id, pts_roi, cols_roi_u8, T))
+        backproject_ms = (time.perf_counter() - t_bp0) * 1000.0
 
-        # 1. Multi-camera surfel fusion via EvidenceScene RevisableSurfelMap (lock-free!)
-        smap = RevisableSurfelMap(
-            voxel_size_m=self._voxel_size_m,
-            maximum_voxels=36000,
-            maximum_live_bytes=32_000_000,
-        )
-        if obs_by_cam:
-            smap.update(obs_by_cam)
+        # 1. Multi-camera surfel fusion via EvidenceScene RevisableSurfelMap (lock-free, wide-room adaptive!)
+        t_smap0 = time.perf_counter()
+        surfel_voxel_m = float(self._voxel_size_m)
+        total_in_pts = sum(len(p_arr) for _, p_arr in obs_by_cam.values())
+        smap_obs_by_cam: dict[str, tuple[str, np.ndarray]] = obs_by_cam
+        if obs_by_cam and total_in_pts > 40_000:
+            p_min = np.min([p_arr.min(axis=0) for _, p_arr in obs_by_cam.values()], axis=0)
+            p_max = np.max([p_arr.max(axis=0) for _, p_arr in obs_by_cam.values()], axis=0)
+            spans = np.sort(np.maximum(p_max - p_min, 0.05))
+            est_area = float(spans[1] * spans[2] + 0.5 * spans[0] * (spans[1] + spans[2]))
+            if (est_area / max(surfel_voxel_m * surfel_voxel_m, 1e-6)) > 48_000.0:
+                surfel_voxel_m = max(surfel_voxel_m, math.sqrt(est_area / 48_000.0))
+        if obs_by_cam and total_in_pts > 180_000:
+            decim = max(2, int(math.ceil(float(total_in_pts) / 180_000.0)))
+            smap_obs_by_cam = {
+                cid: (cid, np.ascontiguousarray(p_arr[::decim], dtype=np.float64))
+                for cid, (_, p_arr) in obs_by_cam.items()
+                if len(p_arr) > 0
+            }
+        smap_in_pts = sum(len(p_arr) for _, p_arr in smap_obs_by_cam.values())
+        smap_max_voxels = max(65_536, min(262_144, smap_in_pts + 8_192))
+        smap_max_bytes = max(64_000_000, smap_max_voxels * 512)
+        smap: RevisableSurfelMap | None = None
+        for _attempt in range(5):
+            cand_smap = RevisableSurfelMap(
+                voxel_size_m=surfel_voxel_m,
+                maximum_voxels=smap_max_voxels,
+                maximum_live_bytes=smap_max_bytes,
+            )
+            if not smap_obs_by_cam:
+                smap = cand_smap
+                break
+            try:
+                cand_smap.update(smap_obs_by_cam)
+                smap = cand_smap
+                break
+            except ValueError as exc:
+                msg = str(exc).lower()
+                if ("budget" in msg or "voxel" in msg) and _attempt < 4:
+                    surfel_voxel_m *= 1.6
+                    smap_max_voxels = min(262_144, max(smap_max_voxels, int(smap_max_voxels * 1.5)))
+                    smap_max_bytes = max(64_000_000, smap_max_voxels * 512)
+                    continue
+                raise
+        assert smap is not None
         pts, support, cam_counts, vkeys = smap.snapshot(
             minimum_observation_support=1,
             maximum_point_count=self._max_points,
@@ -1497,13 +1555,15 @@ class EvidenceSceneRuntime:
         total_surfels = int(len(pts))
         corroborated_count = int(np.sum(cam_counts >= 2)) if len(cam_counts) else 0
 
-        surfel_rgb_arr, visible_voxels = _voxel_colors_and_visibility(cam_world_points, vkeys, inv_voxel)
+        inv_surfel_voxel = 1.0 / surfel_voxel_m
+        surfel_rgb_arr, visible_voxels = _voxel_colors_and_visibility(cam_world_points, vkeys, inv_surfel_voxel)
         pts_r = np.round(pts, 4)
         rgb_r = np.round(surfel_rgb_arr, 3)
         surfels_out = [
             [x, y, z, r, g, b, count]
             for (x, y, z), (r, g, b), count in zip(pts_r.tolist(), rgb_r.tolist(), cam_counts.tolist())
         ]
+        surfel_ms = (time.perf_counter() - t_smap0) * 1000.0
 
         # 2. Multi-camera rig 6-DoF Schur observability across corroborated landmarks (lock-free!)
         rig_obs: dict[str, Any] = {
@@ -1583,6 +1643,7 @@ class EvidenceSceneRuntime:
             obs_id = observation_tag or f"rgbd-seq-{next_ingest_seq}-{cloud_hash}"
 
             # 3a. Persistent measured planar surface (support tabletop) — runs outside `_lock`!
+            t_planar0 = time.perf_counter()
             if plane_hint is not None:
                 p_owner = plane_hint.owner_id
                 p_norm = np.asarray(plane_hint.normal, dtype=np.float64)
@@ -1794,6 +1855,10 @@ class EvidenceSceneRuntime:
 
             # 3d. Pillars 1, 2 & 4: Dual-mode 3D volumetric entity graph + selective clearance field + optional atomic 4D tracking
             # Skipped completely when all flags are False (zero v4 overhead on legacy `ingest_rgbd_bundle`!).
+            planar_ms = (time.perf_counter() - t_planar0) * 1000.0
+            volumetric_graph_ms = 0.0
+            tracking_ms = 0.0
+            clearance_field_ms = 0.0
             vol_enabled = bool(enable_entity_graph) or bool(mask_hints)
             clearance_enabled = bool(enable_clearance_field)
             tracking_enabled = bool(enable_tracking)
@@ -1815,6 +1880,8 @@ class EvidenceSceneRuntime:
                         depth_m=pf["depth_f32"],
                         intrinsics_3x3=pf["K"],
                         world_from_camera_4x4=pf["T"],
+                        min_depth_m=float(pf.get("min_depth_m", 0.03)),
+                        max_depth_m=float(pf.get("max_depth_m", 4.00)),
                         valid_mask=pf["valid_mask"],
                         exclude_mask=pf["exclude_mask"],
                     )
@@ -1822,6 +1889,7 @@ class EvidenceSceneRuntime:
                 ]
                 next_cur = SceneCursor(base_head.cursor.scene_id, base_head.cursor.epoch, base_head.cursor.revision + 1)
                 if vol_enabled:
+                    t_vg0 = time.perf_counter()
                     verified_anchors = {
                         eid: lc.world_xyz_m
                         for eid, lc in base_head.entity_lifecycles.items()
@@ -1843,13 +1911,16 @@ class EvidenceSceneRuntime:
                         min_next_entity_seq=min_next_entity_seq,
                         roi_bounds_m=roi_bounds_m,
                         clustering_mode=str(entity_graph_mode),
+                        robot_link_capsules_world=norm_robot_capsules or None,
                     )
+                    volumetric_graph_ms = (time.perf_counter() - t_vg0) * 1000.0
                     vol_states = vol_res.entity_states_3d
                     vol_edges = vol_res.relation_edges
                     vol_metrics = {"mode": vol_res.mode, "latency_ms": round(vol_res.latency_ms, 4), **dict(vol_res.metrics)}
                     new_support_z = float(vol_res.support_plane_z_m)
 
                 if vol_enabled or tracking_enabled:
+                    t_tr0 = time.perf_counter()
                     eff_support_z = (
                         float(new_support_z)
                         if new_support_z is not None
@@ -1881,6 +1952,7 @@ class EvidenceSceneRuntime:
                             seeded_clusters = self._tracker_4d.seed_static_background(
                                 vol_views,
                                 support_plane_z_m=eff_support_z,
+                                robot_link_capsules_world=norm_robot_capsules or None,
                             )
                         if tracking_enabled:
                             track_t0 = time.perf_counter()
@@ -1907,6 +1979,7 @@ class EvidenceSceneRuntime:
                                 detect_intruders=detect_intruders,
                                 support_plane_z_m=eff_support_z,
                                 precomputed_ws_clusters=seeded_clusters,
+                                robot_link_capsules_world=norm_robot_capsules or None,
                             )
                             if vol_enabled and vol_states is not None:
                                 if has_prior_tracked:
@@ -1935,17 +2008,22 @@ class EvidenceSceneRuntime:
                                 vol_states = merged_st
                             else:
                                 vol_states = dict(track_step_res["states_3d"])
+                    tracking_ms = (time.perf_counter() - t_tr0) * 1000.0
 
                 if clearance_enabled:
+                    t_cf0 = time.perf_counter()
                     cf_ver = self._clearance_field.integrate_views(
                         vol_views,
                         stride=max(1, min(step, 2)),
                         carve_free_space=True,
                         replace_views=False,
+                        robot_link_capsules_world=norm_robot_capsules or None,
                     )
+                    clearance_field_ms = (time.perf_counter() - t_cf0) * 1000.0
                     clearance_ref = GeometryRef("clearance-field", geom_epoch, cf_ver)
 
             # Precompute coarse RGB-D signatures & RegisteredDepth digests outside `_lock` so `_lock` hold stays <0.2 ms!
+            t_commit0 = time.perf_counter()
             from evidencescene.spatial_relations import SupportingObservation, depth_m_to_uint16_mm
 
             for pf in prepared_frames:
@@ -2202,6 +2280,7 @@ class EvidenceSceneRuntime:
                     self._last_volumetric_views = list(vol_views)
                 else:
                     self._last_volumetric_views = []
+                self._last_robot_link_capsules_world = norm_robot_capsules
                 ref_poses_xyz: dict[str, tuple[float, float, float]] = {}
                 if effector_poses_world:
                     for ref_id, raw_pose in effector_poses_world.items():
@@ -2255,6 +2334,22 @@ class EvidenceSceneRuntime:
                 out_dict["volumetric_graph"] = vol_metrics
             if tracking_receipt_dict is not None:
                 out_dict["tracking"] = tracking_receipt_dict
+            hash_and_commit_ms = (time.perf_counter() - t_commit0) * 1000.0
+            total_ingest_ms = (time.perf_counter() - t_ingest_perf0) * 1000.0
+            out_dict["ingest_timing_ms"] = {
+                "backproject_ms": round(backproject_ms, 3),
+                "surfel_ms": round(surfel_ms, 3),
+                "planar_ms": round(planar_ms, 3),
+                "volumetric_graph_ms": round(volumetric_graph_ms, 3),
+                "clearance_field_ms": round(clearance_field_ms, 3),
+                "tracking_ms": round(tracking_ms, 3),
+                "hash_and_commit_ms": round(hash_and_commit_ms, 3),
+                "total_ms": round(total_ingest_ms, 3),
+                "surfel_voxel_size_m": round(float(surfel_voxel_m), 5),
+                "surfel_voxel_budget": int(smap_max_voxels),
+                "surfel_input_points": int(smap_in_pts),
+                "robot_capsule_count": int(len(norm_robot_capsules)),
+            }
             return out_dict
 
     # ------------------------------------------------------------------
@@ -3738,6 +3833,7 @@ class EvidenceSceneRuntime:
         ray_free_margin_m: float = 0.012,
         exclude_support_plane_m: float | None = None,
         support_plane_z_m: float | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
@@ -3851,7 +3947,11 @@ class EvidenceSceneRuntime:
                 if support_plane_z_m is not None
                 else float(self._last_support_plane_z_m)
             )
+            stored_robot_capsules = self._last_robot_link_capsules_world
             cur = snap.cursor
+
+        query_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
+        eff_robot_capsules = query_robot_capsules if robot_link_capsules_world is not None else stored_robot_capsules
 
         if ephemeral_views is not None:
             ephemeral_cf = VolumetricClearanceField(voxel_size_m=cf_voxel_size_m)
@@ -3861,6 +3961,7 @@ class EvidenceSceneRuntime:
                 stride=ep_stride,
                 carve_free_space=True,
                 replace_views=True,
+                robot_link_capsules_world=eff_robot_capsules or None,
             )
             verdict = ephemeral_cf.check_swept_clearance(
                 waypoints,
@@ -3882,6 +3983,7 @@ class EvidenceSceneRuntime:
                 ray_free_margin_m=ray_free_margin_m,
                 exclude_support_plane_m=exclude_support_plane_m,
                 support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
+                robot_link_capsules_world=query_robot_capsules or None,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
@@ -3893,7 +3995,12 @@ class EvidenceSceneRuntime:
         if lazy_views:
             with self._mapping_lock:
                 if self._clearance_field.occupied_voxel_count == 0:
-                    target_field_version = self._clearance_field.integrate_views(lazy_views, stride=2, carve_free_space=False)
+                    target_field_version = self._clearance_field.integrate_views(
+                        lazy_views,
+                        stride=2,
+                        carve_free_space=False,
+                        robot_link_capsules_world=eff_robot_capsules or None,
+                    )
 
         try:
             verdict = self._clearance_field.check_swept_clearance(
@@ -3916,6 +4023,7 @@ class EvidenceSceneRuntime:
                 ray_free_margin_m=ray_free_margin_m,
                 exclude_support_plane_m=exclude_support_plane_m,
                 support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
+                robot_link_capsules_world=query_robot_capsules or None,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
@@ -4206,17 +4314,20 @@ class EvidenceSceneRuntime:
             depth_m=np.asarray(frame.depth_m, dtype=np.float32),
             intrinsics_3x3=np.asarray(frame.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
             world_from_camera_4x4=T_in,
+            min_depth_m=float(getattr(frame, "min_depth_m", 0.03)),
+            max_depth_m=float(getattr(frame, "max_depth_m", 4.00)),
             valid_mask=frame.valid_mask,
             exclude_mask=frame.exclude_mask,
         )
         with self._vo_lock:
-            if self._vo_adapter.static_map_size == 0 and vo_ref_views:
+            if (self._vo_adapter.static_map_size == 0 or self._vo_last_ref_cursor != snap.cursor) and vo_ref_views:
                 for ref_v in vo_ref_views:
                     self._vo_adapter.register_static_reference(
                         ref_v,
                         ref_v.world_from_camera_4x4,
                         dynamic_entities=dyn,
                     )
+                self._vo_last_ref_cursor = snap.cursor
             al = self._vo_adapter.align_frame(
                 v_ad,
                 pose_source=str(getattr(frame, "pose_source", "calibrated_known")),
@@ -4237,6 +4348,7 @@ class EvidenceSceneRuntime:
         observation_ns: int | None = None,
         entity_ids: Sequence[str] | None = None,
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         detect_intruders: bool = True,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -4251,6 +4363,7 @@ class EvidenceSceneRuntime:
         if not frames:
             raise ValueError("track_step requires at least one RGBDFrameInput")
         frames = [_coerce_rectified_frame(fr) for fr in frames]
+        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eff_ns = int(observation_ns) if observation_ns is not None else None
 
@@ -4269,13 +4382,14 @@ class EvidenceSceneRuntime:
                 vo_ref_views = self._to_volumetric_views(vo_cam_views_fallback) or []
             abstained_cnt = 0
             with self._vo_lock:
-                if self._vo_adapter.static_map_size == 0 and vo_ref_views:
+                if (self._vo_adapter.static_map_size == 0 or self._vo_last_ref_cursor != vo_snap.cursor) and vo_ref_views:
                     for ref_v in vo_ref_views:
                         self._vo_adapter.register_static_reference(
                             ref_v,
                             ref_v.world_from_camera_4x4,
                             dynamic_entities=vo_snap.entity_states_3d,
                         )
+                    self._vo_last_ref_cursor = vo_snap.cursor
                 for fr in frames:
                     T_in = _normalize_se3(fr.world_from_camera_4x4)
                     psrc = str(getattr(fr, "pose_source", "calibrated_known"))
@@ -4285,6 +4399,8 @@ class EvidenceSceneRuntime:
                         depth_m=np.asarray(fr.depth_m, dtype=np.float32),
                         intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
                         world_from_camera_4x4=T_in,
+                        min_depth_m=float(getattr(fr, "min_depth_m", 0.03)),
+                        max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
                     )
@@ -4309,6 +4425,8 @@ class EvidenceSceneRuntime:
                                 depth_m=v_ad.depth_m,
                                 intrinsics_3x3=v_ad.intrinsics_3x3,
                                 world_from_camera_4x4=T_eff,
+                                min_depth_m=v_ad.min_depth_m,
+                                max_depth_m=v_ad.max_depth_m,
                                 valid_mask=fr.valid_mask,
                                 exclude_mask=fr.exclude_mask,
                             )
@@ -4327,6 +4445,8 @@ class EvidenceSceneRuntime:
                         depth_m=np.asarray(fr.depth_m, dtype=np.float32),
                         intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
                         world_from_camera_4x4=T_in,
+                        min_depth_m=float(getattr(fr, "min_depth_m", 0.03)),
+                        max_depth_m=float(getattr(fr, "max_depth_m", 4.00)),
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
                     )
@@ -4409,6 +4529,7 @@ class EvidenceSceneRuntime:
                 effector_poses_world=effector_poses_world,
                 detect_intruders=detect_intruders,
                 support_plane_z_m=support_z_snap,
+                robot_link_capsules_world=norm_robot_capsules or None,
             )
 
             # Step 3: Sub-millisecond atomic commit under `_lock` (clean non-blocking rebase if mapping advanced head!)
