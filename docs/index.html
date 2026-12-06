@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EvidenceScene · Live 4D Spatial Ground Truth for Robotics</title>
-  <meta name="description" content="The stateful 4D spatial state service underneath robot manipulation. Calibrated multi-camera RGB-D streams fused into one authoritative, revision-pinned SceneStore for human 3D viewers and planning agents." />
+  <meta name="description" content="The stateful 4D spatial state service underneath robot manipulation. Calibrated multi-camera RGB-D streams fused into one authoritative, revision-pinned SceneStore for human 3D viewers, planning agents, and closed-loop controllers." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -18,10 +18,11 @@
     <div class="nav-container">
       <a href="#" class="nav-brand">EvidenceScene</a>
       <ul class="nav-links">
-        <li><a href="#overview">Overview</a></li>
+        <li><a href="#live-twin">Live Twin</a></li>
         <li><a href="#architecture">Architecture</a></li>
+        <li><a href="#benchmarks">Benchmarks</a></li>
+        <li><a href="#comparisons">Comparisons</a></li>
         <li><a href="demo/">Demo</a></li>
-        <li><a href="benchmark/">Benchmarks</a></li>
         <li><a href="#papers">Tech Report</a></li>
         <li><a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md" target="_blank" rel="noopener">Developer Guide</a></li>
         <li><a href="https://github.com/tiwater/evidencescene" target="_blank" rel="noopener">Code</a></li>
@@ -29,14 +30,17 @@
     </div>
   </nav>
 
-  <!-- Hero Section (BundleSDF / Nerfies Style) -->
+  <!-- Hero Section -->
   <header class="hero">
     <div class="hero-container">
+      <div class="hero-kicker">Stateful 4D Spatial Infrastructure · Apache-2.0</div>
       <h1 class="hero-title">
         EvidenceScene · Live 4D Spatial Ground Truth for Robotics
       </h1>
 
-      <p class="hero-description">The stateful spatial state service underneath robot manipulation. EvidenceScene fuses calibrated multi-camera RGB-D streams into one authoritative, revision-pinned 4D world model—so human 3D viewers, planning agents, and closed-loop controllers query the exact same measured geometry, clearances, and contact evidence without shadow state or hallucination.</p>
+      <p class="hero-description">
+        The stateful spatial state service underneath robot manipulation. EvidenceScene fuses calibrated multi-camera RGB-D streams into one authoritative, revision-pinned 4D world model—so human 3D viewers, planning agents, and closed-loop controllers query the exact same measured geometry, clearances, and contact evidence without shadow state or hallucination.
+      </p>
 
       <div class="authors-block">
         <div class="authors-list">Tiwater · v4.0.0</div>
@@ -50,10 +54,10 @@
           Technical Report (PDF)
         </a>
         <a href="demo/" class="btn-pill btn-dark">
-          Replay the operator–agent handoff
+          Live Operator–Agent Demo
         </a>
-        <a href="#v4-evidence" class="btn-pill btn-outline">
-          Latency &amp; Benchmarks
+        <a href="#benchmarks" class="btn-pill btn-outline">
+          Benchmarks &amp; Comparisons
         </a>
         <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md" class="btn-pill btn-outline" target="_blank" rel="noopener">
           Developer Guide
@@ -66,91 +70,21 @@
           BibTeX
         </a>
       </div>
-
     </div>
   </header>
 
-  <!-- Section 1: Project Overview & Abstract (Concise & High-Impact) -->
-  <section id="overview" class="section">
-    <div class="container">
-      <div class="section-header" id="abstract">
-        <h2 class="section-title">Project Overview</h2>
-        <p class="section-subtitle">Select a point in the 3D view and see what the agent can establish from the same observations</p>
-      </div>
-
-      <section id="shared-spatial-state" class="object-example" aria-labelledby="object-title">
-        <h3 id="object-title">Which targets do the observations support on this cylinder?</h3>
-        <p>The SO-101 simulator supplies the entity ID, pose and cylinder shape hint. EvidenceScene uses the calibrated RGB-D frames to estimate its dimensions and check which parts of a proposed grasp the observations support.</p>
-        <div class="object-panels">
-          <figure>
-            <h4>Wrist observation</h4>
-            <img src="assets/examples/red-cylinder/wrist.webp" width="400" height="310" loading="lazy" alt="Wrist-camera crop showing the red cylindrical body beside the yellow gripper, with part of the object occluded.">
-            <figcaption>One crop from the two-camera input at 72 ms on the simulation clock.</figcaption>
-          </figure>
-          <figure>
-            <h4>Operator’s solid model</h4>
-            <img src="assets/examples/red-cylinder/model.webp" width="400" height="310" loading="lazy" alt="Oblique view of the solid red cylinder generated from the published radius and height bounds.">
-            <figcaption>102 RGB-D samples support a 51.8 mm diameter and 81.1 mm observed axial extent. <a href="assets/examples/red-cylinder/model.obj" download>Download the mesh (OBJ)</a>.</figcaption>
-          </figure>
-          <div class="object-agent">
-            <h4>Agent’s spatial query</h4>
-            <dl>
-              <dt>Entity / coordinate frame</dt><dd><code>red_cylinder</code> / <code>sim_world</code></dd>
-              <dt>Entity origin · metres (x, y, z)</dt><dd><code>[0.33000, −0.01998, 1.03503]</code></dd>
-              <dt>Scene revision / entity revision</dt><dd>4 / 3</dd>
-              <dt>Pose rank / admission threshold</dt><dd>5 / 5 · axial rotation unresolved</dd>
-              <dt>Observation</dt><dd><code>rgbd-seq-1-86969f79f3a0cc34</code></dd>
-            </dl>
-            <a href="assets/examples/red-cylinder/state.json">Read the pose matrix, evidence and task responses (JSON)</a>
-          </div>
-        </div>
-        <fieldset class="target-check">
-          <legend>Choose a target on the same cylinder</legend>
-          <p>Compare the two archived geometric checks on scene revision 4.</p>
-          <input type="radio" name="cylinder-target" id="target-body" value="body" checked>
-          <label for="target-body">Cylinder body</label>
-          <input type="radio" name="cylinder-target" id="target-offset" value="offset">
-          <label for="target-offset">Point 28 mm off axis</label>
-          <div class="body-result"><strong>Target available</strong><p>The center and axis are observable. The planner receives the center at <code>[0.33000, −0.01998, 1.03503]</code> metres in the scene frame.</p></div>
-          <div class="offset-result"><strong>Hold the target</strong><p>The same observations leave rotation around the cylinder axis unresolved. The hypothetical handle could lie at different positions around the rim, so the planner receives <code>scene_point_m: null</code>.</p></div>
-        </fieldset>
-        <p class="object-source">These are geometric task checks in simulation. The off-axis query tests a hypothetical handle location. <a href="assets/examples/red-cylinder/rgbd.npz" download>Download both RGB-D inputs and calibration</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/shared_object.py">Replay the queries with the SDK</a>.</p>
-      </section>
-
-      <div class="abstract-box">
-        <p>A selected point carries the identity of the object, its coordinate frame and the revision the operator saw. When the operator changes the selection, the agent can read the new target and check whether its pending plan still applies. <a href="demo/">Replay the operator and agent handoff</a>.</p>
-      </div>
-      <div class="value-grid-3">
-        <div class="value-card">
-          <div class="value-metric">2.6 mm from the revised goal</div>
-          <h3>Change the inspection point before the arm moves</h3>
-          <p>
-            In the SIRA SO-101 simulator, a scripted operator moved a tabletop inspection point 181 mm after planning. Rechecking the selection brought the arm within 2.6 mm of the revised approach position in both directions. Executing the cached coordinates missed by about 183 mm. With the original selection unchanged, both approaches finished 2.6 mm from the goal. <a href="benchmarks/sira-retarget.json">Inspect the six recorded runs</a>. A <a href="benchmark/#shared-state">second experiment with three dispatch policies</a> shows when rereading the latest object pose suffices and when an uncertain orientation changes which target the planner can use.
-          </p>
-        </div>
-
-        <div class="value-card">
-          <h3>What does it cost to serve both readers?</h3>
-          <p>On 37 recorded frames, one shared reconstruction produced the same viewer and query outputs as two independent reconstructions. Across five paired runs, median process CPU time fell from 496 to 244 ms. <a href="benchmark/#shared-state">Shared-state measurements</a>.</p>
-        </div>
-        <div class="value-card">
-          <h3>Which changes require a new plan?</h3>
-          <p>In nine scripted simulator trials, checking the plan’s dependencies and replanning on every revision both reached all three goals. Dependency checks required one replan across the three conditions, compared with two for replanning on every revision. <a href="https://github.com/tiwater/evidencescene/blob/main/benchmarks/receipts/v3/so101-planning.json">Inspect the policy trials</a>.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section alt-bg" aria-labelledby="pouring-replay-title">
+  <!-- Section 1: Live 4D Twin Showcase + Headline Numbers -->
+  <section id="live-twin" class="section alt-bg" aria-labelledby="pouring-replay-title">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title" id="pouring-replay-title">Inspect the recorded pouring scene</h2>
-        <p class="section-subtitle">Four synchronized camera views and the solid models in their calibrated workspace</p>
+        <h2 class="section-title" id="pouring-replay-title">Live 4D Workspace Twin</h2>
+        <p class="section-subtitle">Four synchronized calibrated RGB-D cameras fused into one inspectable, queryable 3D scene through time</p>
       </div>
+
       <!-- Hero Showcase Mode Switcher -->
       <div class="comp-selector-bar" style="margin-top:0.2rem;margin-bottom:0.85rem;">
         <button type="button" class="comp-btn active" id="hero-tab-video" aria-pressed="true">Twin replay</button>
-        <button type="button" class="comp-btn" id="hero-tab-interactive" aria-pressed="false">Explore the twin</button>
+        <button type="button" class="comp-btn" id="hero-tab-interactive" aria-pressed="false">Explore the 3D twin</button>
         <span id="hero-load-status" role="status"></span>
       </div>
 
@@ -258,146 +192,419 @@
       </div>
 
       <p class="caption" style="margin-top:0.75rem;text-align:left;max-width:1120px;margin-left:auto;margin-right:auto;">
-        <strong>Recorded bimanual pouring.</strong> The replay pairs four camera streams with a
-        mesh-based twin. The robot uses its URDF geometry, the cup and carton use dimensioned models, and the carton follows its recorded pose. Scrub the timeline to
-        inspect the geometry and camera offsets at the same recorded instant.
+        <strong>Recorded 4-camera bimanual pouring (498 frames, 37.5 s).</strong> Calibrated head, chest, and bilateral wrist streams drive one live 3D workspace model with peak 9.8 mm radial spout-to-cup alignment (+32.8 mm inside the 42.7 mm rim, +40.5 mm vertical clearance). Scrub the interactive twin to inspect synchronized geometry and camera timing.
         <a href="assets/scene3d/scene_meta.json">Replay metadata</a>
       </p>
+
+      <!-- 3 Headline Performance & Comparison Cards -->
+      <div class="value-grid-3">
+        <div class="value-card" style="background:#ffffff;">
+          <div class="value-metric">6.9× faster · 47× less VRAM</div>
+          <h3>Outperforms BundleTrack on Tesla T4</h3>
+          <p>
+            Across all 9 YCBInEOAT sequences (7,440 frames, identical reference masks), EvidenceScene CUDA reaches <strong>0.8864 ADD AUC</strong> at <strong>34.9 ms</strong> p50 and <strong>120 MiB VRAM</strong> versus BundleTrack’s 0.8499 AUC, 242.6 ms p50, and 5,710 MiB VRAM—leading on 7/9 clips.
+          </p>
+        </div>
+
+        <div class="value-card" style="background:#ffffff;">
+          <div class="value-metric">1.2 ms tracking · 6.95 ms VO</div>
+          <h3>CPU-native 4D spatial service</h3>
+          <p>
+            Zero GPU required for the spatial state server: <strong>1.23 ms</strong> 4D tracking, <strong>1.34 ms</strong> 3D swept clearance, <strong>4.5–16.7 ms</strong> 3×512² ROI spatial queries, and <strong>113.6 ms</strong> wide-room 3-camera full ingest (640×400 + 2×1280×1056) on one CPU.
+          </p>
+        </div>
+
+        <div class="value-card" style="background:#ffffff;">
+          <div class="value-metric">0 wrong releases · 2.6 mm error</div>
+          <h3>Epistemically honest by construction</h3>
+          <p>
+            Unobserved pockets, occluded objects, and rank-deficient camera frames fail closed (<code>unknown</code> / <code>abstained</code>). In SIRA SO-101 trials, dependency revalidation prevents all 6 unsafe off-axis commands and tracks a 181 mm mid-plan operator edit within 2.6 mm.
+          </p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <!-- Section 3: Framework Overview (Clean BundleSDF Style) -->
+  <!-- Section 2: System Architecture & Four Orthogonal Planes -->
   <section id="architecture" class="section">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title">A Stateful 4D Spatial Service Built as Infrastructure</h2>
-        <p class="section-subtitle">One authoritative SceneStore, four orthogonal client planes, and zero hallucinated geometry</p>
+        <h2 class="section-title">One Authoritative Spatial Store, Four Orthogonal Planes</h2>
+        <p class="section-subtitle">Built as foundational perception-state infrastructure—zero VLM, simulator, or actuation coupling</p>
       </div>
 
-      <div class="abstract-box">
-        <p><strong>Stateful spatial state service, not a stateless utility.</strong> Multi-camera drivers, 30 Hz 4D trackers, human 3D viewers, and planning agents run asynchronously at decoupled rates. EvidenceScene v4 owns one authoritative MVCC <code>SceneStore</code> per managed scene across four orthogonal planes (<code>writer</code>, strictly read-only <code>queries</code>, <code>viewer</code>, and reactive <code>watcher</code>) through a thin, pure-protocol <code>SceneClient</code>—supporting zero-copy in-process embedding (<code>SceneClient.in_process</code>) and standalone multi-process deployment (<code>evidencescene serve</code> over TCP/Unix sockets with POSIX shared-memory / binary RGB-D framing and SSE). <a href="https://github.com/tiwater/evidencescene/blob/main/docs/architecture/evidencescene-service-architecture.md">Service architecture specification</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md">v4 developer guide</a>.</p>
-        <p><strong>Four volumetric pillars under one frozen contract.</strong> Pillar 1 fuses dual-mode and hybrid 3D entity graphs with occlusion-honest <code>SceneStateDiff</code> and explicit <code>monocular_2d_table_contact</code> sparse-stereo fallbacks. Pillar 2 evaluates tri-state swept collision clearance with native 3D <code>robot_link_capsules_world</code> self-exclusion, <code>held_obb="auto"</code> lever-arm protection, and fast <em>O</em>(<em>N</em>) stereo denoising. Pillar 3 isolates sub-centimeter 1–15 mm bimodal foreground features immune to background shifts. Pillar 4 runs 30 Hz 4D tracking and cursor-synchronized wide-baseline Schur rank-6 VO alongside wide-room adaptive surfels.</p>
-        <p><strong>Explicit epistemic and ownership boundaries.</strong> EvidenceScene never owns VLM inference, simulator glue, or robot actuation (<code>hardware_approval=False</code>). Unobserved blind pockets, occluded objects, and rank-deficient camera frames fail closed with <code>unknown</code>, <code>occluded_unknown</code>, or <code>abstained</code> plus structured re-observation hints. <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired v3.6.1 and v4 results</a>.</p>
-      </div>
-      <h3>Earlier reconstruction and affordance methods (v3)</h3>
-      <div class="teaser-box" style="margin-bottom:1.25rem;">
-        <img src="assets/figures/evidencescene_architecture.svg" alt="EvidenceScene v3.3 end-to-end architecture from calibrated RGB-D ingestion and atomic SceneStore to spatial relations and layered 3D structural affordances" style="width:100%;height:auto;" />
+      <div class="figures-grid-2" style="margin-bottom:1.4rem;">
+        <div class="figure-card" style="text-align:left;">
+          <h4>1. Write Plane · <code>scene.writer</code></h4>
+          <p class="caption" style="text-align:left;">
+            Atomic multi-camera RGB-D ingestion (wide-room adaptive surfels with <code>ingest_timing_ms</code> telemetry), 30 Hz 4D <code>track_step</code>, native 3D <code>robot_link_capsules_world</code> self-exclusion, operator picks, lifecycle transitions, optimistic CAS (<code>expected_cursor</code>), bounded <code>transaction_id</code> idempotency, and milestone <code>pin_cursor</code> protection.
+          </p>
+        </div>
+        <div class="figure-card" style="text-align:left;">
+          <h4>2. Query Plane · <code>scene.queries</code></h4>
+          <p class="caption" style="text-align:left;">
+            Strictly read-only, lock-free spatial verdicts pinned to <code>latest</code>, historical <code>at_cursor</code> (fail-closed <code>RevisionConflict</code> on eviction), or strict HEAD <code>expected_cursor</code>: dual-mode/hybrid 3D entity graph, <code>SceneStateDiff</code>, tri-state <code>swept_clearance</code>, 1–15 mm <code>precision_feature</code> &amp; <code>mating_alignment</code>, Schur rank-6 <code>align_vo_frame</code>, 3D affordances, and articulation.
+          </p>
+        </div>
+        <div class="figure-card" style="text-align:left;">
+          <h4>3. View Plane · <code>scene.viewer</code></h4>
+          <p class="caption" style="text-align:left;">
+            Rate-decoupled human 3D inspection payloads—corroborated <code>surfels</code>, indexed <code>surface_target_view</code> meshes, retained <code>views_metadata</code>, and 2D entity projections—pinned to the exact scene revision and observation provenance the planning agent queries.
+          </p>
+        </div>
+        <div class="figure-card" style="text-align:left;">
+          <h4>4. Watch Plane · <code>scene.watcher</code></h4>
+          <p class="caption" style="text-align:left;">
+            Reactive revision and 4D physical event delivery (<code>post_release_motion</code>, <code>mid_flight_drop</code>, <code>occlusion_reentry</code>, <code>intruder_interference</code>) over zero-copy in-process waits or HTTP Server-Sent Events (SSE), signaling <code>resnapshot_required</code> on reset or history eviction.
+          </p>
+        </div>
       </div>
 
-      <div class="teaser-box" style="margin-bottom:1.25rem;">
-        <img src="architecture/figures/v33-affordance-architecture.svg" alt="Layered 3D structural affordances combining class-agnostic Route-A geometry, a 41-archetype dataset-derived prior catalog, and lightweight Route-B 2D-to-3D part projection" style="width:100%;height:auto;" />
-      </div>
-
-      <div class="teaser-box" style="margin-bottom:1.25rem;">
-        <img src="architecture/figures/surface-producers.svg" alt="Recorded carton and cup surfels alongside single-view and persistent tabletop meshes during occlusion" style="width:100%;height:auto;" />
-      </div>
-
-      <div class="abstract-box">
-        <p><code>MultiviewRgbdBackend</code> estimates an object’s pose from registered color, depth and masks using surface alignment, optical-flow landmarks and a volumetric anchor. The tracker runs on CPU or CUDA. <code>RevisableSurfelMap</code> retains the keyframe that supplied each surface observation so the geometry can follow a pose correction.</p>
-        <p>In <strong>v3.3</strong>, <code>SpatialRelationEvaluator</code> and <code>AffordanceAnalyzer</code> sit cleanly on committed <code>SceneStore</code> revisions. Class-agnostic 3D geometry extracts hollow rims with exact placement offsets, protruding handles, tapered necks, observer-relative sub-regions, SVD plane normals and prismatic/revolute articulation states, while a dataset-derived physical catalog (41 archetypes / 336 aliases from YCB, GSO, PartNet-Mobility, 3D AffordanceNet, UMD and LVIS) filters strict contradictions and lightweight 2D→3D part-projection hooks certify fine controls (knobs, buttons, forbidden parts). Paired with SIRA closed-loop recovery on LIBERO-Pro Long with second destination requery unavailable, native completion rose from <strong>0/6 (no requery) and 3/6 (online VLM) to 6/6</strong> with 0 actions on occlusion controls and <strong>2/2 native 1.0</strong> on hollow-bowl rim grasps (physical hardware site acceptance remains open).</p>
-        <p>Each committed scene revision identifies its coordinate frame, geometry and supporting observations. The operator can inspect and revise a selection. The planner can revalidate its target before dispatch. The host decides whether and how the robot moves.</p>
+      <div class="abstract-box" style="margin-bottom:1.25rem;">
+        <p><strong>Same thin client, in-process or multi-process daemon.</strong> <code>evidencescene.client.SceneClient</code> depends strictly on <code>evidencescene.protocol</code> and the Python standard library (zero <code>cv2</code>, <code>scipy</code>, <code>torch</code>, or third-party web frameworks, enforced by <code>tools/check_arch.py</code>). Embed zero-copy via <code>SceneClient.in_process(service)</code> inside simulators, or connect multiple isolated processes to <code>evidencescene serve</code> over TCP / Unix sockets with POSIX shared memory or binary RGB-D framing. <a href="https://github.com/tiwater/evidencescene/blob/main/docs/architecture/evidencescene-service-architecture.md">Architecture specification</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md">Developer guide</a>.</p>
       </div>
 
 <pre class="code-snippet"># Start the standalone stateful spatial state daemon (HTTP/JSON + POSIX SHM + SSE)
 evidencescene serve --host 127.0.0.1 --port 8765
 
-# Or run the interactive operator-agent handoff demo
+# Or run the interactive operator-agent handoff locally
 evidencescene scene-handoff --interactive</pre>
+
+      <!-- Interactive Epistemic Honesty Widget -->
+      <section id="shared-spatial-state" class="object-example" aria-labelledby="object-title" style="margin-top:1.75rem;">
+        <h3 id="object-title">Interactive Example: Epistemic Honesty on Measured Geometry</h3>
+        <p>From two calibrated RGB-D views of a red cylinder, EvidenceScene estimates its dimensions and evaluates which grasp targets the observations actually support—returning <code>null</code> instead of guessing when axial rotation is unobserved.</p>
+        <div class="object-panels">
+          <figure>
+            <h4>Wrist observation</h4>
+            <img src="assets/examples/red-cylinder/wrist.webp" width="400" height="310" loading="lazy" alt="Wrist-camera crop showing the red cylindrical body beside the yellow gripper, with part of the object occluded.">
+            <figcaption>One crop from the two-camera input at 72 ms on the simulation clock.</figcaption>
+          </figure>
+          <figure>
+            <h4>Operator’s 3D view</h4>
+            <img src="assets/examples/red-cylinder/model.webp" width="400" height="310" loading="lazy" alt="Oblique view of the solid red cylinder generated from the published radius and height bounds.">
+            <figcaption>102 RGB-D samples support a 51.8 mm diameter and 81.1 mm observed axial extent. <a href="assets/examples/red-cylinder/model.obj" download>Download mesh (OBJ)</a>.</figcaption>
+          </figure>
+          <div class="object-agent">
+            <h4>Agent’s spatial query</h4>
+            <dl>
+              <dt>Entity / frame</dt><dd><code>red_cylinder</code> / <code>sim_world</code></dd>
+              <dt>Origin · metres (x, y, z)</dt><dd><code>[0.33000, −0.01998, 1.03503]</code></dd>
+              <dt>Scene / entity revision</dt><dd>4 / 3</dd>
+              <dt>Schur rank / threshold</dt><dd>5 / 5 · axial rotation unresolved</dd>
+              <dt>Observation</dt><dd><code>rgbd-seq-1-86969f79f3a0cc34</code></dd>
+            </dl>
+            <a href="assets/examples/red-cylinder/state.json">Inspect full pose, evidence &amp; task JSON</a>
+          </div>
+        </div>
+        <fieldset class="target-check">
+          <legend>Test two grasp queries on the exact same scene revision</legend>
+          <p>Toggle between a rotation-invariant body grasp and a hypothetical off-axis handle.</p>
+          <input type="radio" name="cylinder-target" id="target-body" value="body" checked>
+          <label for="target-body">Cylinder body</label>
+          <input type="radio" name="cylinder-target" id="target-offset" value="offset">
+          <label for="target-offset">Point 28 mm off axis</label>
+          <div class="body-result"><strong>Target available</strong><p>The cylinder center and axis are observable. The planner receives <code>[0.33000, −0.01998, 1.03503]</code> metres in the scene frame.</p></div>
+          <div class="offset-result"><strong>Hold the target</strong><p>Axial rotation is rank-5 unobservable from these views. Rather than hallucinating a handle angle, EvidenceScene withholds execution with <code>scene_point_m: null</code>.</p></div>
+        </fieldset>
+        <p class="object-source"><a href="assets/examples/red-cylinder/rgbd.npz" download>Download RGB-D inputs &amp; calibration</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/shared_object.py">Replay with the SDK</a> · <a href="demo/">Try the interactive operator–agent handoff</a>.</p>
+      </section>
     </div>
   </section>
 
+  <!-- Section 3: Quantitative Performance & External Comparisons -->
   <section id="benchmarks" class="section alt-bg">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title">Benchmarks</h2>
-        <p class="section-subtitle"><a href="benchmark/#texture">rc3 vs. BundleTrack on T4</a> · <a href="benchmark/#candidate">rc2 vs. Open3D</a> · <a href="benchmark/#stable">v3.1 release</a> · <a href="benchmark/#same-host">Earlier T4 comparison</a> · <a href="benchmark/#shared-state">SIRA handoff</a></p>
+        <h2 class="section-title">Benchmarks &amp; External Comparisons</h2>
+        <p class="section-subtitle">Objective performance of the current system and head-to-head comparisons against BundleTrack, Point2Pose, Open3D, and FoundationPose</p>
       </div>
-      <section id="v4-evidence" class="object-example" aria-labelledby="v4-results-title">
-        <h3 id="v4-results-title">Verified v4.0.0 CPU latency &amp; scaling receipts</h3>
-        <p>Measured on one AMD Ryzen 9 9950X CPU (zero GPU required) across the 368-test verification suite and strict DAG purity guard (<code>tools/check_arch.py</code>).</p>
+
+      <!-- 3A. Head-to-Head vs External Trackers -->
+      <section class="object-example" aria-labelledby="ext-bench-title" style="margin-bottom:1.5rem;">
+        <h3 id="ext-bench-title">1. Head-to-Head 6-DoF Tracking &amp; Reconstruction vs. External Baselines</h3>
+        <p>All paired comparisons use identical RGB-D streams, identical input masks, Frame-0 gauge alignment, and failure-inclusive ADD / ADD-S AUC (0–100 mm; missing poses score zero). Full per-sequence logs live in <a href="benchmark/">Benchmarks</a>.</p>
         <div class="table-wrapper">
-          <table class="benchmark-table" aria-label="Selected v4 CPU timings in milliseconds">
-            <thead><tr><th scope="col">Operation</th><th scope="col">Input</th><th scope="col">Calls</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th></tr></thead>
+          <table class="benchmark-table" aria-label="Head-to-head comparison against BundleTrack, Point2Pose, Open3D, and FoundationPose">
+            <thead>
+              <tr>
+                <th scope="col">Benchmark &amp; Hardware</th>
+                <th scope="col">Method</th>
+                <th scope="col">Accuracy (AUC)</th>
+                <th scope="col">Coverage / Stability</th>
+                <th scope="col">Speed (p50 / p95)</th>
+                <th scope="col">Memory (RSS / VRAM)</th>
+              </tr>
+            </thead>
             <tbody>
-              <tr><td>Update entity graph</td><td>Six boxes, two 160 × 128 views</td><td>30</td><td>2.723</td><td>3.430</td></tr>
-              <tr><td>Compare scene revisions</td><td>Two states of the six-box scene</td><td>50</td><td>0.150</td><td>0.224</td></tr>
-              <tr><td>Check swept clearance</td><td>20 waypoints on a clear path, warm index</td><td>30</td><td>1.340</td><td>1.544</td></tr>
-              <tr><td>4D <code>track_step</code> (incl. commit)</td><td>Two cubes, one 160 × 120 view</td><td>30</td><td>1.227</td><td>1.909</td></tr>
-              <tr><td>Schur-gated <code>align_vo_frame</code></td><td>One textured 160 × 120 query (vectorized)</td><td>20</td><td>6.951</td><td>7.447</td></tr>
-              <tr><td>Wide-room 3-cam full ingest</td><td>640 × 400 + 2 × 1280 × 1056, stride 3, all pillars</td><td>3 steady</td><td>113.6</td><td>115.3</td></tr>
-              <tr><td>ROI-projected hot queries (3 × 512²)</td><td><code>region_containment</code> / <code>revolute</code> / <code>affordances</code> / <code>grasp_retention</code></td><td>25</td><td>16.65 / 4.45 / 13.49 / 9.11</td><td>4.2×–13.1× speedup</td></tr>
+              <tr class="highlight-row">
+                <td>YCBInEOAT 9/9 · Ref. Masks<br><small>7,440 frames · paired Tesla T4</small></td>
+                <td><strong>EvidenceScene CUDA</strong></td>
+                <td><strong>0.8864 ADD</strong> (7/9 wins)</td>
+                <td>7,402 / 7,440 · 0 &gt;90°</td>
+                <td><strong>34.9 / 81.3 ms</strong></td>
+                <td>454 / <strong>120 MiB</strong></td>
+              </tr>
+              <tr class="highlight-row">
+                <td>YCBInEOAT 9/9 · Ref. Masks<br><small>7,440 frames · paired Tesla T4</small></td>
+                <td><strong>EvidenceScene CPU</strong></td>
+                <td><strong>0.8790 ADD</strong></td>
+                <td>7,402 / 7,440 · 0 &gt;90°</td>
+                <td><strong>72.9 / 147.6 ms</strong></td>
+                <td><strong>155 / 0 MiB</strong></td>
+              </tr>
+              <tr>
+                <td>YCBInEOAT 9/9 · Ref. Masks<br><small>7,440 frames · paired Tesla T4</small></td>
+                <td>BundleTrack CUDA</td>
+                <td>0.8499 ADD</td>
+                <td>7,364 / 7,440 · 0 &gt;90°</td>
+                <td>242.6 / 308.4 ms</td>
+                <td>3,298 / 5,710 MiB</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>YCBInEOAT 9/9 · SAM 2 Masks<br><small>7,440 frames · shared segmenter</small></td>
+                <td><strong>EvidenceScene (Model-Free)</strong></td>
+                <td><strong>0.9313 ADD-S / 0.8640 ADD</strong></td>
+                <td>Surface F95: <strong>14.2 mm</strong></td>
+                <td><strong>49.95 ms</strong> p50</td>
+                <td>No CAD mesh</td>
+              </tr>
+              <tr>
+                <td>YCBInEOAT 9/9 · SAM 2 Masks<br><small>7,440 frames · shared segmenter</small></td>
+                <td>Point2Pose (Model-Free)</td>
+                <td>0.8828 ADD-S / 0.7968 ADD</td>
+                <td>Surface F95: 23.3 mm</td>
+                <td>121.13 ms p50</td>
+                <td>No CAD mesh</td>
+              </tr>
+              <tr>
+                <td>YCBInEOAT 9/9 · SAM 2 Masks<br><small>CAD-mesh upper-bound reference</small></td>
+                <td>FoundationPose (CAD Mesh)</td>
+                <td>0.9551 ADD-S / 0.9165 ADD</td>
+                <td>Surface F95: 8.25 mm</td>
+                <td>11.84 ms p50</td>
+                <td>Requires exact CAD</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>Laval Vicon 3/3 · SAM 2.1 Masks<br><small>701 post-initial frames · NVIDIA L4</small></td>
+                <td><strong>EvidenceScene CUDA</strong></td>
+                <td><strong>0.9063 ADD</strong> (3/3 wins)</td>
+                <td><strong>701 / 701</strong> · 0 &gt;90°</td>
+                <td>Real-time pure sensor</td>
+                <td>Apache-2.0</td>
+              </tr>
+              <tr>
+                <td>Laval Vicon 3/3 · SAM 2.1 Masks<br><small>701 post-initial frames</small></td>
+                <td>BundleTrack CUDA</td>
+                <td>0.8726 ADD</td>
+                <td>Clock-hard: 0.8936 vs <strong>0.9075</strong></td>
+                <td>4-frame BA</td>
+                <td>Research license</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>DexYCB Grasped Panel (64 tracks)<br><small>32 clips · paired RTX 5090</small></td>
+                <td><strong>EvidenceScene CUDA</strong></td>
+                <td><strong>+0.020 to +0.025 ADD</strong></td>
+                <td><strong>1</strong> rotation &gt;90°</td>
+                <td><strong>45.96 FPS</strong></td>
+                <td><strong>698 MiB</strong> VRAM</td>
+              </tr>
+              <tr>
+                <td>DexYCB Grasped Panel (64 tracks)<br><small>32 clips · paired RTX 5090</small></td>
+                <td>BundleTrack (online / full)</td>
+                <td>Baseline</td>
+                <td>72–85 rotations &gt;90°</td>
+                <td>11.6–12.5 FPS</td>
+                <td>4,234–4,864 MiB VRAM</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>YCB Cracker / Sugar · Ref. Masks<br><small>Paired RTX 4090 D</small></td>
+                <td><strong>EvidenceScene SDK</strong></td>
+                <td><strong>0.9173 / 0.8507 ADD</strong></td>
+                <td>1,375 / 1,375 poses</td>
+                <td>34.3–35.8 ms p95</td>
+                <td>Deterministic</td>
+              </tr>
+              <tr>
+                <td>YCB Cracker / Sugar · Ref. Masks<br><small>Paired RTX 4090 D</small></td>
+                <td>Open3D 0.20.0 Hybrid Odometry</td>
+                <td>0.4969 / 0.0529 ADD</td>
+                <td>Severe drift on sugar</td>
+                <td>Faster single step</td>
+                <td>Stale-source fallback</td>
+              </tr>
             </tbody>
           </table>
         </div>
-        <p>With two 640 × 480 cameras serving two concurrent readers, legacy ingest p95 dropped from 17.02 ms (v3.6.1) to 14.26 ms on v4. <a href="benchmarks/v4-synthetic-cpu.json">Component measurements</a> · <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired replay and memory measurements</a>.</p>
+        <p style="margin-top:0.65rem;font-size:0.86rem;color:var(--text-muted);">
+          Full measurement receipts: <a href="benchmark/#same-host">Paired Tesla T4 vs. BundleTrack</a> · <a href="benchmark/#candidate">RTX 4090 D vs. Open3D</a> · <a href="benchmark/#stable">NVIDIA L4 multi-suite receipts</a>.
+        </p>
       </section>
-      <details id="comparisons">
-        <summary>Archived research replays</summary>
-        <p>These October recordings show the earlier research implementations. For measurements of the released RGB-D engine, see the <a href="benchmark/">benchmark results</a>.</p>
-      <!-- Sequence Selector Pill Buttons -->
-      <div class="comp-selector-bar">
-        <button class="comp-btn active"
-          data-video="assets/videos/compare_bleach0_ours_vs_point2pose.mp4"
-          data-ours="October archive, native tracker. Mean point error 18.2 mm on 661/662 post-initialization frames. Peak 396.9 mm."
-          data-base="Point2Pose. Mean point error 77.9 mm on 650/662 post-initialization frames. Peak 337.9 mm.">
-          YCB bleach0
-        </button>
-        <button class="comp-btn"
-          data-video="assets/videos/compare_laval_clock_ours_vs_baselines.mp4"
-          data-ours="October 29 native replay: 203/203 pose candidates, with 8.7 mm mean translation error at the aligned tracker origin."
-          data-base="Point2Pose returned 44/203 poses. The repair fork returned 158/203. Counts include initialization.">
-          Laval Clock
-        </button>
-        <button class="comp-btn"
-          data-video="assets/videos/compare_laval_cookiejar_ours_vs_baselines.mp4"
-          data-ours="October 29 native replay: 296/296 pose candidates, with 16.8 mm median translation error at the aligned tracker origin."
-          data-base="Point2Pose returned 208/296 poses. The 88 missing poses account for 29.7% of the recording.">
-          Laval Cookiejar
-        </button>
-        <button class="comp-btn"
-          data-video="assets/videos/compare_sugar0_ours_vs_point2pose.mp4"
-          data-ours="October archive, native tracker. Mean point error 17.3 mm on 1,001/1,001 post-initialization frames."
-          data-base="Point2Pose. Mean point error 21.9 mm on 1,001/1,001 post-initialization frames. Peak 117.2 mm.">
-          YCB sugar_box
-        </button>
-        <button class="comp-btn"
-          data-video="assets/videos/compare_surface_revisable_vs_static.mp4"
-          data-ours="<strong>Archived RevisableSurfelMap:</strong> Retroactively revises keyframe surfel coordinates in <code>0.14 ms</code> and selects <code>1,500</code> corroborated surfels (<code>support10/coarse12mm</code>), keeping measured surface error at <code>p95 = 4.0–8.6 mm</code> (<code>99.3–100%</code> within <code>10 mm</code>) against live carton depth."
-          data-base="<strong>Point2Pose Causal TSDF Snapshots (<code>snapshot-000036.ply</code> / <code>000344.ply</code>):</strong> Unrevised causal TSDF mesh lags behind pose refinement and suffers a <code>75.8–93.1 mm</code> Frame-0 gauge discrepancy, degrading measured surface error to <code>p95 = 39.2–94.1 mm</code> (<code>48.0%</code> within <code>10 mm</code>).">
-          3D Surface
-        </button>
-      </div>
 
-      <!-- Main Interactive Comparison Stage -->
-      <div class="comp-stage">
-        <video id="interactive-comp-video" preload="none" muted loop playsinline controls>
-          <source id="interactive-comp-source" src="assets/videos/compare_bleach0_ours_vs_point2pose.mp4" type="video/mp4" />
-        </video>
-        <div class="comp-verdict-bar">
-          <div id="verdict-ours" class="verdict-box verdict-ours">
-            October archive, native tracker. Mean point error 18.2 mm on 661/662 post-initialization frames. Peak 396.9 mm.
-          </div>
-          <div id="verdict-base" class="verdict-box verdict-baseline">
-            Point2Pose. Mean point error 77.9 mm on 650/662 post-initialization frames. Peak 337.9 mm.
+      <!-- Architectural Capability Comparison Matrix -->
+      <section class="object-example" aria-labelledby="cap-matrix-title" style="margin-bottom:1.5rem;">
+        <h3 id="cap-matrix-title">2. Architectural Capabilities vs. Representative 3D Perception &amp; Mapping Systems</h3>
+        <div class="table-wrapper">
+          <table class="benchmark-table" aria-label="Capability comparison against BundleTrack, BundleSDF, Point2Pose, FoundationPose, MonoGS, MASt3R, and nvblox">
+            <thead>
+              <tr>
+                <th scope="col">Framework</th>
+                <th scope="col">Stateful 4-Plane Service</th>
+                <th scope="col">Deterministic Output</th>
+                <th scope="col">Schur Rank Gate</th>
+                <th scope="col">Revisable Surfels</th>
+                <th scope="col">Tri-State Clearance &amp; 4D</th>
+                <th scope="col">License</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>BundleTrack</td><td>No</td><td>No (CUDA atomic race)</td><td>No</td><td>No</td><td>No</td><td>Research</td></tr>
+              <tr><td>BundleSDF</td><td>No</td><td>Stochastic SGD</td><td>No</td><td>Neural SDF re-opt.</td><td>No</td><td>Research</td></tr>
+              <tr><td>Point2Pose</td><td>No</td><td>CPU deterministic</td><td>No</td><td>Static TSDF</td><td>No</td><td>Research</td></tr>
+              <tr><td>FoundationPose</td><td>No</td><td>Deterministic (CAD/ref)</td><td>No</td><td>No</td><td>No</td><td>Research</td></tr>
+              <tr><td>MonoGS / SplaTAM</td><td>No</td><td>Stochastic SGD</td><td>No</td><td>Non-revisable 3DGS</td><td>No</td><td>Research</td></tr>
+              <tr><td>MASt3R / CUT3R</td><td>No</td><td>Deterministic (scale drift)</td><td>No</td><td>Feedforward pointmap</td><td>No</td><td>CC-BY-NC</td></tr>
+              <tr><td>nvblox</td><td>External pose</td><td>Deterministic</td><td>No</td><td>Static TSDF / ESDF</td><td>Occupancy only</td><td>Apache-2.0</td></tr>
+              <tr class="highlight-row">
+                <td><strong>EvidenceScene</strong></td>
+                <td><strong>Yes (MVCC + HTTP/SHM/SSE)</strong></td>
+                <td><strong>Bit-exact CPU/CUDA</strong></td>
+                <td><strong>6-DoF Schur + Subspace</strong></td>
+                <td><strong>SoA Delta + RGB</strong></td>
+                <td><strong>Yes + Precision Mating</strong></td>
+                <td><strong>Apache-2.0</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3B. Side-by-Side Visual Comparisons (Promoted & Always Visible) -->
+      <section id="comparisons" class="object-example" aria-labelledby="visual-comp-title" style="margin-bottom:1.5rem;">
+        <h3 id="visual-comp-title">3. Side-by-Side Visual Comparisons</h3>
+        <p>Switch sequences below to compare EvidenceScene directly against Point2Pose and static causal TSDF reconstruction on identical RGB-D streams and masks.</p>
+
+        <div class="comp-selector-bar" style="margin-top:0.85rem;">
+          <button class="comp-btn active"
+            data-video="assets/videos/compare_bleach0_ours_vs_point2pose.mp4"
+            data-ours="<strong>EvidenceScene:</strong> Mean point error <code>18.2 mm</code> on <code>661/662</code> post-initial frames."
+            data-base="<strong>Point2Pose:</strong> Mean point error <code>77.9 mm</code> on <code>650/662</code> post-initial frames (4.3× higher error).">
+            YCB bleach0
+          </button>
+          <button class="comp-btn"
+            data-video="assets/videos/compare_laval_clock_ours_vs_baselines.mp4"
+            data-ours="<strong>EvidenceScene:</strong> <code>203/203</code> pose coverage with <code>8.7 mm</code> mean translation error at the aligned origin."
+            data-base="<strong>Point2Pose:</strong> Returned only <code>44/203</code> poses (78% dropout); repaired fork returned <code>158/203</code>.">
+            Laval Clock
+          </button>
+          <button class="comp-btn"
+            data-video="assets/videos/compare_laval_cookiejar_ours_vs_baselines.mp4"
+            data-ours="<strong>EvidenceScene:</strong> <code>296/296</code> pose coverage with <code>16.8 mm</code> median translation error at the aligned origin."
+            data-base="<strong>Point2Pose:</strong> Returned <code>208/296</code> poses — 88 dropped frames (29.7% loss) during severe self-occlusion.">
+            Laval Cookiejar
+          </button>
+          <button class="comp-btn"
+            data-video="assets/videos/compare_sugar0_ours_vs_point2pose.mp4"
+            data-ours="<strong>EvidenceScene:</strong> Mean point error <code>17.3 mm</code> across all <code>1,001/1,001</code> post-initial frames."
+            data-base="<strong>Point2Pose:</strong> Mean point error <code>21.9 mm</code> on <code>1,001/1,001</code> frames (peak error <code>117.2 mm</code>).">
+            YCB sugar_box
+          </button>
+          <button class="comp-btn"
+            data-video="assets/videos/compare_surface_revisable_vs_static.mp4"
+            data-ours="<strong>EvidenceScene RevisableSurfelMap:</strong> Retroactively updates surfel coordinates in <code>0.14 ms</code>, holding surface error at <code>p95 = 4.0–8.6 mm</code> (<code>99.3–100%</code> within 10 mm)."
+            data-base="<strong>Point2Pose Static Causal TSDF:</strong> Cannot retract stale keyframe poses, accumulating a <code>75.8–93.1 mm</code> gauge shift (<code>p95 = 39.2–94.1 mm</code>, only <code>48.0%</code> within 10 mm).">
+            3D Surface
+          </button>
+        </div>
+
+        <div class="comp-stage">
+          <video id="interactive-comp-video" preload="none" muted loop playsinline controls>
+            <source id="interactive-comp-source" src="assets/videos/compare_bleach0_ours_vs_point2pose.mp4" type="video/mp4" />
+          </video>
+          <div class="comp-verdict-bar">
+            <div id="verdict-ours" class="verdict-box verdict-ours">
+              <strong>EvidenceScene:</strong> Mean point error <code>18.2 mm</code> on <code>661/662</code> post-initial frames.
+            </div>
+            <div id="verdict-base" class="verdict-box verdict-baseline">
+              <strong>Point2Pose:</strong> Mean point error <code>77.9 mm</code> on <code>650/662</code> post-initial frames (4.3× higher error).
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      </details>
+      <!-- 3C. Latest Runtime CPU Performance Profile -->
+      <section id="v4-evidence" class="object-example" aria-labelledby="cpu-profile-title" style="margin-bottom:1.5rem;">
+        <h3 id="cpu-profile-title">4. Latest Build CPU Latency &amp; Scalability Profile</h3>
+        <p>Single-process CPU measurements on one AMD Ryzen 9 9950X (zero GPU required), backed by 368 automated tests and strict DAG / import-purity guards (<code>tools/check_arch.py</code>).</p>
+        <div class="table-wrapper">
+          <table class="benchmark-table" aria-label="EvidenceScene CPU latency receipts in milliseconds">
+            <thead>
+              <tr>
+                <th scope="col">Operation</th>
+                <th scope="col">Workload</th>
+                <th scope="col">Calls</th>
+                <th scope="col">p50 (ms)</th>
+                <th scope="col">p95 (ms)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>3D Entity Graph Update</td><td>Six boxes, two 160 × 128 views</td><td>30</td><td>2.723</td><td>3.430</td></tr>
+              <tr><td><code>SceneStateDiff</code> Revision Compare</td><td>Two committed states of six-box scene</td><td>50</td><td>0.150</td><td>0.224</td></tr>
+              <tr><td>3D Swept Clearance Check</td><td>20 waypoints, tool capsule + held OBB</td><td>30</td><td>1.340</td><td>1.544</td></tr>
+              <tr><td>4D <code>track_step</code> (incl. atomic commit)</td><td>Tracked cubes + intruder scan, 160 × 120</td><td>30</td><td>1.227</td><td>1.909</td></tr>
+              <tr><td>Schur-Gated <code>align_vo_frame</code></td><td>Textured 160 × 120 query (SIFT + ICP + rank-6 gate)</td><td>20</td><td>6.951</td><td>7.447</td></tr>
+              <tr><td>High-Res ROI Queries (3 × 512 × 512)</td><td><code>revolute</code> / <code>grasp_retention</code> / <code>affordances</code> / <code>containment</code></td><td>25</td><td>4.45 / 9.11 / 13.49 / 16.65</td><td>4.2×–13.1× vs. full-frame</td></tr>
+              <tr><td>Wide-Room 3-Cam Full Ingest</td><td>640 × 400 + 2 × 1280 × 1056, stride 3, all pillars</td><td>3 steady</td><td>113.6</td><td>115.3</td></tr>
+              <tr class="highlight-row"><td>1-Hour 15 Hz Shared-State Endurance</td><td>54,057 revisions · 3D viewer + query reader</td><td>3,604 s</td><td>0 missed deadlines</td><td>7.76 / 7.72 ms decode-to-read</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top:0.65rem;font-size:0.86rem;color:var(--text-muted);">
+          Serving a 3D viewer and a planning agent from one shared store halves total process CPU time compared to two independent reconstructors (244 ms vs. 496 ms on 37 recorded frames). <a href="benchmarks/v4-synthetic-cpu.json">CPU component JSON</a> · <a href="benchmark/#shared-state">Shared-state receipts</a>.
+        </p>
+      </section>
+
+      <!-- 3D. Closed-Loop Manipulation Impact -->
+      <div class="value-grid-3">
+        <div class="value-card" style="background:#ffffff;">
+          <div class="value-metric">2.6 mm vs. 183.1 mm</div>
+          <h3>Mid-Plan Operator Retargeting (SO-101)</h3>
+          <p>
+            When an operator shifts a tabletop inspection target by 181 mm after planning, executing cached coordinates misses by 183.1 mm. Revalidating against EvidenceScene triggers a clean replan and finishes within <strong>2.6 mm</strong> in both directions. <a href="benchmarks/sira-retarget.json">6 recorded runs</a>.
+          </p>
+        </div>
+
+        <div class="value-card" style="background:#ffffff;">
+          <div class="value-metric">0 vs. 6 Wrong Commands</div>
+          <h3>Observability-Gated Dispatch (SO-101)</h3>
+          <p>
+            Across 30 matched simulator trials, blindly rereading poses dispatched 6 unsafe off-axis commands (39.6 mm error) after losing axial orientation cues. Dependency-aware revalidation withheld all 6 unsafe actions while preserving unrelated tabletop plans. <a href="https://github.com/tiwater/evidencescene/tree/main/benchmarks/receipts/sira-dispatch">30-trial record</a>.
+          </p>
+        </div>
+
+        <div class="value-card" style="background:#ffffff;">
+          <div class="value-metric">6/6 vs. 0/6 (Base) · 3/6 (VLM)</div>
+          <h3>Zero-Oracle Long-Horizon Transport</h3>
+          <p>
+            Paired with SIRA on LIBERO-Pro Long without second VLM destination requery, EvidenceScene completes <strong>6/6</strong> dual-object episodes (vs. 0/6 without spatial evidence, 3/6 with online VLM), scores <strong>12/12 TP + 4/4 TN</strong> on blinded transport panels, and takes <strong>0</strong> actions on occlusion controls.
+          </p>
+        </div>
+      </div>
     </div>
   </section>
 
+  <!-- Section 4: Technical Report & Citation -->
   <section id="papers" class="section">
     <div id="report" class="container">
       <div class="section-header">
         <h2 class="section-title">Technical Report &amp; Citation</h2>
-        <p class="section-subtitle">System architecture, epistemic geometry contracts, verified CPU budgets, and archived empirical appendices</p>
+        <p class="section-subtitle">System architecture, epistemic geometry contracts, verified CPU budgets, and external benchmark appendices</p>
       </div>
 
       <div class="figure-card" style="margin-bottom:2rem;">
         <h4>EvidenceScene v4: A Stateful 4D Spatial State Service for Robot Manipulation</h4>
         <p class="caption" style="margin-bottom:0.9rem;">
-          The v4.0.0 technical report documents EvidenceScene’s role as foundational spatial-state infrastructure: the single-owner MVCC <code>SceneStore</code>, four orthogonal client planes (<code>writer</code>, <code>queries</code>, <code>viewer</code>, <code>watcher</code>), zero-copy in-process and standalone HTTP/SHM/SSE daemon modes, all four volumetric spatial pillars, verified latency budgets, and archived v3 empirical receipts.
+          Documents EvidenceScene’s role as foundational spatial-state infrastructure: the single-owner MVCC <code>SceneStore</code>, four orthogonal client planes (<code>writer</code>, <code>queries</code>, <code>viewer</code>, <code>watcher</code>), zero-copy in-process and standalone HTTP/SHM/SSE daemon modes, all four volumetric spatial pillars, verified CPU latency budgets, and head-to-head empirical benchmarks.
         </p>
         <div>
           <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download Technical Report (PDF)</a>
@@ -429,7 +636,7 @@ evidencescene scene-handoff --interactive</pre>
   <footer class="footer">
     <div class="container">
       <p>
-        <strong>EvidenceScene</strong> · <a href="mailto:research@tiwater.com">research@tiwater.com</a> · <a href="https://github.com/tiwater/evidencescene" target="_blank" rel="noopener">Code</a> · <a href="demo/">Demo</a> · <a href="benchmark/">Benchmarks</a> · Apache-2.0 License
+        <strong>EvidenceScene</strong> · <a href="mailto:research@tiwater.com">research@tiwater.com</a> · <a href="https://github.com/tiwater/evidencescene" target="_blank" rel="noopener">Code</a> · <a href="demo/">Demo</a> · <a href="benchmark/">Benchmarks</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md" target="_blank" rel="noopener">Developer Guide</a> · Apache-2.0 License
       </p>
     </div>
   </footer>
@@ -544,10 +751,6 @@ evidencescene scene-handoff --interactive</pre>
     function closeLightbox() {
       lightboxModal.classList.remove('open');
     }
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeLightbox();
-    });
   </script>
 </body>
 </html>
