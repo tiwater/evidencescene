@@ -482,8 +482,11 @@ def fit_oriented_box_3d(
         raise ValueError("fit_oriented_box_3d requires at least one 3D point")
 
     z = pts[:, 2]
-    z_lo = float(np.percentile(z, 2)) if len(pts) >= 12 else float(z.min())
-    z_hi = float(np.percentile(z, 98)) if len(pts) >= 12 else float(z.max())
+    if len(pts) >= 12:
+        z_lo_f, z_hi_f = np.percentile(z, [2, 98])
+        z_lo, z_hi = float(z_lo_f), float(z_hi_f)
+    else:
+        z_lo, z_hi = float(z.min()), float(z.max())
     dz = max(float(min_extent_m), z_hi - z_lo)
     cz = 0.5 * (z_lo + z_hi)
 
@@ -582,24 +585,32 @@ def _backproject_view_points(
     stride: int = 2,
     pixel_mask: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Vectorized OpenCV back-projection returning (world_pts_nx3, rgb_nx3)."""
+    """Vectorized OpenCV back-projection returning (world_pts_nx3, rgb_nx3) without full-frame mask allocation."""
     st = max(1, int(stride))
-    eff = view.effective_valid_mask()
-    if pixel_mask is not None:
-        eff = eff & pixel_mask
     if st > 1:
-        sub_mask = eff[::st, ::st]
+        z_sub = view.depth_m[::st, ::st]
+        sub_mask = np.isfinite(z_sub) & (z_sub >= float(view.min_depth_m)) & (z_sub <= float(view.max_depth_m))
+        if view.valid_mask is not None:
+            sub_mask &= np.asarray(view.valid_mask[::st, ::st], dtype=np.bool_)
+        if view.exclude_mask is not None:
+            sub_mask &= ~np.asarray(view.exclude_mask[::st, ::st], dtype=np.bool_)
+        if pixel_mask is not None:
+            sub_mask &= np.asarray(pixel_mask[::st, ::st], dtype=np.bool_)
         vs, us = np.nonzero(sub_mask)
         if len(vs) == 0:
             return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.uint8)
+        zs = z_sub[vs, us].astype(np.float64)
         vs_abs = vs * st
         us_abs = us * st
     else:
+        eff = view.effective_valid_mask()
+        if pixel_mask is not None:
+            eff = eff & pixel_mask
         vs_abs, us_abs = np.nonzero(eff)
         if len(vs_abs) == 0:
             return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.uint8)
+        zs = view.depth_m[vs_abs, us_abs].astype(np.float64)
 
-    zs = view.depth_m[vs_abs, us_abs].astype(np.float64)
     K = view.intrinsics_3x3
     fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
     xc = (us_abs.astype(np.float64) - cx) * zs / fx
@@ -747,13 +758,21 @@ def _cluster_mask_free_3d(
     valid_ids = [int(cid) for cid in range(1, len(counts)) if int(counts[cid]) >= int(min_cluster_points)]
     valid_ids.sort(key=lambda cid: int(counts[cid]), reverse=True)
     valid_ids = valid_ids[:max_entities]
+    if not valid_ids:
+        return []
+
+    # Single O(N log N) sort partitions all candidate clusters without N_clusters full scans
+    order = np.argsort(pt_labels, kind="mergesort")
+    sorted_lbl = pt_labels[order]
+    starts = np.searchsorted(sorted_lbl, valid_ids, side="left")
+    ends = np.searchsorted(sorted_lbl, valid_ids, side="right")
 
     clusters: list[dict[str, Any]] = []
-    for cid in valid_ids:
-        sel = pt_labels == cid
-        c_pts = pts_w[sel]
-        c_rgb = rgb_u8[sel]
-        c_cams = np.unique(cam_indices[sel])
+    for cid_idx, cid in enumerate(valid_ids):
+        idx_slice = order[int(starts[cid_idx]) : int(ends[cid_idx])]
+        c_pts = pts_w[idx_slice]
+        c_rgb = rgb_u8[idx_slice]
+        c_cams = np.unique(cam_indices[idx_slice])
         cavity, children = _detect_cavity_and_interior_split(c_pts, c_rgb, cell_m=max(0.008, eff_cell))
         keep_mask = cavity.pop("_container_keep_mask", None)
         if keep_mask is not None and int(np.sum(keep_mask)) >= min_cluster_points:
@@ -947,15 +966,14 @@ def _evaluate_obb_ray_visibility(
         if not np.any(in_fov):
             continue
         any_in_fov = True
-        eff = view.effective_valid_mask()
         ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
         vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
         z_e = z_exp[in_fov]
-        val = eff[vi, ui]
+        val, z_obs_all = view.effective_valid_at(vi, ui)
         if float(np.mean(val)) < 0.45:
             masked_cams.append(view.camera_id)
             continue
-        z_obs = view.depth_m[vi[val], ui[val]].astype(np.float64)
+        z_obs = z_obs_all[val]
         z_e_v = z_e[val]
         dz = z_obs - z_e_v
         # Foreground occlusion (strictly closer to camera than OBB front!)
@@ -1031,13 +1049,12 @@ def _is_underside_gap_observed_free(
         in_fov = (z_exp >= view.min_depth_m) & (z_exp <= view.max_depth_m) & (u >= 0.0) & (u < w) & (v >= 0.0) & (v < h)
         if not np.any(in_fov):
             continue
-        eff = view.effective_valid_mask()
         ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
         vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
-        val = eff[vi, ui]
+        val, z_obs_all = view.effective_valid_at(vi, ui)
         if not np.any(val):
             continue
-        z_obs = view.depth_m[vi[val], ui[val]].astype(np.float64)
+        z_obs = z_obs_all[val]
         z_e = z_exp[in_fov][val]
         carved = int(np.sum((z_obs - z_e) > free_margin_m))
         if carved >= 2 or (gap < 0.065 and carved >= 1):
@@ -1093,8 +1110,12 @@ def build_volumetric_entity_graph(
     all_pts_list: list[np.ndarray] = []
     all_rgb_list: list[np.ndarray] = []
     all_cam_idx_list: list[np.ndarray] = []
+    resolutions: dict[str, list[int]] = {}
+    effective_strides: dict[str, int] = {}
     for cidx, view in enumerate(views):
         eff_st = max(int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 28000.0))))
+        resolutions[view.camera_id] = [int(view.height), int(view.width)]
+        effective_strides[view.camera_id] = int(eff_st)
         pw, rgb = _backproject_view_points(view, stride=eff_st)
         if len(pw):
             all_pts_list.append(pw)
@@ -1110,9 +1131,11 @@ def build_volumetric_entity_graph(
         all_rgb = np.zeros((0, 3), dtype=np.uint8)
         all_cam_idx = np.zeros((0,), dtype=np.int32)
 
+    input_point_count = int(len(all_pts))
     z_plane = float(support_plane_z_m) if support_plane_z_m is not None else _estimate_support_plane_z(all_pts)
 
     # Step 2: Dual-mode cluster extraction (mask-assisted vs mask-free)
+    foreground_point_count = 0
     if mask_hints:
         mode = "mask_assisted"
         raw_clusters = _extract_mask_proposals_3d(
@@ -1122,9 +1145,11 @@ def build_volumetric_entity_graph(
             min_cluster_points=min(min_cluster_points, 10),
             voxel_size_m=voxel_size_m,
         )
+        foreground_point_count = sum(int(len(rc["pts_w"])) for rc in raw_clusters)
     else:
         mode = "mask_free"
         fg_mask = all_pts[:, 2] >= (z_plane + 0.010) if len(all_pts) else np.zeros((0,), dtype=bool)
+        foreground_point_count = int(np.sum(fg_mask))
         raw_c = _cluster_mask_free_3d(
             all_pts[fg_mask],
             all_rgb[fg_mask],
@@ -1146,6 +1171,8 @@ def build_volumetric_entity_graph(
         ]
 
     # Step 3: Fit OrientedBox3D, HeightDistribution3D, Lab signature per candidate
+    inv_v_cnt = 1.0 / max(float(voxel_size_m), 1e-3)
+    vox_off = 1 << 20
     candidates: list[dict[str, Any]] = []
     for rc in raw_clusters:
         pts_w = rc["pts_w"]
@@ -1165,7 +1192,9 @@ def build_volumetric_entity_graph(
             clearance_above_support_m=q10 - z_plane,
         )
         mean_lab, lab_hist = _fast_lab_signature(rgb_u8)
-        vox_cnt = int(len(np.unique(np.floor(pts_w / max(voxel_size_m, 1e-3)).astype(np.int64), axis=0)))
+        ijk = np.floor(pts_w * inv_v_cnt).astype(np.int64)
+        packed = ((ijk[:, 0] + vox_off) << 42) | ((ijk[:, 1] + vox_off) << 21) | (ijk[:, 2] + vox_off)
+        vox_cnt = int(len(np.unique(packed)))
         candidates.append(
             {
                 "pts_w": pts_w,
@@ -1234,38 +1263,53 @@ def build_volumetric_entity_graph(
             if prev_states and eid in prev_states:
                 used_prev_ids.add(eid)
 
-    # 4b. Greedy cost matching for remaining candidates against unmatched previous states
+    # 4b. Vectorized greedy cost matching for remaining candidates against unmatched previous states
     if prev_states:
-        pairs: list[tuple[float, int, str]] = []
-        for idx, cand in enumerate(candidates):
-            if assigned_eids[idx] is not None:
-                continue
-            c_pos = cand["obb"].center_array()
-            c_ext = cand["obb"].extents_array()
-            for peid, pstate in prev_states.items():
-                if peid in used_prev_ids or peid in used_all_ids:
-                    continue
-                p_pos = pstate.obb.center_array()
-                dist = float(np.linalg.norm(c_pos - p_pos))
-                if dist > 0.30:
-                    continue
-                p_ext = pstate.obb.extents_array()
-                ext_err = float(np.linalg.norm(np.sort(c_ext) - np.sort(p_ext))) / max(0.04, float(np.linalg.norm(p_ext)))
-                lsim = _lab_similarity(cand["mean_lab"], cand["lab_hist"], pstate.mean_lab, pstate.lab_hist)
-                # Reject wildly foreign color/size matches if displaced significantly
-                if dist > 0.05 and (lsim < 0.50 or ext_err > 0.75):
-                    continue
-                if lsim < 0.35 and ext_err > 0.60:
-                    continue
-                cost = dist + 0.12 * ext_err + 0.10 * (1.0 - lsim)
-                pairs.append((cost, idx, peid))
-        pairs.sort(key=lambda item: item[0])
-        for _cost, idx, peid in pairs:
-            if assigned_eids[idx] is not None or peid in used_prev_ids:
-                continue
-            assigned_eids[idx] = peid
-            used_prev_ids.add(peid)
-            used_all_ids.add(peid)
+        unmatched_c_idx = [idx for idx in range(len(candidates)) if assigned_eids[idx] is None]
+        unmatched_p_items = [
+            (peid, pstate)
+            for peid, pstate in prev_states.items()
+            if peid not in used_prev_ids and peid not in used_all_ids
+        ]
+        if unmatched_c_idx and unmatched_p_items:
+            c_pos_mat = np.array([candidates[i]["obb"].center_xyz_m for i in unmatched_c_idx], dtype=np.float64)
+            p_pos_mat = np.array([ps.obb.center_xyz_m for _, ps in unmatched_p_items], dtype=np.float64)
+            dist_mat = np.linalg.norm(c_pos_mat[:, None, :] - p_pos_mat[None, :, :], axis=2)
+            near_c, near_p = np.nonzero(dist_mat <= 0.30)
+            if len(near_c):
+                c_ext_s = np.sort(np.array([candidates[i]["obb"].extents_xyz_m for i in unmatched_c_idx], dtype=np.float64), axis=1)
+                p_ext_s = np.sort(np.array([ps.obb.extents_xyz_m for _, ps in unmatched_p_items], dtype=np.float64), axis=1)
+                p_ext_norm = np.maximum(0.04, np.linalg.norm(p_ext_s, axis=1))
+                c_lab = np.array([candidates[i]["mean_lab"] for i in unmatched_c_idx], dtype=np.float64)
+                p_lab = np.array([ps.mean_lab for _, ps in unmatched_p_items], dtype=np.float64)
+                c_hist = np.array([candidates[i]["lab_hist"] for i in unmatched_c_idx], dtype=np.float64)
+                p_hist = np.array([ps.lab_hist for _, ps in unmatched_p_items], dtype=np.float64)
+
+                dists_v = dist_mat[near_c, near_p]
+                ext_err_v = np.linalg.norm(c_ext_s[near_c] - p_ext_s[near_p], axis=1) / p_ext_norm[near_p]
+                cos_v = np.clip(np.sum(c_hist[near_c] * p_hist[near_p], axis=1), 0.0, 1.0)
+                dl = c_lab[near_c] - p_lab[near_p]
+                d_lab = np.sqrt(0.35 * dl[:, 0] ** 2 + dl[:, 1] ** 2 + dl[:, 2] ** 2)
+                mean_sim_v = np.clip(1.0 - d_lab / 72.0, 0.0, 1.0)
+                lsim_v = 0.55 * cos_v + 0.45 * mean_sim_v
+
+                valid_pair = ~(
+                    ((dists_v > 0.05) & ((lsim_v < 0.50) | (ext_err_v > 0.75)))
+                    | ((lsim_v < 0.35) & (ext_err_v > 0.60))
+                )
+                if np.any(valid_pair):
+                    costs_v = dists_v[valid_pair] + 0.12 * ext_err_v[valid_pair] + 0.10 * (1.0 - lsim_v[valid_pair])
+                    vc = near_c[valid_pair]
+                    vp = near_p[valid_pair]
+                    order_p = np.argsort(costs_v)
+                    for k in order_p:
+                        idx = unmatched_c_idx[int(vc[k])]
+                        peid = unmatched_p_items[int(vp[k])][0]
+                        if assigned_eids[idx] is not None or peid in used_prev_ids:
+                            continue
+                        assigned_eids[idx] = peid
+                        used_prev_ids.add(peid)
+                        used_all_ids.add(peid)
 
     # 4c. Deterministic ID allocation for newly appeared entities
     next_seq = 0
@@ -1298,14 +1342,25 @@ def build_volumetric_entity_graph(
     relation_edges: list[VolumetricRelationEdge] = []
 
     eids_list = list(visible_meta_by_id.keys())
+    # Precompute compact XY bounding circles to prune >90% of O(N^2) pair checks in dense clutter
+    xy_bounds: dict[str, tuple[float, float, float]] = {}
+    for eid in eids_list:
+        obb_e: OrientedBox3D = visible_meta_by_id[eid]["obb"]
+        r_xy = 0.5 * math.hypot(obb_e.extents_xyz_m[0], obb_e.extents_xyz_m[1])
+        xy_bounds[eid] = (obb_e.center_xyz_m[0], obb_e.center_xyz_m[1], r_xy)
+
     # 5a. Containment (`contained_in`) & Object-on-Object Support (`supported_by`)
     for i, a_id in enumerate(eids_list):
         a_cand = visible_meta_by_id[a_id]
         a_obb: OrientedBox3D = a_cand["obb"]
         a_h: HeightDistribution3D = a_cand["height"]
         a_pts = visible_pts_by_id[a_id]
+        ax, ay, ar_xy = xy_bounds[a_id]
         for j, b_id in enumerate(eids_list):
             if i == j:
+                continue
+            bx, by, br_xy = xy_bounds[b_id]
+            if math.hypot(ax - bx, ay - by) > (ar_xy + br_xy + 0.015):
                 continue
             b_cand = visible_meta_by_id[b_id]
             b_obb: OrientedBox3D = b_cand["obb"]
@@ -1559,6 +1614,11 @@ def build_volumetric_entity_graph(
         latency_ms=elapsed_ms,
         metrics={
             "camera_count": len(views),
+            "resolutions": resolutions,
+            "effective_strides": effective_strides,
+            "input_point_count": input_point_count,
+            "foreground_point_count": foreground_point_count,
+            "candidate_cluster_count": len(candidates),
             "entity_count": len(states_3d),
             "edge_count": len(relation_edges),
             "mask_hint_count": len(mask_hints),

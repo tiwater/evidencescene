@@ -337,6 +337,64 @@ class MaskRegionMatch:
     reason: str
 
 
+_DEPTH_VERIFY_LOCK = Lock()
+_DEPTH_SHA256_VERIFICATIONS = 0
+
+
+def get_depth_verification_count() -> int:
+    """Return the cumulative count of full-frame SHA-256 depth verifications executed in-process."""
+    with _DEPTH_VERIFY_LOCK:
+        return int(_DEPTH_SHA256_VERIFICATIONS)
+
+
+def reset_depth_verification_count() -> None:
+    """Reset the in-process full-frame SHA-256 depth verification counter (for diagnostics/benchmarks)."""
+    global _DEPTH_SHA256_VERIFICATIONS
+    with _DEPTH_VERIFY_LOCK:
+        _DEPTH_SHA256_VERIFICATIONS = 0
+
+
+def _record_depth_sha256_verification() -> None:
+    global _DEPTH_SHA256_VERIFICATIONS
+    with _DEPTH_VERIFY_LOCK:
+        _DEPTH_SHA256_VERIFICATIONS += 1
+
+
+@dataclass(frozen=True)
+class VerifiedDepthBuffer:
+    """Immutable uint16 depth grid verified once against a ``RegisteredDepth`` binding.
+
+    Because the backing payload is immutable Python ``bytes`` and ``pixels`` exposes a
+    read-only NumPy view over those exact bytes, repeated free-space or swept-path
+    queries against the same camera observation can validate the binding in O(1)
+    without re-copying or re-hashing the depth map on every query.
+    """
+
+    camera_frame: str
+    calibration_id: str
+    depth_mm_sha256: str
+    image_shape: tuple[int, int]
+    _data: bytes = field(repr=False)
+    observation_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self._data, bytes):
+            raise TypeError("VerifiedDepthBuffer requires immutable bytes backing")
+        h, w = int(self.image_shape[0]), int(self.image_shape[1])
+        if h <= 0 or w <= 0 or len(self._data) != h * w * 2:
+            raise ValueError("VerifiedDepthBuffer byte length mismatches uint16 image_shape")
+        object.__setattr__(self, "image_shape", (h, w))
+
+    @cached_property
+    def pixels(self) -> np.ndarray:
+        """Read-only ``(H, W)`` uint16 view backed by the immutable verified bytes."""
+        return np.frombuffer(self._data, dtype=np.uint16).reshape(self.image_shape)
+
+    @property
+    def nbytes(self) -> int:
+        return len(self._data)
+
+
 @dataclass(frozen=True)
 class RegisteredDepth:
     camera_frame: str
@@ -354,12 +412,62 @@ class RegisteredDepth:
             raise ValueError("Invalid rectified pinhole intrinsics")
         object.__setattr__(self, "intrinsics", values)
 
-    def verified_pixels(self, depth_mm, image_shape, *, cursor: SceneCursor | None = None):
+    def pin_verified_depth(
+        self,
+        depth_mm,
+        image_shape,
+        *,
+        observation_id: str | None = None,
+        cursor: SceneCursor | None = None,
+    ) -> VerifiedDepthBuffer:
+        """Verify uint16 depth once and return an immutable ``VerifiedDepthBuffer`` reusable across queries."""
+        expected_shape = (int(image_shape[0]), int(image_shape[1]))
+        if isinstance(depth_mm, VerifiedDepthBuffer):
+            if depth_mm.image_shape != expected_shape:
+                raise ValueError("Expected uint16 millimetres in the registered image grid")
+            if (
+                depth_mm.depth_mm_sha256 != self.depth_mm_sha256
+                or depth_mm.camera_frame != self.camera_frame
+                or depth_mm.calibration_id != self.calibration_id
+            ):
+                raise RevisionConflict("Depth pixels differ from the published binding", cursor=cursor)
+            if observation_id is not None and depth_mm.observation_id is not None and depth_mm.observation_id != observation_id:
+                raise RevisionConflict("Verified depth belongs to a different observation", cursor=cursor)
+            return depth_mm
         depth = np.asarray(depth_mm)
-        if depth.dtype != np.uint16 or depth.shape != image_shape:
+        if depth.dtype != np.uint16 or depth.shape != expected_shape:
+            raise ValueError("Expected uint16 millimetres in the registered image grid")
+        data = depth.tobytes()
+        _record_depth_sha256_verification()
+        if hashlib.sha256(data).hexdigest() != self.depth_mm_sha256:
+            raise RevisionConflict("Depth pixels differ from the published binding", cursor=cursor)
+        return VerifiedDepthBuffer(
+            camera_frame=self.camera_frame,
+            calibration_id=self.calibration_id,
+            depth_mm_sha256=self.depth_mm_sha256,
+            image_shape=expected_shape,
+            _data=data,
+            observation_id=observation_id,
+        )
+
+    def verified_pixels(self, depth_mm, image_shape, *, cursor: SceneCursor | None = None):
+        expected_shape = (int(image_shape[0]), int(image_shape[1]))
+        if isinstance(depth_mm, VerifiedDepthBuffer):
+            if depth_mm.image_shape != expected_shape:
+                raise ValueError("Expected uint16 millimetres in the registered image grid")
+            if (
+                depth_mm.depth_mm_sha256 != self.depth_mm_sha256
+                or depth_mm.camera_frame != self.camera_frame
+                or depth_mm.calibration_id != self.calibration_id
+            ):
+                raise RevisionConflict("Depth pixels differ from the published binding", cursor=cursor)
+            return depth_mm.pixels
+        depth = np.asarray(depth_mm)
+        if depth.dtype != np.uint16 or depth.shape != expected_shape:
             raise ValueError("Expected uint16 millimetres in the registered image grid")
         # Pin the caller-owned bytes for both the digest and the measurement.
         data = depth.tobytes()
+        _record_depth_sha256_verification()
         if hashlib.sha256(data).hexdigest() != self.depth_mm_sha256:
             raise RevisionConflict("Depth pixels differ from the published binding", cursor=cursor)
         return np.frombuffer(data, np.uint16).reshape(depth.shape)
@@ -1008,6 +1116,21 @@ class SpatialSnapshot:
             status, label = "conflict", None
         return EntityCategory(self.cursor, entity_id, status, label, tuple(evidence))
 
+    def pin_verified_depth(self, source_id: str, observation_id: str, depth_mm) -> VerifiedDepthBuffer:
+        """Verify and pin one camera observation's uint16 depth map into an immutable ``VerifiedDepthBuffer``."""
+        view = self.semantic_views.get(source_id)
+        if view is None or view.observation_id != observation_id:
+            raise RevisionConflict("Depth pinning requires the pinned RGB observation", cursor=self.cursor)
+        binding = view.registered_depth
+        if binding is None:
+            raise ValueError("No registered depth binding for this observation")
+        return binding.pin_verified_depth(
+            depth_mm,
+            (view.image_height, view.image_width),
+            observation_id=observation_id,
+            cursor=self.cursor,
+        )
+
     def free_space_at_points(self, source_id, observation_id, camera_points_m, depth_mm, *,
                              minimum_depth_m, maximum_depth_m, uncertainty_m):
         """Check individual points in the bound optical frame against four registered depth samples."""
@@ -1017,6 +1140,8 @@ class SpatialSnapshot:
         binding = view.registered_depth
         if binding is None:
             raise ValueError("No registered depth binding for this observation")
+        if isinstance(depth_mm, VerifiedDepthBuffer) and depth_mm.observation_id is not None and depth_mm.observation_id != observation_id:
+            raise RevisionConflict("Verified depth belongs to a different observation", cursor=self.cursor)
         depth = binding.verified_pixels(depth_mm, (view.image_height, view.image_width), cursor=self.cursor)
         if not np.isfinite(uncertainty_m) or uncertainty_m < 0:
             raise ValueError("Expected finite nonnegative depth uncertainty")
@@ -1035,6 +1160,39 @@ class SpatialSnapshot:
                 "depth": binding, "sensor_clock_id": view.sensor_clock_id, "observation_ns": view.observation_ns,
                 "minimum_depth_m": minimum_depth_m, "maximum_depth_m": maximum_depth_m,
                 "uncertainty_m": uncertainty_m, "samples": samples}
+
+    def free_space_batch(
+        self,
+        camera_queries: Sequence[tuple[str, str, Any, Any]],
+        *,
+        minimum_depth_m: float,
+        maximum_depth_m: float,
+        uncertainty_m: float,
+    ) -> list[dict[str, Any]]:
+        """Evaluate multiple per-camera free-space point batches while verifying each unique observation at most once."""
+        pinned_cache: dict[tuple[str, str, int], VerifiedDepthBuffer] = {}
+        results: list[dict[str, Any]] = []
+        for source_id, observation_id, camera_points_m, depth_mm in camera_queries:
+            if isinstance(depth_mm, VerifiedDepthBuffer):
+                buf = depth_mm
+            else:
+                cache_key = (str(source_id), str(observation_id), id(depth_mm))
+                buf = pinned_cache.get(cache_key)
+                if buf is None:
+                    buf = self.pin_verified_depth(source_id, observation_id, depth_mm)
+                    pinned_cache[cache_key] = buf
+            results.append(
+                self.free_space_at_points(
+                    source_id,
+                    observation_id,
+                    camera_points_m,
+                    buf,
+                    minimum_depth_m=minimum_depth_m,
+                    maximum_depth_m=maximum_depth_m,
+                    uncertainty_m=uncertainty_m,
+                )
+            )
+        return results
 
     def _candidate_pair(self, source_id, observation_id, first_index, second_index):
         view = self.semantic_views.get(source_id)

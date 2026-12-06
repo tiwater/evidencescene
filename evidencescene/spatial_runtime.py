@@ -27,7 +27,9 @@ import time
 from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
+from scipy.spatial.transform import Rotation as _ScipyRotation
 
+from evidencescene.contact_verification import CalibratedDepthRayView
 from evidencescene.observability.factor_graph_observability import (
     build_se3_landmark_jacobians,
     evaluate_schur_observability_gate,
@@ -120,11 +122,15 @@ class EntityObservationHint:
 def _normalize_se3(mat: Any) -> np.ndarray:
     arr = np.asarray(mat, dtype=np.float64).reshape(4, 4)
     out = np.eye(4, dtype=np.float64)
-    u, _, vt = np.linalg.svd(arr[:3, :3])
-    rot = u @ vt
-    if np.linalg.det(rot) < 0:
-        u[:, -1] *= -1.0
+    r_in = arr[:3, :3]
+    if float(np.max(np.abs(r_in.T @ r_in - np.eye(3)))) < 1e-5 and float(np.linalg.det(r_in)) > 0.0:
+        rot = r_in
+    else:
+        u, _, vt = np.linalg.svd(r_in)
         rot = u @ vt
+        if np.linalg.det(rot) < 0:
+            u[:, -1] *= -1.0
+            rot = u @ vt
     out[:3, :3] = rot
     out[:3, 3] = arr[:3, 3]
     return out
@@ -183,14 +189,41 @@ def _voxel_colors_and_visibility(cam_world_points, vkeys, inv_voxel):
     return surfel_rgb_arr, visible_voxels
 
 
+def _rgbd_buffer_sample_sig(
+    rgb_u8: np.ndarray,
+    depth_f32: np.ndarray,
+    valid_mask: np.ndarray | None,
+    exclude_mask: np.ndarray | None,
+) -> tuple[Any, ...]:
+    """Sub-10us coarse content signature for deduplicating repeated RGB-D observations."""
+    h, w = int(depth_f32.shape[0]), int(depth_f32.shape[1])
+    st = max(1, min(32, max(h, w) // 16))
+    hasher = hashlib.blake2b(digest_size=16)
+    hasher.update(np.ascontiguousarray(rgb_u8[::st, ::st]).data)
+    hasher.update(np.ascontiguousarray(depth_f32[::st, ::st]).data)
+    if valid_mask is not None:
+        hasher.update(b"V1")
+        hasher.update(np.ascontiguousarray(valid_mask[::st, ::st], dtype=np.bool_).data)
+    else:
+        hasher.update(b"V0")
+    if exclude_mask is not None:
+        hasher.update(b"E1")
+        hasher.update(np.ascontiguousarray(exclude_mask[::st, ::st], dtype=np.bool_).data)
+    else:
+        hasher.update(b"E0")
+    return (h, w, str(depth_f32.dtype), valid_mask is not None, exclude_mask is not None, hasher.digest())
+
+
 class EvidenceSceneRuntime:
-    """Thread-safe EvidenceScene v3 Spatial State Runtime.
+    """Thread-safe EvidenceScene v4 Spatial State Runtime.
 
     Maintains a single `SceneStore` commit boundary shared between:
       - Machine Spatial State API (`snapshot_dict`, `assess_spatial_requirements`,
         `revalidate_spatial_requirements`, `evaluate_viewpoints`, `changes_since`)
       - Visualization data interface (`snapshot`, `snapshot_dict`, `surfels_payload`,
         `select_surface_target`)
+      - Concurrent multi-producer volumetric mapping, Schur-gated VO, and 4D tracking
+        with fine-grained lock separation (`_mapping_lock < _vo_lock < _tracking_lock < _lock`).
     """
 
     def __init__(
@@ -201,11 +234,25 @@ class EvidenceSceneRuntime:
         max_points: int = 4200,
         planar_cell_size_m: float = 0.020,
         max_retained_rgbd_revisions: int = 32,
+        max_retained_rgbd_bytes: int = 96 * 1024 * 1024,
+        max_retained_rgbd_window_ns: int | None = None,
     ) -> None:
         self._frame_id = str(frame_id)
         self._voxel_size_m = float(voxel_size_m)
         self._max_points = int(max_points)
         self._max_retained_rgbd_revisions = max(1, int(max_retained_rgbd_revisions))
+        if type(max_retained_rgbd_bytes) is not int or max_retained_rgbd_bytes <= 0:
+            raise ValueError("max_retained_rgbd_bytes must be a positive integer")
+        if max_retained_rgbd_window_ns is not None and (
+            type(max_retained_rgbd_window_ns) is not int or max_retained_rgbd_window_ns < 0
+        ):
+            raise ValueError("max_retained_rgbd_window_ns must be None or a non-negative integer")
+        self._max_retained_rgbd_bytes = int(max_retained_rgbd_bytes)
+        self._max_retained_rgbd_window_ns = max_retained_rgbd_window_ns
+        # Strict lock acquisition order: _mapping_lock -> _vo_lock -> _tracking_lock -> _lock
+        self._mapping_lock = threading.RLock()
+        self._vo_lock = threading.RLock()
+        self._tracking_lock = threading.RLock()
         self._lock = threading.RLock()
         self._store = SceneStore(self._frame_id)
         self._planar_cfg = PersistentPlanarSurfaceConfig(
@@ -233,11 +280,24 @@ class EvidenceSceneRuntime:
         self._pinned_assessments: dict[str, dict[str, Any]] = {}
         self._assessment_sequence = 0
         self._source_tag = "evidencescene.runtime"
+        self._concurrency_counters: dict[str, int] = {
+            "mapping_commits": 0,
+            "track_commits": 0,
+            "vo_alignments": 0,
+            "mapping_rebased_commits": 0,
+            "track_rebased_commits": 0,
+            "revision_conflicts": 0,
+            "stale_mapping_dropped": 0,
+            "stale_tracking_dropped": 0,
+            "vo_abstained_drops": 0,
+        }
         self._clear_observation_metadata()
 
     def _clear_observation_metadata(self) -> None:
         self._last_clock_id = "evidencescene-clock"
         self._last_obs_ns = 0
+        self._last_mapping_obs_ns_by_clock: dict[str, int] = {}
+        self._last_track_obs_ns_by_clock: dict[str, int] = {}
         self._last_wall_ms = 0.0
         self._last_cameras: list[dict[str, Any]] = []
         self._last_cameras_used: list[str] = []
@@ -256,21 +316,199 @@ class EvidenceSceneRuntime:
         self._last_ray_views: list[Any] = []
         self._last_camera_views: dict[str, Any] = {}
         self._last_volumetric_views: list[CalibratedViewAdapter] = []
+        # Deduplicated, reference-counted RGB-D history ring buffer bounded by count, bytes, and time window
         self._rgbd_views_by_cursor: dict[tuple[int, int], dict[str, Any]] = {}
+        self._rgbd_meta_by_cursor: dict[tuple[int, int], tuple[int, dict[str, int]]] = {}
         self._rgbd_view_order: deque[tuple[int, int]] = deque()
+        self._rgbd_buf_pool: dict[int, dict[str, Any]] = {}
+        self._rgbd_buf_by_sig: dict[tuple[Any, ...], list[int]] = {}
+        self._rgbd_buf_seq = 0
+        self._retained_rgbd_bytes = 0
+        self._rgbd_evicted_revisions = 0
+        self._rgbd_evicted_for_count = 0
+        self._rgbd_evicted_for_bytes = 0
+        self._rgbd_evicted_for_window = 0
+        self._rgbd_shared_hits = 0
+        self._rgbd_total_stored_obs = 0
+        self._rgbd_evicted_any = False
         self._evidence_source = "unknown"
 
-    def _store_rgbd_views_locked(self, cursor: SceneCursor, views: Mapping[str, Any]) -> None:
+    def _dedup_pin_rgbd_view_locked(
+        self,
+        *,
+        camera_id: str,
+        observation_id: str,
+        rgb_u8: np.ndarray,
+        depth_f32: np.ndarray,
+        intrinsics_3x3: np.ndarray,
+        camera_position_m: tuple[float, float, float],
+        camera_quaternion_wxyz: tuple[float, float, float, float],
+        sensor_clock_id: str,
+        observation_ns: int,
+        valid_mask: np.ndarray | None,
+        exclude_mask: np.ndarray | None,
+        camera_role: str,
+        precomputed_sig: tuple[Any, ...] | None = None,
+    ) -> tuple[Any, int]:
+        """Deduplicate identical immutable RGB-D arrays across revisions via fast signature + exact check."""
+        from evidencescene.spatial_relations import CalibratedCameraObservation
+
+        vm_b = np.asarray(valid_mask, dtype=np.bool_) if valid_mask is not None else None
+        em_b = np.asarray(exclude_mask, dtype=np.bool_) if exclude_mask is not None else None
+        sig = precomputed_sig if precomputed_sig is not None else _rgbd_buffer_sample_sig(rgb_u8, depth_f32, vm_b, em_b)
+
+        cand_ids = self._rgbd_buf_by_sig.get(sig)
+        if cand_ids:
+            for bid in cand_ids:
+                entry = self._rgbd_buf_pool.get(bid)
+                if entry is None:
+                    continue
+                if not np.array_equal(entry["depth_m"], depth_f32, equal_nan=True):
+                    continue
+                if not np.array_equal(entry["rgb"], rgb_u8):
+                    continue
+                if (vm_b is None) != (entry["valid_mask"] is None):
+                    continue
+                if vm_b is not None and not np.array_equal(entry["valid_mask"], vm_b):
+                    continue
+                if (em_b is None) != (entry["exclude_mask"] is None):
+                    continue
+                if em_b is not None and not np.array_equal(entry["exclude_mask"], em_b):
+                    continue
+                # Exact content match: share pinned read-only arrays at zero extra byte cost!
+                entry["refcount"] += 1
+                self._rgbd_shared_hits += 1
+                k_ro = np.array(intrinsics_3x3, dtype=np.float64, copy=True)
+                k_ro.setflags(write=False)
+                obs = CalibratedCameraObservation.from_shared_buffers(
+                    camera_id=camera_id,
+                    observation_id=observation_id,
+                    rgb=entry["rgb"],
+                    depth_m=entry["depth_m"],
+                    intrinsics_matrix=k_ro,
+                    camera_position_m=camera_position_m,
+                    camera_quaternion_wxyz=camera_quaternion_wxyz,
+                    sensor_clock_id=sensor_clock_id,
+                    observation_ns=observation_ns,
+                    camera_convention="opencv",
+                    min_depth_m=0.04,
+                    max_depth_m=2.60,
+                    valid_mask=entry["valid_mask"],
+                    exclude_mask=entry["exclude_mask"],
+                    camera_role=camera_role,
+                )
+                return obs, bid
+
+        # Novel frame: copy once into immutable read-only buffers and charge bytes once in pool
+        obs = CalibratedCameraObservation(
+            camera_id=camera_id,
+            observation_id=observation_id,
+            rgb=rgb_u8,
+            depth_m=depth_f32,
+            intrinsics_matrix=intrinsics_3x3,
+            camera_position_m=camera_position_m,
+            camera_quaternion_wxyz=camera_quaternion_wxyz,
+            sensor_clock_id=sensor_clock_id,
+            observation_ns=observation_ns,
+            camera_convention="opencv",
+            min_depth_m=0.04,
+            max_depth_m=2.60,
+            valid_mask=vm_b,
+            exclude_mask=em_b,
+            camera_role=camera_role,
+        )
+        self._rgbd_buf_seq += 1
+        bid = self._rgbd_buf_seq
+        nbytes = obs.payload_bytes
+        self._rgbd_buf_pool[bid] = {
+            "sig": sig,
+            "rgb": obs.rgb,
+            "depth_m": obs.depth_m,
+            "valid_mask": obs.valid_mask,
+            "exclude_mask": obs.exclude_mask,
+            "nbytes": nbytes,
+            "refcount": 1,
+        }
+        self._rgbd_buf_by_sig.setdefault(sig, []).append(bid)
+        self._retained_rgbd_bytes += nbytes
+        return obs, bid
+
+    def _release_rgbd_revision_locked(self, rev_key: tuple[int, int]) -> None:
+        self._rgbd_views_by_cursor.pop(rev_key, None)
+        meta = self._rgbd_meta_by_cursor.pop(rev_key, None)
+        if meta is None:
+            return
+        _, buf_ids = meta
+        for bid in buf_ids.values():
+            entry = self._rgbd_buf_pool.get(bid)
+            if entry is None:
+                continue
+            entry["refcount"] -= 1
+            if entry["refcount"] <= 0:
+                self._retained_rgbd_bytes = max(0, self._retained_rgbd_bytes - int(entry["nbytes"]))
+                sig = entry["sig"]
+                self._rgbd_buf_pool.pop(bid, None)
+                sig_list = self._rgbd_buf_by_sig.get(sig)
+                if sig_list is not None:
+                    try:
+                        sig_list.remove(bid)
+                    except ValueError:
+                        pass
+                    if not sig_list:
+                        self._rgbd_buf_by_sig.pop(sig, None)
+
+    def _store_rgbd_views_locked(
+        self,
+        cursor: SceneCursor,
+        views: Mapping[str, Any],
+        *,
+        observation_ns: int | None = None,
+        buf_ids: Mapping[str, int] | None = None,
+    ) -> None:
         if not views:
             return
         key = (int(cursor.epoch), int(cursor.revision))
-        if key not in self._rgbd_views_by_cursor:
+        obs_ns_val = int(observation_ns) if observation_ns is not None else int(self._last_obs_ns)
+        if key in self._rgbd_views_by_cursor:
+            self._release_rgbd_revision_locked(key)
+        else:
             self._rgbd_view_order.append(key)
         self._rgbd_views_by_cursor[key] = dict(views)
-        while len(self._rgbd_views_by_cursor) > self._max_retained_rgbd_revisions and self._rgbd_view_order:
-            oldest = self._rgbd_view_order.popleft()
-            if oldest != key:
-                self._rgbd_views_by_cursor.pop(oldest, None)
+        self._rgbd_meta_by_cursor[key] = (obs_ns_val, dict(buf_ids) if buf_ids is not None else {})
+        self._rgbd_total_stored_obs += len(views)
+
+        # Deterministic oldest-first eviction honoring:
+        #   1) max_retained_rgbd_revisions
+        #   2) max_retained_rgbd_window_ns (if configured)
+        #   3) max_retained_rgbd_bytes (never evicting the newest committed revision)
+        while len(self._rgbd_views_by_cursor) > 1 and self._rgbd_view_order:
+            oldest = self._rgbd_view_order[0]
+            if oldest == key:
+                break
+            if oldest not in self._rgbd_views_by_cursor:
+                self._rgbd_view_order.popleft()
+                continue
+            evict_reason: str | None = None
+            if len(self._rgbd_views_by_cursor) > self._max_retained_rgbd_revisions:
+                evict_reason = "count"
+            elif self._max_retained_rgbd_window_ns is not None:
+                oldest_meta = self._rgbd_meta_by_cursor.get(oldest)
+                if oldest_meta is not None and (obs_ns_val - oldest_meta[0]) > self._max_retained_rgbd_window_ns:
+                    evict_reason = "window"
+            if evict_reason is None and self._retained_rgbd_bytes > self._max_retained_rgbd_bytes:
+                evict_reason = "bytes"
+            if evict_reason is None:
+                break
+            self._rgbd_view_order.popleft()
+            self._release_rgbd_revision_locked(oldest)
+            self._rgbd_evicted_revisions += 1
+            self._rgbd_evicted_any = True
+            if evict_reason == "count":
+                self._rgbd_evicted_for_count += 1
+            elif evict_reason == "window":
+                self._rgbd_evicted_for_window += 1
+            else:
+                self._rgbd_evicted_for_bytes += 1
 
     def _lookup_rgbd_views_locked(self, cursor: SceneCursor) -> dict[str, Any] | None:
         epoch = int(cursor.epoch)
@@ -283,6 +521,36 @@ class EvidenceSceneRuntime:
         if best_rev is None:
             return None
         return self._rgbd_views_by_cursor[(epoch, best_rev)]
+
+    def rgbd_retention_stats(self) -> dict[str, Any]:
+        """Return live RGB-D history retention budget, sharing, time-window, and eviction metrics."""
+        with self._lock:
+            obs_times = [m[0] for m in self._rgbd_meta_by_cursor.values()]
+            window_span = (max(obs_times) - min(obs_times)) if len(obs_times) >= 2 else 0
+            return {
+                "retained_revisions": len(self._rgbd_views_by_cursor),
+                "max_retained_revisions": int(self._max_retained_rgbd_revisions),
+                "unique_buffers": len(self._rgbd_buf_pool),
+                "retained_bytes": int(self._retained_rgbd_bytes),
+                "max_retained_bytes": int(self._max_retained_rgbd_bytes),
+                "retained_window_ns": int(window_span),
+                "max_retained_window_ns": self._max_retained_rgbd_window_ns,
+                "evicted_revisions": int(self._rgbd_evicted_revisions),
+                "evicted_for_count": int(self._rgbd_evicted_for_count),
+                "evicted_for_bytes": int(self._rgbd_evicted_for_bytes),
+                "evicted_for_window": int(self._rgbd_evicted_for_window),
+                "shared_observation_hits": int(self._rgbd_shared_hits),
+                "total_stored_observations": int(self._rgbd_total_stored_obs),
+            }
+
+    def clearance_field_cache_stats(self) -> dict[str, Any]:
+        """Return clearance-field selective invalidation, cache reuse, and snapshot retention metrics."""
+        return self._clearance_field.cache_stats()
+
+    def concurrency_stats(self) -> dict[str, int]:
+        """Return multi-producer commit, rebase, conflict, and stale-drop counters."""
+        with self._lock:
+            return dict(self._concurrency_counters)
 
     @property
     def store(self) -> SceneStore:
@@ -306,7 +574,7 @@ class EvidenceSceneRuntime:
 
     def reset(self, *, reason: str = "explicit_reset") -> dict[str, Any]:
         """Atomically advance scene epoch and clear persistent surface + assessment caches."""
-        with self._lock:
+        with self._mapping_lock, self._vo_lock, self._tracking_lock, self._lock:
             snap = self._store.reset(self._store.snapshot().cursor)
             self._planar.reset(reason=reason)
             self._clearance_field.reset()
@@ -345,6 +613,7 @@ class EvidenceSceneRuntime:
         observation_tag: str | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        drop_stale_observation: bool = False,
     ) -> dict[str, Any]:
         """Canonical v4 entrypoint: atomically ingest RGB-D frames + volumetric entity graph + clearance field in one ``revision + 1``."""
         return self.ingest_rgbd_bundle(
@@ -365,6 +634,7 @@ class EvidenceSceneRuntime:
             observation_tag=observation_tag,
             station_xyyaw=station_xyyaw,
             expected_cursor=expected_cursor,
+            drop_stale_observation=drop_stale_observation,
         )
 
     def ingest_rgbd_bundle(
@@ -387,6 +657,7 @@ class EvidenceSceneRuntime:
         observation_tag: str | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        drop_stale_observation: bool = False,
     ) -> dict[str, Any]:
         """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
@@ -396,15 +667,24 @@ class EvidenceSceneRuntime:
         if len({frame.camera_id for frame in frames}) != len(frames):
             raise ValueError("Each RGB-D frame in a bundle must have a distinct camera ID")
 
+        safe_obs_ns = int(observation_ns)
+        if safe_obs_ns < 0:
+            raise ValueError("RGB-D observation predates the last committed time on its clock")
+
         # Pillar 4: Schur-observability-gated RGB-D VO alignment for any non-calibrated frame!
-        # Zero VO overhead when all frames have `pose_source == "calibrated_known"` (default).
+        # Runs under `_vo_lock` WITHOUT holding `_lock`, and has zero VO overhead when all frames are calibrated.
         vo_alignments_commit: dict[str, VOFrameAlignment] | None = None
         if any(getattr(fr, "pose_source", "calibrated_known") != "calibrated_known" for fr in frames):
             with self._lock:
                 snap_vo = self._store.snapshot()
                 self._require_cursor(snap_vo, expected_cursor)
-                if self._vo_adapter.static_map_size == 0 and self._last_volumetric_views:
-                    for ref_v in self._last_volumetric_views:
+                vo_ref_views = list(self._last_volumetric_views)
+                vo_cam_views_fallback = None if vo_ref_views else dict(self._last_camera_views)
+            if not vo_ref_views and vo_cam_views_fallback:
+                vo_ref_views = self._to_volumetric_views(vo_cam_views_fallback) or []
+            with self._vo_lock:
+                if self._vo_adapter.static_map_size == 0 and vo_ref_views:
+                    for ref_v in vo_ref_views:
                         self._vo_adapter.register_static_reference(
                             ref_v,
                             ref_v.world_from_camera_4x4,
@@ -412,13 +692,14 @@ class EvidenceSceneRuntime:
                         )
                 aligned_frames: list[RGBDFrameInput] = []
                 vo_alignments_commit = {}
+                abstained_count = 0
                 for fr in frames:
                     psrc = str(getattr(fr, "pose_source", "calibrated_known"))
                     T_in = _normalize_se3(fr.world_from_camera_4x4)
                     v_ad = CalibratedViewAdapter(
                         camera_id=fr.camera_id,
                         rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
-                        depth_m=np.asarray(fr.depth_m),
+                        depth_m=np.asarray(fr.depth_m, dtype=np.float32),
                         intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
                         world_from_camera_4x4=T_in,
                         valid_mask=fr.valid_mask,
@@ -431,6 +712,7 @@ class EvidenceSceneRuntime:
                     )
                     vo_alignments_commit[fr.camera_id] = al
                     if al.method == "abstained":
+                        abstained_count += 1
                         # HARD RED LINE: Never fuse rank-deficient/abstained frames into surfels or poses!
                         continue
                     T_eff = al.pose_matrix() if al.pose_matrix() is not None else T_in
@@ -449,21 +731,34 @@ class EvidenceSceneRuntime:
                             pose_source=psrc,
                         )
                     )
-                if not aligned_frames:
-                    # Every frame abstained -> record VO receipts without touching surfels, poses, or clearance!
+            if not aligned_frames:
+                # Every frame abstained -> record VO receipts without touching surfels, poses, or clearance!
+                with self._lock:
+                    cur_ab = self._store.snapshot()
+                    self._concurrency_counters["vo_alignments"] += len(vo_alignments_commit)
+                    self._concurrency_counters["vo_abstained_drops"] += abstained_count
+                    if expected_cursor is not None:
+                        self._require_cursor(cur_ab, expected_cursor)
+                    elif cur_ab.cursor.epoch != snap_vo.cursor.epoch:
+                        raise RevisionConflict("Scene reset during VO alignment", cursor=cur_ab.cursor)
                     snap_ab = self._store.commit_bundle(
-                        snap_vo.cursor,
+                        cur_ab.cursor,
                         vo_alignments=vo_alignments_commit,
                         cause="observation",
                     )
                     return self._serialize_snapshot_locked(snap_ab)
+            with self._lock:
+                self._concurrency_counters["vo_alignments"] += len(vo_alignments_commit)
+                self._concurrency_counters["vo_abstained_drops"] += abstained_count
             frames = aligned_frames
+
         norm_station: tuple[float, float, float] | None | object = _UNSET
         if station_xyyaw is not None:
             st_arr = np.asarray(station_xyyaw, dtype=np.float64).reshape(3)
             if not np.isfinite(st_arr).all():
                 raise ValueError("station_xyyaw must contain finite (x, y, yaw) values")
             norm_station = (float(st_arr[0]), float(st_arr[1]), float(st_arr[2]))
+
         ingest_epoch = self._store.snapshot().cursor.epoch
         inv_voxel = 1.0 / self._voxel_size_m
         step = max(1, int(stride))
@@ -472,14 +767,13 @@ class EvidenceSceneRuntime:
         cameras_meta: list[dict[str, Any]] = []
         cam_world_points: list[tuple[str, np.ndarray, np.ndarray, np.ndarray]] = []
         ray_views_bundle: list[Any] = []
-        cal_views_bundle: dict[str, Any] = {}
-        from scipy.spatial.transform import Rotation as _ScipyRotation
-        from evidencescene.contact_verification import CalibratedDepthRayView
-        from evidencescene.spatial_relations import CalibratedCameraObservation
+        prepared_frames: list[dict[str, Any]] = []
 
         for cam_idx, fr in enumerate(frames):
-            rgb = np.asarray(fr.rgb_u8, dtype=np.uint8)[::step, ::step]
-            depth = np.asarray(fr.depth_m, dtype=np.float64)[::step, ::step]
+            rgb_full = np.asarray(fr.rgb_u8, dtype=np.uint8)
+            depth_f32_full = np.asarray(fr.depth_m, dtype=np.float32)
+            rgb = rgb_full[::step, ::step]
+            depth = depth_f32_full[::step, ::step].astype(np.float64, copy=False)
             K = np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3)
             T = _normalize_se3(fr.world_from_camera_4x4)
             eff_mask_full = fr.valid_mask
@@ -489,29 +783,27 @@ class EvidenceSceneRuntime:
             ray_views_bundle.append(
                 CalibratedDepthRayView(
                     camera_id=str(fr.camera_id),
-                    depth_m=np.asarray(fr.depth_m, dtype=np.float32),
+                    depth_m=depth_f32_full,
                     intrinsics_3x3=K.copy(),
                     world_from_camera_4x4=T.copy(),
                     valid_mask=eff_mask_full,
                 )
             )
             qx, qy, qz, qw = _ScipyRotation.from_matrix(T[:3, :3]).as_quat()
-            cal_views_bundle[str(fr.camera_id)] = CalibratedCameraObservation(
-                camera_id=str(fr.camera_id),
-                observation_id=f"{observation_tag or 'rgbd'}_{int(observation_ns)}_{fr.camera_id}",
-                rgb=np.asarray(fr.rgb_u8, dtype=np.uint8),
-                depth_m=np.asarray(fr.depth_m, dtype=np.float64),
-                intrinsics_matrix=K.copy(),
-                camera_position_m=(float(T[0, 3]), float(T[1, 3]), float(T[2, 3])),
-                camera_quaternion_wxyz=(float(qw), float(qx), float(qy), float(qz)),
-                sensor_clock_id=str(clock_id),
-                observation_ns=int(observation_ns),
-                camera_convention="opencv",
-                min_depth_m=0.04,
-                max_depth_m=2.60,
-                valid_mask=fr.valid_mask,
-                exclude_mask=fr.exclude_mask,
-                camera_role=str(fr.mount),
+            prepared_frames.append(
+                {
+                    "camera_id": str(fr.camera_id),
+                    "observation_id": f"{observation_tag or 'rgbd'}_{safe_obs_ns}_{fr.camera_id}",
+                    "rgb_u8": rgb_full,
+                    "depth_f32": depth_f32_full,
+                    "K": K,
+                    "T": T,
+                    "pos": (float(T[0, 3]), float(T[1, 3]), float(T[2, 3])),
+                    "quat_wxyz": (float(qw), float(qx), float(qy), float(qz)),
+                    "valid_mask": fr.valid_mask,
+                    "exclude_mask": fr.exclude_mask,
+                    "camera_role": str(fr.mount),
+                }
             )
             world_from_cam_map[cam_idx] = T
             cameras_meta.append(
@@ -561,7 +853,7 @@ class EvidenceSceneRuntime:
             obs_by_cam[fr.camera_id] = (fr.camera_id, pts_roi)
             cam_world_points.append((fr.camera_id, pts_roi, cols_roi_u8, T))
 
-        # 1. Multi-camera surfel fusion via EvidenceScene RevisableSurfelMap
+        # 1. Multi-camera surfel fusion via EvidenceScene RevisableSurfelMap (lock-free!)
         smap = RevisableSurfelMap(
             voxel_size_m=self._voxel_size_m,
             maximum_voxels=36000,
@@ -578,12 +870,14 @@ class EvidenceSceneRuntime:
         corroborated_count = int(np.sum(cam_counts >= 2)) if len(cam_counts) else 0
 
         surfel_rgb_arr, visible_voxels = _voxel_colors_and_visibility(cam_world_points, vkeys, inv_voxel)
+        pts_r = np.round(pts, 4)
+        rgb_r = np.round(surfel_rgb_arr, 3)
         surfels_out = [
-            [round(x, 4), round(y, 4), round(z, 4), round(r, 3), round(g, 3), round(b, 3), count]
-            for (x, y, z), (r, g, b), count in zip(pts.tolist(), surfel_rgb_arr.tolist(), cam_counts.tolist())
+            [x, y, z, r, g, b, count]
+            for (x, y, z), (r, g, b), count in zip(pts_r.tolist(), rgb_r.tolist(), cam_counts.tolist())
         ]
 
-        # 2. Multi-camera rig 6-DoF Schur observability across corroborated landmarks
+        # 2. Multi-camera rig 6-DoF Schur observability across corroborated landmarks (lock-free!)
         rig_obs: dict[str, Any] = {
             "status": "not_observable",
             "rank": 0,
@@ -609,8 +903,6 @@ class EvidenceSceneRuntime:
                 pose_landmark_observations=pose_lm_obs,
                 prior_pose_ids=(0,),
             )
-            # The first camera fixes the gauge. Report the weakest remaining
-            # camera so a disconnected camera cannot inherit another's rank.
             reports = [
                 evaluate_schur_observability_gate(
                     pose_jacobian_ax=ax, landmark_jacobian_ay=ay,
@@ -629,26 +921,39 @@ class EvidenceSceneRuntime:
                 "detail": f"Schur 6-DoF marginal rank={rep.marginal_pose_rank}/6 across {len(world_from_cam_map)} calibrated RGB-D cameras",
             }
 
-        # 3. Atomic commit into PersistentPlanarSurfaceReconstructor + SceneStore
-        with self._lock:
-            head = self._store.snapshot()
-            if head.cursor.epoch != ingest_epoch:
-                raise RevisionConflict("Scene reset during RGB-D ingestion", cursor=head.cursor)
-            safe_obs_ns = int(observation_ns)
-            if safe_obs_ns < 0 or (clock_id == self._last_clock_id and safe_obs_ns < self._last_obs_ns):
-                raise ValueError("RGB-D observation predates the last committed time on its clock")
-            self._ingest_seq += 1
-            self._last_clock_id = str(clock_id)
-            self._last_obs_ns = safe_obs_ns
-            self._evidence_source = str(evidence_source)
-            self._last_ray_views = ray_views_bundle
+        # 3. Heavy mapping compute under `_mapping_lock` WITHOUT holding `_lock` so 30 Hz `track_step` & readers never stall!
+        eff_clock_id = str(clock_id)
+        with self._mapping_lock:
+            with self._lock:
+                base_head = self._store.snapshot()
+                if base_head.cursor.epoch != ingest_epoch:
+                    self._concurrency_counters["revision_conflicts"] += 1
+                    raise RevisionConflict("Scene reset during RGB-D ingestion", cursor=base_head.cursor)
+                if expected_cursor is not None:
+                    try:
+                        self._require_cursor(base_head, expected_cursor)
+                    except RevisionConflict:
+                        self._concurrency_counters["revision_conflicts"] += 1
+                        raise
+                prev_map_ns = self._last_mapping_obs_ns_by_clock.get(eff_clock_id)
+                if prev_map_ns is not None and safe_obs_ns < prev_map_ns:
+                    if drop_stale_observation:
+                        self._concurrency_counters["stale_mapping_dropped"] += 1
+                        stale_out = self._serialize_snapshot_locked(base_head)
+                        stale_out["stale_dropped"] = True
+                        return stale_out
+                    raise ValueError("RGB-D observation predates the last committed time on its clock")
+                next_ingest_seq = self._ingest_seq + 1
+                geom_epoch = self._geom_epoch
+                geom_version_cursor = self._geom_version
+                published_xyz_snap = dict(self._published_entity_xyz)
 
             cloud_hash = hashlib.sha256(
-                f"{self._ingest_seq}:{total_surfels}:{corroborated_count}:{safe_obs_ns}".encode("utf-8")
+                f"{next_ingest_seq}:{total_surfels}:{corroborated_count}:{safe_obs_ns}".encode("utf-8")
             ).hexdigest()[:16]
-            obs_id = observation_tag or f"rgbd-seq-{self._ingest_seq}-{cloud_hash}"
+            obs_id = observation_tag or f"rgbd-seq-{next_ingest_seq}-{cloud_hash}"
 
-            # 3a. Persistent measured planar surface (support tabletop)
+            # 3a. Persistent measured planar surface (support tabletop) — runs outside `_lock`!
             if plane_hint is not None:
                 p_owner = plane_hint.owner_id
                 p_norm = np.asarray(plane_hint.normal, dtype=np.float64)
@@ -682,29 +987,12 @@ class EvidenceSceneRuntime:
                         frame_from_camera=c_T,
                     )
 
-            head = self._store.snapshot()
-            self._require_cursor(head, expected_cursor)
-            surface_items: list[SurfaceBundleItem] = []
             pose_items: list[PoseBundleItem] = []
             unavailable_items: list[UnavailablePoseBundleItem] = []
             staged_xyz: dict[str, tuple[float, float, float]] = {}
             staged_primitives: dict[str, dict[str, Any]] = {}
-            geom_version_cursor = self._geom_version
 
             surf_snap = self._planar.snapshot(reference_timestamp_ns=safe_obs_ns)
-            prev_surf = head.surfaces.get(p_owner)
-            if surf_snap.ready and (
-                prev_surf is None
-                or (surf_snap.epoch, surf_snap.version) > (prev_surf.reference.owner_epoch, prev_surf.reference.owner_version)
-            ):
-                surface_items.append(
-                    SurfaceBundleItem(
-                        owner_id=p_owner,
-                        source=surf_snap,
-                        sensor_clock_id=self._last_clock_id,
-                        cause="observation",
-                    )
-                )
 
             # 3b. Fixed support surface entity (`fixed_tabletop`) for surface-point picking & assessment
             table_mask = (np.abs(pts @ p_norm + p_off) <= 0.014) if len(pts) else np.zeros((0,), dtype=bool)
@@ -714,7 +1002,7 @@ class EvidenceSceneRuntime:
             table_surf = (
                 ObjectSurface.from_points(
                     "fixed_tabletop",
-                    GeometryRef("evidencescene-rgbd", self._geom_epoch, geom_version_cursor),
+                    GeometryRef("evidencescene-rgbd", geom_epoch, geom_version_cursor),
                     (obs_id,),
                     table_pts,
                     table_sup,
@@ -731,7 +1019,7 @@ class EvidenceSceneRuntime:
                     gate=prior_gate,
                     source_id="calibrated_scene_frame",
                     observation_id=obs_id,
-                    sensor_clock_id=self._last_clock_id,
+                    sensor_clock_id=eff_clock_id,
                     observation_ns=safe_obs_ns,
                     geometry=table_surf,
                     cause="observation",
@@ -764,13 +1052,13 @@ class EvidenceSceneRuntime:
                     ent_rgb = None
 
                 if len(ent_pts_w) < 4:
-                    if head.is_active(eid):
+                    if base_head.is_active(eid):
                         unavailable_items.append(
                             UnavailablePoseBundleItem(
                                 entity_id=eid,
                                 source_id=hint.source_id,
                                 observation_id=obs_id,
-                                sensor_clock_id=self._last_clock_id,
+                                sensor_clock_id=eff_clock_id,
                                 observation_ns=safe_obs_ns,
                                 reason="insufficient_visible_surfels",
                             )
@@ -807,20 +1095,20 @@ class EvidenceSceneRuntime:
                     required_pose_rank=req_rank,
                 )
                 if not gate.admitted:
-                    if head.is_active(eid):
+                    if base_head.is_active(eid):
                         unavailable_items.append(
                             UnavailablePoseBundleItem(
                                 entity_id=eid,
                                 source_id=hint.source_id,
                                 observation_id=obs_id,
-                                sensor_clock_id=self._last_clock_id,
+                                sensor_clock_id=eff_clock_id,
                                 observation_ns=safe_obs_ns,
                                 reason=str(gate.reason),
                             )
                         )
                     continue
 
-                prev_xyz = self._published_entity_xyz.get(eid)
+                prev_xyz = published_xyz_snap.get(eid)
                 cur_xyz = (float(pos[0]), float(pos[1]), float(pos[2]))
                 cause = "physical_motion" if (prev_xyz is not None and math.dist(prev_xyz, cur_xyz) > 0.005) else "observation"
                 staged_xyz[eid] = cur_xyz
@@ -854,7 +1142,7 @@ class EvidenceSceneRuntime:
                 geom_version_cursor += 1
                 ent_surf = ObjectSurface.from_points(
                     eid,
-                    GeometryRef("evidencescene-rgbd", self._geom_epoch, geom_version_cursor),
+                    GeometryRef("evidencescene-rgbd", geom_epoch, geom_version_cursor),
                     (obs_id,),
                     ent_pts_local,
                     ent_sup,
@@ -867,7 +1155,7 @@ class EvidenceSceneRuntime:
                         gate=gate,
                         source_id=hint.source_id,
                         observation_id=obs_id,
-                        sensor_clock_id=self._last_clock_id,
+                        sensor_clock_id=eff_clock_id,
                         observation_ns=safe_obs_ns,
                         geometry=ent_surf,
                         cause=cause,
@@ -875,34 +1163,35 @@ class EvidenceSceneRuntime:
                     )
                 )
 
-            # 3d. Pillars 1 & 2: Dual-mode 3D volumetric entity graph + multi-frame clearance field
+            # 3d. Pillars 1 & 2: Dual-mode 3D volumetric entity graph + selective clearance field
+            # Skipped completely when both flags are False (zero v4 overhead on legacy `ingest_rgbd_bundle`!).
             vol_enabled = bool(enable_entity_graph) or bool(mask_hints)
             clearance_enabled = bool(enable_clearance_field)
-            vol_states = None
+            vol_states: Mapping[str, Any] | None = None
             vol_edges = None
             vol_metrics: dict[str, Any] | None = None
             clearance_ref: GeometryRef | object = _UNSET
-            vol_views: list[CalibratedViewAdapter] = [
-                CalibratedViewAdapter(
-                    camera_id=fr.camera_id,
-                    rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
-                    depth_m=np.asarray(fr.depth_m),
-                    intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
-                    world_from_camera_4x4=_normalize_se3(fr.world_from_camera_4x4),
-                    valid_mask=fr.valid_mask,
-                    exclude_mask=fr.exclude_mask,
-                )
-                for fr in frames
-            ]
+            vol_views: list[CalibratedViewAdapter] | None = None
+            new_support_z: float | None = None
+
             if vol_enabled or clearance_enabled:
+                vol_views = [
+                    CalibratedViewAdapter(
+                        camera_id=pf["camera_id"],
+                        rgb_u8=pf["rgb_u8"],
+                        depth_m=pf["depth_f32"],
+                        intrinsics_3x3=pf["K"],
+                        world_from_camera_4x4=pf["T"],
+                        valid_mask=pf["valid_mask"],
+                        exclude_mask=pf["exclude_mask"],
+                    )
+                    for pf in prepared_frames
+                ]
                 if vol_enabled:
-                    next_cur = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
-                    # Pass strictly verified lifecycle anchors (`in_fov_verified` / `relocated_verified` only;
-                    # NEVER unverified/occluded/remembered_out_of_fov) so relocated entities preserve their
-                    # semantic ID in Pillar 1 `contained_in` / `supported_by` edges even across large moves.
+                    next_cur = SceneCursor(base_head.cursor.scene_id, base_head.cursor.epoch, base_head.cursor.revision + 1)
                     verified_anchors = {
                         eid: lc.world_xyz_m
-                        for eid, lc in head.entity_lifecycles.items()
+                        for eid, lc in base_head.entity_lifecycles.items()
                         if lc.state in ("in_fov_verified", "relocated_verified")
                         and lc.world_xyz_m is not None
                         and lc.fov_status == "in_fov"
@@ -911,7 +1200,7 @@ class EvidenceSceneRuntime:
                         vol_views,
                         mask_hints=mask_hints,
                         support_plane_z_m=plane_z if plane_hint is not None else None,
-                        prev_states=head.entity_states_3d,
+                        prev_states=base_head.entity_states_3d,
                         verified_entity_anchors=verified_anchors or None,
                         cursor=next_cur,
                         voxel_size_m=float(entity_graph_voxel_size_m),
@@ -922,8 +1211,9 @@ class EvidenceSceneRuntime:
                     vol_states = vol_res.entity_states_3d
                     vol_edges = vol_res.relation_edges
                     vol_metrics = {"mode": vol_res.mode, "latency_ms": round(vol_res.latency_ms, 4), **dict(vol_res.metrics)}
-                    self._last_support_plane_z_m = float(vol_res.support_plane_z_m)
-                    self._tracker_4d.sync_from_entity_states(vol_states, support_plane_z_m=self._last_support_plane_z_m)
+                    new_support_z = float(vol_res.support_plane_z_m)
+                    with self._tracking_lock:
+                        self._tracker_4d.sync_from_entity_states(vol_states, support_plane_z_m=new_support_z)
                 if clearance_enabled:
                     cf_ver = self._clearance_field.integrate_views(
                         vol_views,
@@ -931,36 +1221,138 @@ class EvidenceSceneRuntime:
                         carve_free_space=True,
                         replace_views=False,
                     )
-                    clearance_ref = GeometryRef("clearance-field", self._geom_epoch, cf_ver)
+                    clearance_ref = GeometryRef("clearance-field", geom_epoch, cf_ver)
 
-            # Single atomic SceneStore transaction (`revision + 1`) for surface + poses + volumetric graph + clearance + VO + station!
-            snap = self._store.commit_bundle(
-                head.cursor,
-                surfaces=surface_items,
-                poses=pose_items,
-                unavailable_poses=unavailable_items,
-                entity_states_3d=vol_states,
-                replace_entity_states_3d=vol_enabled,
-                relation_edges=vol_edges,
-                clearance_field_ref=clearance_ref,
-                vo_alignments=vo_alignments_commit,
-                station_xyyaw=norm_station,
-                cause="observation",
-            )
-            self._geom_version = geom_version_cursor
-            self._published_entity_xyz.update(staged_xyz)
-            self._entity_measured_primitives.update(staged_primitives)
-            self._last_cameras = cameras_meta
-            self._last_cameras_used = list(obs_by_cam.keys())
-            self._last_camera_views = dict(cal_views_bundle)
-            self._last_volumetric_views = list(vol_views)
-            self._store_rgbd_views_locked(snap.cursor, cal_views_bundle)
-            self._last_surfels = surfels_out
-            self._last_corroborated = corroborated_count
-            self._last_total_surfels = total_surfels
-            self._last_rig_observability = rig_obs
-            self._last_wall_ms = round((time.monotonic() - t0) * 1000.0, 1)
-            out_dict = self._serialize_snapshot_locked(snap)
+            # Precompute coarse RGB-D signatures & immutable copies outside `_lock` so `_lock` hold stays <0.2 ms!
+            for pf in prepared_frames:
+                vm_b = np.asarray(pf["valid_mask"], dtype=np.bool_) if pf["valid_mask"] is not None else None
+                em_b = np.asarray(pf["exclude_mask"], dtype=np.bool_) if pf["exclude_mask"] is not None else None
+                pf["vm_b"] = vm_b
+                pf["em_b"] = em_b
+                pf["sig"] = _rgbd_buffer_sample_sig(pf["rgb_u8"], pf["depth_f32"], vm_b, em_b)
+
+            # 3e. Sub-millisecond atomic SceneStore commit under `_lock` (rebases cleanly if `track_step` advanced head!)
+            with self._lock:
+                cur_head = self._store.snapshot()
+                if cur_head.cursor.epoch != ingest_epoch:
+                    self._concurrency_counters["revision_conflicts"] += 1
+                    raise RevisionConflict("Scene reset during RGB-D ingestion", cursor=cur_head.cursor)
+                if expected_cursor is not None:
+                    try:
+                        self._require_cursor(cur_head, expected_cursor)
+                    except RevisionConflict:
+                        self._concurrency_counters["revision_conflicts"] += 1
+                        raise
+                if cur_head.cursor != base_head.cursor:
+                    self._concurrency_counters["mapping_rebased_commits"] += 1
+                    # Non-clobbering rebase: preserve fresher 3D entity states written by concurrent fast `track_step`
+                    if vol_enabled and vol_states is not None:
+                        merged_vol = dict(vol_states)
+                        for eid, tr in cur_head.entity_tracks_4d.items():
+                            if (
+                                isinstance(tr, EntityTrack4D)
+                                and tr.samples
+                                and int(tr.samples[-1].revision) > int(base_head.cursor.revision)
+                                and eid in cur_head.entity_states_3d
+                            ):
+                                merged_vol[eid] = cur_head.entity_states_3d[eid]
+                        vol_states = merged_vol
+                    if unavailable_items:
+                        unavailable_items = [u for u in unavailable_items if cur_head.is_active(u.entity_id)]
+
+                surface_items: list[SurfaceBundleItem] = []
+                prev_surf = cur_head.surfaces.get(p_owner)
+                if surf_snap.ready and (
+                    prev_surf is None
+                    or (surf_snap.epoch, surf_snap.version) > (prev_surf.reference.owner_epoch, prev_surf.reference.owner_version)
+                ):
+                    surface_items.append(
+                        SurfaceBundleItem(
+                            owner_id=p_owner,
+                            source=surf_snap,
+                            sensor_clock_id=eff_clock_id,
+                            cause="observation",
+                        )
+                    )
+
+                snap = self._store.commit_bundle(
+                    cur_head.cursor,
+                    surfaces=surface_items,
+                    poses=pose_items,
+                    unavailable_poses=unavailable_items,
+                    entity_states_3d=vol_states,
+                    replace_entity_states_3d=vol_enabled,
+                    relation_edges=vol_edges,
+                    clearance_field_ref=clearance_ref,
+                    vo_alignments=vo_alignments_commit,
+                    station_xyyaw=norm_station,
+                    cause="observation",
+                )
+                cal_views_bundle: dict[str, Any] = {}
+                buf_ids_bundle: dict[str, int] = {}
+                for pf in prepared_frames:
+                    obs_obj, bid = self._dedup_pin_rgbd_view_locked(
+                        camera_id=pf["camera_id"],
+                        observation_id=pf["observation_id"],
+                        rgb_u8=pf["rgb_u8"],
+                        depth_f32=pf["depth_f32"],
+                        intrinsics_3x3=pf["K"],
+                        camera_position_m=pf["pos"],
+                        camera_quaternion_wxyz=pf["quat_wxyz"],
+                        sensor_clock_id=eff_clock_id,
+                        observation_ns=safe_obs_ns,
+                        valid_mask=pf["vm_b"],
+                        exclude_mask=pf["em_b"],
+                        camera_role=pf["camera_role"],
+                        precomputed_sig=pf["sig"],
+                    )
+                    cal_views_bundle[pf["camera_id"]] = obs_obj
+                    buf_ids_bundle[pf["camera_id"]] = bid
+
+                self._ingest_seq = next_ingest_seq
+                self._geom_version = geom_version_cursor
+                self._last_clock_id = eff_clock_id
+                self._last_mapping_obs_ns_by_clock[eff_clock_id] = safe_obs_ns
+                self._last_obs_ns = max(self._last_obs_ns, safe_obs_ns) if eff_clock_id == self._last_clock_id else safe_obs_ns
+                self._evidence_source = str(evidence_source)
+                self._last_ray_views = ray_views_bundle
+                if new_support_z is not None:
+                    self._last_support_plane_z_m = new_support_z
+                self._published_entity_xyz.update(staged_xyz)
+                self._entity_measured_primitives.update(staged_primitives)
+                self._last_cameras = cameras_meta
+                self._last_cameras_used = list(obs_by_cam.keys())
+                self._last_camera_views = dict(cal_views_bundle)
+                if vol_views is not None:
+                    self._last_volumetric_views = list(vol_views)
+                else:
+                    self._last_volumetric_views = []
+                self._store_rgbd_views_locked(
+                    snap.cursor,
+                    cal_views_bundle,
+                    observation_ns=safe_obs_ns,
+                    buf_ids=buf_ids_bundle,
+                )
+                self._last_surfels = surfels_out
+                self._last_corroborated = corroborated_count
+                self._last_total_surfels = total_surfels
+                self._last_rig_observability = rig_obs
+                self._last_wall_ms = round((time.monotonic() - t0) * 1000.0, 1)
+                self._concurrency_counters["mapping_commits"] += 1
+                ser_meta = (
+                    dict(self._entity_measured_primitives),
+                    self._evidence_source,
+                    self._last_clock_id,
+                    self._last_obs_ns,
+                    list(self._last_cameras_used),
+                    list(self._last_cameras),
+                    dict(self._last_rig_observability),
+                    self._last_total_surfels,
+                    self._last_corroborated,
+                    self._last_wall_ms,
+                )
+            # Serialize JSON snapshot OUTSIDE `_lock` so concurrent `track_step` & readers never wait!
+            out_dict = self._serialize_snapshot_with_meta(snap, ser_meta)
             if vol_metrics is not None:
                 out_dict["volumetric_graph"] = vol_metrics
             return out_dict
@@ -1022,6 +1414,39 @@ class EvidenceSceneRuntime:
             }
 
     def _serialize_snapshot_locked(self, snap: SpatialSnapshot) -> dict[str, Any]:
+        return self._serialize_snapshot_with_meta(
+            snap,
+            (
+                dict(self._entity_measured_primitives),
+                self._evidence_source,
+                self._last_clock_id,
+                self._last_obs_ns,
+                list(self._last_cameras_used),
+                list(self._last_cameras),
+                dict(self._last_rig_observability),
+                self._last_total_surfels,
+                self._last_corroborated,
+                self._last_wall_ms,
+            ),
+        )
+
+    def _serialize_snapshot_with_meta(
+        self,
+        snap: SpatialSnapshot,
+        meta: tuple[Any, ...],
+    ) -> dict[str, Any]:
+        (
+            primitives_map,
+            ev_source,
+            clock_id_val,
+            last_obs_ns_val,
+            cams_used,
+            cams_meta,
+            rig_obs,
+            tot_surf,
+            corr_surf,
+            wall_ms_val,
+        ) = meta
         surfaces: dict[str, dict[str, Any]] = {}
         for oid, surf in snap.surfaces.items():
             surfaces[oid] = {
@@ -1060,7 +1485,7 @@ class EvidenceSceneRuntime:
                 "world_m": [round(float(v), 5) for v in mat[:3, 3].tolist()],
                 "scene_from_entity": [[round(float(x), 5) for x in row] for row in mat.tolist()],
                 "surface_points_count": int(len(pose.geometry.points_m)) if pose.geometry is not None else 0,
-                "measured_primitive": deepcopy(self._entity_measured_primitives.get(eid)),
+                "measured_primitive": deepcopy(primitives_map.get(eid)),
                 "geometry_ref": {
                     "owner_id": pose.geometry.reference.owner_id,
                     "owner_epoch": int(pose.geometry.reference.owner_epoch),
@@ -1095,15 +1520,15 @@ class EvidenceSceneRuntime:
             }
             for eid, u in snap.unavailable_poses.items()
         }
-        obs_ns = max((int(p.observation_ns) for p in snap.entity_poses.values()), default=self._last_obs_ns)
+        obs_ns = max((int(p.observation_ns) for p in snap.entity_poses.values()), default=last_obs_ns_val)
         return {
             "schema_version": int(snap.schema_version),
             "perception_owner": "evidencescene",
             "engine": "evidencescene.v4.SpatialStateRuntime",
-            "evidence_source": self._evidence_source,
+            "evidence_source": ev_source,
             "cursor": self._cursor_dict(snap.cursor),
             "frame_id": str(snap.frame_id),
-            "clock_id": self._last_clock_id,
+            "clock_id": clock_id_val,
             "observation_ns": int(obs_ns),
             "published_monotonic_ns": int(snap.published_monotonic_ns),
             "publication_clock_id": str(snap.publication_clock_id),
@@ -1132,19 +1557,32 @@ class EvidenceSceneRuntime:
                 cid: (val.to_dict() if hasattr(val, "to_dict") else val)
                 for cid, val in snap.vo_alignments.items()
             },
-            "cameras_used": list(self._last_cameras_used),
-            "cameras": deepcopy(self._last_cameras),
-            "observability": deepcopy(self._last_rig_observability),
-            "total_surfels": int(self._last_total_surfels),
-            "corroborated_surfels": int(self._last_corroborated),
-            "corroborated_ratio": round(self._last_corroborated / max(1, self._last_total_surfels), 3),
-            "wall_ms": float(self._last_wall_ms),
+            "cameras_used": list(cams_used),
+            "cameras": deepcopy(cams_meta),
+            "observability": deepcopy(rig_obs),
+            "total_surfels": int(tot_surf),
+            "corroborated_surfels": int(corr_surf),
+            "corroborated_ratio": round(corr_surf / max(1, tot_surf), 3),
+            "wall_ms": float(wall_ms_val),
         }
 
     def snapshot_dict(self) -> dict[str, Any]:
         """Return canonical Schema v2 SpatialSnapshot JSON (strictly additive superset of v1)."""
         with self._lock:
-            return self._serialize_snapshot_locked(self._store.snapshot())
+            snap = self._store.snapshot()
+            meta = (
+                dict(self._entity_measured_primitives),
+                self._evidence_source,
+                self._last_clock_id,
+                self._last_obs_ns,
+                list(self._last_cameras_used),
+                list(self._last_cameras),
+                dict(self._last_rig_observability),
+                self._last_total_surfels,
+                self._last_corroborated,
+                self._last_wall_ms,
+            )
+        return self._serialize_snapshot_with_meta(snap, meta)
 
     def snapshot(self) -> SpatialSnapshot:
         """Read a committed snapshot, including its geometry, directly in process."""
@@ -1833,6 +2271,7 @@ class EvidenceSceneRuntime:
             b_views = self._lookup_rgbd_views_locked(b_cur)
             a_views = self._lookup_rgbd_views_locked(a_cur)
             if not b_views or not a_views:
+                evicted_hint = bool(self._rgbd_evicted_any and (not b_views or not a_views))
                 return {
                     "decision": "unavailable",
                     "roi_center_xyz_m": [float(v) for v in np.asarray(roi_center_xyz_m, dtype=np.float64).reshape(3)],
@@ -1841,7 +2280,8 @@ class EvidenceSceneRuntime:
                     "after_cursor": self._cursor_dict(a_cur),
                     "before_visibility": "unknown",
                     "after_visibility": "unknown",
-                    "reason": "missing_ingested_rgbd_views_for_cursor",
+                    "reason": "evicted_rgbd_views_for_cursor" if evicted_hint else "missing_ingested_rgbd_views_for_cursor",
+                    "metrics": {"evicted": evicted_hint},
                 }
             b_views_copy = dict(b_views)
             a_views_copy = dict(a_views)
@@ -1953,10 +2393,13 @@ class EvidenceSceneRuntime:
             a_snap = self._store.snapshot_at(a_cur)
             if b_snap is None or a_snap is None:
                 raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
-            after_views_raw = self._lookup_rgbd_views_locked(a_cur)
-            after_views_copy = dict(after_views_raw) if after_views_raw else None
+            needs_ray_check = any(eid not in a_snap.entity_states_3d for eid in b_snap.entity_states_3d.keys())
+            after_views_copy = None
+            if needs_ray_check:
+                after_views_raw = self._lookup_rgbd_views_locked(a_cur)
+                after_views_copy = dict(after_views_raw) if after_views_raw else None
 
-        vol_after_views = self._to_volumetric_views(after_views_copy)
+        vol_after_views = self._to_volumetric_views(after_views_copy) if after_views_copy else None
         return _compute_scene_delta_impl(
             b_snap.entity_states_3d,
             a_snap.entity_states_3d,
@@ -2006,14 +2449,44 @@ class EvidenceSceneRuntime:
         along the swept trajectory caps ``safe_travel_distance_m`` and returns ``decision="unknown"``
         with a read-only ``reobservation_hint`` — never silently reporting ``"clear"``.
         """
-        req_cursor = expected_cursor if expected_cursor is not None else cursor
+        def _parse_cur(raw: SceneCursor | Mapping[str, Any]) -> SceneCursor:
+            return raw if isinstance(raw, SceneCursor) else SceneCursor(str(raw["scene_id"]), int(raw["epoch"]), int(raw["revision"]))
+
+        target_field_version: int | None = None
+        lazy_views: list[CalibratedViewAdapter] | None = None
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, req_cursor)
-            if self._clearance_field.occupied_voxel_count == 0 and (self._last_volumetric_views or self._last_camera_views):
+            head = self._store.snapshot()
+            if expected_cursor is not None:
+                self._require_cursor(head, expected_cursor)
+                snap = head
+            elif cursor is not None:
+                q_cur = _parse_cur(cursor)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Queried cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+                hist_snap = self._store.snapshot_at(q_cur)
+                if hist_snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+                snap = hist_snap
+            else:
+                snap = head
+
+            if snap.clearance_field_ref is not None:
+                target_field_version = int(snap.clearance_field_ref.owner_version)
+                if not self._clearance_field.has_version(target_field_version):
+                    raise RevisionConflict(
+                        f"Clearance field version {target_field_version} for cursor revision {snap.cursor.revision} has been evicted",
+                        cursor=head.cursor,
+                    )
+            elif snap.cursor == head.cursor and self._clearance_field.occupied_voxel_count == 0 and (self._last_volumetric_views or self._last_camera_views):
                 lazy_views = list(self._last_volumetric_views) or self._to_volumetric_views(self._last_camera_views)
-                if lazy_views:
-                    self._clearance_field.integrate_views(lazy_views, stride=2, carve_free_space=False)
+            elif snap.cursor != head.cursor:
+                # Historical snapshot committed before clearance field existed -> fail-closed via views at that cursor
+                hist_views = self._lookup_rgbd_views_locked(snap.cursor)
+                if not hist_views:
+                    raise RevisionConflict(
+                        "Requested historical cursor has no retained clearance field or RGB-D views",
+                        cursor=head.cursor,
+                    )
             entity_states = snap.entity_states_3d
             eff_held_ids: list[str] = [str(e) for e in held_entity_ids]
             if auto_exclude_held_lifecycle:
@@ -2021,11 +2494,19 @@ class EvidenceSceneRuntime:
                     if lc.state == "held_by_effector" and eid not in eff_held_ids:
                         eff_held_ids.append(eid)
             cur = snap.cursor
+
+        if lazy_views:
+            with self._mapping_lock:
+                if self._clearance_field.occupied_voxel_count == 0:
+                    target_field_version = self._clearance_field.integrate_views(lazy_views, stride=2, carve_free_space=False)
+
+        try:
             return self._clearance_field.check_swept_clearance(
                 waypoints,
                 tool_capsule,
                 held_obb,
                 cursor=cur,
+                field_version=target_field_version,
                 step_m=step_m,
                 safety_margin_m=safety_margin_m,
                 exclude_entity_ids=exclude_entity_ids,
@@ -2037,6 +2518,8 @@ class EvidenceSceneRuntime:
                 min_observed_free_ratio=min_observed_free_ratio,
                 ray_free_margin_m=ray_free_margin_m,
             )
+        except KeyError as exc:
+            raise RevisionConflict(str(exc), cursor=self._store.snapshot().cursor) from exc
 
     def extract_bimodal_foreground(
         self,
@@ -2160,7 +2643,7 @@ class EvidenceSceneRuntime:
         """Atomically record ``entity_id`` as ``held_by_effector`` in ``SceneStore``."""
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eid = str(entity_id)
-        with self._lock:
+        with self._tracking_lock, self._lock:
             head = self._store.snapshot()
             self._require_cursor(head, req_cursor)
             prev = head.entity_lifecycles.get(eid)
@@ -2197,7 +2680,7 @@ class EvidenceSceneRuntime:
         """Atomically transition ``entity_id`` out of ``held_by_effector`` into ``post_release_settling`` (or ``unknown``)."""
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eid = str(entity_id)
-        with self._lock:
+        with self._tracking_lock, self._lock:
             head = self._store.snapshot()
             self._require_cursor(head, req_cursor)
             prev = head.entity_lifecycles.get(eid)
@@ -2255,35 +2738,45 @@ class EvidenceSceneRuntime:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> VOFrameAlignment:
-        """Run read-only Schur-gated RGB-D visual odometry alignment for a single frame."""
+        """Run read-only Schur-gated RGB-D visual odometry alignment for a single frame (lock-free w.r.t. `_lock`)."""
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         with self._lock:
             snap = self._store.snapshot()
             self._require_cursor(snap, req_cursor)
-            if self._vo_adapter.static_map_size == 0 and self._last_volumetric_views:
-                for ref_v in self._last_volumetric_views:
+            vo_ref_views = list(self._last_volumetric_views)
+            vo_cam_views_fallback = None if vo_ref_views else dict(self._last_camera_views)
+            dyn = dynamic_entities if dynamic_entities is not None else snap.entity_states_3d
+        if not vo_ref_views and vo_cam_views_fallback:
+            vo_ref_views = self._to_volumetric_views(vo_cam_views_fallback) or []
+        T_in = _normalize_se3(frame.world_from_camera_4x4)
+        v_ad = CalibratedViewAdapter(
+            camera_id=frame.camera_id,
+            rgb_u8=np.asarray(frame.rgb_u8, dtype=np.uint8),
+            depth_m=np.asarray(frame.depth_m, dtype=np.float32),
+            intrinsics_3x3=np.asarray(frame.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
+            world_from_camera_4x4=T_in,
+            valid_mask=frame.valid_mask,
+            exclude_mask=frame.exclude_mask,
+        )
+        with self._vo_lock:
+            if self._vo_adapter.static_map_size == 0 and vo_ref_views:
+                for ref_v in vo_ref_views:
                     self._vo_adapter.register_static_reference(
                         ref_v,
                         ref_v.world_from_camera_4x4,
-                        dynamic_entities=snap.entity_states_3d,
+                        dynamic_entities=dyn,
                     )
-            dyn = dynamic_entities if dynamic_entities is not None else snap.entity_states_3d
-            T_in = _normalize_se3(frame.world_from_camera_4x4)
-            v_ad = CalibratedViewAdapter(
-                camera_id=frame.camera_id,
-                rgb_u8=np.asarray(frame.rgb_u8, dtype=np.uint8),
-                depth_m=np.asarray(frame.depth_m),
-                intrinsics_3x3=np.asarray(frame.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
-                world_from_camera_4x4=T_in,
-                valid_mask=frame.valid_mask,
-                exclude_mask=frame.exclude_mask,
-            )
-            return self._vo_adapter.align_frame(
+            al = self._vo_adapter.align_frame(
                 v_ad,
                 pose_source=str(getattr(frame, "pose_source", "calibrated_known")),
                 dynamic_entities=dyn,
                 update_reference_on_success=False,
             )
+        with self._lock:
+            self._concurrency_counters["vo_alignments"] += 1
+            if al.method == "abstained":
+                self._concurrency_counters["vo_abstained_drops"] += 1
+        return al
 
     def track_step(
         self,
@@ -2297,143 +2790,251 @@ class EvidenceSceneRuntime:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> TrackingStepReceipt:
-        """Fast-path 4D cross-time tracking tick committed atomically in one ``SceneStore`` revision (`revision + 1`)."""
+        """Fast-path 4D cross-time tracking tick committed atomically in one ``SceneStore`` revision (`revision + 1`).
+
+        Decoupled from slow mapping & VO locks: snapshots head state briefly under ``_lock``,
+        runs fast ROI tracking & intruder detection under ``_tracking_lock`` WITHOUT holding
+        ``_lock``, and rebases cleanly if background mapping advanced head revision while tracking ran.
+        """
+        t_wall0 = time.perf_counter()
         if not frames:
             raise ValueError("track_step requires at least one RGBDFrameInput")
         req_cursor = expected_cursor if expected_cursor is not None else cursor
-        eff_clock = str(clock_id or self._last_clock_id)
         eff_ns = int(observation_ns) if observation_ns is not None else None
 
-        with self._lock:
-            head = self._store.snapshot()
-            self._require_cursor(head, req_cursor)
-            next_cur = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
+        # Step 1: Optional VO alignment under `_vo_lock` (never blocking `_lock` or `_mapping_lock`)
+        has_vo = any(getattr(fr, "pose_source", "calibrated_known") != "calibrated_known" for fr in frames)
+        vo_commit: dict[str, VOFrameAlignment] | None = None
+        vol_views: list[CalibratedViewAdapter] = []
 
-            # Optional VO gating for any non-calibrated streaming frame
-            vo_commit: dict[str, VOFrameAlignment] | None = None
-            vol_views: list[CalibratedViewAdapter] = []
-            has_vo = any(getattr(fr, "pose_source", "calibrated_known") != "calibrated_known" for fr in frames)
-            if has_vo and self._vo_adapter.static_map_size == 0 and self._last_volumetric_views:
-                for ref_v in self._last_volumetric_views:
-                    self._vo_adapter.register_static_reference(
-                        ref_v,
-                        ref_v.world_from_camera_4x4,
-                        dynamic_entities=head.entity_states_3d,
+        if has_vo:
+            with self._lock:
+                vo_snap = self._store.snapshot()
+                self._require_cursor(vo_snap, req_cursor)
+                vo_ref_views = list(self._last_volumetric_views)
+                vo_cam_views_fallback = None if vo_ref_views else dict(self._last_camera_views)
+            if not vo_ref_views and vo_cam_views_fallback:
+                vo_ref_views = self._to_volumetric_views(vo_cam_views_fallback) or []
+            abstained_cnt = 0
+            with self._vo_lock:
+                if self._vo_adapter.static_map_size == 0 and vo_ref_views:
+                    for ref_v in vo_ref_views:
+                        self._vo_adapter.register_static_reference(
+                            ref_v,
+                            ref_v.world_from_camera_4x4,
+                            dynamic_entities=vo_snap.entity_states_3d,
+                        )
+                for fr in frames:
+                    T_in = _normalize_se3(fr.world_from_camera_4x4)
+                    psrc = str(getattr(fr, "pose_source", "calibrated_known"))
+                    v_ad = CalibratedViewAdapter(
+                        camera_id=fr.camera_id,
+                        rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
+                        depth_m=np.asarray(fr.depth_m, dtype=np.float32),
+                        intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
+                        world_from_camera_4x4=T_in,
+                        valid_mask=fr.valid_mask,
+                        exclude_mask=fr.exclude_mask,
                     )
+                    if psrc != "calibrated_known":
+                        al = self._vo_adapter.align_frame(
+                            v_ad,
+                            pose_source=psrc,
+                            dynamic_entities=vo_snap.entity_states_3d,
+                            update_reference_on_success=False,
+                        )
+                        if vo_commit is None:
+                            vo_commit = {}
+                        vo_commit[fr.camera_id] = al
+                        if al.method == "abstained":
+                            abstained_cnt += 1
+                            continue
+                        T_eff = al.pose_matrix()
+                        if T_eff is not None:
+                            v_ad = CalibratedViewAdapter(
+                                camera_id=fr.camera_id,
+                                rgb_u8=v_ad.rgb_u8,
+                                depth_m=v_ad.depth_m,
+                                intrinsics_3x3=v_ad.intrinsics_3x3,
+                                world_from_camera_4x4=T_eff,
+                                valid_mask=fr.valid_mask,
+                                exclude_mask=fr.exclude_mask,
+                            )
+                    vol_views.append(v_ad)
+            with self._lock:
+                if vo_commit:
+                    self._concurrency_counters["vo_alignments"] += len(vo_commit)
+                self._concurrency_counters["vo_abstained_drops"] += abstained_cnt
+        else:
             for fr in frames:
                 T_in = _normalize_se3(fr.world_from_camera_4x4)
-                psrc = str(getattr(fr, "pose_source", "calibrated_known"))
-                v_ad = CalibratedViewAdapter(
-                    camera_id=fr.camera_id,
-                    rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
-                    depth_m=np.asarray(fr.depth_m),
-                    intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
-                    world_from_camera_4x4=T_in,
-                    valid_mask=fr.valid_mask,
-                    exclude_mask=fr.exclude_mask,
-                )
-                if psrc != "calibrated_known":
-                    al = self._vo_adapter.align_frame(
-                        v_ad,
-                        pose_source=psrc,
-                        dynamic_entities=head.entity_states_3d,
-                        update_reference_on_success=False,
+                vol_views.append(
+                    CalibratedViewAdapter(
+                        camera_id=fr.camera_id,
+                        rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
+                        depth_m=np.asarray(fr.depth_m, dtype=np.float32),
+                        intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
+                        world_from_camera_4x4=T_in,
+                        valid_mask=fr.valid_mask,
+                        exclude_mask=fr.exclude_mask,
                     )
-                    if vo_commit is None:
-                        vo_commit = {}
-                    vo_commit[fr.camera_id] = al
-                    if al.method == "abstained":
-                        continue
-                    T_eff = al.pose_matrix()
-                    if T_eff is not None:
-                        v_ad = CalibratedViewAdapter(
-                            camera_id=fr.camera_id,
-                            rgb_u8=v_ad.rgb_u8,
-                            depth_m=v_ad.depth_m,
-                            intrinsics_3x3=v_ad.intrinsics_3x3,
-                            world_from_camera_4x4=T_eff,
-                            valid_mask=fr.valid_mask,
-                            exclude_mask=fr.exclude_mask,
-                        )
-                vol_views.append(v_ad)
+                )
+
+        # Step 2: Fast-path tracking compute under `_tracking_lock` WITHOUT holding `_lock`!
+        with self._tracking_lock:
+            with self._lock:
+                base_head = self._store.snapshot()
+                if req_cursor is not None:
+                    try:
+                        self._require_cursor(base_head, req_cursor)
+                    except RevisionConflict:
+                        self._concurrency_counters["revision_conflicts"] += 1
+                        raise
+                eff_clock = str(clock_id or self._last_clock_id)
+                support_z_snap = float(self._last_support_plane_z_m)
+                prev_tr_ns = self._last_track_obs_ns_by_clock.get(eff_clock)
+                if eff_ns is not None and prev_tr_ns is not None and eff_ns < prev_tr_ns and req_cursor is None:
+                    self._concurrency_counters["stale_tracking_dropped"] += 1
+                    stale_iv = self._tracker_4d.step(
+                        [],
+                        next_cursor=base_head.cursor,
+                        observation_ns=eff_ns,
+                        sensor_clock_id=eff_clock,
+                        prev_tracks=base_head.entity_tracks_4d,
+                        prev_states_3d=base_head.entity_states_3d,
+                        prev_lifecycles=base_head.entity_lifecycles,
+                        entity_ids=(),
+                        detect_intruders=False,
+                    )["intruder_verdict"]
+                    return TrackingStepReceipt(
+                        cursor=base_head.cursor,
+                        tracks=base_head.entity_tracks_4d,
+                        events=(),
+                        intruder_verdict=stale_iv,
+                        latency_ms=(time.perf_counter() - t_wall0) * 1000.0,
+                        metrics={"stale_dropped": True, "tracked_entity_count": len(base_head.entity_tracks_4d)},
+                    )
 
             if not vol_views:
                 # Every frame abstained by Schur VO -> record VO receipts only without mutating tracks/states!
-                snap_ab = self._store.commit_bundle(head.cursor, vo_alignments=vo_commit, cause="observation")
+                with self._lock:
+                    cur_ab = self._store.snapshot()
+                    if req_cursor is not None:
+                        self._require_cursor(cur_ab, req_cursor)
+                    elif cur_ab.cursor.epoch != base_head.cursor.epoch:
+                        raise RevisionConflict("Scene reset during tracking step", cursor=cur_ab.cursor)
+                    snap_ab = self._store.commit_bundle(cur_ab.cursor, vo_alignments=vo_commit, cause="observation")
+                iv_ab = self._tracker_4d.step(
+                    [],
+                    next_cursor=snap_ab.cursor,
+                    observation_ns=eff_ns,
+                    sensor_clock_id=eff_clock,
+                    prev_tracks=snap_ab.entity_tracks_4d,
+                    prev_states_3d=snap_ab.entity_states_3d,
+                    prev_lifecycles=snap_ab.entity_lifecycles,
+                    entity_ids=(),
+                    detect_intruders=False,
+                )["intruder_verdict"]
                 return TrackingStepReceipt(
                     cursor=snap_ab.cursor,
                     tracks=snap_ab.entity_tracks_4d,
                     events=(),
-                    intruder_verdict=self._tracker_4d.step(
-                        [],
-                        next_cursor=snap_ab.cursor,
-                        observation_ns=eff_ns,
-                        sensor_clock_id=eff_clock,
-                        prev_tracks=snap_ab.entity_tracks_4d,
-                        prev_states_3d=snap_ab.entity_states_3d,
-                        prev_lifecycles=snap_ab.entity_lifecycles,
-                        entity_ids=(),
-                        detect_intruders=False,
-                    )["intruder_verdict"],
-                    latency_ms=0.0,
+                    intruder_verdict=iv_ab,
+                    latency_ms=(time.perf_counter() - t_wall0) * 1000.0,
                     metrics={"vo_all_abstained": True},
                 )
 
+            prov_next_cur = SceneCursor(base_head.cursor.scene_id, base_head.cursor.epoch, base_head.cursor.revision + 1)
             step_res = self._tracker_4d.step(
                 vol_views,
-                next_cursor=next_cur,
+                next_cursor=prov_next_cur,
                 observation_ns=eff_ns,
                 sensor_clock_id=eff_clock,
-                prev_tracks=head.entity_tracks_4d,
-                prev_states_3d=head.entity_states_3d,
-                prev_lifecycles=head.entity_lifecycles,
+                prev_tracks=base_head.entity_tracks_4d,
+                prev_states_3d=base_head.entity_states_3d,
+                prev_lifecycles=base_head.entity_lifecycles,
                 entity_ids=entity_ids,
                 effector_poses_world=effector_poses_world,
                 detect_intruders=detect_intruders,
-                support_plane_z_m=self._last_support_plane_z_m,
+                support_plane_z_m=support_z_snap,
             )
 
-            # Build atomic EntityLifecycleRecord updates
-            lc_commit: dict[str, EntityLifecycleRecord] = {}
-            for eid, upd in step_res["lifecycle_updates"].items():
-                prev_lc = head.entity_lifecycles.get(eid)
-                newly_ver = bool(upd.get("newly_verified", upd["state"] in ("in_fov_verified", "relocated_verified", "post_release_settling")))
-                last_cur = next_cur if newly_ver else (prev_lc.last_verified_cursor if prev_lc is not None else None)
-                age_rev = 0 if newly_ver else (max(0, next_cur.revision - last_cur.revision) if last_cur is not None else 0)
-                lc_commit[eid] = EntityLifecycleRecord(
-                    entity_id=eid,
-                    state=str(upd["state"]),
-                    world_xyz_m=upd.get("world_xyz_m"),
-                    last_verified_cursor=last_cur,
-                    last_station_xyyaw=head.station_xyyaw,
-                    age_revisions=age_rev,
-                    fov_status=str(upd.get("fov_status", "unknown")),
-                    observing_camera_id=upd.get("observing_camera_id"),
-                    effector_id=upd.get("effector_id"),
-                    reason=str(upd.get("reason", "")),
-                    metrics=dict(upd.get("metrics", {})),
-                )
-
+            # Step 3: Sub-millisecond atomic commit under `_lock` (clean non-blocking rebase if mapping advanced head!)
             cause = "physical_motion" if step_res["events"] else "observation"
-            snap = self._store.commit_bundle(
-                head.cursor,
-                entity_lifecycles=lc_commit or None,
-                entity_states_3d=step_res["states_3d"] or None,
-                entity_tracks_4d=step_res["tracks"] or None,
-                vo_alignments=vo_commit,
-                cause=cause,
-            )
-            self._last_volumetric_views = list(vol_views)
-            if eff_ns is not None:
-                self._last_obs_ns = eff_ns
-            self._last_clock_id = eff_clock
+            rebased = False
+            with self._lock:
+                cur_head = self._store.snapshot()
+                if cur_head.cursor.epoch != base_head.cursor.epoch:
+                    self._concurrency_counters["revision_conflicts"] += 1
+                    raise RevisionConflict("Scene reset during tracking step", cursor=cur_head.cursor)
+                if req_cursor is not None:
+                    try:
+                        self._require_cursor(cur_head, req_cursor)
+                    except RevisionConflict:
+                        self._concurrency_counters["revision_conflicts"] += 1
+                        raise
+                final_next_cur = SceneCursor(cur_head.cursor.scene_id, cur_head.cursor.epoch, cur_head.cursor.revision + 1)
+                tracks_commit = dict(step_res["tracks"]) if step_res["tracks"] else None
+                if cur_head.cursor != base_head.cursor:
+                    rebased = True
+                    self._concurrency_counters["track_rebased_commits"] += 1
+                    # Keep latest TrackSample4D cursor aligned with exact committed revision
+                    if tracks_commit:
+                        from dataclasses import replace as _dc_replace
+
+                        for eid, tr in list(tracks_commit.items()):
+                            if isinstance(tr, EntityTrack4D) and tr.samples and int(tr.samples[-1].revision) == int(prov_next_cur.revision):
+                                new_samples = (*tr.samples[:-1], _dc_replace(tr.samples[-1], revision=int(final_next_cur.revision)))
+                                tracks_commit[eid] = _dc_replace(tr, samples=new_samples)
+
+                lc_commit: dict[str, EntityLifecycleRecord] = {}
+                for eid, upd in step_res["lifecycle_updates"].items():
+                    prev_lc = cur_head.entity_lifecycles.get(eid)
+                    newly_ver = bool(upd.get("newly_verified", upd["state"] in ("in_fov_verified", "relocated_verified", "post_release_settling")))
+                    last_cur = final_next_cur if newly_ver else (prev_lc.last_verified_cursor if prev_lc is not None else None)
+                    age_rev = 0 if newly_ver else (max(0, final_next_cur.revision - last_cur.revision) if last_cur is not None else 0)
+                    lc_commit[eid] = EntityLifecycleRecord(
+                        entity_id=eid,
+                        state=str(upd["state"]),
+                        world_xyz_m=upd.get("world_xyz_m"),
+                        last_verified_cursor=last_cur,
+                        last_station_xyyaw=cur_head.station_xyyaw,
+                        age_revisions=age_rev,
+                        fov_status=str(upd.get("fov_status", "unknown")),
+                        observing_camera_id=upd.get("observing_camera_id"),
+                        effector_id=upd.get("effector_id"),
+                        reason=str(upd.get("reason", "")),
+                        metrics=dict(upd.get("metrics", {})),
+                    )
+
+                snap = self._store.commit_bundle(
+                    cur_head.cursor,
+                    entity_lifecycles=lc_commit or None,
+                    entity_states_3d=step_res["states_3d"] or None,
+                    entity_tracks_4d=tracks_commit,
+                    vo_alignments=vo_commit,
+                    cause=cause,
+                )
+                self._last_volumetric_views = list(vol_views)
+                if eff_ns is not None:
+                    self._last_track_obs_ns_by_clock[eff_clock] = eff_ns
+                    self._last_obs_ns = max(self._last_obs_ns, eff_ns) if eff_clock == self._last_clock_id else eff_ns
+                self._last_clock_id = eff_clock
+                self._concurrency_counters["track_commits"] += 1
+
+            total_ms = (time.perf_counter() - t_wall0) * 1000.0
             return TrackingStepReceipt(
                 cursor=snap.cursor,
-                tracks=step_res["tracks"],
+                tracks=tracks_commit or {},
                 events=step_res["events"],
                 intruder_verdict=step_res["intruder_verdict"],
-                latency_ms=float(step_res["latency_ms"]),
-                metrics={"cause": cause, "tracked_entity_count": len(step_res["tracks"])},
+                latency_ms=total_ms,
+                metrics={
+                    "cause": cause,
+                    "tracked_entity_count": len(tracks_commit or {}),
+                    "compute_ms": round(float(step_res["latency_ms"]), 4),
+                    "rebased": rebased,
+                },
             )
 
     def get_entity_track(

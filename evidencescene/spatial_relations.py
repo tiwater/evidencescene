@@ -60,6 +60,7 @@ from evidencescene.spatial_state import (
     SceneStore,
     SemanticObservation,
     SpatialSnapshot,
+    VerifiedDepthBuffer,
     observation_freshness,
 )
 
@@ -114,7 +115,9 @@ class CalibratedCameraObservation:
 
     def __post_init__(self) -> None:
         rgb = np.asarray(self.rgb, dtype=np.uint8)
-        depth = np.asarray(self.depth_m, dtype=np.float64)
+        raw_depth = np.asarray(self.depth_m)
+        depth_dtype = np.float32 if raw_depth.dtype == np.float32 else np.float64
+        depth = np.asarray(raw_depth, dtype=depth_dtype)
         k = np.asarray(self.intrinsics_matrix, dtype=np.float64)
         pos = tuple(float(v) for v in self.camera_position_m)
         quat = tuple(float(v) for v in self.camera_quaternion_wxyz)
@@ -138,19 +141,99 @@ class CalibratedCameraObservation:
             if vm.shape != depth.shape:
                 raise ValueError("valid_mask shape must match depth_m shape")
             mask_copy = vm.copy()
+            mask_copy.setflags(write=False)
         excl_copy: np.ndarray | None = None
         if self.exclude_mask is not None:
             em = np.asarray(self.exclude_mask, dtype=bool)
             if em.shape != depth.shape:
                 raise ValueError("exclude_mask shape must match depth_m shape")
             excl_copy = em.copy()
-        object.__setattr__(self, "rgb", rgb.copy())
-        object.__setattr__(self, "depth_m", depth.copy())
-        object.__setattr__(self, "intrinsics_matrix", k.copy())
+            excl_copy.setflags(write=False)
+        rgb_copy = rgb.copy()
+        rgb_copy.setflags(write=False)
+        depth_copy = depth.copy()
+        depth_copy.setflags(write=False)
+        k_copy = k.copy()
+        k_copy.setflags(write=False)
+        object.__setattr__(self, "rgb", rgb_copy)
+        object.__setattr__(self, "depth_m", depth_copy)
+        object.__setattr__(self, "intrinsics_matrix", k_copy)
         object.__setattr__(self, "camera_position_m", pos)
         object.__setattr__(self, "camera_quaternion_wxyz", quat)
         object.__setattr__(self, "valid_mask", mask_copy)
         object.__setattr__(self, "exclude_mask", excl_copy)
+
+    @classmethod
+    def from_shared_buffers(
+        cls,
+        *,
+        camera_id: str,
+        observation_id: str,
+        rgb: np.ndarray,
+        depth_m: np.ndarray,
+        intrinsics_matrix: np.ndarray,
+        camera_position_m: tuple[float, float, float],
+        camera_quaternion_wxyz: tuple[float, float, float, float],
+        sensor_clock_id: str,
+        observation_ns: int | None,
+        camera_convention: str = "opengl",
+        min_depth_m: float = 0.02,
+        max_depth_m: float = 5.0,
+        valid_mask: np.ndarray | None = None,
+        camera_role: str = "general",
+        exclude_mask: np.ndarray | None = None,
+    ) -> CalibratedCameraObservation:
+        """Construct an immutable observation reusing already-pinned read-only image buffers without copying."""
+        if rgb.flags.writeable or depth_m.flags.writeable or intrinsics_matrix.flags.writeable:
+            return cls(
+                camera_id=camera_id,
+                observation_id=observation_id,
+                rgb=rgb,
+                depth_m=depth_m,
+                intrinsics_matrix=intrinsics_matrix,
+                camera_position_m=camera_position_m,
+                camera_quaternion_wxyz=camera_quaternion_wxyz,
+                sensor_clock_id=sensor_clock_id,
+                observation_ns=observation_ns,
+                camera_convention=camera_convention,
+                min_depth_m=min_depth_m,
+                max_depth_m=max_depth_m,
+                valid_mask=valid_mask,
+                camera_role=camera_role,
+                exclude_mask=exclude_mask,
+            )
+        if valid_mask is not None and valid_mask.flags.writeable:
+            valid_mask = valid_mask.copy()
+            valid_mask.setflags(write=False)
+        if exclude_mask is not None and exclude_mask.flags.writeable:
+            exclude_mask = exclude_mask.copy()
+            exclude_mask.setflags(write=False)
+        obj = object.__new__(cls)
+        object.__setattr__(obj, "camera_id", str(camera_id))
+        object.__setattr__(obj, "observation_id", str(observation_id))
+        object.__setattr__(obj, "rgb", rgb)
+        object.__setattr__(obj, "depth_m", depth_m)
+        object.__setattr__(obj, "intrinsics_matrix", intrinsics_matrix)
+        object.__setattr__(obj, "camera_position_m", tuple(float(v) for v in camera_position_m))
+        object.__setattr__(obj, "camera_quaternion_wxyz", tuple(float(v) for v in camera_quaternion_wxyz))
+        object.__setattr__(obj, "sensor_clock_id", str(sensor_clock_id))
+        object.__setattr__(obj, "observation_ns", int(observation_ns) if observation_ns is not None else None)
+        object.__setattr__(obj, "camera_convention", str(camera_convention))
+        object.__setattr__(obj, "min_depth_m", float(min_depth_m))
+        object.__setattr__(obj, "max_depth_m", float(max_depth_m))
+        object.__setattr__(obj, "valid_mask", valid_mask)
+        object.__setattr__(obj, "camera_role", str(camera_role))
+        object.__setattr__(obj, "exclude_mask", exclude_mask)
+        return obj
+
+    @property
+    def payload_bytes(self) -> int:
+        total = int(self.rgb.nbytes) + int(self.depth_m.nbytes)
+        if self.valid_mask is not None:
+            total += int(self.valid_mask.nbytes)
+        if self.exclude_mask is not None:
+            total += int(self.exclude_mask.nbytes)
+        return total
 
     @property
     def image_height(self) -> int:
@@ -180,13 +263,20 @@ class CalibratedCameraObservation:
         k = self.intrinsics_matrix
         return (float(k[0, 0]), float(k[1, 1]), float(k[0, 2]), float(k[1, 2]))
 
-    def to_semantic_observation(self, *, scene_caption: str | None = None) -> tuple[SemanticObservation, np.ndarray]:
+    def to_semantic_observation_verified(
+        self,
+        *,
+        scene_caption: str | None = None,
+    ) -> tuple[SemanticObservation, VerifiedDepthBuffer]:
         mm = self.depth_mm
         h, w = mm.shape
+        data = mm.tobytes()
+        digest = hashlib.sha256(data).hexdigest()
+        cal_id = self.calibration_id
         binding = RegisteredDepth(
             camera_frame=self.camera_id,
-            calibration_id=self.calibration_id,
-            depth_mm_sha256=hashlib.sha256(mm.tobytes()).hexdigest(),
+            calibration_id=cal_id,
+            depth_mm_sha256=digest,
             intrinsics=self.intrinsics_tuple,
         )
         obs = SemanticObservation(
@@ -202,7 +292,19 @@ class CalibratedCameraObservation:
             registered_depth=binding,
             scene_caption=scene_caption,
         )
-        return obs, mm
+        vbuf = VerifiedDepthBuffer(
+            camera_frame=self.camera_id,
+            calibration_id=cal_id,
+            depth_mm_sha256=digest,
+            image_shape=(h, w),
+            _data=data,
+            observation_id=self.observation_id,
+        )
+        return obs, vbuf
+
+    def to_semantic_observation(self, *, scene_caption: str | None = None) -> tuple[SemanticObservation, np.ndarray]:
+        obs, vbuf = self.to_semantic_observation_verified(scene_caption=scene_caption)
+        return obs, vbuf.pixels
 
     def depth_to_world(self) -> np.ndarray:
         """Backproject every pixel to world coordinates ``(H, W, 3)`` in meters."""
@@ -1128,6 +1230,14 @@ class _PublishedRevisionRecord:
     station_xyyaw: tuple[float, float, float] | None = None
     updated_cameras: tuple[str, ...] = ()
     camera_stations: dict[str, tuple[float, float, float] | None] = field(default_factory=dict)
+    verified_depth: dict[str, VerifiedDepthBuffer] = field(default_factory=dict)
+
+    def depth_for_query(self, cam_id: str) -> VerifiedDepthBuffer | np.ndarray:
+        vbuf = self.verified_depth.get(cam_id)
+        raw = self.depth_mm[cam_id]
+        if vbuf is not None and raw is vbuf.pixels:
+            return vbuf
+        return raw
 
 
 class SpatialRelationEvaluator:
@@ -1212,6 +1322,7 @@ class SpatialRelationEvaluator:
             station_xyyaw=snap.station_xyyaw,
             updated_cameras=ref.updated_cameras,
             camera_stations=dict(ref.camera_stations),
+            verified_depth=dict(ref.verified_depth),
         )
         self._store_record(new_rec)
         return new_rec
@@ -1262,6 +1373,7 @@ class SpatialRelationEvaluator:
         next_cursor = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
         norm_station = _normalize_station_xyyaw(station_xyyaw)
         depth_mm_map: dict[str, np.ndarray] = {}
+        verified_depth_map: dict[str, VerifiedDepthBuffer] = {}
         pub_ns_map: dict[str, int] = {}
         supp_map: dict[str, SupportingObservation] = {}
         stored_views: dict[str, CalibratedCameraObservation] = {}
@@ -1271,6 +1383,7 @@ class SpatialRelationEvaluator:
         if preserve_other_cameras and self._latest_record is not None and self._latest_record.cursor.epoch == head.cursor.epoch:
             stored_views.update(self._latest_record.views)
             depth_mm_map.update(self._latest_record.depth_mm)
+            verified_depth_map.update(self._latest_record.verified_depth)
             pub_ns_map.update(self._latest_record.publication_ns)
             supp_map.update(self._latest_record.supporting)
             stored_refs.update(self._latest_record.reference_poses_xyz_m)
@@ -1290,11 +1403,12 @@ class SpatialRelationEvaluator:
         for cam_id, view in views.items():
             if cam_id != view.camera_id:
                 raise ValueError(f"Camera key {cam_id!r} mismatches view.camera_id {view.camera_id!r}")
-            sem_obs, mm = view.to_semantic_observation()
+            sem_obs, vbuf = view.to_semantic_observation_verified()
             sem_obs_list.append(sem_obs)
             pub_ns = int(publication_ns_override) if publication_ns_override is not None else monotonic_ns()
             stored_views[cam_id] = view
-            depth_mm_map[cam_id] = mm
+            depth_mm_map[cam_id] = vbuf.pixels
+            verified_depth_map[cam_id] = vbuf
             pub_ns_map[cam_id] = pub_ns
             cam_stations[cam_id] = effective_station
             updated_cam_ids.append(str(cam_id))
@@ -1314,6 +1428,7 @@ class SpatialRelationEvaluator:
             "sem_obs_list": sem_obs_list,
             "views": stored_views,
             "depth_mm": depth_mm_map,
+            "verified_depth": verified_depth_map,
             "publication_ns": pub_ns_map,
             "supporting": supp_map,
             "reference_poses_xyz_m": stored_refs,
@@ -1412,6 +1527,7 @@ class SpatialRelationEvaluator:
             station_xyyaw=eff_station,
             updated_cameras=prep["updated_cameras"],
             camera_stations=prep["camera_stations"],
+            verified_depth=prep["verified_depth"],
         )
         primary_cam = self._select_primary_camera(preview_rec)
         if regions:
@@ -1499,6 +1615,7 @@ class SpatialRelationEvaluator:
             station_xyyaw=snap.station_xyyaw,
             updated_cameras=prep["updated_cameras"],
             camera_stations=prep["camera_stations"],
+            verified_depth=prep["verified_depth"],
         )
         self._baseline_record = rec
         self._store_record(rec)
@@ -1604,6 +1721,7 @@ class SpatialRelationEvaluator:
                 station_xyyaw=prep["station_xyyaw"],
                 updated_cameras=prep["updated_cameras"],
                 camera_stations=prep["camera_stations"],
+                verified_depth=prep["verified_depth"],
             )
             active_cams = self._active_camera_ids_for_record(preview_rec, prefer_current_station=True)
             refreshed_lifecycles = {}
@@ -1650,6 +1768,7 @@ class SpatialRelationEvaluator:
             station_xyyaw=snap.station_xyyaw,
             updated_cameras=prep["updated_cameras"],
             camera_stations=prep["camera_stations"],
+            verified_depth=prep["verified_depth"],
         )
         self._store_record(rec)
         return snap.cursor
@@ -1700,7 +1819,7 @@ class SpatialRelationEvaluator:
             if sem is None or sem.registered_depth is None:
                 raise ValueError(f"Missing registered depth for camera {cam!r}")
             sem.registered_depth.verified_pixels(
-                rec.depth_mm[cam],
+                rec.depth_for_query(cam),
                 (rec.views[cam].image_height, rec.views[cam].image_width),
                 cursor=rec.cursor,
             )
@@ -1826,7 +1945,7 @@ class SpatialRelationEvaluator:
                 cam_id,
                 cam_view.observation_id,
                 cam_view.world_to_optical(target_xyz.reshape(1, 3)),
-                rec.depth_mm[cam_id],
+                rec.depth_for_query(cam_id),
                 minimum_depth_m=cam_view.min_depth_m,
                 maximum_depth_m=cam_view.max_depth_m,
                 uncertainty_m=0.015,
@@ -2093,7 +2212,7 @@ class SpatialRelationEvaluator:
                 cam,
                 view.observation_id,
                 view.world_to_optical(probe_world),
-                rec.depth_mm[cam],
+                rec.depth_for_query(cam),
                 minimum_depth_m=max(0.05, view.min_depth_m),
                 maximum_depth_m=view.max_depth_m,
                 uncertainty_m=0.015,
@@ -3543,11 +3662,12 @@ class SpatialRelationEvaluator:
         entry_free_by_cam: dict[str, np.ndarray] = {}
         for cam in obs_cams:
             view = rec.views[cam]
+            cam_depth = rec.depth_for_query(cam)
             fs_t = rec.snapshot.free_space_at_points(
                 cam,
                 view.observation_id,
                 view.world_to_optical(target_pts_world),
-                rec.depth_mm[cam],
+                cam_depth,
                 minimum_depth_m=max(0.05, view.min_depth_m),
                 maximum_depth_m=view.max_depth_m,
                 uncertainty_m=0.015,
@@ -3556,7 +3676,7 @@ class SpatialRelationEvaluator:
                 cam,
                 view.observation_id,
                 view.world_to_optical(entry_pts_world),
-                rec.depth_mm[cam],
+                cam_depth,
                 minimum_depth_m=max(0.05, view.min_depth_m),
                 maximum_depth_m=view.max_depth_m,
                 uncertainty_m=0.015,
@@ -3883,7 +4003,7 @@ class SpatialRelationEvaluator:
                 cam,
                 view.observation_id,
                 opt_pts,
-                rec.depth_mm[cam],
+                rec.depth_for_query(cam),
                 minimum_depth_m=max(0.05, view.min_depth_m),
                 maximum_depth_m=view.max_depth_m,
                 uncertainty_m=0.015,
@@ -4720,7 +4840,7 @@ class SpatialRelationEvaluator:
                     cid,
                     view.observation_id,
                     view.world_to_optical(target_xyz.reshape(1, 3)),
-                    rec.depth_mm[cid],
+                    rec.depth_for_query(cid),
                     minimum_depth_m=view.min_depth_m,
                     maximum_depth_m=view.max_depth_m,
                     uncertainty_m=max(0.012, free_margin_m * 0.9),
@@ -5719,22 +5839,25 @@ def _inspect_local_roi_view_impl(
 
     dists_c = np.linalg.norm(pts_w - center_xyz[None, :], axis=1)
     in_sphere = dists_c <= (float(radius_m) + 0.010)
-    # Pillar 3 bimodal foreground isolation: prevent shifting/recolored background surfaces behind
-    # thin rods/rims/knobs from contaminating small 3D-ROI micro-change verdicts!
-    is_bimodal, z_thr, fg_med, bg_med = _otsu_bimodal_depth_split(zs, min_separation_m=0.006)
-    if is_bimodal:
-        fg_raw = zs[zs <= z_thr]
-        bg_raw = zs[zs > z_thr]
-        bg_p10 = float(np.percentile(bg_raw, 10)) if len(bg_raw) else bg_med
-        fg_p96 = float(np.percentile(fg_raw, 96)) if len(fg_raw) else fg_med
-        fg_upper = min(z_thr, bg_p10 - 0.003, fg_p96 + 0.004)
-        fg_sel = (zs <= fg_upper) & in_sphere
-        if int(np.sum(fg_sel)) < 4:
-            fg_sel = (zs <= z_thr) & in_sphere
-        if int(np.sum(fg_sel)) >= 4:
-            in_sphere = fg_sel
-        else:
-            is_bimodal = False
+    # Pillar 3 bimodal foreground isolation (RFC §8): active for small sub-5 cm ROIs
+    # so shifting/recolored backgrounds behind thin rods/rims/knobs never contaminate
+    # micro-change verdicts, while larger ROIs (> 5 cm) preserve exact legacy v3.6.1 behavior.
+    is_bimodal = False
+    if float(radius_m) <= 0.05:
+        is_bimodal, z_thr, fg_med, bg_med = _otsu_bimodal_depth_split(zs, min_separation_m=0.006)
+        if is_bimodal:
+            fg_raw = zs[zs <= z_thr]
+            bg_raw = zs[zs > z_thr]
+            bg_p10 = float(np.percentile(bg_raw, 10)) if len(bg_raw) else bg_med
+            fg_p96 = float(np.percentile(fg_raw, 96)) if len(fg_raw) else fg_med
+            fg_upper = min(z_thr, bg_p10 - 0.003, fg_p96 + 0.004)
+            fg_sel = (zs <= fg_upper) & in_sphere
+            if int(np.sum(fg_sel)) < 4:
+                fg_sel = (zs <= z_thr) & in_sphere
+            if int(np.sum(fg_sel)) >= 4:
+                in_sphere = fg_sel
+            else:
+                is_bimodal = False
     sphere_pts = pts_w[in_sphere]
     core_pts = pts_w[in_sphere & (dists_c <= float(radius_m))]
     in_sphere_mask = np.zeros_like(unocc_disk, dtype=bool)
@@ -5956,7 +6079,13 @@ def evaluate_local_roi_change_views(
                 rgb_b = bi["rgb_sub"][fg_union].astype(np.float64)
                 rgb_a = ai["rgb_sub"][fg_union].astype(np.float64)
                 rgb_p85 = float(np.percentile(np.max(np.abs(rgb_a - rgb_b), axis=-1), 85)) / 255.0
-                lab_d = 1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])
+                if b_bi != a_bi:
+                    # Compare appearance on the exact same aligned foreground pixels when only one side is bimodal
+                    b_mlab, b_lhist = compute_lab_signature(bi["rgb_sub"][fg_union])
+                    a_mlab, a_lhist = compute_lab_signature(ai["rgb_sub"][fg_union])
+                    lab_d = 1.0 - lab_appearance_similarity(b_mlab, b_lhist, a_mlab, a_lhist)
+                else:
+                    lab_d = 1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])
                 a_cam = max(float(lab_d), 0.75 * rgb_p85)
                 if bi["normal_3d"] is not None and ai["normal_3d"] is not None:
                     cos_n = float(np.clip(np.dot(bi["normal_3d"], ai["normal_3d"]), -1.0, 1.0))

@@ -1,0 +1,456 @@
+{
+  "hardware": {
+    "hostname": "pvg1",
+    "os": "Linux-7.3.4-arch1-2-x86_64-with-glibc2.44",
+    "python": "3.12.13",
+    "numpy": "2.5.5",
+    "cpu_model": "AMD Ryzen 9 9950X 16-Core Processor",
+    "cpu_count": 32
+  },
+  "pre_agreed_gates": {
+    "es-jfd_legacy_ingest_p50_max_ratio": 1.1,
+    "es-jfd_legacy_ingest_p95_max_ratio": 1.15,
+    "es-jfd_legacy_ingest_rss_max_ratio": 1.15,
+    "es-jfd_roi_gt_5cm_p50_max_ratio": 1.1,
+    "es-jfd_roi_gt_5cm_p95_max_ratio": 1.15,
+    "es-jfd_roi_le_5cm_p50_max_ratio": 1.25,
+    "es-jfd_roi_le_5cm_p95_max_ratio": 1.3,
+    "es-ba2_graph_16obj_p50_ms": 6.0,
+    "es-ba2_graph_16obj_p95_ms": 15.0,
+    "es-ba2_diff_16obj_p50_ms": 0.8,
+    "es-ba2_diff_16obj_p95_ms": 2.0,
+    "es-6kc_incremental_update_p50_ms": 3.0,
+    "es-bmu_swept_20wp_p50_ms": 2.0,
+    "es-bmu_swept_20wp_p95_ms": 5.0,
+    "es-do2_concurrent_track_p50_ms": 4.0,
+    "es-do2_concurrent_track_p95_ms": 9.0
+  },
+  "es-jfd": {
+    "baseline_commit": "bf20240e",
+    "candidate_commit": "ef35d916",
+    "order": "ABBA (bf20240e, v4, v4, bf20240e)",
+    "v361": {
+      "version": "3.6.1",
+      "legacy_ingest_p50_ms": 13.4315,
+      "legacy_ingest_p95_ms": 17.0205,
+      "legacy_ingest_throughput_hz": 69.31,
+      "reader_0_reads": 480,
+      "reader_1_reads": 495,
+      "reader_errors": [],
+      "final_total_surfels": 4200,
+      "final_corroborated_surfels": 4200,
+      "roi_gt_5cm_p50_ms": 8.3804,
+      "roi_gt_5cm_p95_ms": 10.0132,
+      "roi_le_5cm_p50_ms": 7.6754,
+      "roi_le_5cm_p95_ms": 9.5891,
+      "peak_rss_mib": 474.768,
+      "roi_gt_5cm_outputs": {
+        "same": {
+          "decision": "unchanged",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.0,
+          "appearance_delta": 0.0
+        },
+        "changed": {
+          "decision": "changed",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.10108,
+          "appearance_delta": 0.72949
+        }
+      },
+      "roi_le_5cm_outputs": {
+        "same": {
+          "decision": "unchanged",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.0,
+          "appearance_delta": 0.0
+        },
+        "bg_shift": {
+          "decision": "changed",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.02411,
+          "appearance_delta": 0.9515
+        }
+      }
+    },
+    "v400": {
+      "version": "4.0.0",
+      "legacy_ingest_p50_ms": 9.8044,
+      "legacy_ingest_p95_ms": 14.2637,
+      "legacy_ingest_throughput_hz": 92.25,
+      "reader_0_reads": 562,
+      "reader_1_reads": 576,
+      "reader_errors": [],
+      "final_total_surfels": 4200,
+      "final_corroborated_surfels": 4200,
+      "roi_gt_5cm_p50_ms": 1.3591,
+      "roi_gt_5cm_p95_ms": 1.7134,
+      "roi_le_5cm_p50_ms": 0.9984,
+      "roi_le_5cm_p95_ms": 1.2988,
+      "peak_rss_mib": 237.586,
+      "roi_gt_5cm_outputs": {
+        "same": {
+          "decision": "unchanged",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.0,
+          "appearance_delta": 0.0
+        },
+        "changed": {
+          "decision": "changed",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.10108,
+          "appearance_delta": 0.72949
+        }
+      },
+      "roi_le_5cm_outputs": {
+        "same": {
+          "decision": "unchanged",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.0,
+          "appearance_delta": 0.0
+        },
+        "bg_shift": {
+          "decision": "unchanged",
+          "before_visibility": "visible",
+          "after_visibility": "visible",
+          "depth_delta_m": 0.0,
+          "appearance_delta": 0.0
+        }
+      }
+    },
+    "ratios_v4_over_v361": {
+      "legacy_ingest_p50_ratio": 0.73,
+      "legacy_ingest_p95_ratio": 0.838,
+      "peak_rss_ratio": 0.5004,
+      "roi_gt_5cm_p50_ratio": 0.1622,
+      "roi_gt_5cm_p95_ratio": 0.1711,
+      "roi_le_5cm_p50_ratio": 0.1301,
+      "roi_le_5cm_p95_ratio": 0.1354
+    },
+    "output_diffs": {
+      "surfels_equal": true,
+      "roi_gt_5cm_same_equal": true,
+      "roi_gt_5cm_changed_equal": true,
+      "roi_le_5cm_same_equal": true,
+      "roi_le_5cm_bg_shift_v361_vs_v400": [
+        "changed",
+        "unchanged"
+      ]
+    },
+    "passed": true
+  },
+  "es-7xd": {
+    "budget_bytes": 25165824,
+    "window_ns": 2000000000,
+    "dedup_phase": {
+      "retained_revisions": 21,
+      "max_retained_revisions": 32,
+      "unique_buffers": 2,
+      "retained_bytes": 4300800,
+      "max_retained_bytes": 25165824,
+      "retained_window_ns": 660000000,
+      "max_retained_window_ns": 2000000000,
+      "evicted_revisions": 0,
+      "evicted_for_count": 0,
+      "evicted_for_bytes": 0,
+      "evicted_for_window": 0,
+      "shared_observation_hits": 40,
+      "total_stored_observations": 42
+    },
+    "steady_phase": {
+      "retained_revisions": 5,
+      "max_retained_revisions": 32,
+      "unique_buffers": 10,
+      "retained_bytes": 21504000,
+      "max_retained_bytes": 25165824,
+      "retained_window_ns": 132000000,
+      "max_retained_window_ns": 2000000000,
+      "evicted_revisions": 66,
+      "evicted_for_count": 0,
+      "evicted_for_bytes": 66,
+      "evicted_for_window": 0,
+      "shared_observation_hits": 40,
+      "total_stored_observations": 142
+    },
+    "rss_start_mib": 204.523,
+    "rss_samples_mib": [
+      224.164,
+      228.113,
+      230.973,
+      234.535,
+      238.098
+    ],
+    "slow_reader_consistent": true,
+    "evicted_roi_decision": "unavailable",
+    "evicted_roi_reason": "evicted_rgbd_views_for_cursor",
+    "retained_roi_decision": "changed",
+    "passed": true
+  },
+  "es-ba2": {
+    "workloads": {
+      "320x240_s2": {
+        "cameras": 2,
+        "resolution": [
+          240,
+          320
+        ],
+        "stride": 2,
+        "effective_strides": {
+          "cam_l": 2,
+          "cam_r": 2
+        },
+        "input_point_count": 25189,
+        "foreground_point_count": 1643,
+        "candidate_cluster_count": 16,
+        "entity_count": 16,
+        "first_build_ingest": {
+          "count": 10,
+          "p50_ms": 16.0068,
+          "p95_ms": 22.9292,
+          "max_ms": 24.9987,
+          "mean_ms": 17.2199
+        },
+        "first_build_graph": {
+          "count": 10,
+          "p50_ms": 4.5194,
+          "p95_ms": 8.2134,
+          "max_ms": 10.4099,
+          "mean_ms": 5.1156
+        },
+        "steady_ingest": {
+          "count": 25,
+          "p50_ms": 11.8975,
+          "p95_ms": 22.0193,
+          "max_ms": 32.317,
+          "mean_ms": 13.3398
+        },
+        "steady_graph": {
+          "count": 25,
+          "p50_ms": 4.3495,
+          "p95_ms": 4.9501,
+          "max_ms": 5.2121,
+          "mean_ms": 4.4403
+        },
+        "post_occlusion_rebuild_ingest": {
+          "count": 15,
+          "p50_ms": 12.2575,
+          "p95_ms": 17.508,
+          "max_ms": 25.5016,
+          "mean_ms": 13.2548
+        },
+        "post_occlusion_rebuild_graph": {
+          "count": 15,
+          "p50_ms": 4.5025,
+          "p95_ms": 5.047,
+          "max_ms": 5.1122,
+          "mean_ms": 4.6089
+        },
+        "combined_graph": {
+          "count": 50,
+          "p50_ms": 4.386,
+          "p95_ms": 5.1671,
+          "max_ms": 10.4099,
+          "mean_ms": 4.626
+        },
+        "scene_delta_diff": {
+          "count": 25,
+          "p50_ms": 0.4867,
+          "p95_ms": 0.5469,
+          "max_ms": 0.6026,
+          "mean_ms": 0.4983
+        },
+        "passed": true
+      },
+      "640x480_s3": {
+        "cameras": 2,
+        "resolution": [
+          480,
+          640
+        ],
+        "stride": 3,
+        "effective_strides": {
+          "cam_l": 4,
+          "cam_r": 4
+        },
+        "input_point_count": 25163,
+        "foreground_point_count": 1637,
+        "candidate_cluster_count": 16,
+        "entity_count": 16,
+        "first_build_ingest": {
+          "count": 10,
+          "p50_ms": 20.2602,
+          "p95_ms": 32.0556,
+          "max_ms": 37.9316,
+          "mean_ms": 22.6437
+        },
+        "first_build_graph": {
+          "count": 10,
+          "p50_ms": 4.385,
+          "p95_ms": 5.1245,
+          "max_ms": 5.4208,
+          "mean_ms": 4.5039
+        },
+        "steady_ingest": {
+          "count": 25,
+          "p50_ms": 15.1483,
+          "p95_ms": 26.7202,
+          "max_ms": 29.1842,
+          "mean_ms": 16.5446
+        },
+        "steady_graph": {
+          "count": 25,
+          "p50_ms": 4.4751,
+          "p95_ms": 5.1214,
+          "max_ms": 5.2541,
+          "mean_ms": 4.5822
+        },
+        "post_occlusion_rebuild_ingest": {
+          "count": 15,
+          "p50_ms": 14.4021,
+          "p95_ms": 17.9446,
+          "max_ms": 21.3388,
+          "mean_ms": 15.0745
+        },
+        "post_occlusion_rebuild_graph": {
+          "count": 15,
+          "p50_ms": 4.4257,
+          "p95_ms": 5.5611,
+          "max_ms": 6.8378,
+          "mean_ms": 4.6284
+        },
+        "combined_graph": {
+          "count": 50,
+          "p50_ms": 4.4431,
+          "p95_ms": 5.2132,
+          "max_ms": 6.8378,
+          "mean_ms": 4.5804
+        },
+        "scene_delta_diff": {
+          "count": 25,
+          "p50_ms": 0.5066,
+          "p95_ms": 0.6016,
+          "max_ms": 0.6218,
+          "mean_ms": 0.5192
+        },
+        "passed": true
+      }
+    },
+    "passed": true
+  },
+  "es-6kc": {
+    "initial_version": 1,
+    "meta_commits_rebuilds_delta": 0,
+    "static_rgbd_rebuilds_delta": 0,
+    "static_rgbd_cache_reuses": 5,
+    "calibration_invalidations": 1,
+    "decisions": {
+      "after_removal": "clear",
+      "old_cursor_still_blocked": "blocked",
+      "after_reentry": "blocked",
+      "mid_cursor_still_clear": "clear",
+      "after_calibration_change": "clear"
+    },
+    "incremental_update_320x240": {
+      "count": 30,
+      "p50_ms": 1.9089,
+      "p95_ms": 2.2124,
+      "max_ms": 2.362,
+      "mean_ms": 1.966
+    },
+    "passed": true
+  },
+  "es-bmu": {
+    "microbench_640x480_60_calls": {
+      "unpinned_ms": 18.664,
+      "unpinned_sha256_calls": 60,
+      "pinned_ms": 4.038,
+      "pinned_sha256_calls": 1,
+      "speedup_x": 4.62,
+      "tamper_caught": true
+    },
+    "swept_20wp_0p6m_10mm_clear": {
+      "decision": "clear",
+      "path_length_m": 0.6,
+      "latency": {
+        "count": 40,
+        "p50_ms": 0.6754,
+        "p95_ms": 0.7819,
+        "max_ms": 0.8889,
+        "mean_ms": 0.6928
+      }
+    },
+    "swept_20wp_0p6m_10mm_occluded": {
+      "decision": "unknown",
+      "path_length_m": 0.6,
+      "safe_travel_distance_m": 0.1184,
+      "latency": {
+        "count": 40,
+        "p50_ms": 0.7929,
+        "p95_ms": 0.887,
+        "max_ms": 0.906,
+        "mean_ms": 0.8052
+      }
+    },
+    "swept_query_sha256_calls": 0,
+    "passed": true
+  },
+  "es-do2": {
+    "policy": {
+      "track_step_cadence_hz": 30,
+      "mapping_cadence_hz": 6,
+      "vo_cadence_hz": 10,
+      "lock_hierarchy": "_mapping_lock < _vo_lock < _tracking_lock < _lock (commit-only)",
+      "commit_ordering": "non-blocking rebase onto latest SceneStore cursor when expected_cursor is None; strict OCC RevisionConflict when expected_cursor is supplied",
+      "stale_result_policy": "drop out-of-order stale frames cleanly without regressing newer tracks or geometry"
+    },
+    "cameras": 2,
+    "resolution": [
+      240,
+      320
+    ],
+    "tracked_objects": 4,
+    "track_step_obs_to_publish": {
+      "count": 60,
+      "p50_ms": 3.0493,
+      "p95_ms": 5.2852,
+      "max_ms": 10.8428,
+      "mean_ms": 3.4401
+    },
+    "concurrent_mapping": {
+      "count": 10,
+      "p50_ms": 27.2452,
+      "p95_ms": 38.874,
+      "max_ms": 41.565,
+      "mean_ms": 29.0015
+    },
+    "concurrent_vo": {
+      "count": 15,
+      "p50_ms": 7.1181,
+      "p95_ms": 10.8332,
+      "max_ms": 11.0618,
+      "mean_ms": 7.9563
+    },
+    "intruder_detected": true,
+    "concurrency_counters": {
+      "mapping_commits": 11,
+      "track_commits": 60,
+      "vo_alignments": 16,
+      "mapping_rebased_commits": 8,
+      "track_rebased_commits": 0,
+      "revision_conflicts": 0,
+      "stale_mapping_dropped": 0,
+      "stale_tracking_dropped": 0,
+      "vo_abstained_drops": 0
+    },
+    "background_errors": [],
+    "passed": true
+  },
+  "all_gates_passed": true
+}

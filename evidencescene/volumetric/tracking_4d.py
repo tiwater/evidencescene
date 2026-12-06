@@ -290,7 +290,7 @@ def _extract_roi_cluster(
             occ_cams.append(view.camera_id)
             continue
 
-        d_sub = np.asarray(view.depth_m[v0:v1, u0:u1], dtype=np.float64)
+        d_sub = view.depth_m[v0:v1, u0:u1]
         front_cut = zf - float(radius_m) - float(occluder_margin_m)
         occ_frac = float(np.mean(d_sub[eff_sub] < front_cut))
         if occ_frac >= 0.40:
@@ -309,29 +309,41 @@ def _extract_roi_cluster(
                 free_probe_total += int(np.sum(val_p))
                 free_probe_hits += int(np.sum(zo_p[val_p] > (zp[in_p][val_p] + 0.015)))
 
-        # Backproject strictly unoccluded pixels in ROI sub-window (stride=1 or 2 for speed)
-        sub_stride = 2 if (v1 - v0) * (u1 - u0) > 2500 else 1
-        unocc = eff_sub[::sub_stride, ::sub_stride] & (d_sub[::sub_stride, ::sub_stride] >= front_cut)
+        # Backproject strictly unoccluded pixels in ROI sub-window (global-parity aligned to prevent sub-pixel aliasing)
+        roi_area = max(1, (v1 - v0) * (u1 - u0))
+        sub_stride = max(2, int(math.ceil(math.sqrt(roi_area / 2000.0)))) if roi_area > 2500 else 1
+        v_off = (-v0) % sub_stride if sub_stride > 1 else 0
+        u_off = (-u0) % sub_stride if sub_stride > 1 else 0
+        unocc = eff_sub[v_off::sub_stride, u_off::sub_stride] & (d_sub[v_off::sub_stride, u_off::sub_stride] >= front_cut)
         vs_l, us_l = np.nonzero(unocc)
         if len(vs_l) == 0:
             continue
-        vs_rel = vs_l * sub_stride
-        us_rel = us_l * sub_stride
-        zs = d_sub[vs_rel, us_rel]
+        vs_rel = v_off + vs_l * sub_stride
+        us_rel = u_off + us_l * sub_stride
+        zs = d_sub[vs_rel, us_rel].astype(np.float64, copy=False)
         u_abs = (u0 + us_rel).astype(np.float64)
         v_abs = (v0 + vs_rel).astype(np.float64)
-        pts_c = np.column_stack([(u_abs - cx) * zs / fx, (v_abs - cy) * zs / fy, zs])
+        xc = (u_abs - cx) * zs / fx
+        yc = (v_abs - cy) * zs / fy
         R = view.world_from_camera_4x4[:3, :3]
         t = view.world_from_camera_4x4[:3, 3]
-        pts_w = pts_c @ R.T + t[None, :]
-        # Gate to elevated foreground inside 3D ROI sphere
-        in_fg = (
-            (np.linalg.norm(pts_w - center_xyz[None, :], axis=1) <= float(radius_m))
-            & (pts_w[:, 2] >= float(support_z_m) + float(min_height_above_support_m))
-        )
+        # Gate world Z first before allocating full (N, 3) array (skips ~80% tabletop pixels!)
+        zw = xc * R[2, 0] + yc * R[2, 1] + zs * R[2, 2] + t[2]
+        above_sup = zw >= (float(support_z_m) + float(min_height_above_support_m))
+        if not np.any(above_sup):
+            continue
+        xc_s = xc[above_sup]
+        yc_s = yc[above_sup]
+        zs_s = zs[above_sup]
+        xw = xc_s * R[0, 0] + yc_s * R[0, 1] + zs_s * R[0, 2] + t[0]
+        yw = xc_s * R[1, 0] + yc_s * R[1, 1] + zs_s * R[1, 2] + t[1]
+        zw_s = zw[above_sup]
+        d2 = (xw - center_xyz[0]) ** 2 + (yw - center_xyz[1]) ** 2 + (zw_s - center_xyz[2]) ** 2
+        in_fg = d2 <= (float(radius_m) * float(radius_m))
         if np.any(in_fg):
-            pts_chunks.append(pts_w[in_fg])
-            rgb_chunks.append(view.rgb_u8[v0 + vs_rel[in_fg], u0 + us_rel[in_fg]])
+            pts_chunks.append(np.column_stack([xw[in_fg], yw[in_fg], zw_s[in_fg]]))
+            sel_idx = np.flatnonzero(above_sup)[in_fg]
+            rgb_chunks.append(view.rgb_u8[v0 + vs_rel[sel_idx], u0 + us_rel[sel_idx]])
 
     if not vis_cams:
         return {
@@ -363,9 +375,8 @@ def _extract_roi_cluster(
             "free_ratio": free_ratio,
         }
 
-    # Estimate compact 3D centroid & extents (use ground/support extension for overhead self-occluded undersides)
-    p_min = np.percentile(all_pts, 3, axis=0)
-    p_max = np.percentile(all_pts, 97, axis=0)
+    # Estimate compact 3D centroid & extents (single percentile call, ground extension for overhead self-occluded undersides)
+    p_min, p_max = np.percentile(all_pts, [3, 97], axis=0)
     # If resting near support plane (z_min within 5 cm of support_z), include full height to support_z
     z_lo = float(support_z_m) if (float(p_min[2]) - float(support_z_m)) <= 0.065 else float(p_min[2])
     ext_xyz = (
@@ -407,8 +418,8 @@ def _scan_workspace_clusters(
     rgb_list: list[np.ndarray] = []
     cam_list: list[str] = []
     for view in views:
-        st = max(2, int(stride))
-        d_sub = np.asarray(view.depth_m[::st, ::st], dtype=np.float64)
+        st = max(2, int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 14000.0))))
+        d_sub = view.depth_m[::st, ::st]
         mask = np.isfinite(d_sub) & (d_sub >= float(view.min_depth_m)) & (d_sub <= float(view.max_depth_m))
         if view.valid_mask is not None:
             mask &= np.asarray(view.valid_mask[::st, ::st], dtype=np.bool_)
@@ -417,17 +428,22 @@ def _scan_workspace_clusters(
         vs, us = np.nonzero(mask)
         if len(vs) == 0:
             continue
-        zs = d_sub[vs, us]
+        zs = d_sub[vs, us].astype(np.float64, copy=False)
         K = view.intrinsics_3x3
-        u_abs = (us * st).astype(np.float64)
-        v_abs = (vs * st).astype(np.float64)
-        pts_c = np.column_stack([(u_abs - K[0, 2]) * zs / K[0, 0], (v_abs - K[1, 2]) * zs / K[1, 1], zs])
+        xc = (us.astype(np.float64) * st - K[0, 2]) * zs / K[0, 0]
+        yc = (vs.astype(np.float64) * st - K[1, 2]) * zs / K[1, 1]
         R = view.world_from_camera_4x4[:3, :3]
         t = view.world_from_camera_4x4[:3, 3]
-        pts_w = pts_c @ R.T + t[None, :]
-        fg = (pts_w[:, 2] >= float(support_z_m) + float(min_height_m)) & (pts_w[:, 2] <= float(support_z_m) + float(max_height_m))
+        # Filter world Z first to skip ~90% tabletop pixels before projecting X and Y!
+        zw = xc * R[2, 0] + yc * R[2, 1] + zs * R[2, 2] + t[2]
+        fg = (zw >= float(support_z_m) + float(min_height_m)) & (zw <= float(support_z_m) + float(max_height_m))
         if np.any(fg):
-            pts_list.append(pts_w[fg])
+            xc_f = xc[fg]
+            yc_f = yc[fg]
+            zs_f = zs[fg]
+            xw = xc_f * R[0, 0] + yc_f * R[0, 1] + zs_f * R[0, 2] + t[0]
+            yw = xc_f * R[1, 0] + yc_f * R[1, 1] + zs_f * R[1, 2] + t[1]
+            pts_list.append(np.column_stack([xw, yw, zw[fg]]))
             rgb_list.append(view.rgb_u8[vs[fg] * st, us[fg] * st])
             cam_list.append(view.camera_id)
 
@@ -458,8 +474,8 @@ def _scan_workspace_clusters(
             continue
         p = all_pts[sel]
         r = all_rgb[sel]
-        pmin = np.percentile(p, 3, axis=0)
-        pmax = np.percentile(p, 97, axis=0)
+        pmin = np.min(p, axis=0)
+        pmax = np.max(p, axis=0)
         z_lo = float(support_z_m) if (float(pmin[2]) - float(support_z_m)) <= 0.065 else float(pmin[2])
         ext = (
             max(0.010, float(pmax[0] - pmin[0])),
@@ -467,19 +483,28 @@ def _scan_workspace_clusters(
             max(0.010, float(pmax[2] - z_lo)),
         )
         ctr = (0.5 * float(pmin[0] + pmax[0]), 0.5 * float(pmin[1] + pmax[1]), 0.5 * (z_lo + float(pmax[2])))
-        m_lab, h_lab = _fast_lab_signature(r)
         out.append(
             {
                 "centroid_xyz_m": ctr,
                 "extents_xyz_m": ext,
                 "z_bounds": (z_lo, float(pmax[2])),
-                "mean_lab": m_lab,
-                "lab_hist": h_lab,
+                "mean_lab": None,
+                "lab_hist": None,
+                "_rgb": r,
                 "point_count": cnt,
                 "camera_id": cam_list[0],
             }
         )
     return out
+
+
+def _ensure_cluster_lab(cand: dict[str, Any]) -> tuple[tuple[float, float, float], tuple[float, ...]]:
+    """Compute and cache a workspace cluster's Lab signature lazily only when appearance matching is needed."""
+    if cand["mean_lab"] is None:
+        m_lab, h_lab = _fast_lab_signature(cand["_rgb"])
+        cand["mean_lab"] = m_lab
+        cand["lab_hist"] = h_lab
+    return cand["mean_lab"], cand["lab_hist"]
 
 
 class DynamicTracker4D:
@@ -715,7 +740,8 @@ class DynamicTracker4D:
                 for cand in _get_ws_clusters():
                     if float(np.linalg.norm(np.asarray(cand["centroid_xyz_m"]) - eff_pos)) < 0.055:
                         continue
-                    ls = _lab_similarity(mem.mean_lab, mem.lab_hist, cand["mean_lab"], cand["lab_hist"])
+                    c_mlab, c_lhist = _ensure_cluster_lab(cand)
+                    ls = _lab_similarity(mem.mean_lab, mem.lab_hist, c_mlab, c_lhist)
                     gs = obb_geometry_similarity(mem.extents_xyz_m, cand["extents_xyz_m"])
                     if ls >= self.min_reentry_lab_similarity and gs >= self.min_reentry_geometry_similarity:
                         sc = 0.5 * (ls + gs)
@@ -842,7 +868,8 @@ class DynamicTracker4D:
                 # Workspace fallback search (catches long post-release rolls!)
                 best_sc = -1.0
                 for cand in _get_ws_clusters():
-                    ls = _lab_similarity(mem.mean_lab, mem.lab_hist, cand["mean_lab"], cand["lab_hist"])
+                    c_mlab, c_lhist = _ensure_cluster_lab(cand)
+                    ls = _lab_similarity(mem.mean_lab, mem.lab_hist, c_mlab, c_lhist)
                     gs = obb_geometry_similarity(mem.extents_xyz_m, cand["extents_xyz_m"])
                     if ls >= self.min_reentry_lab_similarity and gs >= self.min_reentry_geometry_similarity:
                         dist_c = float(np.linalg.norm(np.asarray(cand["centroid_xyz_m"]) - prev_c_arr))
@@ -1031,22 +1058,38 @@ class DynamicTracker4D:
         # --- Intruder detection (fast stride-4 foreground scan outside known entities) ---
         intruder_list: list[dict[str, Any]] = []
         if detect_intruders:
-            known_centers = [
-                (eid, np.asarray(self._memory[eid].last_centroid_xyz_m, dtype=np.float64), max(0.06, float(np.linalg.norm(self._memory[eid].extents_xyz_m[:2]))))
+            known_boxes = [
+                (
+                    eid,
+                    np.asarray(self._memory[eid].last_centroid_xyz_m, dtype=np.float64),
+                    np.asarray(self._memory[eid].extents_xyz_m, dtype=np.float64),
+                )
                 for eid in self._memory
             ]
             for cand in _get_ws_clusters():
                 c_pos = np.asarray(cand["centroid_xyz_m"], dtype=np.float64)
-                # Ignore clusters overlapping known entities or active effectors
-                if any(float(np.linalg.norm(c_pos - kc)) <= max(0.08, kr) for _, kc, kr in known_centers):
+                c_ext = cand["extents_xyz_m"]
+                # Ignore room-scale static background structures (>0.35m)
+                if max(c_ext) > 0.35:
+                    continue
+                # Ignore clusters overlapping any known entity's padded XY footprint or active effector
+                overlaps_known = False
+                for _, kc, ke in known_boxes:
+                    hx = max(0.08, 0.5 * float(ke[0]) + 0.055)
+                    hy = max(0.08, 0.5 * float(ke[1]) + 0.055)
+                    if abs(float(c_pos[0] - kc[0])) <= hx and abs(float(c_pos[1] - kc[1])) <= hy:
+                        overlaps_known = True
+                        break
+                if overlaps_known:
                     continue
                 if any(float(np.linalg.norm(c_pos - ep)) <= 0.08 for ep in eff_xyz_map.values()):
                     continue
                 # Novel dynamic foreground object (e.g., human hand/arm entering workspace)
                 approaching = [
                     eid
-                    for eid, kc, _ in known_centers
-                    if float(np.linalg.norm(c_pos - kc)) <= 0.16
+                    for eid, kc, ke in known_boxes
+                    if max(float(ke[0]), float(ke[1]), float(ke[2])) <= 0.35
+                    and float(np.linalg.norm(c_pos - kc)) <= 0.16
                 ]
                 intruder_list.append(
                     {
