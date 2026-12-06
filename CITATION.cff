@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite the EvidenceScene software when using it in your research."
+title: "EvidenceScene"
+type: software
+authors:
+  - name: Tiwater
+version: "4.0.0"
+license: Apache-2.0
+repository-code: "https://github.com/tiwater/evidencescene"
+url: "https://tiwater.github.io/evidencescene/"
