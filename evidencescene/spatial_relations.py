@@ -2057,7 +2057,8 @@ class SpatialRelationEvaluator:
         if rec is None or camera_id not in rec.views:
             return None
         eid = str(entity_id)
-        prev_lc = self.store.snapshot().entity_lifecycles.get(eid)
+        head = self.store.snapshot()
+        prev_lc = head.entity_lifecycles.get(eid)
         bound = self._build_bound_entity_from_views(eid, camera_id, pixel_uv, rec.views, rec.supporting)
         if bound is None:
             return None
@@ -2069,20 +2070,88 @@ class SpatialRelationEvaluator:
                 if prev_lc is not None and prev_lc.world_xyz_m is not None
                 else 0.0
             )
-            lc_state = "relocated_verified" if (prev_lc is not None and (prev_lc.state == "held_by_effector" or moved_dist >= 0.04)) else "in_fov_verified"
-            draft = EntityLifecycleRecord(
-                entity_id=eid,
-                state=lc_state,
-                world_xyz_m=bound.world_xyz_m,
-                last_verified_cursor=rec.cursor,
-                last_station_xyyaw=eff_station,
-                age_revisions=0,
-                fov_status="in_fov",
-                observing_camera_id=camera_id,
-                reason="entity_bound_relocated" if lc_state == "relocated_verified" else "entity_bound_in_fov",
-                metrics={"pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]], "displacement_m": round(moved_dist, 5)},
+            head_rec = self._resolve_record(head.cursor) if rec.cursor != head.cursor else rec
+            same_obs_as_head = rec.cursor == head.cursor or (
+                head_rec is not None
+                and len(head_rec.views) == len(rec.views)
+                and all(
+                    cid in head_rec.views
+                    and getattr(head_rec.views[cid], "observation_id", None) == getattr(rec.views[cid], "observation_id", None)
+                    for cid in rec.views
+                )
             )
-            self._commit_entity_lifecycle(rec, draft, newly_verified=True)
+            if same_obs_as_head:
+                lc_state = "relocated_verified" if (prev_lc is not None and (prev_lc.state == "held_by_effector" or moved_dist >= 0.04)) else "in_fov_verified"
+                draft = EntityLifecycleRecord(
+                    entity_id=eid,
+                    state=lc_state,
+                    world_xyz_m=bound.world_xyz_m,
+                    last_verified_cursor=rec.cursor,
+                    last_station_xyyaw=eff_station,
+                    age_revisions=0,
+                    fov_status="in_fov",
+                    observing_camera_id=camera_id,
+                    reason="entity_bound_relocated" if lc_state == "relocated_verified" else "entity_bound_in_fov",
+                    metrics={"pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]], "displacement_m": round(moved_dist, 5)},
+                )
+                self._commit_entity_lifecycle(rec, draft, newly_verified=True)
+            else:
+                # Historical observation binding: preserve the true source cursor `rec.cursor` and
+                # verify against CURRENT head evidence BEFORE ever marking `in_fov_verified`!
+                bound_from_meta = {
+                    "bound_from_cursor": {
+                        "scene_id": rec.cursor.scene_id,
+                        "epoch": int(rec.cursor.epoch),
+                        "revision": int(rec.cursor.revision),
+                    },
+                    "bound_observation_id": str(rec.views[camera_id].observation_id),
+                    "bound_camera_id": str(camera_id),
+                    "bound_pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]],
+                }
+                hist_seed = EntityLifecycleRecord(
+                    entity_id=eid,
+                    state="in_fov_verified",
+                    world_xyz_m=bound.world_xyz_m,
+                    last_verified_cursor=rec.cursor,
+                    last_station_xyyaw=eff_station,
+                    age_revisions=max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
+                    fov_status="in_fov",
+                    observing_camera_id=camera_id,
+                    reason="entity_bound_from_historical_observation",
+                    metrics={**bound_from_meta, "displacement_m": round(moved_dist, 5)},
+                )
+                if head_rec is not None:
+                    active_cams = self._active_camera_ids_for_record(head_rec, prefer_current_station=True)
+                    evaluated = self._evaluate_single_entity_lifecycle(head_rec, hist_seed, active_cam_ids=active_cams)
+                    cur_supported = evaluated.state in ("in_fov_verified", "relocated_verified") and evaluated.age_revisions == 0
+                    draft = EntityLifecycleRecord(
+                        entity_id=evaluated.entity_id,
+                        state=evaluated.state,
+                        world_xyz_m=evaluated.world_xyz_m,
+                        last_verified_cursor=evaluated.last_verified_cursor if cur_supported else rec.cursor,
+                        last_station_xyyaw=evaluated.last_station_xyyaw,
+                        age_revisions=0 if cur_supported else max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
+                        fov_status=evaluated.fov_status,
+                        observing_camera_id=evaluated.observing_camera_id,
+                        effector_id=evaluated.effector_id,
+                        reason=evaluated.reason,
+                        metrics={**dict(evaluated.metrics), **bound_from_meta},
+                    )
+                    self._commit_entity_lifecycle(head_rec, draft, newly_verified=cur_supported)
+                else:
+                    draft = EntityLifecycleRecord(
+                        entity_id=eid,
+                        state="unknown",
+                        world_xyz_m=bound.world_xyz_m,
+                        last_verified_cursor=rec.cursor,
+                        last_station_xyyaw=eff_station,
+                        age_revisions=max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
+                        fov_status="unknown",
+                        observing_camera_id=None,
+                        reason="historical_bind_without_current_views",
+                        metrics=dict(hist_seed.metrics),
+                    )
+                    self._commit_entity_lifecycle(None, draft, newly_verified=False)
         return bound
 
     def ingest_observations(
@@ -6012,7 +6081,14 @@ class SpatialRelationEvaluator:
         snap = self._resolve_snapshot(cursor)
         if isinstance(camera_obs, str):
             rec = self._resolve_record(cursor)
-            if rec is None or camera_obs not in rec.views:
+            if rec is None:
+                if snap.semantic_views:
+                    raise RevisionConflict(
+                        f"Retained RGB-D views for cursor revision {snap.cursor.revision} have been evicted",
+                        cursor=self.store.snapshot().cursor,
+                    )
+                raise KeyError(f"Unknown calibrated camera_id {camera_obs!r} for snapshot {snap.cursor}")
+            if camera_obs not in rec.views:
                 raise KeyError(f"Unknown calibrated camera_id {camera_obs!r} for snapshot {snap.cursor}")
             cam_view = rec.views[camera_obs]
         else:

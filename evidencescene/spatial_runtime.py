@@ -787,6 +787,7 @@ class EvidenceSceneRuntime:
                 "reference_poses_xyz_m": dict(meta.get("reference_poses_xyz_m", {})),
                 "updated_cameras": tuple(meta.get("updated_cameras", tuple(views.keys()))),
                 "camera_stations": dict(meta.get("camera_stations", {})),
+                "evidence_source": meta.get("evidence_source"),
             }
 
         fast = _assemble_single(candidates[0])
@@ -800,6 +801,7 @@ class EvidenceSceneRuntime:
         merged_supp: dict[str, Any] = {}
         merged_refs: dict[str, Any] = {}
         merged_cam_st: dict[str, Any] = {}
+        merged_ev_src: str | None = None
         newest_meta = self._rgbd_record_meta_by_cursor.get((ep, candidates[0]), {})
         updated_cams = tuple(newest_meta.get("updated_cameras", ()))
         for cap_rev in candidates:
@@ -814,6 +816,8 @@ class EvidenceSceneRuntime:
                 v = e_views.get(cid)
                 if v is not None and getattr(v, "observation_id", None) == sem.observation_id:
                     merged_views[cid] = v
+                    if merged_ev_src is None and e_meta.get("evidence_source") is not None:
+                        merged_ev_src = str(e_meta["evidence_source"])
                     vbuf = e_meta.get("verified_depth", {}).get(cid)
                     if vbuf is not None:
                         merged_vbuf[cid] = vbuf
@@ -839,6 +843,7 @@ class EvidenceSceneRuntime:
             "reference_poses_xyz_m": merged_refs,
             "updated_cameras": updated_cams or tuple(merged_views.keys()),
             "camera_stations": merged_cam_st,
+            "evidence_source": merged_ev_src,
         }
 
     def get_retained_record_for_snapshot(self, snap: SpatialSnapshot) -> dict[str, Any] | None:
@@ -858,31 +863,85 @@ class EvidenceSceneRuntime:
         updated_cameras: Sequence[str] = (),
         camera_stations: Mapping[str, Any] | None = None,
         observation_ns: int | None = None,
+        evidence_source: str | None = None,
     ) -> None:
         """Register calibrated RGB-D views committed through a shared ``SpatialRelationEvaluator`` into the single pool."""
+        # Precompute coarse content signatures outside `_lock` so both write paths share the exact same byte-budgeted pool.
+        prepped: list[dict[str, Any]] = []
+        for cid, v in views.items():
+            rgb_u8 = np.asarray(v.rgb, dtype=np.uint8)
+            depth_f32 = np.asarray(v.depth_m, dtype=np.float32)
+            vm_b = np.asarray(v.valid_mask, dtype=np.bool_) if getattr(v, "valid_mask", None) is not None else None
+            em_b = np.asarray(v.exclude_mask, dtype=np.bool_) if getattr(v, "exclude_mask", None) is not None else None
+            sig = _rgbd_buffer_sample_sig(rgb_u8, depth_f32, vm_b, em_b)
+            vbuf_in = verified_depth.get(cid)
+            prepped.append(
+                {
+                    "cid": str(cid),
+                    "view": v,
+                    "rgb_u8": rgb_u8,
+                    "depth_f32": depth_f32,
+                    "vm_b": vm_b,
+                    "em_b": em_b,
+                    "sig": sig,
+                    "mm_bytes": getattr(vbuf_in, "_data", None) if vbuf_in is not None else None,
+                    "mm_sha": getattr(vbuf_in, "depth_mm_sha256", None) if vbuf_in is not None else None,
+                }
+            )
+
         with self._lock:
             head = self._store.snapshot()
             if cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch:
                 return
             obs_ns_val = int(observation_ns) if observation_ns is not None else int(self._last_obs_ns)
+            pooled_views: dict[str, Any] = {}
+            pooled_buf_ids: dict[str, int] = {}
+            pooled_vbufs: dict[str, VerifiedDepthBuffer] = {}
+            for item in prepped:
+                cid = item["cid"]
+                v = item["view"]
+                obs_obj, bid, vbuf = self._dedup_pin_rgbd_view_locked(
+                    camera_id=cid,
+                    observation_id=str(v.observation_id),
+                    rgb_u8=item["rgb_u8"],
+                    depth_f32=item["depth_f32"],
+                    intrinsics_3x3=np.asarray(v.intrinsics_matrix, dtype=np.float64),
+                    camera_position_m=tuple(float(x) for x in v.camera_position_m[:3]),
+                    camera_quaternion_wxyz=tuple(float(x) for x in v.camera_quaternion_wxyz[:4]),
+                    sensor_clock_id=str(v.sensor_clock_id),
+                    observation_ns=int(v.observation_ns),
+                    valid_mask=item["vm_b"],
+                    exclude_mask=item["em_b"],
+                    camera_role=str(getattr(v, "camera_role", "fixed_world")),
+                    camera_convention=str(getattr(v, "camera_convention", "opencv")),
+                    min_depth_m=float(getattr(v, "min_depth_m", 0.04)),
+                    max_depth_m=float(getattr(v, "max_depth_m", 2.60)),
+                    precomputed_sig=item["sig"],
+                    precomputed_depth_mm_bytes=item["mm_bytes"],
+                    precomputed_depth_mm_sha256=item["mm_sha"],
+                )
+                pooled_views[cid] = obs_obj
+                pooled_buf_ids[cid] = bid
+                pooled_vbufs[cid] = vbuf
             record_meta = {
-                "verified_depth": dict(verified_depth),
+                "verified_depth": pooled_vbufs,
                 "publication_ns": dict(publication_ns),
                 "supporting": dict(supporting),
                 "reference_poses_xyz_m": dict(reference_poses_xyz_m or {}),
-                "updated_cameras": tuple(updated_cameras) if updated_cameras else tuple(views.keys()),
+                "updated_cameras": tuple(updated_cameras) if updated_cameras else tuple(pooled_views.keys()),
                 "camera_stations": dict(camera_stations or {}),
+                "evidence_source": str(evidence_source) if evidence_source is not None else None,
             }
             self._store_rgbd_views_locked(
                 cursor,
-                views,
+                pooled_views,
                 observation_ns=obs_ns_val,
-                buf_ids={},
+                buf_ids=pooled_buf_ids,
                 record_meta=record_meta,
             )
-            self._last_camera_views = dict(views)
-            self._last_ray_views = [self._obs_to_ray_view(cid, v) for cid, v in views.items()]
-            self._last_volumetric_views = self._to_volumetric_views(views) or []
+            self._last_camera_views = dict(pooled_views)
+            self._last_ray_views = [self._obs_to_ray_view(cid, v) for cid, v in pooled_views.items()]
+            self._last_volumetric_views = self._to_volumetric_views(pooled_views) or []
 
     def _ray_views_for_snapshot_locked(self, snap: SpatialSnapshot) -> list[CalibratedDepthRayView] | None:
         head = self._store.snapshot()
@@ -957,8 +1016,8 @@ class EvidenceSceneRuntime:
         self,
         frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
         *,
-        clock_id: str,
-        observation_ns: int,
+        clock_id: str | None = None,
+        observation_ns: int | None = None,
         evidence_source: str = "sensor",
         stride: int = 3,
         roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
@@ -979,7 +1038,19 @@ class EvidenceSceneRuntime:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         drop_stale_observation: bool = False,
     ) -> dict[str, Any]:
-        """Canonical v4 entrypoint: atomically ingest RGB-D frames + entity graph + clearance field + optional 4D tracking in one ``revision + 1``."""
+        """Commit a synchronized acquisition. Timestamped frames can supply the bundle clock and time."""
+        if clock_id is None or observation_ns is None:
+            if clock_id is not None or observation_ns is not None:
+                raise ValueError("Supply clock_id and observation_ns together, or timestamp every frame.")
+            if not frames:
+                raise ValueError("At least one calibrated RGB-D frame is required")
+            for frame in frames:
+                if not isinstance(frame, CalibratedRGBDFrame) or frame.observation_ns is None or not frame.sensor_clock_id:
+                    raise ValueError("Supply clock_id and observation_ns, or set sensor_clock_id and observation_ns on every frame.")
+                if clock_id is None:
+                    clock_id, observation_ns = frame.sensor_clock_id, frame.observation_ns
+                elif (frame.sensor_clock_id, frame.observation_ns) != (clock_id, observation_ns):
+                    raise ValueError("Frames must share one capture clock and timestamp, or receive an explicit bundle time.")
         return self.ingest_rgbd_bundle(
             frames,
             clock_id=clock_id,
@@ -1120,7 +1191,9 @@ class EvidenceSceneRuntime:
                         vo_alignments=vo_alignments_commit,
                         cause="observation",
                     )
-                    return self._serialize_snapshot_locked(snap_ab)
+                    result = self._serialize_snapshot_locked(snap_ab)
+                    result["capture_status"] = "pose_unresolved"
+                    return result
             with self._lock:
                 self._concurrency_counters["vo_alignments"] += len(vo_alignments_commit)
                 self._concurrency_counters["vo_abstained_drops"] += abstained_count
@@ -1657,11 +1730,27 @@ class EvidenceSceneRuntime:
                                     # Sync any newly persistent Pillar 1 entities after intruder check completes.
                                     self._tracker_4d.sync_from_entity_states(vol_states, support_plane_z_m=eff_support_z)
                                 # Keep full-resolution Pillar 1 ObjectState3D for entities segmented this tick,
-                                # while adopting tracker updates for any previously tracked entities.
-                                merged_st = dict(track_step_res["states_3d"])
-                                merged_st.update(vol_states)
+                                # and never resurrect entities that Pillar 1 observed gone or the tracker marked
+                                # `missing_after_revisit`.
+                                lc_updates = track_step_res.get("lifecycle_updates") or {}
+                                merged_st = dict(vol_states)
+                                for teid, tst in track_step_res["states_3d"].items():
+                                    if teid in merged_st:
+                                        continue
+                                    lc_u = lc_updates.get(teid)
+                                    lc_st = lc_u.get("state") if isinstance(lc_u, Mapping) else None
+                                    if lc_st == "missing_after_revisit":
+                                        continue
+                                    if teid in base_head.entity_states_3d:
+                                        is_held = (lc_st in ("held_by_effector", "attached_to_effector")) or (
+                                            getattr(tst, "visibility", None) == "held"
+                                        )
+                                        is_relocalized = bool(isinstance(lc_u, Mapping) and lc_u.get("newly_verified"))
+                                        if not (is_held or is_relocalized):
+                                            continue
+                                    merged_st[teid] = tst
                                 vol_states = merged_st
-                            elif track_step_res["states_3d"]:
+                            else:
                                 vol_states = dict(track_step_res["states_3d"])
 
                 if clearance_enabled:
@@ -1942,6 +2031,7 @@ class EvidenceSceneRuntime:
                         "reference_poses_xyz_m": {},
                         "updated_cameras": tuple(cal_views_bundle.keys()),
                         "camera_stations": cam_stations_bundle,
+                        "evidence_source": str(evidence_source),
                     },
                 )
                 self._last_surfels = surfels_out
@@ -2646,9 +2736,9 @@ class EvidenceSceneRuntime:
 
         with self._lock:
             head = self._store.snapshot()
-            ev_src = self._evidence_source if self._evidence_source != "unknown" else None
             if q_cur is None:
                 snap = head
+                rec = self._get_retained_record_for_snapshot_locked(head)
                 ray_views = self._ray_views_for_snapshot_locked(head)
                 if ray_views is None:
                     ray_views = list(self._last_ray_views)
@@ -2665,6 +2755,7 @@ class EvidenceSceneRuntime:
                         f"Requested cursor revision {q_cur.revision} is unavailable or evicted from SceneStore",
                         cursor=head.cursor,
                     )
+                rec = self._get_retained_record_for_snapshot_locked(snap)
                 ray_views = self._ray_views_for_snapshot_locked(snap)
                 if ray_views is None:
                     raise RevisionConflict(
@@ -2672,6 +2763,13 @@ class EvidenceSceneRuntime:
                         cursor=head.cursor,
                     )
                 verify_expected = q_cur
+            rec_ev_src = rec.get("evidence_source") if rec is not None else None
+            if rec_ev_src is not None:
+                ev_src = str(rec_ev_src) if str(rec_ev_src) != "unknown" else None
+            elif snap.cursor == head.cursor:
+                ev_src = self._evidence_source if self._evidence_source != "unknown" else None
+            else:
+                ev_src = None
         result = verify_contact_against_snapshot(
             snap,
             contact,
@@ -3056,7 +3154,16 @@ class EvidenceSceneRuntime:
                     raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
             if isinstance(camera_obs_or_id, str):
                 rec = self._get_retained_record_for_snapshot_locked(snap)
-                views_map = rec["views"] if rec is not None else self._last_camera_views
+                if rec is None:
+                    if snap.cursor == head.cursor and not snap.semantic_views:
+                        views_map = self._last_camera_views
+                    else:
+                        raise RevisionConflict(
+                            f"Retained RGB-D views for cursor revision {snap.cursor.revision} have been evicted",
+                            cursor=head.cursor,
+                        )
+                else:
+                    views_map = rec["views"]
                 if camera_obs_or_id not in views_map:
                     raise KeyError(f"Unknown calibrated camera_id {camera_obs_or_id!r} in runtime")
                 cam_obs = views_map[camera_obs_or_id]
@@ -3208,19 +3315,20 @@ class EvidenceSceneRuntime:
         rotation_threshold_deg: float = 8.0,
         lift_threshold_m: float = 0.015,
     ) -> SceneStateDiff:
-        """Compute automatic evidence-gated ``pre -> post`` volumetric ``SceneStateDiff``.
+        """Compare two ingest results or scene cursors and return their volumetric changes.
 
         Enforces calibrated depth-ray occlusion honesty: entities occluded, masked, or
         out-of-FOV at ``after_cursor`` report ``delta_class="occluded_unknown"`` and are
         never misclassified as disappeared.
         """
-        def _parse_cur(raw: SceneCursor | Mapping[str, Any]) -> SceneCursor:
-            return raw if isinstance(raw, SceneCursor) else SceneCursor(str(raw["scene_id"]), int(raw["epoch"]), int(raw["revision"]))
-
+        if isinstance(before_cursor, Mapping):
+            before_cursor = before_cursor.get("cursor", before_cursor)
+        if isinstance(after_cursor, Mapping):
+            after_cursor = after_cursor.get("cursor", after_cursor)
         with self._lock:
             head = self._store.snapshot()
-            b_cur = _parse_cur(before_cursor)
-            a_cur = _parse_cur(after_cursor) if after_cursor is not None else head.cursor
+            b_cur = self._parse_cursor(before_cursor)
+            a_cur = self._parse_cursor(after_cursor) if after_cursor is not None else head.cursor
             if b_cur.scene_id != head.cursor.scene_id or b_cur.epoch != head.cursor.epoch:
                 raise RevisionConflict("before_cursor belongs to a different or reset scene epoch", cursor=head.cursor)
             if a_cur.scene_id != head.cursor.scene_id or a_cur.epoch != head.cursor.epoch:
@@ -3302,6 +3410,8 @@ class EvidenceSceneRuntime:
 
         target_field_version: int | None = None
         lazy_views: list[CalibratedViewAdapter] | None = None
+        ephemeral_views: list[CalibratedViewAdapter] | None = None
+        cf_voxel_size_m = float(self._clearance_field.voxel_size_m)
         with self._lock:
             head = self._store.snapshot()
             if expected_cursor is not None:
@@ -3325,14 +3435,22 @@ class EvidenceSceneRuntime:
                         f"Clearance field version {target_field_version} for cursor revision {snap.cursor.revision} has been evicted",
                         cursor=head.cursor,
                     )
-            elif snap.cursor == head.cursor and self._clearance_field.occupied_voxel_count == 0 and (self._last_volumetric_views or self._last_camera_views):
-                lazy_views = list(self._last_volumetric_views) or self._to_volumetric_views(self._last_camera_views)
-            elif snap.cursor != head.cursor:
-                # Historical snapshot committed before clearance field existed -> fail-closed via views at that cursor
+            elif snap.cursor == head.cursor and self._clearance_field.occupied_voxel_count == 0:
+                if self._last_volumetric_views or self._last_camera_views:
+                    lazy_views = list(self._last_volumetric_views) or self._to_volumetric_views(self._last_camera_views)
+            else:
+                # Snapshot committed without a clearance field (historical or head after clearance_field=False):
+                # NEVER silently fall back to a newer/different revision's clearance field!
                 hist_views = self._lookup_rgbd_views_locked(snap.cursor)
                 if not hist_views:
                     raise RevisionConflict(
                         "Requested historical cursor has no retained clearance field or RGB-D views",
+                        cursor=head.cursor,
+                    )
+                ephemeral_views = self._to_volumetric_views(hist_views)
+                if not ephemeral_views:
+                    raise RevisionConflict(
+                        "Requested historical cursor has no usable RGB-D depth views for swept clearance",
                         cursor=head.cursor,
                     )
             entity_states = snap.entity_states_3d
@@ -3342,6 +3460,35 @@ class EvidenceSceneRuntime:
                     if lc.state == "held_by_effector" and eid not in eff_held_ids:
                         eff_held_ids.append(eid)
             cur = snap.cursor
+
+        if ephemeral_views is not None:
+            ephemeral_cf = VolumetricClearanceField(voxel_size_m=cf_voxel_size_m)
+            ep_stride = 1 if max((max(v.depth_m.shape[:2]) for v in ephemeral_views), default=0) <= 160 else 2
+            ep_ver = ephemeral_cf.integrate_views(
+                ephemeral_views,
+                stride=ep_stride,
+                carve_free_space=True,
+                replace_views=True,
+            )
+            return ephemeral_cf.check_swept_clearance(
+                waypoints,
+                tool_capsule,
+                held_obb,
+                cursor=cur,
+                field_version=ep_ver,
+                step_m=step_m,
+                safety_margin_m=safety_margin_m,
+                exclude_entity_ids=exclude_entity_ids,
+                held_entity_ids=eff_held_ids,
+                held_exclusion_radius_m=held_exclusion_radius_m,
+                exclude_initial_held_volume=exclude_initial_held_volume,
+                exclude_initial_tool_volume=exclude_initial_tool_volume,
+                held_obb_frame=held_obb_frame,
+                entity_states_3d=entity_states,
+                unknown_policy=unknown_policy,
+                min_observed_free_ratio=min_observed_free_ratio,
+                ray_free_margin_m=ray_free_margin_m,
+            )
 
         if lazy_views:
             with self._mapping_lock:
@@ -3861,10 +4008,18 @@ class EvidenceSceneRuntime:
                         metrics=dict(upd.get("metrics", {})),
                     )
 
+                states_commit: dict[str, Any] | None = None
+                if step_res["states_3d"] or base_head.entity_states_3d:
+                    states_commit = dict(step_res["states_3d"])
+                    if rebased and cur_head.entity_states_3d:
+                        for ceid, cst in cur_head.entity_states_3d.items():
+                            if ceid not in base_head.entity_states_3d and ceid not in states_commit and ceid not in lc_commit:
+                                states_commit[ceid] = cst
+
                 snap = self._store.commit_bundle(
                     cur_head.cursor,
                     entity_lifecycles=lc_commit or None,
-                    entity_states_3d=step_res["states_3d"] or None,
+                    entity_states_3d=states_commit,
                     entity_tracks_4d=tracks_commit,
                     vo_alignments=vo_commit,
                     cause=cause,

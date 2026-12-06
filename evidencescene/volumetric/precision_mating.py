@@ -1156,7 +1156,6 @@ def assess_mating_alignment(
                 missing = "male_mating_feature_unverified"
             elif (
                 male_pose_or_feature.kind in ("bore_hole", "rim_ring")
-                and "cavity_verified" in male_pose_or_feature.metrics
                 and not male_pose_or_feature.metrics.get("cavity_verified")
             ):
                 missing = "male_opening_cavity_unverified"
@@ -1180,6 +1179,52 @@ def assess_mating_alignment(
             latency_ms=(time.perf_counter() - t0) * 1000.0,
             reason="female_mating_feature_occluded_or_unresolved" if female is None else missing,
             metrics=stationary_check_info,
+        )
+
+    # 1b. Enforce complementary mating roles (solid-in-opening OR opening-on-solid; NEVER solid-on-solid or opening-in-opening!)
+    _opening_kinds = ("bore_hole", "rim_ring", "slot_groove")
+    _solid_kinds = ("thin_rod", "thin_wall", "planar_ledge")
+    male_kind_str: str | None = None
+    if isinstance(male_pose_or_feature, PrecisionFeature3D):
+        male_kind_str = str(male_pose_or_feature.kind)
+    elif isinstance(male_pose_or_feature, Mapping):
+        raw_mk = male_pose_or_feature.get("kind")
+        if raw_mk is not None and str(raw_mk).strip():
+            male_kind_str = str(raw_mk).strip().lower()
+
+    role_incompat_reason: str | None = None
+    if female.kind == "thin_rod":
+        if isinstance(male_pose_or_feature, PrecisionFeature3D):
+            if male_kind_str not in _opening_kinds:
+                role_incompat_reason = f"incompatible_mating_roles:solid_{male_kind_str}_on_solid_{female.kind}"
+        elif isinstance(male_pose_or_feature, Mapping):
+            if male_kind_str in _solid_kinds:
+                role_incompat_reason = f"incompatible_mating_roles:solid_{male_kind_str}_on_solid_{female.kind}"
+            elif male_kind_str not in _opening_kinds and "inner_diameter_m" not in male_pose_or_feature:
+                role_incompat_reason = "incompatible_mating_roles:stationary_thin_rod_requires_opening_feature_or_inner_diameter"
+    elif female.kind in _opening_kinds:
+        if male_kind_str in _opening_kinds:
+            role_incompat_reason = f"incompatible_mating_roles:opening_{male_kind_str}_in_opening_{female.kind}"
+
+    if role_incompat_reason is not None:
+        return MatingAlignmentVerdict(
+            decision="blocked",
+            cursor=cursor,
+            radial_offset_m=None,
+            lateral_error_xy_m=None,
+            axial_tilt_deg=None,
+            insertion_depth_m=None,
+            estimated_clearance_m=None,
+            contact_corroboration=None,
+            reobservation_hint=None,
+            latency_ms=(time.perf_counter() - t0) * 1000.0,
+            reason=role_incompat_reason,
+            metrics={
+                "female_kind": female.kind,
+                "male_kind": male_kind_str,
+                "stationary_feature_reused_cross_revision": stationary_reused,
+                **stationary_check_info,
+            },
         )
 
     # 2. Resolve moving feature/pose & symmetric mating geometry BEFORE gating seam visibility at the actual seam!

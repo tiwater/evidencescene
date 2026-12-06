@@ -409,3 +409,310 @@ def test_es_z8u_verify_contact_reads_retained_historical_cursors_and_fails_close
     rt.reset(reason="episode_boundary")
     with pytest.raises(RevisionConflict):
         rt.verify_contact(contact_at_box_top, expected_cursor=cur3)
+
+
+def test_atomic_ingest_with_tracking_vanished_entity_not_resurrected_and_delta_observed_free() -> None:
+    """Regression for wt_zpw4qfjp5hx1: when an entity disappears from view under
+    ingest_frames(enable_entity_graph=True, enable_tracking=True), DynamicTracker4D MUST NOT
+    resurrect a zombie visibility='verified' state and compute_scene_delta MUST report
+    disappeared_observed_free (never stationary).
+    """
+    rt = EvidenceSceneRuntime(frame_id="world", scene_id="vanish_track_reg")
+    T_top = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.30],
+            [0.0, -1.0, 0.0, 0.00],
+            [0.0, 0.0, -1.0, 0.72],
+            [0.0, 0.0, 0.0, 1.00],
+        ],
+        dtype=np.float64,
+    )
+    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
+    carrot = ((0.27, 0.33, -0.03, 0.03, 0.0, 0.06), (230, 110, 35))
+    f_present = _render_boxes_frame("overhead", world_from_camera=T_top, boxes=[carrot])
+    f_empty = _render_boxes_frame("overhead", world_from_camera=T_top, boxes=[])
+
+    s1 = rt.ingest_frames(
+        [f_present],
+        clock_id="sim",
+        observation_ns=100_000_000,
+        stride=1,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+        enable_tracking=True,
+    )
+    cur1 = s1["cursor"]
+    assert len(s1["entity_states_3d"]) == 1
+    eid = next(iter(s1["entity_states_3d"].keys()))
+
+    # Entity removed -> tabletop observed completely empty
+    s2 = rt.ingest_frames(
+        [f_empty],
+        clock_id="sim",
+        observation_ns=200_000_000,
+        stride=1,
+        plane_hint=plane,
+        enable_entity_graph=True,
+        enable_clearance_field=False,
+        enable_tracking=True,
+    )
+    cur2 = s2["cursor"]
+    assert eid not in s2["entity_states_3d"], f"Vanished entity {eid} was resurrected as zombie: {s2['entity_states_3d']}"
+    lc2 = rt.snapshot().entity_lifecycles.get(eid)
+    assert lc2 is not None and lc2.state == "missing_after_revisit", lc2
+
+    delta = rt.compute_scene_delta(cur1, cur2)
+    ent_delta = delta.entity_deltas.get(eid)
+    assert ent_delta is not None, delta
+    assert ent_delta.delta_class == "disappeared_observed_free", ent_delta
+
+
+def _tabletop_overhead_frame(
+    box_height_mm: int | None,
+    *,
+    width: int = 96,
+    height: int = 96,
+    cam_xyz: tuple[float, float, float] = (0.0, 0.0, 0.60),
+    box_half_xy_m: float = 0.04,
+) -> RGBDFrameInput:
+    T_top = np.array(
+        [
+            [1.0, 0.0, 0.0, cam_xyz[0]],
+            [0.0, -1.0, 0.0, cam_xyz[1]],
+            [0.0, 0.0, -1.0, cam_xyz[2]],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    boxes = (
+        [((-box_half_xy_m, box_half_xy_m, -box_half_xy_m, box_half_xy_m, 0.0, box_height_mm / 1000.0), (215, 65, 50))]
+        if box_height_mm is not None
+        else []
+    )
+    return _render_boxes_frame(
+        "overhead",
+        width=width,
+        height=height,
+        fx=120.0,
+        fy=120.0,
+        world_from_camera=T_top,
+        boxes=boxes,
+    )
+
+
+def test_es_1nf_evicted_rgbd_projection_fails_closed_without_leaking_current_frame() -> None:
+    """es-1nf: Once historical RGB-D views are evicted, projecting by camera_id at the old cursor MUST raise
+    RevisionConflict rather than silently projecting the newer head frame stamped with the old revision.
+    """
+    rt = EvidenceSceneRuntime("world", scene_id="es1nf_proj", max_retained_rgbd_revisions=1)
+    ev = rt.create_relation_evaluator(patch_radius=1)
+    f_box = _tabletop_overhead_frame(40)
+    f_empty = _tabletop_overhead_frame(None)
+
+    s1 = rt.ingest_frames([f_box], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)
+    r1 = s1["cursor"]
+    p1_before = rt.project_active_entities("overhead", cursor=r1, query_points_xyz_m={"target": (0.0, 0.0, 0.04)})
+    assert p1_before["scene_cursor"]["revision"] == r1["revision"]
+    assert p1_before["query_points"][0]["occlusion_status"] == "visible_surface", p1_before
+    assert abs(p1_before["query_points"][0]["measured_depth_m"] - 0.56) <= 0.005, p1_before
+    obs_id_r1 = p1_before["observation_id"]
+
+    # Pure-semantic commit sharing R1's observation remains readable before eviction
+    ev.bind_entity("cube", "overhead", (48, 48))
+    r1_sem = rt.snapshot().cursor
+    p1_sem = rt.project_active_entities("overhead", cursor=r1_sem, query_points_xyz_m={"target": (0.0, 0.0, 0.04)})
+    assert p1_sem["observation_id"] == obs_id_r1
+    assert p1_sem["query_points"][0]["occlusion_status"] == "visible_surface"
+
+    # R2 evicts R1's RGB-D buffer (`max_retained_rgbd_revisions=1`)
+    s2 = rt.ingest_frames([f_empty], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=False)
+    r2 = s2["cursor"]
+
+    with pytest.raises(RevisionConflict):
+        rt.project_active_entities("overhead", cursor=r1, query_points_xyz_m={"target": (0.0, 0.0, 0.04)})
+    with pytest.raises(RevisionConflict):
+        ev.project_active_entities("overhead", cursor=r1, query_points_xyz_m={"target": (0.0, 0.0, 0.04)})
+    with pytest.raises(RevisionConflict):
+        rt.project_active_entities("overhead", cursor=r1_sem, query_points_xyz_m={"target": (0.0, 0.0, 0.04)})
+
+    # Current R2 and pure-semantic revisions sharing R2's observation remain readable
+    p2 = rt.project_active_entities("overhead", cursor=r2, query_points_xyz_m={"target": (0.0, 0.0, 0.04)})
+    assert p2["scene_cursor"]["revision"] == r2["revision"]
+    assert p2["observation_id"] != obs_id_r1
+    assert p2["query_points"][0]["occlusion_status"] == "free_space"
+    assert abs(p2["query_points"][0]["measured_depth_m"] - 0.60) <= 0.005, p2
+
+
+def test_es_gj9_bind_entity_on_historical_cursor_preserves_provenance_and_never_fabricates_verified() -> None:
+    """es-gj9: Binding an entity from an older cursor MUST preserve true observation provenance and
+    ONLY report in_fov_verified when current head evidence supports it (covering removal, camera move,
+    persistent object, and normal same-frame binding).
+    """
+    # 1. Object removed before historical bind -> missing_after_revisit, last_verified_cursor == R1, age_revisions > 0
+    rt = EvidenceSceneRuntime("world", scene_id="esgj9_rem")
+    ev = rt.create_relation_evaluator(patch_radius=1)
+    rt.ingest_frames([_tabletop_overhead_frame(80)], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)
+    r1 = rt.snapshot().cursor
+    rt.ingest_frames([_tabletop_overhead_frame(None)], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=False)
+    r2 = rt.snapshot().cursor
+    assert r2.revision == r1.revision + 1
+
+    bound = ev.bind_entity("part", "overhead", (48, 48), cursor=r1)
+    assert bound is not None
+    snap3 = rt.snapshot()
+    lc3 = snap3.entity_lifecycles["part"]
+    assert lc3.state == "missing_after_revisit", lc3
+    assert lc3.last_verified_cursor == r1, lc3
+    assert lc3.age_revisions == snap3.cursor.revision - r1.revision and lc3.age_revisions >= 2, lc3
+    assert lc3.metrics["bound_from_cursor"]["revision"] == r1.revision
+
+    # 2. Camera moved away before historical bind -> remembered_out_of_fov, last_verified_cursor == R1, age_revisions > 0
+    rt_mv = EvidenceSceneRuntime("world", scene_id="esgj9_move")
+    ev_mv = rt_mv.create_relation_evaluator(patch_radius=1)
+    rt_mv.ingest_frames([_tabletop_overhead_frame(80, cam_xyz=(0.0, 0.0, 0.60))], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)
+    r1_mv = rt_mv.snapshot().cursor
+    rt_mv.ingest_frames([_tabletop_overhead_frame(80, cam_xyz=(1.50, 1.50, 0.60))], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=False)
+    ev_mv.bind_entity("part_oof", "overhead", (48, 48), cursor=r1_mv)
+    lc_oof = rt_mv.snapshot().entity_lifecycles["part_oof"]
+    assert lc_oof.state == "remembered_out_of_fov", lc_oof
+    assert lc_oof.last_verified_cursor == r1_mv, lc_oof
+    assert lc_oof.age_revisions >= 2, lc_oof
+
+    # 3. Object STILL present in R2 -> historical bind re-verified by current evidence -> in_fov_verified
+    rt_ok = EvidenceSceneRuntime("world", scene_id="esgj9_still")
+    ev_ok = rt_ok.create_relation_evaluator(patch_radius=1)
+    rt_ok.ingest_frames([_tabletop_overhead_frame(80)], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)
+    r1_ok = rt_ok.snapshot().cursor
+    rt_ok.ingest_frames([_tabletop_overhead_frame(80)], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=False)
+    ev_ok.bind_entity("part_still", "overhead", (48, 48), cursor=r1_ok)
+    lc_still = rt_ok.snapshot().entity_lifecycles["part_still"]
+    assert lc_still.state == "in_fov_verified", lc_still
+    assert lc_still.age_revisions == 0, lc_still
+    assert lc_still.metrics["bound_from_cursor"]["revision"] == r1_ok.revision
+
+    # 4. Normal same-frame binding -> in_fov_verified, age_revisions == 0
+    ev_ok.bind_entity("part_now", "overhead", (48, 48))
+    lc_now = rt_ok.snapshot().entity_lifecycles["part_now"]
+    assert lc_now.state == "in_fov_verified", lc_now
+    assert lc_now.age_revisions == 0, lc_now
+
+
+def test_es_m4e_shared_evaluator_rgbd_honors_byte_budget_and_deduplication() -> None:
+    """es-m4e: Shared evaluator ingest_observations and runtime ingest_frames MUST share the exact same
+    RGB-D byte-budgeted buffer pool, deduplicate identical frames, and evict over-budget history.
+    """
+    from evidencescene.spatial_relations import CalibratedCameraObservation
+
+    rt = EvidenceSceneRuntime("world", scene_id="esm4e_budget", max_retained_rgbd_bytes=100_000)
+    ev = rt.create_relation_evaluator(patch_radius=1)
+
+    cursors = []
+    for t in range(4):
+        f = _tabletop_overhead_frame(16 + 8 * t)
+        obs = CalibratedCameraObservation(
+            camera_id="overhead",
+            observation_id=f"o{t}",
+            rgb=f.rgb_u8,
+            depth_m=f.depth_m,
+            intrinsics_matrix=f.intrinsics_3x3,
+            camera_position_m=(0.0, 0.0, 0.60),
+            camera_quaternion_wxyz=(0.0, 1.0, 0.0, 0.0),
+            sensor_clock_id="cam",
+            observation_ns=t * 1_000_000,
+            camera_convention="opencv",
+        )
+        cursors.append(ev.ingest_observations({"overhead": obs}))
+
+    stats = rt.rgbd_retention_stats()
+    assert stats["retained_revisions"] == 1, stats
+    assert stats["unique_buffers"] == 1, stats
+    assert 0 < stats["retained_bytes"] <= 100_000, stats
+    assert stats["evicted_for_bytes"] == 3, stats
+    # Evicted historical revision R1 MUST be unreadable
+    with pytest.raises(RevisionConflict):
+        rt.project_active_entities("overhead", cursor=cursors[0])
+    # Latest revision remains readable
+    latest_proj = rt.project_active_entities("overhead", cursor=cursors[-1])
+    assert latest_proj["observation_id"] == "o3"
+
+    # Mixed write paths sharing IDENTICAL frame bytes MUST deduplicate without double charging
+    rt_mix = EvidenceSceneRuntime("world", scene_id="esm4e_mix", max_retained_rgbd_bytes=100_000)
+    ev_mix = rt_mix.create_relation_evaluator(patch_radius=1)
+    f_same = _tabletop_overhead_frame(40)
+    c_rt = rt_mix.ingest_frames([f_same], clock_id="cam", observation_ns=10, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
+    bytes_after_first = rt_mix.rgbd_retention_stats()["retained_bytes"]
+    obs_same = CalibratedCameraObservation(
+        camera_id="overhead",
+        observation_id="o_same",
+        rgb=f_same.rgb_u8,
+        depth_m=f_same.depth_m,
+        intrinsics_matrix=f_same.intrinsics_3x3,
+        camera_position_m=(0.0, 0.0, 0.60),
+        camera_quaternion_wxyz=(0.0, 1.0, 0.0, 0.0),
+        sensor_clock_id="cam",
+        observation_ns=20,
+        camera_convention="opencv",
+    )
+    c_ev = ev_mix.ingest_observations({"overhead": obs_same})
+    mix_stats = rt_mix.rgbd_retention_stats()
+    assert mix_stats["retained_revisions"] == 2, mix_stats
+    assert mix_stats["unique_buffers"] == 1, mix_stats
+    assert mix_stats["retained_bytes"] == bytes_after_first, mix_stats
+    assert mix_stats["shared_observation_hits"] >= 1, mix_stats
+    assert rt_mix.project_active_entities("overhead", cursor=c_rt)["scene_cursor"]["revision"] == c_rt["revision"]
+    assert rt_mix.project_active_entities("overhead", cursor=c_ev)["observation_id"] == "o_same"
+
+    # Latest single-frame exception even when one frame exceeds budget
+    rt_tiny = EvidenceSceneRuntime("world", scene_id="esm4e_tiny", max_retained_rgbd_bytes=10_000)
+    ev_tiny = rt_tiny.create_relation_evaluator(patch_radius=1)
+    c_tiny = ev_tiny.ingest_observations({"overhead": obs_same})
+    assert rt_tiny.rgbd_retention_stats()["retained_revisions"] == 1
+    assert rt_tiny.project_active_entities("overhead", cursor=c_tiny)["observation_id"] == "o_same"
+
+
+def test_es_4hi_historical_verify_contact_preserves_per_revision_evidence_source() -> None:
+    """es-4hi: verify_contact on a retained historical cursor MUST preserve that revision's own
+    evidence_source independently of subsequent writes in either direction (sensor->simulator and simulator->sensor).
+    """
+    receipt = {
+        "contact_point_xyz_m": [0.0, 0.0, 0.041],
+        "post_stop_state": "sustained_preload",
+        "setpoint_lag_xyz_m": [0.0, 0.0, -0.004],
+    }
+    f_box = _tabletop_overhead_frame(40)
+
+    for src1, src2 in (("sensor", "simulator"), ("simulator", "sensor")):
+        rt = EvidenceSceneRuntime("world", scene_id=f"es4hi_{src1}_{src2}")
+        r1 = rt.ingest_frames(
+            [f_box],
+            clock_id="cam",
+            observation_ns=0,
+            evidence_source=src1,
+            enable_entity_graph=False,
+            enable_clearance_field=False,
+        )["cursor"]
+        v1_before = rt.verify_contact(receipt, cursor=r1)
+        assert v1_before["verdict"] == "expected_surface_contact", v1_before
+        assert v1_before["evidence_source"] == src1, v1_before
+
+        # Ingest identical observation with opposite evidence_source
+        r2 = rt.ingest_frames(
+            [f_box],
+            clock_id="cam",
+            observation_ns=1_000_000,
+            evidence_source=src2,
+            enable_entity_graph=False,
+            enable_clearance_field=False,
+        )["cursor"]
+        v1_after = rt.verify_contact(receipt, cursor=r1)
+        v2_now = rt.verify_contact(receipt, cursor=r2)
+        v_head = rt.verify_contact(receipt)
+
+        assert v1_after["verdict"] == "expected_surface_contact", v1_after
+        assert v1_after["cursor"]["revision"] == r1["revision"]
+        assert v1_after["evidence_source"] == src1, f"Historical R1 evidence_source drifted: {v1_after}"
+        assert v2_now["evidence_source"] == src2, v2_now
+        assert v_head["evidence_source"] == src2, v_head
+
+

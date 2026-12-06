@@ -859,6 +859,12 @@ class DynamicTracker4D:
                             recent_events=tuple(prev_events[-self.max_events_per_track :]),
                         )
                     else:
+                        if eid in updated_states_3d:
+                            updated_states_3d[eid] = self._degrade_state_visibility(
+                                updated_states_3d[eid],
+                                "unknown",
+                                "mid_flight_drop_location_unobserved",
+                            )
                         lifecycle_updates[eid] = {
                             "state": "unknown",
                             "world_xyz_m": None,
@@ -885,6 +891,12 @@ class DynamicTracker4D:
                 mem.was_occluded_or_oof = True
                 new_st = "remembered_out_of_fov" if roi["status"] == "out_of_fov" else "unknown"
                 new_fov = "out_of_fov" if roi["status"] == "out_of_fov" else "occluded"
+                if eid in updated_states_3d:
+                    updated_states_3d[eid] = self._degrade_state_visibility(
+                        updated_states_3d[eid],
+                        "out_of_fov" if roi["status"] == "out_of_fov" else "occluded",
+                        f"entity_{new_fov}_during_track_step",
+                    )
                 lifecycle_updates[eid] = {
                     "state": new_st,
                     "world_xyz_m": mem.last_centroid_xyz_m,
@@ -935,6 +947,12 @@ class DynamicTracker4D:
             if matched_cluster is None:
                 # Either foreign object rejected on re-entry OR entity missing after revisit!
                 if rejected_foreign:
+                    if eid in updated_states_3d:
+                        updated_states_3d[eid] = self._degrade_state_visibility(
+                            updated_states_3d[eid],
+                            "unknown",
+                            "occlusion_reentry_rejected_foreign_object",
+                        )
                     lifecycle_updates[eid] = {
                         "state": "unknown",
                         "world_xyz_m": mem.last_centroid_xyz_m,
@@ -951,6 +969,7 @@ class DynamicTracker4D:
                         },
                     }
                 elif roi["status"] == "empty_free":
+                    updated_states_3d.pop(eid, None)
                     lifecycle_updates[eid] = {
                         "state": "missing_after_revisit",
                         "world_xyz_m": mem.last_centroid_xyz_m,
@@ -1241,4 +1260,17 @@ class DynamicTracker4D:
             height=new_h,
             visibility="verified",
             last_verified_cursor=cursor,
+        )
+
+    @staticmethod
+    def _degrade_state_visibility(
+        prev_st: ObjectState3D,
+        visibility: str,
+        reason: str,
+    ) -> ObjectState3D:
+        return replace(
+            prev_st,
+            visibility=visibility,
+            observing_camera_ids=(),
+            metrics={**dict(prev_st.metrics), "tracker_visibility_reason": reason},
         )

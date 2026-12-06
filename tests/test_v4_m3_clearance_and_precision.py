@@ -2070,3 +2070,105 @@ def test_swept_clearance_blocked_dominates_exclude_mask_unknown_prefix() -> None
     assert ver_ctrl.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6), ver_ctrl
     assert ver_ctrl.reobservation_hint is not None, ver_ctrl
 
+
+def test_es_qq8_two_solid_rods_rejected_as_incompatible_mating_roles() -> None:
+    """es-qq8: Two measured solid rods MUST NEVER be treated as ring-on-rod with positive clearance or aligned/seated."""
+    rt = EvidenceSceneRuntime(frame_id="world")
+    bot_rod = (np.array([0.0, 0.0, 0.06]), np.array([0.0, 0.0, 0.12]), 0.005, (190, 120, 60))
+    top_rod = (np.array([0.0, 0.0, 0.13]), np.array([0.0, 0.0, 0.19]), 0.008, (70, 130, 195))
+    cams = (("left", (-0.20, -0.26, 0.22)), ("right", (0.20, -0.26, 0.22)))
+    frames = [
+        _render_raycast_frame(
+            camera_id=cid,
+            width=280,
+            height=280,
+            fx=420.0,
+            fy=420.0,
+            world_from_camera=_look_at_opencv(pos, (0.0, 0.0, 0.125)),
+            plane_z=0.0,
+            cylinders=[bot_rod, top_rod],
+        )
+        for cid, pos in cams
+    ]
+    rt.ingest_frames(frames, clock_id="cam", observation_ns=10_000_000, enable_entity_graph=False, enable_clearance_field=False)
+    feat_bot = rt.measure_precision_feature((0.0, 0.0, 0.09), 0.033, expected_kind="thin_rod")
+    feat_top = rt.measure_precision_feature((0.0, 0.0, 0.16), 0.033, expected_kind="thin_rod")
+    assert feat_bot.observability == "verified" and feat_bot.kind == "thin_rod"
+    assert feat_top.observability == "verified" and feat_top.kind == "thin_rod"
+
+    # Two solid rods -> MUST be blocked with NO positive clearance!
+    ver = rt.assess_mating_alignment(feat_top, feat_bot, target_insertion_depth_m=0.015)
+    assert ver.decision == "blocked", ver
+    assert ver.estimated_clearance_m is None, ver
+    assert "incompatible_mating_roles" in ver.reason, ver
+
+    # Solid peg mapping without inner_diameter_m / opening kind against stationary thin_rod -> also blocked!
+    ver_map_solid = rt.assess_mating_alignment(
+        {"tip_xyz_m": (0.0, 0.0, 0.125), "axis_unit_xyz": (0.0, 0.0, -1.0), "diameter_m": 0.016},
+        feat_bot,
+        target_insertion_depth_m=0.015,
+    )
+    assert ver_map_solid.decision == "blocked", ver_map_solid
+    assert ver_map_solid.estimated_clearance_m is None
+
+    # Positive control: genuine ring opening mapping (with inner_diameter_m) over stationary bottom rod -> aligned!
+    ver_ring_ok = rt.assess_mating_alignment(
+        {"center_xyz_m": (0.0, 0.0, 0.125), "axis_unit_xyz": (0.0, 0.0, -1.0), "inner_diameter_m": 0.022},
+        feat_bot,
+        target_insertion_depth_m=0.015,
+    )
+    assert ver_ring_ok.decision == "aligned", ver_ring_ok
+    assert ver_ring_ok.estimated_clearance_m is not None and ver_ring_ok.estimated_clearance_m > 0.003
+
+
+def test_es_rv0_historical_swept_clearance_never_leaks_newer_field() -> None:
+    """es-rv0: Historical check_swept_clearance at a revision committed without a clearance field
+    MUST evaluate strictly from that revision's retained RGB-D views (never leaking a newer field)
+    and raise RevisionConflict if those historical views have been evicted.
+    """
+    cam_top = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, -1.0, 0.0, 0.0],
+            [0.0, 0.0, -1.0, 0.60],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    box_40 = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.040), (200, 70, 50))
+    f_box = _render_raycast_frame(camera_id="overhead", width=96, height=96, fx=120.0, fy=120.0, world_from_camera=cam_top, plane_z=0.0, boxes=[box_40])
+    f_empty = _render_raycast_frame(camera_id="overhead", width=96, height=96, fx=120.0, fy=120.0, world_from_camera=cam_top, plane_z=0.0, boxes=[])
+    wps = [(-0.01, 0.0, 0.041), (0.01, 0.0, 0.041)]
+    cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.001), 0.008)
+
+    # Case 1: Box at R1 (enable_clearance_field=False) -> Empty at R2 (enable_clearance_field=True)
+    rt1 = EvidenceSceneRuntime(frame_id="world")
+    r1 = rt1.ingest_frames([f_box], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
+    r2 = rt1.ingest_frames([f_empty], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
+    v_r1_hist = rt1.check_swept_clearance(wps, cap, cursor=r1)
+    v_r2_now = rt1.check_swept_clearance(wps, cap, cursor=r2)
+    assert v_r1_hist.decision == "blocked", f"R1 historical had box, must stay blocked: {v_r1_hist}"
+    assert v_r2_now.decision == "clear", f"R2 head is empty, must be clear: {v_r2_now}"
+
+    # Case 2: Reverse — Empty at R1 (enable_clearance_field=False) -> Box at R2 (enable_clearance_field=True)
+    rt2 = EvidenceSceneRuntime(frame_id="world")
+    r1_b = rt2.ingest_frames([f_empty], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
+    r2_b = rt2.ingest_frames([f_box], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
+    assert rt2.check_swept_clearance(wps, cap, cursor=r1_b).decision == "clear"
+    assert rt2.check_swept_clearance(wps, cap, cursor=r2_b).decision == "blocked"
+
+    # Case 3: Control — Box at R1 with explicit clearance field -> Empty at R2 with explicit clearance field
+    rt3 = EvidenceSceneRuntime(frame_id="world")
+    r1_c = rt3.ingest_frames([f_box], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
+    r2_c = rt3.ingest_frames([f_empty], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
+    assert rt3.check_swept_clearance(wps, cap, cursor=r1_c).decision == "blocked"
+    assert rt3.check_swept_clearance(wps, cap, cursor=r2_c).decision == "clear"
+
+    # Case 4: Evicted R1 RGB-D views without clearance field -> RevisionConflict (fail-closed!)
+    rt4 = EvidenceSceneRuntime(frame_id="world", max_retained_rgbd_revisions=1)
+    r1_d = rt4.ingest_frames([f_box], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
+    rt4.ingest_frames([f_empty], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)
+    with pytest.raises(RevisionConflict):
+        rt4.check_swept_clearance(wps, cap, cursor=r1_d)
+
+
