@@ -1,0 +1,42 @@
+{
+  "passed": true,
+  "cases": {
+    "normal_pin": {
+      "decision": "seated",
+      "expected": "seated",
+      "passed": true,
+      "latency_ms": 3.352
+    },
+    "oversized_pin": {
+      "decision": "blocked",
+      "expected": "blocked",
+      "passed": true,
+      "clearance_m": -0.0054645592838411736
+    },
+    "radial_offset_gt_clearance": {
+      "decision": "misaligned",
+      "expected": "misaligned",
+      "passed": true,
+      "radial_offset_m": 0.002724522547144218,
+      "clearance_m": 0.0015354407161588257
+    },
+    "stale_male_cursor": {
+      "decision": "unknown",
+      "reason": "male_mating_feature_stale",
+      "expected": "unknown",
+      "passed": true
+    },
+    "solid_plate_no_bore": {
+      "decision": "unknown",
+      "reason": "female_opening_unverified",
+      "expected": "unknown",
+      "passed": true
+    },
+    "occluded_seam": {
+      "decision": "unknown",
+      "reason": "female_mating_feature_occluded_or_unresolved",
+      "expected": "unknown",
+      "passed": true
+    }
+  }
+}

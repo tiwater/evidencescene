@@ -1,0 +1,9 @@
+{
+  "pytest_exit_code": 2,
+  "pytest_duration_s": 4.11,
+  "pytest_summary": "1 skipped, 6 errors in 2.56s",
+  "v4_perf_exit_code": 1,
+  "v4_perf_duration_s": 56.14,
+  "kernel_compare_exit_code": 0,
+  "kernel_compare_stdout": "# v4.0.0-8ec26a7c vs v3.6.1-bf20240e\n\n| Metadata | Baseline | Candidate |\n| --- | --- | --- |\n| Label | `v3.6.1-bf20240e` | `v4.0.0-8ec26a7c` |\n| Git SHA | `6a580f3728619d9684f68acada4236ee8afe9a24` | `499c43e512dae4357d47b557c1512b8812b2d821` |\n| Package | `3.6.1` | `4.0.0` |\n| CPU | Intel(R) Xeon(R) CPU @ 2.00GHz | Intel(R) Xeon(R) CPU @ 2.00GHz |\n\n| Workload | Baseline median (ms) | Candidate median (ms) | \u0394 | Speed-up | Output digest |\n| --- | ---: | ---: | ---: | ---: | --- |\n| `surface_snapshot_60k_budget_1500` | 0.011 | 0.011 | +0.000 ms | 0.99x | identical |\n| `surface_update_60k_points` | 0.980 | 1.016 | +0.035 ms | 0.97x | identical |\n| `voxel_centroids_60k_points` | 1.306 | 1.274 | -0.033 ms | 1.03x | identical |\n| `rle_box_centroid_480x640` | 0.006 | 0.005 | -0.000 ms | 1.04x | identical |\n| `surface_selection_60k_budget_1500` | 0.490 | 0.499 | +0.009 ms | 0.98x | identical |\n| `circle_consensus_400_points_256_hypotheses` | 0.141 | 0.141 | +0.000 ms | 1.00x | identical |\n| `circular_aperture_fit_400_points` | 0.111 | 0.128 | +0.016 ms | 0.87x | identical |\n\n- Workloads compared: **7**\n- Geometric-mean speed-up: **0.98x**\n- Output digests: **all identical**\n- Scope: synthetic kernel microbenchmark; not recorded-session endpoint latency and not a pose/surface accuracy evaluation\n\n"
+}

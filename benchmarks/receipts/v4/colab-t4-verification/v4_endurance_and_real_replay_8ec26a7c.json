@@ -1,0 +1,274 @@
+{
+  "version": "4.0.0",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "python": "3.13.16",
+  "cpu_count": 2,
+  "suite_a_endurance_1000f": {
+    "passed": true,
+    "frames_measured": 1000,
+    "total_commits": 1200,
+    "unique_entity_ids_issued": 400,
+    "id_reuse_violations": 0,
+    "false_translated_violations": 0,
+    "missed_translated_violations": 0,
+    "occlusion_violations": 0,
+    "budget_violations": 0,
+    "max_retained_bytes_mib": 14.282,
+    "budget_mib": 24.0,
+    "final_retention_stats": {
+      "retained_revisions": 16,
+      "max_retained_revisions": 16,
+      "unique_buffers": 26,
+      "retained_bytes": 14438400,
+      "max_retained_bytes": 25165824,
+      "retained_window_ns": 495000000,
+      "max_retained_window_ns": null,
+      "evicted_revisions": 1184,
+      "evicted_for_count": 1184,
+      "evicted_for_bytes": 0,
+      "evicted_for_window": 0,
+      "shared_observation_hits": 400,
+      "total_stored_observations": 2400
+    },
+    "ingest_latency": {
+      "count": 1000,
+      "p50_ms": 35.7759,
+      "p95_ms": 59.1655,
+      "max_ms": 148.4887,
+      "mean_ms": 32.236
+    },
+    "rss_checkpoints_mib": {
+      "frame_100": 234.45,
+      "frame_250": 275.91,
+      "frame_500": 281.97,
+      "frame_750": 282.89,
+      "frame_1000": 280.28
+    },
+    "rss_drift_after_warmup_mib": 4.37
+  },
+  "suite_b_concurrency_soak": {
+    "passed": true,
+    "duration_s": 6.0,
+    "errors": [],
+    "stuck_threads": 0,
+    "track_step": {
+      "count": 179,
+      "p50_ms": 12.754,
+      "p95_ms": 26.9183,
+      "max_ms": 40.5497,
+      "mean_ms": 14.5932
+    },
+    "mapping": {
+      "count": 37,
+      "p50_ms": 74.0637,
+      "p95_ms": 108.9589,
+      "max_ms": 146.1158,
+      "mean_ms": 78.0989
+    },
+    "vo": {
+      "count": 60,
+      "p50_ms": 6.2356,
+      "p95_ms": 18.2392,
+      "max_ms": 101.1278,
+      "mean_ms": 8.7816
+    },
+    "live_queries": {
+      "count": 258,
+      "p50_ms": 2.5319,
+      "p95_ms": 4.7676,
+      "max_ms": 15.8497,
+      "mean_ms": 2.7865
+    },
+    "concurrency_counters": {
+      "mapping_commits": 38,
+      "track_commits": 179,
+      "vo_alignments": 60,
+      "mapping_rebased_commits": 36,
+      "track_rebased_commits": 3,
+      "revision_conflicts": 0,
+      "stale_mapping_dropped": 0,
+      "stale_tracking_dropped": 0,
+      "vo_abstained_drops": 60
+    }
+  },
+  "suite_c_swept_clearance_priority": {
+    "passed": true,
+    "cases": {
+      "seg0_unknown_seg1_blocked": {
+        "decision": "blocked",
+        "reobservation_hint_none": true,
+        "safe_travel_m": 0.0,
+        "passed": true
+      },
+      "single_seg_unknown_then_blocked": {
+        "decision": "blocked",
+        "reobservation_hint_none": true,
+        "safe_travel_m": 0.0,
+        "passed": true
+      },
+      "pure_unknown_with_hint": {
+        "decision": "unknown",
+        "has_hint": true,
+        "passed": true
+      },
+      "clear_above_obstacle": {
+        "decision": "clear",
+        "passed": true
+      }
+    }
+  },
+  "suite_d_precision_mating_controls": {
+    "passed": false,
+    "cases": {
+      "normal_pin": {
+        "decision": "seated",
+        "expected": "seated",
+        "passed": true,
+        "latency_ms": 3.038
+      },
+      "oversized_pin": {
+        "decision": "seated",
+        "expected": "blocked",
+        "passed": false,
+        "clearance_m": -0.0054645592838411736
+      },
+      "radial_offset_gt_clearance": {
+        "decision": "seated",
+        "expected": "misaligned",
+        "passed": false,
+        "radial_offset_m": 0.002724522547144218,
+        "clearance_m": 0.0015354407161588257
+      },
+      "stale_male_cursor": {
+        "decision": "aligned",
+        "reason": "coaxial_aligned_awaiting_full_insertion_depth",
+        "expected": "unknown",
+        "passed": false
+      },
+      "solid_plate_no_bore": {
+        "decision": "seated",
+        "reason": "mating_seated_depth_and_coaxiality_verified",
+        "expected": "unknown",
+        "passed": false
+      },
+      "occluded_seam": {
+        "decision": "unknown",
+        "reason": "female_mating_feature_occluded_or_unresolved",
+        "expected": "unknown",
+        "passed": true
+      }
+    }
+  },
+  "suite_e_real_realsense_replay": {
+    "passed": true,
+    "evidence_source": "real_hardware_sensor_recording",
+    "source_mcap": "teleop_20260526_122438_0.mcap",
+    "resolution": [
+      480,
+      848
+    ],
+    "frames_replayed": 32,
+    "mean_valid_depth_fraction": 0.3856,
+    "ingest_848x480": {
+      "count": 32,
+      "p50_ms": 33.384,
+      "p95_ms": 63.465,
+      "max_ms": 79.3775,
+      "mean_ms": 38.2291
+    },
+    "entity_graph_848x480": {
+      "count": 32,
+      "p50_ms": 9.7135,
+      "p95_ms": 23.2722,
+      "max_ms": 27.0201,
+      "mean_ms": 10.7133
+    },
+    "scene_delta": {
+      "count": 31,
+      "p50_ms": 0.4694,
+      "p95_ms": 1.4744,
+      "max_ms": 1.9178,
+      "mean_ms": 0.6309
+    },
+    "swept_clearance": {
+      "count": 32,
+      "p50_ms": 3.5222,
+      "p95_ms": 6.064,
+      "max_ms": 8.1551,
+      "mean_ms": 3.7777
+    },
+    "track_step_848x480": {
+      "count": 32,
+      "p50_ms": 12.7902,
+      "p95_ms": 40.0991,
+      "max_ms": 59.2746,
+      "mean_ms": 15.4459
+    },
+    "local_roi_change": {
+      "count": 31,
+      "p50_ms": 8.2029,
+      "p95_ms": 12.634,
+      "max_ms": 16.1891,
+      "mean_ms": 8.9534
+    },
+    "vo_head_848x480": {
+      "count": 31,
+      "p50_ms": 141.1432,
+      "p95_ms": 211.4738,
+      "max_ms": 397.9994,
+      "mean_ms": 161.317
+    },
+    "entity_count_min_median_max": [
+      3,
+      7.0,
+      17
+    ],
+    "delta_class_counts": {
+      "stationary": 28,
+      "rotated": 24,
+      "appeared": 26,
+      "occluded_unknown": 92,
+      "translated_and_rotated": 31,
+      "translated": 17,
+      "placed_on": 6,
+      "lifted": 6,
+      "placed_in": 4,
+      "disappeared_observed_free": 12,
+      "removed_from": 1
+    },
+    "clearance_decision_counts": {
+      "clear": 10,
+      "blocked": 22
+    },
+    "roi_decision_counts": {
+      "unchanged": 20,
+      "changed": 11
+    },
+    "vo_method_counts": {
+      "rgbd_icp_sift": 29,
+      "abstained": 2
+    },
+    "vo_observability_counts": {
+      "sufficient": 29,
+      "insufficient": 2
+    },
+    "vo_median_inliers": 70.0,
+    "retention_stats": {
+      "retained_revisions": 16,
+      "max_retained_revisions": 16,
+      "unique_buffers": 16,
+      "retained_bytes": 45588480,
+      "max_retained_bytes": 50331648,
+      "retained_window_ns": 21129739648,
+      "max_retained_window_ns": null,
+      "evicted_revisions": 16,
+      "evicted_for_count": 16,
+      "evicted_for_bytes": 0,
+      "evicted_for_window": 0,
+      "shared_observation_hits": 0,
+      "total_stored_observations": 32
+    }
+  },
+  "peak_rss_mib": 627.04,
+  "all_suites_passed": false
+}
