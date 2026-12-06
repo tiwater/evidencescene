@@ -1327,6 +1327,7 @@ class SceneStore:
         self._snapshots_by_rev: dict[int, SpatialSnapshot] = {0: self._head}
         # Epoch-scoped authoritative evaluator & view registries (cleared atomically on reset).
         self._aux_regions: dict[str, Any] = {}
+        self._aux_receptacles: dict[str, Any] = {}
         self._aux_region_baseline_heightfields: dict[str, Any] = {}
         self._aux_bound_entities: dict[str, Any] = {}
         self._aux_baseline_clusters: list[Any] = []
@@ -2558,6 +2559,7 @@ class SceneStore:
                 self._snapshots.clear()
                 self._snapshots_by_rev.clear()
                 self._aux_regions.clear()
+                self._aux_receptacles.clear()
                 self._aux_region_baseline_heightfields.clear()
                 self._aux_bound_entities.clear()
                 self._aux_baseline_clusters.clear()

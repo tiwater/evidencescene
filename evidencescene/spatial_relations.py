@@ -675,6 +675,7 @@ class RegionClearanceVerdict:
     missing_evidence: tuple[str, ...] = ()
     reobservation_hint: ReobservationHint | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
+    hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -697,6 +698,7 @@ class ApproachClearanceVerdict:
     missing_evidence: tuple[str, ...] = ()
     reobservation_hint: ReobservationHint | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
+    hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -747,6 +749,7 @@ class GraspGeometryVerdict:
     missing_evidence: tuple[str, ...] = ()
     reobservation_hint: ReobservationHint | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
+    hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -765,6 +768,106 @@ class WorkspaceRegion3D:
     interior_bounds_xy_m: tuple[float, float, float, float]  # x0, x1, y0, y1
     center_xy_m: tuple[float, float]
     source_observation: SupportingObservation
+
+
+def _normalize_receptacle_modes(raw_mode: str | None) -> tuple[str, str]:
+    """Normalize receptacle/region mode aliases into ``(receptacle_mode, workspace_region_mode)``."""
+    m = str(raw_mode or "surface").strip().lower()
+    if m in ("container", "concave_container", "bin", "box", "basket", "drawer", "sink", "bowl", "tray_concave"):
+        return ("container", "concave_container")
+    return ("surface", "support_surface")
+
+
+@dataclass(frozen=True)
+class ReceptacleModel3D:
+    """First-class persistent 3D container or surface receptacle model stored in MVCC SceneStore."""
+
+    receptacle_id: str
+    mode: str  # "container" | "surface"
+    outer_bounds_xy_m: tuple[float, float, float, float]
+    interior_bounds_xy_m: tuple[float, float, float, float]
+    center_xy_m: tuple[float, float]
+    wall_thickness_m: float
+    floor_z_m: float
+    rim_z_m: float
+    support_plane_z_m: float
+    cavity_height_m: float
+    open_top: bool = True
+    baseline_cursor: SceneCursor | None = None
+    source_entity_id: str | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class DropSlot3D:
+    """Collision-free, wall-cleared interior placement slot inside a ReceptacleModel3D."""
+
+    slot_index: int
+    drop_xyz_m: tuple[float, float, float]
+    release_z_m: float
+    wall_margin_m: float
+    clearance_m: float
+    visibility: str  # "visible" | "unknown"
+    score: float
+    certifying_camera_id: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class DropSlotProposalVerdict:
+    """Ranked interior placement slots verdict for a registered receptacle or region."""
+
+    decision: str  # "ok" | "full" | "occluded_unknown" | "unknown_region"
+    region_id: str
+    slots: tuple[DropSlot3D, ...]
+    visible_cavity_fraction: float
+    receptacle: ReceptacleModel3D | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+    hardware_approval: bool = False
+
+    @property
+    def best_slot(self) -> DropSlot3D | None:
+        return self.slots[0] if self.slots else None
+
+    def to_dict(self) -> dict[str, Any]:
+        out = asdict(self)
+        out["best_slot"] = asdict(self.slots[0]) if self.slots else None
+        return out
+
+
+@dataclass(frozen=True)
+class RelocationVerificationVerdict:
+    """Whole-cavity volumetric relocation verification verdict with fail-closed occlusion handling."""
+
+    decision: str  # "verified" | "not_present" | "occluded_unknown" | "unavailable"
+    entity_id: str
+    region_id: str | None
+    added_volume_cm3: float
+    visible_cavity_fraction: float
+    matched_entity_id: str | None
+    matched_centroid_xyz_m: tuple[float, float, float] | None
+    cross_id_associated: bool
+    before_cursor: SceneCursor | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+    hardware_approval: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -884,6 +987,7 @@ class LocalROIChangeVerdict:
     missing_evidence: tuple[str, ...] = ()
     reobservation_hint: ReobservationHint | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
+    hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -1085,11 +1189,14 @@ def build_world_heightfield(
     z_max_m: float,
     pitch_m: float = 0.005,
     pixel_masks_by_camera: Mapping[str, np.ndarray] | None = None,
+    robot_link_capsules_world: Sequence[Any] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Fuse multi-view calibrated RGB-D observations into a world-frame 2.5D max-Z heightfield.
 
     When ``pixel_masks_by_camera`` is provided, only views present in the mapping contribute
-    and only pixels where the per-camera boolean mask is True are projected.
+    and only pixels where the per-camera boolean mask is True are projected. When
+    ``robot_link_capsules_world`` is provided, points falling inside the robot link capsules
+    are stripped before heightfield aggregation.
     Returns ``(z_max_grid, observed_mask)`` of shape ``(nx, ny)``.
     """
     x0, x1, y0, y1 = bounds_xy_m
@@ -1100,6 +1207,14 @@ def build_world_heightfield(
     x_hi = x0 + nx * pitch_m
     y_hi = y0 + ny * pitch_m
     box_3d = (float(x0), float(x_hi), float(y0), float(y_hi), float(z_min_m), float(z_max_m))
+    norm_caps = None
+    if robot_link_capsules_world:
+        from evidencescene.volumetric.clearance_field import (
+            mask_points_in_world_capsules,
+            normalize_world_capsules,
+        )
+
+        norm_caps = normalize_world_capsules(robot_link_capsules_world)
     for view in views:
         mask_full: np.ndarray | None = None
         if pixel_masks_by_camera is not None:
@@ -1144,6 +1259,12 @@ def build_world_heightfield(
         if not in_box.any():
             continue
         p = pts[in_box]
+        if norm_caps:
+            in_rob = mask_points_in_world_capsules(p, norm_caps, pad_m=0.008)
+            if np.any(in_rob):
+                p = p[~in_rob]
+                if len(p) == 0:
+                    continue
         ix = np.clip(((p[:, 0] - x0) / pitch_m).astype(int), 0, nx - 1)
         iy = np.clip(((p[:, 1] - y0) / pitch_m).astype(int), 0, ny - 1)
         np.maximum.at(zmax, (ix, iy), p[:, 2])
@@ -1584,8 +1705,14 @@ def reconstruct_entity_geometry_from_rgbd(
             wx = x0 + (ixs + 0.5) * pitch_m
             wy = y0 + (iys + 0.5) * pitch_m
             d_min = float(np.min(np.hypot(wx - ax, wy - ay)))
-            if d_min < best_dist:
-                best_dist = d_min
+            encloses_anchor = bool(
+                float(np.min(wx)) <= ax <= float(np.max(wx))
+                and float(np.min(wy)) <= ay <= float(np.max(wy))
+                and d_min <= 0.14
+            )
+            eff_d = min(d_min, 0.005) if encloses_anchor else d_min
+            if eff_d < best_dist:
+                best_dist = eff_d
                 best_k = k
         if best_k < 0:
             return None
@@ -1898,6 +2025,10 @@ class SpatialRelationEvaluator:
         return self.store._aux_regions
 
     @property
+    def _receptacles(self) -> dict[str, ReceptacleModel3D]:
+        return self.store._aux_receptacles
+
+    @property
     def _region_baseline_heightfields(self) -> dict[str, tuple[np.ndarray, np.ndarray]]:
         return self.store._aux_region_baseline_heightfields
 
@@ -2169,6 +2300,7 @@ class SpatialRelationEvaluator:
         eff_station = prep["station_xyyaw"]
 
         self._regions.clear()
+        self._receptacles.clear()
         self._region_baseline_heightfields.clear()
         self._bound_entities.clear()
 
@@ -2211,6 +2343,10 @@ class SpatialRelationEvaluator:
                     )
                 if geom is not None:
                     self._regions[str(region_id)] = geom
+                    self._receptacles[str(region_id)] = self._receptacle_from_workspace_region(
+                        geom,
+                        baseline_cursor=next_cur,
+                    )
                     self._region_baseline_heightfields[str(region_id)] = build_world_heightfield(
                         list(prep_views.values()),
                         bounds_xy_m=geom.outer_bounds_xy_m,
@@ -2268,18 +2404,331 @@ class SpatialRelationEvaluator:
         self._publish_retained_views(snap, prep, is_baseline=True)
         return snap.cursor
 
-    def register_region(self, region: WorkspaceRegion3D, *, cursor: SceneCursor | None = None) -> None:
-        """Register or update an explicit 3D region and capture its baseline heightfield."""
+    def _receptacle_from_workspace_region(
+        self,
+        region: WorkspaceRegion3D,
+        *,
+        mode_override: str | None = None,
+        wall_peel_m: float | None = None,
+        baseline_cursor: SceneCursor | None = None,
+        source_entity_id: str | None = None,
+        views: Sequence[CalibratedCameraObservation] = (),
+    ) -> ReceptacleModel3D:
+        rec_mode, _ = _normalize_receptacle_modes(mode_override if mode_override is not None else region.mode)
+        ox0, ox1, oy0, oy1 = (float(v) for v in region.outer_bounds_xy_m)
+        ix0, ix1, iy0, iy1 = (float(v) for v in region.interior_bounds_xy_m)
+        dx = max(1e-3, ox1 - ox0)
+        dy = max(1e-3, oy1 - oy0)
+        floor_z = float(region.floor_z_m)
+        rim_z = float(region.rim_z_m)
+        sup_z = float(region.support_plane_z_m)
+        peel = 0.0
+        auto_peeled = False
+
+        if rec_mode == "container":
+            if wall_peel_m is not None:
+                peel = float(np.clip(float(wall_peel_m), 0.0, 0.35 * min(dx, dy)))
+                ix0, ix1 = ox0 + peel, ox1 - peel
+                iy0, iy1 = oy0 + peel, oy1 - peel
+            elif abs(ix0 - ox0) < 1e-4 and abs(ix1 - ox1) < 1e-4 and abs(iy0 - oy0) < 1e-4 and abs(iy1 - oy1) < 1e-4:
+                # Auto-peel outer container walls from calibrated RGB-D heightfield when caller provided outer bounds only
+                if views:
+                    pitch = 0.005
+                    zmax, obs = build_world_heightfield(
+                        views,
+                        bounds_xy_m=(ox0, ox1, oy0, oy1),
+                        z_min_m=min(sup_z, floor_z) - 0.05,
+                        z_max_m=max(rim_z, floor_z) + 0.16,
+                        pitch_m=pitch,
+                    )
+                    if obs.any():
+                        nx, ny = zmax.shape
+                        cx0_i, cx1_i = max(1, nx // 4), max(2, (3 * nx) // 4)
+                        cy0_i, cy1_i = max(1, ny // 4), max(2, (3 * ny) // 4)
+                        core_obs = obs[cx0_i:cx1_i, cy0_i:cy1_i]
+                        if core_obs.any():
+                            floor_z = float(np.percentile(zmax[cx0_i:cx1_i, cy0_i:cy1_i][core_obs], 15))
+                        perim_mask = obs.copy()
+                        perim_mask[cx0_i:cx1_i, cy0_i:cy1_i] = False
+                        if perim_mask.any():
+                            rim_est = float(np.percentile(zmax[perim_mask], 90))
+                            if rim_est > floor_z + 0.012:
+                                rim_z = max(rim_z, rim_est)
+                        wall_thr = floor_z + max(0.015, 0.35 * max(0.0, rim_z - floor_z))
+                        wall_mask = obs & (zmax >= wall_thr)
+                        insets: list[float] = []
+                        max_peel = min(0.045, 0.24 * min(dx, dy))
+                        max_cells = max(1, int(math.floor(max_peel / pitch)))
+                        for side_slice in (
+                            [wall_mask[k, :].mean() for k in range(min(max_cells, nx))],
+                            [wall_mask[nx - 1 - k, :].mean() for k in range(min(max_cells, nx))],
+                            [wall_mask[:, k].mean() for k in range(min(max_cells, ny))],
+                            [wall_mask[:, ny - 1 - k].mean() for k in range(min(max_cells, ny))],
+                        ):
+                            w_cells = 0
+                            for frac in side_slice:
+                                if frac >= 0.30:
+                                    w_cells += 1
+                                else:
+                                    break
+                            if w_cells > 0:
+                                insets.append(w_cells * pitch + 0.004)
+                        peel = float(np.clip(np.median(insets) if insets else min(0.018, 0.14 * min(dx, dy)), 0.010, max_peel))
+                        auto_peeled = True
+                else:
+                    peel = float(min(0.018, 0.14 * min(dx, dy)))
+                ix0, ix1 = ox0 + peel, ox1 - peel
+                iy0, iy1 = oy0 + peel, oy1 - peel
+            else:
+                peel = float(max(0.0, 0.25 * ((ix0 - ox0) + (ox1 - ix1) + (iy0 - oy0) + (oy1 - iy1))))
+        else:
+            if wall_peel_m is not None and float(wall_peel_m) > 0.0:
+                peel = float(np.clip(float(wall_peel_m), 0.0, 0.30 * min(dx, dy)))
+                ix0, ix1 = ox0 + peel, ox1 - peel
+                iy0, iy1 = oy0 + peel, oy1 - peel
+
+        if ix1 - ix0 < 0.012:
+            mid_x = 0.5 * (ox0 + ox1)
+            ix0, ix1 = mid_x - 0.006, mid_x + 0.006
+        if iy1 - iy0 < 0.012:
+            mid_y = 0.5 * (oy0 + oy1)
+            iy0, iy1 = mid_y - 0.006, mid_y + 0.006
+
+        cavity_h = max(0.0, rim_z - floor_z)
+        return ReceptacleModel3D(
+            receptacle_id=str(region.region_id),
+            mode=rec_mode,
+            outer_bounds_xy_m=(ox0, ox1, oy0, oy1),
+            interior_bounds_xy_m=(float(ix0), float(ix1), float(iy0), float(iy1)),
+            center_xy_m=(0.5 * (ox0 + ox1), 0.5 * (oy0 + oy1)),
+            wall_thickness_m=round(float(peel), 5),
+            floor_z_m=round(float(floor_z), 5),
+            rim_z_m=round(float(rim_z), 5),
+            support_plane_z_m=round(float(sup_z), 5),
+            cavity_height_m=round(float(cavity_h), 5),
+            open_top=True,
+            baseline_cursor=baseline_cursor,
+            source_entity_id=source_entity_id,
+            metrics={"auto_peeled": auto_peeled},
+        )
+
+    def get_receptacle(self, receptacle_id: str) -> ReceptacleModel3D | None:
+        """Return a registered ReceptacleModel3D, or lazily synthesize one from a registered WorkspaceRegion3D."""
+        rid = str(receptacle_id)
+        rec_model = self._receptacles.get(rid)
+        if rec_model is not None:
+            return rec_model
+        reg = self._regions.get(rid)
+        if reg is not None:
+            rec_model = self._receptacle_from_workspace_region(reg, baseline_cursor=self.store.baseline_cursor())
+            self._receptacles[rid] = rec_model
+            return rec_model
+        return None
+
+    def register_region(
+        self,
+        region: WorkspaceRegion3D,
+        *,
+        mode: str | None = None,
+        wall_peel_m: float | None = None,
+        cursor: SceneCursor | None = None,
+    ) -> ReceptacleModel3D:
+        """Register or update an explicit 3D region, sync its first-class ReceptacleModel3D, and capture baseline heightfield."""
         rec = self._resolve_record(cursor)
-        self._regions[region.region_id] = region
+        views_list = list(rec.views.values()) if rec is not None else []
+        rec_mode, ws_mode = _normalize_receptacle_modes(mode if mode is not None else region.mode)
+        receptacle = self._receptacle_from_workspace_region(
+            region,
+            mode_override=rec_mode,
+            wall_peel_m=wall_peel_m,
+            baseline_cursor=rec.cursor if rec is not None else self.store.snapshot().cursor,
+            views=views_list,
+        )
+        synced_region = WorkspaceRegion3D(
+            region_id=str(region.region_id),
+            mode=ws_mode,
+            support_plane_z_m=receptacle.support_plane_z_m,
+            floor_z_m=receptacle.floor_z_m,
+            rim_z_m=receptacle.rim_z_m,
+            outer_bounds_xy_m=receptacle.outer_bounds_xy_m,
+            interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
+            center_xy_m=receptacle.center_xy_m,
+            source_observation=region.source_observation,
+        )
+        self._regions[synced_region.region_id] = synced_region
+        self._receptacles[synced_region.region_id] = receptacle
         if rec is not None:
-            self._region_baseline_heightfields[region.region_id] = build_world_heightfield(
-                list(rec.views.values()),
-                bounds_xy_m=region.outer_bounds_xy_m,
-                z_min_m=region.support_plane_z_m - 0.05,
-                z_max_m=region.rim_z_m + 0.06,
+            self._region_baseline_heightfields[synced_region.region_id] = build_world_heightfield(
+                views_list,
+                bounds_xy_m=synced_region.outer_bounds_xy_m,
+                z_min_m=synced_region.support_plane_z_m - 0.05,
+                z_max_m=synced_region.rim_z_m + 0.06,
                 pitch_m=0.005,
             )
+        return receptacle
+
+    def register_receptacle(
+        self,
+        receptacle_id: str,
+        *,
+        mode: str = "container",
+        bounds_xy_m: Sequence[float] | None = None,
+        center_world_xyz_m: Sequence[float] | None = None,
+        half_extents_xy_m: Sequence[float] | None = None,
+        floor_z_m: float | None = None,
+        rim_z_m: float | None = None,
+        support_plane_z_m: float | None = None,
+        entity_id: str | None = None,
+        seed_world_xyz_m: Sequence[float] | None = None,
+        wall_peel_m: float | None = None,
+        cursor: SceneCursor | None = None,
+    ) -> ReceptacleModel3D:
+        """Register a first-class 3D container or surface receptacle with auto wall-peeling and MVCC sync."""
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        views_list = list(rec.views.values()) if rec is not None else []
+        rec_mode, ws_mode = _normalize_receptacle_modes(mode)
+
+        outer_xy: tuple[float, float, float, float] | None = None
+        inferred_floor = floor_z_m
+        inferred_rim = rim_z_m
+        inferred_sup = support_plane_z_m
+
+        if bounds_xy_m is not None:
+            b = [float(v) for v in bounds_xy_m]
+            if len(b) != 4:
+                raise ValueError("bounds_xy_m must be a 4-element (x0, x1, y0, y1) sequence")
+            outer_xy = (min(b[0], b[1]), max(b[0], b[1]), min(b[2], b[3]), max(b[2], b[3]))
+        elif center_world_xyz_m is not None and half_extents_xy_m is not None:
+            c = [float(v) for v in center_world_xyz_m]
+            h = [abs(float(v)) for v in half_extents_xy_m]
+            outer_xy = (c[0] - h[0], c[0] + h[0], c[1] - h[1], c[1] + h[1])
+            if inferred_floor is None:
+                inferred_floor = c[2]
+            if inferred_sup is None:
+                inferred_sup = c[2]
+        elif entity_id is not None:
+            snap = rec.snapshot if rec is not None else self.store.snapshot()
+            st = snap.entity_states_3d.get(str(entity_id))
+            if st is not None and hasattr(st, "obb") and st.obb is not None:
+                c_arr = st.obb.center_array()
+                R_mat = st.obb.rotation_matrix()
+                hx, hy, hz = 0.5 * st.obb.extents_array()
+                corners = np.array(
+                    [[sx * hx, sy * hy, sz * hz] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)],
+                    dtype=np.float64,
+                ) @ R_mat.T + c_arr[None, :]
+                outer_xy = (
+                    float(np.min(corners[:, 0])),
+                    float(np.max(corners[:, 0])),
+                    float(np.min(corners[:, 1])),
+                    float(np.max(corners[:, 1])),
+                )
+                if inferred_floor is None:
+                    inferred_floor = float(np.min(corners[:, 2]))
+                if inferred_rim is None:
+                    inferred_rim = float(np.max(corners[:, 2]))
+                if inferred_sup is None:
+                    inferred_sup = float(np.min(corners[:, 2]))
+            elif str(entity_id) in self._bound_entities:
+                bnd = self._bound_entities[str(entity_id)]
+                if bnd.cluster is not None:
+                    wb = bnd.cluster.world_bounds_m
+                    outer_xy = (float(wb[0]), float(wb[1]), float(wb[2]), float(wb[3]))
+                    if inferred_floor is None:
+                        inferred_floor = float(wb[4])
+                    if inferred_rim is None:
+                        inferred_rim = float(wb[5])
+                else:
+                    bx, by, bz = bnd.world_xyz_m
+                    outer_xy = (bx - 0.08, bx + 0.08, by - 0.08, by + 0.08)
+                    if inferred_floor is None:
+                        inferred_floor = bz
+        if outer_xy is None and seed_world_xyz_m is not None:
+            sx, sy, sz = (float(seed_world_xyz_m[0]), float(seed_world_xyz_m[1]), float(seed_world_xyz_m[2]))
+            if rec is not None and rec.views:
+                prim = self._select_primary_camera(rec)
+                reg_rec = reconstruct_region_from_rgbd(
+                    rec.views[prim],
+                    rec.supporting[prim],
+                    region_id=str(receptacle_id),
+                    mode=ws_mode,
+                    seed_world_xyz=(sx, sy, sz),
+                    workspace_bounds_xy_m=self._workspace_bounds_xy_m,
+                    wall_inset_m=float(wall_peel_m) if wall_peel_m is not None else 0.020,
+                )
+                if reg_rec is not None:
+                    outer_xy = reg_rec.outer_bounds_xy_m
+                    if inferred_floor is None:
+                        inferred_floor = reg_rec.floor_z_m
+                    if inferred_rim is None:
+                        inferred_rim = reg_rec.rim_z_m
+                    if inferred_sup is None:
+                        inferred_sup = reg_rec.support_plane_z_m
+            if outer_xy is None:
+                hx = float(half_extents_xy_m[0]) if half_extents_xy_m is not None else 0.08
+                hy = float(half_extents_xy_m[1]) if half_extents_xy_m is not None else 0.08
+                outer_xy = (sx - hx, sx + hx, sy - hy, sy + hy)
+                if inferred_floor is None:
+                    inferred_floor = sz
+
+        if outer_xy is None:
+            raise ValueError(
+                "register_receptacle requires one of bounds_xy_m, (center_world_xyz_m + half_extents_xy_m), entity_id, or seed_world_xyz_m"
+            )
+
+        sup_z = float(inferred_sup if inferred_sup is not None else (inferred_floor if inferred_floor is not None else 0.0))
+        fl_z = float(inferred_floor if inferred_floor is not None else sup_z)
+        rm_z = float(inferred_rim if inferred_rim is not None else (fl_z + 0.06 if rec_mode == "container" else fl_z))
+        src_obs = (
+            next(iter(rec.supporting.values()))
+            if (rec is not None and rec.supporting)
+            else SupportingObservation(
+                camera_id="service",
+                observation_id="registered_receptacle",
+                sensor_clock_id="service",
+                observation_ns=None,
+                publication_ns=None,
+                revision=cur.revision,
+                epoch=cur.epoch,
+            )
+        )
+        base_reg = WorkspaceRegion3D(
+            region_id=str(receptacle_id),
+            mode=ws_mode,
+            support_plane_z_m=sup_z,
+            floor_z_m=fl_z,
+            rim_z_m=rm_z,
+            outer_bounds_xy_m=outer_xy,
+            interior_bounds_xy_m=outer_xy,
+            center_xy_m=(0.5 * (outer_xy[0] + outer_xy[1]), 0.5 * (outer_xy[2] + outer_xy[3])),
+            source_observation=src_obs,
+        )
+        receptacle = self.register_region(
+            base_reg,
+            mode=rec_mode,
+            wall_peel_m=wall_peel_m,
+            cursor=cursor,
+        )
+        if entity_id is not None:
+            receptacle = ReceptacleModel3D(
+                receptacle_id=receptacle.receptacle_id,
+                mode=receptacle.mode,
+                outer_bounds_xy_m=receptacle.outer_bounds_xy_m,
+                interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
+                center_xy_m=receptacle.center_xy_m,
+                wall_thickness_m=receptacle.wall_thickness_m,
+                floor_z_m=receptacle.floor_z_m,
+                rim_z_m=receptacle.rim_z_m,
+                support_plane_z_m=receptacle.support_plane_z_m,
+                cavity_height_m=receptacle.cavity_height_m,
+                open_top=receptacle.open_top,
+                baseline_cursor=receptacle.baseline_cursor,
+                source_entity_id=str(entity_id),
+                metrics=dict(receptacle.metrics),
+            )
+            self._receptacles[receptacle.receptacle_id] = receptacle
+        return receptacle
 
     def bind_entity(
         self,
@@ -4701,6 +5150,650 @@ class SpatialRelationEvaluator:
             },
         )
 
+    def _compute_cavity_visibility(
+        self,
+        views: Mapping[str, CalibratedCameraObservation],
+        grid_xy: np.ndarray,
+        obs_cavity_flat: np.ndarray,
+        *,
+        floor_z_m: float,
+        occluder_margin_m: float = 0.025,
+    ) -> tuple[np.ndarray, list[str | None]]:
+        """Return ``(visible_mask, certifying_cam_per_point)`` over interior cavity XY points.
+
+        A cavity cell is visible iff either a valid non-robot surface sample landed inside the
+        cavity height range (``obs_cavity_flat``) OR an active camera ray reaches down to
+        ``floor_z_m + 0.01`` unobstructed by any closer external occluder.
+        """
+        n_pts = len(grid_xy)
+        visible = np.asarray(obs_cavity_flat, dtype=bool).copy()
+        cert_cam: list[str | None] = [None] * n_pts
+        if n_pts == 0 or not views:
+            return visible, cert_cam
+
+        probes = np.column_stack([grid_xy[:, 0], grid_xy[:, 1], np.full(n_pts, float(floor_z_m) + 0.010, dtype=np.float64)])
+        ordered_cams = sorted(views.keys(), key=lambda c: 0 if views[c].camera_role in ("wrist", "mobile") else 1)
+        for cid in ordered_cams:
+            view = views[cid]
+            opt = view.world_to_optical(probes)
+            zp = opt[:, 2]
+            fx, fy, cx, cy = view.intrinsics_tuple
+            in_front = np.isfinite(zp) & (zp > view.min_depth_m) & (zp < view.max_depth_m)
+            if not np.any(in_front):
+                continue
+            idx = np.flatnonzero(in_front)
+            u = np.rint(opt[idx, 0] * fx / zp[idx] + cx).astype(np.intp)
+            v = np.rint(opt[idx, 1] * fy / zp[idx] + cy).astype(np.intp)
+            h_img, w_img = view.depth_m.shape
+            in_img = (u >= 0) & (u < w_img) & (v >= 0) & (v < h_img)
+            if not np.any(in_img):
+                continue
+            idx = idx[in_img]
+            u = u[in_img]
+            v = v[in_img]
+            z_meas = view.depth_m[v, u].astype(np.float64)
+            valid = np.isfinite(z_meas) & (z_meas >= view.min_depth_m) & (z_meas <= view.max_depth_m)
+            if view.valid_mask is not None:
+                valid &= view.valid_mask[v, u]
+            if view.exclude_mask is not None:
+                valid &= ~view.exclude_mask[v, u]
+            # Ray reaches cavity floor unobstructed (not blocked by a closer external occluder)
+            ray_clear = valid & (z_meas >= (zp[idx] - float(occluder_margin_m)))
+            # Mark certifying camera for both directly observed cavity cells and clear rays
+            for k_i in idx[ray_clear]:
+                visible[k_i] = True
+                if cert_cam[k_i] is None:
+                    cert_cam[k_i] = cid
+            for k_i in idx[valid]:
+                if visible[k_i] and cert_cam[k_i] is None:
+                    cert_cam[k_i] = cid
+        return visible, cert_cam
+
+    def propose_drop_slots(
+        self,
+        region_id: str,
+        *,
+        item_footprint_xy_m: Sequence[float] | None = None,
+        item_entity_id: str | None = None,
+        max_slots: int = 4,
+        min_wall_margin_m: float = 0.015,
+        min_clearance_m: float = 0.020,
+        cursor: SceneCursor | None = None,
+        clearance_field: Any | None = None,
+        clearance_field_version: int | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+    ) -> DropSlotProposalVerdict:
+        """Propose ranked, collision-free interior drop slots inside a registered receptacle or region."""
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        rid = str(region_id)
+        receptacle = self.get_receptacle(rid)
+        if receptacle is None:
+            return DropSlotProposalVerdict(
+                decision="unknown_region",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=0.0,
+                receptacle=None,
+                scene_cursor=cur,
+                supporting_observations=tuple(rec.supporting.values()) if rec is not None else (),
+                reason=f"region_or_receptacle_not_registered:{rid}",
+                missing_evidence=(f"registered_region:{rid}",),
+            )
+        if rec is None or not rec.views:
+            return DropSlotProposalVerdict(
+                decision="occluded_unknown",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=0.0,
+                receptacle=receptacle,
+                scene_cursor=cur,
+                supporting_observations=(),
+                reason="no_calibrated_views_available",
+                missing_evidence=("calibrated_rgbd_views",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                    target_entity_id=None,
+                    region_id=rid,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=None,
+                    recommended_viewpoint_xyz_m=(
+                        receptacle.center_xy_m[0],
+                        receptacle.center_xy_m[1],
+                        receptacle.rim_z_m + 0.32,
+                    ),
+                    reason=f"Observe interior cavity of '{rid}' before proposing drop slots.",
+                ),
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        self._verify_registered_depths(rec, active_cams)
+
+        in_x0, in_x1, in_y0, in_y1 = receptacle.interior_bounds_xy_m
+        floor_z = float(receptacle.floor_z_m)
+        rim_z = float(receptacle.rim_z_m)
+
+        # Infer item planar radius for wall margin & inter-slot spacing
+        item_r = 0.022
+        if item_footprint_xy_m is not None and len(item_footprint_xy_m) >= 2:
+            item_r = max(0.008, 0.5 * max(abs(float(item_footprint_xy_m[0])), abs(float(item_footprint_xy_m[1]))))
+        elif item_entity_id is not None:
+            st = rec.snapshot.entity_states_3d.get(str(item_entity_id))
+            if st is not None and hasattr(st, "obb") and st.obb is not None:
+                ext = st.obb.extents_array()
+                item_r = max(0.008, 0.5 * float(max(ext[0], ext[1])))
+
+        pitch = 0.008
+        z_hi_cav = max(rim_z + 0.05, floor_z + 0.14)
+        zmax_cav, obs_cav = build_world_heightfield(
+            list(rec.views.values()),
+            bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+            z_min_m=floor_z - 0.03,
+            z_max_m=z_hi_cav,
+            pitch_m=pitch,
+            robot_link_capsules_world=robot_link_capsules_world,
+        )
+        nx, ny = zmax_cav.shape
+        gx_coords = in_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
+        gy_coords = in_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
+        gx, gy = np.meshgrid(gx_coords, gy_coords, indexing="ij")
+        grid_xy = np.column_stack([gx.ravel(), gy.ravel()])
+        obs_flat = obs_cav.ravel()
+        zmax_flat = zmax_cav.ravel()
+
+        vis_mask, cert_cams = self._compute_cavity_visibility(
+            rec.views,
+            grid_xy,
+            obs_flat,
+            floor_z_m=floor_z,
+        )
+        vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
+
+        # Collect occupied interior obstacle XY points (above floor + 15 mm, excluding robot capsules)
+        occ_z_thr = floor_z + 0.015
+        occ_cell_mask = obs_flat & (zmax_flat > occ_z_thr)
+        # Subtract baseline static interior heightfield if available so container bottom ribs/liners aren't obstacles
+        base_hf = self._region_baseline_heightfields.get(rid)
+        if base_hf is not None and np.any(occ_cell_mask):
+            bz_g, bo_g = base_hf
+            ox0_b, _, oy0_b, _ = receptacle.outer_bounds_xy_m
+            cand_idx = np.flatnonzero(occ_cell_mask)
+            bix = np.floor((grid_xy[cand_idx, 0] - ox0_b) / 0.005).astype(int)
+            biy = np.floor((grid_xy[cand_idx, 1] - oy0_b) / 0.005).astype(int)
+            in_b = (bix >= 0) & (bix < bz_g.shape[0]) & (biy >= 0) & (biy < bz_g.shape[1])
+            still_occ = np.ones(len(cand_idx), dtype=bool)
+            if np.any(in_b):
+                ib_i = np.flatnonzero(in_b)
+                b_obs = bo_g[bix[ib_i], biy[ib_i]]
+                b_z = bz_g[bix[ib_i], biy[ib_i]]
+                # Keep if raised >= 14mm above empty baseline OR above floor + 15mm where baseline wasn't observed
+                raised = (~b_obs) | ((zmax_flat[cand_idx[ib_i]] - b_z) >= 0.014)
+                still_occ[ib_i] = raised
+            occ_cell_mask[cand_idx[~still_occ]] = False
+
+        occ_xy_list: list[np.ndarray] = []
+        if np.any(occ_cell_mask):
+            occ_xy_list.append(grid_xy[occ_cell_mask])
+
+        # Also incorporate MVCC VolumetricClearanceField interior obstacles when available
+        if clearance_field is not None and hasattr(clearance_field, "get_occupied_points_world"):
+            try:
+                cf_pts = clearance_field.get_occupied_points_world(
+                    field_version=clearance_field_version,
+                    exclude_support_z_m=occ_z_thr,
+                    robot_link_capsules_world=robot_link_capsules_world,
+                )
+            except KeyError:
+                cf_pts = np.empty((0, 3), dtype=np.float64)
+            if len(cf_pts) > 0:
+                in_cav = (
+                    (cf_pts[:, 0] >= in_x0 + 0.004)
+                    & (cf_pts[:, 0] <= in_x1 - 0.004)
+                    & (cf_pts[:, 1] >= in_y0 + 0.004)
+                    & (cf_pts[:, 1] <= in_y1 - 0.004)
+                    & (cf_pts[:, 2] <= z_hi_cav)
+                )
+                if np.any(in_cav):
+                    occ_xy_list.append(cf_pts[in_cav, :2])
+
+        occ_xy = np.vstack(occ_xy_list) if occ_xy_list else np.empty((0, 2), dtype=np.float64)
+
+        # Evaluate every interior candidate cell
+        wall_margins = np.minimum(
+            np.minimum(grid_xy[:, 0] - in_x0, in_x1 - grid_xy[:, 0]),
+            np.minimum(grid_xy[:, 1] - in_y0, in_y1 - grid_xy[:, 1]),
+        )
+        req_wall_m = float(min_wall_margin_m)
+        # If receptacle is narrower than 2 * min_wall_margin_m, relax to half-width so center remains feasible
+        max_possible_wall = float(np.max(wall_margins)) if len(wall_margins) > 0 else 0.0
+        eff_wall_req = min(req_wall_m, max(0.0, max_possible_wall - 1e-4))
+        req_clr = max(float(min_clearance_m), 0.5 * item_r)
+
+        if len(occ_xy) > 0:
+            diff = grid_xy[:, None, :] - occ_xy[None, :, :]
+            dists = np.sqrt(np.min(np.sum(diff * diff, axis=2), axis=1))
+        else:
+            dists = np.full(len(grid_xy), 0.25, dtype=np.float64)
+
+        eff_clearance = np.minimum(dists, wall_margins + 0.025)
+        feasible = vis_mask & (wall_margins >= eff_wall_req) & (dists >= req_clr)
+
+        if not np.any(feasible):
+            if vis_frac < 0.25:
+                return DropSlotProposalVerdict(
+                    decision="occluded_unknown",
+                    region_id=rid,
+                    slots=(),
+                    visible_cavity_fraction=round(vis_frac, 4),
+                    receptacle=receptacle,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    reason="receptacle_cavity_occluded_cannot_certify_drop_slots",
+                    missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                    reobservation_hint=ReobservationHint(
+                        missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                        target_entity_id=None,
+                        region_id=rid,
+                        recommended_camera_role="mobile",
+                        recommended_camera_id=self._select_mobile_camera_id(rec),
+                        recommended_viewpoint_xyz_m=(
+                            receptacle.center_xy_m[0],
+                            receptacle.center_xy_m[1],
+                            rim_z + 0.32,
+                        ),
+                        reason=f"Inspect interior of '{rid}' from above to find collision-free drop slots.",
+                    ),
+                    metrics={"occupied_interior_cells": int(len(occ_xy)), "visible_cavity_fraction": round(vis_frac, 4)},
+                )
+            return DropSlotProposalVerdict(
+                decision="full",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=round(vis_frac, 4),
+                receptacle=receptacle,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason="no_collision_free_interior_drop_slot_available",
+                metrics={
+                    "occupied_interior_cells": int(len(occ_xy)),
+                    "visible_cavity_fraction": round(vis_frac, 4),
+                    "required_clearance_m": round(req_clr, 5),
+                },
+            )
+
+        cx_r, cy_r = receptacle.center_xy_m
+        dist_center = np.hypot(grid_xy[:, 0] - cx_r, grid_xy[:, 1] - cy_r)
+        scores = eff_clearance + 0.45 * wall_margins - 0.12 * dist_center
+        cand_indices = np.flatnonzero(feasible)
+        order = cand_indices[np.argsort(scores[cand_indices])[::-1]]
+
+        min_slot_sep = max(2.0 * item_r, 0.035)
+        release_z = (rim_z + 0.035) if receptacle.mode == "container" else (floor_z + 0.045)
+        chosen: list[DropSlot3D] = []
+        chosen_xy: list[np.ndarray] = []
+        for idx_c in order:
+            if len(chosen) >= max(1, int(max_slots)):
+                break
+            xy_c = grid_xy[idx_c]
+            if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
+                continue
+            local_z = float(zmax_flat[idx_c]) if obs_flat[idx_c] and np.isfinite(zmax_flat[idx_c]) else floor_z
+            drop_z = max(floor_z + 0.020, min(rim_z + 0.015, local_z + 0.015))
+            chosen_xy.append(xy_c)
+            chosen.append(
+                DropSlot3D(
+                    slot_index=len(chosen),
+                    drop_xyz_m=(round(float(xy_c[0]), 5), round(float(xy_c[1]), 5), round(float(drop_z), 5)),
+                    release_z_m=round(float(release_z), 5),
+                    wall_margin_m=round(float(wall_margins[idx_c]), 5),
+                    clearance_m=round(float(dists[idx_c]), 5),
+                    visibility="visible",
+                    score=round(float(scores[idx_c]), 5),
+                    certifying_camera_id=cert_cams[idx_c],
+                )
+            )
+
+        return DropSlotProposalVerdict(
+            decision="ok",
+            region_id=rid,
+            slots=tuple(chosen),
+            visible_cavity_fraction=round(vis_frac, 4),
+            receptacle=receptacle,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            reason="collision_free_drop_slots_certified",
+            metrics={
+                "occupied_interior_cells": int(len(occ_xy)),
+                "feasible_cell_count": int(len(cand_indices)),
+                "item_radius_m": round(float(item_r), 5),
+                "visible_cavity_fraction": round(vis_frac, 4),
+            },
+        )
+
+    def verify_relocation(
+        self,
+        entity_id: str,
+        *,
+        region_id: str | None = None,
+        target_xyz_m: Sequence[float] | None = None,
+        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | None = None,
+        min_added_volume_cm3: float = 3.0,
+        allow_cross_id_association: bool = True,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+    ) -> RelocationVerificationVerdict:
+        """Verify entity relocation via whole-cavity 3D volumetric delta + cross-ID association.
+
+        Supports pinned ``before_cursor`` comparison (failing closed with ``RevisionConflict``
+        if evicted), strips ``robot_link_capsules_world`` from before/after depth heightfields,
+        and fails closed with ``decision="occluded_unknown"`` + ``reobservation_hint`` whenever
+        the cavity interior is occluded without positive added volume.
+        """
+        after_rec = self._resolve_record(cursor)
+        cur = after_rec.cursor if after_rec is not None else self.store.snapshot().cursor
+        eid = str(entity_id)
+        if after_rec is None or not after_rec.views:
+            return RelocationVerificationVerdict(
+                decision="unavailable",
+                entity_id=eid,
+                region_id=region_id,
+                added_volume_cm3=0.0,
+                visible_cavity_fraction=0.0,
+                matched_entity_id=None,
+                matched_centroid_xyz_m=None,
+                cross_id_associated=False,
+                before_cursor=None,
+                scene_cursor=cur,
+                supporting_observations=(),
+                reason="no_calibrated_views_for_relocation_verification",
+                missing_evidence=("calibrated_rgbd_views",),
+            )
+
+        active_cams = list(after_rec.views.keys())
+        supporting = tuple(after_rec.supporting[c] for c in active_cams)
+        self._verify_registered_depths(after_rec, active_cams)
+
+        # Resolve receptacle / cavity bounds
+        receptacle: ReceptacleModel3D | None = None
+        if region_id is not None:
+            receptacle = self.get_receptacle(str(region_id))
+            if receptacle is None:
+                return RelocationVerificationVerdict(
+                    decision="unavailable",
+                    entity_id=eid,
+                    region_id=str(region_id),
+                    added_volume_cm3=0.0,
+                    visible_cavity_fraction=0.0,
+                    matched_entity_id=None,
+                    matched_centroid_xyz_m=None,
+                    cross_id_associated=False,
+                    before_cursor=None,
+                    scene_cursor=after_rec.cursor,
+                    supporting_observations=supporting,
+                    reason=f"region_or_receptacle_not_registered:{region_id}",
+                    missing_evidence=(f"registered_region:{region_id}",),
+                )
+
+        if receptacle is not None:
+            in_x0, in_x1, in_y0, in_y1 = receptacle.interior_bounds_xy_m
+            floor_z = float(receptacle.floor_z_m)
+            rim_z = float(receptacle.rim_z_m)
+            cav_cx, cav_cy = receptacle.center_xy_m
+        elif target_xyz_m is not None:
+            tx, ty, tz = float(target_xyz_m[0]), float(target_xyz_m[1]), float(target_xyz_m[2])
+            in_x0, in_x1, in_y0, in_y1 = tx - 0.10, tx + 0.10, ty - 0.10, ty + 0.10
+            floor_z = tz - 0.02
+            rim_z = tz + 0.08
+            cav_cx, cav_cy = tx, ty
+        else:
+            return RelocationVerificationVerdict(
+                decision="unavailable",
+                entity_id=eid,
+                region_id=None,
+                added_volume_cm3=0.0,
+                visible_cavity_fraction=0.0,
+                matched_entity_id=None,
+                matched_centroid_xyz_m=None,
+                cross_id_associated=False,
+                before_cursor=None,
+                scene_cursor=after_rec.cursor,
+                supporting_observations=supporting,
+                reason="verify_relocation_requires_region_id_or_target_xyz_m",
+                missing_evidence=("region_id_or_target_xyz_m",),
+            )
+
+        # Resolve pinned/explicit before_cursor (fails closed with RevisionConflict if evicted!)
+        resolved_before_cur: SceneCursor | None = None
+        before_rec: _PublishedRevisionRecord | None = None
+        if before_cursor is not None:
+            b_cur = self._coerce_cursor(before_cursor)
+            before_rec = self._resolve_record(b_cur)
+            if before_rec is None:
+                raise RevisionConflict(
+                    f"Requested before_cursor revision {b_cur.revision} is unavailable or evicted",
+                    cursor=self.store.snapshot().cursor,
+                )
+            resolved_before_cur = before_rec.cursor
+        elif receptacle is not None and receptacle.baseline_cursor is not None:
+            try:
+                before_rec = self._resolve_record(receptacle.baseline_cursor)
+                if before_rec is not None:
+                    resolved_before_cur = before_rec.cursor
+            except RevisionConflict:
+                before_rec = None
+
+        pitch = 0.005
+        z_lo = floor_z - 0.025
+        z_hi = max(rim_z + 0.14, floor_z + 0.22)
+        after_z, after_obs = build_world_heightfield(
+            list(after_rec.views.values()),
+            bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+            z_min_m=z_lo,
+            z_max_m=z_hi,
+            pitch_m=pitch,
+            robot_link_capsules_world=robot_link_capsules_world,
+        )
+        nx, ny = after_z.shape
+
+        if before_rec is not None and before_rec.views:
+            before_z, before_obs = build_world_heightfield(
+                list(before_rec.views.values()),
+                bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                z_min_m=z_lo,
+                z_max_m=z_hi,
+                pitch_m=pitch,
+                robot_link_capsules_world=robot_link_capsules_world,
+            )
+        else:
+            before_z = np.full((nx, ny), floor_z, dtype=np.float64)
+            before_obs = np.zeros((nx, ny), dtype=bool)
+            # Reuse cached baseline region heightfield when before_cursor views were evicted
+            if region_id is not None and str(region_id) in self._region_baseline_heightfields and receptacle is not None:
+                bz_full, bo_full = self._region_baseline_heightfields[str(region_id)]
+                ox0_b, _, oy0_b, _ = receptacle.outer_bounds_xy_m
+                ix_off = int(round((in_x0 - ox0_b) / 0.005))
+                iy_off = int(round((in_y0 - oy0_b) / 0.005))
+                for i_c in range(nx):
+                    bi = ix_off + i_c
+                    if 0 <= bi < bz_full.shape[0]:
+                        for j_c in range(ny):
+                            bj = iy_off + j_c
+                            if 0 <= bj < bz_full.shape[1] and bo_full[bi, bj]:
+                                before_z[i_c, j_c] = float(bz_full[bi, bj])
+                                before_obs[i_c, j_c] = True
+
+        gx_coords = in_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
+        gy_coords = in_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
+        gx, gy = np.meshgrid(gx_coords, gy_coords, indexing="ij")
+        grid_xy = np.column_stack([gx.ravel(), gy.ravel()])
+
+        vis_mask, _ = self._compute_cavity_visibility(
+            after_rec.views,
+            grid_xy,
+            after_obs.ravel(),
+            floor_z_m=floor_z,
+        )
+        vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
+
+        ref_z = np.where(before_obs, before_z, floor_z)
+        dz = np.where(after_obs, np.maximum(0.0, after_z - ref_z), 0.0)
+        raw_pos = after_obs & (dz >= 0.008)
+
+        # Connected-component noise filter: keep added blobs >= 3 cells (0.75 cm^2)
+        valid_delta = np.zeros_like(raw_pos)
+        largest_blob_centroid: tuple[float, float, float] | None = None
+        largest_blob_vol_cm3 = 0.0
+        if np.any(raw_pos):
+            labels, n_comp = ndimage.label(raw_pos)
+            for cid_l in range(1, int(n_comp) + 1):
+                comp = labels == cid_l
+                cnt = int(np.sum(comp))
+                if cnt < 3:
+                    continue
+                valid_delta |= comp
+                vol_c = float(np.sum(dz[comp]) * (pitch * pitch) * 1e6)
+                if vol_c > largest_blob_vol_cm3:
+                    largest_blob_vol_cm3 = vol_c
+                    ci, cj = np.where(comp)
+                    largest_blob_centroid = (
+                        round(float(np.mean(in_x0 + (ci + 0.5) * pitch)), 5),
+                        round(float(np.mean(in_y0 + (cj + 0.5) * pitch)), 5),
+                        round(float(np.mean(after_z[comp])), 5),
+                    )
+
+        added_volume_cm3 = float(np.sum(dz[valid_delta]) * (pitch * pitch) * 1e6) if np.any(valid_delta) else 0.0
+
+        # Check entity_states_3d inside cavity (exact ID first, then cross-ID association)
+        pad_xy = 0.015
+        matched_eid: str | None = None
+        matched_ctr: tuple[float, float, float] | None = None
+        cross_id = False
+        bound = self._bound_entities.get(eid)
+        before_eids_in_cav: set[str] = set()
+        if before_rec is not None:
+            for b_eid, b_st in before_rec.snapshot.entity_states_3d.items():
+                if hasattr(b_st, "obb") and b_st.obb is not None:
+                    bc = b_st.obb.center_xyz_m
+                    if (in_x0 - pad_xy) <= bc[0] <= (in_x1 + pad_xy) and (in_y0 - pad_xy) <= bc[1] <= (in_y1 + pad_xy):
+                        before_eids_in_cav.add(str(b_eid))
+
+        after_states = after_rec.snapshot.entity_states_3d
+        if eid in after_states and hasattr(after_states[eid], "obb") and after_states[eid].obb is not None:
+            st_e = after_states[eid]
+            st_vis = str(getattr(st_e, "visibility", "visible")).lower()
+            st_cur = getattr(st_e, "last_verified_cursor", None)
+            fresh_at_after = (st_cur is None) or (int(getattr(st_cur, "revision", after_rec.cursor.revision)) >= int(after_rec.cursor.revision))
+            ec = st_e.obb.center_xyz_m
+            if (
+                st_vis == "visible"
+                and fresh_at_after
+                and vis_frac >= 0.35
+                and (in_x0 - pad_xy) <= ec[0] <= (in_x1 + pad_xy)
+                and (in_y0 - pad_xy) <= ec[1] <= (in_y1 + pad_xy)
+                and ec[2] >= floor_z - 0.01
+            ):
+                matched_eid = eid
+                matched_ctr = (round(float(ec[0]), 5), round(float(ec[1]), 5), round(float(ec[2]), 5))
+                cross_id = False
+
+        if matched_eid is None and allow_cross_id_association and (vis_frac >= 0.35 or added_volume_cm3 >= float(min_added_volume_cm3)):
+            cav_dx = max(1e-3, in_x1 - in_x0)
+            cav_dy = max(1e-3, in_y1 - in_y0)
+            best_score = -1e9
+            for cand_eid, cand_st in after_states.items():
+                if str(cand_eid) == (receptacle.source_entity_id if receptacle is not None else None):
+                    continue
+                if not hasattr(cand_st, "obb") or cand_st.obb is None:
+                    continue
+                cc = cand_st.obb.center_xyz_m
+                ext_c = cand_st.obb.extents_array()
+                # Skip clusters spanning the container itself (e.g., unmasked bin walls)
+                if max(float(ext_c[0]), float(ext_c[1])) >= 0.72 * max(cav_dx, cav_dy) and min(float(ext_c[0]), float(ext_c[1])) >= 0.72 * min(cav_dx, cav_dy):
+                    continue
+                if not (
+                    (in_x0 - pad_xy) <= cc[0] <= (in_x1 + pad_xy)
+                    and (in_y0 - pad_xy) <= cc[1] <= (in_y1 + pad_xy)
+                    and cc[2] >= floor_z + 0.005
+                ):
+                    continue
+                is_new_in_cav = str(cand_eid) not in before_eids_in_cav
+                if not is_new_in_cav and largest_blob_centroid is not None:
+                    # Existing cluster inside cavity only matches if it sits right at the newly added delta blob
+                    if float(np.hypot(cc[0] - largest_blob_centroid[0], cc[1] - largest_blob_centroid[1])) > 0.045:
+                        continue
+                sim = 0.5
+                if bound is not None and hasattr(cand_st, "mean_lab") and hasattr(cand_st, "lab_hist"):
+                    sim = _relocation_appearance_similarity(bound.mean_lab, bound.lab_hist, cand_st.mean_lab, cand_st.lab_hist)
+                prox_bonus = 0.0
+                if largest_blob_centroid is not None:
+                    d_blob = float(np.hypot(cc[0] - largest_blob_centroid[0], cc[1] - largest_blob_centroid[1]))
+                    prox_bonus = max(0.0, 0.25 - d_blob)
+                sc = (1.0 if is_new_in_cav else 0.0) + sim + prox_bonus
+                if sc > best_score and (is_new_in_cav or added_volume_cm3 >= float(min_added_volume_cm3)):
+                    best_score = sc
+                    matched_eid = str(cand_eid)
+                    matched_ctr = (round(float(cc[0]), 5), round(float(cc[1]), 5), round(float(cc[2]), 5))
+                    cross_id = (str(cand_eid) != eid)
+
+            if matched_eid is None and largest_blob_centroid is not None and added_volume_cm3 >= float(min_added_volume_cm3):
+                matched_ctr = largest_blob_centroid
+                cross_id = True
+
+        # Decision logic (fail-closed on occluded interior without positive added volume!)
+        if added_volume_cm3 >= float(min_added_volume_cm3):
+            decision = "verified"
+            reason = "whole_cavity_cross_id_volume_verified" if cross_id else "whole_cavity_volume_delta_verified"
+            reobs = None
+            missing: tuple[str, ...] = ()
+        elif matched_eid == eid and matched_ctr is not None:
+            decision = "verified"
+            reason = "entity_id_verified_inside_cavity"
+            reobs = None
+            missing = ()
+        elif vis_frac < 0.35:
+            decision = "occluded_unknown"
+            reason = "cavity_interior_occluded_without_positive_added_volume"
+            missing = (f"unoccluded_cavity_view:{region_id or eid}",)
+            reobs = ReobservationHint(
+                missing_evidence=missing,
+                target_entity_id=eid,
+                region_id=region_id,
+                recommended_camera_role="mobile",
+                recommended_camera_id=self._select_mobile_camera_id(after_rec),
+                recommended_viewpoint_xyz_m=(cav_cx, cav_cy, rim_z + 0.32),
+                reason="Cavity interior is occluded without positive volumetric evidence; re-observe from above before certifying relocation.",
+            )
+        else:
+            decision = "not_present"
+            reason = "no_positive_cavity_volume_or_entity_detected"
+            reobs = None
+            missing = ()
+
+        return RelocationVerificationVerdict(
+            decision=decision,
+            entity_id=eid,
+            region_id=region_id,
+            added_volume_cm3=round(float(added_volume_cm3), 3),
+            visible_cavity_fraction=round(float(vis_frac), 4),
+            matched_entity_id=matched_eid,
+            matched_centroid_xyz_m=matched_ctr,
+            cross_id_associated=bool(cross_id),
+            before_cursor=resolved_before_cur,
+            scene_cursor=after_rec.cursor,
+            supporting_observations=supporting,
+            reason=reason,
+            missing_evidence=missing,
+            reobservation_hint=reobs,
+            metrics={
+                "min_added_volume_cm3": float(min_added_volume_cm3),
+                "added_cell_count": int(np.sum(valid_delta)),
+                "largest_blob_volume_cm3": round(float(largest_blob_vol_cm3), 3),
+                "visible_cavity_fraction": round(float(vis_frac), 4),
+                "robot_capsules_excluded": bool(robot_link_capsules_world),
+            },
+        )
+
     def assess_approach_clearance(
         self,
         start_xyz_m: tuple[float, float, float],
@@ -6210,7 +7303,7 @@ class SpatialRelationEvaluator:
     def mark_entity_relocated(
         self,
         entity_id: str,
-        world_xyz_m: Sequence[float],
+        world_xyz_m: Sequence[float] | None,
         *,
         camera_id: str | None = None,
         pixel_uv: tuple[int, int] | None = None,
@@ -6220,11 +7313,18 @@ class SpatialRelationEvaluator:
         surface_tol_m: float = 0.025,
         occlude_margin_m: float = 0.020,
         min_appearance_similarity: float = 0.60,
+        region_id: str | None = None,
+        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        whole_cavity_verify: bool = False,
+        min_added_volume_cm3: float = 3.0,
+        robot_link_capsules_world: Sequence[Any] | None = None,
     ) -> EntityLifecycleRecord:
-        """Record an entity relocated to ``world_xyz_m``; strictly verifies depth + appearance when ``verify=True``.
+        """Record an entity relocated to ``world_xyz_m`` (or inside ``region_id``); strictly verifies depth + appearance when ``verify=True``.
 
         Honesty invariants:
         - ``verify=False`` NEVER labels ``relocated_verified`` (returns ``unknown``).
+        - When ``whole_cavity_verify=True`` and ``region_id`` is provided, delegates physical verification
+          to :meth:`verify_relocation` (whole-cavity volumetric delta + cross-ID association, fail-closed on occlusion).
         - When ``BoundEntitySurface`` exists, ``verify=True`` requires Lab appearance similarity
           ``>= min_appearance_similarity`` so empty tabletops or foreign objects are rejected
           without overwriting the bound entity signature.
@@ -6235,6 +7335,12 @@ class SpatialRelationEvaluator:
         rec = self._resolve_record(cursor)
         snap = self.store.snapshot()
         eid = str(entity_id)
+        if world_xyz_m is None and region_id is not None:
+            rmod = self.get_receptacle(str(region_id))
+            if rmod is not None:
+                world_xyz_m = (rmod.center_xy_m[0], rmod.center_xy_m[1], rmod.floor_z_m + 0.02)
+        if world_xyz_m is None:
+            raise ValueError("world_xyz_m is required unless a registered region_id is supplied")
         arr = np.asarray(world_xyz_m, dtype=np.float64).reshape(3)
         if not np.isfinite(arr).all():
             raise ValueError("world_xyz_m must contain finite 3D coordinates")
@@ -6249,6 +7355,58 @@ class SpatialRelationEvaluator:
         prev_cur = prev.last_verified_cursor if prev is not None else None
         prev_station = prev.last_station_xyyaw if prev is not None else None
         bound = self._bound_entities.get(eid)
+
+        if verify and whole_cavity_verify and region_id is not None and rec is not None:
+            v_rel = self.verify_relocation(
+                eid,
+                region_id=str(region_id),
+                target_xyz_m=xyz,
+                before_cursor=before_cursor,
+                cursor=rec.cursor,
+                min_added_volume_cm3=float(min_added_volume_cm3),
+                allow_cross_id_association=True,
+                robot_link_capsules_world=robot_link_capsules_world,
+            )
+            if v_rel.decision == "verified":
+                ver_xyz = v_rel.matched_centroid_xyz_m or xyz
+                draft = EntityLifecycleRecord(
+                    entity_id=eid,
+                    state="relocated_verified",
+                    world_xyz_m=ver_xyz,
+                    last_verified_cursor=rec.cursor,
+                    last_station_xyyaw=eff_station,
+                    age_revisions=0,
+                    fov_status="in_fov",
+                    observing_camera_id=next(iter(rec.views.keys()), None),
+                    reason=v_rel.reason,
+                    metrics={
+                        "region_id": str(region_id),
+                        "added_volume_cm3": v_rel.added_volume_cm3,
+                        "visible_cavity_fraction": v_rel.visible_cavity_fraction,
+                        "matched_entity_id": v_rel.matched_entity_id,
+                        "cross_id_associated": v_rel.cross_id_associated,
+                    },
+                )
+                committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=True, cause="physical_motion")
+                return committed
+            draft = EntityLifecycleRecord(
+                entity_id=eid,
+                state="occluded" if v_rel.decision == "occluded_unknown" else "unknown",
+                world_xyz_m=prev_xyz,
+                last_verified_cursor=prev_cur,
+                last_station_xyyaw=prev_station,
+                age_revisions=0,
+                fov_status="occluded" if v_rel.decision == "occluded_unknown" else "in_fov",
+                reason=v_rel.reason,
+                metrics={
+                    "region_id": str(region_id),
+                    "added_volume_cm3": v_rel.added_volume_cm3,
+                    "visible_cavity_fraction": v_rel.visible_cavity_fraction,
+                    "proposed_world_xyz_m": list(xyz),
+                },
+            )
+            committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=False, cause="physical_motion")
+            return committed
 
         if not verify or rec is None:
             draft = EntityLifecycleRecord(

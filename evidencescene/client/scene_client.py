@@ -192,6 +192,8 @@ class SceneWriter:
         self,
         region: Any,
         *,
+        mode: str | None = None,
+        wall_peel_m: float | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         transaction_id: str | None = None,
@@ -201,6 +203,48 @@ class SceneWriter:
             "register_region",
             {
                 "region": region,
+                "mode": mode,
+                "wall_peel_m": wall_peel_m,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def register_receptacle(
+        self,
+        receptacle_id: str,
+        *,
+        mode: str = "container",
+        bounds_xy_m: Sequence[float] | None = None,
+        center_world_xyz_m: Sequence[float] | None = None,
+        half_extents_xy_m: Sequence[float] | None = None,
+        floor_z_m: float | None = None,
+        rim_z_m: float | None = None,
+        support_plane_z_m: float | None = None,
+        entity_id: str | None = None,
+        seed_world_xyz_m: Sequence[float] | None = None,
+        wall_peel_m: float | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Register a persistent 3D container or surface ReceptacleModel3D (synced with region queries)."""
+        return self._transport.write(
+            self._scene_id,
+            "register_receptacle",
+            {
+                "receptacle_id": str(receptacle_id),
+                "mode": mode,
+                "bounds_xy_m": list(bounds_xy_m) if bounds_xy_m is not None else None,
+                "center_world_xyz_m": list(center_world_xyz_m) if center_world_xyz_m is not None else None,
+                "half_extents_xy_m": list(half_extents_xy_m) if half_extents_xy_m is not None else None,
+                "floor_z_m": float(floor_z_m) if floor_z_m is not None else None,
+                "rim_z_m": float(rim_z_m) if rim_z_m is not None else None,
+                "support_plane_z_m": float(support_plane_z_m) if support_plane_z_m is not None else None,
+                "entity_id": entity_id,
+                "seed_world_xyz_m": list(seed_world_xyz_m) if seed_world_xyz_m is not None else None,
+                "wall_peel_m": float(wall_peel_m) if wall_peel_m is not None else None,
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 "transaction_id": transaction_id,
@@ -323,6 +367,11 @@ class SceneWriter:
         surface_tol_m: float = 0.025,
         occlude_margin_m: float = 0.015,
         min_appearance_similarity: float = 0.35,
+        region_id: str | None = None,
+        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        whole_cavity_verify: bool = False,
+        min_added_volume_cm3: float = 3.0,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         return self._transport.write(
@@ -340,6 +389,11 @@ class SceneWriter:
                 "surface_tol_m": surface_tol_m,
                 "occlude_margin_m": occlude_margin_m,
                 "min_appearance_similarity": min_appearance_similarity,
+                "region_id": region_id,
+                "before_cursor": _cursor_opt(before_cursor),
+                "whole_cavity_verify": bool(whole_cavity_verify),
+                "min_added_volume_cm3": float(min_added_volume_cm3),
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "transaction_id": transaction_id,
             },
         )
@@ -816,6 +870,64 @@ class SceneQueries:
             },
         )
 
+    def propose_drop_slots(
+        self,
+        region_id: str,
+        *,
+        item_footprint_xy_m: Sequence[float] | None = None,
+        item_entity_id: str | None = None,
+        max_slots: int = 4,
+        min_wall_margin_m: float = 0.015,
+        min_clearance_m: float = 0.020,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Query ranked collision-free interior drop slots inside a registered receptacle or region."""
+        return self._call(
+            "propose_drop_slots",
+            {
+                "region_id": str(region_id),
+                "item_footprint_xy_m": list(item_footprint_xy_m) if item_footprint_xy_m is not None else None,
+                "item_entity_id": item_entity_id,
+                "max_slots": int(max_slots),
+                "min_wall_margin_m": float(min_wall_margin_m),
+                "min_clearance_m": float(min_clearance_m),
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+        )
+
+    def verify_relocation(
+        self,
+        entity_id: str,
+        *,
+        region_id: str | None = None,
+        target_xyz_m: Sequence[float] | None = None,
+        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        min_added_volume_cm3: float = 3.0,
+        allow_cross_id_association: bool = True,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Read-only whole-cavity volumetric relocation verification with cross-ID association."""
+        return self._call(
+            "verify_relocation",
+            {
+                "entity_id": str(entity_id),
+                "region_id": region_id,
+                "target_xyz_m": list(target_xyz_m) if target_xyz_m is not None else None,
+                "before_cursor": _cursor_opt(before_cursor),
+                "min_added_volume_cm3": float(min_added_volume_cm3),
+                "allow_cross_id_association": bool(allow_cross_id_association),
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+        )
+
     def free_space_in_region(
         self,
         region_id: str,
@@ -897,6 +1009,11 @@ class SceneQueries:
         entity_id: str,
         *,
         intent: str = "grasp",
+        max_jaw_width_m: float | None = None,
+        finger_thickness_m: float = 0.015,
+        min_grasp_depth_m: float = 0.012,
+        check_neighbor_clearance: bool = True,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
@@ -906,6 +1023,11 @@ class SceneQueries:
             {
                 "entity_id": entity_id,
                 "intent": intent,
+                "max_jaw_width_m": float(max_jaw_width_m) if max_jaw_width_m is not None else None,
+                "finger_thickness_m": float(finger_thickness_m),
+                "min_grasp_depth_m": float(min_grasp_depth_m),
+                "check_neighbor_clearance": bool(check_neighbor_clearance),
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,

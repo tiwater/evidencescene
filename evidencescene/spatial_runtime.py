@@ -1152,6 +1152,33 @@ class EvidenceSceneRuntime:
     def clearance_field(self) -> VolumetricClearanceField:
         return self._clearance_field
 
+    def resolve_clearance_field_for_cursor(
+        self,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> tuple[VolumetricClearanceField | None, int | None]:
+        """Return ``(clearance_field, version)`` for ``cursor`` if enabled and retained, else ``(None, None)``."""
+        with self._lock:
+            head = self._store.snapshot()
+            if cursor is not None:
+                q_cur = (
+                    cursor
+                    if isinstance(cursor, SceneCursor)
+                    else SceneCursor(str(cursor["scene_id"]), int(cursor["epoch"]), int(cursor["revision"]))
+                )
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    return (None, None)
+                snap = self._store.snapshot_at(q_cur)
+                if snap is None:
+                    return (None, None)
+            else:
+                snap = head
+            if snap.clearance_field_ref is not None:
+                ver = int(snap.clearance_field_ref.owner_version)
+                if self._clearance_field.has_version(ver):
+                    return (self._clearance_field, ver)
+                return (None, None)
+            return (None, None)
+
     @property
     def tracker_4d(self) -> DynamicTracker4D:
         return self._tracker_4d

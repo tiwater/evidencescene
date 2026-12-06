@@ -1502,3 +1502,173 @@ class VolumetricClearanceField:
             reason=overall_reason,
             metrics=verdict_metrics,
         )
+
+    def get_occupied_points_world(
+        self,
+        *,
+        field_version: int | None = None,
+        exclude_support_z_m: float | None = None,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+    ) -> np.ndarray:
+        """Return filtered world-frame occupied voxel centers for a retained clearance-field version."""
+        with self._snap_lock:
+            if field_version is not None:
+                snap = self._snapshots.get(int(field_version))
+                if snap is None:
+                    raise KeyError(f"Clearance field version {field_version!r} is not retained")
+            else:
+                snap = self._snapshots.get(self._version)
+        occ_xyz = snap.voxel_xyz if snap is not None else self._voxel_xyz
+        if len(occ_xyz) == 0:
+            return np.empty((0, 3), dtype=np.float64)
+        keep = np.ones(len(occ_xyz), dtype=bool)
+        if exclude_support_z_m is not None:
+            keep &= occ_xyz[:, 2] > float(exclude_support_z_m)
+        all_caps: list[Capsule3D] = []
+        if snap is not None and snap.robot_link_capsules_world:
+            all_caps.extend(snap.robot_link_capsules_world)
+        if robot_link_capsules_world:
+            all_caps.extend(normalize_world_capsules(robot_link_capsules_world))
+        if all_caps and np.any(keep):
+            in_rob = mask_points_in_world_capsules(occ_xyz[keep], all_caps, pad_m=self.voxel_size_m + 0.008)
+            if np.any(in_rob):
+                k_idx = np.flatnonzero(keep)
+                keep[k_idx[in_rob]] = False
+        return occ_xyz[keep].copy()
+
+    def evaluate_grasp_proposals_clearance(
+        self,
+        proposals: Sequence[Mapping[str, Any]],
+        *,
+        field_version: int | None = None,
+        exclude_entity_obb: OrientedBox3D | None = None,
+        exclude_bounds_xyz: tuple[float, float, float, float, float, float] | None = None,
+        support_plane_z_m: float | None = None,
+        support_clearance_margin_m: float = 0.012,
+        robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        safety_margin_m: float = 0.004,
+        ray_free_margin_m: float = 0.015,
+    ) -> list[tuple[str, float | None]]:
+        """Batch-check neighbor obstacle clearance for candidate two-finger 6-DoF grasp proposals.
+
+        Excludes the target entity's own 3D volume (OBB or bounds), support plane below
+        ``support_plane_z_m + support_clearance_margin_m``, and ``robot_link_capsules_world`` so
+        only genuine external neighbor obstacles are checked. Returns ``(decision, clearance_m)``
+        per proposal where ``decision`` is ``"clear" | "blocked" | "unknown" | "unchecked"``.
+        """
+        if not proposals:
+            return []
+        with self._snap_lock:
+            if field_version is not None:
+                snap = self._snapshots.get(int(field_version))
+                if snap is None:
+                    return [("unchecked", None) for _ in proposals]
+            else:
+                snap = self._snapshots.get(self._version)
+        if snap is None:
+            occ_xyz = self._voxel_xyz
+            active_views = list(self._views_by_cam.values())
+        else:
+            occ_xyz = snap.voxel_xyz
+            active_views = list(snap.views_by_cam.values())
+        if len(occ_xyz) == 0 and not active_views:
+            return [("unchecked", None) for _ in proposals]
+
+        neighbor_xyz = occ_xyz
+        if len(neighbor_xyz) > 0:
+            keep = np.ones(len(neighbor_xyz), dtype=bool)
+            if support_plane_z_m is not None:
+                keep &= neighbor_xyz[:, 2] > (float(support_plane_z_m) + float(support_clearance_margin_m))
+            all_caps: list[Capsule3D] = []
+            if snap is not None and snap.robot_link_capsules_world:
+                all_caps.extend(snap.robot_link_capsules_world)
+            if robot_link_capsules_world:
+                all_caps.extend(normalize_world_capsules(robot_link_capsules_world))
+            if all_caps and np.any(keep):
+                in_rob = mask_points_in_world_capsules(neighbor_xyz[keep], all_caps, pad_m=self.voxel_size_m + 0.008)
+                if np.any(in_rob):
+                    idx = np.flatnonzero(keep)
+                    keep[idx[in_rob]] = False
+            if exclude_entity_obb is not None and np.any(keep):
+                pad = max(self.voxel_size_m + 0.006, 0.010)
+                sdf = _box_sdf_points(
+                    neighbor_xyz[keep],
+                    exclude_entity_obb.center_array(),
+                    exclude_entity_obb.rotation_matrix(),
+                    0.5 * exclude_entity_obb.extents_array(),
+                )
+                in_target = sdf <= pad
+                if np.any(in_target):
+                    idx = np.flatnonzero(keep)
+                    keep[idx[in_target]] = False
+            elif exclude_bounds_xyz is not None and np.any(keep):
+                x0, x1, y0, y1, z0, z1 = (float(v) for v in exclude_bounds_xyz)
+                pad = max(self.voxel_size_m + 0.006, 0.010)
+                pts_k = neighbor_xyz[keep]
+                in_target = (
+                    (pts_k[:, 0] >= x0 - pad)
+                    & (pts_k[:, 0] <= x1 + pad)
+                    & (pts_k[:, 1] >= y0 - pad)
+                    & (pts_k[:, 1] <= y1 + pad)
+                    & (pts_k[:, 2] >= z0 - pad)
+                    & (pts_k[:, 2] <= z1 + pad)
+                )
+                if np.any(in_target):
+                    idx = np.flatnonzero(keep)
+                    keep[idx[in_target]] = False
+            neighbor_xyz = neighbor_xyz[keep]
+
+        tree = cKDTree(neighbor_xyz) if len(neighbor_xyz) > 0 else None
+        results: list[tuple[str, float | None]] = []
+        for prop in proposals:
+            g_xyz = np.asarray(prop["grasp_xyz_m"], dtype=np.float64).reshape(3)
+            p_xyz = np.asarray(prop["pregrasp_xyz_m"], dtype=np.float64).reshape(3)
+            jaw_ax = np.asarray(prop.get("jaw_axis_xyz", (1.0, 0.0, 0.0)), dtype=np.float64).reshape(3)
+            j_norm = float(np.linalg.norm(jaw_ax))
+            jaw_ax = (jaw_ax / j_norm) if j_norm > 1e-6 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+            app_ax = np.asarray(prop.get("approach_axis_xyz", (0.0, 0.0, -1.0)), dtype=np.float64).reshape(3)
+            a_norm = float(np.linalg.norm(app_ax))
+            app_ax = (app_ax / a_norm) if a_norm > 1e-6 else np.array([0.0, 0.0, -1.0], dtype=np.float64)
+            req_w = max(0.006, float(prop.get("required_jaw_width_m", 0.04)))
+            f_thick = max(0.004, float(prop.get("finger_thickness_m", 0.015)))
+            f_rad = 0.5 * f_thick
+            half_span = 0.5 * req_w + f_rad
+
+            # Probe both finger pads at grasp, mid-shank (2 cm back along -approach), and pregrasp approach corridor
+            back_2cm = -0.020 * app_ax
+            back_4cm = -0.040 * app_ax
+            mid_app = 0.5 * (g_xyz + p_xyz)
+            probes = np.vstack(
+                [
+                    g_xyz + half_span * jaw_ax,
+                    g_xyz - half_span * jaw_ax,
+                    g_xyz + half_span * jaw_ax + back_2cm,
+                    g_xyz - half_span * jaw_ax + back_2cm,
+                    g_xyz + half_span * jaw_ax + back_4cm,
+                    g_xyz - half_span * jaw_ax + back_4cm,
+                    mid_app,
+                    p_xyz,
+                ]
+            )
+            if tree is not None:
+                dists, _ = tree.query(probes, k=1)
+                min_clr = float(np.min(dists)) - f_rad
+            else:
+                min_clr = 0.25
+
+            if min_clr < float(safety_margin_m):
+                results.append(("blocked", max(0.0, float(min_clr))))
+                continue
+
+            if active_views:
+                free_mask = _classify_probes_observed_free(
+                    probes,
+                    active_views,
+                    ray_free_margin_m=float(ray_free_margin_m),
+                )
+                free_ratio = float(np.mean(free_mask))
+                if free_ratio < 0.45:
+                    results.append(("unknown", float(min_clr)))
+                    continue
+            results.append(("clear", float(min_clr)))
+        return results

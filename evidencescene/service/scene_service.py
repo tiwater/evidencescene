@@ -285,15 +285,31 @@ def _coerce_workspace_region(raw: Any, fallback_cursor: SceneCursor) -> Workspac
                 revision=fallback_cursor.revision,
                 epoch=fallback_cursor.epoch,
             )
-        outer = raw["outer_bounds_xy_m"]
+        if "outer_bounds_xy_m" in raw:
+            outer = raw["outer_bounds_xy_m"]
+        elif "bounds_xy_m" in raw:
+            outer = raw["bounds_xy_m"]
+        elif "center_world_xyz_m" in raw and "half_extents_xy_m" in raw:
+            c_w = raw["center_world_xyz_m"]
+            h_xy = raw["half_extents_xy_m"]
+            outer = (
+                float(c_w[0]) - abs(float(h_xy[0])),
+                float(c_w[0]) + abs(float(h_xy[0])),
+                float(c_w[1]) - abs(float(h_xy[1])),
+                float(c_w[1]) + abs(float(h_xy[1])),
+            )
+        else:
+            raise InvalidRequestError("Workspace region requires outer_bounds_xy_m, bounds_xy_m, or (center_world_xyz_m + half_extents_xy_m)")
         inner = raw.get("interior_bounds_xy_m", outer)
         center = raw.get("center_xy_m", (0.5 * (float(outer[0]) + float(outer[1])), 0.5 * (float(outer[2]) + float(outer[3]))))
+        c_z_fallback = float(raw["center_world_xyz_m"][2]) if "center_world_xyz_m" in raw else 0.0
+        floor_z = float(raw.get("floor_z_m", c_z_fallback))
         return WorkspaceRegion3D(
-            region_id=str(raw["region_id"]),
+            region_id=str(raw.get("region_id", raw.get("receptacle_id", "region"))),
             mode=str(raw.get("mode", "flat_surface")),
-            support_plane_z_m=float(raw.get("support_plane_z_m", raw.get("floor_z_m", 0.0))),
-            floor_z_m=float(raw.get("floor_z_m", 0.0)),
-            rim_z_m=float(raw.get("rim_z_m", raw.get("floor_z_m", 0.0))),
+            support_plane_z_m=float(raw.get("support_plane_z_m", floor_z)),
+            floor_z_m=floor_z,
+            rim_z_m=float(raw.get("rim_z_m", floor_z)),
             outer_bounds_xy_m=(float(outer[0]), float(outer[1]), float(outer[2]), float(outer[3])),
             interior_bounds_xy_m=(float(inner[0]), float(inner[1]), float(inner[2]), float(inner[3])),
             center_xy_m=(float(center[0]), float(center[1])),
@@ -719,8 +735,41 @@ class SceneService:
             if action == "register_region":
                 at_cur, _ = self._resolve_read_cursors(scene, p)
                 region = _coerce_workspace_region(p["region"], at_cur or rt.snapshot().cursor)
-                ev.register_region(region, cursor=at_cur)
-                return {"cursor": rt.snapshot().cursor.to_dict(), "region_id": region.region_id}
+                receptacle = ev.register_region(
+                    region,
+                    mode=p.get("mode"),
+                    wall_peel_m=float(p["wall_peel_m"]) if p.get("wall_peel_m") is not None else None,
+                    cursor=at_cur,
+                )
+                return {
+                    "cursor": rt.snapshot().cursor.to_dict(),
+                    "region_id": region.region_id,
+                    "receptacle_id": receptacle.receptacle_id,
+                    "receptacle": json_sanitize(receptacle),
+                }
+
+            if action == "register_receptacle":
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                receptacle = ev.register_receptacle(
+                    str(p["receptacle_id"]),
+                    mode=str(p.get("mode", "container")),
+                    bounds_xy_m=p.get("bounds_xy_m"),
+                    center_world_xyz_m=p.get("center_world_xyz_m"),
+                    half_extents_xy_m=p.get("half_extents_xy_m"),
+                    floor_z_m=float(p["floor_z_m"]) if p.get("floor_z_m") is not None else None,
+                    rim_z_m=float(p["rim_z_m"]) if p.get("rim_z_m") is not None else None,
+                    support_plane_z_m=float(p["support_plane_z_m"]) if p.get("support_plane_z_m") is not None else None,
+                    entity_id=p.get("entity_id"),
+                    seed_world_xyz_m=p.get("seed_world_xyz_m"),
+                    wall_peel_m=float(p["wall_peel_m"]) if p.get("wall_peel_m") is not None else None,
+                    cursor=at_cur,
+                )
+                return {
+                    "cursor": rt.snapshot().cursor.to_dict(),
+                    "receptacle_id": receptacle.receptacle_id,
+                    "region_id": receptacle.receptacle_id,
+                    "receptacle": json_sanitize(receptacle),
+                }
 
             if action == "publish_entity_lifecycle":
                 res = rt.publish_entity_lifecycle(
@@ -791,6 +840,11 @@ class SceneService:
                     surface_tol_m=float(p.get("surface_tol_m", 0.025)),
                     occlude_margin_m=float(p.get("occlude_margin_m", 0.015)),
                     min_appearance_similarity=float(p.get("min_appearance_similarity", 0.35)),
+                    region_id=p.get("region_id"),
+                    before_cursor=self._parse_optional_cursor(p.get("before_cursor")),
+                    whole_cavity_verify=bool(p.get("whole_cavity_verify", False)),
+                    min_added_volume_cm3=float(p.get("min_added_volume_cm3", 3.0)),
+                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
                 )
                 return {
                     "cursor": rt.snapshot().cursor.to_dict(),
@@ -1190,6 +1244,37 @@ class SceneService:
             )
             return _wrap(res, at_cur)
 
+        if query_name == "propose_drop_slots":
+            at_cur, _ = self._resolve_read_cursors(scene, p)
+            cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur)
+            res = ev.propose_drop_slots(
+                str(p["region_id"]),
+                item_footprint_xy_m=p.get("item_footprint_xy_m"),
+                item_entity_id=p.get("item_entity_id"),
+                max_slots=int(p.get("max_slots", 4)),
+                min_wall_margin_m=float(p.get("min_wall_margin_m", 0.015)),
+                min_clearance_m=float(p.get("min_clearance_m", 0.020)),
+                cursor=at_cur,
+                clearance_field=cf,
+                clearance_field_version=cf_ver,
+                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+            )
+            return _wrap(res, at_cur)
+
+        if query_name == "verify_relocation":
+            at_cur, _ = self._resolve_read_cursors(scene, p)
+            res = ev.verify_relocation(
+                str(p["entity_id"]),
+                region_id=p.get("region_id"),
+                target_xyz_m=p.get("target_xyz_m"),
+                before_cursor=self._parse_optional_cursor(p.get("before_cursor")),
+                cursor=at_cur,
+                min_added_volume_cm3=float(p.get("min_added_volume_cm3", 3.0)),
+                allow_cross_id_association=bool(p.get("allow_cross_id_association", True)),
+                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+            )
+            return _wrap(res, at_cur)
+
         if query_name == "free_space_in_region":
             at_cur, _ = self._resolve_read_cursors(scene, p)
             res = ev.find_free_space_in_region(
@@ -1262,6 +1347,9 @@ class SceneService:
 
         if query_name == "entity_affordances":
             at_cur, _ = self._resolve_read_cursors(scene, p)
+            check_nc = bool(p.get("check_neighbor_clearance", True))
+            cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur) if check_nc else (None, None)
+            max_jaw_raw = p.get("max_jaw_width_m")
             res = aff.query_entity_affordances(
                 str(p["entity_id"]),
                 intent=str(p.get("intent", "grasp")),
@@ -1275,10 +1363,15 @@ class SceneService:
                 decision_ns=p.get("decision_ns"),
                 decision_clock_id=p.get("decision_clock_id"),
                 maximum_age_ns=p.get("maximum_age_ns"),
-                max_jaw_width_m=float(p.get("max_jaw_width_m", 0.085)),
-                finger_thickness_m=float(p.get("finger_thickness_m", 0.012)),
+                max_jaw_width_m=float(max_jaw_raw) if max_jaw_raw is not None else None,
+                finger_thickness_m=float(p.get("finger_thickness_m", 0.015)),
+                min_grasp_depth_m=float(p.get("min_grasp_depth_m", 0.012)),
                 min_support_clearance_m=float(p.get("min_support_clearance_m", 0.008)),
                 approach_height_m=float(p.get("approach_height_m", 0.10)),
+                check_neighbor_clearance=check_nc,
+                clearance_field=cf,
+                clearance_field_version=cf_ver,
+                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
                 entity_obb=_coerce_obb(p.get("entity_obb")),
                 support_plane_z_m=p.get("support_plane_z_m"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
