@@ -263,6 +263,7 @@ class DynamicEntityTracker:
     def __init__(
         self,
         *,
+        runtime: Any | None = None,
         workspace_bounds_xy_m: tuple[float, float, float, float] = (-0.50, 0.50, -0.50, 0.50),
         support_plane_z_m: float = 0.0,
         robot_base_xyz_m: tuple[float, float, float] | None = None,
@@ -271,6 +272,7 @@ class DynamicEntityTracker:
         intruder_min_pixels_fullres: int = 80,
         intruder_min_span_m: float = 0.055,
     ) -> None:
+        self._runtime = runtime
         self.workspace_bounds_xy_m = tuple(float(v) for v in workspace_bounds_xy_m)
         self.support_plane_z_m = float(support_plane_z_m)
         self.robot_base_xyz_m = tuple(float(v) for v in robot_base_xyz_m) if robot_base_xyz_m is not None else None
@@ -286,6 +288,18 @@ class DynamicEntityTracker:
         self._last_ns: dict[str, int | None] = {}
         self._last_state: dict[str, TrackingState] = {}
         self._last_intruder_masks: dict[str, np.ndarray] = {}
+
+    def track_step(self, frames: Sequence[Any], **kwargs: Any) -> Any:
+        """Forward to ``EvidenceSceneRuntime.track_step`` when attached to a v4 runtime."""
+        if self._runtime is None:
+            raise RuntimeError("DynamicEntityTracker.track_step requires attaching an EvidenceSceneRuntime via runtime=...")
+        return self._runtime.track_step(frames, **kwargs)
+
+    def get_entity_track(self, entity_id: str, **kwargs: Any) -> Any:
+        """Forward to ``EvidenceSceneRuntime.get_entity_track`` when attached to a v4 runtime."""
+        if self._runtime is None:
+            raise RuntimeError("DynamicEntityTracker.get_entity_track requires attaching an EvidenceSceneRuntime via runtime=...")
+        return self._runtime.get_entity_track(entity_id, **kwargs)
 
     @property
     def tracked_entity_ids(self) -> tuple[str, ...]:

@@ -1,9 +1,10 @@
-"""EvidenceScene v4 Volumetric Spatial Engine (Pillars 1, 2 & 3).
+"""EvidenceScene v4 Volumetric Spatial Engine (Pillars 1, 2, 3 & 4).
 
 Strictly pure leaf subpackage in the EvidenceScene DAG:
 - Pillar 1 (``entity_graph``): Dual-mode 3D volumetric entity graph + automatic ``SceneStateDiff``
 - Pillar 2 (``clearance_field``): Multi-frame 3D swept collision & tri-state clearance field
 - Pillar 3 (``precision_mating``): Sub-centimeter (1-15 mm) bimodal foreground & precision mating geometry
+- Pillar 4 (``tracking_4d``, ``visual_odometry``): True 4D cross-time tracking & Schur-gated RGB-D VO
 
 Zero VLM / LLM / task / benchmark / simulator coupling, zero image rendering, zero fabrication.
 """
@@ -45,6 +46,24 @@ from evidencescene.volumetric.precision_mating import (
     extract_bimodal_foreground,
     measure_precision_feature,
 )
+from evidencescene.volumetric.tracking_4d import (
+    DYNAMIC_EVENT_KINDS,
+    DynamicEvent4D,
+    DynamicTracker4D,
+    EntityTrack4D,
+    IntruderAlert4D,
+    TrackingStepReceipt,
+    TrackSample4D,
+    obb_geometry_similarity,
+)
+from evidencescene.volumetric.visual_odometry import (
+    VO_METHODS,
+    VO_OBSERVABILITY_STATUSES,
+    VO_POSE_SOURCES,
+    ExternalVOEstimator,
+    RgbdVisualOdometryAdapter,
+    VOFrameAlignment,
+)
 
 __all__ = [
     "BimodalForegroundProfile",
@@ -52,9 +71,15 @@ __all__ = [
     "CalibratedViewAdapter",
     "Capsule3D",
     "DELTA_CLASSES",
+    "DYNAMIC_EVENT_KINDS",
+    "DynamicEvent4D",
+    "DynamicTracker4D",
     "ENTITY_VISIBILITY_STATES",
     "EntityMaskHint2D",
+    "EntityTrack4D",
+    "ExternalVOEstimator",
     "HeightDistribution3D",
+    "IntruderAlert4D",
     "MATING_DECISIONS",
     "MatingAlignmentVerdict",
     "ObjectState3D",
@@ -62,10 +87,17 @@ __all__ = [
     "OrientedBox3D",
     "PRECISION_FEATURE_KINDS",
     "PrecisionFeature3D",
+    "RgbdVisualOdometryAdapter",
     "SceneStateDiff",
     "SweptCollisionVerdict",
     "SweptSegmentResult",
+    "TrackSample4D",
+    "TrackingStepReceipt",
     "UNKNOWN_POLICIES",
+    "VOFrameAlignment",
+    "VO_METHODS",
+    "VO_OBSERVABILITY_STATUSES",
+    "VO_POSE_SOURCES",
     "VOLUMETRIC_RELATIONS",
     "VolumetricClearanceField",
     "VolumetricEntityGraphResult",
@@ -76,4 +108,5 @@ __all__ = [
     "extract_bimodal_foreground",
     "fit_oriented_box_3d",
     "measure_precision_feature",
+    "obb_geometry_similarity",
 ]

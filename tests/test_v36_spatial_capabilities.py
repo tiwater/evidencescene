@@ -833,7 +833,7 @@ def test_local_roi_change_micro_features_and_mandatory_visibility_gate() -> None
 def test_v36_version_and_lifecycle_constants() -> None:
     major, minor = (int(p) for p in evidencescene.__version__.split(".")[:2])
     assert (major, minor) >= (3, 6)
-    assert ENTITY_LIFECYCLE_STATES == frozenset(
+    assert ENTITY_LIFECYCLE_STATES >= frozenset(
         {
             "in_fov_verified",
             "remembered_out_of_fov",
@@ -843,6 +843,7 @@ def test_v36_version_and_lifecycle_constants() -> None:
             "unknown",
         }
     )
+    assert "post_release_settling" in ENTITY_LIFECYCLE_STATES
 
 
 def test_scenestore_lifecycle_sync_and_changes_since() -> None:

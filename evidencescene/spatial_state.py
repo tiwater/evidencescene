@@ -597,6 +597,7 @@ ENTITY_LIFECYCLE_STATES = frozenset(
         "in_fov_verified",
         "remembered_out_of_fov",
         "held_by_effector",
+        "post_release_settling",
         "relocated_verified",
         "missing_after_revisit",
         "unknown",
