@@ -4723,7 +4723,10 @@ class SpatialRelationEvaluator:
             cand_min_z = obb_min_z
             if height_obj is not None and hasattr(height_obj, "z_min_m"):
                 hz_min = float(height_obj.z_min_m)
-                if np.isfinite(hz_min) and (hz_min - obb_min_z) > 0.04:
+                hz_max = float(getattr(height_obj, "z_max_m", hz_min))
+                # Only probe for an elevated shelf at z_min_m when the cluster actually has
+                # measured vertical thickness (not a single-depth top-down flat top face).
+                if np.isfinite(hz_min) and (hz_max - hz_min) >= 0.012 and (hz_min - obb_min_z) > 0.04:
                     z_shelf_probe = estimate_local_support_plane_z(
                         views_list,
                         raw_seed,

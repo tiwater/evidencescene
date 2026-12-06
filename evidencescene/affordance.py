@@ -896,8 +896,8 @@ class AffordanceAnalyzer:
     ) -> None:
         self.evaluator = evaluator
         self.registry = registry if registry is not None else ObjectKnowledgeRegistry()
-        self._prismatic_baselines: dict[str, tuple[tuple[float, float, float], tuple[float, float], int, str]] = {}
-        self._revolute_baselines: dict[
+        self._local_prismatic_baselines: dict[str, tuple[tuple[float, float, float], tuple[float, float], int, str]] = {}
+        self._local_revolute_baselines: dict[
             str,
             tuple[
                 tuple[float, float, float],  # hinge_xyz_m
@@ -908,6 +908,20 @@ class AffordanceAnalyzer:
                 tuple[float, float] | None,  # outward door_front_xy (when disambiguated)
             ],
         ] = {}
+
+    @property
+    def _prismatic_baselines(self) -> dict[str, Any]:
+        store = getattr(self.evaluator, "store", None)
+        if store is not None and hasattr(store, "_aux_prismatic_baselines"):
+            return store._aux_prismatic_baselines
+        return self._local_prismatic_baselines
+
+    @property
+    def _revolute_baselines(self) -> dict[str, Any]:
+        store = getattr(self.evaluator, "store", None)
+        if store is not None and hasattr(store, "_aux_revolute_baselines"):
+            return store._aux_revolute_baselines
+        return self._local_revolute_baselines
 
     def register_prior(self, spec: ObjectAffordanceSpec) -> None:
         """Register or override an ObjectAffordanceSpec at runtime."""
@@ -1095,6 +1109,7 @@ class AffordanceAnalyzer:
         open_threshold_m: float = 0.080,
         max_travel_m: float = 0.45,
         camera_ids: Sequence[str] | None = None,
+        publish_anchors: bool = True,
     ) -> PrismaticArticulationVerdict:
         """Measure signed 3D prismatic extension along a registered fixture's pull normal."""
         if not np.isfinite(max_travel_m) or float(max_travel_m) <= 0.0:
@@ -1249,22 +1264,23 @@ class AffordanceAnalyzer:
             else:
                 state = "open"
 
-        self.evaluator.register_affordance_anchor(
-            f"{fixture_id}:front_face",
-            cur_face_xyz,
-            entity_id=str(fixture_id),
-            kind="prismatic_front_face",
-            cursor=rec.cursor,
-            metadata={"extension_m": round(ext_m, 5), "state": state},
-        )
-        self.evaluator.register_affordance_anchor(
-            f"{fixture_id}:pull_approach",
-            approach_xyz,
-            entity_id=str(fixture_id),
-            kind="prismatic_pull_approach",
-            cursor=rec.cursor,
-            metadata={"extension_m": round(ext_m, 5), "state": state},
-        )
+        if publish_anchors:
+            self.evaluator.register_affordance_anchor(
+                f"{fixture_id}:front_face",
+                cur_face_xyz,
+                entity_id=str(fixture_id),
+                kind="prismatic_front_face",
+                cursor=rec.cursor,
+                metadata={"extension_m": round(ext_m, 5), "state": state},
+            )
+            self.evaluator.register_affordance_anchor(
+                f"{fixture_id}:pull_approach",
+                approach_xyz,
+                entity_id=str(fixture_id),
+                kind="prismatic_pull_approach",
+                cursor=rec.cursor,
+                metadata={"extension_m": round(ext_m, 5), "state": state},
+            )
 
         return PrismaticArticulationVerdict(
             decision=state,
@@ -1366,6 +1382,7 @@ class AffordanceAnalyzer:
         open_threshold_rad: float = 0.45,
         max_opening_angle_rad: float = 2.4,
         camera_ids: Sequence[str] | None = None,
+        publish_anchors: bool = True,
     ) -> RevoluteArticulationVerdict:
         """Measure 3D swing angle of a registered revolute door/lid around its hinge axis."""
         rec = self.evaluator._resolve_record(cursor)
@@ -1581,22 +1598,23 @@ class AffordanceAnalyzer:
             else:
                 state = "open"
 
-        self.evaluator.register_affordance_anchor(
-            f"{fixture_id}:panel_point",
-            cur_pt,
-            entity_id=str(fixture_id),
-            kind="revolute_panel_point",
-            cursor=rec.cursor,
-            metadata={"opening_angle_rad": round(delta_ang, 5), "state": state},
-        )
-        self.evaluator.register_affordance_anchor(
-            f"{fixture_id}:swing_approach",
-            approach_pt,
-            entity_id=str(fixture_id),
-            kind="revolute_swing_approach",
-            cursor=rec.cursor,
-            metadata={"opening_angle_rad": round(delta_ang, 5), "state": state},
-        )
+        if publish_anchors:
+            self.evaluator.register_affordance_anchor(
+                f"{fixture_id}:panel_point",
+                cur_pt,
+                entity_id=str(fixture_id),
+                kind="revolute_panel_point",
+                cursor=rec.cursor,
+                metadata={"opening_angle_rad": round(delta_ang, 5), "state": state},
+            )
+            self.evaluator.register_affordance_anchor(
+                f"{fixture_id}:swing_approach",
+                approach_pt,
+                entity_id=str(fixture_id),
+                kind="revolute_swing_approach",
+                cursor=rec.cursor,
+                metadata={"opening_angle_rad": round(delta_ang, 5), "state": state},
+            )
 
         return RevoluteArticulationVerdict(
             decision=state,
@@ -1642,6 +1660,7 @@ class AffordanceAnalyzer:
         entity_mask_by_camera: Mapping[str, np.ndarray] | None = None,
         entity_obb: Any | None = None,
         support_plane_z_m: float | None = None,
+        publish_anchors: bool = True,
     ) -> AffordanceQueryVerdict:
         """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
 
@@ -2182,27 +2201,28 @@ class AffordanceAnalyzer:
         proposals.sort(key=lambda p: p.score, reverse=True)
         if proposals:
             top_prop = proposals[0]
-            self.evaluator.set_entity_affordance_anchors(
-                entity_id,
-                [
-                    MeasuredAffordanceAnchor(
-                        anchor_id=f"{entity_id}:{top_prop.affordance_type}:grasp",
-                        entity_id=str(entity_id),
-                        kind=str(top_prop.affordance_type),
-                        world_xyz_m=top_prop.grasp_xyz_m,
-                        cursor=rec.cursor,
-                        metadata={"target_part": top_prop.target_part, "score": round(float(top_prop.score), 4)},
-                    ),
-                    MeasuredAffordanceAnchor(
-                        anchor_id=f"{entity_id}:{top_prop.affordance_type}:pregrasp",
-                        entity_id=str(entity_id),
-                        kind=f"{top_prop.affordance_type}_approach",
-                        world_xyz_m=top_prop.pregrasp_xyz_m,
-                        cursor=rec.cursor,
-                        metadata={"target_part": top_prop.target_part, "score": round(float(top_prop.score), 4)},
-                    ),
-                ],
-            )
+            if publish_anchors:
+                self.evaluator.set_entity_affordance_anchors(
+                    entity_id,
+                    [
+                        MeasuredAffordanceAnchor(
+                            anchor_id=f"{entity_id}:{top_prop.affordance_type}:grasp",
+                            entity_id=str(entity_id),
+                            kind=str(top_prop.affordance_type),
+                            world_xyz_m=top_prop.grasp_xyz_m,
+                            cursor=rec.cursor,
+                            metadata={"target_part": top_prop.target_part, "score": round(float(top_prop.score), 4)},
+                        ),
+                        MeasuredAffordanceAnchor(
+                            anchor_id=f"{entity_id}:{top_prop.affordance_type}:pregrasp",
+                            entity_id=str(entity_id),
+                            kind=f"{top_prop.affordance_type}_approach",
+                            world_xyz_m=top_prop.pregrasp_xyz_m,
+                            cursor=rec.cursor,
+                            metadata={"target_part": top_prop.target_part, "score": round(float(top_prop.score), 4)},
+                        ),
+                    ],
+                )
             return AffordanceQueryVerdict(
                 decision="ready",
                 entity_id=entity_id,

@@ -21,15 +21,10 @@ from evidencescene.observability.factor_graph_observability import SchurGateCrit
 from evidencescene.observability.task_observability import TaskObservability, evaluate_task_information, inspection_point_jacobian
 from evidencescene.primitives.mask_depth_pca_pose import backproject_masked_depth_points
 from evidencescene.primitives.geometry import _transform_points, _validate_rigid_transform
+from evidencescene.protocol.errors import RevisionConflict, SceneCapacityError, SceneStateError
+from evidencescene.protocol.types import SceneCursor
 from evidencescene.surface.object_surface_fusion import measured_free_space_margin
 from evidencescene.surface.persistent_static_surface import ObservationProvenance, PersistentSurfaceSnapshot
-
-
-@dataclass(frozen=True)
-class SceneCursor:
-    scene_id: str
-    epoch: int
-    revision: int
 
 
 @dataclass(frozen=True)
@@ -1290,22 +1285,6 @@ class ChangeBatch:
     resnapshot_required: bool
 
 
-class SceneStateError(ValueError):
-    """Failure with the cursor of the snapshot against which the operation was checked."""
-
-    def __init__(self, message: str, *, cursor: SceneCursor | None = None):
-        super().__init__(message)
-        self.cursor = cursor
-
-
-class RevisionConflict(SceneStateError):
-    """The expected scene cursor or the supplied owner version is obsolete."""
-
-
-class SceneCapacityError(SceneStateError):
-    """The candidate would exceed the configured scene capacity."""
-
-
 class SceneStore:
     """Atomically publish owner snapshots. Readers may retain an earlier revision."""
 
@@ -1357,6 +1336,8 @@ class SceneStore:
         self._aux_view_records: dict[tuple[int, int], dict[str, Any]] = {}
         self._aux_view_order: deque[tuple[int, int]] = deque()
         self._aux_max_view_records: int = max(1, int(max_retained_snapshots))
+        self._aux_prismatic_baselines: dict[str, Any] = {}
+        self._aux_revolute_baselines: dict[str, Any] = {}
 
     @property
     def scene_id(self) -> str:
@@ -1529,11 +1510,25 @@ class SceneStore:
         with self._lock:
             return self._changes_since_locked(cursor)
 
-    def wait_for_changes(self, cursor: SceneCursor, timeout: float | None = None) -> ChangeBatch:
-        """Wait up to timeout seconds for a commit. Return an empty batch on timeout."""
+    def notify_waiters(self) -> None:
+        """Wake all threads blocked in :meth:`wait_for_changes` (e.g. on service shutdown)."""
+        with self._published:
+            self._published.notify_all()
+
+    def wait_for_changes(
+        self,
+        cursor: SceneCursor,
+        timeout: float | None = None,
+        *,
+        stop_event: Any = None,
+    ) -> ChangeBatch:
+        """Wait up to timeout seconds for a commit or stop_event. Return an empty batch on timeout."""
         with self._published:
             if type(cursor.revision) is int:
-                self._published.wait_for(lambda: self._head.cursor != cursor, timeout=timeout)
+                self._published.wait_for(
+                    lambda: self._head.cursor != cursor or (stop_event is not None and stop_event.is_set()),
+                    timeout=timeout,
+                )
             return self._changes_since_locked(cursor)
 
     def _changes_since_locked(self, cursor: SceneCursor) -> ChangeBatch:
@@ -2517,6 +2512,8 @@ class SceneStore:
                 self._aux_workspace_bounds_xy_m = None
                 self._aux_view_records.clear()
                 self._aux_view_order.clear()
+                self._aux_prismatic_baselines.clear()
+                self._aux_revolute_baselines.clear()
             else:
                 self._history.append((cursor.revision, change_batch, id_bytes))
                 self._history_id_bytes += id_bytes

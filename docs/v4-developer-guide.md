@@ -1,59 +1,162 @@
-# A first scene with EvidenceScene v4
+# Getting Started & Developer Guide (EvidenceScene v4)
 
-Did the block move, and what did the camera see? Submit two calibrated RGB-D observations. Your agent can read the estimated displacement in world coordinates, and an operator can inspect the measured points from the same scene revision.
+EvidenceScene is a **stateful spatial state service** (**One Spatial State, Two Interfaces**).
 
-## Run it
+Instead of wrapping a camera feed in a stateless frame-diff helper, EvidenceScene maintains a **live, versioned world state** (`SceneStore`) that multiple asynchronous clients share concurrently:
+- **Producers** push calibrated RGB-D frames, 4D tracking updates, robot held/released events, and operator target selections (`scene.writer`).
+- **Planning agents** (such as SIRA) issue strictly read-only, cursor-pinned spatial queries on demand (`scene.queries`).
+- **Human 3D viewers** read geometry, surfels, and 2D projections at their own display rate (`scene.viewer`).
+- **Reactive subscribers** watch committed revisions and 4D physical events (`scene.watcher`).
 
-From a v4 checkout with Python 3.10 or newer, run the [two-frame example](../examples/v4_scene_changes.py).
+One thin client SDK (`evidencescene.client.SceneClient`) works identically in **both deployment modes**:
+1. **Embedded mode (`SceneClient.in_process(service)`)**: zero-copy, sub-millisecond in-process execution for simulators (SIRA / RoboCasa) and unit tests.
+2. **Service daemon mode (`evidencescene serve` + `SceneClient.connect(...)`)**: long-lived HTTP/1.1 + Unix-Socket + SSE service with POSIX shared-memory (`shm`) or raw binary RGB-D transport for multi-process robots.
+
+---
+
+## 1. Quick Start (5 minutes)
+
+Install in a Python 3.10+ environment and run the multi-client example:
 
 ```sh
-python -m pip install -e .
+python -m pip install -e ".[dev]"
+python examples/v4_stateful_service.py
+```
+
+`examples/v4_stateful_service.py` starts a real `SceneHTTPServer`, attaches three separate clients (`camera_driver`, `human_viewer`, and `planning_agent`) to one shared scene, streams live commits via SSE (`scene.watcher.watch`), rejects a stale read via `expected_cursor` -> `RevisionConflict`, and computes a cross-action displacement (`+29.9 mm` along world X).
+
+To also export a revision-tagged PLY point cloud for inspection in MeshLab / CloudCompare:
+
+```sh
 python examples/v4_scene_changes.py /tmp/block.ply
 ```
 
-The example generates a block on a table under one fixed overhead camera. It moves the block eight pixels between captures and supplies only the color image, metric depth and calibration. Expect `obj_0 translated` with a displacement of about **+0.030 m along world X**, followed by the observing camera ID. Open `/tmp/block.ply` in a point-cloud viewer to inspect the second observation. Its header records the scene ID, epoch and revision.
+To run EvidenceScene as a standalone local daemon:
 
-## Connect your camera
+```sh
+# TCP HTTP/SSE daemon (POSIX SHM RGB-D automatically enabled on localhost)
+evidencescene serve --host 127.0.0.1 --port 8765 --scene-id cell_01 --frame-id world
 
-For each synchronized acquisition, supply one `RGBDFrameInput` per camera. Use aligned color (`H × W × 3`, RGB uint8) and optical-axis depth (`H × W`, float meters), the intrinsics for that image, and the camera-to-world transform at capture time. The camera axes are X right, Y down and Z forward. Use the same world frame across acquisitions and supply the capture timestamp in nanoseconds on the named clock.
+# Or Unix domain socket daemon
+evidencescene serve --unix-socket /tmp/evidencescene.sock --scene-id cell_01
 
-```python
-from evidencescene.spatial_runtime import EvidenceSceneRuntime, RGBDFrameInput
-
-scene = EvidenceSceneRuntime(frame_id="world")
-
-def observe(rgb, depth_m, K, world_from_camera, capture_ns):
-    frame = RGBDFrameInput(camera_id="overhead", rgb_u8=rgb, depth_m=depth_m,
-                           intrinsics_3x3=K, world_from_camera_4x4=world_from_camera)
-    return scene.ingest_frames([frame], clock_id="camera", observation_ns=capture_ns)
+# Check live health & active scenes from another terminal
+evidencescene status --url http://127.0.0.1:8765
 ```
 
-Save the results of two calls to `observe` as `before` and `after`. Each result already contains the entity states and relations for that revision. Entity IDs also work for objects without names.
+---
+
+## 2. Choose Embedded vs. Service Daemon Mode
+
+| Use case | How to connect | RGB-D transport |
+| --- | --- | --- |
+| In-process simulator / SIRA / pytest | `service = SceneService(); client = SceneClient.in_process(service)` | Zero-copy in-process NumPy references |
+| Same-host multi-process robot (camera driver + viewer + agent) | `evidencescene serve --unix-socket /tmp/es.sock` + `SceneClient.connect("unix:///tmp/es.sock")` (or `http://127.0.0.1:8765`) | Zero-copy POSIX Shared Memory (`application/vnd.evidencescene.frames+shm+json`) |
+| Cross-host workstation / remote viewer or planner | `evidencescene serve --host 0.0.0.0 --port 8765` + `SceneClient.connect("http://<host>:8765")` | Raw length-prefixed binary framing (`application/vnd.evidencescene.frames+bin`) |
+
+> **Thin client purity:** Importing `evidencescene.client` or `evidencescene.protocol` never imports `cv2`, `scipy`, `torch`, or any server perception module (statically enforced by `tools/check_arch.py`).
+
+---
+
+## 3. Working with the Four Service Planes
+
+Every live scene handle (`scene = client.open_scene("cell_01", frame_id="world", if_exists="attach")`) exposes four orthogonal planes:
+
+### Plane 1: Write (`scene.writer`) — Producers, Robot State & Operator Edits
+
+Supply synchronized calibrated RGB-D frames via `CalibratedRGBDFrame` (aligned `rgb_u8` `H×W×3`, metric optical-axis `depth_m` `H×W` float meters, `intrinsics_3x3`, `world_from_camera_4x4` in OpenCV X-right / Y-down / Z-forward axes into Z-up world frame, optional OpenCV Brown-Conrady `distortion_coeffs`, `valid_mask`, `exclude_mask`, and clock-tagged `sensor_clock_id` + `observation_ns`):
 
 ```python
-for entity_id, state in after["entity_states_3d"].items():
-    print(entity_id, state["visibility"], state["supported_by"], state["contained_in"])
+from evidencescene import CalibratedRGBDFrame, SceneClient, SceneService
 
-delta = scene.compute_scene_delta(before["cursor"], after["cursor"])
-for entity_id, change in delta.entity_deltas.items():
-    print(entity_id, change.delta_class, change.translation_xyz_m, change.reason)
+service = SceneService()
+client = SceneClient.in_process(service)
+scene = client.open_scene("cell_01", frame_id="world", if_exists="attach")
 
-cloud = scene.surfels_payload()
-if cloud["cursor"] == after["cursor"]:
-    points_for_viewer = cloud["surfels"]  # world XYZ (m), RGB (0–1), camera count
+frame = CalibratedRGBDFrame(
+    camera_id="overhead",
+    rgb_u8=rgb,
+    depth_m=depth_m,
+    intrinsics_3x3=K,
+    world_from_camera_4x4=T_world_from_cam,
+    sensor_clock_id="camera",
+    observation_ns=capture_ns,
+)
+before = scene.writer.ingest_frames(
+    [frame],
+    enable_entity_graph=True,
+    enable_clearance_field=True,
+    enable_tracking=True,
+    transaction_id="capture-001",  # Optional idempotency key for network retries
+)
 ```
 
-`surfels_payload()` reads the current point cloud. If another producer has advanced the scene, pair that cloud with the matching state before displaying overlays. A separate agent reader can use `get_entity_states(expected_cursor=cloud["cursor"])`. On `RevisionConflict`, fetch the current cloud and retry the paired read.
+Other Write-plane operations on the same shared scene:
+- `scene.writer.track_step(frames, ...)` — fast 30 Hz 4D ROI tracking + intruder / mid-flight-drop / post-release-roll events.
+- `scene.writer.select_surface_target(...)` — provenance-tagged human operator 3D target selection.
+- `scene.writer.bind_entity(...)` / `register_region(...)` / `register_prismatic_fixture(...)` / `register_revolute_fixture(...)` — bind entities, workspace regions, and articulated fixtures into `SceneStore` (shared across all clients, cleared on `scene.reset()`).
+- `scene.writer.mark_entity_held(...)` / `mark_entity_released(...)` / `mark_entity_relocated(...)` / `publish_entity_lifecycle(...)` / `register_affordance_anchor(...)`.
 
-## What the agent can conclude
+### Plane 2: Query (`scene.queries`) — Read-Only, Cursor-Pinned Spatial Verdicts
 
-| Result | Interpretation |
+All Query-plane methods are **strictly read-only and lock-free** (they never mutate `SceneStore` or bump `cursor.revision`):
+
+| Spatial Question | Method on `scene.queries` |
 | --- | --- |
-| `translated` | ES associated the two observations and measured a displacement. Inspect the vector in meters. |
-| `placed_in` | A containment relation was added. Inspect `containment_added` for the container and `support_added` for any newly detected support. |
-| `occluded_unknown` | ES lacks evidence to establish the change. Read `after_visibility` and `reason`. A later observation from another angle may resolve it. |
-| `disappeared_observed_free` | Depth rays measured the former location as free. The new location of the object is still an open question. |
+| Current/historical 3D entities, support & containment | `entity_states(at_cursor=... \| expected_cursor=...)` |
+| What physically changed across an action (`before -> after`)? | `scene_delta(before_cursor, after_cursor)` |
+| Did a millimeter-scale 3D ROI change (background-immune)? | `local_roi_change(center, radius_m, before_cursor=..., after_cursor=...)` |
+| Is a 3D swept tool + held-object trajectory clear, blocked, or unknown? | `swept_clearance(waypoints, tool_capsule, held_obb=..., ...)` |
+| Is the pre-grasp tool tip free or occupied / did a lift evacuate the site? | `tool_tip_clearance(...)` and `lift_evacuation(...)` |
+| Measure thin 1–15 mm rod/rim/bore/slot & verify mating alignment | `bimodal_foreground(...)`, `precision_feature(...)`, `mating_alignment(...)` |
+| Cross-check a robot contact receipt against measured geometry | `verify_contact(contact, at_cursor=... \| expected_cursor=...)` |
+| 3D structural affordances, container placement & articulation state | `entity_affordances(...)`, `region_containment(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` |
+| Task-conditioned observability & revision-aware plan revalidation | `assess_spatial_requirements(...)`, `revalidate_spatial_requirements(...)`, `evaluate_viewpoints(...)` |
 
-For long sequences, save the changes that matter while both revisions are retained. The diff compares the two endpoints. A reset or an evicted snapshot can raise `RevisionConflict`. Mask-free entity IDs are strictly monotonic per scene epoch, so after the table clears, a newly appearing object receives a fresh ID rather than reusing an old disappeared ID.
+### Plane 3: View (`scene.viewer`) — Human 3D Visualization & Picking
 
-The [containment and occlusion examples](../tests/test_v4_m2_volumetric_entity_graph.py) exercise richer scenes. The placement sequence supplies per-object masks and stable IDs. For millimeter-scale questions, see the [feature measurement and mating examples](../tests/test_v4_m3_clearance_and_precision.py), which specify a local search region and geometric tolerances.
+```python
+with SceneClient.connect("http://127.0.0.1:8765") as ui_client:
+    v_scene = ui_client.get_scene("cell_01")
+    cloud = v_scene.viewer.surfels()
+    paired = v_scene.queries.entity_states(expected_cursor=cloud["cursor"])
+    overlay = v_scene.viewer.project_active_entities("overhead", at_cursor=cloud["cursor"])
+```
+
+The viewer reads at its own frame rate and sends operator selections back through `scene.writer.select_surface_target(..., expected_cursor=cloud["cursor"])`.
+
+### Plane 4: Watch (`scene.watcher`) — Live Revisions & 4D Physical Events
+
+```python
+with SceneClient.connect("http://127.0.0.1:8765") as agent_client:
+    a_scene = agent_client.get_scene("cell_01")
+    for batch in a_scene.watcher.watch(from_cursor=a_scene.cursor, timeout_s=10.0):
+        if batch.resnapshot_required:
+            snap = a_scene.queries.snapshot()
+        else:
+            print("Committed:", batch.cursor, "changes:", len(batch.changes), "4D events:", batch.dynamic_events)
+```
+
+Over HTTP/Unix sockets, `watch(...)` streams Server-Sent Events (`GET /v1/scenes/{id}/watch`), and `wait_for_changes(...)` supports long-polling (`GET /v1/scenes/{id}/changes?epoch=E&revision=R&wait_s=5`).
+
+---
+
+## 4. Consistency, Eviction & Epistemic Guarantees
+
+1. **Three explicit read modes**:
+   - **Latest** (default): evaluates against committed HEAD and returns the answering `cursor`.
+   - **Historical (`at_cursor=cursor`)**: evaluates against retained past snapshot & retained RGB-D/clearance data. If history was evicted or the scene was reset, fails closed with `RevisionConflict` (HTTP `409`).
+   - **Optimistic HEAD assertion (`expected_cursor=cursor`)**: fails with `RevisionConflict` carrying the live `cursor` if any producer or operator advanced the scene.
+2. **Write idempotency (`transaction_id`)**: Retrying a command with the same `transaction_id` and identical parameters returns the original cached receipt; reusing the same `transaction_id` with different parameters raises `RevisionConflict`.
+3. **Epistemic honesty**: Unobserved or occluded regions return `unknown` / `occluded_unknown` — never silently treated as `clear` or `disappeared_observed_free`. Mask-free entity IDs are strictly monotonic per scene epoch.
+4. **Backward compatibility**: Direct in-process `EvidenceSceneRuntime`, `SpatialRelationEvaluator`, and `AffordanceAnalyzer` remain supported; `SceneService.get_runtime(scene_id)` provides direct access during incremental host migration.
+
+---
+
+## 5. Architecture & Reference Links
+
+- [Stateful Service Architecture Specification](architecture/evidencescene-service-architecture.md)
+- [v4 4D Volumetric Spatial State Engine RFC](architecture/evidencescene-v4-rfc.md)
+- [v3 Core Architecture & Schema Semantics](architecture/evidencescene-v3.md)
+- [Multi-Client Stateful Service Example](../examples/v4_stateful_service.py)
+- [Stateful Service Verification Suite](../tests/test_v4_stateful_service.py)

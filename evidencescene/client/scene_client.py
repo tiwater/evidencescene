@@ -1,0 +1,1166 @@
+"""Thin, role-separated client SDK for EvidenceScene Stateful Spatial State Service.
+
+Depends ONLY on ``evidencescene.protocol`` and the Python standard library (zero server,
+OpenCV, SciPy, or CUDA imports). Connects transparently to either:
+  - an in-process ``SceneService`` via ``SceneClient.in_process(service)`` (zero-copy), or
+  - a running daemon (`evidencescene serve`) via ``SceneClient.connect("http://..." | "unix://...")``.
+
+Every live scene exposes four orthogonal planes:
+  - ``scene.writer``   (Write / Ingest / Operator / Lifecycle mutations)
+  - ``scene.queries``  (Read-Only, Cursor-Pinned spatial queries)
+  - ``scene.viewer``   (Human visualization & 2D projection data)
+  - ``scene.watcher``  (Reactive change & 4D dynamic-event subscriptions)
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping, Sequence
+from typing import Any
+
+from evidencescene.client.transports import HttpTransport, LocalTransport
+from evidencescene.protocol.transport import LocalServiceDispatch, ServiceTransport
+from evidencescene.protocol.types import ChangeEventBatch, SceneCursor, SceneInfo
+
+
+def _cursor_opt(value: SceneCursor | Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    return SceneCursor.from_any(value).to_dict()
+
+
+class SceneWriter:
+    """Plane 1 (Write / Command): sensor ingestion, 4D tracking, operator edits, and lifecycle writes."""
+
+    def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
+        self._transport = transport
+        self._scene_id = str(scene_id)
+
+    def ingest_frames(
+        self,
+        frames: Sequence[Any],
+        *,
+        clock_id: str | None = None,
+        observation_ns: int | None = None,
+        evidence_source: str = "sensor",
+        stride: int = 3,
+        roi_bounds_m: Any = None,
+        plane_hint: Any = None,
+        entity_hints: Sequence[Any] = (),
+        mask_hints: Sequence[Any] = (),
+        enable_entity_graph: bool = True,
+        enable_clearance_field: bool = True,
+        enable_tracking: bool = False,
+        effector_poses_world: Mapping[str, Any] | None = None,
+        detect_intruders: bool = True,
+        tracking_entity_ids: Sequence[str] | None = None,
+        entity_graph_voxel_size_m: float = 0.008,
+        entity_graph_min_points: int = 16,
+        entity_graph_max_entities: int = 32,
+        observation_tag: str | None = None,
+        station_xyyaw: Sequence[float] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        drop_stale_observation: bool = False,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "clock_id": clock_id,
+            "observation_ns": observation_ns,
+            "evidence_source": evidence_source,
+            "stride": stride,
+            "roi_bounds_m": roi_bounds_m,
+            "plane_hint": plane_hint,
+            "entity_hints": list(entity_hints),
+            "enable_entity_graph": enable_entity_graph,
+            "enable_clearance_field": enable_clearance_field,
+            "enable_tracking": enable_tracking,
+            "effector_poses_world": effector_poses_world,
+            "detect_intruders": detect_intruders,
+            "tracking_entity_ids": list(tracking_entity_ids) if tracking_entity_ids is not None else None,
+            "entity_graph_voxel_size_m": entity_graph_voxel_size_m,
+            "entity_graph_min_points": entity_graph_min_points,
+            "entity_graph_max_entities": entity_graph_max_entities,
+            "observation_tag": observation_tag,
+            "station_xyyaw": list(station_xyyaw) if station_xyyaw is not None else None,
+            "expected_cursor": _cursor_opt(expected_cursor),
+            "drop_stale_observation": drop_stale_observation,
+            "transaction_id": transaction_id,
+        }
+        return self._transport.write(
+            self._scene_id,
+            "ingest_frames",
+            payload,
+            frames=frames,
+            mask_hints=mask_hints,
+        )
+
+    def track_step(
+        self,
+        frames: Sequence[Any],
+        *,
+        clock_id: str | None = None,
+        observation_ns: int | None = None,
+        entity_ids: Sequence[str] | None = None,
+        effector_poses_world: Mapping[str, Any] | None = None,
+        detect_intruders: bool = True,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "clock_id": clock_id,
+            "observation_ns": observation_ns,
+            "entity_ids": list(entity_ids) if entity_ids is not None else None,
+            "effector_poses_world": effector_poses_world,
+            "detect_intruders": detect_intruders,
+            "expected_cursor": _cursor_opt(expected_cursor),
+            "cursor": _cursor_opt(cursor),
+            "transaction_id": transaction_id,
+        }
+        return self._transport.write(self._scene_id, "track_step", payload, frames=frames)
+
+    def select_surface_target(
+        self,
+        *,
+        entity_id: str,
+        point_index: int | None = None,
+        target_xyz_m: Sequence[float] | None = None,
+        reviewer_id: str = "operator",
+        reason: str = "operator_selection",
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "select_surface_target",
+            {
+                "entity_id": entity_id,
+                "point_index": point_index,
+                "target_xyz_m": list(target_xyz_m) if target_xyz_m is not None else None,
+                "reviewer_id": reviewer_id,
+                "reason": reason,
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def bind_entity(
+        self,
+        entity_id: str,
+        camera_id: str,
+        pixel_uv: Sequence[int],
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        station_xyyaw: Sequence[float] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "bind_entity",
+            {
+                "entity_id": entity_id,
+                "camera_id": camera_id,
+                "pixel_uv": [int(pixel_uv[0]), int(pixel_uv[1])],
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "station_xyyaw": list(station_xyyaw) if station_xyyaw is not None else None,
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def register_region(
+        self,
+        region: Any,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "register_region",
+            {
+                "region": region,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def publish_entity_lifecycle(
+        self,
+        entity_id: str,
+        world_xyz_m: Sequence[float] | None,
+        *,
+        state: str = "in_fov_verified",
+        station_xyyaw: Sequence[float] | None = None,
+        fov_status: str = "in_fov",
+        observing_camera_id: str | None = None,
+        effector_id: str | None = None,
+        reason: str = "runtime_lifecycle_update",
+        metrics: Mapping[str, Any] | None = None,
+        cause: str = "observation",
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "publish_entity_lifecycle",
+            {
+                "entity_id": entity_id,
+                "world_xyz_m": list(world_xyz_m) if world_xyz_m is not None else None,
+                "state": state,
+                "station_xyyaw": list(station_xyyaw) if station_xyyaw is not None else None,
+                "fov_status": fov_status,
+                "observing_camera_id": observing_camera_id,
+                "effector_id": effector_id,
+                "reason": reason,
+                "metrics": dict(metrics) if metrics else None,
+                "cause": cause,
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def mark_entity_held(
+        self,
+        entity_id: str,
+        *,
+        effector_id: str = "gripper",
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "mark_entity_held",
+            {
+                "entity_id": entity_id,
+                "effector_id": effector_id,
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "cursor": _cursor_opt(cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def mark_entity_released(
+        self,
+        entity_id: str,
+        *,
+        release_xyz_m: Sequence[float] | None = None,
+        settling: bool = True,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "mark_entity_released",
+            {
+                "entity_id": entity_id,
+                "release_xyz_m": list(release_xyz_m) if release_xyz_m is not None else None,
+                "settling": settling,
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "cursor": _cursor_opt(cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def mark_entity_relocated(
+        self,
+        entity_id: str,
+        world_xyz_m: Sequence[float] | None = None,
+        *,
+        camera_id: str | None = None,
+        pixel_uv: Sequence[int] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        station_xyyaw: Sequence[float] | None = None,
+        verify: bool = True,
+        surface_tol_m: float = 0.025,
+        occlude_margin_m: float = 0.015,
+        min_appearance_similarity: float = 0.35,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "mark_entity_relocated",
+            {
+                "entity_id": entity_id,
+                "world_xyz_m": list(world_xyz_m) if world_xyz_m is not None else None,
+                "camera_id": camera_id,
+                "pixel_uv": [int(pixel_uv[0]), int(pixel_uv[1])] if pixel_uv is not None else None,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "station_xyyaw": list(station_xyyaw) if station_xyyaw is not None else None,
+                "verify": verify,
+                "surface_tol_m": surface_tol_m,
+                "occlude_margin_m": occlude_margin_m,
+                "min_appearance_similarity": min_appearance_similarity,
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def register_affordance_anchor(
+        self,
+        anchor_id: str,
+        world_xyz_m: Sequence[float],
+        *,
+        entity_id: str | None = None,
+        kind: str = "affordance",
+        metadata: Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "register_affordance_anchor",
+            {
+                "anchor_id": anchor_id,
+                "world_xyz_m": list(world_xyz_m),
+                "entity_id": entity_id,
+                "kind": kind,
+                "metadata": dict(metadata) if metadata else None,
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def clear_affordance_anchors(
+        self,
+        entity_id: str | None = None,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "clear_affordance_anchors",
+            {
+                "entity_id": entity_id,
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def register_affordance_prior(self, spec: Any, *, transaction_id: str | None = None) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "register_affordance_prior",
+            {"spec": spec, "transaction_id": transaction_id},
+        )
+
+    def register_prismatic_fixture(
+        self,
+        fixture_id: str,
+        *,
+        camera_id: str,
+        front_face_pixel_uv: Sequence[int],
+        pull_normal_xy: Sequence[float],
+        baseline_state: str = "closed",
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "register_prismatic_fixture",
+            {
+                "fixture_id": fixture_id,
+                "camera_id": camera_id,
+                "front_face_pixel_uv": [int(front_face_pixel_uv[0]), int(front_face_pixel_uv[1])],
+                "pull_normal_xy": [float(pull_normal_xy[0]), float(pull_normal_xy[1])],
+                "baseline_state": baseline_state,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+    def register_revolute_fixture(
+        self,
+        fixture_id: str,
+        *,
+        camera_id: str,
+        panel_pixel_uv: Sequence[int],
+        hinge_xyz_m: Sequence[float],
+        hinge_axis: str = "z",
+        baseline_state: str = "closed",
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "register_revolute_fixture",
+            {
+                "fixture_id": fixture_id,
+                "camera_id": camera_id,
+                "panel_pixel_uv": [int(panel_pixel_uv[0]), int(panel_pixel_uv[1])],
+                "hinge_xyz_m": [float(hinge_xyz_m[0]), float(hinge_xyz_m[1]), float(hinge_xyz_m[2])],
+                "hinge_axis": hinge_axis,
+                "baseline_state": baseline_state,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
+
+class SceneQueries:
+    """Plane 2 (Query): read-only, lock-free, cursor-pinned spatial queries for agents and planners."""
+
+    def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
+        self._transport = transport
+        self._scene_id = str(scene_id)
+
+    def _call(self, query_name: str, payload: Mapping[str, Any]) -> Any:
+        return self._transport.query(self._scene_id, query_name, payload)
+
+    def snapshot(
+        self,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._call(
+            "snapshot",
+            {"at_cursor": _cursor_opt(at_cursor), "expected_cursor": _cursor_opt(expected_cursor)},
+        )
+
+    def entity_states(
+        self,
+        *,
+        entity_id: str | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._call(
+            "entity_states",
+            {
+                "entity_id": entity_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+        )
+
+    def entity_lifecycles(
+        self,
+        *,
+        entity_id: str | None = None,
+        states: Sequence[str] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._call(
+            "entity_lifecycles",
+            {
+                "entity_id": entity_id,
+                "states": list(states) if states is not None else None,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+        )
+
+    def entity_track(
+        self,
+        entity_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._call(
+            "entity_track",
+            {
+                "entity_id": entity_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+        )
+
+    def scene_delta(
+        self,
+        before_cursor: SceneCursor | Mapping[str, Any],
+        after_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        *,
+        entity_ids: Sequence[str] | None = None,
+        translation_threshold_m: float = 0.012,
+        rotation_threshold_deg: float = 8.0,
+        lift_threshold_m: float = 0.015,
+    ) -> dict[str, Any]:
+        return self._call(
+            "scene_delta",
+            {
+                "before_cursor": _cursor_opt(before_cursor),
+                "after_cursor": _cursor_opt(after_cursor),
+                "entity_ids": list(entity_ids) if entity_ids is not None else None,
+                "translation_threshold_m": translation_threshold_m,
+                "rotation_threshold_deg": rotation_threshold_deg,
+                "lift_threshold_m": lift_threshold_m,
+            },
+        )
+
+    def local_roi_change(
+        self,
+        roi_center_xyz_m: Sequence[float],
+        radius_m: float,
+        *,
+        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        after_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        camera_ids: Sequence[str] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "local_roi_change",
+            {
+                "roi_center_xyz_m": list(roi_center_xyz_m),
+                "radius_m": float(radius_m),
+                "before_cursor": _cursor_opt(before_cursor),
+                "after_cursor": _cursor_opt(after_cursor),
+                "camera_ids": list(camera_ids) if camera_ids is not None else None,
+                **kwargs,
+            },
+        )
+
+    def swept_clearance(
+        self,
+        waypoints: Sequence[Any],
+        tool_capsule: Any,
+        held_obb: Any = None,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "swept_clearance",
+            {
+                "waypoints": waypoints,
+                "tool_capsule": tool_capsule,
+                "held_obb": held_obb,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def tool_tip_clearance(
+        self,
+        tool_center_xyz_m: Sequence[float],
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "tool_tip_clearance",
+            {
+                "tool_center_xyz_m": list(tool_center_xyz_m),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def lift_evacuation(
+        self,
+        reference_point_xyz_m: Sequence[float],
+        *,
+        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        after_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "lift_evacuation",
+            {
+                "reference_point_xyz_m": list(reference_point_xyz_m),
+                "before_cursor": _cursor_opt(before_cursor),
+                "after_cursor": _cursor_opt(after_cursor),
+                **kwargs,
+            },
+        )
+
+    def bimodal_foreground(
+        self,
+        roi_center_xyz_m: Sequence[float],
+        radius_m: float,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "bimodal_foreground",
+            {
+                "roi_center_xyz_m": list(roi_center_xyz_m),
+                "radius_m": float(radius_m),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def precision_feature(
+        self,
+        roi_center_xyz_m: Sequence[float],
+        radius_m: float,
+        *,
+        expected_kind: str | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any] | None:
+        return self._call(
+            "precision_feature",
+            {
+                "roi_center_xyz_m": list(roi_center_xyz_m),
+                "radius_m": float(radius_m),
+                "expected_kind": expected_kind,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def mating_alignment(
+        self,
+        male_pose_or_feature: Any,
+        female_feature_or_roi: Any,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "mating_alignment",
+            {
+                "male_pose_or_feature": male_pose_or_feature,
+                "female_feature_or_roi": female_feature_or_roi,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def verify_contact(
+        self,
+        contact: Any,
+        *,
+        surface_tol_m: float = 0.025,
+        free_margin_m: float = 0.018,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._call(
+            "verify_contact",
+            {
+                "contact": contact,
+                "surface_tol_m": surface_tol_m,
+                "free_margin_m": free_margin_m,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+        )
+
+    def surface_continuity(
+        self,
+        entity_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "surface_continuity",
+            {
+                "entity_id": entity_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def entity_separation(
+        self,
+        entity_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        compare_against_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "entity_separation",
+            {
+                "entity_id": entity_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "compare_against_cursor": _cursor_opt(compare_against_cursor),
+                **kwargs,
+            },
+        )
+
+    def grasp_retention(
+        self,
+        entity_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        compare_against_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "grasp_retention",
+            {
+                "entity_id": entity_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "compare_against_cursor": _cursor_opt(compare_against_cursor),
+                **kwargs,
+            },
+        )
+
+    def region_containment(
+        self,
+        entity_id: str,
+        *,
+        region_id: str,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        compare_against_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "region_containment",
+            {
+                "entity_id": entity_id,
+                "region_id": region_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "compare_against_cursor": _cursor_opt(compare_against_cursor),
+                **kwargs,
+            },
+        )
+
+    def free_space_in_region(
+        self,
+        region_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "free_space_in_region",
+            {
+                "region_id": region_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def free_space_in_subregion(
+        self,
+        region_id: str,
+        direction: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "free_space_in_subregion",
+            {
+                "region_id": region_id,
+                "direction": direction,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def approach_clearance(
+        self,
+        start_xyz_m: Sequence[float],
+        target_xyz_m: Sequence[float],
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "approach_clearance",
+            {
+                "start_xyz_m": list(start_xyz_m),
+                "target_xyz_m": list(target_xyz_m),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def grasp_geometry(
+        self,
+        entity_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "grasp_geometry",
+            {
+                "entity_id": entity_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def entity_affordances(
+        self,
+        entity_id: str,
+        *,
+        intent: str = "grasp",
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "entity_affordances",
+            {
+                "entity_id": entity_id,
+                "intent": intent,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def discover_prior_candidates(
+        self,
+        prior_label_or_spec_id: str | None = None,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "discover_prior_candidates",
+            {
+                "prior_label_or_spec_id": prior_label_or_spec_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def prismatic_articulation(
+        self,
+        fixture_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "prismatic_articulation",
+            {
+                "fixture_id": fixture_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def revolute_articulation(
+        self,
+        fixture_id: str,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "revolute_articulation",
+            {
+                "fixture_id": fixture_id,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def assess_spatial_requirements(
+        self,
+        *,
+        entity_id: str = "red_cylinder",
+        task_mode: str = "body_grasp",
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._call(
+            "assess_spatial_requirements",
+            {
+                "entity_id": entity_id,
+                "task_mode": task_mode,
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+    def revalidate_spatial_requirements(
+        self,
+        assessment_id: str,
+        *,
+        reference_clock_id: str | None = None,
+        reference_ns: int | None = None,
+    ) -> dict[str, Any]:
+        return self._call(
+            "revalidate_spatial_requirements",
+            {
+                "assessment_id": assessment_id,
+                "reference_clock_id": reference_clock_id,
+                "reference_ns": reference_ns,
+            },
+        )
+
+    def evaluate_viewpoints(
+        self,
+        assessment_id: str,
+        *,
+        candidates_xyz_m: Sequence[Sequence[float]],
+        reference_xyz_m: Sequence[float] | None = None,
+    ) -> dict[str, Any]:
+        return self._call(
+            "evaluate_viewpoints",
+            {
+                "assessment_id": assessment_id,
+                "candidates_xyz_m": [list(p) for p in candidates_xyz_m],
+                "reference_xyz_m": list(reference_xyz_m) if reference_xyz_m is not None else None,
+            },
+        )
+
+    def release_assessment(self, assessment_id: str) -> dict[str, Any]:
+        return self._call("release_assessment", {"assessment_id": assessment_id})
+
+
+class SceneViewer:
+    """Plane 3 (View): decoupled cursor-pinned geometry & projection endpoints for human UIs."""
+
+    def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
+        self._transport = transport
+        self._scene_id = str(scene_id)
+
+    def snapshot(
+        self,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.view(
+            self._scene_id,
+            "snapshot",
+            {"at_cursor": _cursor_opt(at_cursor), "expected_cursor": _cursor_opt(expected_cursor)},
+        )
+
+    def surfels(
+        self,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.view(
+            self._scene_id,
+            "surfels",
+            {"expected_cursor": _cursor_opt(expected_cursor)},
+        )
+
+    def surface_target_view(
+        self,
+        entity_id: str,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.view(
+            self._scene_id,
+            "surface_target_view",
+            {"entity_id": entity_id, "expected_cursor": _cursor_opt(expected_cursor)},
+        )
+
+    def project_active_entities(
+        self,
+        camera_obs_or_id: Any,
+        *,
+        include_affordances: bool = True,
+        query_points_xyz_m: Mapping[str, Sequence[float]] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._transport.view(
+            self._scene_id,
+            "project_active_entities",
+            {
+                "camera_obs_or_id": camera_obs_or_id,
+                "include_affordances": include_affordances,
+                "query_points_xyz_m": query_points_xyz_m,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                **kwargs,
+            },
+        )
+
+
+class SceneWatcher:
+    """Plane 4 (Watch): reactive change and 4D dynamic-event subscriptions."""
+
+    def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
+        self._transport = transport
+        self._scene_id = str(scene_id)
+
+    def changes_since(self, cursor: SceneCursor | Mapping[str, Any]) -> ChangeEventBatch:
+        return self._transport.changes_since(self._scene_id, SceneCursor.from_any(cursor))
+
+    def wait_for_changes(
+        self,
+        cursor: SceneCursor | Mapping[str, Any],
+        *,
+        timeout_s: float | None = 5.0,
+    ) -> ChangeEventBatch:
+        return self._transport.wait_for_changes(
+            self._scene_id,
+            SceneCursor.from_any(cursor),
+            timeout_s=timeout_s,
+        )
+
+    def watch(
+        self,
+        from_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        *,
+        timeout_s: float | None = None,
+        poll_interval_s: float = 0.5,
+        stop_event: Any = None,
+    ) -> Iterator[ChangeEventBatch]:
+        cur = SceneCursor.from_any(from_cursor) if from_cursor is not None else None
+        return self._transport.watch(
+            self._scene_id,
+            from_cursor=cur,
+            timeout_s=timeout_s,
+            poll_interval_s=poll_interval_s,
+            stop_event=stop_event,
+        )
+
+
+class SceneHandle:
+    """Client handle to one live stateful scene, exposing Write, Query, View, and Watch planes."""
+
+    def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
+        self._transport = transport
+        self._scene_id = str(scene_id)
+        self.writer = SceneWriter(transport, self._scene_id)
+        self.queries = SceneQueries(transport, self._scene_id)
+        self.viewer = SceneViewer(transport, self._scene_id)
+        self.watcher = SceneWatcher(transport, self._scene_id)
+
+    @property
+    def scene_id(self) -> str:
+        return self._scene_id
+
+    def info(self) -> SceneInfo:
+        return SceneInfo.from_dict(self._transport.get_scene_info(self._scene_id))
+
+    @property
+    def cursor(self) -> SceneCursor:
+        return self.info().cursor
+
+    def reset(
+        self,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        reason: str = "explicit_reset",
+    ) -> dict[str, Any]:
+        return self._transport.reset_scene(
+            self._scene_id,
+            {"expected_cursor": _cursor_opt(expected_cursor), "reason": reason},
+        )
+
+    def close(self) -> dict[str, Any]:
+        return self._transport.close_scene(self._scene_id)
+
+
+class SceneClient:
+    """Thin client for an EvidenceScene Stateful Spatial State Service."""
+
+    def __init__(self, transport: ServiceTransport) -> None:
+        self._transport = transport
+
+    @classmethod
+    def in_process(cls, service: LocalServiceDispatch) -> SceneClient:
+        """Attach directly to an in-process ``SceneService`` with zero-copy RGB-D ingestion."""
+        return cls(LocalTransport(service))
+
+    @classmethod
+    def connect(
+        cls,
+        url: str,
+        *,
+        timeout_s: float = 30.0,
+        use_shm: bool | None = None,
+    ) -> SceneClient:
+        """Connect to a running EvidenceScene daemon via ``http://host:port`` or ``unix:///path.sock``."""
+        return cls(HttpTransport(url, timeout_s=timeout_s, use_shm=use_shm))
+
+    @property
+    def is_local(self) -> bool:
+        return self._transport.is_local
+
+    def health(self) -> dict[str, Any]:
+        return self._transport.health()
+
+    def list_scenes(self) -> list[SceneInfo]:
+        return [SceneInfo.from_dict(item) for item in self._transport.list_scenes()]
+
+    def open_scene(
+        self,
+        scene_id: str | None = None,
+        *,
+        frame_id: str = "world",
+        if_exists: str = "attach",
+        voxel_size_m: float | None = None,
+        max_points: int | None = None,
+        planar_cell_size_m: float | None = None,
+        max_retained_rgbd_revisions: int | None = None,
+        max_retained_rgbd_bytes: int | None = None,
+        max_retained_rgbd_window_ns: int | None = None,
+    ) -> SceneHandle:
+        payload: dict[str, Any] = {
+            "scene_id": scene_id,
+            "frame_id": frame_id,
+            "if_exists": if_exists,
+            "voxel_size_m": voxel_size_m,
+            "max_points": max_points,
+            "planar_cell_size_m": planar_cell_size_m,
+            "max_retained_rgbd_revisions": max_retained_rgbd_revisions,
+            "max_retained_rgbd_bytes": max_retained_rgbd_bytes,
+            "max_retained_rgbd_window_ns": max_retained_rgbd_window_ns,
+        }
+        info = SceneInfo.from_dict(self._transport.open_scene(payload))
+        return SceneHandle(self._transport, info.scene_id)
+
+    def get_scene(self, scene_id: str) -> SceneHandle:
+        info = SceneInfo.from_dict(self._transport.get_scene_info(scene_id))
+        return SceneHandle(self._transport, info.scene_id)
+
+    def scene(self, scene_id: str) -> SceneHandle:
+        """Return a lazy handle bound to ``scene_id`` without a round-trip."""
+        return SceneHandle(self._transport, scene_id)
+
+    def close(self) -> None:
+        self._transport.close()
+
+    def __enter__(self) -> SceneClient:
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        self.close()

@@ -1,6 +1,6 @@
 # RFC: EvidenceScene v4.0.0 — 4D Volumetric Spatial State Engine
 
-- **Status**: Draft for Architecture Review (NO v4 implementation code until operator + SIRA coordinator sign-off)
+- **Status**: Implemented (v4.0.0) · Extended by Stateful Service Architecture ([`docs/architecture/evidencescene-service-architecture.md`](evidencescene-service-architecture.md))
 - **Author**: EvidenceScene Dev (`evidencescene#main`)
 - **Baseline**: `EvidenceScene v3.6.1` (`bf20240e` on `main`, `285 passed, 1 skipped`, strict DAG)
 - **Supersedes / Extends**: [`docs/architecture/evidencescene-v3.md`](evidencescene-v3.md) (Schema v1, v3.3–v3.6.1)
@@ -83,14 +83,17 @@ To dismantle the 5.6k-LOC `spatial_relations.py` monolith while keeping zero cyc
 
 | Subpackage | Responsibility | Allowed Internal Imports |
 | --- | --- | --- |
-| `primitives` | SE(3)/OBB math, RLE masks, camera projection, Lab signatures, geometry kernels | *(none — leaf layer)* |
-| `observability` | Schur factor-graph gate, task observability, freshness & clock domains | `primitives` |
-| `surface` | `RevisableSurfelMap`, `BoundedVoxelSlotGrid` (C11), `VolumetricClearanceField`, `BimodalForegroundExtractor`, planar/object meshes | `primitives`, `runtime` |
-| `tracking` | `MultiviewRgbdBackend`, `RgbdVisualOdometryAdapter`, `DynamicTracker4D` | `primitives`, `surface`, `observability` |
-| `volumetric` *(new)* | `VolumetricEntityGraph`, `ObjectState3D` builder, support/containment graph, `compute_scene_delta`, precision mating geometry | `primitives`, `surface` |
-| `relations` *(decomposed)* | Read-only spatial relation evaluators, articulation, affordance route-A/catalog/B, `contact_verification` | `primitives`, `surface`, `volumetric` |
-| `spatial_state` | Authoritative `SceneStore` (Schema v2), immutable `SpatialSnapshot`, `SceneChange` | `primitives`, `observability`, `surface`, `volumetric` |
-| `spatial_runtime` | Unified `EvidenceSceneRuntime` facade + backward-compatible v3 shims | all read-only layers + `spatial_state` |
+| `protocol` *(L0)* | Transport-agnostic wire contracts (`SceneCursor`, `SceneInfo`, `ChangeEventBatch`, typed errors, binary & POSIX-SHM RGB-D frame codecs, `ServiceTransport`) | *(none — zero heavy deps)* |
+| `client` *(L1)* | Thin client SDK (`SceneClient`, `SceneHandle`, `SceneWriter`, `SceneQueries`, `SceneViewer`, `SceneWatcher`, `LocalTransport`, `HttpTransport`) | `protocol` *(zero server/perception/cv2/scipy deps)* |
+| `primitives` *(L2)* | `CalibratedRGBDFrame`, SE(3)/OBB math, RLE masks, camera projection, Lab signatures, geometry kernels | `_accel` |
+| `observability` | Schur factor-graph gate, task observability, freshness & clock domains | `primitives`, `_accel` |
+| `surface` | `RevisableSurfelMap`, `BoundedVoxelSlotGrid` (C11), planar/object meshes | `primitives`, `runtime`, `_accel` |
+| `tracking` | `MultiviewRgbdBackend`, multi-view registration & gap recovery | `primitives`, `surface` |
+| `volumetric` | `VolumetricEntityGraph`, `ObjectState3D` builder, `VolumetricClearanceField`, `PrecisionMating`, `DynamicTracker4D`, `RgbdVisualOdometryAdapter` | `primitives` |
+| `spatial_state` | Authoritative MVCC `SceneStore` (Schema v2 + epoch-scoped articulation/view registries), immutable `SpatialSnapshot`, `SceneChange`, `wait_for_changes` | `protocol`, `primitives`, `observability`, `surface` |
+| `spatial_relations` & `affordance` | Read-only spatial relation evaluators, articulation, layered 3D affordance route-A/catalog/B, `contact_verification` | `primitives`, `spatial_state`, `volumetric` |
+| `spatial_runtime` | Single-scene `EvidenceSceneRuntime` engine + backward-compatible v3 shims | `contact_verification`, `observability`, `primitives`, `spatial_relations`, `spatial_state`, `surface`, `volumetric` |
+| `service` *(L4)* | Multi-scene `SceneService` (single-owner runtime + evaluator + affordance + idempotency window) & `SceneHTTPServer` (TCP/Unix-socket + SHM/binary + SSE) | `protocol`, `client`, core state & perception layers |
 
 ---
 
@@ -600,10 +603,11 @@ In v3.6.1, `SpatialRelationEvaluator` owns `_records_by_cursor`, `_bound_entitie
        - `affordance_anchors: Mapping[str, MeasuredAffordanceAnchor]`
        - `vo_alignments: Mapping[str, VOFrameAlignment]`
    - **Batched Atomic Transaction (`SceneStore.commit_bundle`)**: Replaces multi-revision per-entity loops (e.g. `_refresh_entity_lifecycles` emitting N revisions for N entities in v3.6.1) with a **single atomic revision** per perception tick (`cursor.revision += 1`) that commits surfaces, entity states, lifecycles, 4D tracks, and clearance field updates together, with one `SceneChange` batch record and deterministic `changes_since(cursor)`.
-2. **Single `EvidenceSceneRuntime` Facade**:
-   - Every v3 and v4 capability is directly callable on `EvidenceSceneRuntime` without instantiating temporary `SpatialRelationEvaluator` objects.
-   - All read-only queries accept `expected_cursor` (raising `RevisionConflict` on epoch/revision mismatch) and execute lock-free against immutable `SpatialSnapshot` + pinned versioned geometry handles (zero lock contention with writers).
-   - Bounded memory caps enforced uniformly on `entity_states_3d`, `entity_tracks_4d` sample rings, `clearance_field` slots, and retained `rgbd_views_by_cursor` (default sliding window = 32 revisions, configurable).
+2. **Stateful Spatial State Service (`SceneService` / `SceneHTTPServer` / `SceneClient`)**:
+   - Extends single-scene `EvidenceSceneRuntime` into a multi-scene stateful service (`docs/architecture/evidencescene-service-architecture.md`) where each managed scene owns ONE `EvidenceSceneRuntime`, ONE `SpatialRelationEvaluator`, and ONE `AffordanceAnalyzer` over the same `SceneStore` (including epoch-scoped prismatic/revolute articulation baselines cleared atomically on `reset()`).
+   - Exposes four orthogonal role-scoped planes (`scene.writer`, strictly read-only `scene.queries`, `scene.viewer`, and reactive `scene.watcher`) through a thin, zero-heavy-dep `SceneClient` working identically in-process (`LocalTransport`, zero-copy) and out-of-process (`evidencescene serve` over TCP/Unix-socket with POSIX SHM / raw binary RGB-D framing and SSE watch streams).
+   - All read-only queries accept explicit consistency modes (`latest`, historical `at_cursor`, or strict HEAD `expected_cursor` -> `RevisionConflict`) and execute lock-free against immutable `SpatialSnapshot` + pinned versioned geometry handles; write commands support bounded `transaction_id` idempotency.
+   - Bounded memory caps enforced uniformly on `entity_states_3d`, `entity_tracks_4d` sample rings, `clearance_field` slots, and retained `rgbd_views_by_cursor` (default sliding window = 32 revisions / 96 MiB, configurable).
 
 ---
 

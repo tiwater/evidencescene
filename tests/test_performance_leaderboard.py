@@ -185,6 +185,23 @@ def test_package_architecture_is_strict_dag() -> None:
     assert mod.main() == 0
 
 
+def test_architecture_check_resolves_relative_and_root_imports(tmp_path, monkeypatch, capsys):
+    from tools import check_arch
+
+    pkg = tmp_path / "evidencescene"
+    (pkg / "primitives").mkdir(parents=True)
+    (pkg / "protocol").mkdir(parents=True)
+    (pkg / "client").mkdir(parents=True)
+    (pkg / "primitives" / "sample.py").write_text("from .. import spatial_runtime\n")
+    (pkg / "spatial_runtime.py").write_text("from evidencescene import primitives\n")
+    (pkg / "protocol" / "bad_proto.py").write_text("import cv2\nfrom evidencescene import spatial_state\n")
+    (pkg / "client" / "bad_client.py").write_text("import scipy\nfrom evidencescene import service\n")
+    monkeypatch.setattr(check_arch, "PKG_ROOT", pkg)
+    assert check_arch.main() == 1
+    errors = capsys.readouterr().err
+    assert "[layer]" in errors and "[cycle]" in errors and "[thin-layer]" in errors
+
+
 def test_shared_object_example_binds_the_model_and_both_tasks_to_the_observation():
     import hashlib
     from examples.shared_object import EXAMPLE, replay

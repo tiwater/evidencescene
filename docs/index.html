@@ -23,6 +23,7 @@
         <li><a href="demo/">Demo</a></li>
         <li><a href="benchmark/">Benchmarks</a></li>
         <li><a href="#papers">Paper</a></li>
+        <li><a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md" target="_blank" rel="noopener">Developer Guide</a></li>
         <li><a href="https://github.com/tiwater/evidencescene" target="_blank" rel="noopener">Code</a></li>
       </ul>
     </div>
@@ -274,6 +275,7 @@
       </div>
 
       <div class="abstract-box">
+        <p><strong>Run as a stateful spatial state service.</strong> Multi-camera drivers, 4D trackers, human 3D viewers, and planning agents operate asynchronously at decoupled rates. EvidenceScene v4 exposes one authoritative <code>SceneStore</code> per managed scene across four orthogonal planes (<code>writer</code>, strictly read-only <code>queries</code>, <code>viewer</code>, and reactive <code>watcher</code>) through a thin, zero-heavy-dependency <code>SceneClient</code>—supporting both zero-copy in-process embedding (<code>SceneClient.in_process</code>) and standalone multi-process deployment (<code>evidencescene serve</code> over TCP/Unix-socket with POSIX shared-memory / binary RGB-D framing and SSE subscriptions). <a href="https://github.com/tiwater/evidencescene/blob/main/docs/architecture/evidencescene-service-architecture.md">Service architecture specification</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md">v4 developer guide</a>.</p>
         <p><strong>Follow the part across actions.</strong> In a synthetic placement test, v4 identified a cube entering and later leaving a container. When a screen hid an object in a separate test, its location became uncertain. A planner can use this distinction when deciding whether it has enough evidence to start the next step.</p>
         <p><strong>Resolve the geometry that guides the next step.</strong> In a paired replay, a 4 mm-wide rod stayed fixed while the table behind it moved and changed color. V3.6.1 reported a change in the rod’s region. V4 isolated the rod and correctly reported it unchanged. Separate tests measured rod and rim centers and checked alignment at a bore. <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired v3.6.1 and v4 results</a>.</p>
         <p>These tests measure the reconstruction capabilities that drove v4 development. The next question for leaderboard evaluation is how often those gains carry through to a completed episode.</p>

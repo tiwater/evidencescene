@@ -548,7 +548,55 @@ def main(argv: list[str] | None = None) -> int:
     handoff = sub.add_parser("scene-handoff", help="Select and revise a tabletop point shared with an agent")
     handoff.add_argument("--interactive", action="store_true", help="Choose the two measured vertices in the terminal")
 
+    serve_p = sub.add_parser(
+        "serve",
+        help="Start the long-lived EvidenceScene stateful spatial state service daemon",
+    )
+    serve_p.add_argument("--host", default="127.0.0.1", help="Bind host for TCP HTTP/SSE service")
+    serve_p.add_argument("--port", type=int, default=8765, help="Bind port for TCP HTTP/SSE service")
+    serve_p.add_argument("--unix-socket", type=Path, default=None, help="Bind a local Unix domain socket instead of TCP")
+    serve_p.add_argument("--scene-id", default=None, help="Optional initial scene_id to open at startup")
+    serve_p.add_argument("--frame-id", default="world", help="World frame ID for the initial scene")
+    serve_p.add_argument("--max-scenes", type=int, default=32, help="Maximum concurrent scenes hosted")
+
+    status_p = sub.add_parser("status", help="Inspect health and active scenes on a running EvidenceScene service")
+    status_p.add_argument("--url", default="http://127.0.0.1:8765", help="Service URL (http://... or unix:///...)")
+    status_p.add_argument("--json", action="store_true", help="Emit JSON output")
+
     args = parser.parse_args(argv)
+
+    if args.command == "serve":
+        from evidencescene.service import SceneHTTPServer, SceneService
+
+        svc = SceneService(max_scenes=args.max_scenes)
+        if args.scene_id:
+            svc.open_scene({"scene_id": args.scene_id, "frame_id": args.frame_id})
+        server = SceneHTTPServer(svc, host=args.host, port=args.port, unix_socket=args.unix_socket)
+        print(f"EvidenceScene stateful service listening on {server.url}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.stop()
+        return 0
+
+    if args.command == "status":
+        from evidencescene.client import SceneClient
+
+        with SceneClient.connect(args.url) as client:
+            health = client.health()
+            scenes = [s.to_dict() for s in client.list_scenes()]
+        report = {"url": args.url, "health": health, "scenes": scenes}
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(f"Service: {args.url} ({health.get('status')}, protocol={health.get('protocol_version')})")
+            print(f"Scenes ({len(scenes)}):")
+            for sc in scenes:
+                cur = sc["cursor"]
+                print(f"  - {sc['scene_id']} (frame={sc['frame_id']}, epoch={cur['epoch']}, rev={cur['revision']})")
+        return 0
 
     if args.command == "scene-handoff":
         from evidencescene.scene_handoff import run_scene_handoff

@@ -2269,10 +2269,25 @@ class EvidenceSceneRuntime:
             "wall_ms": float(wall_ms_val),
         }
 
-    def snapshot_dict(self) -> dict[str, Any]:
+    def snapshot_dict(
+        self,
+        *,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Return canonical Schema v2 SpatialSnapshot JSON (strictly additive superset of v1)."""
         with self._lock:
-            snap = self._store.snapshot()
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if cursor is not None:
+                q_cur = self._parse_cursor(cursor)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Requested snapshot cursor belongs to a different or reset epoch", cursor=head.cursor)
+                snap = self._store.snapshot_at(q_cur)
+                if snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            else:
+                snap = head
             meta = (
                 dict(self._entity_measured_primitives),
                 self._evidence_source,
@@ -2292,10 +2307,27 @@ class EvidenceSceneRuntime:
         with self._lock:
             return self._store.snapshot()
 
-    def surfels_payload(self) -> dict[str, Any]:
+    def snapshot_at(self, cursor: SceneCursor | Mapping[str, Any]) -> SpatialSnapshot:
+        """Read a retained historical snapshot pinned to ``cursor``, failing closed if evicted."""
+        with self._lock:
+            head = self._store.snapshot()
+            q_cur = self._parse_cursor(cursor)
+            if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict("Requested snapshot cursor belongs to a different or reset epoch", cursor=head.cursor)
+            snap = self._store.snapshot_at(q_cur)
+            if snap is None:
+                raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            return snap
+
+    def surfels_payload(
+        self,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Return optional raw corroborated RGB-D surfels pinned to current cursor."""
         with self._lock:
             snap = self._store.snapshot()
+            self._require_cursor(snap, expected_cursor)
             return {
                 "cursor": self._cursor_dict(snap.cursor),
                 "voxel_size_m": self._voxel_size_m,
@@ -2304,11 +2336,26 @@ class EvidenceSceneRuntime:
                 "surfels": [row.copy() for row in self._last_surfels],
             }
 
-    def changes_since(self, *, scene_id: str, epoch: int, revision: int) -> dict[str, Any]:
-        """Query contiguous revision changes or signal `resnapshot_required`."""
-        batch = self._store.changes_since(SceneCursor(str(scene_id), int(epoch), int(revision)))
+    def _serialize_change_batch(self, batch: Any, since_cursor: SceneCursor) -> dict[str, Any]:
+        snap = batch.snapshot
+        dynamic_events: list[dict[str, Any]] = []
+        if not batch.resnapshot_required and snap.entity_tracks_4d:
+            seen_ids: set[str] = set()
+            for track in snap.entity_tracks_4d.values():
+                for ev in getattr(track, "recent_events", ()):
+                    ev_cur = getattr(ev, "cursor", None)
+                    if (
+                        ev_cur is not None
+                        and ev_cur.scene_id == since_cursor.scene_id
+                        and ev_cur.epoch == since_cursor.epoch
+                        and ev_cur.revision > since_cursor.revision
+                    ):
+                        ev_id = str(getattr(ev, "event_id", ""))
+                        if ev_id not in seen_ids:
+                            seen_ids.add(ev_id)
+                            dynamic_events.append(ev.to_dict() if hasattr(ev, "to_dict") else dict(ev))
         return {
-            "cursor": self._cursor_dict(batch.snapshot.cursor),
+            "cursor": self._cursor_dict(snap.cursor),
             "resnapshot_required": bool(batch.resnapshot_required),
             "changes": [
                 {
@@ -2319,7 +2366,46 @@ class EvidenceSceneRuntime:
                 }
                 for c in batch.changes
             ],
+            "dynamic_events": dynamic_events,
         }
+
+    def changes_since(
+        self,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        *,
+        scene_id: str | None = None,
+        epoch: int | None = None,
+        revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Query contiguous revision changes or signal `resnapshot_required`."""
+        if cursor is not None:
+            parsed = self._parse_cursor(cursor)
+        elif scene_id is not None and epoch is not None and revision is not None:
+            parsed = SceneCursor(str(scene_id), int(epoch), int(revision))
+        else:
+            raise ValueError("Provide cursor or (scene_id, epoch, revision)")
+        batch = self._store.changes_since(parsed)
+        return self._serialize_change_batch(batch, parsed)
+
+    def wait_for_changes(
+        self,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        *,
+        scene_id: str | None = None,
+        epoch: int | None = None,
+        revision: int | None = None,
+        timeout: float | None = 5.0,
+        stop_event: Any = None,
+    ) -> dict[str, Any]:
+        """Block up to ``timeout`` seconds for the next committed revision or reset."""
+        if cursor is not None:
+            parsed = self._parse_cursor(cursor)
+        elif scene_id is not None and epoch is not None and revision is not None:
+            parsed = SceneCursor(str(scene_id), int(epoch), int(revision))
+        else:
+            raise ValueError("Provide cursor or (scene_id, epoch, revision)")
+        batch = self._store.wait_for_changes(parsed, timeout=timeout, stop_event=stop_event)
+        return self._serialize_change_batch(batch, parsed)
 
     # ------------------------------------------------------------------
     # Task-Conditioned Observability, Revalidation, Active Perception & Selection
@@ -3048,12 +3134,22 @@ class EvidenceSceneRuntime:
         *,
         entity_id: str | None = None,
         states: Sequence[str] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Read current entity lifecycle records directly from the authoritative `SceneStore`."""
+        """Read committed entity lifecycle records directly from the authoritative `SceneStore`."""
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, expected_cursor)
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if cursor is not None:
+                q_cur = self._parse_cursor(cursor)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Requested cursor belongs to a different or reset epoch", cursor=head.cursor)
+                snap = self._store.snapshot_at(q_cur)
+                if snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            else:
+                snap = head
             allowed = set(states) if states is not None else None
             if entity_id is not None:
                 rec = snap.entity_lifecycles.get(str(entity_id))
@@ -3281,12 +3377,22 @@ class EvidenceSceneRuntime:
         self,
         *,
         entity_id: str | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Read committed 3D volumetric entity states and relation edges from ``SceneStore``."""
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, expected_cursor)
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if cursor is not None:
+                q_cur = self._parse_cursor(cursor)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Requested cursor belongs to a different or reset epoch", cursor=head.cursor)
+                snap = self._store.snapshot_at(q_cur)
+                if snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            else:
+                snap = head
             if entity_id is not None:
                 st = snap.entity_states_3d.get(str(entity_id))
                 return {

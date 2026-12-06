@@ -5,13 +5,13 @@
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Paper (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
+[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Paper (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide (v4)**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
 
 </div>
 
 ---
 
-EvidenceScene gives a robot operator and a planning agent a common reference for an object, its geometry and the observations that support it. When an operator changes a selection, the planner can check the revision before moving and recover the current target. The host application renders the scene and controls the robot.
+EvidenceScene is a **stateful spatial state service** that gives a robot operator and a planning agent a common, revision-pinned reference for objects, measured 3D geometry, physical relations, and supporting observations. Multiple producers (calibrated RGB-D cameras, 4D trackers, robot controllers, and human operators) write into one authoritative `SceneStore`, while 3D viewers, planning agents, and reactive watchers read and subscribe concurrently—either embedded zero-copy in-process or via a standalone local daemon (`evidencescene serve`). The host application renders the scene and controls the robot.
 
 ## Change the inspection point before the robot moves
 
@@ -224,7 +224,7 @@ Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewR
 
 ## 🛠️ Installation & Quick Start
 
-For v4, [connect a calibrated RGB-D camera, query a scene change and inspect the matching point cloud](docs/v4-developer-guide.md).
+EvidenceScene v4 runs as a **stateful spatial state service** ([architecture spec](docs/architecture/evidencescene-service-architecture.md) · [v4 developer guide](docs/v4-developer-guide.md)) supporting both zero-copy in-process embedding (`SceneClient.in_process`) and standalone multi-client daemon mode (`evidencescene serve` + `SceneClient.connect`) across four orthogonal planes (`writer`, `queries`, `viewer`, `watcher`).
 
 Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc3 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3) with the interactive operator and agent handoff.
 
@@ -235,6 +235,12 @@ git clone https://github.com/tiwater/evidencescene.git
 cd evidencescene
 pip install -e ".[dev]"
 pytest
+
+# Run the multi-client stateful service example (camera producer + viewer + agent + live SSE watcher)
+python examples/v4_stateful_service.py
+
+# Or start a long-lived service daemon (TCP HTTP/SSE or Unix socket with POSIX SHM RGB-D)
+evidencescene serve --host 127.0.0.1 --port 8765 --scene-id cell_01
 
 # Select a measured tabletop point, revise it and inspect the agent’s decision
 evidencescene scene-handoff --interactive
@@ -309,12 +315,12 @@ The default backend reports `tracking_gauge_reference` on each result and retain
 
 ```text
 evidencescene/
-├── evidencescene/          # Standalone Apache-2.0 Python library (surface, tracking, observability, runtime, teleop, metrics)
+├── evidencescene/          # Stateful Spatial State Service (protocol, client, service, volumetric, surface, tracking, observability, primitives, affordance, spatial_relations, spatial_runtime, spatial_state)
 ├── benchmarks/             # SHA-256 verified evaluation receipts, kernel-v1 suite, and Colab/competitor harnesses
 ├── papers/                 # LaTeX sources & compiled unified arXiv preprint PDF
-├── docs/                   # Interactive WebGL 3D project page (https://tiwater.github.io/evidencescene/)
-├── examples/               # Runnable end-to-end pipeline script
-└── tests/                  # Unit and regression test suite
+├── docs/                   # Developer guide, architecture specs & interactive WebGL 3D project page
+├── examples/               # Multi-client stateful service, SIRA retargeting, and tabletop examples
+└── tests/                  # Unit, service-transport, and regression test suite
 ```
 
 ## 🔖 Citation
