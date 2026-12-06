@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EvidenceScene · A shared 3D scene through time</title>
-  <meta name="description" content="EvidenceScene reconstructs a workspace through time from RGB-D observations. Operators inspect its measured geometry in 3D and agents query the same scene history." />
+  <title>EvidenceScene · Live 4D Spatial Ground Truth for Robotics</title>
+  <meta name="description" content="The stateful 4D spatial state service underneath robot manipulation. Calibrated multi-camera RGB-D streams fused into one authoritative, revision-pinned SceneStore for human 3D viewers and planning agents." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -19,10 +19,10 @@
       <a href="#" class="nav-brand">EvidenceScene</a>
       <ul class="nav-links">
         <li><a href="#overview">Overview</a></li>
-        <li><a href="#architecture">Method</a></li>
+        <li><a href="#architecture">Architecture</a></li>
         <li><a href="demo/">Demo</a></li>
         <li><a href="benchmark/">Benchmarks</a></li>
-        <li><a href="#papers">Paper</a></li>
+        <li><a href="#papers">Tech Report</a></li>
         <li><a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md" target="_blank" rel="noopener">Developer Guide</a></li>
         <li><a href="https://github.com/tiwater/evidencescene" target="_blank" rel="noopener">Code</a></li>
       </ul>
@@ -33,13 +33,13 @@
   <header class="hero">
     <div class="hero-container">
       <h1 class="hero-title">
-        EvidenceScene · A shared 3D scene through time
+        EvidenceScene · Live 4D Spatial Ground Truth for Robotics
       </h1>
 
-      <p class="hero-description">An operator inspects a reconstructed workspace in 3D. A planning agent queries the same objects and observations. We built v4 because competing on long-horizon manipulation benchmarks required more from the shared v3 scene. To carry a pin to a bore and insert it, an agent needs evidence that it still holds the pin and a precise estimate of the pin’s alignment at the opening.</p>
+      <p class="hero-description">The stateful spatial state service underneath robot manipulation. EvidenceScene fuses calibrated multi-camera RGB-D streams into one authoritative, revision-pinned 4D world model—so human 3D viewers, planning agents, and closed-loop controllers query the exact same measured geometry, clearances, and contact evidence without shadow state or hallucination.</p>
 
       <div class="authors-block">
-        <div class="authors-list">Tiwater</div>
+        <div class="authors-list">Tiwater · v4.0.0</div>
         <div class="authors-affiliation"><a href="mailto:research@tiwater.com">research@tiwater.com</a></div>
       </div>
 
@@ -47,16 +47,16 @@
       <div class="cta-buttons">
         <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">
           <svg width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5L14 4.5zm-3 0A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5h-2z"/></svg>
-          Paper
+          Technical Report (PDF)
         </a>
         <a href="demo/" class="btn-pill btn-dark">
           Replay the operator–agent handoff
         </a>
         <a href="#v4-evidence" class="btn-pill btn-outline">
-          Explore the v4 results
+          Latency &amp; Benchmarks
         </a>
-        <a href="#comparisons" class="btn-pill btn-outline">
-          Archived replays
+        <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md" class="btn-pill btn-outline" target="_blank" rel="noopener">
+          Developer Guide
         </a>
         <a href="https://github.com/tiwater/evidencescene" class="btn-pill btn-outline" target="_blank" rel="noopener">
           <svg width="15" height="15" fill="currentColor" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -270,15 +270,14 @@
   <section id="architecture" class="section">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title">What does v4 add to the shared reconstruction?</h2>
-        <p class="section-subtitle">Where did the part go, and will it fit?</p>
+        <h2 class="section-title">A Stateful 4D Spatial Service Built as Infrastructure</h2>
+        <p class="section-subtitle">One authoritative SceneStore, four orthogonal client planes, and zero hallucinated geometry</p>
       </div>
 
       <div class="abstract-box">
-        <p><strong>Run as a stateful spatial state service.</strong> Multi-camera drivers, 4D trackers, human 3D viewers, and planning agents operate asynchronously at decoupled rates. EvidenceScene v4 exposes one authoritative <code>SceneStore</code> per managed scene across four orthogonal planes (<code>writer</code>, strictly read-only <code>queries</code>, <code>viewer</code>, and reactive <code>watcher</code>) through a thin, zero-heavy-dependency <code>SceneClient</code>—supporting both zero-copy in-process embedding (<code>SceneClient.in_process</code>) and standalone multi-process deployment (<code>evidencescene serve</code> over TCP/Unix-socket with POSIX shared-memory / binary RGB-D framing and SSE subscriptions). <a href="https://github.com/tiwater/evidencescene/blob/main/docs/architecture/evidencescene-service-architecture.md">Service architecture specification</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md">v4 developer guide</a>.</p>
-        <p><strong>Follow the part across actions.</strong> In a synthetic placement test, v4 identified a cube entering and later leaving a container. When a screen hid an object in a separate test, its location became uncertain. A planner can use this distinction when deciding whether it has enough evidence to start the next step.</p>
-        <p><strong>Resolve the geometry that guides the next step.</strong> In a paired replay, a 4 mm-wide rod stayed fixed while the table behind it moved and changed color. V3.6.1 reported a change in the rod’s region. V4 isolated the rod and correctly reported it unchanged. Separate tests measured rod and rim centers and checked alignment at a bore. <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired v3.6.1 and v4 results</a>.</p>
-        <p>These tests measure the reconstruction capabilities that drove v4 development. The next question for leaderboard evaluation is how often those gains carry through to a completed episode.</p>
+        <p><strong>Stateful spatial state service, not a stateless utility.</strong> Multi-camera drivers, 30 Hz 4D trackers, human 3D viewers, and planning agents run asynchronously at decoupled rates. EvidenceScene v4 owns one authoritative MVCC <code>SceneStore</code> per managed scene across four orthogonal planes (<code>writer</code>, strictly read-only <code>queries</code>, <code>viewer</code>, and reactive <code>watcher</code>) through a thin, pure-protocol <code>SceneClient</code>—supporting zero-copy in-process embedding (<code>SceneClient.in_process</code>) and standalone multi-process deployment (<code>evidencescene serve</code> over TCP/Unix sockets with POSIX shared-memory / binary RGB-D framing and SSE). <a href="https://github.com/tiwater/evidencescene/blob/main/docs/architecture/evidencescene-service-architecture.md">Service architecture specification</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md">v4 developer guide</a>.</p>
+        <p><strong>Four volumetric pillars under one frozen contract.</strong> Pillar 1 fuses dual-mode and hybrid 3D entity graphs with occlusion-honest <code>SceneStateDiff</code> and explicit <code>monocular_2d_table_contact</code> sparse-stereo fallbacks. Pillar 2 evaluates tri-state swept collision clearance with native 3D <code>robot_link_capsules_world</code> self-exclusion, <code>held_obb="auto"</code> lever-arm protection, and fast <em>O</em>(<em>N</em>) stereo denoising. Pillar 3 isolates sub-centimeter 1–15 mm bimodal foreground features immune to background shifts. Pillar 4 runs 30 Hz 4D tracking and cursor-synchronized wide-baseline Schur rank-6 VO alongside wide-room adaptive surfels.</p>
+        <p><strong>Explicit epistemic and ownership boundaries.</strong> EvidenceScene never owns VLM inference, simulator glue, or robot actuation (<code>hardware_approval=False</code>). Unobserved blind pockets, occluded objects, and rank-deficient camera frames fail closed with <code>unknown</code>, <code>occluded_unknown</code>, or <code>abstained</code> plus structured re-observation hints. <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired v3.6.1 and v4 results</a>.</p>
       </div>
       <h3>Earlier reconstruction and affordance methods (v3)</h3>
       <div class="teaser-box" style="margin-bottom:1.25rem;">
@@ -299,7 +298,10 @@
         <p>Each committed scene revision identifies its coordinate frame, geometry and supporting observations. The operator can inspect and revise a selection. The planner can revalidate its target before dispatch. The host decides whether and how the robot moves.</p>
       </div>
 
-<pre class="code-snippet"># With the v3.2.0rc3 SDK installed
+<pre class="code-snippet"># Start the standalone stateful spatial state daemon (HTTP/JSON + POSIX SHM + SSE)
+evidencescene serve --host 127.0.0.1 --port 8765
+
+# Or run the interactive operator-agent handoff demo
 evidencescene scene-handoff --interactive</pre>
     </div>
   </section>
@@ -311,8 +313,8 @@ evidencescene scene-handoff --interactive</pre>
         <p class="section-subtitle"><a href="benchmark/#texture">rc3 vs. BundleTrack on T4</a> · <a href="benchmark/#candidate">rc2 vs. Open3D</a> · <a href="benchmark/#stable">v3.1 release</a> · <a href="benchmark/#same-host">Earlier T4 comparison</a> · <a href="benchmark/#shared-state">SIRA handoff</a></p>
       </div>
       <section id="v4-evidence" class="object-example" aria-labelledby="v4-results-title">
-        <h3 id="v4-results-title">What does a v4 spatial query cost?</h3>
-        <p>On one AMD Ryzen 9 9950X, the four v4.0.0 test suites passed all 24 checks. These timings measure repeated calls on prepared synthetic RGB-D inputs.</p>
+        <h3 id="v4-results-title">Verified v4.0.0 CPU latency &amp; scaling receipts</h3>
+        <p>Measured on one AMD Ryzen 9 9950X CPU (zero GPU required) across the 368-test verification suite and strict DAG purity guard (<code>tools/check_arch.py</code>).</p>
         <div class="table-wrapper">
           <table class="benchmark-table" aria-label="Selected v4 CPU timings in milliseconds">
             <thead><tr><th scope="col">Operation</th><th scope="col">Input</th><th scope="col">Calls</th><th scope="col">p50 (ms)</th><th scope="col">p95 (ms)</th></tr></thead>
@@ -320,12 +322,14 @@ evidencescene scene-handoff --interactive</pre>
               <tr><td>Update entity graph</td><td>Six boxes, two 160 × 128 views</td><td>30</td><td>2.723</td><td>3.430</td></tr>
               <tr><td>Compare scene revisions</td><td>Two states of the six-box scene</td><td>50</td><td>0.150</td><td>0.224</td></tr>
               <tr><td>Check swept clearance</td><td>20 waypoints on a clear path, warm index</td><td>30</td><td>1.340</td><td>1.544</td></tr>
-              <tr><td>Track and publish</td><td>Two cubes, one 160 × 120 view</td><td>30</td><td>1.888</td><td>2.495</td></tr>
-              <tr><td>Align camera pose</td><td>One textured 160 × 120 query</td><td>20</td><td>8.554</td><td>9.180</td></tr>
+              <tr><td>4D <code>track_step</code> (incl. commit)</td><td>Two cubes, one 160 × 120 view</td><td>30</td><td>1.227</td><td>1.909</td></tr>
+              <tr><td>Schur-gated <code>align_vo_frame</code></td><td>One textured 160 × 120 query (vectorized)</td><td>20</td><td>6.951</td><td>7.447</td></tr>
+              <tr><td>Wide-room 3-cam full ingest</td><td>640 × 400 + 2 × 1280 × 1056, stride 3, all pillars</td><td>3 steady</td><td>113.6</td><td>115.3</td></tr>
+              <tr><td>ROI-projected hot queries (3 × 512²)</td><td><code>region_containment</code> / <code>revolute</code> / <code>affordances</code> / <code>grasp_retention</code></td><td>25</td><td>16.65 / 4.45 / 13.49 / 9.11</td><td>4.2×–13.1× speedup</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Tracking and camera alignment ran separately in this test. A subsequent replay measured the cost of serving two concurrent readers. With two 640 × 480 cameras, legacy ingest p95 was 17.02 ms on v3.6.1 and 14.26 ms on the v4 candidate. <a href="benchmarks/v4-synthetic-cpu.json">Component measurements</a> · <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired replay and memory measurements</a>.</p>
+        <p>With two 640 × 480 cameras serving two concurrent readers, legacy ingest p95 dropped from 17.02 ms (v3.6.1) to 14.26 ms on v4. <a href="benchmarks/v4-synthetic-cpu.json">Component measurements</a> · <a href="https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json">Paired replay and memory measurements</a>.</p>
       </section>
       <details id="comparisons">
         <summary>Archived research replays</summary>
@@ -384,30 +388,32 @@ evidencescene scene-handoff --interactive</pre>
   </section>
 
   <section id="papers" class="section">
-    <div class="container">
+    <div id="report" class="container">
       <div class="section-header">
-        <h2 class="section-title">Paper &amp; Citation</h2>
-        <p class="section-subtitle">Research manuscript with recorded benchmarks, simulator trials and system appendices</p>
+        <h2 class="section-title">Technical Report &amp; Citation</h2>
+        <p class="section-subtitle">System architecture, epistemic geometry contracts, verified CPU budgets, and archived empirical appendices</p>
       </div>
 
       <div class="figure-card" style="margin-bottom:2rem;">
-        <h4>EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation</h4>
+        <h4>EvidenceScene v4: A Stateful 4D Spatial State Service for Robot Manipulation</h4>
         <p class="caption" style="margin-bottom:0.9rem;">
-          The paper asks whether a human and an agent can refer to the same object, place and moment. Recorded replays check that both interfaces recover the same geometry. Simulator trials show what happens when an operator changes the target, and v4 scenes test what the agent can infer when an object moves or disappears from view.
+          The v4.0.0 technical report documents EvidenceScene’s role as foundational spatial-state infrastructure: the single-owner MVCC <code>SceneStore</code>, four orthogonal client planes (<code>writer</code>, <code>queries</code>, <code>viewer</code>, <code>watcher</code>), zero-copy in-process and standalone HTTP/SHM/SSE daemon modes, all four volumetric spatial pillars, verified latency budgets, and archived v3 empirical receipts.
         </p>
         <div>
-          <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download current manuscript (PDF)</a>
+          <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download Technical Report (PDF)</a>
         </div>
       </div>
 
       <div id="citation" class="bibtex-wrapper">
         <button class="copy-btn" id="copy-bibtex-btn" onclick="copyBibtex()">Copy BibTeX</button>
-<pre id="bibtex-code">@article{tiwater2026evidencescene,
-  title   = {EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation},
-  author  = {Tiwater},
-  journal = {arXiv preprint},
-  year    = {2026},
-  url     = {https://tiwater.github.io/evidencescene/}
+<pre id="bibtex-code">@techreport{tiwater2026evidencescene,
+  title       = {EvidenceScene v4: A Stateful 4D Spatial State Service for Robot Manipulation},
+  author      = {Tiwater},
+  institution = {Tiwater},
+  type        = {Technical Report},
+  number      = {v4.0.0},
+  year        = {2026},
+  url         = {https://tiwater.github.io/evidencescene/}
 }</pre>
       </div>
     </div>

@@ -1,11 +1,11 @@
 <div align="center">
 
-# EvidenceScene: An Evidence-Aware Spatial State Runtime for Robot Manipulation
+# EvidenceScene · Live 4D Spatial Ground Truth for Robotics
 
-**Tiwater**<br>
+**Tiwater · v4.0.0**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Paper (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide (v4)**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
+[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide (v4)**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
 
 </div>
 
@@ -317,7 +317,7 @@ The default backend reports `tracking_gauge_reference` on each result and retain
 evidencescene/
 ├── evidencescene/          # Stateful Spatial State Service (protocol, client, service, volumetric, surface, tracking, observability, primitives, affordance, spatial_relations, spatial_runtime, spatial_state)
 ├── benchmarks/             # SHA-256 verified evaluation receipts, kernel-v1 suite, and Colab/competitor harnesses
-├── papers/                 # LaTeX sources & compiled unified arXiv preprint PDF
+├── papers/                 # LaTeX sources & compiled Technical Report PDF
 ├── docs/                   # Developer guide, architecture specs & interactive WebGL 3D project page
 ├── examples/               # Multi-client stateful service, SIRA retargeting, and tabletop examples
 └── tests/                  # Unit, service-transport, and regression test suite
@@ -326,12 +326,14 @@ evidencescene/
 ## 🔖 Citation
 
 ```bibtex
-@article{tiwater2026evidencescene,
-  title   = {{EvidenceScene}: An Evidence-Aware Spatial State Runtime for Robot Manipulation},
-  author  = {{Tiwater}},
-  journal = {arXiv preprint},
-  year    = {2026},
-  url     = {https://tiwater.github.io/evidencescene/}
+@techreport{tiwater2026evidencescene,
+  title       = {{EvidenceScene v4}: A Stateful 4D Spatial State Service for Robot Manipulation},
+  author      = {{Tiwater}},
+  institution = {{Tiwater}},
+  type        = {Technical Report},
+  number      = {v4.0.0},
+  year        = {2026},
+  url         = {https://tiwater.github.io/evidencescene/}
 }
 ```
 

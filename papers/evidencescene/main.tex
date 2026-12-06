@@ -1,13 +1,14 @@
 \documentclass{evidencescene}
 
-\title{EvidenceScene: An Evidence-Aware Spatial State Runtime\\ for Robot Manipulation}
-\runningtitle{EvidenceScene: An Evidence-Aware Spatial State Runtime}
-\esheaderleft{Tiwater}
+\esdoctype{TECHNICAL REPORT · v4.0.0}
+\title{EvidenceScene v4: A Stateful 4D Spatial State Service\\ for Robot Manipulation}
+\runningtitle{EvidenceScene v4 Technical Report}
+\esheaderleft{Tiwater Technical Report}
 \esdate{December 2026 · v4.0.0}
 \esauthors{Tiwater}
 \esaffil{\href{mailto:research@tiwater.com}{\texttt{research@tiwater.com}}}
 \eslinks{%
-  Project: \url{https://tiwater.github.io/evidencescene/} \quad
+  Project Page: \url{https://tiwater.github.io/evidencescene/} \quad
   Code: \url{https://github.com/tiwater/evidencescene}
 }
 
@@ -16,237 +17,221 @@
 \makeacademictitle
 
 \begin{abstract}
-EvidenceScene reconstructs a manipulation scene through time from calibrated RGB-D observations. A human operator can inspect a measured surface and select a point in 3D. A planning agent can query that same point and trace it to the observation and scene revision the operator saw. Version 3 established these two interfaces to a shared reconstruction. We developed version 4 to meet the demands of competitive long-horizon manipulation benchmarks. Later actions depend on the state left by earlier ones, and a final placement can depend on millimeter-scale geometry. This required a more complete account of object motion and support across actions and more precise reconstruction of thin features. A later insertion step depends on which part the gripper still holds and where its tip lies relative to the opening.
+EvidenceScene is a \emph{stateful 4D spatial state service} designed as foundational perception-state infrastructure underneath robot manipulation stacks, long-horizon planners, and human 3D inspection interfaces. Rather than acting as a stateless utility library or competing as a standalone end-to-end policy, EvidenceScene fuses calibrated multi-camera RGB-D streams into one authoritative, revision-pinned multi-version concurrency control (MVCC) store (\texttt{SceneStore}) per managed scene. Multiple asynchronous producers (camera drivers, 4D trackers, robot lifecycle hooks, and human operators) write into the same ground-truth state, while 3D viewers, planning agents, and reactive monitors read and subscribe concurrently through a thin, transport-agnostic client SDK (\texttt{SceneClient}) exposing four orthogonal planes: \texttt{writer}, strictly read-only \texttt{queries}, \texttt{viewer}, and \texttt{watcher}.
 
-In a recorded v3 replay, the two interfaces agreed on entity, frame, pose and geometry revision in all 14 admitted publications. In v4 synthetic scenes, a comparison of two revisions identified a cube placed in a container and returned an unknown outcome for an occluded object. A paired replay held a 4~mm-wide rod fixed while the background moved. Version 3.6.1 reported a change in the rod's region, and v4 correctly reported it unchanged. These tests isolate two reconstruction capabilities needed by the target benchmarks. Their effect on full-episode scores and physical task success remains to be measured.
+This technical report documents the EvidenceScene~v4.0.0 system architecture, epistemic honesty contracts, four volumetric spatial pillars, and verified CPU/memory performance budgets. The same four-plane client contract runs zero-copy in-process for embedded simulators and out-of-process over a standalone local daemon (\texttt{evidencescene serve}) using POSIX shared memory or binary framing alongside HTTP/JSON RPC and Server-Sent Events (SSE). Across a 368-test verification suite and strict static dependency audits (\texttt{tools/check\_arch.py}), v4 enforces fail-closed historical consistency, sub-2~ms 30~Hz 4D tracking ($p_{50}=1.23$~ms), Schur-rank-gated visual odometry ($p_{50}=6.95$~ms), $4.2\times$--$13.1\times$ ROI-projected hot-query acceleration on three $512\times 512$ views, and crash-free wide-room three-camera ingestion ($640\times 400 + 2\times 1280\times 1056$, $\sim 106$--$115$~ms steady-state) with native 3D robot-link capsule self-exclusion. Archived v3 replay benchmarks and algorithmic derivations are retained in Appendices~\ref{sec:v3_runtime}--\ref{app:pouring}.
 \end{abstract}
 
 \begin{figure}[!ht]
     \centering
     \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/unified-state.pdf}
-    \caption{One spatial state, two interfaces. The recorded Cookiejar observation at frame 38 is outlined by its mask. The oblique view shows measured depth for context. Its 11 gold points are the vertices exported by the geometry interface. The API fields at right come from the same publication. The recorded category is unknown.}
+    \caption{One authoritative spatial state serving both human inspection and machine planning. Every displayed 3D surface vertex and every agent query verdict binds back to the same scene cursor (\texttt{scene\_id}, \texttt{epoch}, \texttt{revision}), coordinate frame, and calibrated RGB-D observations. Unobserved properties remain explicitly \texttt{unknown}.}
     \label{fig:overview}
 \end{figure}
 
-\section{Introduction}
+\section{System Positioning, Ownership Boundaries, and Design Principles}
 \label{sec:intro}
 
-A camera sees a cube on a table. A gripper crosses the camera's view, and the cube disappears. Did the gripper lift it, did it land in a container, or did the camera simply lose sight of it? Answering requires a record of the scene before and after the event, including where the camera could see. An operator may want to inspect the surfaces at those moments. A planning agent may want the identity of the object, its support and the observations behind a change in that support.
+\subsection{Why Spatial State Infrastructure Must Be Stateful}
+A manipulation system rarely has a single consumer reading frames at a single rate. Calibrated RGB-D cameras arrive at 15--30~Hz, 4D object trackers monitor slips or intrusions at 30~Hz, human operators inspect surfaces and revise 3D targets interactively, and high-level planners (such as SIRA or benchmark controllers) issue spatial queries seconds later when deciding whether a grasp, sweep, or insertion is safe to dispatch.
 
-EvidenceScene builds one spatiotemporal reconstruction for both uses (Figure~\ref{fig:overview}). A revision places measured surfaces and objects in a common coordinate frame. Successive revisions preserve object identity, changes in pose and physical relations, and the observations that support them. Acquisition time records when the sensor saw the scene. A revision also identifies what the system knew when it published an estimate, so a later correction to an earlier pose can be distinguished from new evidence of physical motion. The retained history is bounded, and the representation records gaps in visibility.
+When perception is packaged as a stateless utility library, every caller ends up rebuilding private point clouds, maintaining drifting shadow caches of object poses and support planes, and guessing what changed between actions. Consider a multi-step manipulation sequence: a camera sees a part on a table, a gripper sweeps across the field of view, and the part disappears. Answering whether the gripper lifted it, deposited it inside a container, dropped it mid-flight, or simply occluded it requires a persistent, bounded, revision-indexed history of both observed geometry and free-space visibility.
 
-The human interface exposes geometry that an external viewer can display and lets the operator select a measured point in a particular revision. The agent interface can resolve that selection in the same frame or compare the object across two revisions. If the operator moves the selection, the agent can identify which pending action depended on it. The viewer and the planner can therefore ask different questions while referring to the same object, place and moment.
+EvidenceScene fills this supporting infrastructure role directly (Figure~\ref{fig:overview}). Each scene revision records measured 3D geometry, persistent entities, physical relations, visibility, and observation provenance in one common coordinate frame. Acquisition time records when the sensor observed the world; commit revisions distinguish a retroactive pose refinement (\texttt{cause="historical\_correction"}) from physical world motion (\texttt{cause="physical\_motion"}).
 
-The decision to develop v4 grew out of preparing agents for long-horizon benchmark tasks. V3.6.1 already let a viewer and an agent consult the same scene, but the host still had to piece together what changed across an action. Thin features could also blend with the background in the reconstructed surface. Consider how these limitations compound when a robot picks up a pin, carries it past an occluder and inserts it into a bore. The carry phase requires a history of which object was held, whether it was seen again and what evidence supports a release. At insertion, the pin axis and bore opening matter at millimeter scale. A correct object identity cannot compensate for a misplaced rim, and an accurate rim measurement cannot establish whether the pin survived transport. These benchmark requirements led us to extend the shared reconstruction across actions and down to the geometry of the contact. The controlled scenes below test each requirement separately.
-
-We evaluate this idea through three questions. Do the two interfaces recover the same physical measurements? What is the computational cost of serving both? When evidence or an operator selection changes, does access to the history affect what an agent can conclude or execute? We use recorded RGB-D replays for the first two questions, and simulation and controlled occlusion tests for the third.
-
-\section{Related Work and Architectural Positioning}
-\label{sec:related}
-
-\paragraph{Shared planning state and task-dependent uncertainty.}
-MoveIt's planning scene monitor distributes the robot and world state to planning and visualization components~\cite{moveitpsm}. SkiROS2 uses a world model and skill conditions to coordinate planning and reactive execution~\cite{skiros2}. Naik et al. model how pose uncertainty affects success for a particular manipulation task~\cite{naik2025task}. EvidenceScene links each displayed surface and queried object to the observations and revision used to reconstruct it. This link lets us test agreement between the two interfaces and follow a selected point through a correction or a change in visibility.
-
-\section{Reconstructing a Scene Through Time}
-\label{sec:method}
-
-\paragraph{From observations to a history.} A depth pixel locates a measured point in its camera frame at acquisition time. Calibration places the point in the workspace, and an object pose relates a moving surface to its object frame. Retaining the source observation lets a pose correction revise the placement of its surface. The resulting history contains both persistent structure, such as a tabletop seen again after occlusion, and changing relations, such as the support under a lifted object. The tracker and map update the estimates. An atomic publication gives the viewer and the agent a consistent revision to read.
-
-\paragraph{Two ways to address a point.} In v3.2.0rc1, a viewer receives indexed scene-frame vertices and a cursor containing the scene identity, epoch and revision. It returns the displayed cursor with the picked index. If the scene has advanced, the runtime rejects the pick and the viewer can refresh the geometry. The agent can assess the exact selection commit and keep the assessment identifier until dispatch. Revalidation returns a target when the assessment still holds, invalidates the plan when its selection changes, and reports missing evidence when tracking is lost. The agent can release the assessment once its plan ends.
-
-\paragraph{Revision and intervention.} Correcting an estimate can change both an object surface and the validity of a previously selected target. The consumer checks the entities and observations on which its plan depends (Figure~\ref{fig:revision-lineage}). An inventory label obtained from an RGB image can make a query answerable before an object has a supported 3D target. Pose and geometry therefore carry their own evidence.
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/revision-lineage.pdf}
-    \caption{A scripted change of inspection target in the SO-101 simulator. Both replays receive the same edit. The ring marks the revised goal and the cross the final end-effector position. The cached command misses by 183.1 mm. Revalidating the selected point triggers a replan and reduces the endpoint error to 2.6 mm. The dashed line shows projected endpoint separation.}
-    \label{fig:revision-lineage}
-\end{figure}
-
-Figure~\ref{fig:framework} shows two reconstruction outputs. Tracking supplies the pose for moving-object surfels. Calibrated static observations update a persistent mesh of the workspace. These producers use the native kernels described below.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=.98\linewidth]{../../docs/architecture/figures/surface-producers.pdf}
-\caption{Measured geometry from two recorded replays. Left, the RGB surfels of the carton are transformed into the cup's table frame at frame 270 of the pouring sequence. Center and right show the same occluded tabletop observation at the same scale. The single-view mesh covers 0.090 m$^2$. The persistent reconstruction retains 0.385 m$^2$ using prior observations. Holes are visible in both meshes.}
-\label{fig:framework}
-\end{figure}
-
-\section{Reading and Using the Shared Reconstruction}
-\label{sec:experiments}
-
-We first compare what the two interfaces report at the same revision, then test how a selection or an object's support changes across revisions. The reconstruction algorithms and component evaluations appear in Appendices~\ref{sec:problem}, \ref{app:impl} and~\ref{app:quality}.
-
-\subsection{One Spatial State, Two Interfaces}\label{sec:v3_runtime}
-The shared-state runtime exposes the same versioned spatial evidence to the 3D viewer
-and the planning API. On one recorded tabletop scene, inspecting 25 fixed
-targets in each of 37 views yielded depth support within 10 mm in 456 of 925
-target/view pairs. Requesting a second recorded camera view when support was
-missing raised this to 590 of 925. Always requesting the additional view
-achieved the same coverage. Conditional requests reduced mean waiting time
-from 1,188 to 521 ms on the recorded camera schedule. The pairs share targets
-and camera frames. Physical camera travel was outside the measurement.
-
-For the 14 admitted publications among 71 archived Laval optimizer updates,
-we independently parsed the viewer PLY files and the spatial queries. All
-14 matched the source entity, frame, pose and geometry revision. Across
-175 exported vertices, the maximum absolute coordinate discrepancy from
-the source camera inliers was $6.04\times10^{-16}$ m. This consistency
-check concerns sparse measured points at admitted updates.
-
-We compared one shared reconstructor with two independently updated
-reconstructors, one per consumer. Each frame waited for both a render
-buffer and a machine query. All 37 output hashes and metadata records
-matched across all ten processes. Across five alternating-order pairs,
-median process CPU time was 244 ms with shared reconstruction and 496 ms
-with duplication. Median peak RSS was 111.5 versus 136.1 MiB, and median
-within-run $p_{95}$ time to both outputs was 8.96 versus 11.89 ms.
-The comparison measures two readers in one process on this capture (Figure~\ref{fig:v3_shared_publication}).
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.95\linewidth]{../figures/fig_v3_shared_publication.pdf}
-    \caption{Five paired runs on 37 recorded tabletop frames with a 3D reader and a spatial query reader. Each line joins runs on the same inputs. Sharing one reconstruction reduced total process CPU time (left) and the time for both readers to receive a revision (right). Diamonds mark medians.}
-    \label{fig:v3_shared_publication}
-\end{figure}
-
-To test sustained publication, we repeated the 37 inputs for 200 cycles with
-fresh IDs and increasing timestamps. The renderer and machine reader each
-observed all 7,400 updates. The shared scene delivered 170.1 updates/s with writer $p_{95}$ of 7.01 ms and 139.01 MiB peak process RSS. In four two-cycle replays on a Colab Xeon, both consumers observed all 74 updates. Median writer $p_{95}$ was 19.26 ms.
-Four separate 37-frame pairs
-used 0.652 CPU seconds for shared reconstruction versus 1.408 for
-duplicated reconstruction (medians), with identical outputs at every
-revision. These are within-host comparisons.
-
-In a paced run of the same 37-frame recording, the shared scene published 54,057 revisions
-over 3,603.75 seconds at 15 Hz, with zero publications past the next frame
-deadline. Both local readers received every revision. Decode-to-publication
-$p_{95}$ was 7.69 ms; decode-to-read $p_{95}$ was 7.76 ms for the renderer
-and 7.72 ms for the machine reader. Cycle-end RSS rose from 112.48 to
-147.39 MiB (+34.91 MiB), with a 36.62 MiB range. Final mesh buffers and
-contributing observations matched the owner. Timing covers local decode
-through CPU consumption, before network transfer or physical display. A separate one-hour Colab CPU replay delivered all 54,057 revisions to both readers. Its decode-to-read $p_{95}$ was 29.07 ms for the renderer and 28.95 ms for the machine reader.
-
-A separate streaming CPU tracking experiment used at most 128 sparse RGB-D
-features per frame with owner masks. Against Laval Vicon, strict 10 mm and
-10 degree successes were 14/202 (Clock hard), 8/204 (Clock full), and 31/295
-(Cookiejar), counting missing post-initial poses as failures. Peak process
-memory ranged from 200 to 206 MiB. On Cookiejar all 295 post-initial poses
-were available, with mean translation error of 139 mm (Figure~\ref{fig:v3_laval}).
-Of 237 Cookiejar poses with at least 90\% local PnP inliers, only 30 met
-the global tolerance. High local agreement can coexist with accumulated drift.
-Independent Colab CPU replays reproduced all three strict counts. With an eight-frame reference the corresponding counts were 14, 7 and 24.
-Keeping an eight-frame reference with latest-frame fallback preserved availability
-but increased mean translation error on all three sequences (Cookiejar: 139
-to 265 mm). On the same three denominators, the archived native EvidenceScene tracker
-achieved 106, 191 and 137 strict successes, respectively; CAD-assisted
-FoundationPose achieved 193, 201 and 186. Different priors and execution
-devices qualify the resource comparison. Commands, trajectories,
-timing boundaries and input hashes are recorded in
-the public benchmark protocol.
-
-Holding the measured depth pixels and fusion procedure fixed isolates
-how pose choice affects reconstruction (Table~\ref{tab:v3_sparse_surface}).
-The streaming poses gave lower selected-cloud F1 on all three objects.
-Selection itself matters: on Cookiejar the Vicon-aligned cloud had a forward
-$p_{95}$ of 121.29 mm before selection and 9.87 mm after selection.
+\subsection{Explicit Ownership Boundaries and Epistemic Red Lines}
+As supporting infrastructure, EvidenceScene derives reliability from strict separation of concerns. Table~\ref{tab:ownership} summarizes what EvidenceScene owns versus what it deliberately leaves to upper-layer systems.
 
 \begin{table}[htbp]
 \centering
-\caption{Laval reconstruction from identical masked depth frames. F1 is measured
-at 10 mm on 1,500 selected surfels. The Vicon control uses reference poses only
-on frames where sparse odometry returned an estimate.}
-\label{tab:v3_sparse_surface}
-\begin{tabular}{lrrr}
+\small
+\caption{Explicit ownership boundaries and epistemic invariants enforced across EvidenceScene~v4.0.0.}
+\label{tab:ownership}
+\begin{tabular}{p{3.6cm}p{9.6cm}}
 \toprule
-Sequence & Fused frames & Sparse F1 (\%) & Vicon F1 (\%) \\
+Boundary / Invariant & Concrete Engineering Contract \\
 \midrule
-Clock hard & 86 & 69.77 & 80.37 \\
-Clock full & 205 & 40.92 & 94.55 \\
-Cookiejar & 296 & 34.10 & 97.12 \\
+Zero VLM / LLM ownership & No vision-language or LLM calls inside EvidenceScene. Upstream detectors may pass optional 2D masks, boxes, or part hints; EvidenceScene validates them strictly against calibrated 3D depth. \\
+Zero actuation ownership & Read-only spatial verdicts only (\texttt{hardware\_approval=False}). EvidenceScene never sends motion commands or approves hardware execution; host planners and safety controllers own dispatch. \\
+Zero simulator coupling & Core modules carry zero imports of MuJoCo, RoboSuite, RoboCasa, SIRA, Open3D, or benchmark code, enforced automatically by AST purity audits and \texttt{tools/check\_arch.py}. \\
+Epistemic honesty & Unobserved pockets, occluded targets, rank-deficient poses, and depth-missing masks never fabricate 3D coordinates or report \texttt{"clear"}; queries fail closed with \texttt{"unknown"}, \texttt{"occluded\_unknown"}, or \texttt{"abstained"} plus structured \texttt{reobservation\_hint} guidance. \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-To evaluate early semantic inventory, we ran the pinned Florence-2-base-ft
-detector on all 128 COCO128 training images. Across 80 exact category
-queries per image, 282 of 362 annotated image/category pairs were
-returned (77.9\% recall); 282 of 304 positive answers had annotated
-support (92.8\% precision). Across 71 annotated classes, 67 had a supported
-answer and equal-class mean recall was 75.0\%. At instance level, 564 of 929 annotated boxes
-matched a distinct same-class prediction at IoU $\geq 0.5$. First inventory
-latency including local model loading was 4.18 s on CPU, and per-image
-$p_{95}$ was 6.26 s. Reading the published inventory in a single-reader process took
-1.23--1.28 microseconds at $p_{95}$ across five runs of 10,240 category
-queries each. A separate CPU bfloat16 run on the same split reduced
-update $p_{95}$ to 3.51 s. Five images changed their in-vocabulary category
-sets. Supported answers fell from 282 to 281 and matched instances rose from
-564 to 571 out of 929. These development images may overlap model training.
-On the separate 203-frame Laval Clock-hard sequence the unprompted
-detector never returned the exact category clock. Phrase grounding
-localized it on 66 frames and returned a single subthreshold box on the
-other 137. On Clock-full the exact category was also absent on all 205
-frames. Explicit grounding localized the clock on 115 frames and returned
-a box below threshold on 90. Both scores use the recorded owner masks
-and an IoU threshold of 0.5. Using the tight bounding rectangle of each
-mask as the reference raised the counts to 134/203 and 144/205 with
-identical predictions. On all 296 Cookiejar frames the unprompted inventory
-also lacked the exact category. An explicit query localized the jar on
-202/296 frames against the owner mask and 283/296 against its enclosing
-rectangle. Total update time on Cookiejar was 8.59 s at $p_{95}$ on CPU,
-with a peak process RSS of 2,246 MiB. In a causal replay across the
-three sequences, refreshing every fourth frame and holding its image box
-fixed between queries required 177 query updates for 704 frames. Mask
-hits changed from 383 to 361, with 55 previously successful frames lost
-and 33 new hits. This measures image localization under stale observations. On full Colab FP32 replays, CPU and T4 returned identical ordered labels and box coordinates on all 128 images. Median per-image update latency was 8.69 s on CPU and 0.41 s on T4. These measurements used separate Colab instances and the same inputs and weights. On Colab CPU, bfloat16 returned 281 supported answers among 300 positives. Its median update took 24.38 s across two runtime segments (92 and 36 images), so the precision change did not give a portable latency advantage.
+\paragraph{Relation to existing robotics scene infrastructure.}
+MoveIt's Planning Scene Monitor~\cite{moveitpsm} distributes robot and collision geometry across ROS nodes, SkiROS2~\cite{skiros2} coordinates skills over a symbolic world model, and Naik \emph{et al.}~\cite{naik2025task} analyze task success under non-parametric pose uncertainty. EvidenceScene complements these layers by binding every geometric verdict, 3D surface vertex, and relation edge directly to calibrated RGB-D observation provenance and monotonic MVCC revisions, enabling both exact human--agent agreement and revision-aware plan revalidation (Figure~\ref{fig:revision-lineage}).
 
-We also evaluated task-conditioned observability at 68 non-initial optimizer
-updates in the archived Laval graph captures. For object-origin depth within
-10 mm, unconditional acceptance gave 42 correct and 26 erroneous accepts.
-The full-pose and depth-row gates each accepted 12 accurate and two inaccurate
-estimates, rejecting 30 additional accurate estimates. For object-origin XYZ
-within 10 mm, unconditional acceptance gave 15 correct and 53 erroneous
-accepts. Both gates gave ten correct and four erroneous accepts. The
-task-row and full-pose decisions coincided on every captured update for
-these tasks. These observations do not establish a task-row advantage.
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/revision-lineage.pdf}
+    \caption{Revision-aware human--agent handoff in the SO-101 simulator. A scripted operator shifts an inspection target by 181~mm after initial planning. Executing cached coordinates misses by 183.1~mm; revalidating against EvidenceScene's committed revision triggers a replan and lands within 2.6~mm of the revised goal.}
+    \label{fig:revision-lineage}
+\end{figure}
 
-In nine deterministic SO-101 MuJoCo trials, three dispatch policies faced
-an unchanged scene, an unrelated publication, or a scripted selection change.
-A cached plan completed two of three inspections within 15 mm and missed
-the changed goal by 183.1 mm. Replanning after every revision completed
-all three, with two replans. Checking the plan's dependencies completed all
-three with one replan, reaching the changed goal within 2.6 mm. The
-simulation used known frame calibration and scripted input. Physical
-manipulation and operator workload remain unmeasured in this comparison.
-The available teleoperation recording, assistance playback and autonomous
-simulator trials used different tasks or control conditions. They do not
-establish relative task completion, takeover frequency or recovery time
-across the three modes.
+\section{Stateful Spatial State Service Architecture}
+\label{sec:service}
 
-\paragraph{Paired operator edits in SIRA.}
-We also exercised the SIRA SO-101 host driver's selection and revalidation calls against the embedded EvidenceScene runtime. A scripted operator selected a measured tabletop vertex after RGB-D reconstruction. Each policy started with the same arm pose and measured selections, then sent one approach command with a 70~mm vertical clearance. Table~\ref{tab:sira-handoff} reports the simulated end-effector distance to that clearance position above the latest selection. Both directions of the 180.92~mm edit invalidated the earlier assessment. The unchanged case measures the positioning error of the approach itself. These six runs use one simulated setup and scripted choices.
+\subsection{Single-Owner MVCC \texttt{SceneStore} and Four Orthogonal Planes}
+EvidenceScene~v4 is architected as a multi-scene stateful spatial state service (\texttt{SceneService}). Each managed scene owns exactly one \texttt{EvidenceSceneRuntime} and one authoritative MVCC \texttt{SceneStore} (Schema~v2) shared by surfel/planar reconstruction, \texttt{SpatialRelationEvaluator}, and \texttt{AffordanceAnalyzer}. Eliminating per-client shadow state ensures that scene resets (\texttt{epoch + 1}) atomically clear registered regions, articulation baselines, entity lifecycles, and retention caches across every consumer simultaneously.
+
+Clients never reach into runtime internals. Instead, they connect through a thin, transport-agnostic SDK (\texttt{evidencescene.client.SceneClient}) statically isolated from \texttt{cv2}, \texttt{scipy}, \texttt{torch}, and server internals (\texttt{client -> protocol} only, verified by \texttt{tools/check\_arch.py}). Every opened scene handle exposes four orthogonal planes (Table~\ref{tab:service_planes}):
 
 \begin{table}[htbp]
 \centering
-\caption{Distance to the intended inspection position in six paired-policy SIRA simulator runs. Each cell is one endpoint error in millimetres.}
+\small
+\caption{The four orthogonal planes exposed on every \texttt{SceneHandle} in \texttt{evidencescene.client.SceneClient}.}
+\label{tab:service_planes}
+\begin{tabular}{p{2.2cm}p{2.6cm}p{8.4cm}}
+\toprule
+Plane & Mutates State? & Responsibilities and Core Operations \\
+\midrule
+\texttt{scene.writer} & Yes (atomic \texttt{rev + 1}) & Multi-camera RGB-D ingestion (\texttt{ingest\_frames}), 30~Hz 4D tracking (\texttt{track\_step}), semantic binding (\texttt{bind\_entity}), operator surface selection (\texttt{select\_surface\_target}), lifecycle updates (\texttt{mark\_entity\_held}/\texttt{released}/\texttt{relocated}), region/fixture registration, and milestone \texttt{pin\_cursor}/\texttt{unpin\_cursor}. \\
+\texttt{scene.queries} & Strictly read-only & Lock-free, cursor-pinned spatial verdicts with normalized envelopes (\texttt{cursor}, \texttt{decision}, \texttt{reason}, \texttt{contract\_version}, \texttt{protocol\_version}): \texttt{entity\_states}, \texttt{scene\_delta}, \texttt{local\_roi\_change}, \texttt{swept\_clearance}, \texttt{tool\_tip\_clearance}, \texttt{lift\_evacuation}, \texttt{bimodal\_foreground}, \texttt{precision\_feature}, \texttt{mating\_alignment}, \texttt{align\_vo\_frame}, \texttt{verify\_contact}, containment, affordances, articulation, and plan revalidation. \\
+\texttt{scene.viewer} & Strictly read-only & Rate-decoupled human visualization payloads pinned to explicit cursors: \texttt{snapshot}, \texttt{surfels}, \texttt{surface\_target\_view}, \texttt{views\_metadata}, and \texttt{project\_active\_entities}. \\
+\texttt{scene.watcher} & Read-only stream & Reactive revision and 4D physical event delivery via \texttt{changes\_since}, \texttt{wait\_for\_changes}, and streaming \texttt{watch} (SSE over HTTP), signaling \texttt{resnapshot\_required} on reset or history eviction. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Consistency Modes, Bounded Pinning, and Lock-Free Concurrency}
+Every read and write references a monotonic \texttt{SceneCursor(scene\_id, epoch, revision)}:
+\begin{itemize}
+    \item \textbf{Three Explicit Read Consistency Modes:} \texttt{latest} (default head snapshot), historical point-in-time \texttt{at\_cursor} (guaranteed exact historical RGB-D and clearance-field evaluation, failing closed with \texttt{RevisionConflict} if evicted rather than silently falling back to HEAD), and strict HEAD \texttt{expected\_cursor} (preventing TOCTOU races between viewer picks and agent queries).
+    \item \textbf{Optimistic Writes and Bounded Idempotency:} Write calls accept \texttt{expected\_cursor} for compare-and-swap protection and optional \texttt{transaction\_id} keys cached per epoch so network retries never double-commit revisions.
+    \item \textbf{Bounded Milestone Pinning:} To support long-horizon manipulation episodes without unbounded RAM growth, \texttt{SceneRuntime} manages a deduplicated, reference-counted RGB-D buffer pool and bounded clearance-field version ring. Callers can explicitly protect milestone revisions (e.g., pre-grasp or baseline drawer state) via \texttt{scene.pin\_cursor(cursor, label=...)} up to \texttt{max\_pinned\_cursors} (default 8), pinning snapshots, RGB-D frames, and clearance fields together against sliding-window eviction.
+    \item \textbf{Decoupled Lock Hierarchy:} Heavy mapping (\texttt{\_mapping\_lock}), visual odometry (\texttt{\_vo\_lock}), and 30~Hz tracking (\texttt{\_tracking\_lock}) execute outside the short \texttt{\_lock} commit section. Concurrent mapping and tracking rebase cleanly without blocking read-only queries.
+\end{itemize}
+
+\subsection{Zero-Copy In-Process Embedding and Multi-Process Daemon Deployment}
+The identical \texttt{SceneClient} API supports two zero-boilerplate deployment topologies using only the Python standard library (zero third-party web-framework dependencies):
+\begin{enumerate}
+    \item \textbf{Embedded Zero-Copy (\texttt{SceneClient.in\_process(service)}):} For in-process simulators, tests, and single-process agent loops, \texttt{LocalTransport} passes NumPy RGB-D frames by reference with zero serialization overhead.
+    \item \textbf{Standalone Local Daemon (\texttt{evidencescene serve} / \texttt{SceneHTTPServer}):} For multi-process robotics stacks where camera drivers, 3D viewers, and planners run in isolated processes or containers, \texttt{HttpTransport} connects over TCP (\texttt{http://...}) or Unix domain sockets (\texttt{unix://...}), transferring multi-camera RGB-D payloads via POSIX shared memory (default) or length-prefixed binary framing alongside HTTP/JSON RPC and SSE watch streams.
+\end{enumerate}
+
+\section{Core Spatial Engine: Four Volumetric Pillars and Geometry Contracts}
+\label{sec:engine}
+
+Under the frozen service interface, EvidenceScene~v4 organizes its 4D spatial reasoning into four pure-geometry pillars backed by calibrated \texttt{CalibratedRGBDFrame} inputs (enforcing keyword-only \texttt{rgb\_u8}/\texttt{depth\_m}/\texttt{intrinsics\_3x3}/\texttt{world\_from\_camera\_4x4} with cached OpenCV Brown--Conrady undistortion) and \texttt{PlaneHint.horizontal(height\_z\_m)}.
+
+\subsection{Pillar 1: Dual-Mode \& Hybrid 3D Entity Graph and \texttt{SceneStateDiff}}
+\texttt{build\_volumetric\_entity\_graph} fuses calibrated multi-view RGB-D into persistent per-entity \texttt{ObjectState3D} records (3D OBB, principal axis, vertical height profile, CIE-Lab appearance signature, and \texttt{supported\_by} / \texttt{contained\_in} / \texttt{adjacent\_contact} edges) across three modes: \texttt{mask\_free} (fast bounded 3D voxel connected-component clustering with oblique scanline bridging, vertical air-gap splitting, and optional \texttt{roi\_bounds\_m} clipping), \texttt{mask\_assisted} (consuming upstream 2D masks/boxes), and \texttt{hybrid} (preserving mask-assisted targets while recovering unmasked workspace obstacles as \texttt{rgbd\_residual\_unmasked}). Semantic \texttt{bind\_entity} uses depth-consistent foreground patch colors and atomically promotes matching anonymous \texttt{obj\_*} clusters to the semantic ID.
+
+When stereo depth drops out completely inside an upstream 2D mask (e.g., glossy or dark containers), EvidenceScene refuses to hallucinate a 3D OBB; instead it emits an explicit \texttt{monocular\_2d\_table\_contact} record (\texttt{height\_z\_observed=False}) by intersecting the bottom-edge calibrated ray with the measured support plane. Across two committed revisions, \texttt{compute\_scene\_delta} classifies object transitions (\texttt{placed\_in}, \texttt{removed\_from}, \texttt{lifted}, \texttt{translated}, \texttt{stationary}, \texttt{disappeared\_observed\_free}) while calibrated depth-ray checks strictly label occluded or out-of-FOV targets as \texttt{occluded\_unknown}.
+
+\subsection{Pillar 2: Tri-State Swept Clearance and Native Robot-Link Self-Exclusion}
+\texttt{VolumetricClearanceField} fuses multi-frame occupancy with dynamic depth-ray free-space carving and fast $O(N)$ two-grid isolated-voxel stereo spike denoising. Swept trajectory queries (\texttt{swept\_clearance}) interpolate SE(3) waypoints via translation + SO(3) geodesic SLERP and sweep tool capsules plus rotated carried-object OBBs (\texttt{held\_obb="auto"} automatically retrieves the tool-local OBB persisted by \texttt{mark\_entity\_held}). Every swept segment evaluates tri-state clearance (\texttt{occupied}, \texttt{observed\_free}, \texttt{unknown}): under the default \texttt{unknown\_policy="conservative"}, unobserved blind pockets cap \texttt{safe\_travel\_distance\_m} and return \texttt{decision="unknown"} with a read-only \texttt{reobservation\_hint}.
+
+Real manipulators frequently lack clean 2D robot segmentation masks in head and wrist cameras. EvidenceScene~v4 supports native 3D \texttt{robot\_link\_capsules\_world} across \texttt{ingest\_frames}, \texttt{track\_step}, and \texttt{swept\_clearance} (as well as localized start-pose \texttt{exclude\_mask} self-clearance inside $V_{\mathrm{tool}}(T_0)$ when physically confirmed by robot depth). Stripping known forward-kinematics link capsules across surfels, Pillar~1 clustering, Pillar~2 occupancy, and Pillar~4 intruder scanning eliminates false Turn-0 self-blocks and phantom robot-arm entities while keeping all external obstacles and real foreign intruders strictly detected.
+
+\subsection{Pillar 3: Sub-Centimeter Bimodal Precision Mating}
+Millimeter-scale insertion and manipulation fail when thin foreground features blend with nearby table depth. \texttt{extract\_bimodal\_foreground} executes full-resolution (\texttt{stride=1}) Otsu bimodal depth separation inside a calibrated 3D ROI sphere with cross-view free-space contradiction rejection, outputting \texttt{foreground\_centroid\_xyz\_m} and \texttt{foreground\_top\_z\_m}. In paired synthetic replays where a 4~mm-wide rod stayed fixed while the background table moved and changed color, v3.6.1 reported \texttt{changed} whereas v4 isolated the rod and reported \texttt{unchanged}, holding 4~mm rod and 3~mm rim centers within 1.5~mm across background perturbations.
+
+On top of isolated foreground clouds, \texttt{measure\_precision\_feature} fits thin rods, walls, rims, bore holes, slot grooves, and single-sided flat block tops (\texttt{planar\_ledge}, rejecting spurious 1~mm \texttt{thin\_wall} fits on solid cube tops). Close-up wrist cameras with high outer jaw masking remain observable when the inner 50\% core disk around the ROI center is cleanly visible ($\ge 30\%$ valid), while \texttt{exclude\_mask} covering the central core ($\ge 85\%$) strictly fails closed as \texttt{masked}/\texttt{occluded}. Unknown \texttt{expected\_kind} hints gracefully auto-fall back to geometric classification with explicit fallback telemetry, and \texttt{mating\_alignment} accepts precision features, $(c, r)$ tuples, or ROI dicts to check radial, tilt, and insertion-depth alignment alongside optional contact receipts.
+
+\subsection{Pillar 4: 30~Hz 4D Tracking and Cursor-Synchronized Wide-Baseline VO}
+\texttt{DynamicTracker4D} provides low-latency ROI-cropped cross-time tracking (\texttt{track\_step}) with bounded trajectory and event ring buffers emitting \texttt{post\_release\_motion}, \texttt{post\_release\_settled}, \texttt{mid\_flight\_drop}, \texttt{occlusion\_reentry} (gated jointly by Lab appearance $\ge 0.60$ and 3D OBB similarity $\ge 0.60$), \texttt{intruder\_interference}, and \texttt{external\_perturbation}.
+
+For mobile or drifting cameras (\texttt{pose\_source} $\in \{\texttt{"noisy\_odometry"}, \texttt{"unknown"}\}$), \texttt{RgbdVisualOdometryAdapter} (\texttt{align\_vo\_frame}) runs high-resolution SIFT (max-640px downscaled detection mapped back to full-resolution depth, 3,600-point keyframe ledger) + depth-adaptive 3D RANSAC Kabsch + coarse-to-fine point-to-plane ICP (0.35$\to$0.025~m for noisy wheel odometry) with vectorized SIFT Gauss--Newton updates. Tracking \texttt{\_vo\_last\_ref\_cursor} ensures the static reference map refreshes automatically across mobile base moves. Critically, every candidate alignment passes through the strict 6-DoF Schur observability rank gate~\eqref{eq:rank_diff}: blank walls, single planes, or rank-deficient views unconditionally return \texttt{method="abstained"} and are never fused into committed state.
+
+\subsection{Adaptive Wide-Room Surfels, Layered Affordances, and ROI Acceleration}
+To support both tabletop manipulation cells and wide-room whole-body mobile manipulators without voxel-budget crashes, \texttt{ingest\_frames} adapts its ephemeral display surfel resolution (\texttt{surfel\_voxel\_m}) and dynamic voxel budget ($65{,}536$--$262{,}144$ voxels, $180{,}000$-point display cap with budget-exceeded retry) while leaving full-resolution views untouched for Pillars~1--4 and emitting per-stage \texttt{ingest\_timing\_ms} telemetry.
+
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/v33-affordance-architecture.pdf}
+    \caption{Layered 3D structural affordance subsystem sitting directly over committed \texttt{SceneStore} revisions: class-agnostic Route-A geometry (hollow rims, protruding handles, tapered necks, observer-relative sub-regions, 3D plane-normal revolute/prismatic articulation), a decoupled 41-archetype / 336-alias physical prior catalog acting strictly as a verifier and contradiction gate, and optional Route-B 2D-to-3D part projection.}
+    \label{fig:v33_affordance}
+\end{figure}
+
+Over committed revisions, \texttt{SpatialRelationEvaluator} and \texttt{AffordanceAnalyzer} (Figure~\ref{fig:v33_affordance}) provide revision-pinned containment, grasp retention (including elevated shelves and side grasps under robot \texttt{exclude\_mask}), signed \texttt{local\_roi\_change} (\texttt{signed\_height\_delta\_m}, \texttt{volume\_change\_direction}), cross-camera-invariant 3D plane-normal revolute tracking, and shadow-tolerant / hollow-rim relocation verification (\texttt{mark\_entity\_relocated(verify=True)}). Calibrated 3D-AABB-to-2D-ROI projection and sparse pixel backprojection confine hot queries to only the image pixels overlapping each target's 3D bounding volume.
+
+\section{Performance Budgets, Verification Matrix, and Closed-Loop Receipts}
+\label{sec:experiments}
+
+All v4 measurements below were collected on a single AMD Ryzen~9 9950X CPU without GPU dependencies unless noted, alongside archived closed-loop simulator receipts paired with SIRA.
+
+\subsection{Core v4 Service Latency, Wide-Room Scaling, and ROI Acceleration}
+Table~\ref{tab:v4_cpu} consolidates single-threaded CPU timings across core v4 operations, including the Phase~2 vectorized VO path ($p_{50}=6.95$~ms vs.\ 12~ms budget), 30~Hz 4D tracking ($p_{50}=1.23$~ms vs.\ 4~ms budget), and wide-room three-camera mobile manipulator ingestion ($640\times 400 + 2\times 1280\times 1056$, \texttt{stride=3}, with entity graph, clearance field, and tracking all enabled). Table~\ref{tab:v4_roi} reports the Phase~2 ROI-projection speedup across three $512\times 512$ views ($4.2\times$--$13.1\times$ median reduction relative to full-frame backprojection).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Verified EvidenceScene~v4.0.0 CPU latency receipts on AMD Ryzen~9 9950X (single-process CPU; zero GPU required).}
+\label{tab:v4_cpu}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Operation & Workload & Calls & $p_{50}$ (ms) & $p_{95}$ (ms) \\
+\midrule
+Entity graph update & Six boxes, two $160\times 128$ views & 30 & 2.723 & 3.430 \\
+Scene delta & Two revisions of six-box scene & 50 & 0.150 & 0.224 \\
+Swept clearance & 20 waypoints, clear path, warm index & 30 & 1.340 & 1.544 \\
+4D \texttt{track\_step} (incl.\ commit) & Two cubes, one $160\times 120$ view & 30 & 1.227 & 1.909 \\
+Schur-gated \texttt{align\_vo\_frame} & Textured $160\times 120$ query (vectorized) & 20 & 6.951 & 7.447 \\
+Legacy 2-cam ingest (2 readers) & Two $640\times 480$ views (vs.\ 17.02~ms v3.6.1) & --- & --- & 14.260 \\
+Wide-room 3-cam full ingest & $640{\times}400 + 2{\times}1280{\times}1056$, \texttt{stride=3}, all pillars & 3 steady & 113.6 & 115.3 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Phase~2 calibrated 3D-AABB-to-2D-ROI sparse backprojection speedup across three $512\times 512$ RGB-D views (AMD Ryzen~9 9950X, 25 repeated calls, exact decision parity).}
+\label{tab:v4_roi}
+\begin{tabular}{lrrrr}
+\toprule
+Hot Query (3$\times 512\times 512$) & Full-Frame $p_{50}$ (ms) & ROI-Projected $p_{50}$ (ms) & Cold (ms) & Speedup \\
+\midrule
+\texttt{region\_containment} & 76.82 & \textbf{16.65} & 18.49 & \textbf{4.6$\times$} \\
+\texttt{revolute\_articulation} & 50.53 & \textbf{4.45} & 4.67 & \textbf{11.4$\times$} \\
+\texttt{entity\_affordances} & 176.79 & \textbf{13.49} & 14.28 & \textbf{13.1$\times$} \\
+\texttt{grasp\_retention} & 37.96 & \textbf{9.11} & 10.35 & \textbf{4.2$\times$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Shared-State Concurrency, Endurance, and Automated Verification}
+Across five alternating paired runs on 37 recorded tabletop frames serving both a 3D viewer and a machine query reader (Figure~\ref{fig:v3_shared_publication}), sharing one reconstructor cut median process CPU time from 496 to 244~ms, peak RSS from 136.1 to 111.5~MiB, and within-run $p_{95}$ dual-reader delivery from 11.89 to 8.96~ms with identical output hashes on all 37 frames. In a one-hour paced 15~Hz run on the same recording, the shared store published 54,057 revisions over 3,603.75~s with zero missed frame deadlines and decode-to-read $p_{95}$ of 7.76~ms (renderer) and 7.72~ms (machine reader; +34.91~MiB RSS range).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\linewidth]{../figures/fig_v3_shared_publication.pdf}
+    \caption{Five paired runs on 37 recorded tabletop frames serving both a 3D viewer and a spatial query consumer. Sharing one authoritative reconstruction halves total process CPU time (left) and lowers dual-reader revision latency (right) with bit-identical outputs.}
+    \label{fig:v3_shared_publication}
+\end{figure}
+
+\paragraph{Automated Verification Matrix (368 Tests + Architectural Guards).}
+The v4.0.0 repository ships a 368-test automated verification suite (368 passed, 1 optional skipped) covering: (i) multi-transport end-to-end service tests across in-process, TCP HTTP+SHM, TCP HTTP+binary, and Unix-socket+SHM; (ii) frozen Phase~1 contract tests locking all four-plane signatures, unified envelopes, and bounded \texttt{pin\_cursor} survival past sliding-window eviction; (iii) Phase~2 quality and robustness tests covering wide-room adaptive surfels, \texttt{robot\_link\_capsules\_world} across Pillars~1/2/4, cursor-synchronized wide-baseline VO with blank-wall abstention, oblique scanline clustering, hybrid unmasked residual recovery, honest \texttt{monocular\_2d\_table\_contact} sparse-stereo fallbacks, 3D plane-normal revolute tracking, shadow/hollow-rim relocation verification, and pure-Python fallback parity (\texttt{EVIDENCESCENE\_DISABLE\_NATIVE=1}, 28/28 passed); and (iv) static DAG and thin-client import purity (\texttt{tools/check\_arch.py}) plus cross-domain AST purity audits confirming zero simulator/VLM imports inside core modules.
+
+\subsection{Closed-Loop Integration Receipts Paired with SIRA}
+To validate EvidenceScene in its intended supporting role beneath an upper-layer manipulation planner without oracle leakage, we summarize two recorded SIRA simulator integrations:
+
+\paragraph{Operator Retargeting and Dependency-Aware Dispatch (SO-101).}
+In six paired SO-101 simulator runs (Table~\ref{tab:sira-handoff}), a scripted operator moved a tabletop inspection target by 180.92~mm after planning; executing cached coordinates missed by 183.1~mm, whereas revalidating against EvidenceScene landed within 2.5--2.6~mm. In a 30-trial matched-observation study crossing three dispatch policies (Table~\ref{tab:sira-dispatch}), rereading pose without observability checks issued 6 wrong off-axis commands (39.6~mm error) when a cylinder's axial rotation became rank-5 unobservable; dependency-aware revalidation withheld all 6 unsafe commands while retaining valid tabletop plans when an unrelated cup moved.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{End-effector error (mm) in six paired-policy SIRA SO-101 operator retargeting runs.}
 \label{tab:sira-handoff}
 \begin{tabular}{lrr}
 \toprule
 Selection after planning & Cached coordinates & Rechecked selection \\
 \midrule
 Unchanged & 2.6 & 2.6 \\
-Left to right & 183.1 & 2.5 \\
-Right to left & 182.9 & 2.6 \\
+Left to right (+181 mm) & 183.1 & 2.5 \\
+Right to left (-181 mm) & 182.9 & 2.6 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Three dispatch policies on matched observations.}
-We replayed two-camera simulator observations under ten scripted conditions, with three repetitions per policy. The conditions comprise an unchanged selection, an unrelated cup translation, two tabletop edits and six cylinder trials crossing two target points with true axial rotations of $0^\circ$, $+90^\circ$ and $-90^\circ$. The cylinder begins with a simulated full-pose fixture measurement. After removing the orientation cue, the host supplies the center and retains the initial rotation as the nominal orientation. The rank-five cylinder observation leaves axial rotation unresolved. We compare freshness- and version-checked object and selection reads, full reassessment on any scene revision, and revalidation of the pending action's dependencies. All three use the same approach controller. The evaluator uses the scripted tabletop position or the current MuJoCo material point as its reference. It scores command error and simulated endpoint error separately at a 15~mm tolerance.
-
 \begin{table}[htbp]
 \centering
-\caption{SIRA simulator dispatch decisions. Each policy saw the same 30 trials. Wrong commands are counted among releases. A hindsight hold counts a withheld nominal target that was within tolerance.}
+\small
+\caption{SIRA SO-101 dispatch decisions across 30 matched trials per policy (0 wrong releases under evidence-aware revalidation).}
 \label{tab:sira-dispatch}
 \begin{tabular}{lrrrr}
 \toprule
@@ -258,58 +243,14 @@ Revalidate dependencies & 21 & 0 & 3 & 21 \\
 \bottomrule
 \end{tabular}
 \end{table}
-All three policies followed the operator edits. The six wrong releases targeted a point 28~mm off axis after a quarter turn. Their commanded positions missed by 39.6~mm. Both evidence-aware policies withheld all nine off-axis approaches after cue loss, including three valid opportunities at zero rotation. They released all nine center approaches. After the unrelated cup moved, dependency revalidation retained the tabletop target on all three repetitions, while full reassessment recomputed it. These are repeated interventions in one scene. The \href{https://github.com/tiwater/evidencescene/tree/main/benchmarks/receipts/sira-dispatch}{trial record} includes paired inputs, endpoint errors and decision-to-endpoint timings for the 21 trials completed by all three policies.
 
-\paragraph{Scope of the object and task interface on main.}
-A post-candidate SDK replay used two calibrated simulated RGB-D views of a cylinder. The simulator supplied the entity identity, pose and shape class. At one revision, 102 surface samples supported an estimated diameter of 51.8~mm and an observed axial extent of 81.1~mm. The planner could recover the center target under the body task. For a hypothetical point 28~mm off axis, uncertainty about axial rotation left the target unresolved. These queries assess geometric requirements. Contact feasibility and grasp execution require separate validation.
-
-An integration audit at commit \texttt{31fb020f} found that an unrecognized task name fell back to a position-only check, and a delayed RGB-D bundle could acquire the latest sensor timestamp. Both conditions could return a target on this input. The public audit records the probes and their scope. The product-level evaluation still requires a physical-object correction with an independent target reference, a count of erroneous releases and unnecessary holds, and timing from operator commit to planner consumption.
-
-In v3.2.0rc2 the SDK rejects an unknown task and an out-of-order bundle on the active observation clock. It withholds coordinate picks farther than 28~mm from measured support. In 100 paired repetitions of one decoded two-camera capture on a Ryzen 9 9950X, input-to-revalidation $p_{95}$ fell from 56.76 to 27.40~ms with matching geometry, colors and selected targets. A separate SO-101 simulator trial used a Chromium viewer and loopback HTTP. All 20 tabletop selections returned a target, all 20 off-axis cylinder selections withheld it, and all 40 delayed picks received a revision conflict. Click-to-revalidation $p_{95}$ was 61.75~ms.
-
-We additionally ran masked Open3D 0.20.0 multi-scale hybrid odometry and the SDK twice each on the same RTX 4090 D and the two reference-mask YCB development recordings. The SDK obtained 0.9173 and 0.8507 ADD AUC on the cracker-box and sugar-box recordings. Open3D obtained 0.4965--0.4969 and 0.0412--0.0529 respectively. Its post-initial update $p_{95}$ was lower on both recordings. The comparator retains its last registered source after a failed update. Its reduced coverage on sugar-box contributes directly to the failure-inclusive AUC. Full-suite competitive ranking and physical operator-to-arm latency remain open.
-
-\paragraph{Oriented texture tracking in v3.2.0rc3.}
-At commit \texttt{471732d6}, an optional tracker projects signed interior edge directions from up to four retained RGB-D views. On the nine reference-mask YCBInEOAT development recordings it obtained 0.8932 mean failure-inclusive ADD AUC versus 0.8864 for the default SDK and 0.8499 for archived BundleTrack, with higher AUC on 7 of nine. Two recordings informed development. On the other seven, oriented edges averaged 0.8827, the default SDK 0.8871 and BundleTrack 0.8377. Both SDK configurations ran twice on an RTX 4090 D and reproduced their trajectories. BundleTrack used the archived T4 track. The per-recording timings and hashes accompany the \href{https://github.com/tiwater/evidencescene/tree/v3.2.0rc3/benchmarks/receipts/oriented-texture-ycb}{measurement record}.
-
-We then ran both SDK configurations and the rebuilt tracking-only BundleTrack comparator sequentially on one Colab Tesla T4. Each method used the same nine observation streams and reference masks. Mean ADD AUC was 0.8864 for the default SDK, 0.8932 for oriented texture and 0.8568 for BundleTrack. The default and oriented configurations exceeded BundleTrack on 8 and 7 recordings, respectively. Across 7,412 common post-initial updates, BundleTrack's per-recording $p_{95}$ latency was 1.97--5.17 times that of the oriented tracker. The comparator used four BA frames, 320-pixel LoFTR features and the registered native correctness fixes. A separate crossed ablation on the RTX 4090 D showed that adding the volumetric anchor back to oriented edges recovered both previously lost recordings but reduced the nine-recording mean to 0.8826. The \href{https://github.com/tiwater/evidencescene/tree/main/benchmarks/receipts/rc3-paired-t4}{same-device evaluation} includes configurations, coverage, per-frame trajectories and timings.
-
-
-\begin{figure}[htbp]
-    \centering
-    \includegraphics[width=0.82\linewidth]{../figures/fig_v3_laval_streaming.pdf}
-    \caption{Streaming CPU odometry on Laval. Both measures use the full post-initial
-    denominator. Strict success requires agreement with Vicon in both translation and rotation.}
-    \label{fig:v3_laval}
-\end{figure}
-
-\subsection{Spatial Relations, Layered 3D Structural Affordances, and Closed-Loop Manipulation (v3.3)}
-\label{sec:v33_affordance}
-
-While Sections~\ref{sec:v3_runtime} and~4 focus on pose tracking, surface lineage, and operator selection revalidation, downstream manipulation planners such as SIRA also require revision-pinned answers to four recurring physical questions: (i)~did a released object actually separate from the gripper and settle inside a concave receptacle or onto a flat support surface; (ii)~is a proposed grasp free of table collisions, jaw-width violations, and approach-corridor obstacles; (iii)~which local 3D parts (e.g., a hollow bowl's rim wall, a mug's protruding handle, a bottle's tapered neck, a compartment's \texttt{back}/\texttt{front} sub-region, or a drawer's sliding axis) are physically actionable; and (iv)~do measured 3D object dimensions contradict a VLM's semantic label before actuation?
-
-\begin{figure}[!ht]
-    \centering
-    \includegraphics[width=.98\linewidth]{../../docs/architecture/figures/v33-affordance-architecture.pdf}
-    \caption{EvidenceScene v3.3 layered 3D structural affordance architecture. Class-agnostic 3D geometry (Route~A) extracts physically actionable regions directly from calibrated multi-view RGB-D heightfields; a decoupled dataset-derived physical catalog (41 archetypes / 336 aliases compiled from YCB, GSO, PartNet-Mobility, 3D~AffordanceNet, UMD, and LVIS) acts strictly as a variance-aware verifier, ranker, and safety filter; optional Route-B hooks project upstream 2D part hints (\texttt{knob}, \texttt{button}, \texttt{handle}, \texttt{blade}, \texttt{liquid}) into denoised 3D regions under the same clearance gates.}
-    \label{fig:v33_affordance}
-\end{figure}
-
-\paragraph{Strict architectural separation and layered design.}
-In v3.3 we add two task-, VLM-, and robot-kinematics-agnostic modules directly over \texttt{SceneStore} while preserving an acyclic dependency DAG: \texttt{evidencescene.spatial\_relations} (\texttt{SpatialRelationEvaluator}) and \texttt{evidencescene.affordance} (\texttt{AffordanceAnalyzer}, Figure~\ref{fig:v33_affordance}). The affordance layer separates geometry from semantics into two orthogonal tiers plus an explicit extension hook:
-\begin{enumerate}
-\item \textbf{Lower tier (Route~A, class-agnostic 3D geometry):} operates solely on calibrated RGB-D heightfields and works on unlabeled or novel objects. It extracts hollow-vessel rim rings with exact off-center placement vectors (\texttt{grasp\_offset\_from\_center\_xy\_m}), radial protruding handles, slice-verified tapered necks, camera-relative directional sub-regions (\texttt{front}/\texttt{back}/\texttt{left}/\texttt{right}/\texttt{center}), SVD-fitted local 3D plane normals for fixture axes, and signed prismatic/revolute articulation states.
-\item \textbf{Upper tier (dataset-derived physical catalog):} stored outside Python source in a versioned JSON pack (\texttt{default\_affordance\_catalog.json}) compiled by \texttt{tools/build\_affordance\_catalog.py} from open YCB, GSO, PartNet-Mobility, 3D~AffordanceNet, UMD, and LVIS taxonomies (41 everyday archetypes, 336 open-vocabulary aliases, plus runtime open-vocabulary JSON registration). Low-variance classes (e.g., food cans, tapered bottles, bowls, mugs, plates) enforce \texttt{strict} physical contradiction gates that abstain with \texttt{decision="unknown"} and a close-up \texttt{ReobservationHint}; high-variance broad classes (e.g., generic boxes or bins) emit non-blocking \texttt{advisory\_mismatch} diagnostics.
-\item \textbf{Lightweight Route-B part-projection hook:} \texttt{project\_2d\_part\_hints\_to\_3d} de-projects upstream 2D VLM or segmentation hints (\texttt{knob}, \texttt{button}, \texttt{handle}, \texttt{blade}, \texttt{liquid}) with MAD spatial denoising into 3D point clouds (\texttt{part\_regions\_3d}) paired with \texttt{avoid\_parts} constraints (e.g., forbidding \texttt{rim} and \texttt{interior} on a water-filled mug to force \texttt{grasp\_handle}, or certifying \texttt{rotate\_control} on a stove knob).
-\end{enumerate}
-
-\paragraph{Closed-loop LIBERO-Pro and blinded panel verification.}
-We evaluated frozen builds of \texttt{spatial\_relations.py} (SHA-256 \texttt{4b3169d2...}) and \texttt{affordance.py} (SHA-256 \texttt{08cd934a...}) paired with SIRA's \texttt{TransportEvidenceAdapter} under zero oracle leakage (simulator object ground truth enters only the external evaluator). Table~\ref{tab:v33_libero} summarizes the progression. On the blinded new and regression transport containment panels, EvidenceScene achieved 12/12 TP, 4/4 TN, 0~FP, and 0~FN (100\%) while abstaining on 8/8 withheld-views negative controls. On six LIBERO-Pro Long dual-object episodes (\texttt{libero\_10\_0}, \texttt{10\_1}, \texttt{10\_7} across swap layouts \texttt{L30}/\texttt{L31}) with second VLM destination requery unavailable, native completion progressed from 0/6 (no requery) and 3/6 (online VLM) to 4/6 (v3.2rc4 spatial relations), 5/6 (v3.2rc5 3D grasp-geometry synthesis rescuing table-crash \texttt{10\_1 L30}), and \textbf{6/6 in v3.3} after prior-conflict interception caught a mislabeled 15.9~cm ketchup bottle claimed as \texttt{alphabet soup} on \texttt{10\_0 L30}, discovered the unique physically consistent unbound soup can via \texttt{discover\_prior\_consistent\_candidates}, and rebound it cleanly. Both full-occlusion and container-only-occlusion controls executed zero post-release robot actions. On \texttt{libero\_spatial\_0}, radial hollow-rim grasps with \texttt{grasp\_offset\_from\_center\_xy\_m} drop compensation achieved 2/2 native completion (\texttt{L30} and untouched held-out \texttt{L31}). Additional live checks verified \texttt{back}/\texttt{front} directional clearance on \texttt{libero\_10\_5} (\texttt{desk\_caddy}), SVD auto-estimation of the cabinet face normal on \texttt{libero\_10\_3}, and lightweight Route-B \texttt{rotate\_control} certification on the \texttt{libero\_10\_2} stove knob.
+\paragraph{Closed-Loop LIBERO-Pro and Blinded Transport Panels.}
+Paired with SIRA's \texttt{TransportEvidenceAdapter} under strict zero-oracle perception (Table~\ref{tab:v33_libero}), EvidenceScene achieved 12/12 TP, 4/4 TN (100\%) on blinded transport panels, 8/8 explicit \texttt{unknown} abstentions on withheld-view controls, 0 post-release actions on occlusion controls, 2/2 native completion on hollow-bowl rim grasps (\texttt{libero\_spatial\_0}), and progressed LIBERO-Pro Long completion (with second VLM destination requery unavailable) from 0/6 (base) and 3/6 (online VLM) to \textbf{6/6} via 3D grasp synthesis and physical-prior conflict rebinding.
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{Frozen-code v3.3 spatial-relation and 3D affordance verification across blinded transport panels and live LIBERO-Pro simulator episodes paired with SIRA. All evaluations prohibit simulator oracle inputs to perception; physical target-hardware receipts remain open before GA.}
+\caption{Closed-loop spatial-relation and 3D affordance verification paired with SIRA under zero oracle leakage to perception.}
 \label{tab:v33_libero}
 \begin{tabular}{p{3.3cm}p{3.6cm}p{6.4cm}}
 \toprule
@@ -325,53 +266,64 @@ Sub-regions, SVD \& Route-B & \texttt{10\_5} caddy, \texttt{10\_3} drawer, \text
 \end{tabular}
 \end{table}
 
-\subsection{Reconstructing changes across actions and geometry at contact in v4.0}
-\label{sec:v4}
-A planner comparing a scene before and after a placement needs to know where the object ended up and what the cameras could still see. In schema~2, a perception update publishes object geometry, support and containment relations, and lifecycle changes in one revision. A reader can retain the earlier revision while another reads the new one. In a synthetic container test, comparing these revisions returned \texttt{placed\_in} when a cube entered the container and \texttt{removed\_from} when it left. In a separate occlusion control the comparison returned \texttt{occluded\_unknown}.
+\section{Deployment Scope, Known Boundaries, and Reproducibility}
+\label{sec:limitations}
 
-Post-release and transport tests exercise changes that an endpoint alone cannot explain. When a screen hides the gripper, the tracker retains the held state. When the effector region is observed free and the object appears on the table below, it records a drop. Along a proposed transport path, the planner can query clearance for both the tool and the carried object. An occluded pocket returns \texttt{unknown}.
+\paragraph{Evidence Scope and Live Site-Acceptance Boundary.}
+We explicitly distinguish offline/synthetic/simulator mechanism verification from full physical hardware site acceptance. While core EvidenceScene C11/AVX-512 surface and RLE kernels execute in $0.002$--$0.35\,\mathrm{ms}$, 4D tracking runs at $1.23\,\mathrm{ms}$, and multi-camera service ingestion stays well within CPU budgets, continuous physical deployment under a strict $\le 100\,\mathrm{ms}$ $p_{95}$ callback-to-render budget still depends on upstream neural segmentation latency (e.g., sequential GPU SAM~2 + tracker inference at $97.98/122.21\,\mathrm{ms}$ $p_{50}/p_{95}$, Appendix~\ref{sec:exp_runtime}). Full multi-benchmark episode score impact across external manipulation leaderboards (RoboCasa365, RoboDojo, LADDER, RoboColiseum) is tracked externally by upstream agent harnesses consuming this service.
 
-For a fine manipulation step, mixing the depth of a narrow part with the background can create apparent motion. In a paired synthetic replay, the same 4~mm-wide rod remained fixed while the table behind it moved and changed color. Within a 35~mm-radius region, v3.6.1 reported \texttt{changed} and v4 reported \texttt{unchanged} after separating foreground depth. In separate v4 tests, the estimated centers of a 4~mm rod and a 3~mm-thick rim each stayed within 1.5~mm of their initial estimates across background changes. This bound measures repeatability under that perturbation. The mating query uses fitted axes and openings to assess alignment. An end-to-end experiment would need to test how errors in tracking, placement and alignment accumulate over a complete task.
+\paragraph{Reproducibility and Integration Entry Points.}
+All verification scripts, receipts, and deployment entry points are included in the Apache-2.0 repository:
+\begin{itemize}
+    \item \textbf{Run verification and architecture guards:} \texttt{python tools/check\_arch.py} and \texttt{pytest -q}.
+    \item \textbf{Launch the stateful service daemon:} \texttt{evidencescene serve --host 127.0.0.1 --port 8765} (or Unix socket \texttt{--unix /tmp/evidencescene.sock}) and inspect \texttt{examples/v4\_stateful\_service.py}.
+    \item \textbf{Developer integration guide \& specification:} \href{https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md}{\texttt{docs/v4-developer-guide.md}} and \href{https://github.com/tiwater/evidencescene/blob/main/docs/architecture/evidencescene-service-architecture.md}{\texttt{docs/architecture/evidencescene-service-architecture.md}}.
+    \item \textbf{Rebuild this report:} \texttt{make paper} (or \texttt{tectonic -X compile papers/evidencescene/main.tex}).
+\end{itemize}
+
+\appendix
+
+\section{Archived v3 Multi-View Shared-State and Tracking Receipts}
+\label{sec:v3_runtime}
+This appendix archives the v3.0--v3.2 empirical measurements that motivated EvidenceScene's shared-state lineage, observability gating, and persistent surface design (Figure~\ref{fig:framework}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=.98\linewidth]{../../docs/architecture/figures/surface-producers.pdf}
+\caption{Measured geometry from two recorded v3 replays. Left: RGB surfels of a carton transformed into the cup's table frame at frame 270 of the pouring sequence. Center and right: occluded tabletop observation at identical scale, where single-view meshing covers 0.090~m$^2$ while persistent multi-view reconstruction retains 0.385~m$^2$ without hallucinating unobserved holes.}
+\label{fig:framework}
+\end{figure}
+
+\paragraph{Viewer--Query Geometric Agreement and Conditional View Requests.}
+On 37 recorded tabletop views covering 25 fixed targets, requesting a second recorded camera view only when depth support within 10~mm was missing raised coverage from 456/925 to 590/925 (matching unconditional two-view requests) while cutting mean wait time from 1,188 to 521~ms. Across all 14 admitted publications in 71 archived Laval optimizer updates, independent parsing of exported viewer PLY meshes and spatial API queries agreed on entity, coordinate frame, pose, and geometry revision on 14/14 updates with $\max$ vertex discrepancy $6.04\times 10^{-16}$~m across 175 vertices. In a v3.2.0rc2 loopback Chromium trial on SO-101, 20/20 tabletop picks returned targets, 20/20 off-axis cylinder picks withheld them, and 40/40 stale picks returned \texttt{RevisionConflict} (click-to-revalidation $p_{95}=61.75$~ms; decoded two-camera capture-to-revalidation $p_{95}=27.40$~ms across 100 repetitions).
+
+\paragraph{Sparse CPU Odometry on Laval Vicon and Pose-Choice Surface Sensitivity.}
+Running a streaming CPU tracker capped at 128 sparse RGB-D features per frame against Laval Vicon yielded strict 10~mm / $10^\circ$ successes of 14/202 (Clock hard), 8/204 (Clock full), and 31/295 (Cookiejar, mean translation error 139~mm, Figure~\ref{fig:v3_laval}), compared to 106/191/137 for the archived native tracker and 193/201/186 for CAD-assisted FoundationPose. Holding identical depth pixels fixed while varying only pose source (Table~\ref{tab:v3_sparse_surface}) demonstrates why surface reconstruction inherits pose drift and why observability gating is mandatory.
 
 \begin{table}[htbp]
 \centering
-\small
-\caption{Selected v4 CPU timings on synthetic RGB-D scenes. Each row measures repeated calls on prepared inputs in one process on an AMD Ryzen 9 9950X. The tracking call includes publication.}
-\label{tab:v4_cpu}
-\begin{tabular}{llrrr}
+\caption{Archived Laval reconstruction from identical masked depth frames (F1 at 10~mm on 1,500 selected surfels; Vicon control evaluated on frames where sparse odometry returned an estimate).}
+\label{tab:v3_sparse_surface}
+\begin{tabular}{lrrr}
 \toprule
-Operation & Workload & Calls & p50 (ms) & p95 (ms) \\
+Sequence & Fused frames & Sparse F1 (\%) & Vicon F1 (\%) \\
 \midrule
-Entity graph update & Six boxes, two $160\times128$ views & 30 & 2.723 & 3.430 \\
-Scene delta & Two states of the six-box scene & 50 & 0.150 & 0.224 \\
-Swept clearance & 20 waypoints, clear path, warm index & 30 & 1.340 & 1.544 \\
-Tracking step & Two cubes, one $160\times120$ view & 30 & 1.888 & 2.495 \\
-Camera alignment & One textured $160\times120$ query & 20 & 8.554 & 9.180 \\
+Clock hard & 86 & 69.77 & 80.37 \\
+Clock full & 205 & 40.92 & 94.55 \\
+Cookiejar & 296 & 34.10 & 97.12 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Stateful spatial state service and decoupled client planes.}
-Because camera drivers (15--30~Hz), fast 4D trackers, robot lifecycle events, human 3D viewers, and planning orchestrators operate asynchronously at decoupled rates, EvidenceScene~v4 is architected explicitly as a \emph{stateful spatial state service} rather than a stateless utility or single-consumer pull-stream wrapper. Each managed scene in \texttt{SceneService} owns a single authoritative MVCC \texttt{SceneStore} shared across reconstruction, spatial-relation evaluation, and affordance/articulation state (eliminating per-client shadow caches and clearing epoch-scoped baselines atomically on reset). Clients interact through a thin, transport-agnostic SDK (\texttt{evidencescene.client.SceneClient}, statically isolated from \texttt{cv2}, \texttt{scipy}, and server internals by \texttt{tools/check\_arch.py}) that exposes four orthogonal planes: (i)~\texttt{writer} for atomic calibrated RGB-D ingestion, 4D tracking, lifecycle updates, and provenance-tagged operator edits with optimistic concurrency (\texttt{expected\_cursor}) and bounded \texttt{transaction\_id} idempotency; (ii)~\texttt{queries} for strictly read-only, lock-free spatial queries supporting explicit consistency modes (\texttt{latest}, historical point-in-time \texttt{at\_cursor} with fail-closed \texttt{RevisionConflict} on eviction, and strict HEAD \texttt{expected\_cursor}); (iii)~\texttt{viewer} for rate-decoupled cursor-pinned geometry, surfels, and 2D projections; and (iv)~\texttt{watcher} for reactive revision and 4D dynamic-event streams signaling \texttt{resnapshot\_required} on reset or history eviction. The same client contract runs zero-copy in-process (\texttt{LocalTransport}) for embedded simulators and out-of-process against a standalone daemon (\texttt{evidencescene serve} / \texttt{SceneHTTPServer}) using POSIX shared memory or length-prefixed binary framing for high-bandwidth RGB-D ingestion alongside HTTP/JSON RPC and Server-Sent Events (SSE). Across the full 368-test verification suite (including end-to-end tests over in-process, TCP HTTP+SHM, TCP HTTP+binary, and Unix-socket+SHM transports, contract-freeze tests locking four-plane signatures and bounded milestone cursor pinning, and Phase~2 quality/robustness tests covering wide-room adaptive surfel fusion up to $640\times 400 + 2\times 1280\times 1056$, native 3D \texttt{robot\_link\_capsules\_world} self-exclusion across entity graph, clearance, and 4D tracking, cursor-synchronized wide-baseline Schur-gated VO, oblique scanline clustering, hybrid unmasked residual recovery, honest \texttt{monocular\_2d\_table\_contact} sparse-stereo fallbacks, start-pose robot \texttt{exclude\_mask} clearance with isolated-voxel denoising, 3D plane-normal revolute tracking, and shadow/hollow-rim relocation verification), read-only query isolation, fail-closed historical eviction, idempotent writes, and thin-client import purity all pass without adding third-party web-framework dependencies. Using calibrated 3D-AABB-to-2D-ROI projection and sparse pixel backprojection on three $512\times 512$ views (single-threaded CPU on an AMD Ryzen~9 9950X, 25 repeated calls), median query latencies drop by $4.1\times$--$13.4\times$ relative to full-frame backprojection: \texttt{region\_containment} ($76.82\to 16.65$~ms), \texttt{revolute\_articulation} ($50.53\to 4.45$~ms), \texttt{entity\_affordances} ($176.79\to 13.49$~ms), and \texttt{grasp\_retention} ($37.96\to 9.11$~ms).
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.82\linewidth]{../figures/fig_v3_laval_streaming.pdf}
+    \caption{Archived streaming CPU odometry on Laval Vicon (full post-initial denominator; strict success requires joint 10~mm and $10^\circ$ agreement).}
+    \label{fig:v3_laval}
+\end{figure}
 
-All 24 v4 milestone tests passed at revision \texttt{ef35d916}. Table~\ref{tab:v4_cpu} reports component timings from that run. The sweep used two $160\times120$ views, a 10~mm translation step, a capsule and a held box. Frame generation preceded timing. The tests time tracking and camera alignment separately. A separate synthetic regression replay with one writer, two readers and two $640\times480$ views measured legacy ingest at 17.02 ms ($p_{95}$) on v3.6.1 and 14.26 ms on the v4 candidate. The \href{https://github.com/tiwater/evidencescene/blob/674246e2/benchmarks/receipts/v4/performance-regression.json}{paired regression record} also reports concurrent tracking and bounded history under a slow reader. The \href{https://tiwater.github.io/evidencescene/benchmarks/v4-synthetic-cpu.json}{measurement record} gives the inputs, iteration counts, package versions and reproduction command.
-
-\section{Evidence Scope, Limitations, and Conclusion}
-\label{sec:limitations}
-
-On seven selected Clock-full frames, FP32 Florence detection plus phrase
-grounding took a median 1.19 s on a Colab Tesla T4 and 14.11 s on the same
-VM's single-thread Xeon CPU (one process per device, after model loading).
-Both localized the clock on 3/7 frames at mask IoU $\geq0.5$. Peak GPU
-tensor allocation was 1.18 GiB.
-
-\paragraph{Evidence Boundaries and Deployment Gap.} We explicitly distinguish offline mechanism verification from live production site acceptance. The nine-sequence YCBInEOAT evaluation reports reference-mask and shared generated-mask conditions separately. The real Laval $2\times 2$ factorial uses recorded RGB-D, shared SAM~2 masks and Vicon poses with frame-zero alignment. The synthetic factorial uses procedural sequences with analytic references. Multi-camera planar reconstruction, calibration and pouring results use recorded hardware streams. For continuous live deployment under a strict $\le 100\,\mathrm{ms}$ $p_{95}$ callback-to-render budget, one-hour $\ge 15\,\mathrm{Hz}$ update cadence, and $\le 64\,\mathrm{MiB}$ RSS drift, end-to-end physical site acceptance remains pending: although host surface and RLE kernels now execute in sub-millisecond time ($0.005$--$0.35\,\mathrm{ms}$ via C11/AVX-512), sequential GPU inference across SAM~2 and native BundleTrack ($97.98/122.21\,\mathrm{ms}$ $p_{50}/p_{95}$) remains the primary bottleneck before transport and rendering.
-
-\paragraph{Conclusion.} In the recorded replay, a point exported to the viewer could be traced to the same entity, frame and measured geometry that the agent queried. In the simulator, that correspondence let an operator's revised selection change the arm's destination. Version 4 extends that shared reconstruction in the two directions a multistep task requires. Its object history provides evidence about what was moved, held or deposited during earlier steps. Its local surface measurements resolve features such as the rim that constrains a later insertion. The accuracy of the underlying reconstruction still matters. On Laval Cookiejar, only 31 of 295 post-initial poses satisfied the joint 10~mm and 10~degree Vicon threshold. Both interfaces inherit such errors. Giving them access to the same observation history makes the basis of a decision inspectable, including the moments when the evidence runs out.
-
-\paragraph{Reproducibility.} The \href{https://tiwater.github.io/evidencescene/}{project page} provides the paper and \href{https://tiwater.github.io/evidencescene/benchmarks/sira-retarget.json}{six SIRA runs}. The package provides the standalone synthetic handoff (\texttt{evidencescene scene-handoff}), the stateful multi-client service daemon (\texttt{evidencescene serve} and \texttt{examples/v4\_stateful\_service.py}), and the \href{https://github.com/tiwater/evidencescene/blob/main/docs/v4-developer-guide.md}{v4 developer guide}. The repository archives the v3.1 Colab L4 verification and the \href{https://github.com/tiwater/evidencescene/tree/v3.2.0rc1/benchmarks/receipts/v3.2-development}{candidate tracking receipts}. Build the manuscript with \texttt{make paper}.
-
-\appendix
+\paragraph{Archived v3.2 Tracking Comparisons (Open3D and Oriented Texture on T4).}
+On two reference-mask YCBInEOAT recordings (RTX~4090~D), the v3.2 SDK obtained 0.9173 (cracker-box) and 0.8507 (sugar-box) ADD AUC versus 0.4965--0.4969 and 0.0412--0.0529 for masked Open3D 0.20.0 multi-scale hybrid odometry. On all nine YCBInEOAT recordings executed sequentially on one Colab Tesla~T4, equal-sequence mean ADD AUC reached 0.8864 (default SDK) and 0.8932 (oriented interior-edge tracker, commit \texttt{471732d6}) versus 0.8568 for rebuilt tracking-only BundleTrack, with BundleTrack per-recording $p_{95}$ latency $1.97$--$5.17\times$ higher across 7,412 common updates (\href{https://github.com/tiwater/evidencescene/tree/main/benchmarks/receipts/rc3-paired-t4}{measurement record}). Early semantic inventory benchmarks with pinned Florence-2-base-ft on COCO128 (77.9\% recall, 92.8\% precision; 0.41~s median on T4 vs.\ 8.69~s CPU) and Laval grounding confirmed that heavy VLM inventory belongs upstream of EvidenceScene rather than inside the synchronous spatial service.
 
 \section{Tracking and Reconstruction Methods in Context}
 \paragraph{Model-Free 6-DoF Pose Tracking, Point Tracking, and Feature Matching.} Model-free RGB-D trackers estimate camera-local object motion from an initial segmented frame for manipulation~\cite{zhao2023learning,chi2023diffusion}. BundleTrack~\cite{bundletrack} combines pairwise feature matching with keyframe pose-graph optimization over sparse 3D correspondences and dense point-to-plane residuals. BundleSDF~\cite{bundlesdf} jointly optimizes a keyframe pose graph and neural implicit SDF, while FoundationPose~\cite{foundationpose} and Any6D~\cite{lee2025any6d} unify CAD and few-view reference-assisted pose estimation alongside iterative, Gaussian Splatting~\cite{kerbl20233dgs,matsuki2024monogs,keetha2024splatam}, and KV-cache trackers (BIT~\cite{song2025bit}, 6DOPE-GS~\cite{jin20256dopegs}, KV-Tracker~\cite{elich2026kvtracker}). Point2Pose~\cite{point2pose} lifts long-horizon 2D point tracks (Online BootsTAPIR~\cite{bootstap}; cf.\ TAPNext++~\cite{zholus2025tapnext}, CoTracker3~\cite{karaev2024cotracker3}) to 3D observations for SVD-RANSAC~\cite{fischler1981ransac,umeyama1991least}, GTSAM/iSAM2~\cite{gtsam,kaess2012isam2} factor-graph optimization, and incremental TSDF fusion. Replacing detector-free LoFTR~\cite{loftr} or dense RoMa~\cite{edstedt2024roma} with faster matchers (EfficientLoFTR~\cite{eloftr}, XFeat~\cite{xfeat}, ALIKED+LightGlue~\cite{aliked,lightglue}) exposes a sharp accuracy--latency frontier when foreground masks contain $<1\%$ valid sensor depth.

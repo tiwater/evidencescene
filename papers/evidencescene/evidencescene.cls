@@ -1,9 +1,9 @@
-% evidencescene.cls — Clean Academic Single-Column Preprint Class for EvidenceScene
-% Classic serif academic paper layout (Palatino, centered title block, Page-1 teaser,
-% unboxed centered Abstract, indented paragraphs, "Figure 1 |" captions).
-% Unified with the Tiwater Research preprint house style; compatible with Tectonic (XeTeX) and arXiv pdfLaTeX.
+% evidencescene.cls — Clean Single-Column Technical Report Class for EvidenceScene
+% Classic serif technical report layout (Palatino, centered title block, Technical Report badge,
+% Executive Summary, indented paragraphs, "Figure 1 |" captions).
+% Compatible with Tectonic (XeTeX) and pdfLaTeX.
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesClass{evidencescene}[2026/11/26 EvidenceScene Academic Single-Column Preprint Class]
+\ProvidesClass{evidencescene}[2026/12/06 EvidenceScene Technical Report Class]
 
 \LoadClass[11pt,a4paper]{article}
 
@@ -114,13 +114,15 @@
   {\thesubsubsection}{0.55em}{}
 \titlespacing*{\subsubsection}{0pt}{8pt plus 1pt minus 1pt}{2pt}
 
-% --- Delicate Academic Headers & Footers ---
-\newcommand{\@esrunningtitle}{EvidenceScene: An Evidence-Aware Spatial State Runtime}
+% --- Delicate Technical Report Headers & Footers ---
+\newcommand{\@esrunningtitle}{EvidenceScene v4 Technical Report}
 \newcommand{\runningtitle}[1]{\renewcommand{\@esrunningtitle}{#1}}
-\newcommand{\@esheaderleft}{Tiwater}
+\newcommand{\@esheaderleft}{Tiwater Technical Report}
 \newcommand{\esheaderleft}[1]{\renewcommand{\@esheaderleft}{#1}}
-\newcommand{\@esdate}{November 2026}
+\newcommand{\@esdate}{December 2026}
 \newcommand{\esdate}[1]{\renewcommand{\@esdate}{#1}}
+\newcommand{\@esdoctype}{TECHNICAL REPORT}
+\newcommand{\esdoctype}[1]{\renewcommand{\@esdoctype}{#1}}
 
 \fancypagestyle{esmain}{
   \fancyhf{}
@@ -152,12 +154,14 @@
 \newcommand{\esaffil}[1]{\renewcommand{\@esaffil}{#1}}
 \newcommand{\eslinks}[1]{\renewcommand{\@eslinks}{#1}}
 
-% --- Authentic Centered Academic Title Block ---
+% --- Clean Centered Technical Report Title Block ---
 \newcommand{\makeacademictitle}{%
   \thispagestyle{esfirst}%
   \begin{center}
     \vspace*{1pt}
-    {\fontsize{14.6}{19}\selectfont\bfseries\color{esink}\@title\par}
+    {\footnotesize\sffamily\bfseries\color{esaccent}\@esdoctype\par}
+    \vspace{5pt}
+    {\fontsize{15}{19.5}\selectfont\bfseries\color{esink}\@title\par}
     \vspace{8pt}
     {\normalsize\bfseries\color{esink}\@esauthors\par}
     \vspace{2.5pt}
@@ -168,10 +172,10 @@
   \vspace{5pt}
 }
 
-% --- Clean Centered Unboxed Academic Abstract ---
+% --- Clean Centered Executive Summary ---
 \renewenvironment{abstract}{%
   \vspace{2pt}
-  {\centering\large\bfseries\color{esink}Abstract\par}
+  {\centering\large\bfseries\color{esink}Executive Summary\par}
   \vspace{4pt}
   \noindent\ignorespaces
 }{%
