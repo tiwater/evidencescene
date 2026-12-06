@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 import hashlib
@@ -685,6 +685,91 @@ class EntityLifecycleRecord:
 
 
 @dataclass(frozen=True)
+class MeasuredAffordanceAnchor:
+    """Task-agnostic measured 3D affordance or articulation anchor stored in `SceneStore`."""
+
+    anchor_id: str
+    entity_id: str | None
+    kind: str
+    world_xyz_m: tuple[float, float, float]
+    cursor: SceneCursor | None = None
+    metadata: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.anchor_id, str) or not self.anchor_id.strip():
+            raise ValueError("anchor_id must be a non-empty string")
+        if not isinstance(self.kind, str) or not self.kind.strip():
+            raise ValueError("kind must be a non-empty string")
+        arr = np.asarray(self.world_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(arr).all():
+            raise ValueError("world_xyz_m must contain finite 3D coordinates")
+        object.__setattr__(self, "world_xyz_m", (float(arr[0]), float(arr[1]), float(arr[2])))
+        if self.entity_id is not None:
+            object.__setattr__(self, "entity_id", str(self.entity_id))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "anchor_id": self.anchor_id,
+            "entity_id": self.entity_id,
+            "kind": self.kind,
+            "world_xyz_m": list(self.world_xyz_m),
+            "cursor": (
+                {
+                    "scene_id": self.cursor.scene_id,
+                    "epoch": int(self.cursor.epoch),
+                    "revision": int(self.cursor.revision),
+                }
+                if self.cursor is not None
+                else None
+            ),
+            "metadata": dict(self.metadata),
+        }
+
+
+@dataclass(frozen=True)
+class SurfaceBundleItem:
+    """One measured surface update participating in an atomic `SceneStore.commit_bundle`."""
+
+    owner_id: str
+    source: PersistentSurfaceSnapshot
+    sensor_clock_id: str
+    cause: str = "observation"
+
+
+@dataclass(frozen=True)
+class PoseBundleItem:
+    """One observability-gated entity pose update participating in `SceneStore.commit_bundle`."""
+
+    entity_id: str
+    scene_from_entity: np.ndarray
+    frame_id: str
+    gate: SchurObservabilityReport
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    geometry: ObjectSurface | None = None
+    cause: str = "observation"
+    tangent: PoseTangent | None = None
+
+
+@dataclass(frozen=True)
+class UnavailablePoseBundleItem:
+    """One explicit tracking-loss update participating in `SceneStore.commit_bundle`."""
+
+    entity_id: str
+    source_id: str
+    observation_id: str
+    sensor_clock_id: str
+    observation_ns: int
+    reason: str
+
+
+_UNSET = object()
+
+
+@dataclass(frozen=True)
 class SpatialSnapshot:
     cursor: SceneCursor
     frame_id: str
@@ -699,7 +784,14 @@ class SpatialSnapshot:
     evicted_semantic_views: int = 0
     selected_point: SurfaceSelection | None = None
     entity_lifecycles: Mapping[str, EntityLifecycleRecord] = field(default_factory=lambda: MappingProxyType({}))
-    schema_version: int = field(default=1, init=False)
+    entity_states_3d: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    relation_edges: tuple[Any, ...] = ()
+    entity_tracks_4d: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    clearance_field_ref: GeometryRef | None = None
+    affordance_anchors: Mapping[str, MeasuredAffordanceAnchor] = field(default_factory=lambda: MappingProxyType({}))
+    vo_alignments: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    station_xyyaw: tuple[float, float, float] | None = None
+    schema_version: int = field(default=2, init=False)
 
     def is_active(self, entity_id: str) -> bool:
         return entity_id in self.entity_poses or entity_id in self.unavailable_poses
@@ -1060,11 +1152,13 @@ class SceneStore:
 
     def __init__(self, frame_id: str, *, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
                  max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512,
-                 max_semantic_text_bytes: int = 4 << 20, max_history: int = 256, max_history_id_bytes: int = 1 << 20):
+                 max_semantic_text_bytes: int = 4 << 20, max_history: int = 256, max_history_id_bytes: int = 1 << 20,
+                 max_affordance_anchors: int = 512, max_retained_snapshots: int = 256):
         if not isinstance(frame_id, str) or not frame_id.strip():
             raise ValueError("A scene frame ID is required")
         for limit in (max_surfaces, max_mesh_bytes, max_entities, max_semantic_views, max_candidates_per_view,
-                      max_semantic_text_bytes, max_history, max_history_id_bytes):
+                      max_semantic_text_bytes, max_history, max_history_id_bytes,
+                      max_affordance_anchors, max_retained_snapshots):
             if type(limit) is not int or limit <= 0:
                 raise ValueError("Capacity limits must be positive integers")
         scene_id = str(uuid4())
@@ -1072,7 +1166,8 @@ class SceneStore:
         self._published = Condition(self._lock)
         self._max_history = max_history
         self._max_history_id_bytes = max_history_id_bytes
-        self._history: deque[tuple[SceneChange, int]] = deque()
+        # Revision-bucketed history: (revision, changes_in_revision, bucket_id_bytes)
+        self._history: deque[tuple[int, tuple[SceneChange, ...], int]] = deque()
         self._history_id_bytes = 0
         self._max_views = max_semantic_views
         self._max_semantic_text_bytes = max_semantic_text_bytes
@@ -1080,12 +1175,44 @@ class SceneStore:
         self._max_entities = max_entities
         self._max_surfaces = max_surfaces
         self._max_mesh_bytes = max_mesh_bytes
+        self._max_affordance_anchors = max_affordance_anchors
+        self._max_retained_snapshots = max_retained_snapshots
         self._head = SpatialSnapshot(SceneCursor(scene_id, 0, 0), frame_id, monotonic_ns(),
                                      f"{scene_id}/monotonic", MappingProxyType({}))
+        self._snapshots: deque[SpatialSnapshot] = deque([self._head])
+        self._snapshots_by_rev: dict[int, SpatialSnapshot] = {0: self._head}
 
     def snapshot(self) -> SpatialSnapshot:
         with self._lock:
             return self._head
+
+    def snapshot_at(self, cursor: SceneCursor) -> SpatialSnapshot | None:
+        """Return the exact retained immutable snapshot committed at ``cursor``, or ``None``."""
+        with self._lock:
+            if (cursor.scene_id != self._head.cursor.scene_id
+                    or cursor.epoch != self._head.cursor.epoch
+                    or type(cursor.revision) is not int):
+                return None
+            return self._snapshots_by_rev.get(cursor.revision)
+
+    def preview_semantic_snapshot(
+        self, expected: SceneCursor, semantic_views: Sequence[SemanticObservation]
+    ) -> SpatialSnapshot:
+        """Build a read-only uncommitted preview snapshot with candidate semantic views applied.
+
+        Never mutates ``SceneStore`` state; used so callers can run calibrated ray/free-space
+        checks across an incoming multi-camera bundle before committing atomically via
+        :meth:`commit_bundle`.
+        """
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before semantic preview", cursor=head.cursor)
+        views = dict(head.semantic_views)
+        for view in semantic_views:
+            if not isinstance(view, SemanticObservation):
+                raise TypeError("semantic_views items must be SemanticObservation instances")
+            views[view.source_id] = view
+        return replace(head, semantic_views=MappingProxyType(views))
 
     def changes_since(self, cursor: SceneCursor) -> ChangeBatch:
         """Return contiguous changes and the exact head they describe."""
@@ -1105,7 +1232,12 @@ class SceneStore:
         if (cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch
                 or type(cursor.revision) is not int or not first_parent <= cursor.revision <= head.cursor.revision):
             return ChangeBatch(head, (), True)
-        changes = tuple(change for change, _ in self._history if change.cursor.revision > cursor.revision)
+        changes = tuple(
+            change
+            for rev, bucket, _ in self._history
+            if rev > cursor.revision
+            for change in bucket
+        )
         return ChangeBatch(head, changes, False)
 
     def publish_surface(
@@ -1397,11 +1529,12 @@ class SceneStore:
         def lookup():
             with self._lock:
                 if (expected.scene_id, expected.epoch) == (self._head.cursor.scene_id, self._head.cursor.epoch):
-                    for change, _ in reversed(self._history):
-                        if change.transaction_key == key:
-                            if change.request_digest != digest:
-                                raise RevisionConflict("Correction transaction ID reused with different content", cursor=self._head.cursor)
-                            return change.cursor
+                    for _, bucket, _ in reversed(self._history):
+                        for change in bucket:
+                            if change.transaction_key == key:
+                                if change.request_digest != digest:
+                                    raise RevisionConflict("Correction transaction ID reused with different content", cursor=self._head.cursor)
+                                return change.cursor
             return None
 
         receipt = lookup()
@@ -1514,13 +1647,467 @@ class SceneStore:
             lifecycles=MappingProxyType(lifecycles),
         )
 
+    def publish_affordance_anchors(
+        self,
+        expected: SceneCursor,
+        anchors: Mapping[str, MeasuredAffordanceAnchor] | None = None,
+        *,
+        remove_ids: Sequence[str] = (),
+        clear: bool = False,
+        cause: str = "observation",
+    ) -> SpatialSnapshot:
+        """Atomically publish, update, or clear measured 3D affordance anchors in `SceneStore`."""
+        return self.commit_bundle(
+            expected,
+            affordance_anchors=anchors,
+            remove_affordance_anchor_ids=remove_ids,
+            clear_affordance_anchors=clear,
+            cause=cause,
+        )
+
+    def commit_bundle(
+        self,
+        expected: SceneCursor,
+        *,
+        surfaces: Sequence[SurfaceBundleItem] = (),
+        poses: Sequence[PoseBundleItem] = (),
+        unavailable_poses: Sequence[UnavailablePoseBundleItem] = (),
+        semantic_views: Sequence[SemanticObservation] = (),
+        entity_lifecycles: Mapping[str, EntityLifecycleRecord] | None = None,
+        replace_entity_lifecycles: bool = False,
+        entity_states_3d: Mapping[str, Any] | None = None,
+        replace_entity_states_3d: bool = False,
+        relation_edges: Sequence[Any] | None = None,
+        entity_tracks_4d: Mapping[str, Any] | None = None,
+        replace_entity_tracks_4d: bool = False,
+        clearance_field_ref: GeometryRef | None | object = _UNSET,
+        affordance_anchors: Mapping[str, MeasuredAffordanceAnchor] | None = None,
+        remove_affordance_anchor_ids: Sequence[str] = (),
+        clear_affordance_anchors: bool = False,
+        vo_alignments: Mapping[str, Any] | None = None,
+        station_xyyaw: tuple[float, float, float] | None | object = _UNSET,
+        cause: str = "observation",
+    ) -> SpatialSnapshot:
+        """Atomically commit a multi-entity / multi-camera state bundle in a single ``revision + 1``.
+
+        Validates every surface, observability-gated pose, semantic view, lifecycle, anchor,
+        and capacity limit before acquiring the writer lock. Any validation or cursor conflict
+        leaves the committed head and history completely unchanged.
+        """
+        head = self.snapshot()
+        if expected != head.cursor:
+            raise RevisionConflict("Scene changed before bundle publication", cursor=head.cursor)
+
+        cursor = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
+        changes: list[SceneChange] = []
+
+        # 1. Surfaces
+        new_surfaces = dict(head.surfaces)
+        seen_surface_owners: set[str] = set()
+        for item in surfaces:
+            if not isinstance(item, SurfaceBundleItem):
+                raise TypeError("surfaces items must be SurfaceBundleItem instances")
+            owner_id = item.owner_id
+            source = item.source
+            sensor_clock_id = item.sensor_clock_id
+            if owner_id in seen_surface_owners:
+                raise ValueError(f"Duplicate surface owner_id {owner_id!r} in commit_bundle")
+            seen_surface_owners.add(owner_id)
+            if not all(isinstance(x, str) and x.strip() for x in (owner_id, sensor_clock_id)):
+                raise ValueError("Owner and sensor clock IDs are required")
+            if source.coordinate_frame != head.frame_id:
+                raise ValueError("Surface must be registered in the scene frame")
+            if any(type(n) is not int or n < 0 for n in (source.epoch, source.version)):
+                raise ValueError("Owner epoch and version must be nonnegative integers")
+            previous = new_surfaces.get(owner_id)
+            if previous is None and len(new_surfaces) >= self._max_surfaces:
+                raise SceneCapacityError("Surface count exceeds scene capacity", cursor=head.cursor)
+            if previous is not None:
+                ref = previous.reference
+                if (source.epoch, source.version) <= (ref.owner_epoch, ref.owner_version):
+                    raise RevisionConflict("Owner version must advance", cursor=head.cursor)
+            vertices = np.asarray(source.vertices_m, dtype=np.float64)
+            colors = np.asarray(source.colors_rgb_u8)
+            triangles = np.asarray(source.triangles)
+            if colors.dtype != np.uint8 or triangles.dtype != np.int32:
+                raise ValueError("Owner geometry requires uint8 colors and int32 triangles")
+            if vertices.ndim != 2 or vertices.shape[1] != 3 or colors.shape != vertices.shape:
+                raise ValueError("Expected matched Nx3 vertex and RGB arrays")
+            if triangles.ndim != 2 or triangles.shape[1] != 3:
+                raise ValueError("Expected Mx3 triangles")
+            if not np.isfinite(vertices).all() or (
+                triangles.size and (triangles.min() < 0 or triangles.max() >= len(vertices))
+            ):
+                raise ValueError("Invalid measured mesh")
+            surface = MeasuredSurface(
+                reference=GeometryRef(owner_id, source.epoch, source.version),
+                frame_id=source.coordinate_frame,
+                ready=source.ready,
+                reason=source.reason,
+                sensor_clock_id=sensor_clock_id,
+                oldest_contributing_ns=source.oldest_contributing_timestamp_ns,
+                newest_contributing_ns=source.newest_contributing_timestamp_ns,
+                evidence=tuple(source.contributing_observations),
+                compacted_observation_count=source.compacted_observation_count,
+                _vertices=vertices.tobytes(),
+                _colors=colors.tobytes(),
+                _triangles=triangles.tobytes(),
+            )
+            new_surfaces[owner_id] = surface
+            changes.append(
+                SceneChange(
+                    cursor,
+                    "surface",
+                    owner_id,
+                    item.cause,
+                    previous.reference if previous else None,
+                    surface.reference,
+                )
+            )
+
+        # 2. Entity poses & unavailable poses
+        new_poses = dict(head.entity_poses)
+        new_unavailable = dict(head.unavailable_poses)
+        pose_eids: set[str] = set()
+        for item in poses:
+            if not isinstance(item, PoseBundleItem):
+                raise TypeError("poses items must be PoseBundleItem instances")
+            eid = item.entity_id
+            if eid in pose_eids:
+                raise ValueError(f"Duplicate entity_id {eid!r} in poses bundle")
+            pose_eids.add(eid)
+            if item.frame_id != head.frame_id:
+                raise ValueError("Pose parent must be the scene frame")
+            if not all(isinstance(v, str) and v.strip() for v in
+                       (eid, item.source_id, item.observation_id, item.sensor_clock_id)):
+                raise ValueError("Entity and observation identifiers are required")
+            if type(item.observation_ns) is not int or item.observation_ns < 0:
+                raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
+            if item.tangent is not None and not isinstance(item.tangent, PoseTangent):
+                raise ValueError("Expected a pose tangent descriptor")
+            if not item.gate.admitted:
+                raise ValueError(f"Pose rejected by the observability gate: {item.gate.reason}")
+            if eid in head.retired_entities:
+                raise RevisionConflict("Entity identity has been retired in this epoch", cursor=head.cursor)
+            active_now = eid in new_poses or eid in new_unavailable
+            known_count = len(new_poses) + len(new_unavailable) + len(head.retired_entities)
+            if not active_now and known_count >= self._max_entities:
+                raise SceneCapacityError("Entity count exceeds scene capacity", cursor=head.cursor)
+            previous_pose = new_poses.get(eid)
+            prior = previous_pose or new_unavailable.get(eid)
+            if prior and item.sensor_clock_id == prior.sensor_clock_id and item.observation_ns < prior.observation_ns:
+                raise RevisionConflict("Pose predates the current observation", cursor=head.cursor)
+            old_geom = previous_pose.geometry if previous_pose is not None else None
+            if item.geometry is not None:
+                if item.geometry.entity_id != eid:
+                    raise ValueError("Geometry must use the entity frame")
+                if old_geom is not None and old_geom.reference.owner_id == item.geometry.reference.owner_id:
+                    if (item.geometry.reference.owner_epoch, item.geometry.reference.owner_version) < (
+                        old_geom.reference.owner_epoch, old_geom.reference.owner_version
+                    ) or (item.geometry.reference == old_geom.reference and item.geometry != old_geom):
+                        raise RevisionConflict("Obsolete or inconsistent object geometry", cursor=head.cursor)
+            transform = _validate_rigid_transform(item.scene_from_entity, name="scene_from_entity")
+            information = np.asarray(item.gate.pose_marginal_information_6x6, dtype=np.float64)
+            if (information.shape != (6, 6) or not np.isfinite(information).all()
+                    or not np.array_equal(information, information.T) or not item.gate.rank_by_tolerance_scale):
+                raise ValueError("Expected symmetric finite 6x6 pose information and rank evidence")
+            new_poses[eid] = EntityPose(
+                entity_id=eid,
+                revision=cursor.revision,
+                source_id=item.source_id,
+                observation_id=item.observation_id,
+                sensor_clock_id=item.sensor_clock_id,
+                observation_ns=item.observation_ns,
+                marginal_pose_rank=item.gate.marginal_pose_rank,
+                _pose_information=information.tobytes(),
+                admission_reason=item.gate.reason,
+                _transform=transform.tobytes(),
+                geometry=item.geometry,
+                admission=PoseAdmission(
+                    item.gate.candidate_pose_index,
+                    tuple(item.gate.rank_by_tolerance_scale.items()),
+                    item.gate.translational_min_singular_value,
+                    item.gate.translational_condition_number,
+                    item.gate.criteria,
+                    item.tangent,
+                ),
+            )
+            new_unavailable.pop(eid, None)
+            changes.append(
+                SceneChange(
+                    cursor,
+                    "entity_pose",
+                    eid,
+                    item.cause,
+                    old_geom.reference if old_geom else None,
+                    item.geometry.reference if item.geometry else None,
+                )
+            )
+
+        for item in unavailable_poses:
+            if not isinstance(item, UnavailablePoseBundleItem):
+                raise TypeError("unavailable_poses items must be UnavailablePoseBundleItem instances")
+            eid = item.entity_id
+            if eid in pose_eids:
+                raise ValueError(f"Entity {eid!r} cannot be both posed and unavailable in the same bundle")
+            if eid not in new_poses and eid not in new_unavailable:
+                raise RevisionConflict("Tracking loss requires an active entity at the expected cursor", cursor=head.cursor)
+            if not all(isinstance(x, str) and x.strip() for x in
+                       (item.source_id, item.observation_id, item.sensor_clock_id, item.reason)):
+                raise ValueError("Tracking loss requires a source, observation, clock and reason")
+            if type(item.observation_ns) is not int or item.observation_ns < 0:
+                raise ValueError("Observation timestamp must be nonnegative integer nanoseconds")
+            old_pose = new_poses.pop(eid, None)
+            prior = old_pose or new_unavailable[eid]
+            if item.sensor_clock_id == prior.sensor_clock_id and item.observation_ns < prior.observation_ns:
+                raise RevisionConflict("Tracking loss predates the current observation", cursor=head.cursor)
+            new_unavailable[eid] = UnavailablePose(
+                cursor.revision,
+                item.source_id,
+                item.observation_id,
+                item.sensor_clock_id,
+                item.observation_ns,
+                item.reason,
+            )
+            changes.append(
+                SceneChange(
+                    cursor,
+                    "entity_pose",
+                    eid,
+                    "observation",
+                    previous_geometry=old_pose.geometry.reference if old_pose and old_pose.geometry else None,
+                )
+            )
+
+        # Combined mesh byte capacity validation
+        if surfaces or poses:
+            total_mesh_bytes = sum(s.mesh_bytes for s in new_surfaces.values())
+            total_mesh_bytes += sum(p.geometry.mesh_bytes for p in new_poses.values() if p.geometry is not None)
+            if total_mesh_bytes > self._max_mesh_bytes:
+                raise SceneCapacityError("Bundle mesh payload exceeds scene capacity", cursor=head.cursor)
+
+        # 3. Semantic views (multi-camera atomic update)
+        new_views: dict[str, SemanticObservation] | None = None
+        new_past_views: tuple[PastSemanticView, ...] | None = None
+        new_evicted_views: int | None = None
+        if semantic_views:
+            views_map = dict(head.semantic_views)
+            past = deque(head.past_semantic_views)
+            evicted = head.evicted_semantic_views
+            seen_sources: set[str] = set()
+            for view in semantic_views:
+                if not isinstance(view, SemanticObservation):
+                    raise TypeError("semantic_views items must be SemanticObservation instances")
+                if view.source_id in seen_sources:
+                    raise ValueError(f"Duplicate semantic source_id {view.source_id!r} in commit_bundle")
+                seen_sources.add(view.source_id)
+                previous = views_map.get(view.source_id)
+                if (previous is not None and view.observation_ns is not None
+                        and view.sensor_clock_id == previous.sensor_clock_id
+                        and view.observation_ns < previous.observation_ns):
+                    raise RevisionConflict(
+                        "An observation with a later acquisition time is already published",
+                        cursor=head.cursor,
+                    )
+                if len(view.candidates) > self._max_candidates or (
+                    view.source_id not in views_map and len(views_map) >= self._max_views
+                ):
+                    raise SceneCapacityError("Semantic observation exceeds scene capacity", cursor=head.cursor)
+                for index, candidate in enumerate(view.candidates):
+                    link = candidate.association
+                    if link is None:
+                        continue
+                    if (link.view_source_id, link.observation_id, link.candidate_index) != (
+                        view.source_id, view.observation_id, index
+                    ):
+                        raise RevisionConflict("Semantic association belongs to another observed region", cursor=head.cursor)
+                    if (link.scene_id, link.epoch) != (expected.scene_id, expected.epoch) or (
+                        link.entity_id not in new_poses
+                        and link.entity_id not in new_unavailable
+                        and link.entity_id not in head.retired_entities
+                    ):
+                        raise RevisionConflict("Semantic association references an unknown scoped entity", cursor=head.cursor)
+                views_map[view.source_id] = view
+                if previous is not None and (previous.observation_id, previous.sensor_clock_id, previous.observation_ns) != (
+                    view.observation_id, view.sensor_clock_id, view.observation_ns
+                ):
+                    past.append(PastSemanticView(head.cursor, previous))
+                changes.append(SceneChange(cursor, "semantic_view", view.source_id, cause))
+            current_bytes = sum(v.text_bytes for v in views_map.values())
+            if current_bytes > self._max_semantic_text_bytes:
+                raise SceneCapacityError("Semantic text exceeds scene capacity", cursor=head.cursor)
+            total_bytes = current_bytes + sum(item.observation.text_bytes for item in past)
+            while len(past) > self._max_history or total_bytes > self._max_semantic_text_bytes:
+                total_bytes -= past.popleft().observation.text_bytes
+                evicted += 1
+            new_views = views_map
+            new_past_views = tuple(past)
+            new_evicted_views = evicted
+
+        # 4. Entity lifecycles
+        new_lifecycles: dict[str, EntityLifecycleRecord] | None = None
+        if entity_lifecycles is not None or replace_entity_lifecycles:
+            lc_map = {} if replace_entity_lifecycles else dict(head.entity_lifecycles)
+            if entity_lifecycles is not None:
+                for eid, rec in entity_lifecycles.items():
+                    if not isinstance(rec, EntityLifecycleRecord):
+                        raise TypeError("entity_lifecycles values must be EntityLifecycleRecord instances")
+                    if str(eid) != rec.entity_id:
+                        raise ValueError(f"Lifecycle key {eid!r} mismatches record.entity_id {rec.entity_id!r}")
+                    if rec.last_verified_cursor is not None and (
+                        rec.last_verified_cursor.scene_id != cursor.scene_id
+                        or rec.last_verified_cursor.epoch != cursor.epoch
+                        or rec.last_verified_cursor.revision > cursor.revision
+                    ):
+                        raise RevisionConflict("Lifecycle last_verified_cursor belongs to a different epoch or future revision", cursor=head.cursor)
+                    lc_map[rec.entity_id] = rec
+                    changes.append(SceneChange(cursor, "entity_lifecycle", rec.entity_id, cause))
+            if len(lc_map) > self._max_entities:
+                raise SceneCapacityError("Entity lifecycle count exceeds scene capacity", cursor=head.cursor)
+            new_lifecycles = lc_map
+            if replace_entity_lifecycles and not entity_lifecycles and head.entity_lifecycles:
+                changes.append(SceneChange(cursor, "entity_lifecycle", "*", cause))
+
+        # 5. Schema v2: Affordance anchors
+        new_anchors: dict[str, MeasuredAffordanceAnchor] | None = None
+        if affordance_anchors is not None or remove_affordance_anchor_ids or clear_affordance_anchors:
+            anc_map = {} if clear_affordance_anchors else dict(head.affordance_anchors)
+            for rid in remove_affordance_anchor_ids:
+                if str(rid) in anc_map:
+                    del anc_map[str(rid)]
+                    changes.append(SceneChange(cursor, "affordance_anchor", str(rid), cause))
+            if affordance_anchors is not None:
+                for aid, anc in affordance_anchors.items():
+                    if not isinstance(anc, MeasuredAffordanceAnchor):
+                        raise TypeError("affordance_anchors values must be MeasuredAffordanceAnchor instances")
+                    if str(aid) != anc.anchor_id:
+                        raise ValueError(f"Anchor key {aid!r} mismatches anchor.anchor_id {anc.anchor_id!r}")
+                    if anc.cursor is not None and (
+                        anc.cursor.scene_id != cursor.scene_id
+                        or anc.cursor.epoch != cursor.epoch
+                    ):
+                        raise RevisionConflict("Anchor cursor belongs to a different epoch", cursor=head.cursor)
+                    anc_map[anc.anchor_id] = anc
+                    changes.append(SceneChange(cursor, "affordance_anchor", anc.anchor_id, cause))
+            if len(anc_map) > self._max_affordance_anchors:
+                raise SceneCapacityError("Affordance anchor count exceeds scene capacity", cursor=head.cursor)
+            if clear_affordance_anchors and not affordance_anchors and not remove_affordance_anchor_ids and head.affordance_anchors:
+                changes.append(SceneChange(cursor, "affordance_anchor", "*", cause))
+            new_anchors = anc_map
+
+        # 6. Schema v2: Volumetric entity states, relation edges, 4D tracks, clearance ref, VO alignments, station
+        new_states_3d: Mapping[str, Any] | None = None
+        if entity_states_3d is not None or replace_entity_states_3d:
+            st_map = {} if replace_entity_states_3d else dict(head.entity_states_3d)
+            if entity_states_3d is not None:
+                for eid, st_obj in entity_states_3d.items():
+                    st_map[str(eid)] = st_obj
+                    changes.append(SceneChange(cursor, "entity_state_3d", str(eid), cause))
+            if len(st_map) > self._max_entities:
+                raise SceneCapacityError("3D entity state count exceeds scene capacity", cursor=head.cursor)
+            if replace_entity_states_3d and not entity_states_3d and head.entity_states_3d:
+                changes.append(SceneChange(cursor, "entity_state_3d", "*", cause))
+            new_states_3d = MappingProxyType(st_map)
+
+        new_rel_edges: tuple[Any, ...] | None = None
+        if relation_edges is not None:
+            new_rel_edges = tuple(relation_edges)
+            changes.append(SceneChange(cursor, "relation_edges", "graph", cause))
+
+        new_tracks_4d: Mapping[str, Any] | None = None
+        if entity_tracks_4d is not None or replace_entity_tracks_4d:
+            tr_map = {} if replace_entity_tracks_4d else dict(head.entity_tracks_4d)
+            if entity_tracks_4d is not None:
+                for eid, tr_obj in entity_tracks_4d.items():
+                    tr_map[str(eid)] = tr_obj
+                    changes.append(SceneChange(cursor, "entity_track_4d", str(eid), cause))
+            if len(tr_map) > self._max_entities:
+                raise SceneCapacityError("4D entity track count exceeds scene capacity", cursor=head.cursor)
+            new_tracks_4d = MappingProxyType(tr_map)
+
+        new_clearance_ref: GeometryRef | None | object = _UNSET
+        if clearance_field_ref is not _UNSET:
+            if clearance_field_ref is not None and not isinstance(clearance_field_ref, GeometryRef):
+                raise TypeError("clearance_field_ref must be a GeometryRef or None")
+            new_clearance_ref = clearance_field_ref
+            changes.append(
+                SceneChange(
+                    cursor,
+                    "clearance_field",
+                    clearance_field_ref.owner_id if clearance_field_ref is not None else "cleared",
+                    cause,
+                    previous_geometry=head.clearance_field_ref,
+                    current_geometry=clearance_field_ref,
+                )
+            )
+
+        new_vo: Mapping[str, Any] | None = None
+        if vo_alignments is not None:
+            vo_map = dict(head.vo_alignments)
+            for cid, vo_obj in vo_alignments.items():
+                vo_map[str(cid)] = vo_obj
+                changes.append(SceneChange(cursor, "vo_alignment", str(cid), cause))
+            new_vo = MappingProxyType(vo_map)
+
+        new_station: tuple[float, float, float] | None | object = _UNSET
+        if station_xyyaw is not _UNSET:
+            if station_xyyaw is None:
+                new_station = None
+            else:
+                st_arr = np.asarray(station_xyyaw, dtype=np.float64).reshape(3)
+                if not np.isfinite(st_arr).all():
+                    raise ValueError("station_xyyaw must contain finite (x, y, yaw) values")
+                new_station = (float(st_arr[0]), float(st_arr[1]), float(st_arr[2]))
+            if not changes and new_station != head.station_xyyaw:
+                changes.append(SceneChange(cursor, "station_pose", "base", cause))
+
+        if not changes:
+            raise ValueError("commit_bundle requires at least one state mutation")
+
+        return self._commit(
+            head,
+            cursor,
+            MappingProxyType(new_surfaces) if surfaces else head.surfaces,
+            MappingProxyType(new_poses) if (poses or unavailable_poses) else head.entity_poses,
+            MappingProxyType(new_views) if new_views is not None else None,
+            change=None,
+            changes=tuple(changes),
+            unavailable=MappingProxyType(new_unavailable) if (poses or unavailable_poses) else head.unavailable_poses,
+            past_views=new_past_views,
+            evicted_views=new_evicted_views,
+            lifecycles=MappingProxyType(new_lifecycles) if new_lifecycles is not None else None,
+            entity_states_3d=new_states_3d,
+            relation_edges=new_rel_edges,
+            entity_tracks_4d=new_tracks_4d,
+            clearance_field_ref=new_clearance_ref,
+            affordance_anchors=MappingProxyType(new_anchors) if new_anchors is not None else None,
+            vo_alignments=new_vo,
+            station_xyyaw=new_station,
+        )
+
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset", cursor=head.cursor)
-        return self._commit(head, SceneCursor(expected.scene_id, expected.epoch + 1, 0), MappingProxyType({}),
-                            MappingProxyType({}), MappingProxyType({}), retired=MappingProxyType({}), past_views=(),
-                            evicted_views=0, lifecycles=MappingProxyType({}), change=None)
+        return self._commit(
+            head,
+            SceneCursor(expected.scene_id, expected.epoch + 1, 0),
+            MappingProxyType({}),
+            MappingProxyType({}),
+            MappingProxyType({}),
+            retired=MappingProxyType({}),
+            past_views=(),
+            evicted_views=0,
+            lifecycles=MappingProxyType({}),
+            entity_states_3d=MappingProxyType({}),
+            relation_edges=(),
+            entity_tracks_4d=MappingProxyType({}),
+            clearance_field_ref=None,
+            affordance_anchors=MappingProxyType({}),
+            vo_alignments=MappingProxyType({}),
+            station_xyyaw=None,
+            change=None,
+        )
 
     def _commit(
         self, head: SpatialSnapshot, cursor: SceneCursor, surfaces: Mapping[str, MeasuredSurface],
@@ -1530,50 +2117,99 @@ class SceneStore:
         past_views: tuple[PastSemanticView, ...] | None = None, evicted_views: int | None = None,
         selection: SurfaceSelection | None = None,
         lifecycles: Mapping[str, EntityLifecycleRecord] | None = None,
+        changes: tuple[SceneChange, ...] | None = None,
+        entity_states_3d: Mapping[str, Any] | None = None,
+        relation_edges: tuple[Any, ...] | None = None,
+        entity_tracks_4d: Mapping[str, Any] | None = None,
+        clearance_field_ref: GeometryRef | None | object = _UNSET,
+        affordance_anchors: Mapping[str, MeasuredAffordanceAnchor] | None = None,
+        vo_alignments: Mapping[str, Any] | None = None,
+        station_xyyaw: tuple[float, float, float] | None | object = _UNSET,
     ) -> SpatialSnapshot:
+        change_batch: tuple[SceneChange, ...] | None
+        if changes is not None:
+            change_batch = tuple(changes)
+        elif change is not None:
+            change_batch = (change,)
+        else:
+            change_batch = None
+
         id_bytes = 0
-        if change is not None:
+        if change_batch is not None:
             allowed_causes = ("removal",) if retired is not None else ("observation", "historical_correction", "physical_motion")
-            if change.cause not in allowed_causes:
-                raise ValueError("Unknown publication cause")
-            id_bytes = len(change.subject_id.encode()) + sum(
-                len(ref.owner_id.encode()) for ref in (change.previous_geometry, change.current_geometry)
-                if ref is not None
-            )
-            id_bytes += len(change.transaction_key or "") + len(change.request_digest or "")
+            for ch in change_batch:
+                if ch.cause not in allowed_causes:
+                    raise ValueError("Unknown publication cause")
+                id_bytes += len(ch.subject_id.encode()) + sum(
+                    len(ref.owner_id.encode()) for ref in (ch.previous_geometry, ch.current_geometry)
+                    if ref is not None
+                )
+                id_bytes += len(ch.transaction_key or "") + len(ch.request_digest or "")
             if id_bytes > self._max_history_id_bytes:
                 raise SceneCapacityError("Change identifiers exceed history capacity", cursor=head.cursor)
         if unavailable is None:
             unavailable = head.unavailable_poses
-            if change is None:
+            if change_batch is None:
                 unavailable = MappingProxyType({})
-            elif change.kind == "entity_pose" and change.subject_id in unavailable:
-                remaining = dict(unavailable)
-                del remaining[change.subject_id]
-                unavailable = MappingProxyType(remaining)
+            else:
+                remaining: dict[str, UnavailablePose] | None = None
+                for ch in change_batch:
+                    if ch.kind == "entity_pose" and ch.subject_id in (remaining if remaining is not None else unavailable):
+                        if remaining is None:
+                            remaining = dict(unavailable)
+                        del remaining[ch.subject_id]
+                if remaining is not None:
+                    unavailable = MappingProxyType(remaining)
         with self._lock:
             if self._head is not head:
                 raise RevisionConflict("Scene changed while preparing publication", cursor=self._head.cursor)
-            if change is not None and change.transaction_key is not None and any(
-                previous.transaction_key == change.transaction_key for previous, _ in self._history
-            ):
-                raise RevisionConflict("Correction transaction already committed", cursor=self._head.cursor)
-            snapshot = SpatialSnapshot(cursor, head.frame_id, monotonic_ns(), head.publication_clock_id,
-                                       surfaces, poses, head.semantic_views if views is None else views,
-                                       head.retired_entities if retired is None else retired, unavailable,
-                                       head.past_semantic_views if past_views is None else past_views,
-                                       head.evicted_semantic_views if evicted_views is None else evicted_views,
-                                       (selection or head.selected_point) if change is not None else None,
-                                       head.entity_lifecycles if lifecycles is None else lifecycles)
-            if change is None:  # The new epoch starts at revision zero.
+            if change_batch is not None:
+                tx_keys = {ch.transaction_key for ch in change_batch if ch.transaction_key is not None}
+                if tx_keys and any(
+                    previous.transaction_key in tx_keys
+                    for _, bucket, _ in self._history
+                    for previous in bucket
+                ):
+                    raise RevisionConflict("Correction transaction already committed", cursor=self._head.cursor)
+            snapshot = SpatialSnapshot(
+                cursor,
+                head.frame_id,
+                monotonic_ns(),
+                head.publication_clock_id,
+                surfaces,
+                poses,
+                head.semantic_views if views is None else views,
+                head.retired_entities if retired is None else retired,
+                unavailable,
+                head.past_semantic_views if past_views is None else past_views,
+                head.evicted_semantic_views if evicted_views is None else evicted_views,
+                (selection or head.selected_point) if change_batch is not None else None,
+                head.entity_lifecycles if lifecycles is None else lifecycles,
+                head.entity_states_3d if entity_states_3d is None else entity_states_3d,
+                head.relation_edges if relation_edges is None else relation_edges,
+                head.entity_tracks_4d if entity_tracks_4d is None else entity_tracks_4d,
+                head.clearance_field_ref if clearance_field_ref is _UNSET else clearance_field_ref,
+                head.affordance_anchors if affordance_anchors is None else affordance_anchors,
+                head.vo_alignments if vo_alignments is None else vo_alignments,
+                head.station_xyyaw if station_xyyaw is _UNSET else station_xyyaw,
+            )
+            if change_batch is None:  # The new epoch starts at revision zero.
                 self._history.clear()
                 self._history_id_bytes = 0
+                self._snapshots.clear()
+                self._snapshots_by_rev.clear()
             else:
-                self._history.append((change, id_bytes))
+                self._history.append((cursor.revision, change_batch, id_bytes))
                 self._history_id_bytes += id_bytes
                 while len(self._history) > self._max_history or self._history_id_bytes > self._max_history_id_bytes:
-                    _, evicted = self._history.popleft()
+                    _, _, evicted = self._history.popleft()
                     self._history_id_bytes -= evicted
+            self._snapshots.append(snapshot)
+            self._snapshots_by_rev[cursor.revision] = snapshot
+            while len(self._snapshots) > self._max_retained_snapshots:
+                old_snap = self._snapshots.popleft()
+                if self._snapshots_by_rev.get(old_snap.cursor.revision) is old_snap:
+                    del self._snapshots_by_rev[old_snap.cursor.revision]
             self._head = snapshot
             self._published.notify_all()
             return self._head

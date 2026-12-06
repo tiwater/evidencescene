@@ -17,6 +17,7 @@ Zero dependencies on SIRA, LLMs, or specific simulators.
 
 from __future__ import annotations
 
+from collections import deque
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 import hashlib
@@ -33,12 +34,17 @@ from evidencescene.observability.factor_graph_observability import (
 )
 from evidencescene.spatial_state import (
     GeometryRef,
+    MeasuredAffordanceAnchor,
     ObjectSurface,
+    PoseBundleItem,
     PoseTangent,
     RevisionConflict,
     SceneCursor,
     SceneStore,
     SpatialSnapshot,
+    SurfaceBundleItem,
+    UnavailablePoseBundleItem,
+    _UNSET,
 )
 from evidencescene.surface.measured_mesh import SurfaceMeshConfig
 from evidencescene.surface.object_surface_fusion import RevisableSurfelMap, _pack_3d_keys
@@ -169,10 +175,12 @@ class EvidenceSceneRuntime:
         voxel_size_m: float = 0.009,
         max_points: int = 4200,
         planar_cell_size_m: float = 0.020,
+        max_retained_rgbd_revisions: int = 32,
     ) -> None:
         self._frame_id = str(frame_id)
         self._voxel_size_m = float(voxel_size_m)
         self._max_points = int(max_points)
+        self._max_retained_rgbd_revisions = max(1, int(max_retained_rgbd_revisions))
         self._lock = threading.RLock()
         self._store = SceneStore(self._frame_id)
         self._planar_cfg = PersistentPlanarSurfaceConfig(
@@ -219,9 +227,32 @@ class EvidenceSceneRuntime:
         self._last_ray_views: list[Any] = []
         self._last_camera_views: dict[str, Any] = {}
         self._rgbd_views_by_cursor: dict[tuple[int, int], dict[str, Any]] = {}
-        self._station_xyyaw: tuple[float, float, float] | None = None
-        self._affordance_anchors: dict[str, Any] = {}
+        self._rgbd_view_order: deque[tuple[int, int]] = deque()
         self._evidence_source = "unknown"
+
+    def _store_rgbd_views_locked(self, cursor: SceneCursor, views: Mapping[str, Any]) -> None:
+        if not views:
+            return
+        key = (int(cursor.epoch), int(cursor.revision))
+        if key not in self._rgbd_views_by_cursor:
+            self._rgbd_view_order.append(key)
+        self._rgbd_views_by_cursor[key] = dict(views)
+        while len(self._rgbd_views_by_cursor) > self._max_retained_rgbd_revisions and self._rgbd_view_order:
+            oldest = self._rgbd_view_order.popleft()
+            if oldest != key:
+                self._rgbd_views_by_cursor.pop(oldest, None)
+
+    def _lookup_rgbd_views_locked(self, cursor: SceneCursor) -> dict[str, Any] | None:
+        epoch = int(cursor.epoch)
+        rev = int(cursor.revision)
+        best_rev: int | None = None
+        for ep, cap_rev in self._rgbd_views_by_cursor.keys():
+            if ep == epoch and cap_rev <= rev:
+                if best_rev is None or cap_rev > best_rev:
+                    best_rev = cap_rev
+        if best_rev is None:
+            return None
+        return self._rgbd_views_by_cursor[(epoch, best_rev)]
 
     @property
     def store(self) -> SceneStore:
@@ -248,6 +279,36 @@ class EvidenceSceneRuntime:
                 "cursor": self._cursor_dict(snap.cursor),
             }
 
+    def ingest_frames(
+        self,
+        frames: Sequence[RGBDFrameInput],
+        *,
+        clock_id: str,
+        observation_ns: int,
+        evidence_source: str = "sensor",
+        stride: int = 3,
+        roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
+        plane_hint: PlaneHint | None = None,
+        entity_hints: Sequence[EntityObservationHint] = (),
+        observation_tag: str | None = None,
+        station_xyyaw: tuple[float, float, float] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Canonical v4 entrypoint: atomically ingest calibrated RGB-D frames in one ``revision + 1``."""
+        return self.ingest_rgbd_bundle(
+            frames,
+            clock_id=clock_id,
+            observation_ns=observation_ns,
+            evidence_source=evidence_source,
+            stride=stride,
+            roi_bounds_m=roi_bounds_m,
+            plane_hint=plane_hint,
+            entity_hints=entity_hints,
+            observation_tag=observation_tag,
+            station_xyyaw=station_xyyaw,
+            expected_cursor=expected_cursor,
+        )
+
     def ingest_rgbd_bundle(
         self,
         frames: Sequence[RGBDFrameInput],
@@ -261,14 +322,21 @@ class EvidenceSceneRuntime:
         entity_hints: Sequence[EntityObservationHint] = (),
         observation_tag: str | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Ingest one calibrated multi-camera RGB-D bundle and commit unified SpatialSnapshot."""
+        """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
         if not frames:
             raise ValueError("At least one calibrated RGB-D frame is required")
 
         if len({frame.camera_id for frame in frames}) != len(frames):
             raise ValueError("Each RGB-D frame in a bundle must have a distinct camera ID")
+        norm_station: tuple[float, float, float] | None | object = _UNSET
+        if station_xyyaw is not None:
+            st_arr = np.asarray(station_xyyaw, dtype=np.float64).reshape(3)
+            if not np.isfinite(st_arr).all():
+                raise ValueError("station_xyyaw must contain finite (x, y, yaw) values")
+            norm_station = (float(st_arr[0]), float(st_arr[1]), float(st_arr[2]))
         ingest_epoch = self._store.snapshot().cursor.epoch
         inv_voxel = 1.0 / self._voxel_size_m
         step = max(1, int(stride))
@@ -487,30 +555,39 @@ class EvidenceSceneRuntime:
                         frame_from_camera=c_T,
                     )
 
-            snap = self._store.snapshot()
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            surface_items: list[SurfaceBundleItem] = []
+            pose_items: list[PoseBundleItem] = []
+            unavailable_items: list[UnavailablePoseBundleItem] = []
+            staged_xyz: dict[str, tuple[float, float, float]] = {}
+            staged_primitives: dict[str, dict[str, Any]] = {}
+            geom_version_cursor = self._geom_version
+
             surf_snap = self._planar.snapshot(reference_timestamp_ns=safe_obs_ns)
-            prev_surf = snap.surfaces.get(p_owner)
+            prev_surf = head.surfaces.get(p_owner)
             if surf_snap.ready and (
                 prev_surf is None
                 or (surf_snap.epoch, surf_snap.version) > (prev_surf.reference.owner_epoch, prev_surf.reference.owner_version)
             ):
-                snap = self._store.publish_surface(
-                    snap.cursor,
-                    p_owner,
-                    surf_snap,
-                    sensor_clock_id=self._last_clock_id,
-                    cause="observation",
+                surface_items.append(
+                    SurfaceBundleItem(
+                        owner_id=p_owner,
+                        source=surf_snap,
+                        sensor_clock_id=self._last_clock_id,
+                        cause="observation",
+                    )
                 )
 
             # 3b. Fixed support surface entity (`fixed_tabletop`) for surface-point picking & assessment
             table_mask = (np.abs(pts @ p_norm + p_off) <= 0.014) if len(pts) else np.zeros((0,), dtype=bool)
             table_pts = pts[table_mask] if len(pts) else np.zeros((0, 3), dtype=np.float64)
             table_sup = np.maximum(1, cam_counts[table_mask].astype(np.int64)) if len(table_pts) else np.zeros((0,), dtype=np.int64)
-            self._geom_version += 1
+            geom_version_cursor += 1
             table_surf = (
                 ObjectSurface.from_points(
                     "fixed_tabletop",
-                    GeometryRef("evidencescene-rgbd", self._geom_epoch, self._geom_version),
+                    GeometryRef("evidencescene-rgbd", self._geom_epoch, geom_version_cursor),
                     (obs_id,),
                     table_pts,
                     table_sup,
@@ -519,18 +596,20 @@ class EvidenceSceneRuntime:
                 else None
             )
             prior_gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
-            snap = self._store.publish_pose(
-                snap.cursor,
-                "fixed_tabletop",
-                np.eye(4, dtype=np.float64),
-                frame_id=self._frame_id,
-                gate=prior_gate,
-                source_id="calibrated_scene_frame",
-                observation_id=obs_id,
-                sensor_clock_id=self._last_clock_id,
-                observation_ns=safe_obs_ns,
-                geometry=table_surf,
-                tangent=PoseTangent("entity_from_scene", "right"),
+            pose_items.append(
+                PoseBundleItem(
+                    entity_id="fixed_tabletop",
+                    scene_from_entity=np.eye(4, dtype=np.float64),
+                    frame_id=self._frame_id,
+                    gate=prior_gate,
+                    source_id="calibrated_scene_frame",
+                    observation_id=obs_id,
+                    sensor_clock_id=self._last_clock_id,
+                    observation_ns=safe_obs_ns,
+                    geometry=table_surf,
+                    cause="observation",
+                    tangent=PoseTangent("entity_from_scene", "right"),
+                )
             )
 
             # 3c. Dynamic tabletop entities with real point-to-plane SE(3) observability gating
@@ -558,19 +637,19 @@ class EvidenceSceneRuntime:
                     ent_rgb = None
 
                 if len(ent_pts_w) < 4:
-                    if snap.is_active(eid):
-                        snap = self._store.report_pose_unavailable(
-                            snap.cursor,
-                            eid,
-                            source_id=hint.source_id,
-                            observation_id=obs_id,
-                            sensor_clock_id=self._last_clock_id,
-                            observation_ns=safe_obs_ns,
-                            reason="insufficient_visible_surfels",
+                    if head.is_active(eid):
+                        unavailable_items.append(
+                            UnavailablePoseBundleItem(
+                                entity_id=eid,
+                                source_id=hint.source_id,
+                                observation_id=obs_id,
+                                sensor_clock_id=self._last_clock_id,
+                                observation_ns=safe_obs_ns,
+                                reason="insufficient_visible_surfels",
+                            )
                         )
                     continue
 
-                # Point-to-plane SE(3) Jacobian in entity-centered right tangent PoseTangent("scene_from_entity", "right")
                 ent_pts_local = (ent_pts_w - pos[None, :]) @ rot
                 rows_jac: list[np.ndarray] = []
                 inv_sigma = 1.0 / 0.004
@@ -601,24 +680,24 @@ class EvidenceSceneRuntime:
                     required_pose_rank=req_rank,
                 )
                 if not gate.admitted:
-                    if snap.is_active(eid):
-                        snap = self._store.report_pose_unavailable(
-                            snap.cursor,
-                            eid,
-                            source_id=hint.source_id,
-                            observation_id=obs_id,
-                            sensor_clock_id=self._last_clock_id,
-                            observation_ns=safe_obs_ns,
-                            reason=str(gate.reason),
+                    if head.is_active(eid):
+                        unavailable_items.append(
+                            UnavailablePoseBundleItem(
+                                entity_id=eid,
+                                source_id=hint.source_id,
+                                observation_id=obs_id,
+                                sensor_clock_id=self._last_clock_id,
+                                observation_ns=safe_obs_ns,
+                                reason=str(gate.reason),
+                            )
                         )
                     continue
 
                 prev_xyz = self._published_entity_xyz.get(eid)
                 cur_xyz = (float(pos[0]), float(pos[1]), float(pos[2]))
                 cause = "physical_motion" if (prev_xyz is not None and math.dist(prev_xyz, cur_xyz) > 0.005) else "observation"
-                self._published_entity_xyz[eid] = cur_xyz
+                staged_xyz[eid] = cur_xyz
 
-                # Measured bounding surface strictly derived from observed RGB-D surfels
                 mean_rgb = (
                     [round(float(c), 3) for c in np.median(ent_rgb, axis=0).tolist()]
                     if (ent_rgb is not None and len(ent_rgb))
@@ -626,7 +705,7 @@ class EvidenceSceneRuntime:
                 )
                 if shape == "cylinder":
                     r_loc = np.hypot(ent_pts_local[:, 0], ent_pts_local[:, 1])
-                    self._entity_measured_primitives[eid] = {
+                    staged_primitives[eid] = {
                         "shape": "cylinder",
                         "radius_m": round(max(0.012, float(np.percentile(r_loc, 85))), 4),
                         "z_min_m": round(float(np.percentile(ent_pts_local[:, 2], 5)), 4),
@@ -637,7 +716,7 @@ class EvidenceSceneRuntime:
                 else:
                     p_lo = np.percentile(ent_pts_local, 5, axis=0)
                     p_hi = np.percentile(ent_pts_local, 95, axis=0)
-                    self._entity_measured_primitives[eid] = {
+                    staged_primitives[eid] = {
                         "shape": "box",
                         "min_m": [round(float(v), 4) for v in p_lo.tolist()],
                         "max_m": [round(float(v), 4) for v in p_hi.tolist()],
@@ -645,38 +724,46 @@ class EvidenceSceneRuntime:
                         "measured_points": int(len(ent_pts_local)),
                     }
 
-                self._geom_version += 1
+                geom_version_cursor += 1
                 ent_surf = ObjectSurface.from_points(
                     eid,
-                    GeometryRef("evidencescene-rgbd", self._geom_epoch, self._geom_version),
+                    GeometryRef("evidencescene-rgbd", self._geom_epoch, geom_version_cursor),
                     (obs_id,),
                     ent_pts_local,
                     ent_sup,
                 )
-                snap = self._store.publish_pose(
-                    snap.cursor,
-                    eid,
-                    T_se,
-                    frame_id=self._frame_id,
-                    gate=gate,
-                    source_id=hint.source_id,
-                    observation_id=obs_id,
-                    sensor_clock_id=self._last_clock_id,
-                    observation_ns=safe_obs_ns,
-                    geometry=ent_surf,
-                    cause=cause,
-                    tangent=PoseTangent("scene_from_entity", "right"),
+                pose_items.append(
+                    PoseBundleItem(
+                        entity_id=eid,
+                        scene_from_entity=T_se,
+                        frame_id=self._frame_id,
+                        gate=gate,
+                        source_id=hint.source_id,
+                        observation_id=obs_id,
+                        sensor_clock_id=self._last_clock_id,
+                        observation_ns=safe_obs_ns,
+                        geometry=ent_surf,
+                        cause=cause,
+                        tangent=PoseTangent("scene_from_entity", "right"),
+                    )
                 )
 
+            # Single atomic SceneStore transaction (`revision + 1`) for surface + all poses + station!
+            snap = self._store.commit_bundle(
+                head.cursor,
+                surfaces=surface_items,
+                poses=pose_items,
+                unavailable_poses=unavailable_items,
+                station_xyyaw=norm_station,
+                cause="observation",
+            )
+            self._geom_version = geom_version_cursor
+            self._published_entity_xyz.update(staged_xyz)
+            self._entity_measured_primitives.update(staged_primitives)
             self._last_cameras = cameras_meta
             self._last_cameras_used = list(obs_by_cam.keys())
             self._last_camera_views = dict(cal_views_bundle)
-            if station_xyyaw is not None:
-                st_arr = np.asarray(station_xyyaw, dtype=np.float64).reshape(3)
-                if not np.isfinite(st_arr).all():
-                    raise ValueError("station_xyyaw must contain finite (x, y, yaw) values")
-                self._station_xyyaw = (float(st_arr[0]), float(st_arr[1]), float(st_arr[2]))
-            self._rgbd_views_by_cursor[(snap.cursor.epoch, snap.cursor.revision)] = dict(cal_views_bundle)
+            self._store_rgbd_views_locked(snap.cursor, cal_views_bundle)
             self._last_surfels = surfels_out
             self._last_corroborated = corroborated_count
             self._last_total_surfels = total_surfels
@@ -818,7 +905,7 @@ class EvidenceSceneRuntime:
         return {
             "schema_version": int(snap.schema_version),
             "perception_owner": "evidencescene",
-            "engine": "evidencescene.v3.SpatialStateRuntime",
+            "engine": "evidencescene.v4.SpatialStateRuntime",
             "evidence_source": self._evidence_source,
             "cursor": self._cursor_dict(snap.cursor),
             "frame_id": str(snap.frame_id),
@@ -831,6 +918,26 @@ class EvidenceSceneRuntime:
             "unavailable_poses": unavailable,
             "retired_entities": {k: int(v) for k, v in snap.retired_entities.items()},
             "selected_surface_target": self._serialize_selected_target(snap),
+            "entity_lifecycles": {eid: rec.to_dict() for eid, rec in snap.entity_lifecycles.items()},
+            "affordance_anchors": {aid: anc.to_dict() for aid, anc in snap.affordance_anchors.items()},
+            "station_xyyaw": list(snap.station_xyyaw) if snap.station_xyyaw is not None else None,
+            "entity_states_3d": {
+                eid: (val.to_dict() if hasattr(val, "to_dict") else val)
+                for eid, val in snap.entity_states_3d.items()
+            },
+            "relation_edges": [
+                edge.to_dict() if hasattr(edge, "to_dict") else edge
+                for edge in snap.relation_edges
+            ],
+            "entity_tracks_4d": {
+                eid: (val.to_dict() if hasattr(val, "to_dict") else val)
+                for eid, val in snap.entity_tracks_4d.items()
+            },
+            "clearance_field_ref": asdict(snap.clearance_field_ref) if snap.clearance_field_ref is not None else None,
+            "vo_alignments": {
+                cid: (val.to_dict() if hasattr(val, "to_dict") else val)
+                for cid, val in snap.vo_alignments.items()
+            },
             "cameras_used": list(self._last_cameras_used),
             "cameras": deepcopy(self._last_cameras),
             "observability": deepcopy(self._last_rig_observability),
@@ -841,7 +948,7 @@ class EvidenceSceneRuntime:
         }
 
     def snapshot_dict(self) -> dict[str, Any]:
-        """Return canonical Schema v1 SpatialSnapshot JSON (unified human/machine view)."""
+        """Return canonical Schema v2 SpatialSnapshot JSON (strictly additive superset of v1)."""
         with self._lock:
             return self._serialize_snapshot_locked(self._store.snapshot())
 
@@ -1288,9 +1395,31 @@ class EvidenceSceneRuntime:
         )
         return result.to_dict()
 
+    def verify_contact(
+        self,
+        contact: Any,
+        *,
+        surface_tol_m: float = 0.022,
+        free_margin_m: float = 0.028,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Canonical v4 alias for :meth:`verify_contact_event` (`contact_verification.v1`)."""
+        return self.verify_contact_event(
+            contact,
+            surface_tol_m=surface_tol_m,
+            free_margin_m=free_margin_m,
+            expected_cursor=expected_cursor,
+        )
+
+    def create_relation_evaluator(self, **kwargs: Any) -> Any:
+        """Create a :class:`SpatialRelationEvaluator` backed by this runtime's authoritative ``SceneStore``."""
+        from evidencescene.spatial_relations import SpatialRelationEvaluator
+
+        return SpatialRelationEvaluator(self._frame_id, runtime=self, **kwargs)
+
     # ------------------------------------------------------------------
-    # EvidenceScene v3.6.1: Unified Runtime Entrypoints (Lifecycle,
-    # Pure-Geometry 2D Projection, and Small 3D-ROI Micro-Change)
+    # EvidenceScene v4 Pillar 5: Unified Single-Store Runtime Entrypoints
+    # (Lifecycle, Anchors, Pure-Geometry 2D Projection, Local 3D-ROI)
     # ------------------------------------------------------------------
 
     def publish_entity_lifecycle(
@@ -1317,25 +1446,29 @@ class EvidenceSceneRuntime:
             next_cur = SceneCursor(snap.cursor.scene_id, snap.cursor.epoch, snap.cursor.revision + 1)
             prev = snap.entity_lifecycles.get(str(entity_id))
             newly_verified = str(state) in ("in_fov_verified", "relocated_verified")
+            xyz_t = (
+                tuple(float(v) for v in np.asarray(world_xyz_m, dtype=np.float64).reshape(3))
+                if world_xyz_m is not None
+                else (prev.world_xyz_m if prev is not None else None)
+            )
             if newly_verified:
                 last_cur: SceneCursor | None = next_cur
                 age_rev = 0
-            else:
-                last_cur = prev.last_verified_cursor if prev is not None else None
+            elif prev is not None and (world_xyz_m is None or xyz_t == prev.world_xyz_m):
+                last_cur = prev.last_verified_cursor
                 age_rev = (
                     max(0, int(next_cur.revision) - int(last_cur.revision))
                     if (last_cur is not None and last_cur.epoch == next_cur.epoch)
                     else 0
                 )
+            else:
+                # Never pair an unverified new coordinate with an older verified cursor.
+                last_cur = None
+                age_rev = 0
             eff_station = (
                 tuple(float(v) for v in np.asarray(station_xyyaw, dtype=np.float64).reshape(3))
                 if station_xyyaw is not None
-                else (self._station_xyyaw if newly_verified else (prev.last_station_xyyaw if prev is not None else self._station_xyyaw))
-            )
-            xyz_t = (
-                tuple(float(v) for v in np.asarray(world_xyz_m, dtype=np.float64).reshape(3))
-                if world_xyz_m is not None
-                else (prev.world_xyz_m if prev is not None else None)
+                else (snap.station_xyyaw if newly_verified else (prev.last_station_xyyaw if prev is not None else snap.station_xyyaw))
             )
             record = EntityLifecycleRecord(
                 entity_id=str(entity_id),
@@ -1351,8 +1484,6 @@ class EvidenceSceneRuntime:
                 metrics=dict(metrics) if metrics else {},
             )
             new_snap = self._store.publish_entity_lifecycle(snap.cursor, record, cause=cause)
-            if self._last_camera_views:
-                self._rgbd_views_by_cursor[(new_snap.cursor.epoch, new_snap.cursor.revision)] = dict(self._last_camera_views)
             return {
                 "cursor": self._cursor_dict(new_snap.cursor),
                 "lifecycle": record.to_dict(),
@@ -1394,25 +1525,50 @@ class EvidenceSceneRuntime:
         entity_id: str | None = None,
         kind: str = "affordance",
         metadata: Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Register a measured 3D affordance anchor for pure-geometry 2D projection."""
-        from evidencescene.spatial_relations import MeasuredAffordanceAnchor
-
+        """Atomically publish a measured 3D affordance anchor into the authoritative `SceneStore`."""
         arr = np.asarray(world_xyz_m, dtype=np.float64).reshape(3)
         if not np.isfinite(arr).all():
             raise ValueError("world_xyz_m must contain finite 3D coordinates")
         with self._lock:
-            cur = self._store.snapshot().cursor
+            snap = self._store.snapshot()
+            self._require_cursor(snap, expected_cursor)
             anchor = MeasuredAffordanceAnchor(
                 anchor_id=str(anchor_id),
                 entity_id=str(entity_id) if entity_id is not None else None,
                 kind=str(kind),
                 world_xyz_m=(float(arr[0]), float(arr[1]), float(arr[2])),
-                cursor=cur,
+                cursor=snap.cursor,
                 metadata=dict(metadata) if metadata else {},
             )
-            self._affordance_anchors[anchor.anchor_id] = anchor
+            if snap.affordance_anchors.get(anchor.anchor_id) != anchor:
+                self._store.publish_affordance_anchors(snap.cursor, {anchor.anchor_id: anchor})
             return anchor.to_dict()
+
+    def clear_affordance_anchors(
+        self,
+        entity_id: str | None = None,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Atomically clear measured 3D affordance anchors from the authoritative `SceneStore`."""
+        with self._lock:
+            snap = self._store.snapshot()
+            self._require_cursor(snap, expected_cursor)
+            if not snap.affordance_anchors:
+                return {"cursor": self._cursor_dict(snap.cursor), "cleared": 0}
+            if entity_id is None:
+                cleared = len(snap.affordance_anchors)
+                new_snap = self._store.publish_affordance_anchors(snap.cursor, clear=True)
+            else:
+                eid = str(entity_id)
+                remove_ids = [k for k, v in snap.affordance_anchors.items() if v.entity_id == eid]
+                if not remove_ids:
+                    return {"cursor": self._cursor_dict(snap.cursor), "cleared": 0}
+                cleared = len(remove_ids)
+                new_snap = self._store.publish_affordance_anchors(snap.cursor, remove_ids=remove_ids)
+            return {"cursor": self._cursor_dict(new_snap.cursor), "cleared": cleared}
 
     def project_active_entities(
         self,
@@ -1426,8 +1582,8 @@ class EvidenceSceneRuntime:
         occluder_margin_m: float = 0.020,
         patch_radius_px: int = 1,
     ) -> dict[str, Any]:
-        """Pure-geometry 2D projection of tracked entities, affordances, and query points (zero rendering)."""
-        from evidencescene.spatial_relations import CalibratedCameraObservation, SpatialRelationEvaluator
+        """Pure-geometry 2D projection directly over `SceneStore` snapshot (zero rendering, zero sidecar)."""
+        from evidencescene.spatial_relations import CalibratedCameraObservation, project_snapshot_entities
 
         with self._lock:
             snap = self._store.snapshot()
@@ -1440,26 +1596,17 @@ class EvidenceSceneRuntime:
                 cam_obs = camera_obs_or_id
             else:
                 raise TypeError("camera_obs_or_id must be a camera_id string or CalibratedCameraObservation")
-            ev = SpatialRelationEvaluator(self._frame_id, store=self._store)
-            for anc in self._affordance_anchors.values():
-                ev.register_affordance_anchor(
-                    anc.anchor_id,
-                    anc.world_xyz_m,
-                    entity_id=anc.entity_id,
-                    kind=anc.kind,
-                    cursor=anc.cursor,
-                    metadata=anc.metadata,
-                )
-            proj = ev.project_active_entities(
-                cam_obs,
-                include_affordances=include_affordances,
-                query_points_xyz_m=query_points_xyz_m,
-                surface_tol_m=surface_tol_m,
-                free_margin_m=free_margin_m,
-                occluder_margin_m=occluder_margin_m,
-                patch_radius_px=patch_radius_px,
-            )
-            return proj.to_dict()
+        proj = project_snapshot_entities(
+            snap,
+            cam_obs,
+            include_affordances=include_affordances,
+            query_points_xyz_m=query_points_xyz_m,
+            surface_tol_m=surface_tol_m,
+            free_margin_m=free_margin_m,
+            occluder_margin_m=occluder_margin_m,
+            patch_radius_px=patch_radius_px,
+        )
+        return proj.to_dict()
 
     def assess_local_roi_change(
         self,
@@ -1475,8 +1622,8 @@ class EvidenceSceneRuntime:
         min_visible_pixels: int = 8,
         occluder_margin_m: float = 0.015,
     ) -> dict[str, Any]:
-        """Evaluate evidence-gated small 3D-ROI micro-change across two ingested RGB-D revisions."""
-        from evidencescene.spatial_relations import SpatialRelationEvaluator
+        """Read-only small 3D-ROI micro-change evaluation directly over retained RGB-D views (zero sidecar)."""
+        from evidencescene.spatial_relations import evaluate_local_roi_change_views
 
         def _parse_cur(raw: SceneCursor | Mapping[str, Any]) -> SceneCursor:
             return raw if isinstance(raw, SceneCursor) else SceneCursor(str(raw["scene_id"]), int(raw["epoch"]), int(raw["revision"]))
@@ -1489,8 +1636,8 @@ class EvidenceSceneRuntime:
                 raise RevisionConflict("before_cursor belongs to a different or reset scene epoch", cursor=snap.cursor)
             if a_cur.scene_id != snap.cursor.scene_id or a_cur.epoch != snap.cursor.epoch:
                 raise RevisionConflict("after_cursor belongs to a different or reset scene epoch", cursor=snap.cursor)
-            b_views = self._rgbd_views_by_cursor.get((b_cur.epoch, b_cur.revision))
-            a_views = self._rgbd_views_by_cursor.get((a_cur.epoch, a_cur.revision))
+            b_views = self._lookup_rgbd_views_locked(b_cur)
+            a_views = self._lookup_rgbd_views_locked(a_cur)
             if not b_views or not a_views:
                 return {
                     "decision": "unavailable",
@@ -1502,23 +1649,20 @@ class EvidenceSceneRuntime:
                     "after_visibility": "unknown",
                     "reason": "missing_ingested_rgbd_views_for_cursor",
                 }
-            # Run pure-geometry ROI comparison on isolated read-only evaluator (never mutates self._store!)
-            temp_ev = SpatialRelationEvaluator(self._frame_id)
-            t_b = temp_ev.register_baseline(b_views)
-            t_a = temp_ev.ingest_observations(a_views, preserve_other_cameras=False)
-            ver = temp_ev.assess_local_roi_change(
-                roi_center_xyz_m,
-                radius_m,
-                before_cursor=t_b,
-                after_cursor=t_a,
-                camera_ids=camera_ids,
-                depth_change_threshold_m=depth_change_threshold_m,
-                appearance_change_threshold=appearance_change_threshold,
-                normal_change_threshold_deg=normal_change_threshold_deg,
-                min_visible_pixels=min_visible_pixels,
-                occluder_margin_m=occluder_margin_m,
-            )
-            out = ver.to_dict()
-            out["before_cursor"] = self._cursor_dict(b_cur)
-            out["after_cursor"] = self._cursor_dict(a_cur)
-            return out
+            b_views_copy = dict(b_views)
+            a_views_copy = dict(a_views)
+        ver = evaluate_local_roi_change_views(
+            b_views_copy,
+            a_views_copy,
+            roi_center_xyz_m,
+            radius_m,
+            before_cursor=b_cur,
+            after_cursor=a_cur,
+            camera_ids=camera_ids,
+            depth_change_threshold_m=depth_change_threshold_m,
+            appearance_change_threshold=appearance_change_threshold,
+            normal_change_threshold_deg=normal_change_threshold_deg,
+            min_visible_pixels=min_visible_pixels,
+            occluder_margin_m=occluder_margin_m,
+        )
+        return ver.to_dict()

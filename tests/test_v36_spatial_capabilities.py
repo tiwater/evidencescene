@@ -831,7 +831,8 @@ def test_local_roi_change_micro_features_and_mandatory_visibility_gate() -> None
 
 
 def test_v36_version_and_lifecycle_constants() -> None:
-    assert evidencescene.__version__ == "3.6.1"
+    major, minor = (int(p) for p in evidencescene.__version__.split(".")[:2])
+    assert (major, minor) >= (3, 6)
     assert ENTITY_LIFECYCLE_STATES == frozenset(
         {
             "in_fov_verified",
