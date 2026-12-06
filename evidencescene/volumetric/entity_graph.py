@@ -149,6 +149,26 @@ class CalibratedViewAdapter:
             mask &= ~np.asarray(self.exclude_mask, dtype=np.bool_)
         return mask
 
+    def effective_valid_submask(self, v0: int, v1: int, u0: int, u1: int) -> np.ndarray:
+        """Compute valid mask strictly on the ``[v0:v1, u0:u1]`` ROI slice (zero full-frame copy)."""
+        z = self.depth_m[v0:v1, u0:u1]
+        mask = np.isfinite(z) & (z >= float(self.min_depth_m)) & (z <= float(self.max_depth_m))
+        if self.valid_mask is not None:
+            mask &= np.asarray(self.valid_mask[v0:v1, u0:u1], dtype=np.bool_)
+        if self.exclude_mask is not None:
+            mask &= ~np.asarray(self.exclude_mask[v0:v1, u0:u1], dtype=np.bool_)
+        return mask
+
+    def effective_valid_at(self, vi: np.ndarray, ui: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Sample ``(valid_bool, depth_f64)`` strictly at integer pixel coordinates ``(vi, ui)``."""
+        z = np.asarray(self.depth_m[vi, ui], dtype=np.float64)
+        mask = np.isfinite(z) & (z >= float(self.min_depth_m)) & (z <= float(self.max_depth_m))
+        if self.valid_mask is not None:
+            mask &= np.asarray(self.valid_mask[vi, ui], dtype=np.bool_)
+        if self.exclude_mask is not None:
+            mask &= ~np.asarray(self.exclude_mask[vi, ui], dtype=np.bool_)
+        return mask, z
+
     def camera_from_world(self) -> tuple[np.ndarray, np.ndarray]:
         R = self.world_from_camera_4x4[:3, :3]
         t = self.world_from_camera_4x4[:3, 3]

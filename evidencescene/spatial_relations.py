@@ -47,6 +47,7 @@ import cv2
 import numpy as np
 from scipy import ndimage
 
+from evidencescene.volumetric.precision_mating import _otsu_bimodal_depth_split
 from evidencescene.spatial_state import (
     ENTITY_FOV_STATUSES,
     ENTITY_LIFECYCLE_STATES,
@@ -5472,8 +5473,24 @@ def _inspect_local_roi_view_impl(
 
     dists_c = np.linalg.norm(pts_w - center_xyz[None, :], axis=1)
     in_sphere = dists_c <= (float(radius_m) + 0.010)
+    # Pillar 3 bimodal foreground isolation: prevent shifting/recolored background surfaces behind
+    # thin rods/rims/knobs from contaminating small 3D-ROI micro-change verdicts!
+    is_bimodal, z_thr, fg_med, bg_med = _otsu_bimodal_depth_split(zs, min_separation_m=0.006)
+    if is_bimodal:
+        fg_raw = zs[zs <= z_thr]
+        bg_raw = zs[zs > z_thr]
+        bg_p10 = float(np.percentile(bg_raw, 10)) if len(bg_raw) else bg_med
+        fg_p96 = float(np.percentile(fg_raw, 96)) if len(fg_raw) else fg_med
+        fg_upper = min(z_thr, bg_p10 - 0.003, fg_p96 + 0.004)
+        fg_sel = (zs <= fg_upper) & in_sphere
+        if int(np.sum(fg_sel)) < 4:
+            fg_sel = (zs <= z_thr) & in_sphere
+        if int(np.sum(fg_sel)) >= 4:
+            in_sphere = fg_sel
+        else:
+            is_bimodal = False
     sphere_pts = pts_w[in_sphere]
-    core_pts = pts_w[dists_c <= float(radius_m)]
+    core_pts = pts_w[in_sphere & (dists_c <= float(radius_m))]
     in_sphere_mask = np.zeros_like(unocc_disk, dtype=bool)
     if np.any(in_sphere):
         in_sphere_mask[vs_loc[in_sphere], us_loc[in_sphere]] = True
@@ -5497,6 +5514,7 @@ def _inspect_local_roi_view_impl(
 
     return {
         "visibility": "visible",
+        "is_bimodal": bool(is_bimodal),
         "box": (v0, v1, u0, u1),
         "unocc_disk": unocc_disk,
         "in_sphere_mask": in_sphere_mask,
@@ -5675,7 +5693,14 @@ def evaluate_local_roi_change_views(
             cam_mode = "stationary_pixel_aligned"
             mode_used = "stationary_pixel_aligned"
             common = bi["unocc_disk"] & ai["unocc_disk"]
-            fg_union = common & (bi["in_sphere_mask"] | ai["in_sphere_mask"])
+            b_bi = bool(bi.get("is_bimodal", False))
+            a_bi = bool(ai.get("is_bimodal", False))
+            if b_bi and not a_bi:
+                fg_union = common & bi["in_sphere_mask"]
+            elif a_bi and not b_bi:
+                fg_union = common & ai["in_sphere_mask"]
+            else:
+                fg_union = common & (bi["in_sphere_mask"] | ai["in_sphere_mask"])
             if int(np.sum(fg_union)) >= 4:
                 d_b = bi["depth_sub"][fg_union]
                 d_a = ai["depth_sub"][fg_union]

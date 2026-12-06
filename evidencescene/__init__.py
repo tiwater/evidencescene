@@ -24,7 +24,7 @@ from evidencescene import (
     volumetric,
 )
 
-__version__ = "4.0.0a2"
+__version__ = "4.0.0b1"
 __all__ = [
     "__version__",
     "affordance",

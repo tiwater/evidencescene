@@ -53,11 +53,21 @@ from evidencescene.surface.persistent_static_surface import (
     PersistentPlanarSurfaceReconstructor,
 )
 from evidencescene.volumetric import (
+    BimodalForegroundProfile,
     CalibratedViewAdapter,
+    Capsule3D,
     EntityMaskHint2D,
+    MatingAlignmentVerdict,
+    OrientedBox3D,
+    PrecisionFeature3D,
     SceneStateDiff,
+    SweptCollisionVerdict,
+    VolumetricClearanceField,
+    assess_mating_alignment as _assess_mating_alignment_impl,
     build_volumetric_entity_graph,
     compute_scene_delta as _compute_scene_delta_impl,
+    extract_bimodal_foreground as _extract_bimodal_foreground_impl,
+    measure_precision_feature as _measure_precision_feature_impl,
 )
 
 
@@ -203,6 +213,7 @@ class EvidenceSceneRuntime:
             enable_free_space_carving=False,
         )
         self._planar = PersistentPlanarSurfaceReconstructor(config=self._planar_cfg)
+        self._clearance_field = VolumetricClearanceField(voxel_size_m=min(0.008, float(voxel_size_m)))
         self._geom_epoch = 1
         self._geom_version = 0
         self._ingest_seq = 0
@@ -233,6 +244,7 @@ class EvidenceSceneRuntime:
         }
         self._last_ray_views: list[Any] = []
         self._last_camera_views: dict[str, Any] = {}
+        self._last_volumetric_views: list[CalibratedViewAdapter] = []
         self._rgbd_views_by_cursor: dict[tuple[int, int], dict[str, Any]] = {}
         self._rgbd_view_order: deque[tuple[int, int]] = deque()
         self._evidence_source = "unknown"
@@ -269,11 +281,16 @@ class EvidenceSceneRuntime:
     def frame_id(self) -> str:
         return self._frame_id
 
+    @property
+    def clearance_field(self) -> VolumetricClearanceField:
+        return self._clearance_field
+
     def reset(self, *, reason: str = "explicit_reset") -> dict[str, Any]:
         """Atomically advance scene epoch and clear persistent surface + assessment caches."""
         with self._lock:
             snap = self._store.reset(self._store.snapshot().cursor)
             self._planar.reset(reason=reason)
+            self._clearance_field.reset()
             self._geom_epoch += 1
             self._geom_version = 0
             self._pinned_assessments.clear()
@@ -299,6 +316,7 @@ class EvidenceSceneRuntime:
         entity_hints: Sequence[EntityObservationHint] = (),
         mask_hints: Sequence[EntityMaskHint2D] = (),
         enable_entity_graph: bool = True,
+        enable_clearance_field: bool = True,
         entity_graph_voxel_size_m: float = 0.008,
         entity_graph_min_points: int = 16,
         entity_graph_max_entities: int = 32,
@@ -306,7 +324,7 @@ class EvidenceSceneRuntime:
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Canonical v4 entrypoint: atomically ingest RGB-D frames + volumetric entity graph in one ``revision + 1``."""
+        """Canonical v4 entrypoint: atomically ingest RGB-D frames + volumetric entity graph + clearance field in one ``revision + 1``."""
         return self.ingest_rgbd_bundle(
             frames,
             clock_id=clock_id,
@@ -318,6 +336,7 @@ class EvidenceSceneRuntime:
             entity_hints=entity_hints,
             mask_hints=mask_hints,
             enable_entity_graph=enable_entity_graph,
+            enable_clearance_field=enable_clearance_field,
             entity_graph_voxel_size_m=entity_graph_voxel_size_m,
             entity_graph_min_points=entity_graph_min_points,
             entity_graph_max_entities=entity_graph_max_entities,
@@ -339,6 +358,7 @@ class EvidenceSceneRuntime:
         entity_hints: Sequence[EntityObservationHint] = (),
         mask_hints: Sequence[EntityMaskHint2D] = (),
         enable_entity_graph: bool = False,
+        enable_clearance_field: bool = False,
         entity_graph_voxel_size_m: float = 0.008,
         entity_graph_min_points: int = 16,
         entity_graph_max_entities: int = 32,
@@ -770,41 +790,52 @@ class EvidenceSceneRuntime:
                     )
                 )
 
-            # 3d. Pillar 1: Dual-mode 3D volumetric entity graph (mask-assisted or mask-free)
+            # 3d. Pillars 1 & 2: Dual-mode 3D volumetric entity graph + multi-frame clearance field
             vol_enabled = bool(enable_entity_graph) or bool(mask_hints)
+            clearance_enabled = bool(enable_clearance_field)
             vol_states = None
             vol_edges = None
             vol_metrics: dict[str, Any] | None = None
-            if vol_enabled:
-                next_cur = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
-                vol_views = [
-                    CalibratedViewAdapter(
-                        camera_id=fr.camera_id,
-                        rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
-                        depth_m=np.asarray(fr.depth_m, dtype=np.float64),
-                        intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
-                        world_from_camera_4x4=_normalize_se3(fr.world_from_camera_4x4),
-                        valid_mask=fr.valid_mask,
-                        exclude_mask=fr.exclude_mask,
-                    )
-                    for fr in frames
-                ]
-                vol_res = build_volumetric_entity_graph(
-                    vol_views,
-                    mask_hints=mask_hints,
-                    support_plane_z_m=plane_z if plane_hint is not None else None,
-                    prev_states=head.entity_states_3d,
-                    cursor=next_cur,
-                    voxel_size_m=float(entity_graph_voxel_size_m),
-                    stride=max(1, min(step, 2)),
-                    min_cluster_points=int(entity_graph_min_points),
-                    max_entities=int(entity_graph_max_entities),
+            clearance_ref: GeometryRef | object = _UNSET
+            vol_views: list[CalibratedViewAdapter] = [
+                CalibratedViewAdapter(
+                    camera_id=fr.camera_id,
+                    rgb_u8=np.asarray(fr.rgb_u8, dtype=np.uint8),
+                    depth_m=np.asarray(fr.depth_m),
+                    intrinsics_3x3=np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3),
+                    world_from_camera_4x4=_normalize_se3(fr.world_from_camera_4x4),
+                    valid_mask=fr.valid_mask,
+                    exclude_mask=fr.exclude_mask,
                 )
-                vol_states = vol_res.entity_states_3d
-                vol_edges = vol_res.relation_edges
-                vol_metrics = {"mode": vol_res.mode, "latency_ms": round(vol_res.latency_ms, 4), **dict(vol_res.metrics)}
+                for fr in frames
+            ]
+            if vol_enabled or clearance_enabled:
+                if vol_enabled:
+                    next_cur = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
+                    vol_res = build_volumetric_entity_graph(
+                        vol_views,
+                        mask_hints=mask_hints,
+                        support_plane_z_m=plane_z if plane_hint is not None else None,
+                        prev_states=head.entity_states_3d,
+                        cursor=next_cur,
+                        voxel_size_m=float(entity_graph_voxel_size_m),
+                        stride=max(1, min(step, 2)),
+                        min_cluster_points=int(entity_graph_min_points),
+                        max_entities=int(entity_graph_max_entities),
+                    )
+                    vol_states = vol_res.entity_states_3d
+                    vol_edges = vol_res.relation_edges
+                    vol_metrics = {"mode": vol_res.mode, "latency_ms": round(vol_res.latency_ms, 4), **dict(vol_res.metrics)}
+                if clearance_enabled:
+                    cf_ver = self._clearance_field.integrate_views(
+                        vol_views,
+                        stride=max(1, min(step, 2)),
+                        carve_free_space=True,
+                        replace_views=False,
+                    )
+                    clearance_ref = GeometryRef("clearance-field", self._geom_epoch, cf_ver)
 
-            # Single atomic SceneStore transaction (`revision + 1`) for surface + poses + volumetric graph + station!
+            # Single atomic SceneStore transaction (`revision + 1`) for surface + poses + volumetric graph + clearance + station!
             snap = self._store.commit_bundle(
                 head.cursor,
                 surfaces=surface_items,
@@ -813,6 +844,7 @@ class EvidenceSceneRuntime:
                 entity_states_3d=vol_states,
                 replace_entity_states_3d=vol_enabled,
                 relation_edges=vol_edges,
+                clearance_field_ref=clearance_ref,
                 station_xyyaw=norm_station,
                 cause="observation",
             )
@@ -822,6 +854,7 @@ class EvidenceSceneRuntime:
             self._last_cameras = cameras_meta
             self._last_cameras_used = list(obs_by_cam.keys())
             self._last_camera_views = dict(cal_views_bundle)
+            self._last_volumetric_views = list(vol_views)
             self._store_rgbd_views_locked(snap.cursor, cal_views_bundle)
             self._last_surfels = surfels_out
             self._last_corroborated = corroborated_count
@@ -1751,7 +1784,7 @@ class EvidenceSceneRuntime:
                 CalibratedViewAdapter(
                     camera_id=str(cid),
                     rgb_u8=np.asarray(v.rgb, dtype=np.uint8),
-                    depth_m=np.asarray(v.depth_m, dtype=np.float64),
+                    depth_m=np.asarray(v.depth_m),
                     intrinsics_3x3=np.asarray(v.intrinsics_matrix, dtype=np.float64).reshape(3, 3),
                     world_from_camera_4x4=T_wc,
                     min_depth_m=float(v.min_depth_m),
@@ -1837,4 +1870,160 @@ class EvidenceSceneRuntime:
             translation_threshold_m=translation_threshold_m,
             rotation_threshold_deg=rotation_threshold_deg,
             lift_threshold_m=lift_threshold_m,
+        )
+
+    # ------------------------------------------------------------------
+    # EvidenceScene v4 Pillars 2 & 3: 3D Swept Clearance Field &
+    # Sub-Centimeter Bimodal Foreground / Precision Mating Geometry
+    # ------------------------------------------------------------------
+
+    def check_swept_clearance(
+        self,
+        waypoints: Sequence[np.ndarray | Sequence[float]],
+        tool_capsule: Capsule3D | Sequence[Capsule3D],
+        held_obb: OrientedBox3D | None = None,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        step_m: float = 0.010,
+        safety_margin_m: float = 0.008,
+        exclude_entity_ids: Sequence[str] = (),
+        unknown_policy: str = "conservative",
+        min_observed_free_ratio: float = 0.85,
+        ray_free_margin_m: float = 0.012,
+    ) -> SweptCollisionVerdict:
+        """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
+
+        Under ``unknown_policy="conservative"`` (default), any unobserved/occluded blind pocket
+        along the swept trajectory caps ``safe_travel_distance_m`` and returns ``decision="unknown"``
+        with a read-only ``reobservation_hint`` — never silently reporting ``"clear"``.
+        """
+        req_cursor = expected_cursor if expected_cursor is not None else cursor
+        with self._lock:
+            snap = self._store.snapshot()
+            self._require_cursor(snap, req_cursor)
+            if self._clearance_field.occupied_voxel_count == 0 and (self._last_volumetric_views or self._last_camera_views):
+                lazy_views = list(self._last_volumetric_views) or self._to_volumetric_views(self._last_camera_views)
+                if lazy_views:
+                    self._clearance_field.integrate_views(lazy_views, stride=2, carve_free_space=False)
+            entity_states = snap.entity_states_3d
+            cur = snap.cursor
+            return self._clearance_field.check_swept_clearance(
+                waypoints,
+                tool_capsule,
+                held_obb,
+                cursor=cur,
+                step_m=step_m,
+                safety_margin_m=safety_margin_m,
+                exclude_entity_ids=exclude_entity_ids,
+                entity_states_3d=entity_states,
+                unknown_policy=unknown_policy,
+                min_observed_free_ratio=min_observed_free_ratio,
+                ray_free_margin_m=ray_free_margin_m,
+            )
+
+    def extract_bimodal_foreground(
+        self,
+        roi_center_xyz_m: Sequence[float],
+        radius_m: float,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        camera_ids: Sequence[str] | None = None,
+        min_separation_m: float = 0.004,
+        min_foreground_pixels: int = 12,
+        occluder_margin_m: float = 0.015,
+    ) -> BimodalForegroundProfile:
+        """Full-resolution (stride=1) 1-15 mm bimodal foreground isolation inside a 3D ROI sphere."""
+        req_cursor = expected_cursor if expected_cursor is not None else cursor
+        with self._lock:
+            snap = self._store.snapshot()
+            self._require_cursor(snap, req_cursor)
+            vol_views = list(self._last_volumetric_views)
+            views_copy = None if vol_views else dict(self._last_camera_views)
+        if not vol_views and views_copy:
+            vol_views = self._to_volumetric_views(views_copy) or []
+        return _extract_bimodal_foreground_impl(
+            vol_views,
+            roi_center_xyz_m,
+            radius_m,
+            cursor=snap.cursor,
+            camera_ids=camera_ids,
+            min_separation_m=min_separation_m,
+            min_foreground_pixels=min_foreground_pixels,
+            occluder_margin_m=occluder_margin_m,
+        )
+
+    def measure_precision_feature(
+        self,
+        roi_center_xyz_m: Sequence[float],
+        radius_m: float,
+        *,
+        expected_kind: str | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        camera_ids: Sequence[str] | None = None,
+        min_separation_m: float = 0.004,
+    ) -> PrecisionFeature3D | None:
+        """Measure a sub-centimeter (1-15 mm) thin rod, wall, rim, bore hole, or slot groove."""
+        req_cursor = expected_cursor if expected_cursor is not None else cursor
+        with self._lock:
+            snap = self._store.snapshot()
+            self._require_cursor(snap, req_cursor)
+            vol_views = list(self._last_volumetric_views)
+            views_copy = None if vol_views else dict(self._last_camera_views)
+        if not vol_views and views_copy:
+            vol_views = self._to_volumetric_views(views_copy) or []
+        return _measure_precision_feature_impl(
+            vol_views,
+            roi_center_xyz_m,
+            radius_m,
+            expected_kind=expected_kind,
+            cursor=snap.cursor,
+            camera_ids=camera_ids,
+            min_separation_m=min_separation_m,
+        )
+
+    def assess_mating_alignment(
+        self,
+        male_pose_or_feature: PrecisionFeature3D | Mapping[str, Any],
+        female_feature_or_roi: PrecisionFeature3D | tuple[Sequence[float], float],
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        max_radial_error_m: float = 0.003,
+        max_tilt_deg: float = 4.0,
+        target_insertion_depth_m: float | None = None,
+        depth_tolerance_m: float = 0.0025,
+        contact_receipt: Any | None = None,
+        female_expected_kind: str = "bore_hole",
+        occluder_margin_m: float = 0.015,
+    ) -> MatingAlignmentVerdict:
+        """Assess peg-in-hole / slot coaxiality & depth with optional ``contact_verification.v1`` cross-check.
+
+        Hard epistemic rule: occluded mating seams unconditionally return ``decision="unknown"``.
+        """
+        req_cursor = expected_cursor if expected_cursor is not None else cursor
+        with self._lock:
+            snap = self._store.snapshot()
+            self._require_cursor(snap, req_cursor)
+            vol_views = list(self._last_volumetric_views)
+            views_copy = None if vol_views else dict(self._last_camera_views)
+        if not vol_views and views_copy:
+            vol_views = self._to_volumetric_views(views_copy) or []
+        contact_verdict = None
+        if contact_receipt is not None:
+            contact_verdict = self.verify_contact_event(contact_receipt, expected_cursor=snap.cursor)
+        return _assess_mating_alignment_impl(
+            vol_views,
+            male_pose_or_feature,
+            female_feature_or_roi,
+            cursor=snap.cursor,
+            max_radial_error_m=max_radial_error_m,
+            max_tilt_deg=max_tilt_deg,
+            target_insertion_depth_m=target_insertion_depth_m,
+            depth_tolerance_m=depth_tolerance_m,
+            contact_verdict=contact_verdict,
+            female_expected_kind=female_expected_kind,
+            occluder_margin_m=occluder_margin_m,
         )
