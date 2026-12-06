@@ -1,6 +1,6 @@
 <div align="center">
 
-# EvidenceScene · Live 4D Spatial Ground Truth for Robotics
+# EvidenceScene: The Spatial Engine for Robot Agents
 
 **Tiwater · v4.0.0**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
@@ -327,7 +327,7 @@ evidencescene/
 
 ```bibtex
 @techreport{tiwater2026evidencescene,
-  title       = {{EvidenceScene v4}: A Stateful 4D Spatial State Service for Robot Manipulation},
+  title       = {{EvidenceScene}: The Spatial Engine for Robot Agents},
   author      = {{Tiwater}},
   institution = {{Tiwater}},
   type        = {Technical Report},

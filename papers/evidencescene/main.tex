@@ -1,8 +1,8 @@
 \documentclass{evidencescene}
 
 \esdoctype{TECHNICAL REPORT · v4.0.0}
-\title{EvidenceScene v4: A Stateful 4D Spatial State Service\\ for Robot Manipulation}
-\runningtitle{EvidenceScene v4 Technical Report}
+\title{EvidenceScene: The Spatial Engine for Robot Agents}
+\runningtitle{EvidenceScene Technical Report}
 \esheaderleft{Tiwater Technical Report}
 \esdate{December 2026 · v4.0.0}
 \esauthors{Tiwater}
@@ -17,7 +17,7 @@
 \makeacademictitle
 
 \begin{abstract}
-EvidenceScene is a \emph{stateful 4D spatial state service} designed as foundational perception-state infrastructure underneath robot manipulation stacks, long-horizon planners, and human 3D inspection interfaces. Rather than acting as a stateless utility library or competing as a standalone end-to-end policy, EvidenceScene fuses calibrated multi-camera RGB-D streams into one authoritative, revision-pinned multi-version concurrency control (MVCC) store (\texttt{SceneStore}) per managed scene. Multiple asynchronous producers (camera drivers, 4D trackers, robot lifecycle hooks, and human operators) write into the same ground-truth state, while 3D viewers, planning agents, and reactive monitors read and subscribe concurrently through a thin, transport-agnostic client SDK (\texttt{SceneClient}) exposing four orthogonal planes: \texttt{writer}, strictly read-only \texttt{queries}, \texttt{viewer}, and \texttt{watcher}.
+EvidenceScene is a \emph{stateful 4D spatial grounding engine and spatial state service} built as foundational infrastructure underneath robot-use agents (RUA), long-horizon manipulation planners, and human 3D inspection interfaces. Rather than acting as a stateless utility library or competing as a standalone end-to-end policy, EvidenceScene fuses calibrated multi-camera RGB-D streams into one authoritative, revision-pinned multi-version concurrency control (MVCC) store (\texttt{SceneStore}) per managed scene. Multiple asynchronous producers (camera drivers, 4D trackers, robot lifecycle hooks, and human operators) write into the same measured spatial state, while 3D viewers, robot agents, and reactive monitors read and subscribe concurrently through a thin, transport-agnostic client SDK (\texttt{SceneClient}) exposing four orthogonal planes: \texttt{writer}, strictly read-only \texttt{queries}, \texttt{viewer}, and \texttt{watcher}.
 
 This technical report documents the EvidenceScene~v4.0.0 system architecture, epistemic honesty contracts, four volumetric spatial pillars, and verified CPU/memory performance budgets. The same four-plane client contract runs zero-copy in-process for embedded simulators and out-of-process over a standalone local daemon (\texttt{evidencescene serve}) using POSIX shared memory or binary framing alongside HTTP/JSON RPC and Server-Sent Events (SSE). Across a 368-test verification suite and strict static dependency audits (\texttt{tools/check\_arch.py}), v4 enforces fail-closed historical consistency, sub-2~ms 30~Hz 4D tracking ($p_{50}=1.23$~ms), Schur-rank-gated visual odometry ($p_{50}=6.95$~ms), $4.2\times$--$13.1\times$ ROI-projected hot-query acceleration on three $512\times 512$ views, and crash-free wide-room three-camera ingestion ($640\times 400 + 2\times 1280\times 1056$, $\sim 106$--$115$~ms steady-state) with native 3D robot-link capsule self-exclusion. Archived v3 replay benchmarks and algorithmic derivations are retained in Appendices~\ref{sec:v3_runtime}--\ref{app:pouring}.
 \end{abstract}

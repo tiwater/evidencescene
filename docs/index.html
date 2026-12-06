@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EvidenceScene · Live 4D Spatial Ground Truth for Robotics</title>
-  <meta name="description" content="The stateful 4D spatial state service underneath robot manipulation. Calibrated multi-camera RGB-D streams fused into one authoritative, revision-pinned SceneStore for human 3D viewers, planning agents, and closed-loop controllers." />
+  <title>EvidenceScene · The Spatial Engine for Robot Agents</title>
+  <meta name="description" content="Stateful 4D spatial grounding for robot-use agents and human operators. Calibrated multi-camera RGB-D streams fused into one authoritative, revision-pinned SceneStore." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -34,11 +34,11 @@
   <header class="hero" style="padding:2.2rem 1.5rem 1.6rem;">
     <div class="hero-container">
       <h1 class="hero-title">
-        EvidenceScene: Live 4D Spatial Ground Truth for Robotics
+        EvidenceScene: The Spatial Engine for Robot Agents
       </h1>
 
       <p class="hero-description" style="max-width:56ch;margin-bottom:0.85rem;">
-        A stateful 4D spatial service fusing multi-camera RGB-D into one verifiable world model for human viewers and planning agents.
+        Stateful 4D spatial grounding for robot-use agents and human operators—fusing multi-camera RGB-D into one verifiable scene state.
       </p>
 
       <div class="authors-block" style="margin-bottom:0.9rem;">
@@ -595,9 +595,9 @@ evidencescene scene-handoff --interactive</pre>
       </div>
 
       <div class="figure-card" style="margin-bottom:2rem;">
-        <h4>EvidenceScene v4: A Stateful 4D Spatial State Service for Robot Manipulation</h4>
+        <h4>EvidenceScene: The Spatial Engine for Robot Agents</h4>
         <p class="caption" style="margin-bottom:0.9rem;">
-          Documents EvidenceScene’s role as foundational spatial-state infrastructure: the single-owner MVCC <code>SceneStore</code>, four orthogonal client planes (<code>writer</code>, <code>queries</code>, <code>viewer</code>, <code>watcher</code>), zero-copy in-process and standalone HTTP/SHM/SSE daemon modes, all four volumetric spatial pillars, verified CPU latency budgets, and head-to-head empirical benchmarks.
+          Technical Report (v4.0.0) documenting EvidenceScene’s role as stateful 4D spatial grounding infrastructure for robot-use agents (RUA): the single-owner MVCC <code>SceneStore</code>, four orthogonal client planes (<code>writer</code>, <code>queries</code>, <code>viewer</code>, <code>watcher</code>), zero-copy in-process and standalone HTTP/SHM/SSE daemon modes, all four volumetric spatial pillars, verified CPU latency budgets, and external benchmarks.
         </p>
         <div>
           <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download Technical Report (PDF)</a>
@@ -607,7 +607,7 @@ evidencescene scene-handoff --interactive</pre>
       <div id="citation" class="bibtex-wrapper">
         <button class="copy-btn" id="copy-bibtex-btn" onclick="copyBibtex()">Copy BibTeX</button>
 <pre id="bibtex-code">@techreport{tiwater2026evidencescene,
-  title       = {EvidenceScene v4: A Stateful 4D Spatial State Service for Robot Manipulation},
+  title       = {EvidenceScene: The Spatial Engine for Robot Agents},
   author      = {Tiwater},
   institution = {Tiwater},
   type        = {Technical Report},
