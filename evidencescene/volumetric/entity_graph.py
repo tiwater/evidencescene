@@ -873,16 +873,17 @@ def _resolve_local_support_plane(
     return str(planes[0]["plane_id"]), float(planes[0]["z_m"])
 
 
-def _backproject_view_points(
+def _backproject_view_points_with_rc(
     view: CalibratedViewAdapter,
     *,
     stride: int = 2,
     pixel_mask: np.ndarray | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Vectorized OpenCV back-projection returning (world_pts_nx3, rgb_nx3) without full-frame mask allocation."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, tuple[int, int]]:
+    """Vectorized OpenCV back-projection returning (world_pts_nx3, rgb_nx3, sub_rc_nx2, (h_sub, w_sub))."""
     st = max(1, int(stride))
     if st > 1:
         z_sub = view.depth_m[::st, ::st]
+        h_sub, w_sub = int(z_sub.shape[0]), int(z_sub.shape[1])
         sub_mask = np.isfinite(z_sub) & (z_sub >= float(view.min_depth_m)) & (z_sub <= float(view.max_depth_m))
         if view.valid_mask is not None:
             sub_mask &= np.asarray(view.valid_mask[::st, ::st], dtype=np.bool_)
@@ -892,18 +893,31 @@ def _backproject_view_points(
             sub_mask &= np.asarray(pixel_mask[::st, ::st], dtype=np.bool_)
         vs, us = np.nonzero(sub_mask)
         if len(vs) == 0:
-            return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.uint8)
+            return (
+                np.zeros((0, 3), dtype=np.float64),
+                np.zeros((0, 3), dtype=np.uint8),
+                np.zeros((0, 2), dtype=np.int32),
+                (h_sub, w_sub),
+            )
         zs = z_sub[vs, us].astype(np.float64)
         vs_abs = vs * st
         us_abs = us * st
+        sub_rc = np.column_stack([vs.astype(np.int32), us.astype(np.int32)])
     else:
+        h_sub, w_sub = int(view.depth_m.shape[0]), int(view.depth_m.shape[1])
         eff = view.effective_valid_mask()
         if pixel_mask is not None:
             eff = eff & pixel_mask
         vs_abs, us_abs = np.nonzero(eff)
         if len(vs_abs) == 0:
-            return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.uint8)
+            return (
+                np.zeros((0, 3), dtype=np.float64),
+                np.zeros((0, 3), dtype=np.uint8),
+                np.zeros((0, 2), dtype=np.int32),
+                (h_sub, w_sub),
+            )
         zs = view.depth_m[vs_abs, us_abs].astype(np.float64)
+        sub_rc = np.column_stack([vs_abs.astype(np.int32), us_abs.astype(np.int32)])
 
     K = view.intrinsics_3x3
     fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
@@ -914,6 +928,17 @@ def _backproject_view_points(
     t = view.world_from_camera_4x4[:3, 3]
     pts_w = pts_c @ R.T + t[None, :]
     rgb = view.rgb_u8[vs_abs, us_abs]
+    return pts_w, rgb, sub_rc, (h_sub, w_sub)
+
+
+def _backproject_view_points(
+    view: CalibratedViewAdapter,
+    *,
+    stride: int = 2,
+    pixel_mask: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Vectorized OpenCV back-projection returning (world_pts_nx3, rgb_nx3) without full-frame mask allocation."""
+    pts_w, rgb, _, _ = _backproject_view_points_with_rc(view, stride=stride, pixel_mask=pixel_mask)
     return pts_w, rgb
 
 
@@ -1165,13 +1190,15 @@ def _cluster_mask_free_3d(
     min_cluster_points: int = 16,
     max_entities: int = 32,
     views: Sequence[CalibratedViewAdapter] | None = None,
+    sub_rc: np.ndarray | None = None,
+    view_sub_shapes: Sequence[tuple[int, int]] | None = None,
 ) -> list[dict[str, Any]]:
     """Fast 2D-XY column connected-component clustering with vertical air-gap & concave-cavity splitting.
 
     Grouping in 2D XY avoids splitting steep vertical box walls or concave bowl rims caused by
-    oblique RGB-D depth stepping, while explicitly splitting vertically disconnected layers
-    (e.g. airborne objects overhanging lower ones, cup-tree branches, two-tier shelves) and
-    nested objects inside concave rims.
+    oblique RGB-D depth stepping, while image-space scanline bridging prevents oblique viewing
+    angles from slicing a continuous flat/sloped top face into thin parallel strips without ever
+    bridging across background gaps or vertical air gaps.
     """
     if len(pts_w) < min_cluster_points:
         return []
@@ -1187,6 +1214,46 @@ def _cluster_mask_free_3d(
     ny = int(iy.max()) + 1
     grid_2d = np.zeros((ny, nx), dtype=bool)
     grid_2d[iy, ix] = True
+
+    # Image-space oblique scanline bridging: connect consecutive foreground pixels in the
+    # same camera grid whose 3D horizontal step exceeds `eff_cell` (<= 30 mm) while remaining
+    # vertically smooth (|dz| <= 18 mm). Never bridges across background tabletop pixels or Z air gaps.
+    if sub_rc is not None and view_sub_shapes is not None and len(sub_rc) == len(pts_w):
+        max_bridge_xy = min(0.032, max(0.024, eff_cell * 3.5))
+        min_bridge_xy = eff_cell * 0.90
+        max_bridge_dz = 0.018
+        for cidx, (hs, ws) in enumerate(view_sub_shapes):
+            if hs < 2 or ws < 2:
+                continue
+            sel = np.flatnonzero(cam_indices == cidx)
+            if len(sel) < 2:
+                continue
+            rc_c = sub_rc[sel]
+            idx_map = np.full((hs, ws), -1, dtype=np.int32)
+            idx_map[rc_c[:, 0], rc_c[:, 1]] = sel
+            for a_mat, b_mat in (
+                (idx_map[:-1, :], idx_map[1:, :]),
+                (idx_map[:, :-1], idx_map[:, 1:]),
+            ):
+                both = (a_mat >= 0) & (b_mat >= 0)
+                if not np.any(both):
+                    continue
+                ia = a_mat[both]
+                ib = b_mat[both]
+                dp = pts_w[ib] - pts_w[ia]
+                abs_dz = np.abs(dp[:, 2])
+                dist_xy = np.hypot(dp[:, 0], dp[:, 1])
+                ok = (dist_xy > min_bridge_xy) & (dist_xy <= max_bridge_xy) & (abs_dz <= max_bridge_dz)
+                if not np.any(ok):
+                    continue
+                pa = xy[ia[ok]]
+                pb = xy[ib[ok]]
+                for alpha in (0.25, 0.50, 0.75):
+                    mid = pa + alpha * (pb - pa)
+                    mx = np.clip(np.floor((mid[:, 0] - xy_min[0]) / eff_cell).astype(np.int32), 0, nx - 1)
+                    my = np.clip(np.floor((mid[:, 1] - xy_min[1]) / eff_cell).astype(np.int32), 0, ny - 1)
+                    grid_2d[my, mx] = True
+
     lbl_2d, n_comp = ndimage.label(grid_2d, structure=np.ones((3, 3), dtype=np.int32))
     if n_comp == 0:
         return []
@@ -1329,6 +1396,91 @@ def _cluster_mask_free_3d(
     return clusters[:max_entities]
 
 
+def _estimate_monocular_2d_table_contacts(
+    views_by_id: Mapping[str, CalibratedViewAdapter],
+    mask_hints: Sequence[EntityMaskHint2D],
+    covered_hint_indices: set[int],
+    *,
+    support_plane_z_m: float,
+    roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
+) -> list[dict[str, Any]]:
+    """Honest calibrated 2D-ray tabletop contact fallback for sparse/missing stereo depth masks.
+
+    When stereo depth is missing or too sparse inside an external 2D mask/box cue, intersects
+    the calibrated ray through the bottom edge of the 2D mask with ``z = support_plane_z_m``
+    without EVER fabricating 3D object height Z or emitting a fake verified ``ObjectState3D``.
+    """
+    contacts: list[dict[str, Any]] = []
+    for idx, hint in enumerate(mask_hints):
+        if idx in covered_hint_indices:
+            continue
+        view = views_by_id.get(hint.camera_id)
+        if view is None:
+            continue
+        h, w = view.height, view.width
+        if hint.mask_bool_hw is not None:
+            m = np.asarray(hint.mask_bool_hw, dtype=np.bool_)
+            if m.shape != (h, w):
+                continue
+        else:
+            x0, y0, x1, y1 = hint.bbox_xyxy  # type: ignore[misc]
+            u0 = max(0, min(w, int(math.floor(x0))))
+            u1 = max(0, min(w, int(math.ceil(x1))))
+            v0 = max(0, min(h, int(math.floor(y0))))
+            v1 = max(0, min(h, int(math.ceil(y1))))
+            m = np.zeros((h, w), dtype=np.bool_)
+            m[v0:v1, u0:u1] = True
+        if view.exclude_mask is not None:
+            m = m & (~np.asarray(view.exclude_mask, dtype=np.bool_))
+        vs, us = np.nonzero(m)
+        if len(vs) < 12:
+            continue
+        n_valid_depth = int(np.sum(view.effective_valid_mask() & m))
+        v_cut = float(np.percentile(vs, 95))
+        bot = vs >= (v_cut - 1.5)
+        u_bot = float(np.median(us[bot]))
+        v_bot = float(np.median(vs[bot]))
+        K = view.intrinsics_3x3
+        fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+        d_cam = np.array([(u_bot - cx) / max(fx, 1e-6), (v_bot - cy) / max(fy, 1e-6), 1.0], dtype=np.float64)
+        R = view.world_from_camera_4x4[:3, :3]
+        o_w = view.world_from_camera_4x4[:3, 3]
+        d_w = R @ d_cam
+        if float(d_w[2]) >= -0.05:
+            continue
+        t_hit = (float(support_plane_z_m) - float(o_w[2])) / float(d_w[2])
+        if not (view.min_depth_m <= t_hit <= view.max_depth_m):
+            continue
+        p_hit = o_w + t_hit * d_w
+        if roi_bounds_m is not None:
+            (rx0, rx1), (ry0, ry1), (rz0, rz1) = roi_bounds_m
+            if not (float(rx0) <= p_hit[0] <= float(rx1) and float(ry0) <= p_hit[1] <= float(ry1)):
+                continue
+            if not (float(rz0) - 0.05 <= p_hit[2] <= float(rz1) + 0.05):
+                continue
+        w_px = float(np.percentile(us, 95) - np.percentile(us, 5))
+        approx_w_m = max(0.005, w_px * t_hit / max(fx, 1e-6))
+        contacts.append(
+            {
+                "entity_id_hint": hint.entity_id_hint,
+                "hint_id": hint.hint_id or str(idx),
+                "source_id": hint.source_id,
+                "camera_id": hint.camera_id,
+                "provenance": "monocular_2d_table_contact",
+                "observability": "monocular_2d_table_contact",
+                "contact_xyz_m": [round(float(p_hit[0]), 5), round(float(p_hit[1]), 5), round(float(p_hit[2]), 5)],
+                "support_plane_z_m": round(float(support_plane_z_m), 5),
+                "height_z_observed": False,
+                "approx_width_m": round(approx_w_m, 5),
+                "ray_depth_m": round(float(t_hit), 5),
+                "mask_pixel_count": int(len(vs)),
+                "valid_depth_pixel_count": n_valid_depth,
+                "bottom_pixel_uv": [round(u_bot, 2), round(v_bot, 2)],
+            }
+        )
+    return contacts
+
+
 def _extract_mask_proposals_3d(
     views_by_id: Mapping[str, CalibratedViewAdapter],
     mask_hints: Sequence[EntityMaskHint2D],
@@ -1389,6 +1541,7 @@ def _extract_mask_proposals_3d(
                 "rgb_u8": rgb,
                 "cameras": [view.camera_id],
                 "entity_id_hint": hint.entity_id_hint,
+                "hint_indices": [idx],
                 "provenance": [f"mask:{hint.source_id}:{hint.hint_id or idx}"],
                 "mean_lab": mean_lab,
                 "lab_hist": lab_hist,
@@ -1426,6 +1579,7 @@ def _extract_mask_proposals_3d(
             mitem["pts_w"] = np.vstack([mitem["pts_w"], prop["pts_w"]])
             mitem["rgb_u8"] = np.vstack([mitem["rgb_u8"], prop["rgb_u8"]])
             mitem["cameras"].extend(c for c in prop["cameras"] if c not in mitem["cameras"])
+            mitem["hint_indices"].extend(prop["hint_indices"])
             mitem["provenance"].extend(prop["provenance"])
             mitem["vox_set"] |= prop["vox_set"]
             mitem["centroid"] = mitem["pts_w"].mean(axis=0)
@@ -1442,6 +1596,7 @@ def _extract_mask_proposals_3d(
                 "rgb_u8": mitem["rgb_u8"],
                 "camera_ids": tuple(mitem["cameras"]),
                 "entity_id_hint": mitem["entity_id_hint"],
+                "hint_indices": tuple(mitem["hint_indices"]),
                 "provenance": tuple(mitem["provenance"]),
                 "cavity": cavity,
             }
@@ -1604,20 +1759,26 @@ def build_volumetric_entity_graph(
     adjacent_contact_tol_m: float = 0.022,
     support_gap_tol_m: float = 0.022,
     min_next_entity_seq: int = 0,
+    roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
+    clustering_mode: str = "auto",
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
-    Supports both mask-assisted fusion (external SAM3/GDINO 2D masks/boxes) and pure
-    mask-free RGB-D 3D clustering, preserving occluded/out-of-FOV prior entities honestly
-    without fabricating visibility or falsely marking them disappeared.
+    Supports ``mask_free``, ``mask_assisted``, and ``hybrid`` (mask-assisted proposals PLUS
+    residual unmasked 3D foreground clustering so external 2D detector misses still surface
+    as tracked residual entities). Honors optional ``roi_bounds_m`` workspace clipping so far
+    background walls never pollute the entity graph.
     """
     t0 = time.perf_counter()
+    req_mode = str(clustering_mode or "auto").strip().lower()
+    if req_mode not in ("auto", "mask_free", "mask_assisted", "hybrid"):
+        raise ValueError(f"Unsupported clustering_mode {clustering_mode!r}")
     if not views:
         return VolumetricEntityGraphResult(
             entity_states_3d=MappingProxyType({}),
             relation_edges=(),
             support_plane_z_m=0.0 if support_plane_z_m is None else float(support_plane_z_m),
-            mode="mask_assisted" if mask_hints else "mask_free",
+            mode=(req_mode if req_mode != "auto" else ("mask_assisted" if mask_hints else "mask_free")),
             latency_ms=0.0,
             metrics={"camera_count": 0},
         )
@@ -1629,34 +1790,56 @@ def build_volumetric_entity_graph(
     all_pts_list: list[np.ndarray] = []
     all_rgb_list: list[np.ndarray] = []
     all_cam_idx_list: list[np.ndarray] = []
+    all_rc_list: list[np.ndarray] = []
+    view_sub_shapes: list[tuple[int, int]] = []
     resolutions: dict[str, list[int]] = {}
     effective_strides: dict[str, int] = {}
     for cidx, view in enumerate(views):
         eff_st = max(int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 28000.0))))
         resolutions[view.camera_id] = [int(view.height), int(view.width)]
         effective_strides[view.camera_id] = int(eff_st)
-        pw, rgb = _backproject_view_points(view, stride=eff_st)
+        pw, rgb, sub_rc, sub_shape = _backproject_view_points_with_rc(view, stride=eff_st)
+        view_sub_shapes.append(sub_shape)
         if len(pw):
             all_pts_list.append(pw)
             all_rgb_list.append(rgb)
             all_cam_idx_list.append(np.full(len(pw), cidx, dtype=np.int32))
+            all_rc_list.append(sub_rc)
 
     if all_pts_list:
         all_pts = np.vstack(all_pts_list)
         all_rgb = np.vstack(all_rgb_list)
         all_cam_idx = np.concatenate(all_cam_idx_list)
+        all_rc = np.vstack(all_rc_list)
     else:
         all_pts = np.zeros((0, 3), dtype=np.float64)
         all_rgb = np.zeros((0, 3), dtype=np.uint8)
         all_cam_idx = np.zeros((0,), dtype=np.int32)
+        all_rc = np.zeros((0, 2), dtype=np.int32)
+
+    if roi_bounds_m is not None and len(all_pts) > 0:
+        (x0, x1), (y0, y1), (z0, z1) = roi_bounds_m
+        in_roi = (
+            (all_pts[:, 0] >= float(x0)) & (all_pts[:, 0] <= float(x1))
+            & (all_pts[:, 1] >= float(y0)) & (all_pts[:, 1] <= float(y1))
+            & (all_pts[:, 2] >= float(z0)) & (all_pts[:, 2] <= float(z1))
+        )
+        all_pts = all_pts[in_roi]
+        all_rgb = all_rgb[in_roi]
+        all_cam_idx = all_cam_idx[in_roi]
+        all_rc = all_rc[in_roi]
 
     input_point_count = int(len(all_pts))
     z_plane, support_planes = _detect_support_planes(all_pts, explicit_support_z_m=support_plane_z_m)
 
-    # Step 2: Dual-mode cluster extraction (mask-assisted vs mask-free)
+    # Step 2: Cluster extraction (`mask_free`, `mask_assisted`, or `hybrid` with unmasked residual recovery)
     foreground_point_count = 0
-    if mask_hints:
-        mode = "mask_assisted"
+    residual_entity_count = 0
+    monocular_contacts: list[dict[str, Any]] = []
+    use_masks = bool(mask_hints) and req_mode != "mask_free"
+    use_hybrid = req_mode == "hybrid" and bool(mask_hints)
+    if use_masks:
+        mode = "hybrid" if use_hybrid else "mask_assisted"
         raw_clusters = _extract_mask_proposals_3d(
             views_by_id,
             mask_hints,
@@ -1664,7 +1847,86 @@ def build_volumetric_entity_graph(
             min_cluster_points=min(min_cluster_points, 10),
             voxel_size_m=voxel_size_m,
         )
+        if roi_bounds_m is not None and raw_clusters:
+            (x0, x1), (y0, y1), (z0, z1) = roi_bounds_m
+            filtered_mc: list[dict[str, Any]] = []
+            for rc in raw_clusters:
+                p_m = rc["pts_w"]
+                ok_m = (
+                    (p_m[:, 0] >= float(x0)) & (p_m[:, 0] <= float(x1))
+                    & (p_m[:, 1] >= float(y0)) & (p_m[:, 1] <= float(y1))
+                    & (p_m[:, 2] >= float(z0)) & (p_m[:, 2] <= float(z1))
+                )
+                if int(np.sum(ok_m)) >= min(min_cluster_points, 10):
+                    rc_copy = dict(rc)
+                    rc_copy["pts_w"] = p_m[ok_m]
+                    rc_copy["rgb_u8"] = rc["rgb_u8"][ok_m]
+                    filtered_mc.append(rc_copy)
+            raw_clusters = filtered_mc
+        covered_hints: set[int] = set()
+        for rc in raw_clusters:
+            for hi in rc.get("hint_indices", ()):
+                covered_hints.add(int(hi))
+        monocular_contacts = _estimate_monocular_2d_table_contacts(
+            views_by_id,
+            mask_hints,
+            covered_hints,
+            support_plane_z_m=z_plane,
+            roi_bounds_m=roi_bounds_m,
+        )
         foreground_point_count = sum(int(len(rc["pts_w"])) for rc in raw_clusters)
+        if use_hybrid and len(all_pts) >= min_cluster_points:
+            fg_mask = _filter_multi_plane_foreground(all_pts, support_planes, z_plane)
+            fg_pts = all_pts[fg_mask]
+            fg_rgb = all_rgb[fg_mask]
+            fg_cam = all_cam_idx[fg_mask]
+            fg_rc = all_rc[fg_mask]
+            if len(fg_pts) >= min_cluster_points:
+                uncovered = np.ones((len(fg_pts),), dtype=bool)
+                pad_m = float(voxel_size_m) + 0.010
+                for rc in raw_clusters:
+                    p_m = rc["pts_w"]
+                    if len(p_m) < 4:
+                        continue
+                    lo_m = p_m.min(axis=0) - pad_m
+                    hi_m = p_m.max(axis=0) + pad_m
+                    in_aabb = (
+                        (fg_pts[:, 0] >= lo_m[0]) & (fg_pts[:, 0] <= hi_m[0])
+                        & (fg_pts[:, 1] >= lo_m[1]) & (fg_pts[:, 1] <= hi_m[1])
+                        & (fg_pts[:, 2] >= lo_m[2]) & (fg_pts[:, 2] <= hi_m[2])
+                    )
+                    uncovered &= ~in_aabb
+                if int(np.sum(uncovered)) >= min_cluster_points:
+                    rem_cap = max(0, int(max_entities) - len(raw_clusters))
+                    if rem_cap > 0:
+                        res_c = _cluster_mask_free_3d(
+                            fg_pts[uncovered],
+                            fg_rgb[uncovered],
+                            fg_cam[uncovered],
+                            voxel_size_m=voxel_size_m,
+                            min_cluster_points=min_cluster_points,
+                            max_entities=rem_cap,
+                            views=views,
+                            sub_rc=fg_rc[uncovered],
+                            view_sub_shapes=view_sub_shapes,
+                        )
+                        residual_entity_count = len(res_c)
+                        for rc in res_c:
+                            raw_clusters.append(
+                                {
+                                    "pts_w": rc["pts_w"],
+                                    "rgb_u8": rc["rgb_u8"],
+                                    "camera_ids": tuple(cam_id_list[int(i)] for i in rc["cam_indices"]),
+                                    "entity_id_hint": None,
+                                    "provenance": (
+                                        tuple(f"rgbd:{cam_id_list[int(i)]}" for i in rc["cam_indices"])
+                                        + tuple(rc["provenance"])
+                                        + ("rgbd_residual_unmasked",)
+                                    ),
+                                    "cavity": rc["cavity"],
+                                }
+                            )
+                        foreground_point_count = max(foreground_point_count, int(np.sum(fg_mask)))
     else:
         mode = "mask_free"
         fg_mask = _filter_multi_plane_foreground(all_pts, support_planes, z_plane)
@@ -1677,6 +1939,8 @@ def build_volumetric_entity_graph(
             min_cluster_points=min_cluster_points,
             max_entities=max_entities,
             views=views,
+            sub_rc=all_rc[fg_mask],
+            view_sub_shapes=view_sub_shapes,
         )
         raw_clusters = [
             {
@@ -2158,6 +2422,10 @@ def build_volumetric_entity_graph(
             "entity_count": len(states_3d),
             "edge_count": len(relation_edges),
             "mask_hint_count": len(mask_hints),
+            "residual_unmasked_entity_count": int(residual_entity_count),
+            "monocular_2d_table_contact_count": len(monocular_contacts),
+            "monocular_2d_table_contacts": monocular_contacts,
+            "roi_clipped": roi_bounds_m is not None,
             "support_planes_z_m": [round(float(pl["z_m"]), 5) for pl in support_planes],
             "next_entity_seq": int(next_seq),
         },

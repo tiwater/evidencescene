@@ -40,6 +40,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import asdict, dataclass, field
 import hashlib
+import math
 from time import monotonic_ns
 from typing import Any, Callable, Mapping, Sequence
 
@@ -397,15 +398,161 @@ class CalibratedCameraObservation:
         """Backproject every pixel to world coordinates ``(H, W, 3)`` in meters."""
         fx, fy, cx, cy = self.intrinsics_tuple
         h, w = self.depth_m.shape
-        u, v = np.meshgrid(np.arange(w, dtype=np.float64), np.arange(h, dtype=np.float64))
-        z = self.depth_m
+        z = np.asarray(self.depth_m, dtype=np.float64)
+        ux = (np.arange(w, dtype=np.float64) - cx) / fx
+        vy = (np.arange(h, dtype=np.float64) - cy) / fy
+        xc = z * ux[None, :]
+        yc = z * vy[:, None]
         if self.camera_convention == "opengl":
-            pts_cam = np.stack([(u - cx) * z / fx, -(v - cy) * z / fy, -z], axis=-1)
+            yc = -yc
+            zc = -z
         else:
-            pts_cam = np.stack([(u - cx) * z / fx, (v - cy) * z / fy, z], axis=-1)
+            zc = z
         rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
         trans = np.asarray(self.camera_position_m, dtype=np.float64)
-        return pts_cam @ rot.T + trans
+        out = np.empty((h, w, 3), dtype=np.float64)
+        out[..., 0] = xc * rot[0, 0] + yc * rot[0, 1] + zc * rot[0, 2] + trans[0]
+        out[..., 1] = xc * rot[1, 0] + yc * rot[1, 1] + zc * rot[1, 2] + trans[1]
+        out[..., 2] = xc * rot[2, 0] + yc * rot[2, 1] + zc * rot[2, 2] + trans[2]
+        return out
+
+    def backproject_pixel(self, u: int, v: int) -> np.ndarray:
+        """Backproject a single pixel ``(u, v)`` to world XYZ ``(3,)`` in meters."""
+        fx, fy, cx, cy = self.intrinsics_tuple
+        z = float(self.depth_m[v, u])
+        xc = (float(u) - cx) * z / fx
+        yc = (float(v) - cy) * z / fy
+        if self.camera_convention == "opengl":
+            p_cam = np.array([xc, -yc, -z], dtype=np.float64)
+        else:
+            p_cam = np.array([xc, yc, z], dtype=np.float64)
+        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        trans = np.asarray(self.camera_position_m, dtype=np.float64)
+        return rot @ p_cam + trans
+
+    def backproject_pixels(self, vs: np.ndarray, us: np.ndarray) -> np.ndarray:
+        """Vectorized backprojection of sparse ``(vs, us)`` pixel indices to world XYZ ``(N, 3)``."""
+        if len(vs) == 0:
+            return np.empty((0, 3), dtype=np.float64)
+        fx, fy, cx, cy = self.intrinsics_tuple
+        zs = self.depth_m[vs, us].astype(np.float64)
+        xc = (us.astype(np.float64) - cx) * (zs / fx)
+        yc = (vs.astype(np.float64) - cy) * (zs / fy)
+        if self.camera_convention == "opengl":
+            yc = -yc
+            zc = -zs
+        else:
+            zc = zs
+        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        trans = np.asarray(self.camera_position_m, dtype=np.float64)
+        out = np.empty((len(vs), 3), dtype=np.float64)
+        out[:, 0] = xc * rot[0, 0] + yc * rot[0, 1] + zc * rot[0, 2] + trans[0]
+        out[:, 1] = xc * rot[1, 0] + yc * rot[1, 1] + zc * rot[1, 2] + trans[1]
+        out[:, 2] = xc * rot[2, 0] + yc * rot[2, 1] + zc * rot[2, 2] + trans[2]
+        return out
+
+    def project_aabb_to_pixel_roi(
+        self,
+        bounds_3d: tuple[float, float, float, float, float, float],
+        *,
+        pad_px: int = 3,
+    ) -> tuple[int, int, int, int] | None:
+        """Project a 3D world AABB ``(x0, x1, y0, y1, z0, z1)`` to a tight 2D pixel ROI ``(v0, v1, u0, u1)``.
+
+        Returns ``None`` if the entire AABB lies strictly outside the image frustum, or falls back
+        to the full image ``(0, H, 0, W)`` whenever any corner lies behind/near the camera plane.
+        """
+        x0, x1, y0, y1, z0, z1 = bounds_3d
+        h, w = self.depth_m.shape
+        corners = np.array(
+            [
+                [x0, y0, z0],
+                [x0, y0, z1],
+                [x0, y1, z0],
+                [x0, y1, z1],
+                [x1, y0, z0],
+                [x1, y0, z1],
+                [x1, y1, z0],
+                [x1, y1, z1],
+            ],
+            dtype=np.float64,
+        )
+        opt = self.world_to_optical(corners)
+        zs = opt[:, 2]
+        if not np.all(np.isfinite(zs)) or np.any(zs <= 0.05):
+            if np.all(zs <= 0.0):
+                return None
+            return (0, h, 0, w)
+        fx, fy, cx, cy = self.intrinsics_tuple
+        us = opt[:, 0] * (fx / zs) + cx
+        vs = opt[:, 1] * (fy / zs) + cy
+        u0 = max(0, int(math.floor(float(us.min()))) - pad_px)
+        u1 = min(w, int(math.ceil(float(us.max()))) + pad_px + 1)
+        v0 = max(0, int(math.floor(float(vs.min()))) - pad_px)
+        v1 = min(h, int(math.ceil(float(vs.max()))) + pad_px + 1)
+        if u0 >= u1 or v0 >= v1:
+            return None
+        return (v0, v1, u0, u1)
+
+    def effective_valid_roi(self, v0: int, v1: int, u0: int, u1: int) -> np.ndarray:
+        """Boolean validity mask restricted to pixel slice ``[v0:v1, u0:u1]``."""
+        d = self.depth_m[v0:v1, u0:u1]
+        valid = np.isfinite(d) & (d >= self.min_depth_m) & (d <= self.max_depth_m)
+        if self.valid_mask is not None:
+            valid &= self.valid_mask[v0:v1, u0:u1]
+        if self.exclude_mask is not None:
+            valid &= ~self.exclude_mask[v0:v1, u0:u1]
+        return valid
+
+    def backproject_roi(
+        self,
+        v0: int,
+        v1: int,
+        u0: int,
+        u1: int,
+        *,
+        mask_roi: np.ndarray | None = None,
+        stride: int = 1,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Backproject ONLY valid pixels inside ``[v0:v1, u0:u1]``, returning ``(pts_w_nx3, vs_abs, us_abs)``."""
+        st = max(1, int(stride))
+        if st > 1:
+            d = self.depth_m[v0:v1:st, u0:u1:st]
+            val = np.isfinite(d) & (d >= self.min_depth_m) & (d <= self.max_depth_m)
+            if self.valid_mask is not None:
+                val &= self.valid_mask[v0:v1:st, u0:u1:st]
+            if self.exclude_mask is not None:
+                val &= ~self.exclude_mask[v0:v1:st, u0:u1:st]
+            if mask_roi is not None:
+                val &= mask_roi[::st, ::st]
+            vs_loc, us_loc = np.nonzero(val)
+            if len(vs_loc) == 0:
+                empty_i = np.empty((0,), dtype=np.intp)
+                return np.empty((0, 3), dtype=np.float64), empty_i, empty_i
+            vs_abs = v0 + vs_loc * st
+            us_abs = u0 + us_loc * st
+            return self.backproject_pixels(vs_abs, us_abs), vs_abs, us_abs
+        val = self.effective_valid_roi(v0, v1, u0, u1)
+        if mask_roi is not None:
+            val &= mask_roi
+        vs_loc, us_loc = np.nonzero(val)
+        if len(vs_loc) == 0:
+            empty_i = np.empty((0,), dtype=np.intp)
+            return np.empty((0, 3), dtype=np.float64), empty_i, empty_i
+        vs_abs = vs_loc + v0
+        us_abs = us_loc + u0
+        return self.backproject_pixels(vs_abs, us_abs), vs_abs, us_abs
+
+    def is_pixel_valid(self, u: int, v: int) -> bool:
+        """Fast single-pixel validity check without allocating a full-frame mask."""
+        z = float(self.depth_m[v, u])
+        if not (math.isfinite(z) and self.min_depth_m <= z <= self.max_depth_m):
+            return False
+        if self.valid_mask is not None and not bool(self.valid_mask[v, u]):
+            return False
+        if self.exclude_mask is not None and bool(self.exclude_mask[v, u]):
+            return False
+        return True
 
     def world_to_optical(self, world_points_m: np.ndarray) -> np.ndarray:
         """Transform Nx3 world points into OpenCV optical frame ``(+X right, +Y down, +Z forward)``."""
@@ -811,6 +958,64 @@ def lab_appearance_similarity(
     return float(np.clip(0.55 * inter + 0.45 * color_score, 0.0, 1.0))
 
 
+def _relocation_appearance_similarity(
+    mean_a: tuple[float, float, float],
+    hist_a: tuple[float, ...],
+    mean_b: tuple[float, float, float],
+    hist_b: tuple[float, ...],
+) -> float:
+    """Shadow-tolerant CIE-Lab appearance similarity for cross-location relocation verification.
+
+    Preserves strict rejection of foreign hues, colored-vs-gray tabletops, and extreme
+    white/black luminance flips while tolerating physical shading/dark-tray attenuation
+    (where RGB scales multiplicatively so Lab lightness L and chroma magnitude shrink
+    together while hue angle and C/L saturation ratio stay invariant).
+    """
+    base_sim = lab_appearance_similarity(mean_a, hist_a, mean_b, hist_b)
+    da = np.asarray(mean_a, dtype=np.float64)
+    db = np.asarray(mean_b, dtype=np.float64)
+    lum_dist = abs(float(da[0] - db[0]))
+    if lum_dist > 115.0:
+        return base_sim
+    best = base_sim
+
+    # 1. Chromatic illumination-invariant hue + saturation-ratio match (handles dark-tray shadows)
+    ab_a = da[1:] - 128.0
+    ab_b = db[1:] - 128.0
+    c_a = float(np.linalg.norm(ab_a))
+    c_b = float(np.linalg.norm(ab_b))
+    if c_a >= 10.0 and c_b >= 8.0:
+        cos_hue = float(np.dot(ab_a, ab_b) / (c_a * c_b))
+        sat_a = c_a / max(float(da[0]), 20.0)
+        sat_b = c_b / max(float(db[0]), 20.0)
+        sat_ratio = min(sat_a, sat_b) / max(sat_a, sat_b, 1e-6)
+        if cos_hue >= 0.92 and sat_ratio >= 0.55:
+            illum_sim = float(
+                np.clip(
+                    0.55 * cos_hue + 0.30 * sat_ratio + 0.15 * math.exp(-((lum_dist / 130.0) ** 2)),
+                    0.0,
+                    1.0,
+                )
+            )
+            best = max(best, illum_sim)
+
+    # 2. Low-saturation / neutral object shadow tolerance (requires tight chroma & moderate L shift)
+    chroma_dist = float(np.linalg.norm(da[1:] - db[1:]))
+    if chroma_dist <= 18.0 and lum_dist <= 95.0:
+        ha = np.asarray(hist_a, dtype=np.float64)
+        hb = np.asarray(hist_b, dtype=np.float64)
+        if len(ha) >= 24 and len(hb) >= 24:
+            inter_ab = float(np.minimum(ha[8:24], hb[8:24]).sum()) / 2.0
+        else:
+            inter_ab = float(np.minimum(ha, hb).sum()) / 3.0
+        if inter_ab >= 0.65:
+            chroma_score = float(math.exp(-((chroma_dist / 24.0) ** 2 + (lum_dist / 135.0) ** 2)))
+            shadow_sim = float(np.clip(0.50 * inter_ab + 0.50 * chroma_score, 0.0, 1.0))
+            best = max(best, shadow_sim)
+
+    return best
+
+
 def estimate_support_plane_z(
     world_pts: np.ndarray,
     *,
@@ -892,7 +1097,11 @@ def build_world_heightfield(
     ny = max(4, int(np.ceil((y1 - y0) / pitch_m)))
     zmax = np.full((nx, ny), -np.inf, dtype=np.float64)
     obs = np.zeros((nx, ny), dtype=bool)
+    x_hi = x0 + nx * pitch_m
+    y_hi = y0 + ny * pitch_m
+    box_3d = (float(x0), float(x_hi), float(y0), float(y_hi), float(z_min_m), float(z_max_m))
     for view in views:
+        mask_full: np.ndarray | None = None
         if pixel_masks_by_camera is not None:
             cam_mask = pixel_masks_by_camera.get(view.camera_id)
             if cam_mask is None:
@@ -902,18 +1111,33 @@ def build_world_heightfield(
                 raise ValueError(
                     f"entity_mask_by_camera[{view.camera_id!r}] shape {m_bool.shape} mismatches depth shape {view.depth_m.shape}"
                 )
-            val = view.effective_valid_mask() & m_bool
-        else:
-            val = view.effective_valid_mask()
-        if not val.any():
+            mask_full = m_bool
+        roi = view.project_aabb_to_pixel_roi(box_3d, pad_px=3)
+        if roi is None:
             continue
-        pw = view.depth_to_world()
-        pts = pw[val]
+        v0, v1, u0, u1 = roi
+        m_roi = mask_full[v0:v1, u0:u1] if mask_full is not None else None
+        roi_area = (v1 - v0) * (u1 - u0)
+        # Safe oversampling stride: only stride=2 when ROI is large AND pixel footprint <= 0.45*pitch_m
+        # (so every heightfield cell still receives multiple physical depth samples with zero cell gaps).
+        st = 1
+        if roi_area > 24000 and mask_full is None:
+            fx_h, fy_h, _, _ = view.intrinsics_tuple
+            vc, uc = (v0 + v1) // 2, (u0 + u1) // 2
+            zc_est = float(view.depth_m[vc, uc])
+            if not (math.isfinite(zc_est) and view.min_depth_m <= zc_est <= view.max_depth_m):
+                zc_est = float(np.linalg.norm(np.asarray(view.camera_position_m) - np.array([0.5 * (x0 + x_hi), 0.5 * (y0 + y_hi), 0.5 * (z_min_m + z_max_m)])))
+            px_m = zc_est / max(min(fx_h, fy_h), 1.0)
+            if px_m <= 0.45 * float(pitch_m):
+                st = 2
+        pts, _, _ = view.backproject_roi(v0, v1, u0, u1, mask_roi=m_roi, stride=st)
+        if len(pts) == 0:
+            continue
         in_box = (
             (pts[:, 0] >= x0)
-            & (pts[:, 0] < x0 + nx * pitch_m)
+            & (pts[:, 0] < x_hi)
             & (pts[:, 1] >= y0)
-            & (pts[:, 1] < y0 + ny * pitch_m)
+            & (pts[:, 1] < y_hi)
             & (pts[:, 2] >= z_min_m)
             & (pts[:, 2] <= z_max_m)
         )
@@ -1202,14 +1426,26 @@ def estimate_local_support_plane_z(
     near ``obb_min_z_m`` and otherwise falls back cleanly to ``obb_min_z_m``.
     """
     sx, sy, sz = (float(seed_world_xyz_m[0]), float(seed_world_xyz_m[1]), float(seed_world_xyz_m[2]))
+    r_out = float(outer_search_radius_m)
+    z_lo_search = (
+        min(sz, float(obb_min_z_m)) - float(max_drop_m) - 0.12
+        if obb_min_z_m is not None and np.isfinite(float(obb_min_z_m))
+        else sz - float(max_drop_m) - 0.12
+    )
+    z_hi_search = sz + 0.25
+    search_aabb = (sx - r_out, sx + r_out, sy - r_out, sy + r_out, z_lo_search, z_hi_search)
     pts_list: list[np.ndarray] = []
     for view in views:
-        val = view.effective_valid_mask()
-        if not val.any():
+        roi = view.project_aabb_to_pixel_roi(search_aabb, pad_px=4)
+        if roi is None:
             continue
-        pts = view.depth_to_world()[val]
+        v0, v1, u0, u1 = roi
+        st_sup = 2 if ((v1 - v0) * (u1 - u0)) > 20000 else 1
+        pts, _, _ = view.backproject_roi(v0, v1, u0, u1, stride=st_sup)
+        if len(pts) == 0:
+            continue
         d_xy = np.hypot(pts[:, 0] - sx, pts[:, 1] - sy)
-        keep = d_xy <= float(outer_search_radius_m)
+        keep = d_xy <= r_out
         if keep.any():
             pts_list.append(pts[keep])
     pts_all = np.vstack(pts_list) if pts_list else np.zeros((0, 3), dtype=np.float64)
@@ -1882,7 +2118,10 @@ class SpatialRelationEvaluator:
         pw = view.depth_to_world()
         xyz = tuple(float(c) for c in pw[v, u])
         patch_rgb = view.rgb[v - r : v + r + 1, u - r : u + r + 1].copy()
-        mean_lab, lab_hist = compute_lab_signature(patch_rgb.reshape(-1, 3))
+        z_center = float(patch_d[r, r])
+        same_surf = np.abs(patch_d - z_center) <= 0.025
+        fg_rgb = patch_rgb[same_surf] if int(np.sum(same_surf)) >= 3 else patch_rgb.reshape(-1, 3)
+        mean_lab, lab_hist = compute_lab_signature(fg_rgb)
         matched_cluster = None
         best_d = 0.08
         for cl in self._baseline_clusters:
@@ -2678,7 +2917,8 @@ class SpatialRelationEvaluator:
         region = self._regions.get(region_id) if region_id is not None else next(iter(self._regions.values()), None)
         ref_rec = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else self._baseline_record
 
-        # 1. Probe 3D free-space clearance directly beneath the reference pose across ALL non-wrist (or all) cameras!
+        # 1. Probe 3D free-space clearance directly beneath the reference pose across overview cameras
+        #    (falling back to wrist/all cameras if overview cameras are masked by robot exclude_mask).
         probe_world = np.asarray(
             [
                 [ref[0] + dx, ref[1] + dy, ref[2] + dz]
@@ -2691,7 +2931,14 @@ class SpatialRelationEvaluator:
         overview_cams = [c for c, v in rec.views.items() if v.camera_role != "wrist"] or active_cams
         best_free_frac = 0.0
         best_valid_probes = 0
-        for cam in overview_cams:
+        probe_cams = list(overview_cams)
+        for cam in active_cams:
+            if cam not in probe_cams:
+                probe_cams.append(cam)
+        for idx_c, cam in enumerate(probe_cams):
+            # Only fall back to wrist cameras for free-space probes when overview cameras lacked coverage
+            if idx_c >= len(overview_cams) and best_valid_probes >= len(probe_world) // 2:
+                break
             view = rec.views[cam]
             fs = rec.snapshot.free_space_at_points(
                 cam,
@@ -2708,83 +2955,189 @@ class SpatialRelationEvaluator:
                 best_valid_probes = valid_c
                 best_free_frac = free_f
 
-        # 2. Measure elevated foreground attached beneath the reference envelope (stationary diff OR world-frame heightfield diff!)
+        # 2. Measure elevated/attached non-robot foreground around the reference envelope
+        #    (supporting both top-down and side/high-shelf grasps without counting static shelves).
         near_ref_area_cm2 = 0.0
+        near_ref_cluster_cm2 = 0.0
         above_rim_suspended_area_cm2 = 0.0
         close_mobile_area_cm2 = 0.0
+        has_robot_exclude_mask = any(rec.views[c].exclude_mask is not None for c in overview_cams)
+        use_ref_diff = ref_rec is not None and ref_rec.cursor != rec.cursor
 
-        # Build baseline world heightfield around the reference column for moving-camera fallback
+        # Lazily build baseline world heightfield around the reference column ONLY if needed
+        # (moving overview camera OR region-less wrist camera fallback — skipped on stationary rigs!).
         ref_box = (ref[0] - 0.12, ref[0] + 0.12, ref[1] - 0.12, ref[1] + 0.12)
-        base_z_ref = None
-        base_obs_ref = None
-        if ref_rec is not None:
-            base_z_ref, base_obs_ref = build_world_heightfield(
-                list(ref_rec.views.values()),
-                bounds_xy_m=ref_box,
-                z_min_m=ref[2] - 0.35,
-                z_max_m=ref[2] + 0.10,
-                pitch_m=0.005,
-            )
+        base_z_ref: np.ndarray | None = None
+        base_obs_ref: np.ndarray | None = None
+        base_hf_computed = False
+
+        def _ensure_base_ref_hf() -> tuple[np.ndarray | None, np.ndarray | None]:
+            nonlocal base_z_ref, base_obs_ref, base_hf_computed
+            if not base_hf_computed:
+                base_hf_computed = True
+                if use_ref_diff and ref_rec is not None:
+                    base_z_ref, base_obs_ref = build_world_heightfield(
+                        list(ref_rec.views.values()),
+                        bounds_xy_m=ref_box,
+                        z_min_m=ref[2] - 0.35,
+                        z_max_m=ref[2] + 0.12,
+                        pitch_m=0.005,
+                    )
+            return base_z_ref, base_obs_ref
 
         for cam in overview_cams:
             view = rec.views[cam]
-            pw = view.depth_to_world()
-            valid = view.effective_valid_mask()
-            px_area = view.pixel_area_cm2()
-            # Stationary camera exact depth-diff when calibration matches; else world-frame heightfield diff!
-            if ref_rec is not None and cam in ref_rec.views and ref_rec.views[cam].calibration_id == view.calibration_id:
-                added = valid & ((ref_rec.views[cam].depth_m - view.depth_m) > 0.012)
-            elif base_z_ref is not None and base_obs_ref is not None:
-                ix = np.floor((pw[..., 0] - ref_box[0]) / 0.005).astype(int)
-                iy = np.floor((pw[..., 1] - ref_box[2]) / 0.005).astype(int)
-                in_g = (ix >= 0) & (ix < base_z_ref.shape[0]) & (iy >= 0) & (iy < base_z_ref.shape[1])
-                added = np.zeros_like(valid, dtype=bool)
-                if in_g.any():
-                    vs_g, us_g = np.where(in_g & valid)
-                    if len(vs_g) > 0:
-                        bz = base_z_ref[ix[vs_g, us_g], iy[vs_g, us_g]]
-                        bo = base_obs_ref[ix[vs_g, us_g], iy[vs_g, us_g]]
-                        is_new = (~bo) | ((pw[vs_g, us_g, 2] - bz) > 0.015)
-                        added[vs_g[is_new], us_g[is_new]] = True
+            # When robot `exclude_mask` is active, robot fingers/wrist are already excluded so
+            # side-grasped and vertically lifted object halves above `ref[2]` are purely non-robot matter!
+            if view.exclude_mask is not None:
+                r_xy_max = 0.065
+                z_hi = ref[2] + 0.055
             else:
-                added = valid
+                r_xy_max = 0.055
+                z_hi = ref[2] - 0.010
 
-            in_ref_zone = (
-                added
-                & (np.hypot(pw[..., 0] - ref[0], pw[..., 1] - ref[1]) <= 0.055)
-                & (pw[..., 2] >= ref[2] - 0.075)
-                & (pw[..., 2] <= ref[2] - 0.010)
+            # Project tight 3D AABB covering ref envelope (and region column if present) into 2D ROI!
+            x0_q, x1_q = float(ref[0] - r_xy_max), float(ref[0] + r_xy_max)
+            y0_q, y1_q = float(ref[1] - r_xy_max), float(ref[1] + r_xy_max)
+            z0_q, z1_q = float(ref[2] - 0.075), float(z_hi)
+            if region is not None:
+                bx0, bx1, by0, by1 = region.outer_bounds_xy_m
+                x0_q, x1_q = min(x0_q, float(bx0)), max(x1_q, float(bx1))
+                y0_q, y1_q = min(y0_q, float(by0)), max(y1_q, float(by1))
+                z0_q = min(z0_q, float(region.rim_z_m + 0.025))
+            roi_ov = view.project_aabb_to_pixel_roi((x0_q, x1_q, y0_q, y1_q, z0_q, z1_q), pad_px=4)
+            if roi_ov is None:
+                continue
+            v0, v1, u0, u1 = roi_ov
+            valid_roi = view.effective_valid_roi(v0, v1, u0, u1)
+            if not valid_roi.any():
+                continue
+
+            fx_o, fy_o, _, _ = view.intrinsics_tuple
+            area_scale_o = 1e4 / (fx_o * fy_o)
+            is_static_diff = (
+                use_ref_diff
+                and ref_rec is not None
+                and cam in ref_rec.views
+                and ref_rec.views[cam].calibration_id == view.calibration_id
+            )
+            if is_static_diff and ref_rec is not None:
+                added_roi = valid_roi & ((ref_rec.views[cam].depth_m[v0:v1, u0:u1] - view.depth_m[v0:v1, u0:u1]) > 0.012)
+                vs_loc, us_loc = np.nonzero(added_roi)
+                if len(vs_loc) == 0:
+                    continue
+                vs_abs, us_abs = vs_loc + v0, us_loc + u0
+                pts_a = view.backproject_pixels(vs_abs, us_abs)
+            else:
+                pts_v, vs_abs, us_abs = view.backproject_roi(v0, v1, u0, u1)
+                if len(pts_v) == 0:
+                    continue
+                bz_ref_g, bo_ref_g = _ensure_base_ref_hf()
+                if bz_ref_g is not None and bo_ref_g is not None:
+                    ix = np.floor((pts_v[:, 0] - ref_box[0]) / 0.005).astype(int)
+                    iy = np.floor((pts_v[:, 1] - ref_box[2]) / 0.005).astype(int)
+                    in_g = (ix >= 0) & (ix < bz_ref_g.shape[0]) & (iy >= 0) & (iy < bz_ref_g.shape[1])
+                    if not in_g.any():
+                        continue
+                    bz = bz_ref_g[ix[in_g], iy[in_g]]
+                    bo = bo_ref_g[ix[in_g], iy[in_g]]
+                    is_new = (~bo) | ((pts_v[in_g, 2] - bz) > 0.015)
+                    if not is_new.any():
+                        continue
+                    sel_idx = np.flatnonzero(in_g)[is_new]
+                    pts_a = pts_v[sel_idx]
+                    vs_abs = vs_abs[sel_idx]
+                    us_abs = us_abs[sel_idx]
+                else:
+                    pts_a = pts_v
+
+            zs_a = view.depth_m[vs_abs, us_abs].astype(np.float64)
+            pa_a = (zs_a * zs_a) * area_scale_o
+            in_ref_m = (
+                (np.hypot(pts_a[:, 0] - ref[0], pts_a[:, 1] - ref[1]) <= r_xy_max)
+                & (pts_a[:, 2] >= ref[2] - 0.075)
+                & (pts_a[:, 2] <= z_hi)
             )
             if region is not None:
-                in_ref_zone &= pw[..., 2] > region.rim_z_m + 0.025
+                in_ref_m &= pts_a[:, 2] > region.rim_z_m + 0.025
                 bx0, bx1, by0, by1 = region.outer_bounds_xy_m
-                in_col = (
-                    added
-                    & (pw[..., 0] >= bx0)
-                    & (pw[..., 0] <= bx1)
-                    & (pw[..., 1] >= by0)
-                    & (pw[..., 1] <= by1)
-                    & (pw[..., 2] >= region.rim_z_m + 0.030)
-                    & (pw[..., 2] <= ref[2] - 0.015)
+                in_col_m = (
+                    (pts_a[:, 0] >= bx0)
+                    & (pts_a[:, 0] <= bx1)
+                    & (pts_a[:, 1] >= by0)
+                    & (pts_a[:, 1] <= by1)
+                    & (pts_a[:, 2] >= region.rim_z_m + 0.030)
+                    & (pts_a[:, 2] <= ref[2] - 0.015)
                 )
-                above_rim_suspended_area_cm2 = max(above_rim_suspended_area_cm2, float(px_area[in_col].sum()))
-            near_ref_area_cm2 = max(near_ref_area_cm2, float(px_area[in_ref_zone].sum()))
+                if in_col_m.any():
+                    above_rim_suspended_area_cm2 = max(above_rim_suspended_area_cm2, float(pa_a[in_col_m].sum()))
+
+            if in_ref_m.any():
+                zone_area = float(pa_a[in_ref_m].sum())
+                near_ref_area_cm2 = max(near_ref_area_cm2, zone_area)
+                if zone_area >= 3.0:
+                    ys_z = vs_abs[in_ref_m]
+                    xs_z = us_abs[in_ref_m]
+                    y0_z, y1_z = int(ys_z.min()), int(ys_z.max()) + 1
+                    x0_z, x1_z = int(xs_z.min()), int(xs_z.max()) + 1
+                    mask_cc = np.zeros((y1_z - y0_z, x1_z - x0_z), dtype=bool)
+                    pa_grid = np.zeros((y1_z - y0_z, x1_z - x0_z), dtype=np.float64)
+                    mask_cc[ys_z - y0_z, xs_z - x0_z] = True
+                    pa_grid[ys_z - y0_z, xs_z - x0_z] = pa_a[in_ref_m]
+                    lbl_z, n_z = ndimage.label(mask_cc)
+                    if n_z > 0:
+                        best_cc = max(float(pa_grid[lbl_z == k].sum()) for k in range(1, n_z + 1))
+                        near_ref_cluster_cm2 = max(near_ref_cluster_cm2, best_cc)
 
         # 3. Corroborate with any wrist/close-range camera looking near the reference pose!
+        ref_ball_aabb = (
+            float(ref[0] - 0.105),
+            float(ref[0] + 0.105),
+            float(ref[1] - 0.105),
+            float(ref[1] + 0.105),
+            float(ref[2] - 0.105),
+            float(ref[2] + 0.105),
+        )
         for cam, v_w in rec.views.items():
             if v_w.camera_role != "wrist":
                 continue
-            pw_w = v_w.depth_to_world()
-            valid_w = v_w.effective_valid_mask()
-            px_area_w = v_w.pixel_area_cm2()
+            roi_w = v_w.project_aabb_to_pixel_roi(ref_ball_aabb, pad_px=4)
+            if roi_w is None:
+                continue
+            v0w, v1w, u0w, u1w = roi_w
+            pts_w, vs_w, us_w = v_w.backproject_roi(v0w, v1w, u0w, u1w)
+            if len(pts_w) == 0:
+                continue
             h_w, w_w = v_w.depth_m.shape
-            yy, xx = np.meshgrid(np.arange(h_w), np.arange(w_w), indexing="ij")
-            center_roi = (np.abs(xx - w_w / 2.0) < w_w * 0.30) & (yy > h_w * 0.25)
-            # Distance from reference pose rather than hardcoded optical-depth-only heuristic!
-            near_ref_w = valid_w & center_roi & (np.linalg.norm(pw_w - ref.reshape(1, 1, 3), axis=-1) <= 0.095)
+            if v_w.exclude_mask is not None:
+                in_roi_c = (np.abs(us_w - w_w / 2.0) < w_w * 0.45) & (vs_w > h_w * 0.08)
+            else:
+                in_roi_c = (np.abs(us_w - w_w / 2.0) < w_w * 0.30) & (vs_w > h_w * 0.25)
+            d_ref_w = np.linalg.norm(pts_w - ref[None, :], axis=1)
+            keep_w = in_roi_c & (d_ref_w <= 0.095)
             if region is not None:
-                near_ref_w &= pw_w[..., 2] > region.rim_z_m + 0.030
-            close_mobile_area_cm2 = max(close_mobile_area_cm2, float(px_area_w[near_ref_w].sum()))
+                keep_w &= pts_w[:, 2] > region.rim_z_m + 0.030
+            elif keep_w.any():
+                bz_ref_w, bo_ref_w = _ensure_base_ref_hf()
+                if bz_ref_w is not None and bo_ref_w is not None:
+                    idx_k = np.flatnonzero(keep_w)
+                    pk = pts_w[idx_k]
+                    ix_w = np.floor((pk[:, 0] - ref_box[0]) / 0.005).astype(int)
+                    iy_w = np.floor((pk[:, 1] - ref_box[2]) / 0.005).astype(int)
+                    in_gw = (ix_w >= 0) & (ix_w < bz_ref_w.shape[0]) & (iy_w >= 0) & (iy_w < bz_ref_w.shape[1])
+                    ok_k = np.zeros((len(idx_k),), dtype=bool)
+                    if np.any(in_gw):
+                        bz_w = bz_ref_w[ix_w[in_gw], iy_w[in_gw]]
+                        bo_w = bo_ref_w[ix_w[in_gw], iy_w[in_gw]]
+                        ok_k[in_gw] = (bo_w & ((pk[in_gw, 2] - bz_w) > 0.015)) | ((~bo_w) & (d_ref_w[idx_k[in_gw]] <= 0.065))
+                    keep_w[:] = False
+                    if np.any(ok_k):
+                        keep_w[idx_k[ok_k]] = True
+            if keep_w.any():
+                fx_w, fy_w, _, _ = v_w.intrinsics_tuple
+                zw = v_w.depth_m[vs_w[keep_w], us_w[keep_w]].astype(np.float64)
+                area_w = float(((zw * zw) * (1e4 / (fx_w * fy_w))).sum())
+                close_mobile_area_cm2 = max(close_mobile_area_cm2, area_w)
 
         metrics = {
             **fresh_metrics,
@@ -2792,9 +3145,35 @@ class SpatialRelationEvaluator:
             "under_reference_free_fraction": best_free_frac,
             "valid_probe_count": best_valid_probes,
             "near_reference_area_cm2": near_ref_area_cm2,
+            "near_reference_largest_cluster_cm2": near_ref_cluster_cm2,
             "above_rim_suspended_area_cm2": above_rim_suspended_area_cm2,
             "close_wrist_object_area_cm2": close_mobile_area_cm2,
         }
+
+        # Positive 3D evidence of a newly-present / elevated non-robot object inside the reference
+        # envelope directly confirms attachment/retention even when robot `exclude_mask` partially
+        # obscures the under-TCP free-space probes (e.g. side grasps & high-shelf picks).
+        near_ref_confirmed = (
+            (near_ref_area_cm2 >= 12.0)
+            or (has_robot_exclude_mask and near_ref_cluster_cm2 >= 3.5)
+        )
+        if near_ref_confirmed or close_mobile_area_cm2 >= 5.0 or above_rim_suspended_area_cm2 >= 15.0:
+            verdict = SpatialRelationVerdict(
+                relation="separated_from_reference",
+                decision="no",
+                entity_id=entity_id,
+                related_id=reference_id,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="object_surface_measured_within_or_suspended_under_reference_envelope",
+                metrics=metrics,
+                supersedes_revision=supersedes_revision,
+            )
+            self._history_verdicts.append(verdict)
+            return verdict
 
         if best_valid_probes < len(probe_world) // 2:
             hint_xyz = (float(ref[0] + 0.06), float(ref[1] - 0.06), float(ref[2] + 0.08))
@@ -2825,27 +3204,10 @@ class SpatialRelationEvaluator:
             self._history_verdicts.append(verdict)
             return verdict
 
-        if near_ref_area_cm2 >= 12.0 or close_mobile_area_cm2 >= 5.0 or above_rim_suspended_area_cm2 >= 15.0:
-            verdict = SpatialRelationVerdict(
-                relation="separated_from_reference",
-                decision="no",
-                entity_id=entity_id,
-                related_id=reference_id,
-                scene_cursor=rec.cursor,
-                supporting_observations=supporting,
-                decision_ns=decision_ns,
-                decision_clock_id=decision_clock_id,
-                freshness_status=fresh_status,
-                reason="object_surface_measured_within_or_suspended_under_reference_envelope",
-                metrics=metrics,
-                supersedes_revision=supersedes_revision,
-            )
-            self._history_verdicts.append(verdict)
-            return verdict
-
+        near_sep_cap = 3.0 if has_robot_exclude_mask else 9.0
         if (
             best_free_frac >= 0.40
-            and near_ref_area_cm2 < 9.0
+            and near_ref_area_cm2 < near_sep_cap
             and close_mobile_area_cm2 < 3.5
             and above_rim_suspended_area_cm2 < 10.0
         ):
@@ -3054,85 +3416,121 @@ class SpatialRelationEvaluator:
             cam = shared_static[0]
             v_prev = prev_rec.views[cam]
             v_cur = cur_rec.views[cam]
-            pw_prev = v_prev.depth_to_world()
-            pw_cur = v_cur.depth_to_world()
-            val_prev = v_prev.effective_valid_mask()
-            val_cur = v_cur.effective_valid_mask()
-            px_area_prev = v_prev.pixel_area_cm2()
-            px_area_cur = v_cur.pixel_area_cm2()
-            outside_region_prev = ~(
-                (pw_prev[..., 0] >= bx0 - 0.025)
-                & (pw_prev[..., 0] <= bx1 + 0.025)
-                & (pw_prev[..., 1] >= by0 - 0.025)
-                & (pw_prev[..., 1] <= by1 + 0.025)
-            )
-            vanished = (
-                val_prev
-                & val_cur
-                & (pw_prev[..., 0] >= wx0)
-                & (pw_prev[..., 0] <= wx1)
-                & (pw_prev[..., 1] >= wy0)
-                & (pw_prev[..., 1] <= wy1)
-                & outside_region_prev
-                & (pw_prev[..., 2] > support_z + 0.010)
-                & (pw_prev[..., 2] < support_z + 0.25)
-                & (pw_cur[..., 2] < support_z + 0.010)
-                & ((v_cur.depth_m - v_prev.depth_m) > 0.010)
-            )
-            lbl_v, n_v = ndimage.label(vanished)
-            for k in range(1, n_v + 1):
-                vs, us = np.where(lbl_v == k)
-                if len(vs) < 16:
-                    continue
-                area_c = float(px_area_prev[vs, us].sum())
-                if area_c < 1.8:
-                    continue
-                pts = pw_prev[vs, us]
-                mean_lab, hist = compute_lab_signature(v_prev.rgb[vs, us])
-                vacated_clusters.append(
-                    SurfaceCluster3D(
-                        cluster_id=f"vacated_{len(vacated_clusters)}",
-                        world_centroid_m=(float(pts[:, 0].mean()), float(pts[:, 1].mean()), float(pts[:, 2].mean())),
-                        world_bounds_m=(
-                            float(pts[:, 0].min()),
-                            float(pts[:, 0].max()),
-                            float(pts[:, 1].min()),
-                            float(pts[:, 1].max()),
-                            float(pts[:, 2].min()),
-                            float(pts[:, 2].max()),
-                        ),
-                        pixel_bbox=(int(us.min()), int(vs.min()), int(us.max()), int(vs.max())),
-                        area_cm2=area_c,
-                        point_count=int(len(vs)),
-                        mean_lab=mean_lab,
-                        lab_hist=hist,
-                        source_camera=cam,
-                        source_observation_id=v_prev.observation_id,
+            # Fast sparse depth-diff prefilter: backproject ONLY changed pixels instead of 2 full frames!
+            ws_aabb = (float(wx0), float(wx1), float(wy0), float(wy1), float(support_z - 0.05), float(support_z + 0.30))
+            roi_ws = v_cur.project_aabb_to_pixel_roi(ws_aabb, pad_px=4)
+            if roi_ws is not None:
+                v0s, v1s, u0s, u1s = roi_ws
+                val_both_roi = v_prev.effective_valid_roi(v0s, v1s, u0s, u1s) & v_cur.effective_valid_roi(v0s, v1s, u0s, u1s)
+                d_prev_roi = v_prev.depth_m[v0s:v1s, u0s:u1s]
+                d_cur_roi = v_cur.depth_m[v0s:v1s, u0s:u1s]
+                d_diff_roi = d_cur_roi - d_prev_roi
+                fx_s, fy_s, _, _ = v_prev.intrinsics_tuple
+                area_scale_s = 1e4 / (fx_s * fy_s)
+
+                # 1) Vanished foreground clusters (depth moved farther by > 10 mm)
+                cand_van_roi = val_both_roi & (d_diff_roi > 0.010)
+                if cand_van_roi.any():
+                    vs_v, us_v = np.nonzero(cand_van_roi)
+                    vs_va, us_va = vs_v + v0s, us_v + u0s
+                    p_prev_v = v_prev.backproject_pixels(vs_va, us_va)
+                    p_cur_v = v_cur.backproject_pixels(vs_va, us_va)
+                    out_reg_v = ~(
+                        (p_prev_v[:, 0] >= bx0 - 0.025)
+                        & (p_prev_v[:, 0] <= bx1 + 0.025)
+                        & (p_prev_v[:, 1] >= by0 - 0.025)
+                        & (p_prev_v[:, 1] <= by1 + 0.025)
                     )
-                )
-            outside_region_cur = ~(
-                (pw_cur[..., 0] >= bx0 - 0.025)
-                & (pw_cur[..., 0] <= bx1 + 0.025)
-                & (pw_cur[..., 1] >= by0 - 0.025)
-                & (pw_cur[..., 1] <= by1 + 0.025)
-            )
-            outside_new = (
-                val_prev
-                & val_cur
-                & ((v_prev.depth_m - v_cur.depth_m) > 0.012)
-                & (pw_cur[..., 0] >= wx0)
-                & (pw_cur[..., 0] <= wx1)
-                & (pw_cur[..., 1] >= wy0)
-                & (pw_cur[..., 1] <= wy1)
-                & outside_region_cur
-                & (pw_cur[..., 2] > support_z + 0.012)
-                & (pw_cur[..., 2] < min(support_z + 0.20, overhead_cam_z - 0.14))
-            )
-            lbl_o, n_o = ndimage.label(outside_new)
-            for k in range(1, n_o + 1):
-                vs, us = np.where(lbl_o == k)
-                if len(vs) >= 20:
-                    outside_new_area_cm2 += float(px_area_cur[vs, us].sum())
+                    ok_v = (
+                        (p_prev_v[:, 0] >= wx0)
+                        & (p_prev_v[:, 0] <= wx1)
+                        & (p_prev_v[:, 1] >= wy0)
+                        & (p_prev_v[:, 1] <= wy1)
+                        & out_reg_v
+                        & (p_prev_v[:, 2] > support_z + 0.010)
+                        & (p_prev_v[:, 2] < support_z + 0.25)
+                        & (p_cur_v[:, 2] < support_z + 0.010)
+                    )
+                    if int(np.sum(ok_v)) >= 16:
+                        vs_ok = vs_v[ok_v]
+                        us_ok = us_v[ok_v]
+                        pts_ok = p_prev_v[ok_v]
+                        vy0, vy1 = int(vs_ok.min()), int(vs_ok.max()) + 1
+                        ux0, ux1 = int(us_ok.min()), int(us_ok.max()) + 1
+                        van_crop = np.zeros((vy1 - vy0, ux1 - ux0), dtype=bool)
+                        idx_map = np.full((vy1 - vy0, ux1 - ux0), -1, dtype=np.int32)
+                        van_crop[vs_ok - vy0, us_ok - ux0] = True
+                        idx_map[vs_ok - vy0, us_ok - ux0] = np.arange(len(vs_ok), dtype=np.int32)
+                        lbl_v, n_v = ndimage.label(van_crop)
+                        for k in range(1, n_v + 1):
+                            cy_l, cx_l = np.nonzero(lbl_v == k)
+                            if len(cy_l) < 16:
+                                continue
+                            sel_i = idx_map[cy_l, cx_l]
+                            vs_k = vs_ok[sel_i] + v0s
+                            us_k = us_ok[sel_i] + u0s
+                            zk = v_prev.depth_m[vs_k, us_k].astype(np.float64)
+                            area_c = float(((zk * zk) * area_scale_s).sum())
+                            if area_c < 1.8:
+                                continue
+                            pts = pts_ok[sel_i]
+                            mean_lab, hist = compute_lab_signature(v_prev.rgb[vs_k, us_k])
+                            vacated_clusters.append(
+                                SurfaceCluster3D(
+                                    cluster_id=f"vacated_{len(vacated_clusters)}",
+                                    world_centroid_m=(float(pts[:, 0].mean()), float(pts[:, 1].mean()), float(pts[:, 2].mean())),
+                                    world_bounds_m=(
+                                        float(pts[:, 0].min()),
+                                        float(pts[:, 0].max()),
+                                        float(pts[:, 1].min()),
+                                        float(pts[:, 1].max()),
+                                        float(pts[:, 2].min()),
+                                        float(pts[:, 2].max()),
+                                    ),
+                                    pixel_bbox=(int(us_k.min()), int(vs_k.min()), int(us_k.max()), int(vs_k.max())),
+                                    area_cm2=area_c,
+                                    point_count=int(len(vs_k)),
+                                    mean_lab=mean_lab,
+                                    lab_hist=hist,
+                                    source_camera=cam,
+                                    source_observation_id=v_prev.observation_id,
+                                )
+                            )
+
+                # 2) Outside-new foreground clusters (depth moved closer by > 12 mm)
+                cand_new_roi = val_both_roi & (d_diff_roi < -0.012)
+                if cand_new_roi.any():
+                    vs_n, us_n = np.nonzero(cand_new_roi)
+                    vs_na, us_na = vs_n + v0s, us_n + u0s
+                    p_cur_n = v_cur.backproject_pixels(vs_na, us_na)
+                    out_reg_n = ~(
+                        (p_cur_n[:, 0] >= bx0 - 0.025)
+                        & (p_cur_n[:, 0] <= bx1 + 0.025)
+                        & (p_cur_n[:, 1] >= by0 - 0.025)
+                        & (p_cur_n[:, 1] <= by1 + 0.025)
+                    )
+                    ok_n = (
+                        (p_cur_n[:, 0] >= wx0)
+                        & (p_cur_n[:, 0] <= wx1)
+                        & (p_cur_n[:, 1] >= wy0)
+                        & (p_cur_n[:, 1] <= wy1)
+                        & out_reg_n
+                        & (p_cur_n[:, 2] > support_z + 0.012)
+                        & (p_cur_n[:, 2] < min(support_z + 0.20, overhead_cam_z - 0.14))
+                    )
+                    if int(np.sum(ok_n)) >= 20:
+                        vs_no = vs_n[ok_n]
+                        us_no = us_n[ok_n]
+                        ny0, ny1 = int(vs_no.min()), int(vs_no.max()) + 1
+                        nx0, nx1 = int(us_no.min()), int(us_no.max()) + 1
+                        new_crop = np.zeros((ny1 - ny0, nx1 - nx0), dtype=bool)
+                        new_crop[vs_no - ny0, us_no - nx0] = True
+                        lbl_o, n_o = ndimage.label(new_crop)
+                        for k in range(1, n_o + 1):
+                            cy_l, cx_l = np.nonzero(lbl_o == k)
+                            if len(cy_l) >= 20:
+                                zk = v_cur.depth_m[cy_l + ny0 + v0s, cx_l + nx0 + u0s].astype(np.float64)
+                                outside_new_area_cm2 += float(((zk * zk) * area_scale_s).sum())
         else:
             # Moving-camera world-frame heightfield diff outside region!
             ws_prev_z, ws_prev_obs = build_world_heightfield(
@@ -3455,26 +3853,42 @@ class SpatialRelationEvaluator:
             v_prev = ref_rec.views[cam]
             v_cur = rec.views[cam]
             static_prev_view = v_prev
-            pw_cur = v_cur.depth_to_world()
-            val_prev = v_prev.effective_valid_mask()
-            val_cur = v_cur.effective_valid_mask()
-            px_area = v_cur.pixel_area_cm2()
-            added = val_prev & val_cur & ((v_prev.depth_m - v_cur.depth_m) > 0.012)
-            in_col = (
-                added
-                & (pw_cur[..., 0] >= bx0 + 0.015)
-                & (pw_cur[..., 0] <= bx1 - 0.015)
-                & (pw_cur[..., 1] >= by0 + 0.015)
-                & (pw_cur[..., 1] <= by1 - 0.015)
+            reg_col_aabb = (
+                float(bx0 + 0.015),
+                float(bx1 - 0.015),
+                float(by0 + 0.015),
+                float(by1 - 0.015),
+                float(min_obj_z - 0.04),
+                float(max(max_obj_z, overhead_cam_z) + 0.05),
             )
-            new_in = in_col & (pw_cur[..., 2] > min_obj_z) & (pw_cur[..., 2] < max_obj_z)
-            new_above = in_col & (pw_cur[..., 2] >= max_obj_z) & (pw_cur[..., 2] < overhead_cam_z - 0.060)
-            static_in_area_cm2 = float(px_area[new_in].sum())
-            static_above_area_cm2 = float(px_area[new_above].sum())
-            if int(new_in.sum()) > 0:
-                static_in_z50 = float(np.median(pw_cur[new_in, 2]))
-                if int(new_in.sum()) >= 20:
-                    static_in_lab = compute_lab_signature(v_cur.rgb[new_in])
+            roi_st = v_cur.project_aabb_to_pixel_roi(reg_col_aabb, pad_px=4)
+            if roi_st is not None:
+                v0st, v1st, u0st, u1st = roi_st
+                val_p_r = v_prev.effective_valid_roi(v0st, v1st, u0st, u1st)
+                val_c_r = v_cur.effective_valid_roi(v0st, v1st, u0st, u1st)
+                added_r = val_p_r & val_c_r & ((v_prev.depth_m[v0st:v1st, u0st:u1st] - v_cur.depth_m[v0st:v1st, u0st:u1st]) > 0.012)
+                vs_l, us_l = np.nonzero(added_r)
+                if len(vs_l) > 0:
+                    vs_a, us_a = vs_l + v0st, us_l + u0st
+                    pts_st = v_cur.backproject_pixels(vs_a, us_a)
+                    fx_c, fy_c, _, _ = v_cur.intrinsics_tuple
+                    zc_a = v_cur.depth_m[vs_a, us_a].astype(np.float64)
+                    pa_st = (zc_a * zc_a) * (1e4 / (fx_c * fy_c))
+                    in_col_m = (
+                        (pts_st[:, 0] >= bx0 + 0.015)
+                        & (pts_st[:, 0] <= bx1 - 0.015)
+                        & (pts_st[:, 1] >= by0 + 0.015)
+                        & (pts_st[:, 1] <= by1 - 0.015)
+                    )
+                    new_in_m = in_col_m & (pts_st[:, 2] > min_obj_z) & (pts_st[:, 2] < max_obj_z)
+                    new_ab_m = in_col_m & (pts_st[:, 2] >= max_obj_z) & (pts_st[:, 2] < overhead_cam_z - 0.060)
+                    if new_in_m.any():
+                        static_in_area_cm2 = float(pa_st[new_in_m].sum())
+                        static_in_z50 = float(np.median(pts_st[new_in_m, 2]))
+                        if int(np.sum(new_in_m)) >= 20:
+                            static_in_lab = compute_lab_signature(v_cur.rgb[vs_a[new_in_m], us_a[new_in_m]])
+                    if new_ab_m.any():
+                        static_above_area_cm2 = float(pa_st[new_ab_m].sum())
 
         # 2. World-frame heightfield diff (works for BOTH static and moving cameras!)
         wf_in_area_cm2, wf_above_area_cm2, vacated_clusters, outside_new_area_cm2 = self._compute_world_region_changes(
@@ -3500,43 +3914,55 @@ class SpatialRelationEvaluator:
         mobile_cams = [c for c, v in rec.views.items() if v.camera_role in ("wrist", "mobile")]
         if mobile_cams:
             v_w = rec.views[mobile_cams[0]]
-            pw_w = v_w.depth_to_world()
-            val_w = v_w.effective_valid_mask()
-            px_area_w = v_w.pixel_area_cm2()
             half_x = max(0.04, 0.5 * (in_x1 - in_x0))
             half_y = max(0.04, 0.5 * (in_y1 - in_y0))
-            w_core = (
-                val_w
-                & (np.abs(pw_w[..., 0] - cx_b) <= half_x)
-                & (np.abs(pw_w[..., 1] - cy_b) <= half_y)
+            mob_aabb = (
+                float(cx_b - half_x),
+                float(cx_b + half_x),
+                float(cy_b - half_y),
+                float(cy_b + half_y),
+                float(support_z - 0.05),
+                float(max(max_obj_z + 0.25, overhead_cam_z)),
             )
-            w_core_area_cm2 = float(px_area_w[w_core].sum())
-            overhead_sees_region = w_core_area_cm2 >= (40.0 if depth_h >= 0.10 else 20.0)
-            if overhead_sees_region:
-                elev_lo = (support_z + (0.030 if depth_h >= 0.10 else 0.015)) if region.mode == "concave_container" else (rim_z + 0.008)
-                elev_hi = (rim_z + (0.030 if depth_h >= 0.10 else 0.065)) if region.mode == "concave_container" else (rim_z + 0.22)
-                w_elev_m = w_core & (pw_w[..., 2] > elev_lo) & (pw_w[..., 2] < elev_hi)
-                w_high_m = w_core & (pw_w[..., 2] >= elev_hi) & (pw_w[..., 2] < overhead_cam_z - 0.050)
-                w_elev_area_cm2 = float(px_area_w[w_elev_m].sum())
-                w_high_area_cm2 = float(px_area_w[w_high_m].sum())
-                # Also compute net height gain over the baseline region heightfield (filters out empty wrinkled liners!)
-                if base_hf is not None:
-                    bz_grid, bo_grid = base_hf
-                    ix = np.floor((pw_w[..., 0] - bx0) / 0.005).astype(int)
-                    iy = np.floor((pw_w[..., 1] - by0) / 0.005).astype(int)
-                    in_g = w_elev_m & (ix >= 0) & (ix < bz_grid.shape[0]) & (iy >= 0) & (iy < bz_grid.shape[1])
-                    if in_g.any():
-                        vs_e, us_e = np.where(in_g)
-                        bz = bz_grid[ix[vs_e, us_e], iy[vs_e, us_e]]
-                        bo = bo_grid[ix[vs_e, us_e], iy[vs_e, us_e]]
-                        gained = (~bo) | ((pw_w[vs_e, us_e, 2] - bz) > 0.015)
-                        w_delta_area_cm2 = float(px_area_w[vs_e[gained], us_e[gained]].sum())
-                else:
-                    w_delta_area_cm2 = w_elev_area_cm2
-                if w_elev_area_cm2 >= 8.0:
-                    zs_e = pw_w[w_elev_m, 2]
-                    w_obj_z_range = (float(np.percentile(zs_e, 10)), float(np.percentile(zs_e, 90)))
-                    w_placed_lab = compute_lab_signature(v_w.rgb[w_elev_m])
+            roi_m = v_w.project_aabb_to_pixel_roi(mob_aabb, pad_px=4)
+            if roi_m is not None:
+                v0m, v1m, u0m, u1m = roi_m
+                pts_m, vs_m, us_m = v_w.backproject_roi(v0m, v1m, u0m, u1m)
+                if len(pts_m) > 0:
+                    fx_m, fy_m, _, _ = v_w.intrinsics_tuple
+                    zm = v_w.depth_m[vs_m, us_m].astype(np.float64)
+                    pa_m = (zm * zm) * (1e4 / (fx_m * fy_m))
+                    w_core_m = (np.abs(pts_m[:, 0] - cx_b) <= half_x) & (np.abs(pts_m[:, 1] - cy_b) <= half_y)
+                    if w_core_m.any():
+                        w_core_area_cm2 = float(pa_m[w_core_m].sum())
+                        overhead_sees_region = w_core_area_cm2 >= (40.0 if depth_h >= 0.10 else 20.0)
+                    if overhead_sees_region:
+                        elev_lo = (support_z + (0.030 if depth_h >= 0.10 else 0.015)) if region.mode == "concave_container" else (rim_z + 0.008)
+                        elev_hi = (rim_z + (0.030 if depth_h >= 0.10 else 0.065)) if region.mode == "concave_container" else (rim_z + 0.22)
+                        w_elev_m = w_core_m & (pts_m[:, 2] > elev_lo) & (pts_m[:, 2] < elev_hi)
+                        w_high_m = w_core_m & (pts_m[:, 2] >= elev_hi) & (pts_m[:, 2] < overhead_cam_z - 0.050)
+                        w_elev_area_cm2 = float(pa_m[w_elev_m].sum()) if w_elev_m.any() else 0.0
+                        w_high_area_cm2 = float(pa_m[w_high_m].sum()) if w_high_m.any() else 0.0
+                        # Also compute net height gain over the baseline region heightfield (filters out empty wrinkled liners!)
+                        if base_hf is not None:
+                            if w_elev_m.any():
+                                bz_grid, bo_grid = base_hf
+                                pe = pts_m[w_elev_m]
+                                pa_e = pa_m[w_elev_m]
+                                ix = np.floor((pe[:, 0] - bx0) / 0.005).astype(int)
+                                iy = np.floor((pe[:, 1] - by0) / 0.005).astype(int)
+                                in_g = (ix >= 0) & (ix < bz_grid.shape[0]) & (iy >= 0) & (iy < bz_grid.shape[1])
+                                if in_g.any():
+                                    bz = bz_grid[ix[in_g], iy[in_g]]
+                                    bo = bo_grid[ix[in_g], iy[in_g]]
+                                    gained = (~bo) | ((pe[in_g, 2] - bz) > 0.015)
+                                    w_delta_area_cm2 = float(pa_e[in_g][gained].sum())
+                        else:
+                            w_delta_area_cm2 = w_elev_area_cm2
+                        if w_elev_area_cm2 >= 8.0 and w_elev_m.any():
+                            zs_e = pts_m[w_elev_m, 2]
+                            w_obj_z_range = (float(np.percentile(zs_e, 10)), float(np.percentile(zs_e, 90)))
+                            w_placed_lab = compute_lab_signature(v_w.rgb[vs_m[w_elev_m], us_m[w_elev_m]])
         else:
             # No separate mobile camera (e.g., single-camera/head-camera robot) -> rely on world-frame observation coverage
             z_cur, obs_cur = build_world_heightfield(
@@ -4481,8 +4907,6 @@ class SpatialRelationEvaluator:
             pillar_xy_tol = ru_corridor + 0.020
         for cam in active_cams:
             view = rec.views[cam]
-            pw_cam = view.depth_to_world()
-            valid_cam = view.effective_valid_mask()
             opt_pts = view.world_to_optical(all_pts)
             fs = rec.snapshot.free_space_at_points(
                 cam,
@@ -4503,8 +4927,8 @@ class SpatialRelationEvaluator:
                     if oz > 1e-4:
                         u_i = int(round(float(opt_pts[idx, 0]) * fx / oz + cx_k))
                         v_i = int(round(float(opt_pts[idx, 1]) * fy / oz + cy_k))
-                        if 0 <= u_i < w_c and 0 <= v_i < h_c and valid_cam[v_i, u_i]:
-                            surf_xyz = pw_cam[v_i, u_i]
+                        if 0 <= u_i < w_c and 0 <= v_i < h_c and view.is_pixel_valid(u_i, v_i):
+                            surf_xyz = view.backproject_pixel(u_i, v_i)
                             if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
                                 held_hits_ignored += 1
                                 continue
@@ -5854,7 +6278,7 @@ class SpatialRelationEvaluator:
                     if bound is not None:
                         patch_rgb = view.rgb[v - r : v + r + 1, u - r : u + r + 1]
                         m_lab, h_lab = compute_lab_signature(patch_rgb.reshape(-1, 3))
-                        sim = lab_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
+                        sim = _relocation_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
                     if sim >= float(min_appearance_similarity):
                         new_bound = self.bind_entity(
                             eid,
@@ -5909,6 +6333,7 @@ class SpatialRelationEvaluator:
         verified_cam: str | None = None
         verified_uv: tuple[int, int] | None = None
         verified_sim: float = 1.0
+        verified_mode: str = "center_patch"
         saw_occluded = False
         saw_masked = False
         saw_free = False
@@ -5930,7 +6355,8 @@ class SpatialRelationEvaluator:
             r = max(1, min(self.patch_radius, 2))
             v0, v1 = max(0, vi - r), min(view.image_height, vi + r + 1)
             u0, u1 = max(0, ui - r), min(view.image_width, ui + r + 1)
-            patch_val = view.effective_valid_mask()[v0:v1, u0:u1]
+            eff_val_full = view.effective_valid_mask()
+            patch_val = eff_val_full[v0:v1, u0:u1]
             if float(np.mean(patch_val)) < 0.50:
                 saw_masked = True
                 continue
@@ -5941,21 +6367,88 @@ class SpatialRelationEvaluator:
                 if bound is not None:
                     patch_rgb = view.rgb[v0:v1, u0:u1]
                     m_lab, h_lab = compute_lab_signature(patch_rgb[patch_val])
-                    sim = lab_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
+                    sim = _relocation_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
                 if sim >= float(min_appearance_similarity):
                     verified_cam = cid
                     verified_uv = (ui, vi)
                     verified_sim = sim
+                    verified_mode = "center_patch"
                     break
                 saw_appearance_mismatch = True
                 best_mismatch_sim = sim if best_mismatch_sim is None else max(best_mismatch_sim, sim)
                 continue
             if z_med < z_exp - occlude_margin_m:
                 saw_occluded = True
+                continue
+            # Center pixel sees deeper surface (possible hollow bowl/mug/ring cavity):
+            # probe an 8-point rim annulus around `arr` across radii 2.2-7.4 cm before declaring free space!
+            rim_verified = False
+            rim_mismatch = False
+            for r_ring in (0.022, 0.030, 0.038, 0.048, 0.060, 0.074):
+                rim_rgb_chunks: list[np.ndarray] = []
+                rim_hit_uvs: list[tuple[int, int]] = []
+                for k_ang in range(8):
+                    ang_r = k_ang * (0.25 * math.pi)
+                    p_rim = np.array(
+                        [arr[0] + r_ring * math.cos(ang_r), arr[1] + r_ring * math.sin(ang_r), arr[2]],
+                        dtype=np.float64,
+                    )
+                    pr_rim = view.project_world_to_pixel(p_rim)
+                    if pr_rim is None:
+                        continue
+                    ur, vr, zr_exp = pr_rim
+                    if not (view.min_depth_m <= zr_exp <= view.max_depth_m):
+                        continue
+                    uri, vri = int(round(ur)), int(round(vr))
+                    if not (1 <= uri < view.image_width - 1 and 1 <= vri < view.image_height - 1):
+                        continue
+                    rv_mask = eff_val_full[vri - 1 : vri + 2, uri - 1 : uri + 2]
+                    if not rv_mask.any():
+                        continue
+                    z_patch = view.depth_m[vri - 1 : vri + 2, uri - 1 : uri + 2]
+                    hit_px = rv_mask & (np.abs(z_patch - zr_exp) <= surface_tol_m)
+                    if int(np.sum(hit_px)) >= 2:
+                        rim_hit_uvs.append((uri, vri))
+                        rim_rgb_chunks.append(view.rgb[vri - 1 : vri + 2, uri - 1 : uri + 2][hit_px])
+                if len(rim_hit_uvs) >= 3:
+                    sim_r = 1.0
+                    if bound is not None and rim_rgb_chunks:
+                        rim_rgb = np.vstack(rim_rgb_chunks)
+                        m_lab_r, h_lab_r = compute_lab_signature(rim_rgb)
+                        sim_r = _relocation_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab_r, h_lab_r)
+                    if sim_r >= float(min_appearance_similarity):
+                        verified_cam = cid
+                        verified_uv = rim_hit_uvs[0]
+                        verified_sim = sim_r
+                        verified_mode = "hollow_rim_annulus"
+                        rim_verified = True
+                        break
+                    rim_mismatch = True
+                    best_mismatch_sim = sim_r if best_mismatch_sim is None else max(best_mismatch_sim, sim_r)
+            if rim_verified:
+                break
+            if rim_mismatch:
+                saw_appearance_mismatch = True
             else:
                 saw_free = True
 
         if verified_cam is not None and verified_uv is not None:
+            # Cross-ID check: identify any Pillar 1 volumetric entity overlapping the verified destination
+            matched_entity_id: str | None = None
+            best_match_d = 0.055
+            for cand_eid, st3d in snap.entity_states_3d.items():
+                if not hasattr(st3d, "obb"):
+                    continue
+                c_arr = np.asarray(st3d.obb.center_xyz_m, dtype=np.float64)
+                half_e = 0.5 * np.asarray(st3d.obb.extents_xyz_m, dtype=np.float64)
+                rot_e = np.asarray(st3d.obb.rotation_3x3, dtype=np.float64)
+                local_d = np.abs((arr - c_arr) @ rot_e)
+                excess = np.maximum(local_d - half_e, 0.0)
+                d_obb = float(np.linalg.norm(excess))
+                if d_obb <= best_match_d:
+                    best_match_d = d_obb
+                    matched_entity_id = str(cand_eid)
+
             # Refresh BoundEntitySurface at the verified relocated pixel (without double-committing lifecycle).
             # If the full patch_radius border check fails on a narrow/edge patch even though the inner 5x5 patch
             # verified depth+appearance, construct the compact BoundEntitySurface directly so `_bound_entities`
@@ -5992,6 +6485,14 @@ class SpatialRelationEvaluator:
                     cluster=None,
                     source_observation=rec.supporting[verified_cam],
                 )
+            reloc_metrics: dict[str, Any] = {
+                "pixel_uv": list(verified_uv),
+                "appearance_similarity": round(verified_sim, 4),
+                "verification_mode": verified_mode,
+            }
+            if matched_entity_id is not None:
+                reloc_metrics["matched_entity_id"] = matched_entity_id
+                reloc_metrics["cross_id_matched"] = matched_entity_id != eid
             draft = EntityLifecycleRecord(
                 entity_id=eid,
                 state="relocated_verified",
@@ -6002,7 +6503,7 @@ class SpatialRelationEvaluator:
                 fov_status="in_fov",
                 observing_camera_id=verified_cam,
                 reason="relocated_surface_verified_in_fov",
-                metrics={"pixel_uv": list(verified_uv), "appearance_similarity": round(verified_sim, 4)},
+                metrics=reloc_metrics,
             )
             committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=True, cause="physical_motion")
             return committed
@@ -6794,6 +7295,9 @@ def evaluate_local_roi_change_views(
             ),
             metrics={
                 **f_metrics,
+                "signed_height_delta_m": None,
+                "volume_change_direction": "unknown",
+                "geometric_change_confirmed": False,
                 "before_visibility_by_camera": {c: d["visibility"] for c, d in before_insp.items()},
                 "after_visibility_by_camera": {c: d["visibility"] for c, d in after_insp.items()},
             },
@@ -6804,8 +7308,21 @@ def evaluate_local_roi_change_views(
     corroborating: list[str] = []
     mode_used = "world_3d"
 
-    def _eval_pair_3d(bi: dict[str, Any], ai: dict[str, Any]) -> tuple[float, float, float, float | None]:
+    def _signed_world_height_delta(bi: dict[str, Any], ai: dict[str, Any]) -> float:
         sp_b, sp_a = bi["sphere_pts"], ai["sphere_pts"]
+        if len(sp_b) >= 4 and len(sp_a) >= 4:
+            dz_p95 = float(np.percentile(sp_a[:, 2], 95) - np.percentile(sp_b[:, 2], 95))
+            dz_med = float(np.median(sp_a[:, 2]) - np.median(sp_b[:, 2]))
+            return dz_p95 if abs(dz_p95) >= abs(dz_med) else dz_med
+        if len(sp_a) >= 4 and len(sp_b) < 4:
+            return float(rad)
+        if len(sp_b) >= 4 and len(sp_a) < 4:
+            return float(-rad)
+        return 0.0
+
+    def _eval_pair_3d(bi: dict[str, Any], ai: dict[str, Any]) -> tuple[float, float, float, float, float | None]:
+        sp_b, sp_a = bi["sphere_pts"], ai["sphere_pts"]
+        h_val = _signed_world_height_delta(bi, ai)
         if len(sp_b) >= 4 and len(sp_a) >= 4:
             sb = sp_b[:: max(1, len(sp_b) // 256)]
             sa = sp_a[:: max(1, len(sp_a) // 256)]
@@ -6828,7 +7345,7 @@ def evaluate_local_roi_change_views(
         if bi["normal_3d"] is not None and ai["normal_3d"] is not None:
             cos_n = float(np.clip(np.dot(bi["normal_3d"], ai["normal_3d"]), -1.0, 1.0))
             n_val = float(np.degrees(np.arccos(cos_n)))
-        return d_val, s_val, a_val, n_val
+        return d_val, s_val, h_val, a_val, n_val
 
     for cid in shared_vis:
         b_view = before_views[cid]
@@ -6838,6 +7355,8 @@ def evaluate_local_roi_change_views(
         corroborating.append(cid)
         cam_mode = "world_3d"
         n_cam: float | None = None
+        d_p15_cam: float | None = None
+        d_p85_cam: float | None = None
         if b_view.calibration_id == a_view.calibration_id and bi["box"] == ai["box"]:
             cam_mode = "stationary_pixel_aligned"
             mode_used = "stationary_pixel_aligned"
@@ -6850,12 +7369,16 @@ def evaluate_local_roi_change_views(
                 fg_union = common & ai["in_sphere_mask"]
             else:
                 fg_union = common & (bi["in_sphere_mask"] | ai["in_sphere_mask"])
+            h_cam = _signed_world_height_delta(bi, ai)
             if int(np.sum(fg_union)) >= 4:
                 d_b = bi["depth_sub"][fg_union]
                 d_a = ai["depth_sub"][fg_union]
-                d_abs = np.abs(d_a - d_b)
+                d_diff = d_a - d_b
+                d_abs = np.abs(d_diff)
                 d_cam = float(np.percentile(d_abs, 85))
-                s_cam = float(np.median(d_a - d_b))
+                s_cam = float(np.median(d_diff))
+                d_p15_cam = float(np.percentile(d_diff, 15))
+                d_p85_cam = float(np.percentile(d_diff, 85))
                 rgb_b = bi["rgb_sub"][fg_union].astype(np.float64)
                 rgb_a = ai["rgb_sub"][fg_union].astype(np.float64)
                 rgb_p85 = float(np.percentile(np.max(np.abs(rgb_a - rgb_b), axis=-1), 85)) / 255.0
@@ -6873,7 +7396,7 @@ def evaluate_local_roi_change_views(
             else:
                 d_cam, s_cam, a_cam, n_cam = 0.0, 0.0, 0.0, None
         else:
-            d_cam, s_cam, a_cam, n_cam = _eval_pair_3d(bi, ai)
+            d_cam, s_cam, h_cam, a_cam, n_cam = _eval_pair_3d(bi, ai)
 
         c_d = d_cam >= float(depth_change_threshold_m)
         c_a = a_cam >= float(appearance_change_threshold)
@@ -6884,6 +7407,9 @@ def evaluate_local_roi_change_views(
                 "mode": cam_mode,
                 "depth_delta_m": d_cam,
                 "signed_depth_delta_m": s_cam,
+                "signed_depth_delta_p15_m": d_p15_cam,
+                "signed_depth_delta_p85_m": d_p85_cam,
+                "signed_height_delta_m": h_cam,
                 "appearance_delta": a_cam,
                 "normal_delta_deg": n_cam,
                 "changed_depth": c_d,
@@ -6899,7 +7425,7 @@ def evaluate_local_roi_change_views(
         a_best = max(a_vis_cams, key=lambda c: after_insp[c]["valid_pixels"])
         bi, ai = before_insp[b_best], after_insp[a_best]
         corroborating = list(dict.fromkeys([b_best, a_best]))
-        d_cam, s_cam, a_cam, n_cam = _eval_pair_3d(bi, ai)
+        d_cam, s_cam, h_cam, a_cam, n_cam = _eval_pair_3d(bi, ai)
         c_d = d_cam >= float(depth_change_threshold_m)
         c_a = a_cam >= float(appearance_change_threshold)
         c_n = n_cam is not None and n_cam >= float(normal_change_threshold_deg)
@@ -6909,6 +7435,9 @@ def evaluate_local_roi_change_views(
                 "mode": mode_used,
                 "depth_delta_m": d_cam,
                 "signed_depth_delta_m": s_cam,
+                "signed_depth_delta_p15_m": None,
+                "signed_depth_delta_p85_m": None,
+                "signed_height_delta_m": h_cam,
                 "appearance_delta": a_cam,
                 "normal_delta_deg": n_cam,
                 "changed_depth": c_d,
@@ -6921,11 +7450,17 @@ def evaluate_local_roi_change_views(
     n_views = len(per_cam_results)
     depth_vals = [float(r["depth_delta_m"]) for r in per_cam_results]
     signed_vals = [float(r["signed_depth_delta_m"]) for r in per_cam_results]
+    height_vals = [float(r["signed_height_delta_m"]) for r in per_cam_results]
+    p15_vals = [float(r["signed_depth_delta_p15_m"]) for r in per_cam_results if r["signed_depth_delta_p15_m"] is not None]
+    p85_vals = [float(r["signed_depth_delta_p85_m"]) for r in per_cam_results if r["signed_depth_delta_p85_m"] is not None]
     app_vals = [float(r["appearance_delta"]) for r in per_cam_results]
     norm_vals = [float(r["normal_delta_deg"]) for r in per_cam_results if r["normal_delta_deg"] is not None]
 
     depth_delta = float(np.median(depth_vals)) if depth_vals else None
     signed_delta = float(np.median(signed_vals)) if signed_vals else None
+    signed_height_delta = float(np.median(height_vals)) if height_vals else None
+    signed_p15 = float(np.median(p15_vals)) if p15_vals else None
+    signed_p85 = float(np.median(p85_vals)) if p85_vals else None
     app_delta = float(np.median(app_vals)) if app_vals else None
     norm_delta = float(np.median(norm_vals)) if norm_vals else None
 
@@ -6959,6 +7494,26 @@ def evaluate_local_roi_change_views(
         decision = "unchanged"
         reason = "local_roi_verified_unchanged"
 
+    geom_confirmed = bool(changed_depth or changed_norm)
+    thr_d = float(depth_change_threshold_m)
+    if decision == "unknown":
+        vol_dir = "unknown"
+    elif decision == "unchanged":
+        vol_dir = "unchanged"
+    elif not geom_confirmed:
+        vol_dir = "appearance_only_jitter"
+    else:
+        if signed_height_delta is not None and signed_height_delta >= 0.5 * thr_d:
+            vol_dir = "added_or_raised"
+        elif signed_height_delta is not None and signed_height_delta <= -0.5 * thr_d:
+            vol_dir = "removed_or_lowered"
+        elif signed_p15 is not None and signed_p85 is not None and abs(signed_p15) >= thr_d and abs(signed_p15) > abs(signed_p85):
+            vol_dir = "added_or_raised"
+        elif signed_p85 is not None and signed_p15 is not None and signed_p85 >= thr_d and abs(signed_p85) > abs(signed_p15):
+            vol_dir = "removed_or_lowered"
+        else:
+            vol_dir = "geometric_rearranged"
+
     return LocalROIChangeVerdict(
         decision=decision,
         roi_center_xyz_m=center_t,
@@ -6980,6 +7535,11 @@ def evaluate_local_roi_change_views(
             **f_metrics,
             "comparison_mode": mode_used,
             "signed_depth_delta_m": signed_delta,
+            "signed_depth_delta_p15_m": signed_p15,
+            "signed_depth_delta_p85_m": signed_p85,
+            "signed_height_delta_m": signed_height_delta,
+            "volume_change_direction": vol_dir,
+            "geometric_change_confirmed": geom_confirmed,
             "changed_depth": changed_depth,
             "changed_appearance": changed_app,
             "changed_normal": changed_norm,

@@ -1211,6 +1211,7 @@ class EvidenceSceneRuntime:
         entity_graph_voxel_size_m: float = 0.008,
         entity_graph_min_points: int = 16,
         entity_graph_max_entities: int = 32,
+        entity_graph_mode: str = "auto",
         observation_tag: str | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -1248,6 +1249,7 @@ class EvidenceSceneRuntime:
             entity_graph_voxel_size_m=entity_graph_voxel_size_m,
             entity_graph_min_points=entity_graph_min_points,
             entity_graph_max_entities=entity_graph_max_entities,
+            entity_graph_mode=entity_graph_mode,
             observation_tag=observation_tag,
             station_xyyaw=station_xyyaw,
             expected_cursor=expected_cursor,
@@ -1275,6 +1277,7 @@ class EvidenceSceneRuntime:
         entity_graph_voxel_size_m: float = 0.008,
         entity_graph_min_points: int = 16,
         entity_graph_max_entities: int = 32,
+        entity_graph_mode: str = "auto",
         observation_tag: str | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -1838,6 +1841,8 @@ class EvidenceSceneRuntime:
                         min_cluster_points=int(entity_graph_min_points),
                         max_entities=int(entity_graph_max_entities),
                         min_next_entity_seq=min_next_entity_seq,
+                        roi_bounds_m=roi_bounds_m,
+                        clustering_mode=str(entity_graph_mode),
                     )
                     vol_states = vol_res.entity_states_3d
                     vol_edges = vol_res.relation_edges

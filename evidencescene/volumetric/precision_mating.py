@@ -65,6 +65,13 @@ class BimodalForegroundProfile:
         object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
 
     def to_dict(self) -> dict[str, Any]:
+        pts = self.foreground_points_xyz_m
+        if len(pts) > 0:
+            fg_centroid: list[float] | None = [round(float(v), 5) for v in np.mean(pts, axis=0)]
+            fg_top_z: float | None = round(float(np.percentile(pts[:, 2], 95)), 5)
+        else:
+            fg_centroid = None
+            fg_top_z = None
         return {
             "roi_center_xyz_m": [round(float(v), 5) for v in self.roi_center_xyz_m],
             "radius_m": round(float(self.radius_m), 5),
@@ -81,7 +88,9 @@ class BimodalForegroundProfile:
             "fg_bg_separation_m": (
                 round(float(self.fg_bg_separation_m), 5) if self.fg_bg_separation_m is not None else None
             ),
-            "foreground_point_count": int(len(self.foreground_points_xyz_m)),
+            "foreground_centroid_xyz_m": fg_centroid,
+            "foreground_top_z_m": fg_top_z,
+            "foreground_point_count": int(len(pts)),
             "foreground_pixel_count": int(self.foreground_pixel_count),
             "observing_camera_ids": list(self.observing_camera_ids),
             "observability": self.observability,
@@ -663,6 +672,23 @@ def measure_precision_feature(
     e_mid = evecs[:, 1].astype(np.float64)
     e_max = evecs[:, 2].astype(np.float64)
 
+    # Precompute planar spans & one-sidedness so flat horizontal top faces of solid blocks
+    # (e.g. a 6.8 x 6.8 cm cube top) are honestly classified as `planar_ledge` rather than `thin_wall` (0.001 m).
+    n_plane_u = e_min / max(float(np.linalg.norm(e_min)), 1e-9)
+    proj_plane = centered @ n_plane_u
+    plane_thickness_m = max(0.001, float(np.percentile(proj_plane, 96) - np.percentile(proj_plane, 4)))
+    span_mid_m = float(np.percentile(centered @ e_mid, 98) - np.percentile(centered @ e_mid, 2))
+    span_max_m = float(np.percentile(centered @ e_max, 98) - np.percentile(centered @ e_max, 2))
+    obs_views = [v for v in selected if v.camera_id in fg.observing_camera_ids] or selected
+    cam_sides = [float(np.dot(v.world_from_camera_4x4[:3, 3] - mean_p, n_plane_u)) for v in obs_views]
+    two_sided_plane = any(s > 0.02 for s in cam_sides) and any(s < -0.02 for s in cam_sides)
+    is_single_sided_horizontal_top = (
+        abs(float(n_plane_u[2])) >= 0.85
+        and span_mid_m >= 0.020
+        and not two_sided_plane
+        and plane_thickness_m <= 0.004
+    )
+
     # Auto-classify if expected_kind is None
     kind = expected_kind
     if kind is None:
@@ -672,9 +698,14 @@ def measure_precision_feature(
             # Check if ring/bore cavity exists at center
             n_up = e_min if e_min[2] >= 0.0 else -e_min
             cav = _sample_cavity_depth_at_center(selected, mean_p, radius_m * 0.6, n_up)
-            kind = "rim_ring" if (cav is not None and cav >= 0.005) else "thin_wall"
+            if cav is not None and cav >= 0.005:
+                kind = "rim_ring"
+            elif is_single_sided_horizontal_top:
+                kind = "planar_ledge"
+            else:
+                kind = "thin_wall"
         else:
-            kind = "thin_wall"
+            kind = "planar_ledge" if is_single_sided_horizontal_top else "thin_wall"
 
     obs_flag = "verified" if len(fg.observing_camera_ids) >= 2 else "partial"
     extra: dict[str, Any] = {
@@ -884,12 +915,34 @@ def measure_precision_feature(
         )
 
     # Default: `thin_wall` or `planar_ledge`
-    n_wall = e_min / max(float(np.linalg.norm(e_min)), 1e-9)
+    if kind == "thin_wall" and is_single_sided_horizontal_top:
+        # Honest rejection: a single-sided wide horizontal top face (e.g. solid cube top) has no
+        # measured wall thickness and must never be reported as a 1 mm `thin_wall`.
+        return None
+    n_wall = n_plane_u
+    if kind == "planar_ledge" and n_wall[2] < 0.0:
+        n_wall = -n_wall
     proj_w = centered @ n_wall
-    thickness_m = max(0.001, float(np.percentile(proj_w, 96) - np.percentile(proj_w, 4)))
-    span_m = float(np.percentile(centered @ e_max, 98) - np.percentile(centered @ e_max, 2))
+    thickness_m = plane_thickness_m
+    span_m = span_max_m
     rmse = float(np.sqrt(np.mean(proj_w ** 2)))
+    extra["single_sided_plane"] = not two_sided_plane
+    extra["plane_thickness_spread_m"] = round(thickness_m, 5)
     extra["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 4)
+    if kind == "planar_ledge":
+        return PrecisionFeature3D(
+            kind="planar_ledge",
+            center_xyz_m=(float(mean_p[0]), float(mean_p[1]), float(mean_p[2])),
+            axis_unit_xyz=(float(n_wall[0]), float(n_wall[1]), float(n_wall[2])),
+            secondary_axis_xyz=(float(e_max[0]), float(e_max[1]), float(e_max[2])),
+            primary_size_m=max(0.001, span_mid_m),
+            secondary_size_m=max(0.001, span_m),
+            fit_rmse_m=rmse,
+            inlier_count=int(len(pts)),
+            observability=obs_flag,
+            cursor=cursor,
+            metrics=extra,
+        )
     return PrecisionFeature3D(
         kind=kind,
         center_xyz_m=(float(mean_p[0]), float(mean_p[1]), float(mean_p[2])),

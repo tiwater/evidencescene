@@ -650,6 +650,7 @@ class SceneService:
                     entity_graph_voxel_size_m=float(p.get("entity_graph_voxel_size_m", 0.008)),
                     entity_graph_min_points=int(p.get("entity_graph_min_points", 16)),
                     entity_graph_max_entities=int(p.get("entity_graph_max_entities", 32)),
+                    entity_graph_mode=str(p.get("entity_graph_mode", "auto")),
                     observation_tag=p.get("observation_tag"),
                     station_xyyaw=station_t,
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
@@ -1078,6 +1079,14 @@ class SceneService:
             female_raw = p["female_feature_or_roi"]
             if isinstance(female_raw, (list, tuple)) and len(female_raw) == 2:
                 female: Any = (female_raw[0], float(female_raw[1]))
+            elif (
+                isinstance(female_raw, Mapping)
+                and "kind" not in female_raw
+                and "radius_m" in female_raw
+                and ("roi_center_xyz_m" in female_raw or "center_xyz_m" in female_raw)
+            ):
+                ctr_raw = female_raw.get("roi_center_xyz_m", female_raw.get("center_xyz_m"))
+                female = (ctr_raw, float(female_raw["radius_m"]))
             else:
                 female = _coerce_precision_feature(female_raw)
             contact = _coerce_contact(p["contact_receipt"]) if p.get("contact_receipt") is not None else None

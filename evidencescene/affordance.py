@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 import json
+import math
 from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
@@ -386,6 +387,70 @@ class PriorConsistentCandidate3D:
     prior_consistency: PriorConsistencyVerdict
     reobservation_hint: ReobservationHint
     score: float
+
+
+def _fit_revolute_panel_tangent_xy(
+    pts_w: np.ndarray,
+    hinge_xyz: Sequence[float],
+    ref_angle_rad: float,
+    r_lever: float,
+    panel_z_m: float,
+    *,
+    min_points: int = 24,
+) -> tuple[float, tuple[float, float], float, float] | None:
+    """Fit a vertical 3D plane (SVD normal) to door-panel points near the hinge-to-panel ray.
+
+    Because the front and back faces of a rigid door panel are parallel planes, the fitted
+    horizontal tangent direction perpendicular to the panel normal is invariant to door
+    thickness (±t/2) and camera viewpoint — eliminating cross-camera angular drift.
+
+    Returns ``(tangent_angle_rad, normal_xy, span_m, plane_rmse_m)`` or ``None`` if the
+    observed patch is too small, non-planar, or not a vertical door face (e.g. thin top edge).
+    """
+    if len(pts_w) < min_points:
+        return None
+    h_xy = np.asarray(hinge_xyz[:2], dtype=np.float64)
+    u_arc = np.array([math.cos(ref_angle_rad), math.sin(ref_angle_rad)], dtype=np.float64)
+    n_arc = np.array([-u_arc[1], u_arc[0]], dtype=np.float64)
+    dxy = pts_w[:, :2] - h_xy[None, :]
+    along = dxy @ u_arc
+    perp = np.abs(dxy @ n_arc)
+    dz = np.abs(pts_w[:, 2] - float(panel_z_m))
+    r_lo = max(0.03, 0.25 * float(r_lever))
+    r_hi = min(max(0.20, 1.8 * float(r_lever)), float(r_lever) + 0.12)
+    sel = (dz <= 0.085) & (along >= r_lo) & (along <= r_hi) & (perp <= 0.036)
+    panel = pts_w[sel]
+    if len(panel) < min_points:
+        return None
+    mean_p = panel.mean(axis=0)
+    centered = panel - mean_p[None, :]
+    cov = (centered.T @ centered) / float(len(centered))
+    evals, evecs = np.linalg.eigh(cov)
+    if float(evals[1]) <= 1e-8 or (float(evals[0]) / max(float(evals[1]), 1e-12)) > 0.08:
+        return None
+    n_3d = evecs[:, 0].astype(np.float64)
+    # Require a vertical door panel face (normal nearly horizontal, |n_z| <= 0.35)
+    if abs(float(n_3d[2])) > 0.35:
+        return None
+    n_xy_norm = float(math.hypot(float(n_3d[0]), float(n_3d[1])))
+    if n_xy_norm < 1e-6:
+        return None
+    n_xy = np.array([float(n_3d[0]) / n_xy_norm, float(n_3d[1]) / n_xy_norm], dtype=np.float64)
+    t_xy = np.array([-n_xy[1], n_xy[0]], dtype=np.float64)
+    if float(np.dot(t_xy, u_arc)) < 0.0:
+        t_xy = -t_xy
+    cos_align = float(np.clip(np.dot(t_xy, u_arc), -1.0, 1.0))
+    if math.acos(cos_align) > 0.28:
+        return None
+    proj_t = (panel[:, :2] - mean_p[None, :2]) @ t_xy
+    span_t = float(np.percentile(proj_t, 95) - np.percentile(proj_t, 5))
+    if span_t < 0.050:
+        return None
+    proj_n = centered @ n_3d
+    rmse_m = float(np.sqrt(np.mean(proj_n ** 2)))
+    if rmse_m > 0.014:
+        return None
+    return float(math.atan2(t_xy[1], t_xy[0])), (float(n_xy[0]), float(n_xy[1])), span_t, rmse_m
 
 
 def _dominant_angular_cluster_median(angles: Sequence[float], *, half_width_rad: float = 0.15) -> float:
@@ -1342,18 +1407,33 @@ class AffordanceAnalyzer:
         if lever < 0.03:
             return False
         door_front_xy: tuple[float, float] | None = None
-        if hinge_axis == "z" and baseline_state == "closed":
+        base_plane_ang: float | None = None
+        if hinge_axis == "z":
             v0_xy = np.asarray(panel_xyz[:2], dtype=np.float64) - np.asarray(hinge_t[:2], dtype=np.float64)
             v0_n = float(np.linalg.norm(v0_xy))
             if v0_n > 1e-6:
-                perp = np.array([-v0_xy[1] / v0_n, v0_xy[0] / v0_n], dtype=np.float64)
-                to_cam_xy = np.asarray(view.camera_position_m[:2], dtype=np.float64) - np.asarray(panel_xyz[:2], dtype=np.float64)
-                proj_front = float(np.dot(to_cam_xy, perp))
-                if abs(proj_front) >= 0.05:
-                    if proj_front < 0.0:
-                        perp = -perp
-                    door_front_xy = (float(perp[0]), float(perp[1]))
-        self._revolute_baselines[str(fixture_id)] = (hinge_t, panel_xyz, hinge_axis, rec.cursor.epoch, baseline_state, door_front_xy)
+                ang0_ray = float(math.atan2(v0_xy[1], v0_xy[0]))
+                if baseline_state == "closed":
+                    perp = np.array([-v0_xy[1] / v0_n, v0_xy[0] / v0_n], dtype=np.float64)
+                    to_cam_xy = np.asarray(view.camera_position_m[:2], dtype=np.float64) - np.asarray(panel_xyz[:2], dtype=np.float64)
+                    proj_front = float(np.dot(to_cam_xy, perp))
+                    if abs(proj_front) >= 0.05:
+                        if proj_front < 0.0:
+                            perp = -perp
+                        door_front_xy = (float(perp[0]), float(perp[1]))
+                if val.any():
+                    fit0 = _fit_revolute_panel_tangent_xy(pw[val], hinge_t, ang0_ray, lever, panel_xyz[2])
+                    if fit0 is not None:
+                        base_plane_ang = fit0[0]
+        self._revolute_baselines[str(fixture_id)] = (
+            hinge_t,
+            panel_xyz,
+            hinge_axis,
+            rec.cursor.epoch,
+            baseline_state,
+            door_front_xy,
+            base_plane_ang,
+        )
         self.evaluator.register_affordance_anchor(
             f"{fixture_id}:hinge",
             hinge_t,
@@ -1407,7 +1487,10 @@ class AffordanceAnalyzer:
             )
 
         rev_entry = self._revolute_baselines[fixture_id]
-        if len(rev_entry) == 6:
+        base_plane_ang: float | None = None
+        if len(rev_entry) >= 7:
+            hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy, base_plane_ang = rev_entry[:7]
+        elif len(rev_entry) == 6:
             hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy = rev_entry
         else:
             hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state = rev_entry
@@ -1462,34 +1545,58 @@ class AffordanceAnalyzer:
         h_arr = np.asarray(hinge_xyz, dtype=np.float64)
         b_arr = np.asarray(base_panel_xyz, dtype=np.float64)
         max_ang = max(0.3, float(max_opening_angle_rad))
+        angle_estimation_mode = "hinge_arc_median"
+        panel_plane_metrics: dict[str, Any] = {}
         if hinge_axis == "z":
             v0 = b_arr[:2] - h_arr[:2]
             r_lever = float(np.linalg.norm(v0))
             ang0 = float(np.arctan2(v0[1], v0[0]))
-            angles: list[float] = []
-            arc_pts: list[np.ndarray] = []
+            angle_chunks: list[np.ndarray] = []
+            panel_cand_chunks: list[np.ndarray] = []
+            r_hi_band = min(max(0.20, 1.8 * r_lever), r_lever + 0.12)
+            r_lo_band = max(0.03, 0.25 * r_lever)
+            arc_aabb = (
+                float(h_arr[0] - r_hi_band),
+                float(h_arr[0] + r_hi_band),
+                float(h_arr[1] - r_hi_band),
+                float(h_arr[1] + r_hi_band),
+                float(base_panel_xyz[2] - 0.095),
+                float(base_panel_xyz[2] + 0.095),
+            )
             for cam in active_cams:
                 view = rec.views[cam]
-                pw = view.depth_to_world()
-                val = view.effective_valid_mask()
-                if not val.any():
+                roi = view.project_aabb_to_pixel_roi(arc_aabb, pad_px=4)
+                if roi is None:
                     continue
-                pts = pw[val]
+                v0r, v1r, u0r, u1r = roi
+                pts, _, _ = view.backproject_roi(v0r, v1r, u0r, u1r)
+                if len(pts) == 0:
+                    continue
                 dz = np.abs(pts[:, 2] - base_panel_xyz[2])
                 dxy = pts[:, :2] - h_arr[:2]
-                rs = np.linalg.norm(dxy, axis=1)
-                sel = (dz <= 0.030) & (np.abs(rs - r_lever) <= 0.025)
+                rs = np.hypot(dxy[:, 0], dxy[:, 1])
+                panel_band = (dz <= 0.085) & (rs >= r_lo_band) & (rs <= r_hi_band)
                 if door_front_xy is not None:
                     f_arr = np.asarray(door_front_xy, dtype=np.float64)
-                    sel &= (dxy @ f_arr) >= -0.035
-                if sel.any():
-                    cur_ang = np.arctan2(dxy[sel, 1], dxy[sel, 0])
-                    delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
-                    arc_sel = np.abs(delta) <= max_ang
-                    if arc_sel.any():
-                        angles.extend(delta[arc_sel].tolist())
-                        arc_pts.append(pts[sel][arc_sel])
-            if len(angles) < 8:
+                    panel_band &= (dxy @ f_arr) >= -0.045
+                if panel_band.any():
+                    p_band = pts[panel_band]
+                    panel_cand_chunks.append(p_band)
+                    # Restrict arc sampling to the same narrow band around lever radius & panel height
+                    dz_b = dz[panel_band]
+                    rs_b = rs[panel_band]
+                    dxy_b = dxy[panel_band]
+                    sel = (dz_b <= 0.030) & (np.abs(rs_b - r_lever) <= 0.025)
+                    if door_front_xy is not None:
+                        sel &= (dxy_b @ f_arr) >= -0.035
+                    if sel.any():
+                        cur_ang = np.arctan2(dxy_b[sel, 1], dxy_b[sel, 0])
+                        delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
+                        arc_sel = np.abs(delta) <= max_ang
+                        if arc_sel.any():
+                            angle_chunks.append(delta[arc_sel])
+            angles_arr = np.concatenate(angle_chunks) if angle_chunks else np.empty((0,), dtype=np.float64)
+            if len(angles_arr) < 8:
                 return RevoluteArticulationVerdict(
                     decision="unknown",
                     fixture_id=fixture_id,
@@ -1516,8 +1623,33 @@ class AffordanceAnalyzer:
                     metrics=fresh_metrics,
                 )
             # Pick the dominant angular cluster (robust to adjacent doors or cabinet side panels)
-            delta_ang = _dominant_angular_cluster_median(angles, half_width_rad=0.15)
-            cur_ang_world = ang0 + delta_ang
+            delta_ang_arc = _dominant_angular_cluster_median(angles_arr, half_width_rad=0.15)
+            cur_ang_world = ang0 + delta_ang_arc
+            delta_ang = delta_ang_arc
+            # Refine with viewpoint-invariant 3D plane-normal SVD fit on the door panel face!
+            if panel_cand_chunks:
+                all_panel_cand = np.vstack(panel_cand_chunks)
+                fit_p = _fit_revolute_panel_tangent_xy(
+                    all_panel_cand,
+                    hinge_xyz,
+                    cur_ang_world,
+                    r_lever,
+                    base_panel_xyz[2],
+                )
+                if fit_p is not None:
+                    cur_ang_plane, norm_xy, span_t, rmse_p = fit_p
+                    ang0_ref = base_plane_ang if base_plane_ang is not None else ang0
+                    delta_plane = float(math.atan2(math.sin(cur_ang_plane - ang0_ref), math.cos(cur_ang_plane - ang0_ref)))
+                    if abs(delta_plane) <= max_ang + 0.15:
+                        delta_ang = delta_plane
+                        cur_ang_world = cur_ang_plane
+                        angle_estimation_mode = "panel_plane_normal_3d"
+                        panel_plane_metrics = {
+                            "arc_angle_rad": round(delta_ang_arc, 5),
+                            "panel_normal_xy": [round(norm_xy[0], 5), round(norm_xy[1], 5)],
+                            "panel_span_m": round(span_t, 5),
+                            "panel_plane_rmse_m": round(rmse_p, 5),
+                        }
             cur_pt = (
                 float(hinge_xyz[0] + r_lever * np.cos(cur_ang_world)),
                 float(hinge_xyz[1] + r_lever * np.sin(cur_ang_world)),
@@ -1527,6 +1659,7 @@ class AffordanceAnalyzer:
             tang_sign = 1.0 if delta_ang >= 0.0 else -1.0
             tx, ty = -np.sin(cur_ang_world) * tang_sign, np.cos(cur_ang_world) * tang_sign
             approach_pt = (float(cur_pt[0] + 0.08 * tx), float(cur_pt[1] + 0.08 * ty), float(cur_pt[2]))
+            arc_sample_count = int(len(angles_arr))
         else:
             # Horizontal hinge (lid lifting in vertical plane containing hinge -> base_panel)
             v0_xy = b_arr[:2] - h_arr[:2]
@@ -1538,14 +1671,25 @@ class AffordanceAnalyzer:
             r_lever = float(np.hypot(xy_norm, b_arr[2] - h_arr[2]))
             ang0 = float(np.arctan2(b_arr[2] - h_arr[2], xy_norm))
             t_xy = np.array([-u_xy[1], u_xy[0]], dtype=np.float64)
-            angles = []
+            angle_chunks_h: list[np.ndarray] = []
+            r_box = r_lever + 0.05
+            lid_aabb = (
+                float(h_arr[0] - r_box),
+                float(h_arr[0] + r_box),
+                float(h_arr[1] - r_box),
+                float(h_arr[1] + r_box),
+                float(h_arr[2] - r_box),
+                float(h_arr[2] + r_box),
+            )
             for cam in active_cams:
                 view = rec.views[cam]
-                pw = view.depth_to_world()
-                val = view.effective_valid_mask()
-                if not val.any():
+                roi = view.project_aabb_to_pixel_roi(lid_aabb, pad_px=4)
+                if roi is None:
                     continue
-                pts = pw[val]
+                v0r, v1r, u0r, u1r = roi
+                pts, _, _ = view.backproject_roi(v0r, v1r, u0r, u1r)
+                if len(pts) == 0:
+                    continue
                 dxy = pts[:, :2] - h_arr[:2]
                 lat = np.abs(dxy @ t_xy)
                 rad_xy = dxy @ u_xy
@@ -1557,8 +1701,9 @@ class AffordanceAnalyzer:
                     delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
                     arc_sel = np.abs(delta) <= max_ang
                     if arc_sel.any():
-                        angles.extend(delta[arc_sel].tolist())
-            if len(angles) < 8:
+                        angle_chunks_h.append(delta[arc_sel])
+            angles_arr_h = np.concatenate(angle_chunks_h) if angle_chunks_h else np.empty((0,), dtype=np.float64)
+            if len(angles_arr_h) < 8:
                 return RevoluteArticulationVerdict(
                     decision="unknown",
                     fixture_id=fixture_id,
@@ -1575,7 +1720,7 @@ class AffordanceAnalyzer:
                     missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
                     metrics=fresh_metrics,
                 )
-            delta_ang = _dominant_angular_cluster_median(angles, half_width_rad=0.15)
+            delta_ang = _dominant_angular_cluster_median(angles_arr_h, half_width_rad=0.15)
             cur_ang_world = ang0 + delta_ang
             cur_pt = (
                 float(hinge_xyz[0] + r_lever * np.cos(cur_ang_world) * u_xy[0]),
@@ -1583,6 +1728,7 @@ class AffordanceAnalyzer:
                 float(hinge_xyz[2] + r_lever * np.sin(cur_ang_world)),
             )
             approach_pt = (cur_pt[0], cur_pt[1], float(cur_pt[2] + 0.08))
+            arc_sample_count = int(len(angles_arr_h))
 
         mag = abs(delta_ang)
         if baseline_state == "open":
@@ -1634,7 +1780,9 @@ class AffordanceAnalyzer:
             metrics={
                 **fresh_metrics,
                 "opening_angle_rad": delta_ang,
-                "arc_sample_count": len(angles),
+                "angle_estimation_mode": angle_estimation_mode,
+                **panel_plane_metrics,
+                "arc_sample_count": arc_sample_count,
                 "active_cameras": list(active_cams),
             },
         )

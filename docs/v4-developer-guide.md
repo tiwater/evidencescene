@@ -92,10 +92,11 @@ before = scene.writer.ingest_frames(
 ```
 
 Other Write-plane operations on the same shared scene:
+- `scene.writer.ingest_frames(frames, ...)` — atomic multi-view ingestion updating surfels, volumetric entity graph (with `entity_graph_mode="auto"|"mask_free"|"mask_assisted"|"hybrid"`, optional `roi_bounds_m` workspace clipping, oblique scanline bridging, and honest `monocular_2d_table_contacts` fallback when stereo depth drops out inside a 2D mask), and 3D clearance field (with fast $O(N)$ isolated-voxel stereo denoising).
 - `scene.writer.track_step(frames, ...)` — fast 30 Hz 4D ROI tracking + intruder / mid-flight-drop / post-release-roll events.
 - `scene.writer.select_surface_target(...)` — provenance-tagged human operator 3D target selection.
-- `scene.writer.bind_entity(...)` — binds a semantic entity ID and atomically promotes any matching anonymous Pillar 1 `obj_*` cluster to the same ID; `register_region(...)` / `register_prismatic_fixture(...)` / `register_revolute_fixture(...)` persist regions & articulation baselines in `SceneStore` (cleared on `scene.reset()`).
-- `scene.writer.mark_entity_held(..., effector_pose_se3=...)` — records held state and persists the tool-local OBB for automatic `swept_clearance(..., held_obb="auto")` lever-arm protection; plus `mark_entity_released(...)`, `mark_entity_relocated(...)`, `publish_entity_lifecycle(...)`, `register_affordance_anchor(...)`.
+- `scene.writer.bind_entity(...)` — binds a semantic entity ID using depth-consistent foreground patch colors and atomically promotes any matching anonymous Pillar 1 `obj_*` cluster to the same ID; `register_region(...)` / `register_prismatic_fixture(...)` / `register_revolute_fixture(...)` persist regions & articulation baselines in `SceneStore` (cleared on `scene.reset()`).
+- `scene.writer.mark_entity_held(..., effector_pose_se3=...)` — records held state and persists the tool-local OBB for automatic `swept_clearance(..., held_obb="auto")` lever-arm protection; plus `mark_entity_released(...)`, `mark_entity_relocated(..., verify=True)` (shadow-tolerant chromaticity, hollow-rim annulus probing, and cross-ID Pillar 1 match reporting), `publish_entity_lifecycle(...)`, `register_affordance_anchor(...)`.
 - `scene.pin_cursor(cursor, label=...)` / `scene.unpin_cursor(cursor)` — pins up to `max_pinned_cursors` milestone revisions (default `8`) against snapshot, RGB-D, and clearance-field sliding-window eviction for long-horizon tasks.
 - Use `PlaneHint.horizontal(height_z_m)` (or `{"height_z_m": z}`) to specify a horizontal tabletop without manual sign negation; `CalibratedRGBDFrame` enforces keyword-only `depth_m` / `rgb_u8` / `intrinsics_3x3` / `world_from_camera_4x4` so argument swaps fail fast.
 
@@ -108,12 +109,12 @@ All Query-plane methods are **strictly read-only and lock-free** (they never mut
 | Current/historical 3D entities, support & containment | `entity_states(at_cursor=... \| expected_cursor=...)` |
 | Ground-truth-free Schur-gated RGB-D visual odometry alignment | `align_vo_frame(frame, at_cursor=... \| expected_cursor=...)` |
 | What physically changed across an action (`before -> after`)? | `scene_delta(before_cursor, after_cursor)` |
-| Did a millimeter-scale 3D ROI change (background-immune)? | `local_roi_change(center, radius_m, before_cursor=..., after_cursor=...)` |
-| Is a 3D swept tool + held-object trajectory clear, blocked, or unknown? | `swept_clearance(waypoints, tool_capsule, held_obb="auto" \| obb, exclude_support_plane_m=...)` |
+| Did a millimeter-scale 3D ROI change (background-immune + signed height/direction)? | `local_roi_change(center, radius_m, before_cursor=..., after_cursor=...)` (`metrics.signed_height_delta_m`, `metrics.volume_change_direction`) |
+| Is a 3D swept tool + held-object trajectory clear, blocked, or unknown? | `swept_clearance(waypoints, tool_capsule, held_obb="auto" \| obb, exclude_support_plane_m=...)` (handles localized start-pose robot `exclude_mask` & denoises isolated stereo spikes) |
 | Is the pre-grasp tool tip free or occupied / did a lift evacuate the site? | `tool_tip_clearance(...)` and `lift_evacuation(...)` |
-| Measure thin 1–15 mm rod/rim/bore/slot & verify mating alignment | `bimodal_foreground(...)`, `precision_feature(...)`, `mating_alignment(...)` |
+| Measure thin 1–15 mm rod/rim/bore/slot/ledge & verify mating alignment | `bimodal_foreground(...)` (`foreground_centroid_xyz_m`, `foreground_top_z_m`), `precision_feature(...)`, `mating_alignment(..., female_feature_or_roi=feature \| [center, r] \| {"roi_center_xyz_m", "radius_m"})` |
 | Cross-check a robot contact receipt against measured geometry | `verify_contact(contact, surface_tol_m=0.022, free_margin_m=0.028, ...)` |
-| 3D structural affordances (`best_proposal`), containment & articulation | `entity_affordances(...)`, `region_containment(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` |
+| 3D structural affordances (`best_proposal`), containment, grasp retention & articulation | `entity_affordances(...)`, `region_containment(...)`, `grasp_retention(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` (3D plane-normal fit) |
 | Task-conditioned observability & revision-aware plan revalidation | `assess_spatial_requirements(...)`, `revalidate_spatial_requirements(...)`, `evaluate_viewpoints(...)` |
 
 ### Plane 3: View (`scene.viewer`) — Human 3D Visualization & Picking

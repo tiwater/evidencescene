@@ -185,6 +185,12 @@ def _pack_voxel_keys(ijk: np.ndarray) -> np.ndarray:
     return ((arr[:, 0] + off) << 42) | ((arr[:, 1] + off) << 21) | (arr[:, 2] + off)
 
 
+_OFFSETS_27 = np.array(
+    [[dx, dy, dz] for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)],
+    dtype=np.int32,
+)
+
+
 def _normalize_waypoint_se3(wp: np.ndarray | Sequence[float]) -> np.ndarray:
     arr = np.asarray(wp, dtype=np.float64)
     if arr.shape == (3,):
@@ -367,6 +373,78 @@ def _classify_probes_observed_free(
     return free_mask
 
 
+def _classify_probes_in_localized_exclude_mask(
+    probes_w: np.ndarray,
+    views: Sequence[CalibratedViewAdapter],
+    *,
+    max_depth_behind_m: float = 0.05,
+    ray_free_margin_m: float = 0.012,
+    max_view_mask_fraction: float = 0.85,
+) -> np.ndarray:
+    """Identify probes inside the start-pose tool volume ``V_tool(T0)`` that project onto a
+    localized robot ``exclude_mask`` where measured depth confirms a physical robot body at ``T0``.
+
+    Epistemic safety invariants:
+    - Skips views with no ``exclude_mask`` or blanket-masked/blind views
+      (``mean(exclude_mask) >= max_view_mask_fraction``).
+    - NEVER clears pixels where ``exclude_mask`` is False (real walls, obstacles, out-of-FOV).
+    - Requires positive confirmation in the view that at least one masked probe inside
+      ``V_tool(T0)`` hits a robot surface at/in front of the probe (``z_raw <= z_exp + max_depth_behind_m``)
+      or has blanked/invalid depth under the localized mask — rejecting synthetic empty-air masks
+      where every masked pixel sees a distant background plane behind ``T0``.
+    - Once a physical robot body at ``T0`` is confirmed in that view, dilated mask-border pixels
+      around ``V_tool(T0)`` whose raw depth reaches strictly behind the probe
+      (``z_raw > z_exp + ray_free_margin_m``) are also recognized as start-pose self-masked border.
+    """
+    n = len(probes_w)
+    if n == 0 or not views:
+        return np.zeros((n,), dtype=bool)
+    self_masked = np.zeros((n,), dtype=bool)
+    for view in views:
+        em = view.exclude_mask
+        if em is None:
+            continue
+        if float(np.mean(em)) >= float(max_view_mask_fraction):
+            continue
+        rem_idx = np.flatnonzero(~self_masked)
+        if len(rem_idx) == 0:
+            break
+        u, v, z_exp = view.project_world_points(probes_w[rem_idx])
+        h, w = view.height, view.width
+        in_fov = (
+            (z_exp >= view.min_depth_m)
+            & (z_exp <= view.max_depth_m)
+            & (u >= 0.0)
+            & (u < float(w))
+            & (v >= 0.0)
+            & (v < float(h))
+        )
+        if not np.any(in_fov):
+            continue
+        sub_idx = rem_idx[in_fov]
+        ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
+        vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
+        in_em = np.asarray(em[vi, ui], dtype=np.bool_)
+        if not np.any(in_em):
+            continue
+        em_idx = sub_idx[in_em]
+        z_raw = view.depth_m[vi[in_em], ui[in_em]].astype(np.float64)
+        z_e = z_exp[in_fov][in_em]
+        valid_raw = np.isfinite(z_raw) & (z_raw >= view.min_depth_m) & (z_raw <= view.max_depth_m)
+        if view.valid_mask is not None:
+            valid_raw &= np.asarray(view.valid_mask[vi[in_em], ui[in_em]], dtype=np.bool_)
+        # Core robot body: raw depth hits robot surface at/in front of probe, or depth was blanked under mask
+        core_robot = (~valid_raw) | (z_raw <= (z_e + float(max_depth_behind_m)))
+        if not np.any(core_robot):
+            continue
+        # Dilated silhouette border around confirmed robot body where raw depth reaches strictly behind probe
+        border_bg = valid_raw & (z_raw > (z_e + float(ray_free_margin_m)))
+        confirmed = core_robot | border_bg
+        if np.any(confirmed):
+            self_masked[em_idx[confirmed]] = True
+    return self_masked
+
+
 def _view_calibration_sig(view: CalibratedViewAdapter) -> bytes:
     """Fast 16-byte fingerprint of camera intrinsics, pose, resolution, and valid depth range."""
     h = hashlib.blake2b(digest_size=16)
@@ -444,6 +522,7 @@ class _ClearanceFieldSnapshot:
     voxel_keys: np.ndarray
     voxel_xyz: np.ndarray
     views_by_cam: Mapping[str, CalibratedViewAdapter]
+    denoised_isolated_voxel_count: int = 0
 
 
 class VolumetricClearanceField:
@@ -455,12 +534,20 @@ class VolumetricClearanceField:
         voxel_size_m: float = 0.008,
         max_voxels: int = 40000,
         max_retained_versions: int = 32,
+        min_voxel_neighbors: int = 2,
+        denoise_radius_m: float | None = None,
     ) -> None:
         if not math.isfinite(voxel_size_m) or voxel_size_m <= 0.0:
             raise ValueError("voxel_size_m must be finite and positive")
         self.voxel_size_m = float(voxel_size_m)
         self.max_voxels = max(256, int(max_voxels))
         self.max_retained_versions = max(1, int(max_retained_versions))
+        self.min_voxel_neighbors = max(0, int(min_voxel_neighbors))
+        self.denoise_radius_m = (
+            float(denoise_radius_m)
+            if denoise_radius_m is not None
+            else max(3.0 * self.voxel_size_m, 0.024)
+        )
         self._snap_lock = threading.RLock()
         self._version = 0
         self._voxel_keys: np.ndarray = np.empty((0,), dtype=np.int64)
@@ -477,6 +564,7 @@ class VolumetricClearanceField:
         self._cache_reuse_count = 0
         self._calibration_invalidations = 0
         self._carved_voxels_total = 0
+        self._denoised_voxels_total = 0
 
     @property
     def version(self) -> int:
@@ -515,6 +603,7 @@ class VolumetricClearanceField:
                 "cache_reuse_count": int(self._cache_reuse_count),
                 "calibration_invalidations": int(self._calibration_invalidations),
                 "carved_voxels_total": int(self._carved_voxels_total),
+                "denoised_voxels_total": int(self._denoised_voxels_total),
                 "retained_versions": len(self._snapshots),
                 "max_retained_versions": int(self.max_retained_versions),
                 "occupied_voxel_count": int(len(self._voxel_xyz)),
@@ -537,6 +626,7 @@ class VolumetricClearanceField:
             self._cache_reuse_count = 0
             self._calibration_invalidations = 0
             self._carved_voxels_total = 0
+            self._denoised_voxels_total = 0
 
     def integrate_views(
         self,
@@ -643,6 +733,40 @@ class VolumetricClearanceField:
             merged_keys = merged_keys[pick]
             merged_xyz = merged_xyz[pick]
 
+        # 5. Fast O(N) two-grid coarse isolated-voxel denoising (~0.3 ms for 10k voxels):
+        #    drops isolated 1-2 voxel floating stereo depth spikes without building a KD-tree,
+        #    while preserving all real thin rods/walls (>=3 voxels in 3x3x3 neighborhood).
+        denoised_count = 0
+        if self.min_voxel_neighbors > 0 and len(merged_xyz) > self.min_voxel_neighbors + 1:
+            k_req = self.min_voxel_neighbors + 1
+            cell_m = max(self.denoise_radius_m, 3.0 * self.voxel_size_m, 0.020)
+            inv_c = 1.0 / cell_m
+            c_ijk = np.floor(merged_xyz * inv_c).astype(np.int32)
+            c_keys = _pack_voxel_keys(c_ijk)
+            uniq_ck, inv_ck, cnt_ck = np.unique(c_keys, return_inverse=True, return_counts=True)
+            suspect_mask = cnt_ck[inv_ck] < k_req
+            if np.any(suspect_mask):
+                b_keys = _pack_voxel_keys(np.floor((merged_xyz + 0.5 * cell_m) * inv_c).astype(np.int32))
+                _, inv_b, cnt_b = np.unique(b_keys, return_inverse=True, return_counts=True)
+                suspect_mask &= cnt_b[inv_b] < k_req
+            if np.any(suspect_mask):
+                susp_idx = np.flatnonzero(suspect_mask)
+                s_ijk = c_ijk[susp_idx]  # (M, 3)
+                nbr_ijk = (s_ijk[:, None, :] + _OFFSETS_27[None, :, :]).reshape(-1, 3)
+                nbr_keys = _pack_voxel_keys(nbr_ijk)
+                pos = np.searchsorted(uniq_ck, nbr_keys)
+                pos_c = np.minimum(pos, len(uniq_ck) - 1)
+                matched = (pos < len(uniq_ck)) & (uniq_ck[pos_c] == nbr_keys)
+                nbr_counts = np.where(matched, cnt_ck[pos_c], 0).reshape(len(susp_idx), 27).sum(axis=1)
+                drop_susp = susp_idx[nbr_counts < k_req]
+                if len(drop_susp) > 0 and len(drop_susp) < len(merged_xyz):
+                    keep_nn = np.ones((len(merged_xyz),), dtype=bool)
+                    keep_nn[drop_susp] = False
+                    merged_keys = merged_keys[keep_nn]
+                    merged_xyz = merged_xyz[keep_nn]
+                    denoised_count = int(len(drop_susp))
+                    self._denoised_voxels_total += denoised_count
+
         merged_keys.setflags(write=False)
         merged_xyz.setflags(write=False)
 
@@ -658,6 +782,7 @@ class VolumetricClearanceField:
                 voxel_keys=merged_keys,
                 voxel_xyz=merged_xyz,
                 views_by_cam=MappingProxyType(dict(self._views_by_cam)),
+                denoised_isolated_voxel_count=denoised_count,
             )
             self._snapshots[ver] = snap
             self._snapshot_order.append(ver)
@@ -848,12 +973,15 @@ class VolumetricClearanceField:
             excl_obbs.append((c0_w, R0_w, h0_pad))
 
         # Opt-in: exclude voxels belonging to the robot's own tool capsule(s) at initial pose T0 = waypoints[0]
-        if exclude_initial_tool_volume:
-            T0_init = wps[0]
-            R0_t, p0_t = T0_init[:3, :3], T0_init[:3, 3]
-            for cap in capsules:
-                a0_w = R0_t @ np.asarray(cap.p0_local_m, dtype=np.float64) + p0_t
-                a1_w = R0_t @ np.asarray(cap.p1_local_m, dtype=np.float64) + p0_t
+        T0_init = wps[0]
+        R0_t, p0_t = T0_init[:3, :3], T0_init[:3, 3]
+        start_tool_capsules: list[tuple[np.ndarray, np.ndarray, float]] = []
+        for cap in capsules:
+            a0_w = R0_t @ np.asarray(cap.p0_local_m, dtype=np.float64) + p0_t
+            a1_w = R0_t @ np.asarray(cap.p1_local_m, dtype=np.float64) + p0_t
+            r_self_pad = float(cap.radius_m) + max(0.022, self.voxel_size_m + 0.014)
+            start_tool_capsules.append((a0_w, a1_w, r_self_pad))
+            if exclude_initial_tool_volume:
                 r_pad = float(cap.radius_m) + self.voxel_size_m + 0.008
                 excl_tool_capsules.append((a0_w, a1_w, r_pad))
 
@@ -878,6 +1006,14 @@ class VolumetricClearanceField:
                 return np.zeros((len(pts_w),), dtype=bool)
             hit = np.zeros((len(pts_w),), dtype=bool)
             for a_w, b_w, r_pad in excl_tool_capsules:
+                hit |= _capsule_sdf_points(pts_w, a_w, b_w, r_pad) <= 1e-6
+            return hit
+
+        def _mask_in_start_tool_volume(pts_w: np.ndarray) -> np.ndarray:
+            if len(pts_w) == 0 or not start_tool_capsules:
+                return np.zeros((len(pts_w),), dtype=bool)
+            hit = np.zeros((len(pts_w),), dtype=bool)
+            for a_w, b_w, r_pad in start_tool_capsules:
                 hit |= _capsule_sdf_points(pts_w, a_w, b_w, r_pad) <= 1e-6
             return hit
 
@@ -1026,6 +1162,24 @@ class VolumetricClearanceField:
                 self_occ |= _mask_in_tool_excluded_volumes(probes_flat[unfree_idx])
             if np.any(self_occ):
                 free_flat_all[unfree_idx[self_occ]] = True
+        # Start-pose robot self-masking: probes strictly inside V_tool(T0) that project onto a localized
+        # robot `exclude_mask` confirmed by a physical robot body depth surface at T0 are self-cleared
+        # without ever touching downstream masked corridors, empty-air masks, or behind-wall blind pockets.
+        self_masked_start_probes = 0
+        if start_tool_capsules and active_views and any(v.exclude_mask is not None for v in active_views) and np.any(~free_flat_all):
+            unfree_idx = np.flatnonzero(~free_flat_all)
+            in_t0 = _mask_in_start_tool_volume(probes_flat[unfree_idx])
+            if np.any(in_t0):
+                t0_idx = unfree_idx[in_t0]
+                robot_masked = _classify_probes_in_localized_exclude_mask(
+                    probes_flat[t0_idx],
+                    active_views,
+                    max_depth_behind_m=max(0.05, max(cap_radii) + 0.03),
+                    ray_free_margin_m=ray_free_margin_m,
+                )
+                if np.any(robot_masked):
+                    free_flat_all[t0_idx[robot_masked]] = True
+                    self_masked_start_probes = int(np.sum(robot_masked))
         # When `exclude_support_plane_m` is explicitly opted in, probes inside the tabletop
         # contact band are cleared ONLY if a calibrated ray positively reaches the support surface
         # (never clearing probes behind a foreground occluder!).
@@ -1196,6 +1350,8 @@ class VolumetricClearanceField:
             "excluded_held_voxel_count": int(excluded_held_voxels),
             "excluded_tool_voxel_count": int(excluded_tool_voxels),
             "excluded_support_voxel_count": int(excluded_support_voxels),
+            "self_masked_start_probe_count": int(self_masked_start_probes),
+            "denoised_isolated_voxel_count": int(snap.denoised_isolated_voxel_count) if snap is not None else 0,
             "exclude_support_plane_m": float(exclude_support_plane_m) if exclude_support_plane_m is not None else None,
             "excluded_entity_ids": list(all_exclude_ids),
             "active_camera_count": len(active_views),
