@@ -683,6 +683,7 @@ class SceneService:
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
                     drop_stale_observation=bool(p.get("drop_stale_observation", False)),
                     camera_fusion_policy=str(p.get("camera_fusion_policy", "auto")),
+                    unmerge_crowded_clusters=p.get("unmerge_crowded_clusters", "auto"),
                 )
                 return json_sanitize(res)
 
@@ -813,6 +814,7 @@ class SceneService:
                     mask_hints=coerced_masks,
                     update_entity_graph=bool(p.get("update_entity_graph", True)),
                     update_clearance_field=bool(p.get("update_clearance_field", True)),
+                    unmerge_crowded_clusters=bool(p.get("unmerge_crowded_clusters", True)),
                     clock_id=p.get("clock_id"),
                     observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
@@ -1309,6 +1311,7 @@ class SceneService:
         if query_name == "propose_drop_slots":
             at_cur, _ = self._resolve_read_cursors(scene, p)
             cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur)
+            raw_stack_h = p.get("max_stack_height_m")
             res = ev.propose_drop_slots(
                 str(p["region_id"]),
                 item_footprint_xy_m=p.get("item_footprint_xy_m"),
@@ -1316,6 +1319,9 @@ class SceneService:
                 max_slots=int(p.get("max_slots", 4)),
                 min_wall_margin_m=float(p.get("min_wall_margin_m", 0.015)),
                 min_clearance_m=float(p.get("min_clearance_m", 0.020)),
+                allow_stable_stacking=bool(p.get("allow_stable_stacking", False)),
+                max_stack_height_m=float(raw_stack_h) if raw_stack_h is not None else None,
+                packing_mode=str(p.get("packing_mode", "balanced")),
                 cursor=at_cur,
                 clearance_field=cf,
                 clearance_field_version=cf_ver,

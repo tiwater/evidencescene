@@ -18,6 +18,7 @@ Implements EvidenceScene v4 Pillar 1:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import heapq
 import math
 import time
 from types import MappingProxyType
@@ -1248,6 +1249,463 @@ def _split_vertical_air_gap_3d(
     return parts
 
 
+def _normalize_unmerge_mode(value: str | bool | None) -> str:
+    if isinstance(value, bool):
+        return "always" if value else "off"
+    if value is None:
+        return "auto"
+    norm = str(value).strip().lower()
+    if norm in ("off", "none", "false", "0"):
+        return "off"
+    if norm in ("receptacles", "receptacle"):
+        return "receptacles"
+    if norm == "auto":
+        return "auto"
+    if norm in ("always", "true", "1", "on"):
+        return "always"
+    raise ValueError(
+        f"Unsupported unmerge_crowded_clusters={value!r}; expected 'off', 'receptacles', 'auto', 'always', or bool"
+    )
+
+
+def _xy_pca_extents(pts_xy: np.ndarray, *, pad_m: float = 0.004) -> tuple[float, float]:
+    if len(pts_xy) < 3:
+        return 0.0, 0.0
+    centered = pts_xy - pts_xy.mean(axis=0, keepdims=True)
+    cov = (centered.T @ centered) / float(len(pts_xy))
+    _, evecs = np.linalg.eigh(cov)
+    proj_min = centered @ evecs[:, 0]
+    proj_maj = centered @ evecs[:, 1]
+    e_min = float(np.percentile(proj_min, 97) - np.percentile(proj_min, 3)) + pad_m
+    e_maj = float(np.percentile(proj_maj, 97) - np.percentile(proj_maj, 3)) + pad_m
+    if e_min > e_maj:
+        e_min, e_maj = e_maj, e_min
+    return e_min, e_maj
+
+
+def _unmerge_crowded_pile_cluster(
+    pts_w: np.ndarray,
+    rgb_u8: np.ndarray,
+    cam_indices: np.ndarray,
+    *,
+    cell_m: float = 0.006,
+    min_cluster_points: int = 16,
+    min_span_m: float = 0.072,
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None:
+    """Split a merged crowded-pile 3D cluster into individual touching objects without over-splitting single solids.
+
+    Combines two physical cues on a fine top-surface 2D XY height + CIE-Lab grid:
+      1. Core-seeded chromatic + height-step separation (splits touching objects of distinct Lab chroma
+         or distinct flat top elevations while remaining immune to side-wall shading and anti-aliased seams);
+      2. Same-color height-valley / multi-dome downhill watershed (splits touching same-color rounded/domed
+         objects separated by an explicit >= 8 mm vertical valley or XY pinch).
+
+    Strict anti-over-segmentation guards reject any split that yields thin strips (< 18 mm minor extent),
+    concentric caps/necks (< 22 mm XY centroid separation), or noisy low-contrast textures.
+    """
+    eff_min_pts = max(10, int(min_cluster_points))
+    if len(pts_w) < max(24, 2 * eff_min_pts):
+        return None
+    xy = pts_w[:, :2]
+    z = pts_w[:, 2]
+    x_min, y_min = float(xy[:, 0].min()), float(xy[:, 1].min())
+    x_max, y_max = float(xy[:, 0].max()), float(xy[:, 1].max())
+    span_x = x_max - x_min
+    span_y = y_max - y_min
+    if max(span_x, span_y) < float(min_span_m) or min(span_x, span_y) < 0.022:
+        return None
+
+    pitch = max(0.0055, min(0.006, float(cell_m)), max(span_x, span_y) / 64.0)
+    nx = max(4, min(72, int(math.floor(span_x / pitch)) + 1))
+    ny = max(4, min(72, int(math.floor(span_y / pitch)) + 1))
+    ix = np.clip(np.floor((xy[:, 0] - x_min) / pitch).astype(np.int32), 0, nx - 1)
+    iy = np.clip(np.floor((xy[:, 1] - y_min) / pitch).astype(np.int32), 0, ny - 1)
+
+    z_grid = np.full((ny, nx), -np.inf, dtype=np.float64)
+    np.maximum.at(z_grid, (iy, ix), z)
+    occ_raw = np.isfinite(z_grid)
+    if int(occ_raw.sum()) < 10:
+        return None
+
+    # Compute top-surface CIE-Lab mean per cell (within 12 mm of local z_max to avoid dark side-wall shadows)
+    pt_zmax = z_grid[iy, ix]
+    top_sel = (pt_zmax - z) <= 0.012
+    if not np.any(top_sel):
+        top_sel = np.ones(len(pts_w), dtype=bool)
+    lab_top = cv2.cvtColor(
+        np.ascontiguousarray(rgb_u8[top_sel], dtype=np.uint8).reshape(1, -1, 3),
+        cv2.COLOR_RGB2LAB,
+    ).reshape(-1, 3).astype(np.float64)
+    lab_sum = np.zeros((ny, nx, 3), dtype=np.float64)
+    lab_cnt = np.zeros((ny, nx), dtype=np.int32)
+    np.add.at(lab_sum, (iy[top_sel], ix[top_sel]), lab_top)
+    np.add.at(lab_cnt, (iy[top_sel], ix[top_sel]), 1)
+    has_lab = lab_cnt > 0
+    lab_mean = np.zeros((ny, nx, 3), dtype=np.float64)
+    lab_mean[has_lab] = lab_sum[has_lab] / lab_cnt[has_lab, None]
+
+    # Close 1-cell interior stride subsampling holes so sparse depth grids never crack a single flat solid
+    occ = ndimage.binary_closing(occ_raw, structure=np.ones((3, 3), dtype=bool))
+    holes = occ & (~occ_raw)
+    if np.any(holes):
+        hrs, hcs = np.nonzero(holes)
+        for r_h, c_h in zip(hrs.tolist(), hcs.tolist()):
+            r0_w, r1_w = max(0, r_h - 1), min(ny, r_h + 2)
+            c0_w, c1_w = max(0, c_h - 1), min(nx, c_h + 2)
+            patch_o = occ_raw[r0_w:r1_w, c0_w:c1_w]
+            if np.any(patch_o):
+                z_grid[r_h, c_h] = float(np.median(z_grid[r0_w:r1_w, c0_w:c1_w][patch_o]))
+                patch_l = has_lab[r0_w:r1_w, c0_w:c1_w]
+                if np.any(patch_l):
+                    lab_mean[r_h, c_h] = lab_mean[r0_w:r1_w, c0_w:c1_w][patch_l].mean(axis=0)
+                    has_lab[r_h, c_h] = True
+            else:
+                occ[r_h, c_h] = False
+
+    # Reject hollow annular rings (bowls/cups/bins whose interior floor is below foreground threshold)
+    filled_occ = ndimage.binary_fill_holes(occ)
+    interior_void = filled_occ & (~occ)
+    if int(np.sum(interior_void)) >= max(4, int(0.18 * int(np.sum(filled_occ)))):
+        return None
+
+    # Cue 1: 4-neighbor top-surface chroma-Lab & height-step boundary detection
+    max_dlab = np.zeros((ny, nx), dtype=np.float64)
+    max_dz = np.zeros((ny, nx), dtype=np.float64)
+    for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        r0_s, r1_s = max(0, -dr), ny - max(0, dr)
+        c0_s, c1_s = max(0, -dc), nx - max(0, dc)
+        r0_n, r1_n = max(0, dr), ny - max(0, -dr)
+        c0_n, c1_n = max(0, dc), nx - max(0, -dc)
+        both = occ[r0_s:r1_s, c0_s:c1_s] & occ[r0_n:r1_n, c0_n:c1_n]
+        if not np.any(both):
+            continue
+        z_s = z_grid[r0_s:r1_s, c0_s:c1_s]
+        z_n = z_grid[r0_n:r1_n, c0_n:c1_n]
+        dz_b = np.abs(z_s[both] - z_n[both])
+        l_s = lab_mean[r0_s:r1_s, c0_s:c1_s]
+        l_n = lab_mean[r0_n:r1_n, c0_n:c1_n]
+        dl_b = l_s[both] - l_n[both]
+        # OpenCV Lab uint8: L_u8 = 2.55*L_cie; weight L lightly for shadow invariance
+        dlab_b = np.sqrt(0.06 * (dl_b[:, 0] ** 2) + (dl_b[:, 1] ** 2) + (dl_b[:, 2] ** 2))
+        cur_dz = max_dz[r0_s:r1_s, c0_s:c1_s]
+        cur_dlab = max_dlab[r0_s:r1_s, c0_s:c1_s]
+        cur_dz[both] = np.maximum(cur_dz[both], dz_b)
+        cur_dlab[both] = np.maximum(cur_dlab[both], dlab_b)
+
+    core = occ & (max_dlab < 18.0) & (max_dz < 0.012)
+    struct4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=np.int32)
+    core_lbl, n_core = ndimage.label(core, structure=struct4)
+
+    reg_grid = np.zeros((ny, nx), dtype=np.int32)
+    valid_cores: list[int] = []
+    if n_core >= 2:
+        c_counts = np.bincount(core_lbl.ravel())
+        valid_cores = [int(cid) for cid in range(1, len(c_counts)) if int(c_counts[cid]) >= 3]
+
+    if len(valid_cores) >= 2:
+        # Multi-source priority expansion from core seeds into remaining boundary/wall occupied cells
+        seed_lab: dict[int, np.ndarray] = {}
+        seed_z: dict[int, float] = {}
+        heap: list[tuple[float, int, int, int]] = []
+        best_cost = np.full((ny, nx), np.inf, dtype=np.float64)
+        for new_id, old_cid in enumerate(valid_cores, start=1):
+            cmask = core_lbl == old_cid
+            reg_grid[cmask] = new_id
+            seed_lab[new_id] = lab_mean[cmask].mean(axis=0)
+            seed_z[new_id] = float(np.median(z_grid[cmask]))
+            rs, cs = np.nonzero(cmask)
+            best_cost[rs, cs] = 0.0
+            for r_i, c_i in zip(rs.tolist(), cs.tolist()):
+                heapq.heappush(heap, (0.0, new_id, r_i, c_i))
+
+        nbrs8 = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0), (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
+        while heap:
+            cost, lid, r_i, c_i = heapq.heappop(heap)
+            if cost > best_cost[r_i, c_i] + 1e-12:
+                continue
+            s_lab = seed_lab[lid]
+            s_z = seed_z[lid]
+            for dr, dc, step_w in nbrs8:
+                nr, nc = r_i + dr, c_i + dc
+                if not (0 <= nr < ny and 0 <= nc < nx) or not occ[nr, nc]:
+                    continue
+                if reg_grid[nr, nc] == lid and best_cost[nr, nc] == 0.0:
+                    continue
+                dl_v = lab_mean[nr, nc] - s_lab
+                dlab_v = math.sqrt(0.06 * dl_v[0] * dl_v[0] + dl_v[1] * dl_v[1] + dl_v[2] * dl_v[2])
+                dz_v = abs(float(z_grid[nr, nc]) - s_z)
+                ncost = cost + 0.35 * step_w + (dlab_v / 14.0) + (dz_v / 0.014)
+                if ncost < best_cost[nr, nc]:
+                    best_cost[nr, nc] = ncost
+                    reg_grid[nr, nc] = lid
+                    heapq.heappush(heap, (ncost, lid, nr, nc))
+
+        # Validate & merge adjacent Cue-1 regions that lack genuine chromatic/height separation or real 2D extent
+        reg_ids = sorted(int(v) for v in np.unique(reg_grid) if int(v) > 0)
+        parent: dict[int, int] = {rid: rid for rid in reg_ids}
+        cluster_z_min = float(z.min())
+
+        def _find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def _reg_stats(rid_set: set[int]) -> dict[str, Any]:
+            gmask = np.isin(reg_grid, list(rid_set)) if len(rid_set) > 1 else (reg_grid == next(iter(rid_set)))
+            pmask = gmask[iy, ix]
+            p_xy = xy[pmask]
+            n_pts = int(np.sum(pmask))
+            if n_pts < 3:
+                return {"n_pts": n_pts, "minor": 0.0, "major": 0.0, "cx": 0.0, "cy": 0.0, "lab_mean": np.zeros(3), "lab_std": 99.0, "z_med": 0.0, "z_iqr": 99.0, "z_min": 0.0}
+            e_min, e_maj = _xy_pca_extents(p_xy, pad_m=pitch)
+            cx_r, cy_r = float(np.median(p_xy[:, 0])), float(np.median(p_xy[:, 1]))
+            l_cells = lab_mean[gmask & has_lab]
+            if len(l_cells) > 0:
+                l_mu = l_cells.mean(axis=0)
+                dl_c = l_cells - l_mu[None, :]
+                l_std = float(np.sqrt(np.mean(0.06 * dl_c[:, 0] ** 2 + dl_c[:, 1] ** 2 + dl_c[:, 2] ** 2)))
+            else:
+                l_mu = np.zeros(3)
+                l_std = 99.0
+            z_cells = z_grid[gmask]
+            q25, q50, q75 = _fast_quantiles_1d(z_cells, (0.25, 0.50, 0.75))
+            return {
+                "n_pts": n_pts,
+                "minor": e_min,
+                "major": e_maj,
+                "cx": cx_r,
+                "cy": cy_r,
+                "lab_mean": l_mu,
+                "lab_std": l_std,
+                "z_med": q50,
+                "z_iqr": q75 - q25,
+                "z_min": float(np.min(z[pmask])),
+            }
+
+        # Iteratively merge pairs that fail contrast / minimum extent / centroid separation guards
+        for _ in range(len(reg_ids)):
+            groups: dict[int, set[int]] = {}
+            for rid in reg_ids:
+                groups.setdefault(_find(rid), set()).add(rid)
+            roots = sorted(groups.keys())
+            if len(roots) <= 1:
+                break
+            stats = {rt: _reg_stats(groups[rt]) for rt in roots}
+            merged_any = False
+            # First merge any undersized fragment into its closest neighbor
+            for rt in roots:
+                st = stats[rt]
+                if st["n_pts"] < eff_min_pts or st["minor"] < 0.018 or st["major"] < 0.020:
+                    best_other = min(
+                        (o for o in roots if o != rt),
+                        key=lambda o: math.hypot(st["cx"] - stats[o]["cx"], st["cy"] - stats[o]["cy"]),
+                    )
+                    parent[_find(rt)] = _find(best_other)
+                    merged_any = True
+                    break
+            if merged_any:
+                continue
+            # Then verify pairwise separation between every remaining pair
+            for i in range(len(roots)):
+                for j in range(i + 1, len(roots)):
+                    ra, rb = roots[i], roots[j]
+                    sa, sb = stats[ra], stats[rb]
+                    cdist = math.hypot(sa["cx"] - sb["cx"], sa["cy"] - sb["cy"])
+                    dl_ab = sa["lab_mean"] - sb["lab_mean"]
+                    dlab_ab = math.sqrt(0.06 * dl_ab[0] ** 2 + dl_ab[1] ** 2 + dl_ab[2] ** 2)
+                    color_sep = (dlab_ab >= 24.0) and (dlab_ab >= 1.5 * max(sa["lab_std"], sb["lab_std"], 5.0))
+                    dz_ab = abs(sa["z_med"] - sb["z_med"])
+                    tall_s, short_s = (sa, sb) if sa["z_med"] >= sb["z_med"] else (sb, sa)
+                    # Reject splitting a cantilevered upper branch off a same-color tall post (`short.z_min >> tall.z_min`)
+                    not_cantilever_arm = (short_s["z_min"] - tall_s["z_min"]) <= 0.035
+                    rel_h = max(tall_s["z_med"] - cluster_z_min, 0.05)
+                    height_sep = (
+                        (dz_ab >= max(0.018, 0.18 * rel_h))
+                        and not_cantilever_arm
+                        and (sa["z_iqr"] <= 0.025)
+                        and (sb["z_iqr"] <= 0.025)
+                    )
+                    if cdist < 0.022 or not (color_sep or height_sep):
+                        parent[_find(rb)] = _find(ra)
+                        merged_any = True
+                        break
+                if merged_any:
+                    break
+            if not merged_any:
+                break
+
+        # Compact final Cue-1 labels (recover all occupied cells if Cue 1 merged back to a single region)
+        remap: dict[int, int] = {}
+        new_grid = np.zeros_like(reg_grid)
+        for rid in reg_ids:
+            root = _find(rid)
+            if root not in remap:
+                remap[root] = len(remap) + 1
+            new_grid[reg_grid == rid] = remap[root]
+        if len(remap) <= 1:
+            new_grid[occ] = 1
+        else:
+            unassigned = occ & (new_grid == 0)
+            if np.any(unassigned):
+                urs, ucs = np.nonzero(unassigned)
+                assigned_rs, assigned_cs = np.nonzero(new_grid > 0)
+                if len(assigned_rs) > 0:
+                    a_rc = np.column_stack([assigned_rs, assigned_cs]).astype(np.float64)
+                    u_rc = np.column_stack([urs, ucs]).astype(np.float64)
+                    d2 = np.sum((u_rc[:, None, :] - a_rc[None, :, :]) ** 2, axis=2)
+                    nearest_a = np.argmin(d2, axis=1)
+                    new_grid[urs, ucs] = new_grid[assigned_rs[nearest_a], assigned_cs[nearest_a]]
+        reg_grid = new_grid
+    else:
+        reg_grid[occ] = 1
+
+    # Cue 2: Same-color multi-dome / height-valley downhill watershed on any still-large sub-region
+    final_masks: list[np.ndarray] = []
+    cue1_ids = sorted(int(v) for v in np.unique(reg_grid) if int(v) > 0)
+    nbrs8 = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0), (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
+
+    for cid in cue1_ids:
+        sub_occ = reg_grid == cid
+        sub_pmask = sub_occ[iy, ix]
+        n_sub_pts = int(np.sum(sub_pmask))
+        if n_sub_pts < max(24, 2 * eff_min_pts):
+            final_masks.append(sub_occ)
+            continue
+        sub_xy = xy[sub_pmask]
+        sub_span = max(float(sub_xy[:, 0].max() - sub_xy[:, 0].min()), float(sub_xy[:, 1].max() - sub_xy[:, 1].min()))
+        if sub_span < float(min_span_m):
+            final_masks.append(sub_occ)
+            continue
+
+        # Normalized Gaussian smoothing of heightfield inside `sub_occ`
+        z_fill = np.where(sub_occ, z_grid, 0.0)
+        w_num = ndimage.gaussian_filter(z_fill, sigma=0.75, mode="nearest")
+        w_den = ndimage.gaussian_filter(sub_occ.astype(np.float64), sigma=0.75, mode="nearest")
+        z_smooth = np.where(sub_occ & (w_den > 1e-6), w_num / np.maximum(w_den, 1e-6), -np.inf)
+
+        win = max(3, int(round(0.026 / pitch)) | 1)
+        z_dil = ndimage.maximum_filter(z_smooth, size=win, mode="constant", cval=-np.inf)
+        is_peak = sub_occ & np.isfinite(z_smooth) & (z_smooth >= (z_dil - 1e-6))
+        pk_lbl, n_pk = ndimage.label(is_peak, structure=np.ones((3, 3), dtype=np.int32))
+        if n_pk < 2:
+            final_masks.append(sub_occ)
+            continue
+
+        raw_peaks: list[tuple[float, int, int]] = []
+        for pid in range(1, n_pk + 1):
+            prs, pcs = np.nonzero(pk_lbl == pid)
+            pr = int(round(float(np.mean(prs))))
+            pc = int(round(float(np.mean(pcs))))
+            if not sub_occ[pr, pc]:
+                best_k = int(np.argmax(z_smooth[prs, pcs]))
+                pr, pc = int(prs[best_k]), int(pcs[best_k])
+            raw_peaks.append((float(z_smooth[pr, pc]), pr, pc))
+        raw_peaks.sort(key=lambda item: item[0], reverse=True)
+
+        kept_peaks: list[tuple[float, int, int]] = []
+        for pz, pr, pc in raw_peaks:
+            ok_peak = True
+            for qz, qr, qc in kept_peaks:
+                dist_m = math.hypot((pr - qr) * pitch, (pc - qc) * pitch)
+                if dist_m < 0.026:
+                    ok_peak = False
+                    break
+                n_samp = max(10, int(round(2.5 * math.hypot(pr - qr, pc - qc))))
+                ts = np.linspace(0.0, 1.0, n_samp)
+                srs = np.clip(np.rint(pr + ts * (qr - pr)).astype(np.int32), 0, ny - 1)
+                scs = np.clip(np.rint(pc + ts * (qc - pc)).astype(np.int32), 0, nx - 1)
+                mid_occ = sub_occ[srs[1:-1], scs[1:-1]]
+                # Require a continuously observed surface bridge with a genuine >= 9 mm height valley
+                # (never split flat boxes across sparse subsampling holes or hollow annular rims!)
+                if float(np.mean(mid_occ)) < 0.65:
+                    ok_peak = False
+                    break
+                mid_zs = z_smooth[srs[1:-1][mid_occ], scs[1:-1][mid_occ]]
+                if len(mid_zs) < 2:
+                    ok_peak = False
+                    break
+                z_saddle = float(np.min(mid_zs))
+                valley_depth = min(pz, qz) - z_saddle
+                if valley_depth < 0.009:
+                    ok_peak = False
+                    break
+            if ok_peak:
+                kept_peaks.append((pz, pr, pc))
+            if len(kept_peaks) >= 12:
+                break
+
+        if len(kept_peaks) < 2:
+            final_masks.append(sub_occ)
+            continue
+
+        # Downhill watershed from surviving dome peaks
+        ws_lbl = np.zeros((ny, nx), dtype=np.int32)
+        ws_cost = np.full((ny, nx), np.inf, dtype=np.float64)
+        ws_heap: list[tuple[float, int, int, int]] = []
+        for pid, (_, pr, pc) in enumerate(kept_peaks, start=1):
+            ws_lbl[pr, pc] = pid
+            ws_cost[pr, pc] = 0.0
+            heapq.heappush(ws_heap, (0.0, pid, pr, pc))
+        while ws_heap:
+            cost, pid, r_i, c_i = heapq.heappop(ws_heap)
+            if cost > ws_cost[r_i, c_i] + 1e-12:
+                continue
+            zc = float(z_smooth[r_i, c_i])
+            for dr, dc, step_w in nbrs8:
+                nr, nc = r_i + dr, c_i + dc
+                if not (0 <= nr < ny and 0 <= nc < nx) or not sub_occ[nr, nc]:
+                    continue
+                zn = float(z_smooth[nr, nc])
+                uphill = max(0.0, zn - zc)
+                ncost = cost + 12.0 * uphill + 0.0015 * step_w
+                if ncost < ws_cost[nr, nc]:
+                    ws_cost[nr, nc] = ncost
+                    ws_lbl[nr, nc] = pid
+                    heapq.heappush(ws_heap, (ncost, pid, nr, nc))
+
+        valid_pids: list[int] = []
+        for pid in range(1, len(kept_peaks) + 1):
+            bmask = ws_lbl == pid
+            bpmask = bmask[iy, ix]
+            if int(np.sum(bpmask)) < eff_min_pts:
+                continue
+            e_min, e_maj = _xy_pca_extents(xy[bpmask], pad_m=pitch)
+            if e_min >= 0.018 and e_maj >= 0.020:
+                valid_pids.append(pid)
+
+        if len(valid_pids) < 2:
+            final_masks.append(sub_occ)
+            continue
+
+        # Reassign any unassigned/invalid cells in `sub_occ` to nearest valid peak
+        valid_set = set(valid_pids)
+        orphans = sub_occ & (~np.isin(ws_lbl, valid_pids))
+        if np.any(orphans):
+            ors, ocs = np.nonzero(orphans)
+            pk_rc = np.array([(kept_peaks[p - 1][1], kept_peaks[p - 1][2]) for p in valid_pids], dtype=np.float64)
+            o_rc = np.column_stack([ors, ocs]).astype(np.float64)
+            d2 = np.sum((o_rc[:, None, :] - pk_rc[None, :, :]) ** 2, axis=2)
+            nearest = np.argmin(d2, axis=1)
+            for k_i, (r_o, c_o) in enumerate(zip(ors.tolist(), ocs.tolist())):
+                ws_lbl[r_o, c_o] = valid_pids[int(nearest[k_i])]
+
+        for pid in valid_pids:
+            final_masks.append(ws_lbl == pid)
+
+    if len(final_masks) < 2:
+        return None
+
+    parts: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    for fmask in final_masks:
+        psel = fmask[iy, ix]
+        if int(np.sum(psel)) >= eff_min_pts:
+            parts.append((pts_w[psel], rgb_u8[psel], cam_indices[psel]))
+    if len(parts) < 2:
+        return None
+    return parts
+
+
 def _cluster_mask_free_3d(
     pts_w: np.ndarray,
     rgb_u8: np.ndarray,
@@ -1259,6 +1717,8 @@ def _cluster_mask_free_3d(
     views: Sequence[CalibratedViewAdapter] | None = None,
     sub_rc: np.ndarray | None = None,
     view_sub_shapes: Sequence[tuple[int, int]] | None = None,
+    unmerge_crowded_clusters: str | bool = "auto",
+    receptacle_bounds_xy: Sequence[tuple[float, float, float, float]] = (),
 ) -> list[dict[str, Any]]:
     """Fast 2D-XY column connected-component clustering with vertical air-gap & concave-cavity splitting.
 
@@ -1339,6 +1799,30 @@ def _cluster_mask_free_3d(
     starts = np.searchsorted(sorted_lbl, valid_ids, side="left")
     ends = np.searchsorted(sorted_lbl, valid_ids, side="right")
 
+    unmerge_mode = _normalize_unmerge_mode(unmerge_crowded_clusters)
+    rec_boxes = tuple(tuple(float(v) for v in b[:4]) for b in (receptacle_bounds_xy or ()))
+
+    def _in_any_receptacle(sub_pts: np.ndarray) -> bool:
+        if not rec_boxes or len(sub_pts) == 0:
+            return False
+        mx = float(np.median(sub_pts[:, 0]))
+        my = float(np.median(sub_pts[:, 1]))
+        for rx0, rx1, ry0, ry1 in rec_boxes:
+            if (rx0 - 0.005) <= mx <= (rx1 + 0.005) and (ry0 - 0.005) <= my <= (ry1 + 0.005):
+                return True
+        return False
+
+    def _maybe_unmerge_span_m(sub_pts: np.ndarray, *, inside_cavity: bool = False) -> float | None:
+        if unmerge_mode == "off":
+            return None
+        in_rec = inside_cavity or _in_any_receptacle(sub_pts)
+        if unmerge_mode == "receptacles":
+            return 0.062 if in_rec else None
+        if unmerge_mode == "always":
+            return 0.062
+        # "auto": tighter threshold inside receptacles/cavities, conservative threshold on open surfaces
+        return 0.062 if in_rec else 0.075
+
     def _emit_with_cavity(
         sub_pts: np.ndarray,
         sub_rgb: np.ndarray,
@@ -1365,27 +1849,81 @@ def _cluster_mask_free_3d(
                 }
             )
             for ch_pts, ch_rgb in children:
+                span_thr = _maybe_unmerge_span_m(ch_pts, inside_cavity=True)
+                unm_parts = (
+                    _unmerge_crowded_pile_cluster(
+                        ch_pts,
+                        ch_rgb,
+                        np.zeros(len(ch_pts), dtype=np.int32),
+                        cell_m=eff_cell,
+                        min_cluster_points=min(min_cluster_points, 12),
+                        min_span_m=span_thr,
+                    )
+                    if span_thr is not None
+                    else None
+                )
+                if unm_parts is not None:
+                    for up_pts, up_rgb, _ in unm_parts:
+                        clusters.append(
+                            {
+                                "pts_w": up_pts,
+                                "rgb_u8": up_rgb,
+                                "cam_indices": c_cams,
+                                "entity_id_hint": None,
+                                "provenance": ("rgbd_cavity_split", "rgbd_pile_unmerged"),
+                                "cavity": {"is_concave_container": False, "pile_unmerged": True},
+                            }
+                        )
+                else:
+                    clusters.append(
+                        {
+                            "pts_w": ch_pts,
+                            "rgb_u8": ch_rgb,
+                            "cam_indices": c_cams,
+                            "entity_id_hint": None,
+                            "provenance": ("rgbd_cavity_split",),
+                            "cavity": {"is_concave_container": False},
+                        }
+                    )
+        else:
+            is_cav = bool(cavity.get("is_concave_container", False))
+            span_thr = None if is_cav else _maybe_unmerge_span_m(sub_pts, inside_cavity=False)
+            unm_parts = (
+                _unmerge_crowded_pile_cluster(
+                    sub_pts,
+                    sub_rgb,
+                    sub_cam_idx,
+                    cell_m=eff_cell,
+                    min_cluster_points=min_cluster_points,
+                    min_span_m=span_thr,
+                )
+                if span_thr is not None
+                else None
+            )
+            if unm_parts is not None:
+                unm_prov = tuple(dict.fromkeys((*base_prov, "rgbd_pile_unmerged")))
+                for up_pts, up_rgb, up_cams in unm_parts:
+                    clusters.append(
+                        {
+                            "pts_w": up_pts,
+                            "rgb_u8": up_rgb,
+                            "cam_indices": np.unique(up_cams),
+                            "entity_id_hint": None,
+                            "provenance": unm_prov,
+                            "cavity": {"is_concave_container": False, "pile_unmerged": True},
+                        }
+                    )
+            else:
                 clusters.append(
                     {
-                        "pts_w": ch_pts,
-                        "rgb_u8": ch_rgb,
+                        "pts_w": sub_pts,
+                        "rgb_u8": sub_rgb,
                         "cam_indices": c_cams,
                         "entity_id_hint": None,
-                        "provenance": ("rgbd_cavity_split",),
-                        "cavity": {"is_concave_container": False},
+                        "provenance": base_prov,
+                        "cavity": cavity,
                     }
                 )
-        else:
-            clusters.append(
-                {
-                    "pts_w": sub_pts,
-                    "rgb_u8": sub_rgb,
-                    "cam_indices": c_cams,
-                    "entity_id_hint": None,
-                    "provenance": base_prov,
-                    "cavity": cavity,
-                }
-            )
 
     clusters: list[dict[str, Any]] = []
     for cid_idx, cid in enumerate(valid_ids):
@@ -1921,6 +2459,8 @@ def build_volumetric_entity_graph(
     roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
     clustering_mode: str = "auto",
     robot_link_capsules_world: Sequence[Any] | None = None,
+    unmerge_crowded_clusters: str | bool = "auto",
+    receptacle_bounds_xy: Sequence[tuple[float, float, float, float]] = (),
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
@@ -1933,6 +2473,7 @@ def build_volumetric_entity_graph(
     req_mode = str(clustering_mode or "auto").strip().lower()
     if req_mode not in ("auto", "mask_free", "mask_assisted", "hybrid"):
         raise ValueError(f"Unsupported clustering_mode {clustering_mode!r}")
+    unmerge_mode_norm = _normalize_unmerge_mode(unmerge_crowded_clusters)
     if not views:
         return VolumetricEntityGraphResult(
             entity_states_3d=MappingProxyType({}),
@@ -2082,6 +2623,8 @@ def build_volumetric_entity_graph(
                             views=views,
                             sub_rc=fg_rc[uncovered],
                             view_sub_shapes=view_sub_shapes,
+                            unmerge_crowded_clusters=unmerge_mode_norm,
+                            receptacle_bounds_xy=receptacle_bounds_xy,
                         )
                         residual_entity_count = len(res_c)
                         for rc in res_c:
@@ -2114,6 +2657,8 @@ def build_volumetric_entity_graph(
             views=views,
             sub_rc=all_rc[fg_mask],
             view_sub_shapes=view_sub_shapes,
+            unmerge_crowded_clusters=unmerge_mode_norm,
+            receptacle_bounds_xy=receptacle_bounds_xy,
         )
         raw_clusters = [
             {
@@ -2606,6 +3151,7 @@ def build_volumetric_entity_graph(
             )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    pile_unmerged_count = sum(1 for st in states_3d.values() if "rgbd_pile_unmerged" in st.provenance_sources)
     return VolumetricEntityGraphResult(
         entity_states_3d=MappingProxyType(states_3d),
         relation_edges=tuple(relation_edges),
@@ -2623,6 +3169,8 @@ def build_volumetric_entity_graph(
             "edge_count": len(relation_edges),
             "mask_hint_count": len(mask_hints),
             "residual_unmasked_entity_count": int(residual_entity_count),
+            "pile_unmerged_entity_count": int(pile_unmerged_count),
+            "unmerge_crowded_clusters": unmerge_mode_norm,
             "monocular_2d_table_contact_count": len(monocular_contacts),
             "monocular_2d_table_contacts": monocular_contacts,
             "roi_clipped": roi_bounds_m is not None,

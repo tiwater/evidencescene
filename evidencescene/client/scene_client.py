@@ -77,6 +77,7 @@ class SceneWriter:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         drop_stale_observation: bool = False,
         camera_fusion_policy: str = "auto",
+        unmerge_crowded_clusters: str | bool = "auto",
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -103,6 +104,7 @@ class SceneWriter:
             "expected_cursor": _cursor_opt(expected_cursor),
             "drop_stale_observation": drop_stale_observation,
             "camera_fusion_policy": str(camera_fusion_policy),
+            "unmerge_crowded_clusters": unmerge_crowded_clusters,
             "transaction_id": transaction_id,
         }
         return self._transport.write(
@@ -298,6 +300,7 @@ class SceneWriter:
         mask_hints: Sequence[Any] = (),
         update_entity_graph: bool = True,
         update_clearance_field: bool = True,
+        unmerge_crowded_clusters: bool = True,
         clock_id: str | None = None,
         observation_ns: int | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -311,6 +314,7 @@ class SceneWriter:
             "max_age_revisions": int(max_age_revisions) if max_age_revisions is not None else None,
             "update_entity_graph": bool(update_entity_graph),
             "update_clearance_field": bool(update_clearance_field),
+            "unmerge_crowded_clusters": bool(unmerge_crowded_clusters),
             "clock_id": clock_id,
             "observation_ns": observation_ns,
             "expected_cursor": _cursor_opt(expected_cursor),
@@ -978,6 +982,9 @@ class SceneQueries:
         max_slots: int = 4,
         min_wall_margin_m: float = 0.015,
         min_clearance_m: float = 0.020,
+        allow_stable_stacking: bool = False,
+        max_stack_height_m: float | None = None,
+        packing_mode: str = "balanced",
         use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -993,6 +1000,9 @@ class SceneQueries:
                 "max_slots": int(max_slots),
                 "min_wall_margin_m": float(min_wall_margin_m),
                 "min_clearance_m": float(min_clearance_m),
+                "allow_stable_stacking": bool(allow_stable_stacking),
+                "max_stack_height_m": float(max_stack_height_m) if max_stack_height_m is not None else None,
+                "packing_mode": str(packing_mode),
                 "use_merged_region_memory": bool(use_merged_region_memory),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),

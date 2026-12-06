@@ -750,6 +750,9 @@ class GraspGeometryVerdict:
     reobservation_hint: ReobservationHint | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
     hardware_approval: bool = False
+    top_surface_z_m: float | None = None
+    pinch_z_m: float | None = None
+    grasp_depth_below_top_m: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -832,6 +835,9 @@ class DropSlot3D:
     visibility: str  # "visible" | "unknown"
     score: float
     certifying_camera_id: str | None = None
+    is_stacked: bool = False
+    placement_mode: str = "floor"  # "floor" | "stable_stack"
+    support_surface_z_m: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -5500,13 +5506,25 @@ class SpatialRelationEvaluator:
         max_slots: int = 4,
         min_wall_margin_m: float = 0.015,
         min_clearance_m: float = 0.020,
+        allow_stable_stacking: bool = False,
+        max_stack_height_m: float | None = None,
+        packing_mode: str = "balanced",
         cursor: SceneCursor | None = None,
         clearance_field: Any | None = None,
         clearance_field_version: int | None = None,
         robot_link_capsules_world: Sequence[Any] | None = None,
         use_merged_region_memory: bool = True,
     ) -> DropSlotProposalVerdict:
-        """Propose ranked, collision-free interior drop slots inside a registered receptacle or region."""
+        """Propose ranked, collision-free interior drop slots inside a registered receptacle or region.
+
+        Supports ``packing_mode="balanced"`` (default v4.1 centered safety margins) and
+        ``packing_mode="tight"`` (dense-pile corner/perimeter packing with tighter safe clearances),
+        plus optional ``allow_stable_stacking=True`` flat-top second-layer placement capped at
+        ``max_stack_height_m`` above the receptacle floor.
+        """
+        pack_mode = str(packing_mode or "balanced").strip().lower()
+        if pack_mode not in ("balanced", "tight"):
+            raise ValueError(f"Unsupported packing_mode {packing_mode!r}; expected 'balanced' or 'tight'")
         rec = self._resolve_record(cursor)
         cur = rec.cursor if rec is not None else self.store.snapshot().cursor
         rid = str(region_id)
@@ -5557,18 +5575,28 @@ class SpatialRelationEvaluator:
         floor_z = float(receptacle.floor_z_m)
         rim_z = float(receptacle.rim_z_m)
 
-        # Infer item planar radius for wall margin & inter-slot spacing
-        item_r = 0.022
+        # Infer item planar footprint & radius for wall margin & inter-slot spacing
+        item_dx, item_dy = 0.044, 0.044
         if item_footprint_xy_m is not None and len(item_footprint_xy_m) >= 2:
-            item_r = max(0.008, 0.5 * max(abs(float(item_footprint_xy_m[0])), abs(float(item_footprint_xy_m[1]))))
+            item_dx = max(0.014, abs(float(item_footprint_xy_m[0])))
+            item_dy = max(0.014, abs(float(item_footprint_xy_m[1])))
         elif item_entity_id is not None:
             st = rec.snapshot.entity_states_3d.get(str(item_entity_id))
             if st is not None and hasattr(st, "obb") and st.obb is not None:
                 ext = st.obb.extents_array()
-                item_r = max(0.008, 0.5 * float(max(ext[0], ext[1])))
+                item_dx = max(0.014, float(ext[0]))
+                item_dy = max(0.014, float(ext[1]))
+        item_r = max(0.008, 0.5 * max(item_dx, item_dy))
+        item_min_half = max(0.006, 0.5 * min(item_dx, item_dy))
 
-        pitch = 0.008
+        pitch = 0.006 if (pack_mode == "tight" or bool(allow_stable_stacking)) else 0.008
+        default_stack_h = max(float(receptacle.cavity_height_m) + 0.04, 0.16) if receptacle.mode == "container" else 0.16
+        eff_stack_h = max(0.0, float(max_stack_height_m)) if max_stack_height_m is not None else default_stack_h
+        stack_z_cap = floor_z + eff_stack_h
         z_hi_cav = max(rim_z + 0.05, floor_z + 0.14)
+        if bool(allow_stable_stacking):
+            z_hi_cav = max(z_hi_cav, stack_z_cap + 0.05)
+
         zmax_cav, obs_cav = build_world_heightfield(
             list(rec.views.values()),
             bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
@@ -5659,11 +5687,21 @@ class SpatialRelationEvaluator:
             np.minimum(grid_xy[:, 0] - in_x0, in_x1 - grid_xy[:, 0]),
             np.minimum(grid_xy[:, 1] - in_y0, in_y1 - grid_xy[:, 1]),
         )
-        req_wall_m = float(min_wall_margin_m)
-        # If receptacle is narrower than 2 * min_wall_margin_m, relax to half-width so center remains feasible
         max_possible_wall = float(np.max(wall_margins)) if len(wall_margins) > 0 else 0.0
-        eff_wall_req = min(req_wall_m, max(0.0, max_possible_wall - 1e-4))
-        req_clr = max(float(min_clearance_m), 0.5 * item_r)
+        if pack_mode == "tight":
+            eff_wall_req = min(
+                float(min_wall_margin_m),
+                max(0.005, 0.45 * item_min_half),
+                max(0.0, max_possible_wall - 1e-4),
+            )
+            req_clr = max(0.008, min(float(min_clearance_m), max(0.008, 0.55 * item_min_half)))
+            min_slot_sep = max(min(item_dx, item_dy) + 0.006, 0.022)
+        else:
+            req_wall_m = float(min_wall_margin_m)
+            # If receptacle is narrower than 2 * min_wall_margin_m, relax to half-width so center remains feasible
+            eff_wall_req = min(req_wall_m, max(0.0, max_possible_wall - 1e-4))
+            req_clr = max(float(min_clearance_m), 0.5 * item_r)
+            min_slot_sep = max(2.0 * item_r, 0.035)
 
         if len(occ_xy) > 0:
             diff = grid_xy[:, None, :] - occ_xy[None, :, :]
@@ -5674,33 +5712,173 @@ class SpatialRelationEvaluator:
         eff_clearance = np.minimum(dists, wall_margins + 0.025)
         feasible = vis_mask & (wall_margins >= eff_wall_req) & (dists >= req_clr)
 
-        if not np.any(feasible):
-            if vis_frac < 0.25:
-                return DropSlotProposalVerdict(
-                    decision="occluded_unknown",
-                    region_id=rid,
-                    slots=(),
-                    visible_cavity_fraction=round(vis_frac, 4),
-                    receptacle=receptacle,
-                    scene_cursor=rec.cursor,
-                    supporting_observations=supporting,
-                    reason="receptacle_cavity_occluded_cannot_certify_drop_slots",
+        # Fail closed when cavity is occluded before proposing any floor or stacked slots
+        if not np.any(feasible) and vis_frac < 0.25:
+            return DropSlotProposalVerdict(
+                decision="occluded_unknown",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=round(vis_frac, 4),
+                receptacle=receptacle,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason="receptacle_cavity_occluded_cannot_certify_drop_slots",
+                missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                reobservation_hint=ReobservationHint(
                     missing_evidence=(f"unoccluded_cavity_view:{rid}",),
-                    reobservation_hint=ReobservationHint(
-                        missing_evidence=(f"unoccluded_cavity_view:{rid}",),
-                        target_entity_id=None,
-                        region_id=rid,
-                        recommended_camera_role="mobile",
-                        recommended_camera_id=self._select_mobile_camera_id(rec),
-                        recommended_viewpoint_xyz_m=(
-                            receptacle.center_xy_m[0],
-                            receptacle.center_xy_m[1],
-                            rim_z + 0.32,
-                        ),
-                        reason=f"Inspect interior of '{rid}' from above to find collision-free drop slots.",
+                    target_entity_id=None,
+                    region_id=rid,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        receptacle.center_xy_m[0],
+                        receptacle.center_xy_m[1],
+                        rim_z + 0.32,
                     ),
-                    metrics={"occupied_interior_cells": int(len(occ_xy)), "visible_cavity_fraction": round(vis_frac, 4)},
+                    reason=f"Inspect interior of '{rid}' from above to find collision-free drop slots.",
+                ),
+                metrics={
+                    "occupied_interior_cells": int(len(occ_xy)),
+                    "visible_cavity_fraction": round(vis_frac, 4),
+                    "packing_mode": pack_mode,
+                    "allow_stable_stacking": bool(allow_stable_stacking),
+                },
+            )
+
+        cx_r, cy_r = receptacle.center_xy_m
+        dist_center = np.hypot(grid_xy[:, 0] - cx_r, grid_xy[:, 1] - cy_r)
+        if pack_mode == "tight":
+            scores = 0.30 * np.minimum(dists, 0.06) + 0.25 * dist_center + 0.15 * np.minimum(wall_margins, 0.04)
+        else:
+            scores = eff_clearance + 0.45 * wall_margins - 0.12 * dist_center
+
+        max_slots_i = max(1, int(max_slots))
+        release_z = (rim_z + 0.035) if receptacle.mode == "container" else (floor_z + 0.045)
+        chosen: list[DropSlot3D] = []
+        chosen_xy: list[np.ndarray] = []
+        cand_indices = np.flatnonzero(feasible)
+        if len(cand_indices) > 0:
+            order = cand_indices[np.argsort(scores[cand_indices])[::-1]]
+            for idx_c in order:
+                if len(chosen) >= max_slots_i:
+                    break
+                xy_c = grid_xy[idx_c]
+                if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
+                    continue
+                local_z = float(zmax_flat[idx_c]) if obs_flat[idx_c] and np.isfinite(zmax_flat[idx_c]) else floor_z
+                drop_z = max(floor_z + 0.020, min(rim_z + 0.015, local_z + 0.015))
+                chosen_xy.append(xy_c)
+                chosen.append(
+                    DropSlot3D(
+                        slot_index=len(chosen),
+                        drop_xyz_m=(round(float(xy_c[0]), 5), round(float(xy_c[1]), 5), round(float(drop_z), 5)),
+                        release_z_m=round(float(release_z), 5),
+                        wall_margin_m=round(float(wall_margins[idx_c]), 5),
+                        clearance_m=round(float(dists[idx_c]), 5),
+                        visibility="visible",
+                        score=round(float(scores[idx_c]), 5),
+                        certifying_camera_id=cert_cams[idx_c],
+                        is_stacked=False,
+                        placement_mode="floor",
+                        support_surface_z_m=round(float(local_z), 5),
+                    )
                 )
+
+        # Optional flat-top stable second-layer stacking when floor slots are exhausted or below max_slots
+        stacked_candidates_checked = 0
+        if bool(allow_stable_stacking) and len(chosen) < max_slots_i and vis_frac >= 0.25:
+            vis_grid = vis_mask.reshape(nx, ny)
+            stab_r = max(0.014, min(0.024, 0.50 * item_min_half))
+            r_cells = max(1, int(round(stab_r / pitch)))
+            dr_vals = np.arange(-r_cells, r_cells + 1)
+            dgx, dgy = np.meshgrid(dr_vals, dr_vals, indexing="ij")
+            disk_rel = (dgx * pitch) ** 2 + (dgy * pitch) ** 2 <= (stab_r * stab_r + 1e-9)
+            disk_dx = dgx[disk_rel]
+            disk_dy = dgy[disk_rel]
+            disk_total = max(1, int(len(disk_dx)))
+
+            stack_cands: list[tuple[float, int, float, float]] = []  # (score, flat_idx, support_z, stack_clr)
+            min_floor_score = min((s.score for s in chosen), default=None)
+
+            for ix_c in range(nx):
+                for iy_c in range(ny):
+                    if not (obs_cav[ix_c, iy_c] and vis_grid[ix_c, iy_c]):
+                        continue
+                    z_c = float(zmax_cav[ix_c, iy_c])
+                    if not np.isfinite(z_c) or z_c <= occ_z_thr or z_c > stack_z_cap:
+                        continue
+                    idx_f = ix_c * ny + iy_c
+                    w_m = float(wall_margins[idx_f])
+                    if w_m < eff_wall_req:
+                        continue
+                    stacked_candidates_checked += 1
+
+                    # Inspect local support disk for flatness and absence of edge drop-offs / taller spikes
+                    px_i = ix_c + disk_dx
+                    py_i = iy_c + disk_dy
+                    in_g = (px_i >= 0) & (px_i < nx) & (py_i >= 0) & (py_i < ny)
+                    if not np.any(in_g):
+                        continue
+                    px_v = px_i[in_g]
+                    py_v = py_i[in_g]
+                    obs_d = obs_cav[px_v, py_v]
+                    obs_cnt = int(np.sum(obs_d))
+                    if (float(obs_cnt) / float(disk_total)) < 0.70 or obs_cnt < 4:
+                        continue
+                    zs_d = zmax_cav[px_v[obs_d], py_v[obs_d]]
+                    z_d_max = float(np.max(zs_d))
+                    z_d_min = float(np.min(zs_d))
+                    z_d_std = float(np.std(zs_d))
+                    if (z_d_max - z_c) > 0.010 or (z_c - z_d_min) > 0.012:
+                        continue
+                    if (z_d_max - z_d_min) > 0.014 or z_d_std > 0.006:
+                        continue
+
+                    # Check horizontal clearance against even-taller neighboring obstacles above this support surface
+                    higher_mask = obs_flat & (zmax_flat > (z_c + 0.012))
+                    if np.any(higher_mask):
+                        h_xy = grid_xy[higher_mask]
+                        h_clr = float(np.min(np.hypot(h_xy[:, 0] - grid_xy[idx_f, 0], h_xy[:, 1] - grid_xy[idx_f, 1])))
+                        if h_clr < req_clr:
+                            continue
+                    else:
+                        h_clr = min(w_m + 0.025, 0.25)
+
+                    # Rank flatter, lower, wall-cleared support surfaces higher (strictly below floor slots)
+                    flatness_bonus = max(0.0, 1.0 - (z_d_std / 0.006))
+                    h_above_floor = max(0.0, z_c - floor_z)
+                    raw_s = 0.05 * flatness_bonus + 0.25 * min(w_m, 0.06) + 0.15 * min(h_clr, 0.06) - 0.15 * h_above_floor - 0.04 * float(dist_center[idx_f])
+                    if min_floor_score is not None:
+                        raw_s = min(raw_s, float(min_floor_score) - 0.05)
+                    stack_cands.append((float(raw_s), idx_f, z_c, float(h_clr)))
+
+            stack_cands.sort(key=lambda item: item[0], reverse=True)
+            for s_score, idx_f, sup_z_c, h_clr in stack_cands:
+                if len(chosen) >= max_slots_i:
+                    break
+                xy_c = grid_xy[idx_f]
+                if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
+                    continue
+                drop_z_s = sup_z_c + 0.015
+                rel_z_s = max(release_z, sup_z_c + 0.045)
+                chosen_xy.append(xy_c)
+                chosen.append(
+                    DropSlot3D(
+                        slot_index=len(chosen),
+                        drop_xyz_m=(round(float(xy_c[0]), 5), round(float(xy_c[1]), 5), round(float(drop_z_s), 5)),
+                        release_z_m=round(float(rel_z_s), 5),
+                        wall_margin_m=round(float(wall_margins[idx_f]), 5),
+                        clearance_m=round(float(h_clr), 5),
+                        visibility="visible",
+                        score=round(float(s_score), 5),
+                        certifying_camera_id=cert_cams[idx_f],
+                        is_stacked=True,
+                        placement_mode="stable_stack",
+                        support_surface_z_m=round(float(sup_z_c), 5),
+                    )
+                )
+
+        if not chosen:
             return DropSlotProposalVerdict(
                 decision="full",
                 region_id=rid,
@@ -5709,45 +5887,31 @@ class SpatialRelationEvaluator:
                 receptacle=receptacle,
                 scene_cursor=rec.cursor,
                 supporting_observations=supporting,
-                reason="no_collision_free_interior_drop_slot_available",
+                reason=(
+                    "no_collision_free_or_stable_stack_drop_slot_available"
+                    if bool(allow_stable_stacking)
+                    else "no_collision_free_interior_drop_slot_available"
+                ),
                 metrics={
                     "occupied_interior_cells": int(len(occ_xy)),
                     "visible_cavity_fraction": round(vis_frac, 4),
                     "required_clearance_m": round(req_clr, 5),
+                    "required_wall_margin_m": round(eff_wall_req, 5),
+                    "packing_mode": pack_mode,
+                    "allow_stable_stacking": bool(allow_stable_stacking),
+                    "max_stack_height_m": round(float(eff_stack_h), 5) if bool(allow_stable_stacking) else None,
+                    "stacked_candidates_checked": int(stacked_candidates_checked),
                 },
             )
 
-        cx_r, cy_r = receptacle.center_xy_m
-        dist_center = np.hypot(grid_xy[:, 0] - cx_r, grid_xy[:, 1] - cy_r)
-        scores = eff_clearance + 0.45 * wall_margins - 0.12 * dist_center
-        cand_indices = np.flatnonzero(feasible)
-        order = cand_indices[np.argsort(scores[cand_indices])[::-1]]
-
-        min_slot_sep = max(2.0 * item_r, 0.035)
-        release_z = (rim_z + 0.035) if receptacle.mode == "container" else (floor_z + 0.045)
-        chosen: list[DropSlot3D] = []
-        chosen_xy: list[np.ndarray] = []
-        for idx_c in order:
-            if len(chosen) >= max(1, int(max_slots)):
-                break
-            xy_c = grid_xy[idx_c]
-            if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
-                continue
-            local_z = float(zmax_flat[idx_c]) if obs_flat[idx_c] and np.isfinite(zmax_flat[idx_c]) else floor_z
-            drop_z = max(floor_z + 0.020, min(rim_z + 0.015, local_z + 0.015))
-            chosen_xy.append(xy_c)
-            chosen.append(
-                DropSlot3D(
-                    slot_index=len(chosen),
-                    drop_xyz_m=(round(float(xy_c[0]), 5), round(float(xy_c[1]), 5), round(float(drop_z), 5)),
-                    release_z_m=round(float(release_z), 5),
-                    wall_margin_m=round(float(wall_margins[idx_c]), 5),
-                    clearance_m=round(float(dists[idx_c]), 5),
-                    visibility="visible",
-                    score=round(float(scores[idx_c]), 5),
-                    certifying_camera_id=cert_cams[idx_c],
-                )
-            )
+        floor_cnt = sum(1 for s in chosen if not s.is_stacked)
+        stacked_cnt = sum(1 for s in chosen if s.is_stacked)
+        if stacked_cnt == 0:
+            ok_reason = "collision_free_drop_slots_certified"
+        elif floor_cnt == 0:
+            ok_reason = "stable_stack_drop_slots_certified"
+        else:
+            ok_reason = "collision_free_and_stacked_drop_slots_certified"
 
         return DropSlotProposalVerdict(
             decision="ok",
@@ -5757,12 +5921,18 @@ class SpatialRelationEvaluator:
             receptacle=receptacle,
             scene_cursor=rec.cursor,
             supporting_observations=supporting,
-            reason="collision_free_drop_slots_certified",
+            reason=ok_reason,
             metrics={
                 "occupied_interior_cells": int(len(occ_xy)),
                 "feasible_cell_count": int(len(cand_indices)),
                 "item_radius_m": round(float(item_r), 5),
                 "visible_cavity_fraction": round(vis_frac, 4),
+                "packing_mode": pack_mode,
+                "allow_stable_stacking": bool(allow_stable_stacking),
+                "floor_slot_count": int(floor_cnt),
+                "stacked_slot_count": int(stacked_cnt),
+                "required_clearance_m": round(req_clr, 5),
+                "required_wall_margin_m": round(eff_wall_req, 5),
                 "used_merged_region_memory": used_region_mem is not None,
                 "merged_region_observation_revision": (
                     int(used_region_mem.observation_cursor.revision) if used_region_mem is not None else None
@@ -7170,6 +7340,12 @@ class SpatialRelationEvaluator:
                 "jaw_clearance_m": float(best_jaw_clr),
                 "refinement_shift_m": refinement_shift_m,
             },
+            top_surface_z_m=max(round(float(top_z), 6), float(safe_grasp_z)),
+            pinch_z_m=float(safe_grasp_z),
+            grasp_depth_below_top_m=round(
+                max(0.0, max(round(float(top_z), 6), float(safe_grasp_z)) - float(safe_grasp_z)),
+                6,
+            ),
         )
 
     # ------------------------------------------------------------------

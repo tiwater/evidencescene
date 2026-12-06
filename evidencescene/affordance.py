@@ -344,6 +344,9 @@ class AffordanceProposal:
     pregrasp_pose_4x4: tuple[tuple[float, float, float, float], ...] | None = None
     neighbor_clearance_decision: str = "unchecked"
     neighbor_clearance_m: float | None = None
+    top_surface_z_m: float | None = None
+    pinch_z_m: float | None = None
+    grasp_depth_below_top_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -2213,6 +2216,9 @@ class AffordanceAnalyzer:
                             grasp_offset_from_center_xy_m=(0.0, 0.0),
                             grasp_mode="control",
                             approach_axis_xyz=(0.0, 0.0, -1.0),
+                            top_surface_z_m=float(max(kz, safe_z)),
+                            pinch_z_m=float(safe_z),
+                            grasp_depth_below_top_m=round(max(0.0, float(max(kz, safe_z)) - float(safe_z)), 6),
                         )
                     )
 
@@ -2260,6 +2266,9 @@ class AffordanceAnalyzer:
                             grasp_offset_from_center_xy_m=(0.0, 0.0),
                             grasp_mode="control",
                             approach_axis_xyz=(-float(n3[0]), -float(n3[1]), -float(n3[2])),
+                            top_surface_z_m=float(bz),
+                            pinch_z_m=float(bz),
+                            grasp_depth_below_top_m=0.0,
                         )
                     )
 
@@ -2341,6 +2350,9 @@ class AffordanceAnalyzer:
                                 grasp_offset_from_center_xy_m=(float(h_xyz[0] - h_center_xy[0]), float(h_xyz[1] - h_center_xy[1])),
                                 grasp_mode="handle_radial",
                                 approach_axis_xyz=(0.0, 0.0, -1.0),
+                                top_surface_z_m=float(max(h_xyz[2], safe_z)),
+                                pinch_z_m=float(safe_z),
+                                grasp_depth_below_top_m=round(max(0.0, float(max(h_xyz[2], safe_z)) - float(safe_z)), 6),
                             )
                         )
 
@@ -2408,6 +2420,9 @@ class AffordanceAnalyzer:
                             grasp_offset_from_center_xy_m=(float(rx - cx_r), float(ry - cy_r)),
                             grasp_mode="hollow_rim_pinch",
                             approach_axis_xyz=(0.0, 0.0, -1.0),
+                            top_surface_z_m=float(max(hollow.rim_z_m, safe_z)),
+                            pinch_z_m=float(safe_z),
+                            grasp_depth_below_top_m=round(max(0.0, float(max(hollow.rim_z_m, safe_z)) - float(safe_z)), 6),
                         )
                     )
 
@@ -2482,6 +2497,9 @@ class AffordanceAnalyzer:
                                 grasp_offset_from_center_xy_m=(float(edge_x - cx_t), float(edge_y - cy_t)),
                                 grasp_mode="thin_edge_pinch",
                                 approach_axis_xyz=(-ux, -uy, 0.0),
+                                top_surface_z_m=float(max(geom.top_z_m, edge_z)),
+                                pinch_z_m=float(edge_z),
+                                grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, edge_z)) - float(edge_z)), 6),
                             )
                         )
                 else:
@@ -2542,6 +2560,9 @@ class AffordanceAnalyzer:
                                     grasp_offset_from_center_xy_m=(0.0, 0.0),
                                     grasp_mode="thin_edge_pinch",
                                     approach_axis_xyz=(0.0, 0.0, -1.0),
+                                    top_surface_z_m=float(max(geom.top_z_m, safe_z)),
+                                    pinch_z_m=float(safe_z),
+                                    grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, safe_z)) - float(safe_z)), 6),
                                 )
                             )
 
@@ -2603,6 +2624,9 @@ class AffordanceAnalyzer:
                                     grasp_offset_from_center_xy_m=(0.0, 0.0),
                                     grasp_mode="spherical_deep_wrap",
                                     approach_axis_xyz=(0.0, 0.0, -1.0),
+                                    top_surface_z_m=float(max(geom.top_z_m, safe_z)),
+                                    pinch_z_m=float(safe_z),
+                                    grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, safe_z)) - float(safe_z)), 6),
                                 )
                             )
 
@@ -2675,6 +2699,30 @@ class AffordanceAnalyzer:
                                 ),
                                 grasp_mode=g_mode,
                                 approach_axis_xyz=(0.0, 0.0, -1.0),
+                                top_surface_z_m=float(
+                                    max(
+                                        g_verdict.entity_geometry.top_z_m
+                                        if g_verdict.entity_geometry is not None
+                                        else geom.top_z_m,
+                                        g_verdict.grasp_xyz_m[2],
+                                    )
+                                ),
+                                pinch_z_m=float(g_verdict.grasp_xyz_m[2]),
+                                grasp_depth_below_top_m=round(
+                                    max(
+                                        0.0,
+                                        float(
+                                            max(
+                                                g_verdict.entity_geometry.top_z_m
+                                                if g_verdict.entity_geometry is not None
+                                                else geom.top_z_m,
+                                                g_verdict.grasp_xyz_m[2],
+                                            )
+                                        )
+                                        - float(g_verdict.grasp_xyz_m[2]),
+                                    ),
+                                    6,
+                                ),
                             )
                         )
                 elif strict_jaw_gate and g_verdict is not None and "jaw" in str(g_verdict.reason).lower():
@@ -2729,6 +2777,14 @@ class AffordanceAnalyzer:
                 # Prefer positively clearance-verified proposals over unknown-neighbor proposals
                 nc_bonus = 0.05 if nc_dec == "clear" else (-0.03 if nc_dec == "unknown" else 0.0)
                 eff_clr = float(min(pr.clearance_m, nc_clr)) if nc_clr is not None else float(pr.clearance_m)
+                pinch_z_val = float(pr.grasp_xyz_m[2])
+                raw_top_z = (
+                    float(pr.top_surface_z_m)
+                    if pr.top_surface_z_m is not None
+                    else float(max(pr.safe_top_reference_xyz_m[2], pinch_z_val))
+                )
+                top_z_val = max(round(raw_top_z, 6), pinch_z_val)
+                depth_below_val = round(max(0.0, top_z_val - pinch_z_val), 6)
                 enriched.append(
                     AffordanceProposal(
                         affordance_type=pr.affordance_type,
@@ -2752,6 +2808,9 @@ class AffordanceAnalyzer:
                         pregrasp_pose_4x4=p_pose,
                         neighbor_clearance_decision=nc_dec,
                         neighbor_clearance_m=round(float(nc_clr), 5) if nc_clr is not None else None,
+                        top_surface_z_m=top_z_val,
+                        pinch_z_m=pinch_z_val,
+                        grasp_depth_below_top_m=depth_below_val,
                     )
                 )
             proposals = enriched

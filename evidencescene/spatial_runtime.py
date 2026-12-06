@@ -1250,6 +1250,7 @@ class EvidenceSceneRuntime:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         drop_stale_observation: bool = False,
         camera_fusion_policy: str = "auto",
+        unmerge_crowded_clusters: str | bool = "auto",
     ) -> dict[str, Any]:
         """Commit a synchronized acquisition. Timestamped frames can supply the bundle clock and time."""
         if clock_id is None or observation_ns is None:
@@ -1290,6 +1291,7 @@ class EvidenceSceneRuntime:
             expected_cursor=expected_cursor,
             drop_stale_observation=drop_stale_observation,
             camera_fusion_policy=camera_fusion_policy,
+            unmerge_crowded_clusters=unmerge_crowded_clusters,
         )
 
     def ingest_rgbd_bundle(
@@ -1320,6 +1322,7 @@ class EvidenceSceneRuntime:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         drop_stale_observation: bool = False,
         camera_fusion_policy: str = "auto",
+        unmerge_crowded_clusters: str | bool = "auto",
     ) -> dict[str, Any]:
         """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
@@ -1694,6 +1697,16 @@ class EvidenceSceneRuntime:
                 geom_version_cursor = self._geom_version
                 min_next_entity_seq = int(self._next_entity_seq)
                 published_xyz_snap = dict(self._published_entity_xyz)
+                receptacle_bounds_snap: list[tuple[float, float, float, float]] = []
+                for rec_obj in self._store._aux_receptacles.values():
+                    ib = getattr(rec_obj, "interior_bounds_xy_m", None)
+                    if ib is not None and len(ib) == 4:
+                        receptacle_bounds_snap.append(tuple(float(v) for v in ib))
+                for reg_id, reg_obj in self._store._aux_regions.items():
+                    if reg_id not in self._store._aux_receptacles:
+                        ib = getattr(reg_obj, "interior_bounds_xy_m", None)
+                        if ib is not None and len(ib) == 4:
+                            receptacle_bounds_snap.append(tuple(float(v) for v in ib))
 
             cloud_hash = hashlib.sha256(
                 f"{next_ingest_seq}:{total_surfels}:{corroborated_count}:{safe_obs_ns}".encode("utf-8")
@@ -1982,6 +1995,8 @@ class EvidenceSceneRuntime:
                         roi_bounds_m=roi_bounds_m,
                         clustering_mode=str(entity_graph_mode),
                         robot_link_capsules_world=norm_robot_capsules or None,
+                        unmerge_crowded_clusters=unmerge_crowded_clusters,
+                        receptacle_bounds_xy=receptacle_bounds_snap,
                     )
                     volumetric_graph_ms = (time.perf_counter() - t_vg0) * 1000.0
                     vol_states = vol_res.entity_states_3d
@@ -4893,6 +4908,7 @@ class EvidenceSceneRuntime:
         mask_hints: Sequence[EntityMaskHint2D] = (),
         update_entity_graph: bool = True,
         update_clearance_field: bool = True,
+        unmerge_crowded_clusters: bool = True,
         clock_id: str | None = None,
         observation_ns: int | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -5084,6 +5100,8 @@ class EvidenceSceneRuntime:
                     roi_bounds_m=roi_cav,
                     clustering_mode="hybrid" if mask_hints else "mask_free",
                     robot_link_capsules_world=norm_robot_capsules or None,
+                    unmerge_crowded_clusters="always" if bool(unmerge_crowded_clusters) else "off",
+                    receptacle_bounds_xy=(receptacle.interior_bounds_xy_m,),
                 )
                 for ieid, ist in vol_res.entity_states_3d.items():
                     if getattr(ist, "visibility", "unknown") not in ("verified", "partial"):

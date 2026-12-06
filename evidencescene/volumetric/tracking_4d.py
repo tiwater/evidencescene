@@ -33,6 +33,7 @@ from evidencescene.volumetric.entity_graph import (
     OrientedBox3D,
     _cursor_to_dict,
     _fast_lab_signature,
+    _is_underside_gap_observed_free,
     _lab_similarity,
 )
 
@@ -234,9 +235,40 @@ class _EntityTrackMemory:
     release_anchor_xyz_m: tuple[float, float, float] | None = None
     consecutive_still_steps: int = 0
     was_occluded_or_oof: bool = False
+    observed_ticks: int = 0
     pending_mobile_centroid_xyz_m: tuple[float, float, float] | None = None
     mobile_disp_streak: int = 0
     mobile_reentry_streak: int = 0
+
+
+def _resolve_grounded_z_lo(
+    p_min_z: float,
+    p_max_z: float,
+    support_z_m: float,
+    *,
+    ref_extents_xyz_m: tuple[float, float, float] | None = None,
+    views: Sequence[CalibratedViewAdapter] | None = None,
+    cx: float = 0.0,
+    cy: float = 0.0,
+) -> float:
+    """Extrude overhead self-occluded grounded objects down to ``support_z_m`` consistently with ``entity_graph``.
+
+    Preserves airborne/lifted objects whose top rises well above ``support_z_m + ref_z`` or whose
+    underside air gap is positively carved free by calibrated depth rays.
+    """
+    vgap = float(p_min_z) - float(support_z_m)
+    if vgap <= 0.0:
+        return float(p_min_z)
+    if vgap <= 0.065:
+        return float(support_z_m)
+    if vgap <= 0.16:
+        if ref_extents_xyz_m is not None:
+            if (float(p_max_z) - float(support_z_m)) > (float(ref_extents_xyz_m[2]) + 0.030):
+                return float(p_min_z)
+        if views and _is_underside_gap_observed_free(cx, cy, float(support_z_m), float(p_min_z), views):
+            return float(p_min_z)
+        return float(support_z_m)
+    return float(p_min_z)
 
 
 def _extract_roi_cluster(
@@ -501,7 +533,15 @@ def _extract_roi_cluster(
                     c_rgb = all_rgb[comp_idx]
                     c_min = c_pts.min(axis=0)
                     c_max = c_pts.max(axis=0)
-                    cz_lo = float(support_z_m) if (float(c_min[2]) - float(support_z_m)) <= 0.065 else float(c_min[2])
+                    cz_lo = _resolve_grounded_z_lo(
+                        float(c_min[2]),
+                        float(c_max[2]),
+                        float(support_z_m),
+                        ref_extents_xyz_m=ref_extents_xyz_m,
+                        views=views,
+                        cx=0.5 * float(c_min[0] + c_max[0]),
+                        cy=0.5 * float(c_min[1] + c_max[1]),
+                    )
                     c_ext = (
                         max(0.008, float(c_max[0] - c_min[0])),
                         max(0.008, float(c_max[1] - c_min[1])),
@@ -538,8 +578,16 @@ def _extract_roi_cluster(
     else:
         p_min = all_pts.min(axis=0)
         p_max = all_pts.max(axis=0)
-    # If resting near support plane (z_min within 5 cm of support_z), include full height to support_z
-    z_lo = float(support_z_m) if (float(p_min[2]) - float(support_z_m)) <= 0.065 else float(p_min[2])
+    # Extrude overhead self-occluded grounded objects consistently with entity_graph (`vgap <= 0.16 m`)
+    z_lo = _resolve_grounded_z_lo(
+        float(p_min[2]),
+        float(p_max[2]),
+        float(support_z_m),
+        ref_extents_xyz_m=ref_extents_xyz_m,
+        views=views,
+        cx=0.5 * float(p_min[0] + p_max[0]),
+        cy=0.5 * float(p_min[1] + p_max[1]),
+    )
     ext_xyz = (
         max(0.008, float(p_max[0] - p_min[0])),
         max(0.008, float(p_max[1] - p_min[1])),
@@ -699,7 +747,14 @@ def _scan_workspace_clusters(
 
         pmin = np.min(p, axis=0)
         pmax = np.max(p, axis=0)
-        z_lo = float(support_z_m) if (float(pmin[2]) - float(support_z_m)) <= 0.065 else float(pmin[2])
+        z_lo = _resolve_grounded_z_lo(
+            float(pmin[2]),
+            float(pmax[2]),
+            float(support_z_m),
+            views=views,
+            cx=0.5 * float(pmin[0] + pmax[0]),
+            cy=0.5 * float(pmin[1] + pmax[1]),
+        )
         ext = (
             max(0.010, float(pmax[0] - pmin[0])),
             max(0.010, float(pmax[1] - pmin[1])),
@@ -865,6 +920,11 @@ class DynamicTracker4D:
                 continue
             if st.visibility not in ("verified", "partial"):
                 continue
+            local_sup_z = (
+                float(st.height.support_plane_z_m)
+                if (hasattr(st, "height") and st.height is not None and getattr(st.height, "support_plane_z_m", None) is not None)
+                else float(support_plane_z_m)
+            )
             mem = self._memory.get(eid)
             if mem is None:
                 self._memory[eid] = _EntityTrackMemory(
@@ -872,12 +932,12 @@ class DynamicTracker4D:
                     mean_lab=tuple(float(v) for v in st.mean_lab),
                     lab_hist=tuple(float(v) for v in st.lab_hist),
                     extents_xyz_m=tuple(float(v) for v in st.obb.extents_xyz_m),
-                    support_plane_z_m=float(support_plane_z_m),
+                    support_plane_z_m=local_sup_z,
                     last_centroid_xyz_m=tuple(float(v) for v in st.obb.center_xyz_m),
                 )
             else:
                 mem.last_centroid_xyz_m = tuple(float(v) for v in st.obb.center_xyz_m)
-                mem.support_plane_z_m = float(support_plane_z_m)
+                mem.support_plane_z_m = local_sup_z
 
     def notify_released(
         self,
@@ -1201,11 +1261,13 @@ class DynamicTracker4D:
             search_r = max(0.085, 1.8 * float(max(mem.extents_xyz_m[:2])))
             if roi_radius_m is not None:
                 search_r = max(0.06, float(roi_radius_m))
+            eff_min_h = min(0.010, max(0.003, 0.40 * float(mem.extents_xyz_m[2])))
             roi = _extract_roi_cluster(
                 views,
                 prev_c_arr,
                 search_r,
                 mem.support_plane_z_m,
+                min_height_above_support_m=eff_min_h,
                 robot_link_capsules_world=norm_rcaps,
                 min_stride=max(1, int(stride)) if fast_mode else 1,
                 ref_mean_lab=mem.mean_lab,
@@ -1246,20 +1308,33 @@ class DynamicTracker4D:
             geom_sim = 0.0
             rejected_foreign = False
 
+            is_creation_frame = (
+                len(prev_samples) == 0
+                and mem.observed_ticks == 0
+                and not mem.was_occluded_or_oof
+                and (prev_lc is None or prev_lc_state == "unknown")
+            )
             if roi["status"] == "cluster":
                 lab_sim = _lab_similarity(mem.mean_lab, mem.lab_hist, roi["mean_lab"], roi["lab_hist"])
                 geom_sim = obb_geometry_similarity(mem.extents_xyz_m, roi["extents_xyz_m"])
-                # During occlusion re-entry (HARD RED LINE): strictly enforce BOTH Lab >= 0.60 AND OBB >= 0.60!
-                need_strict = mem.was_occluded_or_oof or prev_lc_state in ("unknown", "remembered_out_of_fov")
-                lab_thr = self.min_reentry_lab_similarity if need_strict else 0.50
-                geom_thr = self.min_reentry_geometry_similarity if need_strict else 0.50
-                if lab_sim >= lab_thr and geom_sim >= geom_thr:
+                # Never apply occlusion-reentry foreign-object rejection to an entity on its own creation frame!
+                if is_creation_frame and (lab_sim >= 0.50 or not any(mem.lab_hist)):
                     matched_cluster = {
                         **roi,
                         "camera_id": roi["vis_cams"][0] if roi["vis_cams"] else None,
                     }
                 else:
-                    rejected_foreign = True
+                    # During occlusion re-entry (HARD RED LINE): strictly enforce BOTH Lab >= 0.60 AND OBB >= 0.60!
+                    need_strict = mem.was_occluded_or_oof or prev_lc_state in ("unknown", "remembered_out_of_fov")
+                    lab_thr = self.min_reentry_lab_similarity if need_strict else 0.50
+                    geom_thr = self.min_reentry_geometry_similarity if need_strict else 0.50
+                    if lab_sim >= lab_thr and geom_sim >= geom_thr:
+                        matched_cluster = {
+                            **roi,
+                            "camera_id": roi["vis_cams"][0] if roi["vis_cams"] else None,
+                        }
+                    else:
+                        rejected_foreign = True
 
             if matched_cluster is None and (not fast_mode) and (roi["status"] != "cluster" or not rejected_foreign):
                 # Workspace fallback search (catches long post-release rolls!)
@@ -1336,7 +1411,7 @@ class DynamicTracker4D:
             c_now = matched_cluster["centroid_xyz_m"]
             c_now_arr = np.asarray(c_now, dtype=np.float64)
             disp_prev = float(np.linalg.norm(c_now_arr - prev_c_arr))
-            if prev_sample is None and not is_settling and disp_prev <= 0.010:
+            if is_creation_frame or (prev_sample is None and not is_settling and disp_prev <= 0.010):
                 vel_arr = np.zeros(3, dtype=np.float64)
             else:
                 vel_arr = (c_now_arr - prev_c_arr) / dt_s
@@ -1345,7 +1420,9 @@ class DynamicTracker4D:
             cam_used = matched_cluster.get("camera_id")
 
             # Check occlusion re-entry event first (mobile-only interior requires >= 2 persistent ticks)
-            was_occ = mem.was_occluded_or_oof or prev_lc_state in ("unknown", "remembered_out_of_fov")
+            was_occ = (not is_creation_frame) and (
+                mem.was_occluded_or_oof or prev_lc_state in ("unknown", "remembered_out_of_fov")
+            )
             reentry_confirmed = False
             if was_occ:
                 if corroborated_by_fixed:
@@ -1439,9 +1516,9 @@ class DynamicTracker4D:
             else:
                 planar_disp = float(math.hypot(c_now_arr[0] - prev_c_arr[0], c_now_arr[1] - prev_c_arr[1]))
                 vert_disp = float(abs(c_now_arr[2] - prev_c_arr[2]))
-                wants_planar = (not was_occ) and planar_disp >= 0.015 and vert_disp <= 0.025
-                wants_perturb = (not was_occ) and (not wants_planar) and (
-                    disp_prev > 0.018 or (prev_sample is not None and speed_mps > 0.045)
+                wants_planar = (not was_occ) and (not is_creation_frame) and planar_disp >= 0.015 and vert_disp <= 0.025
+                wants_perturb = (not was_occ) and (not is_creation_frame) and (not wants_planar) and (
+                    disp_prev > 0.018 or (prev_sample is not None and disp_prev >= 0.008 and speed_mps > 0.045)
                 )
                 if wants_planar or wants_perturb:
                     disp_confirmed = corroborated_by_fixed
@@ -1521,6 +1598,7 @@ class DynamicTracker4D:
                 continue
 
             mem.last_centroid_xyz_m = c_now
+            mem.observed_ticks += 1
             lifecycle_updates[eid] = {
                 "state": new_lc_state,
                 "world_xyz_m": c_now,
