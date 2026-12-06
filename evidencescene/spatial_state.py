@@ -1338,6 +1338,7 @@ class SceneStore:
         self._aux_max_view_records: int = max(1, int(max_retained_snapshots))
         self._aux_prismatic_baselines: dict[str, Any] = {}
         self._aux_revolute_baselines: dict[str, Any] = {}
+        self._pinned_revisions: dict[int, str | None] = {}
 
     @property
     def scene_id(self) -> str:
@@ -1485,6 +1486,59 @@ class SceneStore:
             if snap is None and self._aux_baseline_snapshot is not None and self._aux_baseline_snapshot.cursor == cursor:
                 return self._aux_baseline_snapshot
             return snap
+
+    def pin_snapshot(
+        self,
+        cursor: SceneCursor,
+        *,
+        label: str | None = None,
+        max_pins: int = 8,
+    ) -> SpatialSnapshot:
+        """Pin a retained snapshot revision against sliding-window eviction (bounded by ``max_pins``)."""
+        with self._lock:
+            head = self._head
+            if cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch:
+                raise RevisionConflict("Cannot pin cursor from a different or reset scene epoch", cursor=head.cursor)
+            snap = self._snapshots_by_rev.get(int(cursor.revision))
+            if snap is None:
+                raise RevisionConflict(
+                    f"Cannot pin revision {cursor.revision}: snapshot has been evicted or does not exist",
+                    cursor=head.cursor,
+                )
+            rev = int(cursor.revision)
+            if rev not in self._pinned_revisions and len(self._pinned_revisions) >= max(1, int(max_pins)):
+                raise SceneCapacityError(
+                    f"Pinned cursor limit ({max_pins}) reached; unpin an existing cursor first",
+                    cursor=head.cursor,
+                )
+            self._pinned_revisions[rev] = str(label) if label is not None else self._pinned_revisions.get(rev)
+            return snap
+
+    def unpin_snapshot(self, cursor: SceneCursor) -> bool:
+        """Release a pinned snapshot revision if present in the current epoch."""
+        with self._lock:
+            head = self._head
+            if cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch:
+                return False
+            existed = self._pinned_revisions.pop(int(cursor.revision), None) is not None or (
+                int(cursor.revision) in self._pinned_revisions
+            )
+            return existed
+
+    def is_revision_pinned(self, revision: int) -> bool:
+        with self._lock:
+            return int(revision) in self._pinned_revisions
+
+    def pinned_cursors(self) -> list[dict[str, Any]]:
+        with self._lock:
+            head = self._head.cursor
+            return [
+                {
+                    "cursor": SceneCursor(head.scene_id, head.epoch, rev).to_dict(),
+                    "label": lbl,
+                }
+                for rev, lbl in sorted(self._pinned_revisions.items())
+            ]
 
     def preview_semantic_snapshot(
         self, expected: SceneCursor, semantic_views: Sequence[SemanticObservation]
@@ -2514,6 +2568,7 @@ class SceneStore:
                 self._aux_view_order.clear()
                 self._aux_prismatic_baselines.clear()
                 self._aux_revolute_baselines.clear()
+                self._pinned_revisions.clear()
             else:
                 self._history.append((cursor.revision, change_batch, id_bytes))
                 self._history_id_bytes += id_bytes
@@ -2523,7 +2578,15 @@ class SceneStore:
             self._snapshots.append(snapshot)
             self._snapshots_by_rev[cursor.revision] = snapshot
             while len(self._snapshots) > self._max_retained_snapshots:
-                old_snap = self._snapshots.popleft()
+                evict_idx = None
+                for idx, cand in enumerate(self._snapshots):
+                    if cand is not snapshot and cand.cursor.revision not in self._pinned_revisions:
+                        evict_idx = idx
+                        break
+                if evict_idx is None:
+                    break
+                old_snap = self._snapshots[evict_idx]
+                del self._snapshots[evict_idx]
                 if self._snapshots_by_rev.get(old_snap.cursor.revision) is old_snap:
                     del self._snapshots_by_rev[old_snap.cursor.revision]
             self._head = snapshot

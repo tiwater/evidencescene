@@ -7,7 +7,7 @@ Pure lower-layer primitives (zero imports from higher EvidenceScene layers, SIRA
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 import hashlib
 import math
 import threading
@@ -250,6 +250,7 @@ class CalibratedRGBDFrame:
     """
 
     camera_id: str
+    _: KW_ONLY
     depth_m: np.ndarray
     intrinsics_3x3: np.ndarray
     world_from_camera_4x4: np.ndarray

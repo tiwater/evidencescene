@@ -5290,7 +5290,76 @@ class SpatialRelationEvaluator:
             reason=entry.reason,
             metrics=dict(entry.metrics),
         )
-        snap = self.store.publish_entity_lifecycle(head.cursor, committed, cause=cause)
+        # Unify semantic bind_entity IDs with anonymous Pillar 1 `obj_*` clusters atomically
+        # so downstream swept_clearance / mark_entity_held / scene_delta share ONE entity ID.
+        promoted_states: dict[str, Any] | None = None
+        promoted_edges: tuple[Any, ...] | None = None
+        eid_str = str(entry.entity_id)
+        if (
+            newly_verified
+            and entry.world_xyz_m is not None
+            and head.entity_states_3d
+            and eid_str not in head.entity_states_3d
+            and not (eid_str.startswith("obj_") and eid_str[4:].isdigit())
+        ):
+            pt_b = np.asarray(entry.world_xyz_m, dtype=np.float64).reshape(3)
+            best_anon: str | None = None
+            best_gap = 0.045
+            for cand_id, cand_st in head.entity_states_3d.items():
+                cid_s = str(cand_id)
+                if not (cid_s.startswith("obj_") and cid_s[4:].isdigit()):
+                    continue
+                if cid_s in self._bound_entities:
+                    continue
+                if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
+                    continue
+                spec = _normalize_obb_spec(cand_st)
+                if spec is None:
+                    continue
+                c_w, ext_w, R_w = spec
+                loc = R_w.T @ (pt_b - c_w)
+                gap = float(np.linalg.norm(np.maximum(0.0, np.abs(loc) - 0.5 * ext_w)))
+                if gap <= best_gap:
+                    best_gap = gap
+                    best_anon = cid_s
+            if best_anon is not None:
+                from dataclasses import replace as _dc_replace
+
+                new_states: dict[str, Any] = {}
+                for k_id, st_val in head.entity_states_3d.items():
+                    if k_id == best_anon:
+                        prov = tuple(dict.fromkeys((*st_val.provenance_sources, f"bind:{eid_str}", f"alias_from:{best_anon}")))
+                        new_states[eid_str] = _dc_replace(st_val, entity_id=eid_str, provenance_sources=prov)
+                    else:
+                        sup_b = tuple(eid_str if s == best_anon else s for s in st_val.supported_by)
+                        con_b = tuple(eid_str if c == best_anon else c for c in st_val.contained_in)
+                        if sup_b != st_val.supported_by or con_b != st_val.contained_in:
+                            new_states[k_id] = _dc_replace(st_val, supported_by=sup_b, contained_in=con_b)
+                        else:
+                            new_states[k_id] = st_val
+                promoted_states = new_states
+                if head.relation_edges:
+                    new_edges = []
+                    for edge in head.relation_edges:
+                        subj = eid_str if edge.subject_id == best_anon else edge.subject_id
+                        obj = eid_str if edge.object_id == best_anon else edge.object_id
+                        if subj != edge.subject_id or obj != edge.object_id:
+                            new_edges.append(_dc_replace(edge, subject_id=subj, object_id=obj))
+                        else:
+                            new_edges.append(edge)
+                    promoted_edges = tuple(new_edges)
+
+        if promoted_states is not None:
+            snap = self.store.commit_bundle(
+                head.cursor,
+                entity_lifecycles={eid_str: committed},
+                entity_states_3d=promoted_states,
+                replace_entity_states_3d=True,
+                relation_edges=promoted_edges,
+                cause=cause,
+            )
+        else:
+            snap = self.store.publish_entity_lifecycle(head.cursor, committed, cause=cause)
         new_rec = self._resolve_record(snap.cursor)
         return committed, new_rec
 

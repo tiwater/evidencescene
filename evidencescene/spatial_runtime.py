@@ -19,7 +19,8 @@ from __future__ import annotations
 
 from collections import deque
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace as _dc_replace
+from types import MappingProxyType
 import hashlib
 import math
 import threading
@@ -54,6 +55,7 @@ from evidencescene.spatial_state import (
     PoseTangent,
     RegisteredDepth,
     RevisionConflict,
+    SceneCapacityError,
     SceneCursor,
     SceneStore,
     SemanticObservation,
@@ -186,12 +188,40 @@ def _coerce_rectified_frame(fr: Any) -> RGBDFrameInput:
 
 @dataclass(frozen=True)
 class PlaneHint:
-    """Optional measured/calibrated support-plane prior in the scene frame."""
+    """Optional measured/calibrated support-plane prior in the scene frame.
+
+    Plane equation is ``n . p + offset_m = 0``. For a horizontal support plane at height
+    ``z = height_z_m`` with upward normal ``(0, 0, 1)``, supply ``height_z_m=z`` directly
+    and ``offset_m`` is computed automatically as ``-height_z_m``.
+    """
 
     owner_id: str = "tabletop"
     normal: tuple[float, float, float] = (0.0, 0.0, 1.0)
     offset_m: float = 0.0  # n . p + offset_m = 0
     rmse_m: float = 0.002
+    height_z_m: float | None = None
+
+    def __post_init__(self) -> None:
+        n = (float(self.normal[0]), float(self.normal[1]), float(self.normal[2]))
+        object.__setattr__(self, "normal", n)
+        if self.height_z_m is not None:
+            hz = float(self.height_z_m)
+            if not math.isfinite(hz):
+                raise ValueError("PlaneHint.height_z_m must be finite")
+            object.__setattr__(self, "height_z_m", hz)
+            # For n = (nx, ny, nz) passing through (0, 0, height_z_m): nz * height_z_m + offset_m = 0
+            nz = n[2] if abs(n[2]) > 1e-9 else 1.0
+            object.__setattr__(self, "offset_m", -nz * hz)
+        else:
+            off = float(self.offset_m)
+            object.__setattr__(self, "offset_m", off)
+            if abs(n[0]) < 1e-9 and abs(n[1]) < 1e-9 and abs(n[2]) > 1e-9:
+                object.__setattr__(self, "height_z_m", -off / n[2])
+
+    @classmethod
+    def horizontal(cls, height_z_m: float, *, owner_id: str = "tabletop", rmse_m: float = 0.002) -> PlaneHint:
+        """Construct a horizontal Z-up support plane at ``z = height_z_m`` without manual sign negation."""
+        return cls(owner_id=owner_id, normal=(0.0, 0.0, 1.0), height_z_m=float(height_z_m), rmse_m=float(rmse_m))
 
 
 @dataclass(frozen=True)
@@ -324,11 +354,13 @@ class EvidenceSceneRuntime:
         max_retained_rgbd_revisions: int = 32,
         max_retained_rgbd_bytes: int = 96 * 1024 * 1024,
         max_retained_rgbd_window_ns: int | None = None,
+        max_pinned_cursors: int = 8,
     ) -> None:
         self._frame_id = str(frame_id)
         self._voxel_size_m = float(voxel_size_m)
         self._max_points = int(max_points)
         self._max_retained_rgbd_revisions = max(1, int(max_retained_rgbd_revisions))
+        self._max_pinned_cursors = max(1, int(max_pinned_cursors))
         if type(max_retained_rgbd_bytes) is not int or max_retained_rgbd_bytes <= 0:
             raise ValueError("max_retained_rgbd_bytes must be a positive integer")
         if max_retained_rgbd_window_ns is not None and (
@@ -356,7 +388,10 @@ class EvidenceSceneRuntime:
             enable_free_space_carving=False,
         )
         self._planar = PersistentPlanarSurfaceReconstructor(config=self._planar_cfg)
-        self._clearance_field = VolumetricClearanceField(voxel_size_m=min(0.008, float(voxel_size_m)))
+        self._clearance_field = VolumetricClearanceField(
+            voxel_size_m=min(0.008, float(voxel_size_m)),
+            max_retained_versions=self._max_retained_rgbd_revisions,
+        )
         self._tracker_4d = DynamicTracker4D()
         self._vo_adapter = RgbdVisualOdometryAdapter(schur_gate_fn=evaluate_schur_observability_gate)
         self._last_support_plane_z_m: float = 0.0
@@ -421,6 +456,7 @@ class EvidenceSceneRuntime:
         self._rgbd_shared_hits = 0
         self._rgbd_total_stored_obs = 0
         self._rgbd_evicted_any = False
+        self._pinned_cursors: dict[tuple[int, int], dict[str, Any]] = {}
         self._evidence_source = "unknown"
 
     def _peek_rgbd_depth_digest_locked(
@@ -645,16 +681,43 @@ class EvidenceSceneRuntime:
         # Deterministic oldest-first eviction honoring:
         #   1) max_retained_rgbd_revisions
         #   2) max_retained_rgbd_window_ns (if configured)
-        #   3) max_retained_rgbd_bytes (never evicting the newest committed revision)
+        #   3) max_retained_rgbd_bytes (never evicting the newest committed revision or pinned cursors)
+        self._evict_rgbd_views_locked(protect_key=key, newest_obs_ns=obs_ns_val)
+
+    def _evict_rgbd_views_locked(
+        self,
+        *,
+        protect_key: tuple[int, int] | None = None,
+        newest_obs_ns: int | None = None,
+    ) -> None:
+        pinned_rgbd_keys = {
+            entry["rgbd_key"]
+            for entry in self._pinned_cursors.values()
+            if entry.get("rgbd_key") is not None
+        }
+        obs_ns_val = int(newest_obs_ns) if newest_obs_ns is not None else int(self._last_obs_ns)
         while len(self._rgbd_views_by_cursor) > 1 and self._rgbd_view_order:
-            oldest = self._rgbd_view_order[0]
-            if oldest == key:
+            # Find oldest unpinned, unprotected retained RGB-D key
+            evict_idx: int | None = None
+            oldest: tuple[int, int] | None = None
+            for idx, cand in enumerate(self._rgbd_view_order):
+                if cand not in self._rgbd_views_by_cursor:
+                    evict_idx = idx
+                    oldest = cand
+                    break
+                if cand == protect_key or cand in pinned_rgbd_keys:
+                    continue
+                evict_idx = idx
+                oldest = cand
+                break
+            if evict_idx is None or oldest is None:
                 break
             if oldest not in self._rgbd_views_by_cursor:
-                self._rgbd_view_order.popleft()
+                del self._rgbd_view_order[evict_idx]
                 continue
+            unpinned_count = sum(1 for k in self._rgbd_views_by_cursor if k not in pinned_rgbd_keys)
             evict_reason: str | None = None
-            if len(self._rgbd_views_by_cursor) > self._max_retained_rgbd_revisions:
+            if unpinned_count > self._max_retained_rgbd_revisions:
                 evict_reason = "count"
             elif self._max_retained_rgbd_window_ns is not None:
                 oldest_meta = self._rgbd_meta_by_cursor.get(oldest)
@@ -664,7 +727,7 @@ class EvidenceSceneRuntime:
                 evict_reason = "bytes"
             if evict_reason is None:
                 break
-            self._rgbd_view_order.popleft()
+            del self._rgbd_view_order[evict_idx]
             self._release_rgbd_revision_locked(oldest)
             self._rgbd_evicted_revisions += 1
             self._rgbd_evicted_any = True
@@ -674,6 +737,119 @@ class EvidenceSceneRuntime:
                 self._rgbd_evicted_for_window += 1
             else:
                 self._rgbd_evicted_for_bytes += 1
+
+    def _find_rgbd_key_for_snapshot_locked(self, snap: SpatialSnapshot) -> tuple[int, int] | None:
+        if not snap.semantic_views:
+            return None
+        ep = int(snap.cursor.epoch)
+        rev = int(snap.cursor.revision)
+        for cap_rev in sorted((r for (c_ep, r) in self._rgbd_views_by_cursor.keys() if c_ep == ep and r <= rev), reverse=True):
+            views = self._rgbd_views_by_cursor.get((ep, cap_rev))
+            if views and all(
+                cid in views and getattr(views[cid], "observation_id", None) == sem.observation_id
+                for cid, sem in snap.semantic_views.items()
+            ):
+                return (ep, cap_rev)
+        return None
+
+    def pin_cursor(
+        self,
+        cursor: SceneCursor | Mapping[str, Any],
+        *,
+        label: str | None = None,
+    ) -> dict[str, Any]:
+        """Pin a retained milestone cursor against snapshot, RGB-D, and clearance-field eviction."""
+        q_cur = self._parse_cursor(cursor)
+        with self._lock:
+            head = self._store.snapshot()
+            if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict("Cannot pin cursor from a different or reset scene epoch", cursor=head.cursor)
+            snap = self._store.snapshot_at(q_cur)
+            if snap is None:
+                raise RevisionConflict("Cannot pin cursor: snapshot has been evicted from SceneStore", cursor=head.cursor)
+            key = (int(q_cur.epoch), int(q_cur.revision))
+            if key in self._pinned_cursors:
+                entry = self._pinned_cursors[key]
+                if label is not None:
+                    entry["label"] = str(label)
+                    self._store.pin_snapshot(q_cur, label=label, max_pins=self._max_pinned_cursors)
+                return {
+                    "pinned": True,
+                    "cursor": self._cursor_dict(q_cur),
+                    "label": entry["label"],
+                    "pinned_count": len(self._pinned_cursors),
+                    "max_pinned_cursors": self._max_pinned_cursors,
+                }
+            if len(self._pinned_cursors) >= self._max_pinned_cursors:
+                raise SceneCapacityError(
+                    f"Pinned cursor limit ({self._max_pinned_cursors}) reached; unpin an existing cursor first",
+                    cursor=head.cursor,
+                )
+            rgbd_key = self._find_rgbd_key_for_snapshot_locked(snap)
+            if snap.semantic_views and rgbd_key is None:
+                raise RevisionConflict(
+                    "Cannot pin cursor: retained RGB-D views for this revision have already been evicted",
+                    cursor=head.cursor,
+                )
+            cf_ver: int | None = None
+            if snap.clearance_field_ref is not None:
+                cand_ver = int(snap.clearance_field_ref.owner_version)
+                if not self._clearance_field.pin_version(cand_ver):
+                    raise RevisionConflict(
+                        f"Cannot pin cursor: clearance field version {cand_ver} has already been evicted",
+                        cursor=head.cursor,
+                    )
+                cf_ver = cand_ver
+            try:
+                self._store.pin_snapshot(q_cur, label=label, max_pins=self._max_pinned_cursors)
+            except Exception:
+                if cf_ver is not None:
+                    self._clearance_field.unpin_version(cf_ver)
+                raise
+            self._pinned_cursors[key] = {
+                "cursor": q_cur,
+                "rgbd_key": rgbd_key,
+                "clearance_version": cf_ver,
+                "label": str(label) if label is not None else None,
+            }
+            return {
+                "pinned": True,
+                "cursor": self._cursor_dict(q_cur),
+                "label": self._pinned_cursors[key]["label"],
+                "pinned_count": len(self._pinned_cursors),
+                "max_pinned_cursors": self._max_pinned_cursors,
+            }
+
+    def unpin_cursor(self, cursor: SceneCursor | Mapping[str, Any]) -> dict[str, Any]:
+        """Release a pinned milestone cursor so bounded eviction can reclaim it if needed."""
+        q_cur = self._parse_cursor(cursor)
+        with self._lock:
+            head = self._store.snapshot()
+            key = (int(q_cur.epoch), int(q_cur.revision))
+            entry = self._pinned_cursors.pop(key, None)
+            if entry is not None:
+                if entry.get("clearance_version") is not None:
+                    self._clearance_field.unpin_version(int(entry["clearance_version"]))
+                self._store.unpin_snapshot(q_cur)
+                self._evict_rgbd_views_locked()
+            return {
+                "unpinned": entry is not None,
+                "cursor": self._cursor_dict(q_cur),
+                "head_cursor": self._cursor_dict(head.cursor),
+                "pinned_count": len(self._pinned_cursors),
+                "max_pinned_cursors": self._max_pinned_cursors,
+            }
+
+    def pinned_cursors(self) -> list[dict[str, Any]]:
+        """List currently pinned milestone cursors in the active scene epoch."""
+        with self._lock:
+            return [
+                {
+                    "cursor": self._cursor_dict(entry["cursor"]),
+                    "label": entry["label"],
+                }
+                for _, entry in sorted(self._pinned_cursors.items())
+            ]
 
     def _lookup_rgbd_views_locked(self, cursor: SceneCursor) -> dict[str, Any] | None:
         epoch = int(cursor.epoch)
@@ -695,6 +871,8 @@ class EvidenceSceneRuntime:
             return {
                 "retained_revisions": len(self._rgbd_views_by_cursor),
                 "max_retained_revisions": int(self._max_retained_rgbd_revisions),
+                "pinned_revisions": len(self._pinned_cursors),
+                "max_pinned_cursors": int(self._max_pinned_cursors),
                 "unique_buffers": len(self._rgbd_buf_pool),
                 "retained_bytes": int(self._retained_rgbd_bytes),
                 "max_retained_bytes": int(self._max_retained_rgbd_bytes),
@@ -2019,6 +2197,18 @@ class EvidenceSceneRuntime:
                     self._last_volumetric_views = list(vol_views)
                 else:
                     self._last_volumetric_views = []
+                ref_poses_xyz: dict[str, tuple[float, float, float]] = {}
+                if effector_poses_world:
+                    for ref_id, raw_pose in effector_poses_world.items():
+                        arr_p = np.asarray(raw_pose, dtype=np.float64)
+                        if arr_p.shape == (4, 4):
+                            xyz_p = arr_p[:3, 3]
+                        elif arr_p.size >= 3:
+                            xyz_p = arr_p.reshape(-1)[:3]
+                        else:
+                            continue
+                        if np.isfinite(xyz_p).all():
+                            ref_poses_xyz[str(ref_id)] = (float(xyz_p[0]), float(xyz_p[1]), float(xyz_p[2]))
                 self._store_rgbd_views_locked(
                     snap.cursor,
                     cal_views_bundle,
@@ -2028,7 +2218,7 @@ class EvidenceSceneRuntime:
                         "verified_depth": vbufs_bundle,
                         "publication_ns": pub_ns_bundle,
                         "supporting": supporting_bundle,
-                        "reference_poses_xyz_m": {},
+                        "reference_poses_xyz_m": ref_poses_xyz,
                         "updated_cameras": tuple(cal_views_bundle.keys()),
                         "camera_stations": cam_stations_bundle,
                         "evidence_source": str(evidence_source),
@@ -2054,6 +2244,8 @@ class EvidenceSceneRuntime:
                 )
             # Serialize JSON snapshot OUTSIDE `_lock` so concurrent `track_step` & readers never wait!
             out_dict = self._serialize_snapshot_with_meta(snap, ser_meta)
+            out_dict["support_plane_z_m"] = float(self._last_support_plane_z_m)
+            out_dict["reference_poses_xyz_m"] = {k: list(v) for k, v in ref_poses_xyz.items()}
             if vol_metrics is not None:
                 out_dict["volumetric_graph"] = vol_metrics
             if tracking_receipt_dict is not None:
@@ -3469,11 +3661,61 @@ class EvidenceSceneRuntime:
     # Sub-Centimeter Bimodal Foreground / Precision Mating Geometry
     # ------------------------------------------------------------------
 
+    def get_views_metadata(
+        self,
+        *,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Public read-only view/supporting-observation metadata for ``cursor`` (eliminates private record lookups)."""
+        with self._lock:
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if cursor is not None:
+                q_cur = self._parse_cursor(cursor)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Requested cursor belongs to a different or reset epoch", cursor=head.cursor)
+                snap = self._store.snapshot_at(q_cur)
+                if snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            else:
+                snap = head
+            rec = self._get_retained_record_for_snapshot_locked(snap)
+            if snap.semantic_views and rec is None:
+                raise RevisionConflict("Retained RGB-D views for requested cursor have been evicted", cursor=head.cursor)
+            views = rec.get("views", {}) if rec is not None else {}
+            supporting = rec.get("supporting", {}) if rec is not None else {}
+            ref_poses = rec.get("reference_poses_xyz_m", {}) if rec is not None else {}
+            cam_info = {}
+            for cid, v in views.items():
+                cam_info[str(cid)] = {
+                    "camera_id": str(cid),
+                    "observation_id": str(getattr(v, "observation_id", "")),
+                    "calibration_id": str(getattr(v, "calibration_id", "")),
+                    "camera_convention": str(getattr(v, "camera_convention", "opencv")),
+                    "image_height": int(getattr(v, "image_height", 0)),
+                    "image_width": int(getattr(v, "image_width", 0)),
+                    "sensor_clock_id": str(getattr(v, "sensor_clock_id", "")),
+                    "observation_ns": getattr(v, "observation_ns", None),
+                }
+            return {
+                "cursor": self._cursor_dict(snap.cursor),
+                "camera_ids": sorted(cam_info.keys()),
+                "cameras": cam_info,
+                "supporting": {
+                    str(cid): (asdict(sup) if hasattr(sup, "__dataclass_fields__") else sup)
+                    for cid, sup in supporting.items()
+                },
+                "reference_poses_xyz_m": {str(k): [float(x) for x in v] for k, v in ref_poses.items()},
+                "station_xyyaw": list(snap.station_xyyaw) if snap.station_xyyaw is not None else None,
+                "support_plane_z_m": float(self._last_support_plane_z_m),
+            }
+
     def check_swept_clearance(
         self,
         waypoints: Sequence[np.ndarray | Sequence[float]],
         tool_capsule: Capsule3D | Sequence[Capsule3D],
-        held_obb: OrientedBox3D | None = None,
+        held_obb: OrientedBox3D | str | None = None,
         *,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -3489,6 +3731,8 @@ class EvidenceSceneRuntime:
         unknown_policy: str = "conservative",
         min_observed_free_ratio: float = 0.85,
         ray_free_margin_m: float = 0.012,
+        exclude_support_plane_m: float | None = None,
+        support_plane_z_m: float | None = None,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
@@ -3565,6 +3809,43 @@ class EvidenceSceneRuntime:
                 for eid, lc in snap.entity_lifecycles.items():
                     if lc.state == "held_by_effector" and eid not in eff_held_ids:
                         eff_held_ids.append(eid)
+            resolved_held_obb: OrientedBox3D | None = None if isinstance(held_obb, str) else held_obb
+            resolved_held_obb_frame = str(held_obb_frame)
+            auto_held_obb_entity: str | None = None
+            if isinstance(held_obb, str):
+                if held_obb.strip().lower() != "auto":
+                    raise ValueError(f"Unsupported held_obb string mode {held_obb!r}; expected 'auto', OrientedBox3D, or None")
+                for cand_eid in eff_held_ids:
+                    lc = snap.entity_lifecycles.get(cand_eid)
+                    if lc is None:
+                        continue
+                    raw_local = (lc.metrics or {}).get("held_obb_tool_local")
+                    if isinstance(raw_local, Mapping):
+                        c_l = raw_local["center_xyz_m"]
+                        e_l = raw_local["extents_xyz_m"]
+                        rot_l = raw_local.get("rotation_3x3", ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+                        pa_l = raw_local.get("principal_axis_xyz", (0.0, 0.0, 1.0))
+                        resolved_held_obb = OrientedBox3D(
+                            center_xyz_m=(float(c_l[0]), float(c_l[1]), float(c_l[2])),
+                            extents_xyz_m=(float(e_l[0]), float(e_l[1]), float(e_l[2])),
+                            rotation_3x3=tuple(tuple(float(v) for v in row) for row in rot_l),
+                            principal_axis_xyz=(float(pa_l[0]), float(pa_l[1]), float(pa_l[2])),
+                            up_alignment_cos=float(raw_local.get("up_alignment_cos", 1.0)),
+                        )
+                        resolved_held_obb_frame = "tool"
+                        auto_held_obb_entity = cand_eid
+                        break
+                    st_h = entity_states.get(cand_eid)
+                    if st_h is not None and hasattr(st_h, "obb"):
+                        resolved_held_obb = st_h.obb
+                        resolved_held_obb_frame = "world"
+                        auto_held_obb_entity = cand_eid
+                        break
+            eff_support_z = (
+                float(support_plane_z_m)
+                if support_plane_z_m is not None
+                else float(self._last_support_plane_z_m)
+            )
             cur = snap.cursor
 
         if ephemeral_views is not None:
@@ -3576,10 +3857,10 @@ class EvidenceSceneRuntime:
                 carve_free_space=True,
                 replace_views=True,
             )
-            return ephemeral_cf.check_swept_clearance(
+            verdict = ephemeral_cf.check_swept_clearance(
                 waypoints,
                 tool_capsule,
-                held_obb,
+                resolved_held_obb,
                 cursor=cur,
                 field_version=ep_ver,
                 step_m=step_m,
@@ -3589,12 +3870,20 @@ class EvidenceSceneRuntime:
                 held_exclusion_radius_m=held_exclusion_radius_m,
                 exclude_initial_held_volume=exclude_initial_held_volume,
                 exclude_initial_tool_volume=exclude_initial_tool_volume,
-                held_obb_frame=held_obb_frame,
+                held_obb_frame=resolved_held_obb_frame,
                 entity_states_3d=entity_states,
                 unknown_policy=unknown_policy,
                 min_observed_free_ratio=min_observed_free_ratio,
                 ray_free_margin_m=ray_free_margin_m,
+                exclude_support_plane_m=exclude_support_plane_m,
+                support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
             )
+            if isinstance(held_obb, str):
+                verdict = _dc_replace(
+                    verdict,
+                    metrics=MappingProxyType({**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity}),
+                )
+            return verdict
 
         if lazy_views:
             with self._mapping_lock:
@@ -3602,10 +3891,10 @@ class EvidenceSceneRuntime:
                     target_field_version = self._clearance_field.integrate_views(lazy_views, stride=2, carve_free_space=False)
 
         try:
-            return self._clearance_field.check_swept_clearance(
+            verdict = self._clearance_field.check_swept_clearance(
                 waypoints,
                 tool_capsule,
-                held_obb,
+                resolved_held_obb,
                 cursor=cur,
                 field_version=target_field_version,
                 step_m=step_m,
@@ -3615,12 +3904,20 @@ class EvidenceSceneRuntime:
                 held_exclusion_radius_m=held_exclusion_radius_m,
                 exclude_initial_held_volume=exclude_initial_held_volume,
                 exclude_initial_tool_volume=exclude_initial_tool_volume,
-                held_obb_frame=held_obb_frame,
+                held_obb_frame=resolved_held_obb_frame,
                 entity_states_3d=entity_states,
                 unknown_policy=unknown_policy,
                 min_observed_free_ratio=min_observed_free_ratio,
                 ray_free_margin_m=ray_free_margin_m,
+                exclude_support_plane_m=exclude_support_plane_m,
+                support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
             )
+            if isinstance(held_obb, str):
+                verdict = _dc_replace(
+                    verdict,
+                    metrics=MappingProxyType({**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity}),
+                )
+            return verdict
         except KeyError as exc:
             raise RevisionConflict(str(exc), cursor=self._store.snapshot().cursor) from exc
 
@@ -3742,10 +4039,17 @@ class EvidenceSceneRuntime:
         entity_id: str,
         *,
         effector_id: str = "default_effector",
+        effector_pose_se3: np.ndarray | Sequence[Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> EntityLifecycleRecord:
-        """Atomically record ``entity_id`` as ``held_by_effector`` in ``SceneStore``."""
+        """Atomically record ``entity_id`` as ``held_by_effector`` in ``SceneStore``.
+
+        When ``effector_pose_se3`` (4x4 world-from-effector SE(3)) is provided and the
+        entity has a known 3D OBB in ``SceneStore``, computes and persists the rigid
+        tool-local ``held_obb_tool_local`` so subsequent ``check_swept_clearance(..., held_obb="auto")``
+        calls protect the carried object's full lever arm automatically.
+        """
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eid = str(entity_id)
         with self._tracking_lock, self._lock:
@@ -3758,6 +4062,41 @@ class EvidenceSceneRuntime:
                 if prev is not None and prev.world_xyz_m is not None
                 else (tuple(float(v) for v in prev_st.obb.center_xyz_m) if prev_st is not None and hasattr(prev_st, "obb") else None)
             )
+            if prev_st is None and prev_xyz is not None and head.entity_states_3d:
+                # Fallback: match nearest Pillar 1 verified entity OBB enclosing prev_xyz within 6 cm
+                p_arr = np.asarray(prev_xyz, dtype=np.float64)
+                best_d = 0.06
+                for cand_st in head.entity_states_3d.values():
+                    if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
+                        continue
+                    c_w = np.asarray(cand_st.obb.center_xyz_m, dtype=np.float64)
+                    d_c = float(np.linalg.norm(p_arr - c_w))
+                    if d_c <= best_d:
+                        best_d = d_c
+                        prev_st = cand_st
+
+            rec_metrics: dict[str, Any] = {}
+            if effector_pose_se3 is not None:
+                T_eff = _normalize_se3(effector_pose_se3)
+                rec_metrics["effector_pose_se3"] = T_eff.tolist()
+                if prev_st is not None and hasattr(prev_st, "obb"):
+                    obb_w = prev_st.obb
+                    R_eff = T_eff[:3, :3]
+                    t_eff = T_eff[:3, 3]
+                    c_local = R_eff.T @ (np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff)
+                    R_local = R_eff.T @ np.asarray(obb_w.rotation_3x3, dtype=np.float64).reshape(3, 3)
+                    pa_local = R_eff.T @ np.asarray(obb_w.principal_axis_xyz, dtype=np.float64).reshape(3)
+                    pa_norm = float(np.linalg.norm(pa_local))
+                    if pa_norm > 1e-9:
+                        pa_local = pa_local / pa_norm
+                    rec_metrics["held_obb_tool_local"] = {
+                        "center_xyz_m": [float(v) for v in c_local],
+                        "extents_xyz_m": [float(v) for v in obb_w.extents_xyz_m],
+                        "rotation_3x3": [[float(v) for v in row] for row in R_local],
+                        "principal_axis_xyz": [float(v) for v in pa_local],
+                        "up_alignment_cos": float(abs(pa_local[2])),
+                    }
+
             rec = EntityLifecycleRecord(
                 entity_id=eid,
                 state="held_by_effector",
@@ -3769,6 +4108,7 @@ class EvidenceSceneRuntime:
                 observing_camera_id=None,
                 effector_id=str(effector_id),
                 reason="entity_marked_held_by_effector",
+                metrics=rec_metrics,
             )
             self._store.commit_bundle(head.cursor, entity_lifecycles={eid: rec}, cause="physical_motion")
             return rec

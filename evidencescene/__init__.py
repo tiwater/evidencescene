@@ -37,6 +37,7 @@ _LAZY_SUBMODULES = frozenset(
 _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "CalibratedRGBDFrame": ("evidencescene.primitives.calibrated_frame", "CalibratedRGBDFrame"),
     "EvidenceSceneRuntime": ("evidencescene.spatial_runtime", "EvidenceSceneRuntime"),
+    "PlaneHint": ("evidencescene.spatial_runtime", "PlaneHint"),
     "SceneClient": ("evidencescene.client.scene_client", "SceneClient"),
     "SceneCursor": ("evidencescene.protocol.types", "SceneCursor"),
     "SceneHTTPServer": ("evidencescene.service.http_server", "SceneHTTPServer"),

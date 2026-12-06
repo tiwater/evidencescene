@@ -216,8 +216,17 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                     return
                 if len(parts) == 5 and parts[:2] == ["v1", "scenes"] and parts[3] == "query":
                     scene_id, query_name = parts[2], parts[4]
-                    body = self._read_json_body()
-                    res = service.dispatch_query(scene_id, query_name, body)
+                    if ctype == BINARY_FRAMES_MIME:
+                        raw = self._read_body()
+                        frames, _, meta = decode_binary_envelope(raw)
+                        res = service.dispatch_query(scene_id, query_name, meta, frames=frames)
+                    elif ctype == SHM_FRAMES_MIME:
+                        raw = self._read_body()
+                        frames, _, meta = decode_shm_envelope(raw)
+                        res = service.dispatch_query(scene_id, query_name, meta, frames=frames)
+                    else:
+                        body = self._read_json_body()
+                        res = service.dispatch_query(scene_id, query_name, body)
                     self._send_json(200, res)
                     return
                 if len(parts) == 5 and parts[:2] == ["v1", "scenes"] and parts[3] == "view":

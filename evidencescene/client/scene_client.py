@@ -226,7 +226,8 @@ class SceneWriter:
         self,
         entity_id: str,
         *,
-        effector_id: str = "gripper",
+        effector_id: str = "default_effector",
+        effector_pose_se3: Any = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
         transaction_id: str | None = None,
@@ -237,10 +238,32 @@ class SceneWriter:
             {
                 "entity_id": entity_id,
                 "effector_id": effector_id,
+                "effector_pose_se3": effector_pose_se3,
                 "expected_cursor": _cursor_opt(expected_cursor),
                 "cursor": _cursor_opt(cursor),
                 "transaction_id": transaction_id,
             },
+        )
+
+    def pin_cursor(
+        self,
+        cursor: SceneCursor | Mapping[str, Any],
+        *,
+        label: str | None = None,
+    ) -> dict[str, Any]:
+        """Pin a retained milestone cursor against snapshot, RGB-D, and clearance-field eviction."""
+        return self._transport.write(
+            self._scene_id,
+            "pin_cursor",
+            {"cursor": _cursor_opt(cursor), "label": label},
+        )
+
+    def unpin_cursor(self, cursor: SceneCursor | Mapping[str, Any]) -> dict[str, Any]:
+        """Release a previously pinned milestone cursor."""
+        return self._transport.write(
+            self._scene_id,
+            "unpin_cursor",
+            {"cursor": _cursor_opt(cursor)},
         )
 
     def mark_entity_released(
@@ -414,8 +437,33 @@ class SceneQueries:
         self._transport = transport
         self._scene_id = str(scene_id)
 
-    def _call(self, query_name: str, payload: Mapping[str, Any]) -> Any:
-        return self._transport.query(self._scene_id, query_name, payload)
+    def _call(
+        self,
+        query_name: str,
+        payload: Mapping[str, Any],
+        *,
+        frames: Sequence[Any] | None = None,
+    ) -> Any:
+        return self._transport.query(self._scene_id, query_name, payload, frames=frames)
+
+    def align_vo_frame(
+        self,
+        frame: Any,
+        *,
+        dynamic_entities: Mapping[str, Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run read-only Schur-gated RGB-D visual odometry alignment for a single calibrated frame."""
+        return self._call(
+            "align_vo_frame",
+            {
+                "dynamic_entities": dynamic_entities,
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+            frames=[frame],
+        )
 
     def snapshot(
         self,
@@ -530,6 +578,8 @@ class SceneQueries:
         *,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        exclude_support_plane_m: float | None = None,
+        support_plane_z_m: float | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         return self._call(
@@ -540,6 +590,8 @@ class SceneQueries:
                 "held_obb": held_obb,
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
+                "exclude_support_plane_m": exclude_support_plane_m,
+                "support_plane_z_m": support_plane_z_m,
                 **kwargs,
             },
         )
@@ -646,8 +698,8 @@ class SceneQueries:
         self,
         contact: Any,
         *,
-        surface_tol_m: float = 0.025,
-        free_margin_m: float = 0.018,
+        surface_tol_m: float = 0.022,
+        free_margin_m: float = 0.028,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -988,6 +1040,19 @@ class SceneViewer:
             {"entity_id": entity_id, "expected_cursor": _cursor_opt(expected_cursor)},
         )
 
+    def views_metadata(
+        self,
+        *,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Public read-only camera/supporting-observation/reference-pose metadata for ``at_cursor``."""
+        return self._transport.view(
+            self._scene_id,
+            "views_metadata",
+            {"at_cursor": _cursor_opt(at_cursor), "expected_cursor": _cursor_opt(expected_cursor)},
+        )
+
     def project_active_entities(
         self,
         camera_obs_or_id: Any,
@@ -1074,6 +1139,24 @@ class SceneHandle:
     def cursor(self) -> SceneCursor:
         return self.info().cursor
 
+    def pin_cursor(
+        self,
+        cursor: SceneCursor | Mapping[str, Any],
+        *,
+        label: str | None = None,
+    ) -> dict[str, Any]:
+        """Pin a retained milestone cursor against snapshot, RGB-D, and clearance-field eviction."""
+        return self.writer.pin_cursor(cursor, label=label)
+
+    def unpin_cursor(self, cursor: SceneCursor | Mapping[str, Any]) -> dict[str, Any]:
+        """Release a previously pinned milestone cursor."""
+        return self.writer.unpin_cursor(cursor)
+
+    def pinned_cursors(self) -> list[dict[str, Any]]:
+        """List currently pinned milestone cursors for this scene."""
+        res = self._transport.query(self._scene_id, "pinned_cursors", {})
+        return list(res.get("pinned_cursors", []))
+
     def reset(
         self,
         *,
@@ -1133,6 +1216,7 @@ class SceneClient:
         max_retained_rgbd_revisions: int | None = None,
         max_retained_rgbd_bytes: int | None = None,
         max_retained_rgbd_window_ns: int | None = None,
+        max_pinned_cursors: int | None = None,
     ) -> SceneHandle:
         payload: dict[str, Any] = {
             "scene_id": scene_id,
@@ -1144,6 +1228,7 @@ class SceneClient:
             "max_retained_rgbd_revisions": max_retained_rgbd_revisions,
             "max_retained_rgbd_bytes": max_retained_rgbd_bytes,
             "max_retained_rgbd_window_ns": max_retained_rgbd_window_ns,
+            "max_pinned_cursors": max_pinned_cursors,
         }
         info = SceneInfo.from_dict(self._transport.open_scene(payload))
         return SceneHandle(self._transport, info.scene_id)

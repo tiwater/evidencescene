@@ -221,7 +221,7 @@ def test_es_12o_verify_tool_tip_clearance_tri_state_conflict_and_historical_curs
     box = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.07), (210, 60, 50))
     canopy = ((0.10, 0.22, -0.06, 0.06, 0.24, 0.26), (70, 75, 85))
     rgb1, dep1, K1, T1 = _render_overhead_boxes(boxes=[box, canopy])
-    f1 = CalibratedRGBDFrame("head", dep1, K1, T1, rgb_u8=rgb1, mount="head")
+    f1 = CalibratedRGBDFrame("head", depth_m=dep1, intrinsics_3x3=K1, world_from_camera_4x4=T1, rgb_u8=rgb1, mount="head")
     s1 = rt.ingest_frames([f1], clock_id="sim", observation_ns=100, stride=1, plane_hint=plane, enable_entity_graph=False)
     cur1 = s1["cursor"]
 
@@ -250,8 +250,8 @@ def test_es_12o_verify_tool_tip_clearance_tri_state_conflict_and_historical_curs
 
     # 5. Multi-view conflict: cam_a sees occupied box at (0, 0, 0.07), cam_b sees empty table (observed_free)
     rgb_empty, dep_empty, K_e, T_e = _render_overhead_boxes(boxes=[])
-    f_occ = CalibratedRGBDFrame("cam_a", dep1, K1, T1, rgb_u8=rgb1, mount="head")
-    f_free = CalibratedRGBDFrame("cam_b", dep_empty, K_e, T_e, rgb_u8=rgb_empty, mount="fixed")
+    f_occ = CalibratedRGBDFrame("cam_a", depth_m=dep1, intrinsics_3x3=K1, world_from_camera_4x4=T1, rgb_u8=rgb1, mount="head")
+    f_free = CalibratedRGBDFrame("cam_b", depth_m=dep_empty, intrinsics_3x3=K_e, world_from_camera_4x4=T_e, rgb_u8=rgb_empty, mount="fixed")
     s2 = rt.ingest_frames([f_occ, f_free], clock_id="sim", observation_ns=200, stride=1, plane_hint=plane, enable_entity_graph=False)
     conf = rt.verify_tool_tip_clearance((0.0, 0.0, 0.070))
     assert conf["state"] == "multi_view_conflict", conf
@@ -291,7 +291,7 @@ def test_es_12o_verify_lift_evacuation_observed_free_occupied_occluded_and_wrist
 
     # Rev 1: pre-grasp baseline with object sitting at (0.0, 0.0, 0.07)
     s_pre = rt.ingest_frames(
-        [CalibratedRGBDFrame("head", dep_pre, K_h, T_h, rgb_u8=rgb_pre, mount="head")],
+        [CalibratedRGBDFrame("head", depth_m=dep_pre, intrinsics_3x3=K_h, world_from_camera_4x4=T_h, rgb_u8=rgb_pre, mount="head")],
         clock_id="sim",
         observation_ns=100,
         stride=1,
@@ -303,8 +303,8 @@ def test_es_12o_verify_lift_evacuation_observed_free_occupied_occluded_and_wrist
     # Rev 2: object cleanly lifted away -> fixed head sees observed_free AND wrist sees occupied!
     s_lifted = rt.ingest_frames(
         [
-            CalibratedRGBDFrame("head", dep_vac, K_h, T_h, rgb_u8=rgb_vac, mount="head"),
-            CalibratedRGBDFrame("wrist", dep_w_full, K_w, T_w, rgb_u8=rgb_w_full, mount="wrist"),
+            CalibratedRGBDFrame("head", depth_m=dep_vac, intrinsics_3x3=K_h, world_from_camera_4x4=T_h, rgb_u8=rgb_vac, mount="head"),
+            CalibratedRGBDFrame("wrist", depth_m=dep_w_full, intrinsics_3x3=K_w, world_from_camera_4x4=T_w, rgb_u8=rgb_w_full, mount="wrist"),
         ],
         clock_id="sim",
         observation_ns=200,
@@ -328,8 +328,8 @@ def test_es_12o_verify_lift_evacuation_observed_free_occupied_occluded_and_wrist
     # Rev 3: object stayed on tabletop -> fixed head sees occupied AND wrist sees observed_free!
     s_left = rt.ingest_frames(
         [
-            CalibratedRGBDFrame("head", dep_pre, K_h, T_h, rgb_u8=rgb_pre, mount="head"),
-            CalibratedRGBDFrame("wrist", dep_w_empty, K_w, T_w, rgb_u8=rgb_w_full, mount="wrist"),
+            CalibratedRGBDFrame("head", depth_m=dep_pre, intrinsics_3x3=K_h, world_from_camera_4x4=T_h, rgb_u8=rgb_pre, mount="head"),
+            CalibratedRGBDFrame("wrist", depth_m=dep_w_empty, intrinsics_3x3=K_w, world_from_camera_4x4=T_w, rgb_u8=rgb_w_full, mount="wrist"),
         ],
         clock_id="sim",
         observation_ns=300,
@@ -351,8 +351,8 @@ def test_es_12o_verify_lift_evacuation_observed_free_occupied_occluded_and_wrist
     # Rev 4: forearm moved over site -> MUST report occluded_unknown (NEVER fabricate observed_free!)
     s_occl = rt.ingest_frames(
         [
-            CalibratedRGBDFrame("head", dep_occ, K_h, T_h, rgb_u8=rgb_occ, mount="head"),
-            CalibratedRGBDFrame("wrist", dep_w_full, K_w, T_w, rgb_u8=rgb_w_full, mount="wrist"),
+            CalibratedRGBDFrame("head", depth_m=dep_occ, intrinsics_3x3=K_h, world_from_camera_4x4=T_h, rgb_u8=rgb_occ, mount="head"),
+            CalibratedRGBDFrame("wrist", depth_m=dep_w_full, intrinsics_3x3=K_w, world_from_camera_4x4=T_w, rgb_u8=rgb_w_full, mount="wrist"),
         ],
         clock_id="sim",
         observation_ns=400,

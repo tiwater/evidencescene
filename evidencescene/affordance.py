@@ -324,7 +324,9 @@ class AffordanceQueryVerdict:
         return self.proposals[0] if self.proposals else None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        out = asdict(self)
+        out["best_proposal"] = asdict(self.proposals[0]) if self.proposals else None
+        return out
 
 
 @dataclass(frozen=True)

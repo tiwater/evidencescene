@@ -60,8 +60,15 @@ class LocalTransport:
     ) -> Any:
         return self._service.dispatch_write(scene_id, action, payload, frames=frames, mask_hints=mask_hints)
 
-    def query(self, scene_id: str, query_name: str, payload: Mapping[str, Any]) -> Any:
-        return self._service.dispatch_query(scene_id, query_name, payload)
+    def query(
+        self,
+        scene_id: str,
+        query_name: str,
+        payload: Mapping[str, Any],
+        *,
+        frames: Sequence[Any] | None = None,
+    ) -> Any:
+        return self._service.dispatch_query(scene_id, query_name, payload, frames=frames)
 
     def view(self, scene_id: str, view_name: str, payload: Mapping[str, Any]) -> Any:
         return self._service.dispatch_view(scene_id, view_name, payload)
@@ -254,8 +261,22 @@ class HttpTransport:
             return self._send("POST", path, body=encoded, content_type=BINARY_FRAMES_MIME)
         return self._send_json("POST", path, payload)
 
-    def query(self, scene_id: str, query_name: str, payload: Mapping[str, Any]) -> Any:
-        return self._send_json("POST", self._scene_path(scene_id, "query", query_name), payload)
+    def query(
+        self,
+        scene_id: str,
+        query_name: str,
+        payload: Mapping[str, Any],
+        *,
+        frames: Sequence[Any] | None = None,
+    ) -> Any:
+        path = self._scene_path(scene_id, "query", query_name)
+        if frames is not None:
+            if self._use_shm:
+                with open_shm_envelope(frames, payload) as manifest:
+                    return self._send("POST", path, body=manifest, content_type=SHM_FRAMES_MIME)
+            encoded = encode_binary_envelope(frames, payload)
+            return self._send("POST", path, body=encoded, content_type=BINARY_FRAMES_MIME)
+        return self._send_json("POST", path, payload)
 
     def view(self, scene_id: str, view_name: str, payload: Mapping[str, Any]) -> Any:
         return self._send_json("POST", self._scene_path(scene_id, "view", view_name), payload)

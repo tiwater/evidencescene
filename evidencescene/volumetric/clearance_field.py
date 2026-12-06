@@ -472,6 +472,7 @@ class VolumetricClearanceField:
         self._snapshots: dict[int, _ClearanceFieldSnapshot] = {}
         self._snapshot_order: deque[int] = deque()
         self._trees_by_version: dict[int, cKDTree] = {}
+        self._pinned_versions: dict[int, int] = {}
         self._rebuild_count = 0
         self._cache_reuse_count = 0
         self._calibration_invalidations = 0
@@ -488,6 +489,23 @@ class VolumetricClearanceField:
     def has_version(self, field_version: int) -> bool:
         with self._snap_lock:
             return int(field_version) in self._snapshots
+
+    def pin_version(self, field_version: int) -> bool:
+        with self._snap_lock:
+            ver = int(field_version)
+            if ver not in self._snapshots:
+                return False
+            self._pinned_versions[ver] = self._pinned_versions.get(ver, 0) + 1
+            return True
+
+    def unpin_version(self, field_version: int) -> None:
+        with self._snap_lock:
+            ver = int(field_version)
+            cnt = self._pinned_versions.get(ver, 0)
+            if cnt <= 1:
+                self._pinned_versions.pop(ver, None)
+            else:
+                self._pinned_versions[ver] = cnt - 1
 
     def cache_stats(self) -> dict[str, Any]:
         with self._snap_lock:
@@ -514,6 +532,7 @@ class VolumetricClearanceField:
             self._snapshots.clear()
             self._snapshot_order.clear()
             self._trees_by_version.clear()
+            self._pinned_versions.clear()
             self._rebuild_count = 0
             self._cache_reuse_count = 0
             self._calibration_invalidations = 0
@@ -643,10 +662,17 @@ class VolumetricClearanceField:
             self._snapshots[ver] = snap
             self._snapshot_order.append(ver)
             while len(self._snapshots) > self.max_retained_versions and self._snapshot_order:
-                old_v = self._snapshot_order.popleft()
-                if old_v != ver:
-                    self._snapshots.pop(old_v, None)
-                    self._trees_by_version.pop(old_v, None)
+                evict_idx = None
+                for idx, cand_v in enumerate(self._snapshot_order):
+                    if cand_v != ver and cand_v not in self._pinned_versions:
+                        evict_idx = idx
+                        break
+                if evict_idx is None:
+                    break
+                old_v = self._snapshot_order[evict_idx]
+                del self._snapshot_order[evict_idx]
+                self._snapshots.pop(old_v, None)
+                self._trees_by_version.pop(old_v, None)
         return ver
 
     def _get_tree_for_snapshot(self, snap: _ClearanceFieldSnapshot) -> cKDTree | None:
@@ -697,6 +723,8 @@ class VolumetricClearanceField:
         unknown_policy: str = "conservative",
         min_observed_free_ratio: float = 0.85,
         ray_free_margin_m: float = 0.012,
+        exclude_support_plane_m: float | None = None,
+        support_plane_z_m: float | None = None,
     ) -> SweptCollisionVerdict:
         """Evaluate tri-state 3D swept collision & clearance along ``waypoints``.
 
@@ -855,13 +883,28 @@ class VolumetricClearanceField:
 
         excluded_held_voxels = 0
         excluded_tool_voxels = 0
-        if (excl_obbs or excl_spheres or excl_tool_capsules) and len(occ_xyz) > 0:
+        excluded_support_voxels = 0
+        support_z_cutoff: float | None = None
+        if exclude_support_plane_m is not None:
+            ex_sup_m = float(exclude_support_plane_m)
+            if not math.isfinite(ex_sup_m) or ex_sup_m < 0.0:
+                raise ValueError("exclude_support_plane_m must be finite and non-negative")
+            eff_support_z = float(support_plane_z_m) if support_plane_z_m is not None else 0.0
+            support_z_cutoff = eff_support_z + ex_sup_m
+
+        if (excl_obbs or excl_spheres or excl_tool_capsules or support_z_cutoff is not None) and len(occ_xyz) > 0:
             in_held = _mask_in_held_excluded_volumes(occ_xyz)
             in_tool = _mask_in_tool_excluded_volumes(occ_xyz)
-            in_ex = in_held | in_tool
+            in_support = (
+                (occ_xyz[:, 2] <= support_z_cutoff)
+                if support_z_cutoff is not None
+                else np.zeros((len(occ_xyz),), dtype=bool)
+            )
+            in_ex = in_held | in_tool | in_support
             if np.any(in_ex):
                 excluded_held_voxels = int(np.sum(in_held))
                 excluded_tool_voxels = int(np.sum(in_tool & (~in_held)))
+                excluded_support_voxels = int(np.sum(in_support & (~in_held) & (~in_tool)))
                 occ_xyz = occ_xyz[~in_ex]
                 tree = cKDTree(occ_xyz, balanced_tree=False, compact_nodes=False, leafsize=24) if len(occ_xyz) > 0 else None
 
@@ -983,6 +1026,25 @@ class VolumetricClearanceField:
                 self_occ |= _mask_in_tool_excluded_volumes(probes_flat[unfree_idx])
             if np.any(self_occ):
                 free_flat_all[unfree_idx[self_occ]] = True
+        # When `exclude_support_plane_m` is explicitly opted in, probes inside the tabletop
+        # contact band are cleared ONLY if a calibrated ray positively reaches the support surface
+        # (never clearing probes behind a foreground occluder!).
+        if support_z_cutoff is not None and active_views and np.any(~free_flat_all):
+            unfree_idx = np.flatnonzero(~free_flat_all)
+            cand_pts = probes_flat[unfree_idx]
+            eff_sup_z = float(support_plane_z_m) if support_plane_z_m is not None else 0.0
+            in_band = (cand_pts[:, 2] >= eff_sup_z - 0.015) & (cand_pts[:, 2] <= support_z_cutoff + float(ray_free_margin_m) + 0.005)
+            if np.any(in_band):
+                band_pts = cand_pts[in_band]
+                # Relax margin to negative surface-contact tolerance (-0.015m) ONLY for probes
+                # whose Z lies in the excluded support-plane band, proving no occluder sits in front.
+                band_visible = _classify_probes_observed_free(
+                    band_pts,
+                    active_views,
+                    ray_free_margin_m=-0.015,
+                )
+                if np.any(band_visible):
+                    free_flat_all[unfree_idx[in_band][band_visible]] = True
         free_by_pose_all = free_flat_all.reshape(p_tot, n_q)
 
         # 4. Aggregate exact per-segment verdicts & strict tri-state priority (blocked > unknown > clear)
@@ -1133,6 +1195,8 @@ class VolumetricClearanceField:
             "occupied_voxel_count": int(len(occ_xyz)),
             "excluded_held_voxel_count": int(excluded_held_voxels),
             "excluded_tool_voxel_count": int(excluded_tool_voxels),
+            "excluded_support_voxel_count": int(excluded_support_voxels),
+            "exclude_support_plane_m": float(exclude_support_plane_m) if exclude_support_plane_m is not None else None,
             "excluded_entity_ids": list(all_exclude_ids),
             "active_camera_count": len(active_views),
             "unknown_policy": unknown_policy,

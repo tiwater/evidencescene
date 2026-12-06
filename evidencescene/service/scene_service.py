@@ -156,6 +156,14 @@ def _coerce_plane_hint(raw: Any) -> PlaneHint | None:
         return raw
     if isinstance(raw, Mapping):
         normal = raw.get("normal", (0.0, 0.0, 1.0))
+        height_z = raw.get("height_z_m")
+        if height_z is not None:
+            return PlaneHint(
+                owner_id=str(raw.get("owner_id", "tabletop")),
+                normal=(float(normal[0]), float(normal[1]), float(normal[2])),
+                height_z_m=float(height_z),
+                rmse_m=float(raw.get("rmse_m", 0.002)),
+            )
         return PlaneHint(
             owner_id=str(raw.get("owner_id", "tabletop")),
             normal=(float(normal[0]), float(normal[1]), float(normal[2])),
@@ -427,6 +435,7 @@ class SceneService:
                 ("max_retained_rgbd_revisions", int),
                 ("max_retained_rgbd_bytes", int),
                 ("max_retained_rgbd_window_ns", int),
+                ("max_pinned_cursors", int),
             ):
                 if opts.get(key) is not None:
                     rt_kwargs[key] = caster(opts[key])
@@ -717,13 +726,19 @@ class SceneService:
                 return json_sanitize(res)
 
             if action == "mark_entity_held":
+                eff_pose_raw = p.get("effector_pose_se3")
+                eff_pose = np.asarray(eff_pose_raw, dtype=np.float64) if eff_pose_raw is not None else None
                 res = rt.mark_entity_held(
                     str(p["entity_id"]),
-                    effector_id=str(p.get("effector_id", "gripper")),
+                    effector_id=str(p.get("effector_id", "default_effector")),
+                    effector_pose_se3=eff_pose,
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
                     cursor=self._parse_optional_cursor(p.get("cursor")),
                 )
-                return json_sanitize(res)
+                return {
+                    "cursor": rt.snapshot().cursor.to_dict(),
+                    "lifecycle": json_sanitize(res),
+                }
 
             if action == "mark_entity_released":
                 res = rt.mark_entity_released(
@@ -733,6 +748,17 @@ class SceneService:
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
                     cursor=self._parse_optional_cursor(p.get("cursor")),
                 )
+                return {
+                    "cursor": rt.snapshot().cursor.to_dict(),
+                    "lifecycle": json_sanitize(res),
+                }
+
+            if action == "pin_cursor":
+                res = rt.pin_cursor(p["cursor"], label=p.get("label"))
+                return json_sanitize(res)
+
+            if action == "unpin_cursor":
+                res = rt.unpin_cursor(p["cursor"])
                 return json_sanitize(res)
 
             if action == "mark_entity_relocated":
@@ -822,42 +848,107 @@ class SceneService:
     # Plane 2: Read-Only, Cursor-Pinned Query Dispatch
     # ------------------------------------------------------------------
 
-    def dispatch_query(self, scene_id: str, query_name: str, payload: Mapping[str, Any] | None = None) -> Any:
+    @staticmethod
+    def _normalize_query_envelope(result: Any, fallback_cursor: SceneCursor) -> Any:
+        """Ensure every query verdict dict carries canonical top-level cursor, decision, reason & contract_version."""
+        clean = json_sanitize(result)
+        if not isinstance(clean, dict):
+            return clean
+        out = dict(clean)
+        if out.get("cursor") is None:
+            for alt_key in ("scene_cursor", "after_cursor"):
+                cand = out.get(alt_key)
+                if isinstance(cand, Mapping) and all(k in cand for k in ("scene_id", "epoch", "revision")):
+                    out["cursor"] = dict(cand)
+                    break
+            else:
+                out["cursor"] = fallback_cursor.to_dict()
+        if "decision" not in out:
+            if "verdict" in out:
+                out["decision"] = out["verdict"]
+            elif "state" in out:
+                out["decision"] = out["state"]
+            elif "status" in out:
+                out["decision"] = out["status"]
+            elif "observability_status" in out and "method" in out:
+                out["decision"] = "abstained" if out["method"] == "abstained" else "aligned"
+            elif "observability" in out:
+                out["decision"] = out["observability"]
+        if "reason" not in out:
+            out["reason"] = str(out.get("detail") or "ok")
+        out.setdefault("contract_version", PROTOCOL_VERSION)
+        out["protocol_version"] = PROTOCOL_VERSION
+        return out
+
+    def dispatch_query(
+        self,
+        scene_id: str,
+        query_name: str,
+        payload: Mapping[str, Any] | None = None,
+        *,
+        frames: Sequence[Any] | None = None,
+    ) -> Any:
         scene = self._get_scene(scene_id)
         p = dict(payload or {})
         rt = scene.runtime
         ev = scene.evaluator
         aff = scene.affordance
+        default_cur = rt.snapshot().cursor
+
+        def _wrap(res: Any, cur_hint: SceneCursor | None = None) -> Any:
+            return self._normalize_query_envelope(res, cur_hint or default_cur)
 
         if query_name == "snapshot":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            return json_sanitize(rt.snapshot_dict(cursor=at_cur, expected_cursor=exp_cur))
+            return _wrap(rt.snapshot_dict(cursor=at_cur, expected_cursor=exp_cur), at_cur)
+
+        if query_name == "pinned_cursors":
+            return _wrap({"pinned_cursors": rt.pinned_cursors()}, default_cur)
 
         if query_name == "entity_states":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            return json_sanitize(
+            return _wrap(
                 rt.get_entity_states(
                     entity_id=p.get("entity_id"),
                     cursor=at_cur,
                     expected_cursor=exp_cur,
-                )
+                ),
+                at_cur,
             )
 
         if query_name == "entity_lifecycles":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            return json_sanitize(
+            return _wrap(
                 rt.get_entity_lifecycles(
                     entity_id=p.get("entity_id"),
                     states=p.get("states"),
                     cursor=at_cur,
                     expected_cursor=exp_cur,
-                )
+                ),
+                at_cur,
             )
 
         if query_name == "entity_track":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
             res = rt.get_entity_track(str(p["entity_id"]), expected_cursor=exp_cur, cursor=at_cur)
-            return {"cursor": (at_cur or rt.snapshot().cursor).to_dict(), "track": json_sanitize(res)}
+            return _wrap({"cursor": (at_cur or rt.snapshot().cursor).to_dict(), "track": res}, at_cur)
+
+        if query_name == "align_vo_frame":
+            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            raw_frames = frames if frames is not None else p.get("frames")
+            if raw_frames:
+                fr = _coerce_frame(raw_frames[0])
+            elif p.get("frame") is not None:
+                fr = _coerce_frame(p["frame"])
+            else:
+                raise InvalidRequestError("align_vo_frame requires a calibrated RGB-D frame")
+            res = rt.align_vo_frame(
+                fr,
+                dynamic_entities=p.get("dynamic_entities"),
+                expected_cursor=exp_cur,
+                cursor=at_cur,
+            )
+            return _wrap(res, at_cur or rt.snapshot().cursor)
 
         if query_name == "scene_delta":
             res = rt.compute_scene_delta(
@@ -868,7 +959,7 @@ class SceneService:
                 rotation_threshold_deg=float(p.get("rotation_threshold_deg", 8.0)),
                 lift_threshold_m=float(p.get("lift_threshold_m", 0.015)),
             )
-            return json_sanitize(res)
+            return _wrap(res)
 
         if query_name == "local_roi_change":
             res = rt.assess_local_roi_change(
@@ -883,7 +974,7 @@ class SceneService:
                 min_visible_pixels=int(p.get("min_visible_pixels", 12)),
                 occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
             )
-            return json_sanitize(res)
+            return _wrap(res)
 
         if query_name == "swept_clearance":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -892,26 +983,34 @@ class SceneService:
                 cap: Any = [_coerce_capsule(c) for c in raw_cap]
             else:
                 cap = _coerce_capsule(raw_cap)
+            raw_held = p.get("held_obb")
+            coerced_held: Any = raw_held if isinstance(raw_held, str) else _coerce_obb(raw_held)
+            ex_sup = p.get("exclude_support_plane_m")
+            sup_z = p.get("support_plane_z_m")
             res = rt.check_swept_clearance(
                 p["waypoints"],
                 cap,
-                held_obb=_coerce_obb(p.get("held_obb")),
+                held_obb=coerced_held,
                 expected_cursor=exp_cur,
                 cursor=at_cur,
                 step_m=float(p.get("step_m", 0.010)),
                 safety_margin_m=float(p.get("safety_margin_m", 0.008)),
                 exclude_entity_ids=tuple(p.get("exclude_entity_ids", ())),
                 held_entity_ids=tuple(p.get("held_entity_ids", ())),
-                held_exclusion_radius_m=float(p.get("held_exclusion_radius_m", 0.02)),
-                exclude_initial_held_volume=bool(p.get("exclude_initial_held_volume", False)),
+                held_exclusion_radius_m=(
+                    float(p["held_exclusion_radius_m"]) if p.get("held_exclusion_radius_m") is not None else None
+                ),
+                exclude_initial_held_volume=bool(p.get("exclude_initial_held_volume", True)),
                 exclude_initial_tool_volume=bool(p.get("exclude_initial_tool_volume", False)),
                 held_obb_frame=str(p.get("held_obb_frame", "tool")),
                 auto_exclude_held_lifecycle=bool(p.get("auto_exclude_held_lifecycle", True)),
                 unknown_policy=str(p.get("unknown_policy", "conservative")),
                 min_observed_free_ratio=float(p.get("min_observed_free_ratio", 0.85)),
                 ray_free_margin_m=float(p.get("ray_free_margin_m", 0.012)),
+                exclude_support_plane_m=float(ex_sup) if ex_sup is not None else None,
+                support_plane_z_m=float(sup_z) if sup_z is not None else None,
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "tool_tip_clearance":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -927,7 +1026,7 @@ class SceneService:
                 min_valid_fraction=float(p.get("min_valid_fraction", 0.35)),
                 prefer_camera_roles=tuple(p.get("prefer_camera_roles", ("wrist", "eye_in_hand"))),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "lift_evacuation":
             res = rt.verify_lift_evacuation(
@@ -944,7 +1043,7 @@ class SceneService:
                 occlusion_threshold_m=float(p.get("occlusion_threshold_m", 0.015)),
                 min_valid_fraction=float(p.get("min_valid_fraction", 0.35)),
             )
-            return json_sanitize(res)
+            return _wrap(res)
 
         if query_name == "bimodal_foreground":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -958,7 +1057,7 @@ class SceneService:
                 min_foreground_pixels=int(p.get("min_foreground_pixels", 12)),
                 occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "precision_feature":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -971,7 +1070,7 @@ class SceneService:
                 camera_ids=p.get("camera_ids"),
                 min_separation_m=float(p.get("min_separation_m", 0.004)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur) if res is not None else None
 
         if query_name == "mating_alignment":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -994,22 +1093,22 @@ class SceneService:
                 ),
                 depth_tolerance_m=float(p.get("depth_tolerance_m", 0.0025)),
                 contact_receipt=contact,
-                female_expected_kind=p.get("female_expected_kind"),
+                female_expected_kind=p.get("female_expected_kind") or "bore_hole",
                 occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
-                stationary_anchor_shift_tol_m=float(p.get("stationary_anchor_shift_tol_m", 0.012)),
+                stationary_anchor_shift_tol_m=float(p.get("stationary_anchor_shift_tol_m", 0.008)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "verify_contact":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
             res = rt.verify_contact(
                 _coerce_contact(p["contact"]),
-                surface_tol_m=float(p.get("surface_tol_m", 0.025)),
-                free_margin_m=float(p.get("free_margin_m", 0.018)),
+                surface_tol_m=float(p.get("surface_tol_m", 0.022)),
+                free_margin_m=float(p.get("free_margin_m", 0.028)),
                 expected_cursor=exp_cur,
                 cursor=at_cur,
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         # Evaluator & Affordance queries backed by the SAME SceneStore
         if query_name == "surface_continuity":
@@ -1021,7 +1120,7 @@ class SceneService:
                 decision_clock_id=p.get("decision_clock_id"),
                 maximum_age_ns=p.get("maximum_age_ns"),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "entity_separation":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1037,7 +1136,7 @@ class SceneService:
                 maximum_age_ns=p.get("maximum_age_ns"),
                 supersedes_revision=p.get("supersedes_revision"),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "grasp_retention":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1052,7 +1151,7 @@ class SceneService:
                 decision_clock_id=p.get("decision_clock_id"),
                 maximum_age_ns=p.get("maximum_age_ns"),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "region_containment":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1067,7 +1166,7 @@ class SceneService:
                 require_post_baseline=bool(p.get("require_post_baseline", False)),
                 supersedes_revision=p.get("supersedes_revision"),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "free_space_in_region":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1081,7 +1180,7 @@ class SceneService:
                 require_post_baseline=bool(p.get("require_post_baseline", False)),
                 packing_slots=int(p.get("packing_slots", 1)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "free_space_in_subregion":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1096,7 +1195,7 @@ class SceneService:
                 min_clearance_m=float(p.get("min_clearance_m", 0.04)),
                 require_post_baseline=bool(p.get("require_post_baseline", False)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "approach_clearance":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1116,7 +1215,7 @@ class SceneService:
                 held_exclusion_radius_m=float(p.get("held_exclusion_radius_m", 0.02)),
                 auto_exclude_held_lifecycle=bool(p.get("auto_exclude_held_lifecycle", True)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "grasp_geometry":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1137,7 +1236,7 @@ class SceneService:
                 entity_obb=_coerce_obb(p.get("entity_obb")),
                 support_plane_z_m=p.get("support_plane_z_m"),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "entity_affordances":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1162,7 +1261,7 @@ class SceneService:
                 support_plane_z_m=p.get("support_plane_z_m"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "discover_prior_candidates":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1176,7 +1275,7 @@ class SceneService:
                 min_height_m=float(p.get("min_height_m", 0.015)),
                 max_candidates=int(p.get("max_candidates", 6)),
             )
-            return {"cursor": (at_cur or rt.snapshot().cursor).to_dict(), "candidates": json_sanitize(res)}
+            return _wrap({"cursor": (at_cur or rt.snapshot().cursor).to_dict(), "candidates": res}, at_cur)
 
         if query_name == "prismatic_articulation":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1187,12 +1286,12 @@ class SceneService:
                 decision_clock_id=p.get("decision_clock_id"),
                 maximum_age_ns=p.get("maximum_age_ns"),
                 closed_threshold_m=float(p.get("closed_threshold_m", 0.025)),
-                open_threshold_m=float(p.get("open_threshold_m", 0.05)),
-                max_travel_m=float(p.get("max_travel_m", 0.55)),
+                open_threshold_m=float(p.get("open_threshold_m", 0.080)),
+                max_travel_m=float(p.get("max_travel_m", 0.45)),
                 camera_ids=p.get("camera_ids"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "revolute_articulation":
             at_cur, _ = self._resolve_read_cursors(scene, p)
@@ -1203,12 +1302,12 @@ class SceneService:
                 decision_clock_id=p.get("decision_clock_id"),
                 maximum_age_ns=p.get("maximum_age_ns"),
                 closed_threshold_rad=float(p.get("closed_threshold_rad", 0.14)),
-                open_threshold_rad=float(p.get("open_threshold_rad", 0.35)),
+                open_threshold_rad=float(p.get("open_threshold_rad", 0.45)),
                 max_opening_angle_rad=float(p.get("max_opening_angle_rad", 2.4)),
                 camera_ids=p.get("camera_ids"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
             )
-            return json_sanitize(res)
+            return _wrap(res, at_cur)
 
         if query_name == "assess_spatial_requirements":
             _, exp_cur = self._resolve_read_cursors(scene, p)
@@ -1222,7 +1321,7 @@ class SceneService:
                 entity_point_m=p.get("entity_point_m"),
                 expected_cursor=exp_cur,
             )
-            return json_sanitize(res)
+            return _wrap(res)
 
         if query_name == "revalidate_spatial_requirements":
             res = rt.revalidate_spatial_requirements(
@@ -1230,7 +1329,7 @@ class SceneService:
                 reference_clock_id=p.get("reference_clock_id"),
                 reference_ns=p.get("reference_ns"),
             )
-            return json_sanitize(res)
+            return _wrap(res)
 
         if query_name == "evaluate_viewpoints":
             res = rt.evaluate_viewpoints(
@@ -1238,11 +1337,11 @@ class SceneService:
                 candidates_xyz_m=p["candidates_xyz_m"],
                 reference_xyz_m=p.get("reference_xyz_m"),
             )
-            return json_sanitize(res)
+            return _wrap(res)
 
         if query_name == "release_assessment":
             rt.release_assessment(str(p["assessment_id"]))
-            return {"released": True, "assessment_id": str(p["assessment_id"])}
+            return _wrap({"released": True, "assessment_id": str(p["assessment_id"])})
 
         raise InvalidRequestError(f"Unknown query: {query_name!r}")
 
@@ -1269,6 +1368,10 @@ class SceneService:
             if exp_cur is not None and SceneCursor.from_any(res["cursor"]) != exp_cur:
                 raise RevisionConflict("Scene changed while fetching surface target view", cursor=rt.snapshot().cursor)
             return json_sanitize(res)
+
+        if view_name == "views_metadata":
+            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            return json_sanitize(rt.get_views_metadata(cursor=at_cur, expected_cursor=exp_cur))
 
         if view_name == "project_active_entities":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
