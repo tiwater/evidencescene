@@ -917,16 +917,16 @@
         "dish"
       ],
       "height_range_m": [
-        0.03,
-        0.125
+        0.025,
+        0.18
       ],
       "minor_width_range_m": [
-        0.075,
-        0.24
+        0.065,
+        0.3
       ],
       "major_length_range_m": [
-        0.075,
-        0.24
+        0.065,
+        0.32
       ],
       "constraint_strength": "strict",
       "is_hollow": true,

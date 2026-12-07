@@ -217,7 +217,7 @@ def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() ->
     f_side = _render_frame("side", cam_pos=(-0.30, -0.25, 0.52), target=(0.02, 0.0, 0.04), boxes=[overhang_bar], hollow_cyls=[bowl])
     scene.writer.ingest_frames([f_top, f_side], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_clearance_field=True)
 
-    # 16 cm bowl with max_jaw_width_m=0.080 MUST still yield hollow_rim_pinch (12 mm wall fits 80 mm jaw!)
+    # 16 cm bowl with max_jaw_width_m=0.080 MUST still yield rim_pinch (12 mm wall fits 80 mm jaw!)
     res = scene.queries.entity_affordances(
         "large_bowl",
         seed_world_xyz_m=(0.0, 0.0, 0.070),
@@ -230,7 +230,7 @@ def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() ->
     assert res["ungraspable_exceeds_jaw_width"] is False
     best = res["best_proposal"]
     assert best is not None
-    assert best["grasp_mode"] == "hollow_rim_pinch"
+    assert best["grasp_mode"] == "rim_pinch"
     assert best["neighbor_clearance_decision"] == "clear"
     # Selected rim grasp must stay away from the +X neighbor obstacle (x < 0.065)
     assert best["grasp_xyz_m"][0] < 0.065

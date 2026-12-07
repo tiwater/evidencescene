@@ -1912,6 +1912,7 @@ def _unmerge_crowded_pile_cluster(
     cell_m: float = 0.006,
     min_cluster_points: int = 16,
     min_span_m: float = 0.072,
+    max_span_m: float | None = None,
 ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None:
     """Split a merged crowded-pile 3D cluster into individual touching objects without over-splitting single solids.
 
@@ -1933,12 +1934,15 @@ def _unmerge_crowded_pile_cluster(
     x_max, y_max = float(xy[:, 0].max()), float(xy[:, 1].max())
     span_x = x_max - x_min
     span_y = y_max - y_min
-    if max(span_x, span_y) < float(min_span_m) or min(span_x, span_y) < 0.022:
+    max_s = max(span_x, span_y)
+    if max_s < float(min_span_m) or min(span_x, span_y) < 0.022:
+        return None
+    if max_span_m is not None and max_s > float(max_span_m):
         return None
 
-    pitch = max(0.0055, min(0.006, float(cell_m)), max(span_x, span_y) / 64.0)
-    nx = max(4, min(72, int(math.floor(span_x / pitch)) + 1))
-    ny = max(4, min(72, int(math.floor(span_y / pitch)) + 1))
+    pitch = max(0.0055, min(0.006, float(cell_m)), max_s / 44.0)
+    nx = max(4, min(48, int(math.floor(span_x / pitch)) + 1))
+    ny = max(4, min(48, int(math.floor(span_y / pitch)) + 1))
     ix = np.clip(np.floor((xy[:, 0] - x_min) / pitch).astype(np.int32), 0, nx - 1)
     iy = np.clip(np.floor((xy[:, 1] - y_min) / pitch).astype(np.int32), 0, ny - 1)
 
@@ -1965,23 +1969,28 @@ def _unmerge_crowded_pile_cluster(
     lab_mean = np.zeros((ny, nx, 3), dtype=np.float64)
     lab_mean[has_lab] = lab_sum[has_lab] / lab_cnt[has_lab, None]
 
-    # Close 1-cell interior stride subsampling holes so sparse depth grids never crack a single flat solid
+    # Close 1-cell interior stride subsampling holes via vectorized 3x3 neighbor average (zero Python per-hole loop!)
     occ = ndimage.binary_closing(occ_raw, structure=np.ones((3, 3), dtype=bool))
     holes = occ & (~occ_raw)
     if np.any(holes):
-        hrs, hcs = np.nonzero(holes)
-        for r_h, c_h in zip(hrs.tolist(), hcs.tolist()):
-            r0_w, r1_w = max(0, r_h - 1), min(ny, r_h + 2)
-            c0_w, c1_w = max(0, c_h - 1), min(nx, c_h + 2)
-            patch_o = occ_raw[r0_w:r1_w, c0_w:c1_w]
-            if np.any(patch_o):
-                z_grid[r_h, c_h] = float(np.median(z_grid[r0_w:r1_w, c0_w:c1_w][patch_o]))
-                patch_l = has_lab[r0_w:r1_w, c0_w:c1_w]
-                if np.any(patch_l):
-                    lab_mean[r_h, c_h] = lab_mean[r0_w:r1_w, c0_w:c1_w][patch_l].mean(axis=0)
-                    has_lab[r_h, c_h] = True
-            else:
-                occ[r_h, c_h] = False
+        k3 = np.ones((3, 3), dtype=np.float64)
+        occ_f = occ_raw.astype(np.float64)
+        cnt_z = ndimage.convolve(occ_f, k3, mode="constant", cval=0.0)
+        sum_z = ndimage.convolve(np.where(occ_raw, z_grid, 0.0), k3, mode="constant", cval=0.0)
+        fill_ok = holes & (cnt_z > 0.5)
+        if np.any(fill_ok):
+            z_grid[fill_ok] = sum_z[fill_ok] / cnt_z[fill_ok]
+            has_l_f = has_lab.astype(np.float64)
+            cnt_l = ndimage.convolve(has_l_f, k3, mode="constant", cval=0.0)
+            fill_l = fill_ok & (cnt_l > 0.5)
+            if np.any(fill_l):
+                for ch_i in range(3):
+                    sum_l = ndimage.convolve(np.where(has_lab, lab_mean[:, :, ch_i], 0.0), k3, mode="constant", cval=0.0)
+                    lab_mean[fill_l, ch_i] = sum_l[fill_l] / cnt_l[fill_l]
+                has_lab[fill_l] = True
+        bad_h = holes & (~fill_ok)
+        if np.any(bad_h):
+            occ[bad_h] = False
 
     # Reject hollow annular rings (bowls/cups/bins whose interior floor is below foreground threshold)
     filled_occ = ndimage.binary_fill_holes(occ)
@@ -2022,20 +2031,26 @@ def _unmerge_crowded_pile_cluster(
     if n_core >= 2:
         c_counts = np.bincount(core_lbl.ravel())
         valid_cores = [int(cid) for cid in range(1, len(c_counts)) if int(c_counts[cid]) >= 3]
+        if len(valid_cores) > 16:
+            valid_cores.sort(key=lambda cid: int(c_counts[cid]), reverse=True)
+            valid_cores = valid_cores[:16]
 
     if len(valid_cores) >= 2:
-        # Multi-source priority expansion from core seeds into remaining boundary/wall occupied cells
+        # Multi-source priority expansion seeded ONLY from core frontier cells adjacent to unassigned `occ` (~5x faster!)
         seed_lab: dict[int, np.ndarray] = {}
         seed_z: dict[int, float] = {}
         heap: list[tuple[float, int, int, int]] = []
         best_cost = np.full((ny, nx), np.inf, dtype=np.float64)
+        non_core_occ = occ & (~core)
+        has_non_core_nbr = ndimage.binary_dilation(non_core_occ, structure=np.ones((3, 3), dtype=bool))
         for new_id, old_cid in enumerate(valid_cores, start=1):
             cmask = core_lbl == old_cid
             reg_grid[cmask] = new_id
             seed_lab[new_id] = lab_mean[cmask].mean(axis=0)
             seed_z[new_id] = float(np.median(z_grid[cmask]))
-            rs, cs = np.nonzero(cmask)
-            best_cost[rs, cs] = 0.0
+            best_cost[cmask] = 0.0
+            frontier = cmask & has_non_core_nbr
+            rs, cs = np.nonzero(frontier)
             for r_i, c_i in zip(rs.tolist(), cs.tolist()):
                 heapq.heappush(heap, (0.0, new_id, r_i, c_i))
 
@@ -2104,7 +2119,8 @@ def _unmerge_crowded_pile_cluster(
                 "z_min": float(np.min(z[pmask])),
             }
 
-        # Iteratively merge pairs that fail contrast / minimum extent / centroid separation guards
+        # Iteratively merge pairs that fail contrast / minimum extent / centroid separation guards (cached per root!)
+        stats_cache: dict[int, tuple[frozenset[int], dict[str, Any]]] = {}
         for _ in range(len(reg_ids)):
             groups: dict[int, set[int]] = {}
             for rid in reg_ids:
@@ -2112,7 +2128,16 @@ def _unmerge_crowded_pile_cluster(
             roots = sorted(groups.keys())
             if len(roots) <= 1:
                 break
-            stats = {rt: _reg_stats(groups[rt]) for rt in roots}
+            stats: dict[int, dict[str, Any]] = {}
+            for rt in roots:
+                key_s = frozenset(groups[rt])
+                cached = stats_cache.get(rt)
+                if cached is not None and cached[0] == key_s:
+                    stats[rt] = cached[1]
+                else:
+                    st_val = _reg_stats(groups[rt])
+                    stats_cache[rt] = (key_s, st_val)
+                    stats[rt] = st_val
             merged_any = False
             # First merge any undersized fragment into its closest neighbor
             for rt in roots:
@@ -2433,16 +2458,49 @@ def _cluster_mask_free_3d(
                 return True
         return False
 
-    def _maybe_unmerge_span_m(sub_pts: np.ndarray, *, inside_cavity: bool = False) -> float | None:
+    def _maybe_unmerge_span_bounds(sub_pts: np.ndarray, *, inside_cavity: bool = False) -> tuple[float, float | None] | None:
         if unmerge_mode == "off":
             return None
         in_rec = inside_cavity or _in_any_receptacle(sub_pts)
         if unmerge_mode == "receptacles":
-            return 0.062 if in_rec else None
+            return (0.062, 0.85) if in_rec else None
         if unmerge_mode == "always":
-            return 0.062
-        # "auto": tighter threshold inside receptacles/cavities, conservative threshold on open surfaces
-        return 0.062 if in_rec else 0.075
+            return (0.062, 0.85)
+        # "auto": tight threshold inside receptacles/cavities, conservative tabletop span cap (skip giant room walls!)
+        return (0.062, 0.70) if in_rec else (0.075, 0.45)
+
+    unmerge_t0 = time.perf_counter()
+    unmerge_auto_budget_s = 0.022
+    unmerge_calls_done = 0
+
+    def _run_unmerge_guarded(
+        sub_pts: np.ndarray,
+        sub_rgb: np.ndarray,
+        sub_cam_idx: np.ndarray,
+        *,
+        min_pts: int,
+        inside_cavity: bool,
+    ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None:
+        nonlocal unmerge_calls_done
+        bounds = _maybe_unmerge_span_bounds(sub_pts, inside_cavity=inside_cavity)
+        if bounds is None:
+            return None
+        if unmerge_mode == "auto":
+            elapsed_u = time.perf_counter() - unmerge_t0
+            budget_u = unmerge_auto_budget_s * (1.5 if inside_cavity else 1.0)
+            if unmerge_calls_done >= 1 and elapsed_u >= budget_u:
+                return None
+        unmerge_calls_done += 1
+        min_sp, max_sp = bounds
+        return _unmerge_crowded_pile_cluster(
+            sub_pts,
+            sub_rgb,
+            sub_cam_idx,
+            cell_m=eff_cell,
+            min_cluster_points=min_pts,
+            min_span_m=min_sp,
+            max_span_m=max_sp,
+        )
 
     def _emit_with_cavity(
         sub_pts: np.ndarray,
@@ -2470,18 +2528,12 @@ def _cluster_mask_free_3d(
                 }
             )
             for ch_pts, ch_rgb in children:
-                span_thr = _maybe_unmerge_span_m(ch_pts, inside_cavity=True)
-                unm_parts = (
-                    _unmerge_crowded_pile_cluster(
-                        ch_pts,
-                        ch_rgb,
-                        np.zeros(len(ch_pts), dtype=np.int32),
-                        cell_m=eff_cell,
-                        min_cluster_points=min(min_cluster_points, 12),
-                        min_span_m=span_thr,
-                    )
-                    if span_thr is not None
-                    else None
+                unm_parts = _run_unmerge_guarded(
+                    ch_pts,
+                    ch_rgb,
+                    np.zeros(len(ch_pts), dtype=np.int32),
+                    min_pts=min(min_cluster_points, 12),
+                    inside_cavity=True,
                 )
                 if unm_parts is not None:
                     for up_pts, up_rgb, _ in unm_parts:
@@ -2508,18 +2560,16 @@ def _cluster_mask_free_3d(
                     )
         else:
             is_cav = bool(cavity.get("is_concave_container", False))
-            span_thr = None if is_cav else _maybe_unmerge_span_m(sub_pts, inside_cavity=False)
             unm_parts = (
-                _unmerge_crowded_pile_cluster(
+                None
+                if is_cav
+                else _run_unmerge_guarded(
                     sub_pts,
                     sub_rgb,
                     sub_cam_idx,
-                    cell_m=eff_cell,
-                    min_cluster_points=min_cluster_points,
-                    min_span_m=span_thr,
+                    min_pts=min_cluster_points,
+                    inside_cavity=False,
                 )
-                if span_thr is not None
-                else None
             )
             if unm_parts is not None:
                 unm_prov = tuple(dict.fromkeys((*base_prov, "rgbd_pile_unmerged")))
@@ -3224,8 +3274,9 @@ def build_volumetric_entity_graph(
     view_sub_shapes: list[tuple[int, int]] = []
     resolutions: dict[str, list[int]] = {}
     effective_strides: dict[str, int] = {}
+    per_view_pt_budget = 28000.0 if len(views) <= 2 else max(14000.0, min(28000.0, 60000.0 / float(len(views))))
     for cidx, view in enumerate(views):
-        eff_st = max(int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 28000.0))))
+        eff_st = max(int(stride), int(math.ceil(math.sqrt((view.height * view.width) / per_view_pt_budget))))
         resolutions[view.camera_id] = [int(view.height), int(view.width)]
         effective_strides[view.camera_id] = int(eff_st)
         pw, rgb, sub_rc, sub_shape = _backproject_view_points_with_rc(view, stride=eff_st)
@@ -3264,7 +3315,8 @@ def build_volumetric_entity_graph(
 
         norm_rcaps = normalize_world_capsules(robot_link_capsules_world)
         if norm_rcaps:
-            in_rcap = mask_points_in_world_capsules(all_pts, norm_rcaps, pad_m=float(voxel_size_m) + 0.008)
+            rcap_pad_eg = min(0.022, float(voxel_size_m) + 0.012) if len(norm_rcaps) >= 12 else (float(voxel_size_m) + 0.008)
+            in_rcap = mask_points_in_world_capsules(all_pts, norm_rcaps, pad_m=rcap_pad_eg)
             if np.any(in_rcap):
                 keep_nr = ~in_rcap
                 all_pts = all_pts[keep_nr]

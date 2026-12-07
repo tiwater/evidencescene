@@ -501,7 +501,11 @@ class SceneService:
             if exp_cur != head:
                 raise RevisionConflict("Scene changed before reset", cursor=head)
         reason = str(opts.get("reason", "explicit_reset"))
-        receipt = scene.runtime.reset(reason=reason)
+        receipt = scene.runtime.reset(
+            reason=reason,
+            epoch_transform_4x4=opts.get("epoch_transform_4x4"),
+            preserve_fixtures=opts.get("preserve_fixtures"),
+        )
         with scene._tx_lock:
             scene._tx_epoch = scene.runtime.snapshot().cursor.epoch
             scene._tx_receipts.clear()
@@ -978,6 +982,23 @@ class SceneService:
                     cursor=at_cur,
                 )
                 return {"cursor": rt.snapshot().cursor.to_dict(), "registered": bool(res)}
+
+            if action == "reanchor_revolute_fixture":
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                uv = p.get("panel_pixel_uv")
+                res = aff.reanchor_revolute_fixture(
+                    str(p["fixture_id"]),
+                    hinge_xyz_m=p.get("hinge_xyz_m"),
+                    camera_id=p.get("camera_id"),
+                    panel_pixel_uv=(int(uv[0]), int(uv[1])) if uv is not None else None,
+                    panel_xyz_m=p.get("panel_xyz_m"),
+                    closed_panel_normal_xyz=p.get("closed_panel_normal_xyz"),
+                    hinge_axis=p.get("hinge_axis"),
+                    baseline_state=p.get("baseline_state"),
+                    preserve_baseline_state=bool(p.get("preserve_baseline_state", True)),
+                    cursor=at_cur,
+                )
+                return res
 
             raise InvalidRequestError(f"Unknown write action: {action!r}")
 
@@ -1555,6 +1576,7 @@ class SceneService:
 
         if query_name == "revolute_articulation":
             at_cur, _ = self._resolve_read_cursors(scene, p)
+            ra_uv = p.get("reanchor_panel_pixel_uv")
             res = aff.assess_revolute_articulation(
                 str(p["fixture_id"]),
                 cursor=at_cur,
@@ -1566,6 +1588,11 @@ class SceneService:
                 max_opening_angle_rad=float(p.get("max_opening_angle_rad", 2.4)),
                 camera_ids=p.get("camera_ids"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
+                reanchor_hinge_xyz_m=p.get("reanchor_hinge_xyz_m"),
+                reanchor_panel_xyz_m=p.get("reanchor_panel_xyz_m"),
+                reanchor_panel_pixel_uv=(int(ra_uv[0]), int(ra_uv[1])) if ra_uv is not None else None,
+                reanchor_camera_id=p.get("reanchor_camera_id"),
+                reanchor_closed_panel_normal_xyz=p.get("reanchor_closed_panel_normal_xyz"),
             )
             return _wrap(res, at_cur)
 

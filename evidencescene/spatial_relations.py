@@ -2215,18 +2215,26 @@ def reconstruct_entity_geometry_from_rgbd(
         # If touching neighbors merged into an oversized component (> 18cm span), split!
         if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
             # 1. Try 3D height-continuity split first (preserves coarse-depth Moiré bridging while
-            # cleanly shearing off taller adjacent fixtures/walls > 1.5cm above the seed object).
+            # cleanly shearing off taller adjacent fixtures/walls > 1.5cm above the seed object),
+            # EXCEPT when taller points form an enclosing hollow rim (>= 5/8 angular octants around
+            # the seed, e.g. a wide 25 cm hollow bowl whose center sits over the lower cavity floor!).
             zs_all = zmax[ixs, iys]
             d_seed = np.hypot(wx - sx, wy - sy)
             local_sel = d_seed <= 0.065
             height_split_done = False
-            if int(local_sel.sum()) >= 8:
+            global_top_z = float(np.percentile(zs_all, 95))
+            high_ring = zs_all >= (global_top_z - 0.025)
+            is_enclosing_hollow_rim = False
+            if int(np.sum(high_ring)) >= 12:
+                h_ang = np.arctan2(wy[high_ring] - sy, wx[high_ring] - sx)
+                octs = np.floor(((h_ang + math.pi) / (2.0 * math.pi)) * 8.0).astype(np.int32) % 8
+                is_enclosing_hollow_rim = len(set(octs.tolist())) >= 5
+            if not is_enclosing_hollow_rim and int(local_sel.sum()) >= 8:
                 local_top_z = float(np.percentile(zs_all[local_sel], 92))
                 if (local_top_z - support_plane_z_m) < 0.025:
                     wider = d_seed <= 0.085
                     if int(wider.sum()) >= 12:
                         local_top_z = float(np.percentile(zs_all[wider], 85))
-                global_top_z = float(np.percentile(zs_all, 95))
                 if (global_top_z - local_top_z) >= 0.015:
                     occ_h = comp_mask & (zmax <= local_top_z + 0.012)
                     alt_h = _pick_component(occ_h, group_dilate=dilate_iters)
@@ -2236,8 +2244,8 @@ def reconstruct_entity_geometry_from_rgbd(
                         wy = y0 + (iys + 0.5) * pitch_m
                         height_split_done = True
             # 2. If still oversized (e.g. same-height touching neighbors), fall back to undilated split
-            # provided it does not shatter a sparse-GSD surface into a tiny Moiré fragment.
-            if (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
+            # provided it does not shatter a sparse-GSD surface or an enclosing hollow vessel.
+            if not is_enclosing_hollow_rim and (float(wx.max() - wx.min()) > 0.18 or float(wy.max() - wy.min()) > 0.18):
                 alt = _pick_component(occ if not height_split_done else comp_mask, group_dilate=0)
                 if alt is not None and len(alt[1]) >= max(25, int(0.15 * len(ixs))):
                     comp_mask, ixs, iys = alt

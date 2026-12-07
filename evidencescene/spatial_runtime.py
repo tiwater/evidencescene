@@ -443,6 +443,10 @@ class EvidenceSceneRuntime:
         self._last_camera_views: dict[str, Any] = {}
         self._last_volumetric_views: list[CalibratedViewAdapter] = []
         self._vo_last_ref_cursor: SceneCursor | None = None
+        self._last_vo_epoch_bridge: dict[str, Any] | None = None
+        self._prev_epoch_vo_ref_views: list[CalibratedViewAdapter] = []
+        self._prev_epoch_vo_dyn: dict[str, Any] = {}
+        self._epoch_fixture_snapshots: dict[int, dict[str, Any]] = {}
         self._last_robot_link_capsules_world: tuple[Capsule3D, ...] = ()
         # Deduplicated, reference-counted RGB-D history ring buffer bounded by count, bytes, and time window
         self._rgbd_views_by_cursor: dict[tuple[int, int], dict[str, Any]] = {}
@@ -1266,10 +1270,203 @@ class EvidenceSceneRuntime:
                             nxt = cand
         self._next_entity_seq = nxt
 
-    def reset(self, *, reason: str = "explicit_reset") -> dict[str, Any]:
-        """Atomically advance scene epoch and clear persistent surface + assessment caches."""
+    @staticmethod
+    def _transform_fixture_baselines_se3(
+        rev_map: Mapping[str, Any],
+        pri_map: Mapping[str, Any],
+        T_new_from_old: np.ndarray,
+        new_epoch: int,
+        *,
+        vo_aligned: bool = True,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Rigidly transform registered revolute & prismatic fixture baselines into ``new_epoch`` via SE(3)."""
+        T = np.asarray(T_new_from_old, dtype=np.float64).reshape(4, 4)
+        R = T[:3, :3]
+        t = T[:3, 3]
+        new_rev: dict[str, Any] = {}
+        for fid, entry in rev_map.items():
+            if len(entry) >= 8 and isinstance(entry[7], Mapping):
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state, door_front_xy, base_plane_ang, old_meta = entry[:8]
+                meta = dict(old_meta)
+            elif len(entry) >= 7:
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state, door_front_xy, base_plane_ang = entry[:7]
+                meta = {}
+            elif len(entry) == 6:
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state, door_front_xy = entry
+                base_plane_ang = None
+                meta = {}
+            else:
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state = entry[:5]
+                door_front_xy = None
+                base_plane_ang = None
+                meta = {}
+
+            h_new = R @ np.asarray(hinge_xyz, dtype=np.float64).reshape(3) + t
+            p_new = R @ np.asarray(base_panel_xyz, dtype=np.float64).reshape(3) + t
+            df_new: tuple[float, float] | None = None
+            closed_norm_3d: tuple[float, float, float] | None = None
+            if door_front_xy is not None:
+                v_df = R @ np.array([float(door_front_xy[0]), float(door_front_xy[1]), 0.0], dtype=np.float64)
+                n3 = float(np.linalg.norm(v_df))
+                if n3 > 1e-6:
+                    v_df_u = v_df / n3
+                    closed_norm_3d = (round(float(v_df_u[0]), 6), round(float(v_df_u[1]), 6), round(float(v_df_u[2]), 6))
+                n2 = float(math.hypot(float(v_df[0]), float(v_df[1])))
+                if n2 > 1e-6:
+                    df_new = (float(v_df[0] / n2), float(v_df[1] / n2))
+            ang_new: float | None = None
+            if base_plane_ang is not None:
+                v_tan = R @ np.array([math.cos(float(base_plane_ang)), math.sin(float(base_plane_ang)), 0.0], dtype=np.float64)
+                if math.hypot(float(v_tan[0]), float(v_tan[1])) > 1e-6:
+                    ang_new = float(math.atan2(float(v_tan[1]), float(v_tan[0])))
+            old_axis_3d = meta.get("hinge_axis_xyz")
+            if old_axis_3d is None:
+                old_axis_3d = (0.0, 0.0, 1.0) if hinge_axis == "z" else (1.0, 0.0, 0.0)
+            ax_new = R @ np.asarray(old_axis_3d, dtype=np.float64).reshape(3)
+            ax_n = float(np.linalg.norm(ax_new))
+            if ax_n > 1e-6:
+                ax_new = ax_new / ax_n
+            meta.update(
+                {
+                    "status": "active",
+                    "vo_transformed": bool(vo_aligned),
+                    "transformed_from_epoch": int(old_ep),
+                    "hinge_axis_xyz": (round(float(ax_new[0]), 6), round(float(ax_new[1]), 6), round(float(ax_new[2]), 6)),
+                    "closed_panel_normal_xyz": closed_norm_3d,
+                }
+            )
+            new_rev[str(fid)] = (
+                (float(h_new[0]), float(h_new[1]), float(h_new[2])),
+                (float(p_new[0]), float(p_new[1]), float(p_new[2])),
+                str(hinge_axis),
+                int(new_epoch),
+                str(baseline_state),
+                df_new,
+                ang_new,
+                meta,
+            )
+
+        new_pri: dict[str, Any] = {}
+        for fid, entry in pri_map.items():
+            if len(entry) >= 5 and isinstance(entry[4], Mapping):
+                face_xyz, n_unit, old_ep, baseline_state, old_meta = entry[:5]
+                pmeta = dict(old_meta)
+            else:
+                face_xyz, n_unit, old_ep, baseline_state = entry[:4]
+                pmeta = {}
+            f_new = R @ np.asarray(face_xyz, dtype=np.float64).reshape(3) + t
+            n_rot = R @ np.array([float(n_unit[0]), float(n_unit[1]), 0.0], dtype=np.float64)
+            n_len = float(math.hypot(float(n_rot[0]), float(n_rot[1])))
+            n_new = (float(n_rot[0] / n_len), float(n_rot[1] / n_len)) if n_len > 1e-6 else (float(n_unit[0]), float(n_unit[1]))
+            pmeta.update({"status": "active", "vo_transformed": bool(vo_aligned), "transformed_from_epoch": int(old_ep)})
+            new_pri[str(fid)] = (
+                (float(f_new[0]), float(f_new[1]), float(f_new[2])),
+                n_new,
+                int(new_epoch),
+                str(baseline_state),
+                pmeta,
+            )
+        return new_rev, new_pri
+
+    @staticmethod
+    def _mark_fixture_baselines_vo_abstained(
+        rev_map: Mapping[str, Any],
+        pri_map: Mapping[str, Any],
+        new_epoch: int,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Preserve registered fixtures across an unaligned epoch reset with explicit ``epoch_reset_vo_abstained`` status."""
+        new_rev: dict[str, Any] = {}
+        for fid, entry in rev_map.items():
+            if len(entry) >= 8 and isinstance(entry[7], Mapping):
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state, door_front_xy, base_plane_ang, old_meta = entry[:8]
+                meta = dict(old_meta)
+            elif len(entry) >= 7:
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state, door_front_xy, base_plane_ang = entry[:7]
+                meta = {}
+            elif len(entry) == 6:
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state, door_front_xy = entry
+                base_plane_ang = None
+                meta = {}
+            else:
+                hinge_xyz, base_panel_xyz, hinge_axis, old_ep, baseline_state = entry[:5]
+                door_front_xy = None
+                base_plane_ang = None
+                meta = {}
+            meta.update(
+                {
+                    "status": "epoch_reset_vo_abstained",
+                    "vo_transformed": False,
+                    "prior_epoch": int(old_ep),
+                    "pending_epoch": int(new_epoch),
+                }
+            )
+            new_rev[str(fid)] = (
+                hinge_xyz,
+                base_panel_xyz,
+                str(hinge_axis),
+                int(old_ep),
+                str(baseline_state),
+                door_front_xy,
+                base_plane_ang,
+                meta,
+            )
+
+        new_pri: dict[str, Any] = {}
+        for fid, entry in pri_map.items():
+            if len(entry) >= 5 and isinstance(entry[4], Mapping):
+                face_xyz, n_unit, old_ep, baseline_state, old_meta = entry[:5]
+                pmeta = dict(old_meta)
+            else:
+                face_xyz, n_unit, old_ep, baseline_state = entry[:4]
+                pmeta = {}
+            pmeta.update(
+                {
+                    "status": "epoch_reset_vo_abstained",
+                    "vo_transformed": False,
+                    "prior_epoch": int(old_ep),
+                    "pending_epoch": int(new_epoch),
+                }
+            )
+            new_pri[str(fid)] = (face_xyz, n_unit, int(old_ep), str(baseline_state), pmeta)
+        return new_rev, new_pri
+
+    def reset(
+        self,
+        *,
+        reason: str = "explicit_reset",
+        epoch_transform_4x4: Any | None = None,
+        preserve_fixtures: bool | None = None,
+    ) -> dict[str, Any]:
+        """Atomically advance scene epoch and clear persistent surface + assessment caches.
+
+        When advancing across a mobile-base / VO epoch boundary (admitted ``align_vo_frame``,
+        explicit ``epoch_transform_4x4``, ``preserve_fixtures=True``, or base-move ``reason``),
+        automatically preserves and rigidly transforms registered revolute/prismatic fixtures
+        into the new epoch frame (or marks them ``epoch_reset_vo_abstained`` for fast re-anchoring
+        if VO abstained).
+        """
         with self._mapping_lock, self._vo_lock, self._tracking_lock, self._lock:
-            snap = self._store.reset(self._store.snapshot().cursor)
+            old_head = self._store.snapshot()
+            old_epoch = int(old_head.cursor.epoch)
+            old_rev = dict(self._store._aux_revolute_baselines)
+            old_pri = dict(self._store._aux_prismatic_baselines)
+            old_vo_views = list(self._last_volumetric_views)
+            if not old_vo_views and self._last_camera_views:
+                old_vo_views = self._to_volumetric_views(self._last_camera_views) or []
+            old_dyn = dict(old_head.entity_states_3d)
+            bridge = self._last_vo_epoch_bridge
+            bridge_matches = bridge is not None and int(bridge.get("epoch", -1)) == old_epoch
+            reason_l = str(reason or "").strip().lower()
+            is_base_move_reason = any(
+                tok in reason_l for tok in ("move_base", "base_move", "station", "vo", "relocat", "transit", "advance")
+            )
+            if preserve_fixtures is not None:
+                keep_fixtures = bool(preserve_fixtures)
+            else:
+                keep_fixtures = bool(epoch_transform_4x4 is not None or bridge_matches or is_base_move_reason)
+
+            snap = self._store.reset(old_head.cursor)
+            new_epoch = int(snap.cursor.epoch)
             self._planar.reset(reason=reason)
             self._clearance_field.reset()
             self._tracker_4d.reset()
@@ -1282,10 +1479,62 @@ class EvidenceSceneRuntime:
             self._published_entity_xyz.clear()
             self._entity_measured_primitives.clear()
             self._clear_observation_metadata()
+            self._last_vo_epoch_bridge = None
+
+            fixture_bridge_status = "cleared"
+            preserved_fixture_ids: list[str] = []
+            if keep_fixtures and (old_rev or old_pri):
+                self._prev_epoch_vo_ref_views = old_vo_views
+                self._prev_epoch_vo_dyn = old_dyn
+                if epoch_transform_4x4 is not None:
+                    T_exp = _normalize_se3(epoch_transform_4x4)
+                    t_rev, t_pri = self._transform_fixture_baselines_se3(
+                        old_rev, old_pri, T_exp, new_epoch, vo_aligned=True
+                    )
+                    self._store._aux_revolute_baselines.update(t_rev)
+                    self._store._aux_prismatic_baselines.update(t_pri)
+                    fixture_bridge_status = "transformed_explicit_se3"
+                    preserved_fixture_ids = sorted(set(t_rev.keys()) | set(t_pri.keys()))
+                elif bridge_matches and bridge is not None and bool(bridge.get("admitted")) and bridge.get("T_new_from_old") is not None:
+                    t_rev, t_pri = self._transform_fixture_baselines_se3(
+                        old_rev, old_pri, bridge["T_new_from_old"], new_epoch, vo_aligned=True
+                    )
+                    self._store._aux_revolute_baselines.update(t_rev)
+                    self._store._aux_prismatic_baselines.update(t_pri)
+                    self._epoch_fixture_snapshots[new_epoch] = {
+                        "old_rev": old_rev,
+                        "old_pri": old_pri,
+                        "vo_camera_id": bridge.get("camera_id"),
+                        "T_old_from_cam": bridge.get("T_old_from_cam"),
+                        "T_in_vo": bridge.get("T_in"),
+                        "vo_abstained": False,
+                        "refined": False,
+                    }
+                    fixture_bridge_status = "transformed_vo_admitted"
+                    preserved_fixture_ids = sorted(set(t_rev.keys()) | set(t_pri.keys()))
+                else:
+                    a_rev, a_pri = self._mark_fixture_baselines_vo_abstained(old_rev, old_pri, new_epoch)
+                    self._store._aux_revolute_baselines.update(a_rev)
+                    self._store._aux_prismatic_baselines.update(a_pri)
+                    self._epoch_fixture_snapshots[new_epoch] = {
+                        "old_rev": old_rev,
+                        "old_pri": old_pri,
+                        "vo_abstained": True,
+                        "refined": False,
+                    }
+                    fixture_bridge_status = "epoch_reset_vo_abstained"
+                    preserved_fixture_ids = sorted(set(a_rev.keys()) | set(a_pri.keys()))
+            else:
+                self._prev_epoch_vo_ref_views = []
+                self._prev_epoch_vo_dyn = {}
+                self._epoch_fixture_snapshots.clear()
+
             return {
                 "status": "reset",
                 "reason": reason,
                 "cursor": self._cursor_dict(snap.cursor),
+                "preserved_fixtures": preserved_fixture_ids,
+                "fixture_bridge_status": fixture_bridge_status,
             }
 
     def ingest_frames(
@@ -2309,6 +2558,37 @@ class EvidenceSceneRuntime:
                         unavailable_items = [u for u in unavailable_items if cur_head.is_active(u.entity_id)]
 
                 final_next_cur = SceneCursor(cur_head.cursor.scene_id, cur_head.cursor.epoch, cur_head.cursor.revision + 1)
+
+                # Reconcile VO-bridged fixture baselines against actual first-frame extrinsics in a new epoch (es-pnh)
+                ep_snap_info = self._epoch_fixture_snapshots.get(int(cur_head.cursor.epoch))
+                if ep_snap_info is not None and not ep_snap_info.get("refined"):
+                    if (
+                        not ep_snap_info.get("vo_abstained")
+                        and ep_snap_info.get("T_old_from_cam") is not None
+                        and ep_snap_info.get("vo_camera_id") is not None
+                    ):
+                        vo_cid = str(ep_snap_info["vo_camera_id"])
+                        matched_pf = next((pf for pf in prepared_frames if str(pf["camera_id"]) == vo_cid), None)
+                        if matched_pf is not None:
+                            T_actual_new = np.asarray(matched_pf["T"], dtype=np.float64).reshape(4, 4)
+                            T_in_vo = np.asarray(ep_snap_info["T_in_vo"], dtype=np.float64).reshape(4, 4)
+                            if float(np.max(np.abs(T_actual_new - T_in_vo))) > 1e-5:
+                                T_exact = T_actual_new @ np.linalg.inv(
+                                    np.asarray(ep_snap_info["T_old_from_cam"], dtype=np.float64).reshape(4, 4)
+                                )
+                                t_rev_e, t_pri_e = self._transform_fixture_baselines_se3(
+                                    ep_snap_info["old_rev"],
+                                    ep_snap_info["old_pri"],
+                                    T_exact,
+                                    int(cur_head.cursor.epoch),
+                                    vo_aligned=True,
+                                )
+                                self._store._aux_revolute_baselines.update(t_rev_e)
+                                self._store._aux_prismatic_baselines.update(t_pri_e)
+                    ep_snap_info["refined"] = True
+                if self._prev_epoch_vo_ref_views:
+                    self._prev_epoch_vo_ref_views = []
+                    self._prev_epoch_vo_dyn = {}
 
                 # Prepare optional atomic 4D tracking updates for the exact same commit revision!
                 tracks_commit: dict[str, Any] | None = None
@@ -4566,8 +4846,16 @@ class EvidenceSceneRuntime:
             vo_ref_views = list(self._last_volumetric_views)
             vo_cam_views_fallback = None if vo_ref_views else dict(self._last_camera_views)
             dyn = dynamic_entities if dynamic_entities is not None else snap.entity_states_3d
+            prev_ep_vo_views = list(self._prev_epoch_vo_ref_views) if not vo_ref_views and not vo_cam_views_fallback else []
+            prev_ep_vo_dyn = dict(self._prev_epoch_vo_dyn) if prev_ep_vo_views else {}
         if not vo_ref_views and vo_cam_views_fallback:
             vo_ref_views = self._to_volumetric_views(vo_cam_views_fallback) or []
+        used_prev_epoch_vo_ref = False
+        if not vo_ref_views and prev_ep_vo_views:
+            vo_ref_views = prev_ep_vo_views
+            if dynamic_entities is None:
+                dyn = prev_ep_vo_dyn
+            used_prev_epoch_vo_ref = True
         T_in = _normalize_se3(frame.world_from_camera_4x4)
         v_ad = CalibratedViewAdapter(
             camera_id=frame.camera_id,
@@ -4583,6 +4871,8 @@ class EvidenceSceneRuntime:
         )
         with self._vo_lock:
             if (self._vo_adapter.static_map_size == 0 or self._vo_last_ref_cursor != snap.cursor) and vo_ref_views:
+                if used_prev_epoch_vo_ref:
+                    self._vo_adapter.reset()
                 for ref_v in vo_ref_views:
                     self._vo_adapter.register_static_reference(
                         ref_v,
@@ -4600,6 +4890,47 @@ class EvidenceSceneRuntime:
             self._concurrency_counters["vo_alignments"] += 1
             if al.method == "abstained":
                 self._concurrency_counters["vo_abstained_drops"] += 1
+                self._last_vo_epoch_bridge = {
+                    "epoch": int(snap.cursor.epoch),
+                    "admitted": False,
+                    "camera_id": str(frame.camera_id),
+                    "T_old_from_cam": None,
+                    "T_in": T_in,
+                    "T_new_from_old": None,
+                }
+            else:
+                T_aligned = al.pose_matrix()
+                if T_aligned is not None:
+                    T_new_from_old = T_in @ np.linalg.inv(T_aligned)
+                    self._last_vo_epoch_bridge = {
+                        "epoch": int(snap.cursor.epoch),
+                        "admitted": True,
+                        "camera_id": str(frame.camera_id),
+                        "T_old_from_cam": T_aligned,
+                        "T_in": T_in,
+                        "T_new_from_old": T_new_from_old,
+                    }
+                    # Ordering B (`reset_scene` -> `align_vo_frame` -> `ingest_frames`): promote pending fixtures now!
+                    ep_info = self._epoch_fixture_snapshots.get(int(snap.cursor.epoch))
+                    if ep_info is not None and ep_info.get("vo_abstained"):
+                        t_rev_b, t_pri_b = self._transform_fixture_baselines_se3(
+                            ep_info["old_rev"],
+                            ep_info["old_pri"],
+                            T_new_from_old,
+                            int(snap.cursor.epoch),
+                            vo_aligned=True,
+                        )
+                        self._store._aux_revolute_baselines.update(t_rev_b)
+                        self._store._aux_prismatic_baselines.update(t_pri_b)
+                        ep_info.update(
+                            {
+                                "vo_abstained": False,
+                                "vo_camera_id": str(frame.camera_id),
+                                "T_old_from_cam": T_aligned,
+                                "T_in_vo": T_in,
+                                "refined": False,
+                            }
+                        )
         return al
 
     def track_step(

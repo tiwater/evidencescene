@@ -352,6 +352,9 @@ class AffordanceProposal:
     parallax_corrected: bool = False
     reach_mode: str = "vertical_center"  # "vertical_center" | "vertical_proximal" | "tilted_approach"
     support_clearance_m: float | None = None
+    wall_thickness_m: float | None = None
+    rim_tangent_xyz: tuple[float, float, float] | None = None
+    radial_inward_normal_xyz: tuple[float, float, float] | None = None
 
 
 def _evaluate_6dof_finger_pads_world(
@@ -995,7 +998,12 @@ def detect_hollow_rim_geometry(
     pitch_m: float,
     support_plane_z_m: float,
 ) -> HollowRimGeometry3D | None:
-    """Detect whether a 3D foreground cluster is a hollow vessel and extract its 3D rim ring."""
+    """Detect whether a 3D foreground cluster is a hollow vessel and extract its 3D rim ring.
+
+    Handles both circular and elliptical/wide vessels (e.g., 25 cm mixing bowls) by evaluating
+    per-sector radial profiles so elliptical eccentricity never inflates wall thickness or hides
+    an interior cavity depression.
+    """
     ixs, iys = np.where(entity_mask)
     if len(ixs) < 25:
         return None
@@ -1004,13 +1012,28 @@ def detect_hollow_rim_geometry(
     zs = zmax[ixs, iys]
     cx = 0.5 * (float(wx.min()) + float(wx.max()))
     cy = 0.5 * (float(wy.min()) + float(wy.max()))
-    rs = np.hypot(wx - cx, wy - cy)
+    dx = wx - cx
+    dy = wy - cy
+    rs = np.hypot(dx, dy)
     r_max = float(np.percentile(rs, 95))
     if r_max < 0.030:
         return None
 
-    perim = rs >= 0.58 * r_max
-    inner = rs <= 0.38 * r_max
+    # Normalize radial coordinates per-sector so elliptical vessels (a != b) stay cleanly separated into rim vs interior
+    angs = np.arctan2(dy, dx)
+    n_sec = 16
+    sec_ids = np.floor(((angs + math.pi) / (2.0 * math.pi)) * n_sec).astype(np.int32) % n_sec
+    r_norm = np.zeros_like(rs)
+    for sid in range(n_sec):
+        sm = sec_ids == sid
+        if int(np.sum(sm)) >= 3:
+            r_sec_max = max(0.015, float(np.percentile(rs[sm], 95)))
+            r_norm[sm] = rs[sm] / r_sec_max
+        elif np.any(sm):
+            r_norm[sm] = rs[sm] / max(r_max, 1e-4)
+
+    perim = r_norm >= 0.60
+    inner = r_norm <= 0.42
     rim_z = float(np.percentile(zs[perim], 80)) if perim.any() else float(np.percentile(zs, 85))
     if inner.sum() >= 6:
         center_z = float(np.percentile(zs[inner], 50))
@@ -1018,11 +1041,20 @@ def detect_hollow_rim_geometry(
         # Interior cells completely below support_z + 0.008 (empty hollow hole!)
         center_z = support_plane_z_m
     depression = max(0.0, rim_z - center_z)
-    # Also check ring radius from high rim cells
-    rim_band = zs >= (rim_z - 0.015)
+    rim_band = zs >= (rim_z - 0.018)
     rim_r = float(np.median(rs[rim_band])) if rim_band.any() else 0.85 * r_max
-    # Estimate wall thickness from radial spread of the rim band
-    if int(rim_band.sum()) >= 8:
+
+    # Measure true thin-wall thickness per angular sector (immune to elliptical aspect ratio!)
+    sec_wall_ts: list[float] = []
+    for sid in range(n_sec):
+        sm = rim_band & (sec_ids == sid)
+        if int(np.sum(sm)) >= 3:
+            r_s = rs[sm]
+            w_s = float(np.percentile(r_s, 90) - np.percentile(r_s, 10)) + float(pitch_m)
+            sec_wall_ts.append(float(np.clip(w_s, 0.005, 0.040)))
+    if sec_wall_ts:
+        wall_t = float(np.clip(float(np.median(sec_wall_ts)), 0.005, 0.035))
+    elif int(rim_band.sum()) >= 8:
         wall_t = float(np.clip(np.percentile(rs[rim_band], 90) - np.percentile(rs[rim_band], 10), 0.006, 0.030))
     else:
         wall_t = 0.012
@@ -1367,7 +1399,30 @@ class AffordanceAnalyzer:
                 missing_evidence=(f"prismatic_baseline:{fixture_id}",),
             )
 
-        base_xyz, n_unit, base_epoch, baseline_state = self._prismatic_baselines[fixture_id]
+        pri_entry = self._prismatic_baselines[fixture_id]
+        pri_meta: dict[str, Any] = {}
+        if len(pri_entry) >= 5 and isinstance(pri_entry[4], Mapping):
+            base_xyz, n_unit, base_epoch, baseline_state, raw_pm = pri_entry[:5]
+            pri_meta = dict(raw_pm)
+        else:
+            base_xyz, n_unit, base_epoch, baseline_state = pri_entry[:4]
+        if pri_meta.get("status") == "epoch_reset_vo_abstained":
+            return PrismaticArticulationVerdict(
+                decision="unknown",
+                fixture_id=fixture_id,
+                extension_m=None,
+                pull_normal_xy=n_unit,
+                front_face_xyz_m=base_xyz,
+                pull_approach_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="epoch_reset_vo_abstained",
+                missing_evidence=(f"prismatic_reanchor:{fixture_id}",),
+                metrics={"fixture_status": "epoch_reset_vo_abstained", "prior_epoch": int(base_epoch), "current_epoch": int(rec.cursor.epoch)},
+            )
         if base_epoch != rec.cursor.epoch:
             return PrismaticArticulationVerdict(
                 decision="unknown",
@@ -1618,6 +1673,164 @@ class AffordanceAnalyzer:
         )
         return True
 
+    def reanchor_revolute_fixture(
+        self,
+        fixture_id: str,
+        *,
+        hinge_xyz_m: Sequence[float] | None = None,
+        camera_id: str | None = None,
+        panel_pixel_uv: Sequence[int] | None = None,
+        panel_xyz_m: Sequence[float] | None = None,
+        closed_panel_normal_xyz: Sequence[float] | None = None,
+        hinge_axis: str | None = None,
+        baseline_state: str | None = None,
+        preserve_baseline_state: bool = True,
+        cursor: SceneCursor | None = None,
+    ) -> dict[str, Any]:
+        """Fast seed/plane/pixel re-anchoring of a registered revolute fixture after an unaligned epoch reset (es-pnh)."""
+        fid = str(fixture_id)
+        rec = self.evaluator._resolve_record(cursor)
+        if rec is None:
+            return {"reanchored": False, "fixture_id": fid, "reason": "no_published_scene_revision"}
+        old_entry = self._revolute_baselines.get(fid)
+        old_hinge: tuple[float, float, float] | None = None
+        old_panel: tuple[float, float, float] | None = None
+        old_axis = "z"
+        old_base_state = "closed"
+        old_df: tuple[float, float] | None = None
+        old_meta: dict[str, Any] = {}
+        if old_entry is not None:
+            old_hinge = old_entry[0]
+            old_panel = old_entry[1]
+            old_axis = str(old_entry[2])
+            old_base_state = str(old_entry[4])
+            if len(old_entry) >= 6:
+                old_df = old_entry[5]
+            if len(old_entry) >= 8 and isinstance(old_entry[7], Mapping):
+                old_meta = dict(old_entry[7])
+
+        eff_axis = str(hinge_axis) if hinge_axis is not None else old_axis
+        eff_state = (
+            old_base_state
+            if (preserve_baseline_state and baseline_state is None and old_entry is not None)
+            else str(baseline_state or old_base_state)
+        )
+        eff_hinge = (
+            (float(hinge_xyz_m[0]), float(hinge_xyz_m[1]), float(hinge_xyz_m[2]))
+            if hinge_xyz_m is not None
+            else old_hinge
+        )
+        if eff_hinge is None:
+            return {"reanchored": False, "fixture_id": fid, "reason": "missing_hinge_xyz_m"}
+
+        # Resolve panel 3D reference from pixel UV, explicit 3D seed, or existing panel point
+        eff_panel: tuple[float, float, float] | None = None
+        base_plane_ang: float | None = None
+        door_front_xy: tuple[float, float] | None = old_df
+        if camera_id is not None and panel_pixel_uv is not None and str(camera_id) in rec.views:
+            ok_reg = self.register_revolute_fixture(
+                fid,
+                camera_id=str(camera_id),
+                panel_pixel_uv=(int(panel_pixel_uv[0]), int(panel_pixel_uv[1])),
+                hinge_xyz_m=eff_hinge,
+                hinge_axis=eff_axis,
+                baseline_state=eff_state,
+                cursor=rec.cursor,
+            )
+            if ok_reg:
+                reg_entry = self._revolute_baselines[fid]
+                reg_meta = dict(reg_entry[7]) if (len(reg_entry) >= 8 and isinstance(reg_entry[7], Mapping)) else {}
+                reg_meta.update({"status": "active", "reanchored": True, "vo_transformed": False})
+                if closed_panel_normal_xyz is not None:
+                    cn = np.asarray(closed_panel_normal_xyz, dtype=np.float64).reshape(3)
+                    cn_n = float(np.linalg.norm(cn))
+                    if cn_n > 1e-6:
+                        cn = cn / cn_n
+                        reg_meta["closed_panel_normal_xyz"] = (round(float(cn[0]), 6), round(float(cn[1]), 6), round(float(cn[2]), 6))
+                self._revolute_baselines[fid] = (*reg_entry[:7], reg_meta)
+                return {
+                    "reanchored": True,
+                    "fixture_id": fid,
+                    "cursor": rec.cursor.to_dict(),
+                    "hinge_xyz_m": list(reg_entry[0]),
+                    "panel_point_xyz_m": list(reg_entry[1]),
+                    "baseline_state": eff_state,
+                    "reason": "reanchored_from_pixel_and_hinge",
+                }
+            return {"reanchored": False, "fixture_id": fid, "reason": "reanchor_pixel_depth_invalid"}
+
+        if panel_xyz_m is not None:
+            eff_panel = (float(panel_xyz_m[0]), float(panel_xyz_m[1]), float(panel_xyz_m[2]))
+        elif old_panel is not None:
+            eff_panel = old_panel
+        else:
+            return {"reanchored": False, "fixture_id": fid, "reason": "missing_panel_reference"}
+
+        lever = (
+            float(math.hypot(eff_panel[0] - eff_hinge[0], eff_panel[1] - eff_hinge[1]))
+            if eff_axis == "z"
+            else float(np.linalg.norm(np.asarray(eff_panel) - np.asarray(eff_hinge)))
+        )
+        if lever < 0.03:
+            return {"reanchored": False, "fixture_id": fid, "reason": "reanchor_lever_too_short"}
+
+        closed_norm_3d: tuple[float, float, float] | None = None
+        if closed_panel_normal_xyz is not None:
+            cn = np.asarray(closed_panel_normal_xyz, dtype=np.float64).reshape(3)
+            cn_n = float(np.linalg.norm(cn))
+            if cn_n > 1e-6:
+                cn = cn / cn_n
+                closed_norm_3d = (round(float(cn[0]), 6), round(float(cn[1]), 6), round(float(cn[2]), 6))
+                n2 = float(math.hypot(float(cn[0]), float(cn[1])))
+                if n2 > 1e-6:
+                    door_front_xy = (float(cn[0] / n2), float(cn[1] / n2))
+        if eff_axis == "z":
+            v0_xy = np.asarray(eff_panel[:2], dtype=np.float64) - np.asarray(eff_hinge[:2], dtype=np.float64)
+            ang0_ray = float(math.atan2(v0_xy[1], v0_xy[0]))
+            # Refine closed panel tangent plane directly from current epoch depth if visible
+            for vw in rec.views.values():
+                val = vw.effective_valid_mask()
+                if val.any():
+                    fit0 = _fit_revolute_panel_tangent_xy(vw.depth_to_world()[val], eff_hinge, ang0_ray, lever, eff_panel[2])
+                    if fit0 is not None:
+                        base_plane_ang = fit0[0]
+                        break
+        new_meta = {
+            **old_meta,
+            "status": "active",
+            "reanchored": True,
+            "vo_transformed": False,
+            "hinge_axis_xyz": (0.0, 0.0, 1.0) if eff_axis == "z" else (1.0, 0.0, 0.0),
+            "closed_panel_normal_xyz": closed_norm_3d,
+        }
+        self._revolute_baselines[fid] = (
+            eff_hinge,
+            eff_panel,
+            eff_axis,
+            int(rec.cursor.epoch),
+            eff_state,
+            door_front_xy,
+            base_plane_ang,
+            new_meta,
+        )
+        self.evaluator.register_affordance_anchor(
+            f"{fid}:hinge",
+            eff_hinge,
+            entity_id=fid,
+            kind="revolute_hinge",
+            cursor=rec.cursor,
+            metadata={"hinge_axis": eff_axis, "baseline_state": eff_state, "reanchored": True},
+        )
+        return {
+            "reanchored": True,
+            "fixture_id": fid,
+            "cursor": rec.cursor.to_dict(),
+            "hinge_xyz_m": list(eff_hinge),
+            "panel_point_xyz_m": list(eff_panel),
+            "baseline_state": eff_state,
+            "reason": "reanchored_from_3d_seed",
+        }
+
     def assess_revolute_articulation(
         self,
         fixture_id: str,
@@ -1631,6 +1844,11 @@ class AffordanceAnalyzer:
         max_opening_angle_rad: float = 2.4,
         camera_ids: Sequence[str] | None = None,
         publish_anchors: bool = True,
+        reanchor_hinge_xyz_m: Sequence[float] | None = None,
+        reanchor_panel_xyz_m: Sequence[float] | None = None,
+        reanchor_panel_pixel_uv: Sequence[int] | None = None,
+        reanchor_camera_id: str | None = None,
+        reanchor_closed_panel_normal_xyz: Sequence[float] | None = None,
     ) -> RevoluteArticulationVerdict:
         """Measure 3D swing angle of a registered revolute door/lid around its hinge axis."""
         rec = self.evaluator._resolve_record(cursor)
@@ -1654,13 +1872,59 @@ class AffordanceAnalyzer:
 
         rev_entry = self._revolute_baselines[fixture_id]
         base_plane_ang: float | None = None
-        if len(rev_entry) >= 7:
+        rev_meta: dict[str, Any] = {}
+        if len(rev_entry) >= 8 and isinstance(rev_entry[7], Mapping):
+            hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy, base_plane_ang, raw_rm = rev_entry[:8]
+            rev_meta = dict(raw_rm)
+        elif len(rev_entry) >= 7:
             hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy, base_plane_ang = rev_entry[:7]
         elif len(rev_entry) == 6:
             hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy = rev_entry
         else:
             hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state = rev_entry
             door_front_xy = None
+
+        # Inline fast re-anchoring if caller passed seed/pixel hints after an unaligned epoch reset
+        has_inline_reanchor = any(
+            v is not None
+            for v in (reanchor_hinge_xyz_m, reanchor_panel_xyz_m, reanchor_panel_pixel_uv, reanchor_closed_panel_normal_xyz)
+        )
+        if (rev_meta.get("status") == "epoch_reset_vo_abstained" or base_epoch != rec.cursor.epoch) and has_inline_reanchor:
+            ra_res = self.reanchor_revolute_fixture(
+                fixture_id,
+                hinge_xyz_m=reanchor_hinge_xyz_m,
+                camera_id=reanchor_camera_id,
+                panel_pixel_uv=reanchor_panel_pixel_uv,
+                panel_xyz_m=reanchor_panel_xyz_m,
+                closed_panel_normal_xyz=reanchor_closed_panel_normal_xyz,
+                cursor=rec.cursor,
+            )
+            if ra_res.get("reanchored"):
+                rev_entry = self._revolute_baselines[fixture_id]
+                hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy, base_plane_ang, raw_rm = rev_entry[:8]
+                rev_meta = dict(raw_rm)
+
+        if rev_meta.get("status") == "epoch_reset_vo_abstained":
+            return RevoluteArticulationVerdict(
+                decision="unknown",
+                fixture_id=fixture_id,
+                opening_angle_rad=None,
+                hinge_xyz_m=hinge_xyz,
+                panel_point_xyz_m=None,
+                swing_approach_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="epoch_reset_vo_abstained",
+                missing_evidence=(f"revolute_reanchor:{fixture_id}",),
+                metrics={
+                    "fixture_status": "epoch_reset_vo_abstained",
+                    "prior_epoch": int(base_epoch),
+                    "current_epoch": int(rec.cursor.epoch),
+                },
+            )
         if base_epoch != rec.cursor.epoch:
             return RevoluteArticulationVerdict(
                 decision="unknown",
@@ -1950,6 +2214,17 @@ class AffordanceAnalyzer:
                 **panel_plane_metrics,
                 "arc_sample_count": arc_sample_count,
                 "active_cameras": list(active_cams),
+                "fixture_epoch": int(base_epoch),
+                "vo_transformed": bool(rev_meta.get("vo_transformed", False)),
+                "reanchored": bool(rev_meta.get("reanchored", False)),
+                "hinge_axis_xyz": list(
+                    rev_meta.get("hinge_axis_xyz") or ((0.0, 0.0, 1.0) if hinge_axis == "z" else (1.0, 0.0, 0.0))
+                ),
+                "closed_panel_normal_xyz": (
+                    list(rev_meta["closed_panel_normal_xyz"])
+                    if rev_meta.get("closed_panel_normal_xyz") is not None
+                    else ([round(float(door_front_xy[0]), 6), round(float(door_front_xy[1]), 6), 0.0] if door_front_xy is not None else None)
+                ),
             },
         )
 
@@ -2199,17 +2474,40 @@ class AffordanceAnalyzer:
         }
 
         pitch = 0.003
+        eff_search_r = 0.14
+        if resolved_obb is not None and hasattr(resolved_obb, "extents_xyz_m"):
+            obb_xy_span = max(float(resolved_obb.extents_xyz_m[0]), float(resolved_obb.extents_xyz_m[1]))
+            eff_search_r = max(0.14, min(0.32, 0.65 * obb_xy_span + 0.05))
         geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
             recon_views,
             entity_id=entity_id,
             seed_world_xyz_m=raw_seed,
             support_plane_z_m=support_z,
-            search_radius_m=0.14,
+            search_radius_m=eff_search_r,
             pitch_m=pitch,
             entity_mask_by_camera=entity_mask_by_camera,
             entity_obb=resolved_obb,
             exclude_obbs=exclude_obbs,
         )
+        # If an unboxed wide vessel (e.g. 25 cm bowl) hit the default 0.14 m crop border, widen once automatically
+        if (
+            geom is not None
+            and eff_search_r < 0.24
+            and max(float(geom.major_length_m), float(geom.minor_width_m)) >= 0.21
+        ):
+            w_geom, w_grid = reconstruct_entity_geometry_from_rgbd(
+                recon_views,
+                entity_id=entity_id,
+                seed_world_xyz_m=raw_seed,
+                support_plane_z_m=support_z,
+                search_radius_m=0.26,
+                pitch_m=pitch,
+                entity_mask_by_camera=entity_mask_by_camera,
+                entity_obb=resolved_obb,
+                exclude_obbs=exclude_obbs,
+            )
+            if w_geom is not None:
+                geom, (zmax, obs, entity_mask, gx0, gy0) = w_geom, w_grid
         if geom is None:
             return AffordanceQueryVerdict(
                 decision="unknown",
@@ -2305,8 +2603,12 @@ class AffordanceAnalyzer:
             else np.zeros((0, 2), dtype=np.float64)
         )
 
-        strict_jaw_gate = max_jaw_width_m is not None
-        eff_max_jaw_m = float(max_jaw_width_m) if max_jaw_width_m is not None else 0.085
+        strict_jaw_gate = (max_jaw_width_m is not None) or (open_jaw_span_m is not None)
+        eff_max_jaw_m = (
+            float(max_jaw_width_m)
+            if max_jaw_width_m is not None
+            else (float(open_jaw_span_m) if open_jaw_span_m is not None else 0.085)
+        )
         eff_min_depth_m = max(0.004, float(min_grasp_depth_m))
         saw_jaw_width_overflow = False
 
@@ -2495,26 +2797,82 @@ class AffordanceAnalyzer:
                             )
                         )
 
-        # 2. Hollow-vessel radial rim-wall grasps (class-agnostic 3D hollow detection)
+        # 2. Hollow-vessel thin-wall rim-pinch 6-DoF grasps (class-agnostic 3D hollow detection, es-s9w):
+        #    Snaps directly onto measured 3D rim arc points per angular sector (working on circular & elliptical
+        #    wide vessels up to 30+ cm diameter), verifies open/closed 3D finger-pad table clearance and inner-cavity
+        #    hollowness, and prefers accessible near-base rim arcs when `base_xy_m` is provided.
         use_rim = bool((spec is not None and spec.is_hollow) or (hollow is not None and hollow.is_hollow))
         if use_rim and hollow is not None and "rim" not in blocked_parts and intent_norm in ("grasp", "grasp_rim", "transport"):
-            rim_req_jaw = float(hollow.wall_thickness_m + 0.010)
-            if strict_jaw_gate and rim_req_jaw > eff_max_jaw_m:
+            rim_jaw_cap = float(min(eff_max_jaw_m, float(open_jaw_span_m))) if open_jaw_span_m is not None else float(eff_max_jaw_m)
+            if strict_jaw_gate and float(hollow.wall_thickness_m + 0.006) > rim_jaw_cap:
                 saw_jaw_width_overflow = True
             else:
                 cx_r, cy_r = hollow.center_xy_m
                 grasp_depth = max(0.015, eff_min_depth_m)
-                safe_z = max(hollow.rim_z_m - grasp_depth, support_z + min_support_clearance_m)
-                t_clr = safe_z - support_z
-                outer_pad_offset = 0.5 * hollow.wall_thickness_m + 0.5 * finger_thickness_m + 0.005
+                ent_ix_r, ent_iy_r = np.where(entity_mask)
+                ent_wx_r = gx0 + (ent_ix_r + 0.5) * pitch
+                ent_wy_r = gy0 + (ent_iy_r + 0.5) * pitch
+                ent_wz_r = zmax[ent_ix_r, ent_iy_r]
+                rim_band_m = ent_wz_r >= (float(hollow.rim_z_m) - 0.020)
+                rb_wx = ent_wx_r[rim_band_m]
+                rb_wy = ent_wy_r[rim_band_m]
+                rb_wz = ent_wz_r[rim_band_m]
+                rb_ang = np.arctan2(rb_wy - cy_r, rb_wx - cx_r) if len(rb_wx) > 0 else np.zeros((0,), dtype=np.float64)
+                rb_rad = np.hypot(rb_wx - cx_r, rb_wy - cy_r) if len(rb_wx) > 0 else np.zeros((0,), dtype=np.float64)
 
-                for deg in range(0, 360, 30):
-                    theta = float(np.deg2rad(deg))
-                    ux, uy = float(np.cos(theta)), float(np.sin(theta))
-                    rx = cx_r + hollow.rim_radius_m * ux
-                    ry = cy_r + hollow.rim_radius_m * uy
+                rim_pad_len = max(0.015, float(finger_pad_length_m))
+                rim_open_span = (
+                    float(open_jaw_span_m)
+                    if open_jaw_span_m is not None
+                    else float(min(eff_max_jaw_m, max(hollow.wall_thickness_m + 0.024, 0.045)))
+                )
+                n_rim_sec = 16
+                half_sec_rad = math.pi / float(n_rim_sec)
+                nx_z, ny_z = zmax.shape
+                ent_r_ctr_rim = (
+                    math.hypot(float(cx_r) - float(base_xy_m[0]), float(cy_r) - float(base_xy_m[1]))
+                    if base_xy_m is not None
+                    else 0.0
+                )
+
+                for s_idx in range(n_rim_sec):
+                    theta = float(s_idx * (2.0 * math.pi / float(n_rim_sec)))
+                    if theta > math.pi:
+                        theta -= 2.0 * math.pi
+                    ux, uy = float(math.cos(theta)), float(math.sin(theta))
+                    if len(rb_wx) > 0:
+                        d_ang = np.abs((rb_ang - theta + math.pi) % (2.0 * math.pi) - math.pi)
+                        in_sec = d_ang <= (half_sec_rad * 1.15)
+                    else:
+                        in_sec = np.zeros((0,), dtype=bool)
+
+                    if int(np.sum(in_sec)) >= 3:
+                        sec_r = rb_rad[in_sec]
+                        sec_z = rb_wz[in_sec]
+                        r_med = float(np.median(sec_r))
+                        rx = float(cx_r + r_med * ux)
+                        ry = float(cy_r + r_med * uy)
+                        loc_rim_z = float(np.percentile(sec_z, 80.0))
+                        loc_wall_t = float(
+                            np.clip(float(np.percentile(sec_r, 90.0) - np.percentile(sec_r, 10.0)) + pitch, 0.005, 0.035)
+                        )
+                    else:
+                        rx = float(cx_r + hollow.rim_radius_m * ux)
+                        ry = float(cy_r + hollow.rim_radius_m * uy)
+                        loc_rim_z = float(hollow.rim_z_m)
+                        loc_wall_t = float(hollow.wall_thickness_m)
+
+                    if strict_jaw_gate and (loc_wall_t + 0.006) > rim_jaw_cap:
+                        continue
+
+                    safe_z = max(loc_rim_z - grasp_depth, support_z + min_support_clearance_m)
+                    t_clr = float(safe_z - support_z)
+                    if t_clr < 0.002:
+                        continue
                     if _near_forbidden((rx, ry, safe_z)):
                         continue
+
+                    outer_pad_offset = 0.5 * loc_wall_t + 0.5 * finger_thickness_m + 0.005
                     p_out = np.array([rx + outer_pad_offset * ux, ry + outer_pad_offset * uy], dtype=np.float64)
                     out_clr = (
                         float(np.min(np.linalg.norm(obs_xy - p_out, axis=1))) - 0.5 * finger_thickness_m
@@ -2523,10 +2881,40 @@ class AffordanceAnalyzer:
                     )
                     if out_clr < 0.005:
                         continue
-                    pre_xyz = (float(rx), float(ry), float(hollow.rim_z_m + approach_height_m))
+
+                    # Verify inner cavity finger pad clears the interior (hollow below rim lip)
+                    inner_off = 0.5 * loc_wall_t + 0.5 * finger_thickness_m + 0.004
+                    ix_in = int(math.floor((rx - inner_off * ux - gx0) / pitch))
+                    iy_in = int(math.floor((ry - inner_off * uy - gy0) / pitch))
+                    if 0 <= ix_in < nx_z and 0 <= iy_in < ny_z and obs[ix_in, iy_in]:
+                        z_in = float(zmax[ix_in, iy_in])
+                        if math.isfinite(z_in) and z_in > (loc_rim_z - 0.006):
+                            continue
+
+                    # Verify open/closed 3D finger-pad boxes strictly clear support plane
+                    pad_ok_r, pad_sup_r, _, x_r_u, z_r_u, _ = _evaluate_6dof_finger_pads_world(
+                        (rx, ry, float(safe_z)),
+                        (0.0, 0.0, -1.0),
+                        (ux, uy, 0.0),
+                        open_jaw_span_m=max(rim_open_span, loc_wall_t + 0.012),
+                        closed_jaw_span_m=loc_wall_t,
+                        finger_thickness_m=finger_thickness_m,
+                        finger_pad_length_m=rim_pad_len,
+                        support_plane_z_m=support_z,
+                        entity_mask=entity_mask,
+                        zmax=zmax,
+                        gx0=gx0,
+                        gy0=gy0,
+                        pitch_m=pitch,
+                        obs_xy=obs_xy,
+                    )
+                    if not pad_ok_r:
+                        continue
+
+                    pre_xyz = (float(rx), float(ry), float(loc_rim_z + approach_height_m))
                     app = self.evaluator.assess_approach_clearance(
                         pre_xyz,
-                        (float(rx), float(ry), float(hollow.rim_z_m + 0.018)),
+                        (float(rx), float(ry), float(loc_rim_z + 0.018)),
                         cursor=rec.cursor,
                         decision_ns=decision_ns,
                         decision_clock_id=decision_clock_id,
@@ -2539,29 +2927,49 @@ class AffordanceAnalyzer:
                         continue
                     if best_approach is None:
                         best_approach = app
+
                     rim_boost = 0.15 if hollow.is_hollow else 0.0
                     ext_boost = ext_scores.get("rim", 0.0) * 0.20
+                    prox_bonus = 0.0
+                    rim_reach_mode = "vertical_center"
+                    if base_xy_m is not None:
+                        r_rim = math.hypot(rx - float(base_xy_m[0]), ry - float(base_xy_m[1]))
+                        prox_bonus = float(np.clip(0.06 * (ent_r_ctr_rim - r_rim) / max(hollow.rim_radius_m, 0.04), -0.06, 0.06))
+                        if r_vertical_max_m is not None and ent_r_ctr_rim > float(r_vertical_max_m) and r_rim <= float(r_vertical_max_m) + 1e-4:
+                            rim_reach_mode = "vertical_proximal"
+
+                    g_pose_r = _build_grasp_pose_4x4((rx, ry, float(safe_z)), z_r_u, x_r_u)
+                    p_pose_r = _build_grasp_pose_4x4(pre_xyz, z_r_u, x_r_u)
+                    rad_in_n = (round(-ux, 6), round(-uy, 6), 0.0)
+                    rim_tan = (round(-uy, 6), round(ux, 6), 0.0)
                     proposals.append(
                         AffordanceProposal(
                             affordance_type="grasp_rim",
                             target_part="rim",
                             approach_mode="radial_rim",
-                            grasp_xyz_m=(float(rx), float(ry), float(safe_z)),
-                            safe_top_reference_xyz_m=(float(rx), float(ry), float(safe_z + grasp_depth)),
-                            pregrasp_xyz_m=pre_xyz,
+                            grasp_xyz_m=(round(float(rx), 5), round(float(ry), 5), round(float(safe_z), 5)),
+                            safe_top_reference_xyz_m=(round(float(rx), 5), round(float(ry), 5), round(float(loc_rim_z), 5)),
+                            pregrasp_xyz_m=(round(pre_xyz[0], 5), round(pre_xyz[1], 5), round(pre_xyz[2], 5)),
                             jaw_yaw_rad=theta,
-                            required_jaw_width_m=float(min(eff_max_jaw_m, hollow.wall_thickness_m + 0.025)),
+                            required_jaw_width_m=float(min(eff_max_jaw_m, loc_wall_t + 0.020)),
                             clearance_m=float(out_clr),
                             table_clearance_m=float(t_clr),
-                            score=float(out_clr + rim_boost + ext_boost),
+                            score=float(out_clr + rim_boost + ext_boost + prox_bonus),
                             reason="radial_rim_wall_grasp_certified_avoiding_hollow_center",
                             entity_center_xy_m=(float(cx_r), float(cy_r)),
-                            grasp_offset_from_center_xy_m=(float(rx - cx_r), float(ry - cy_r)),
-                            grasp_mode="hollow_rim_pinch",
+                            grasp_offset_from_center_xy_m=(round(float(rx - cx_r), 5), round(float(ry - cy_r), 5)),
+                            grasp_mode="rim_pinch",
                             approach_axis_xyz=(0.0, 0.0, -1.0),
-                            top_surface_z_m=float(max(hollow.rim_z_m, safe_z)),
-                            pinch_z_m=float(safe_z),
-                            grasp_depth_below_top_m=round(max(0.0, float(max(hollow.rim_z_m, safe_z)) - float(safe_z)), 6),
+                            grasp_pose_4x4=g_pose_r,
+                            pregrasp_pose_4x4=p_pose_r,
+                            top_surface_z_m=float(max(loc_rim_z, safe_z)),
+                            pinch_z_m=round(float(safe_z), 5),
+                            grasp_depth_below_top_m=round(max(0.0, float(max(loc_rim_z, safe_z)) - float(safe_z)), 6),
+                            reach_mode=rim_reach_mode,
+                            support_clearance_m=round(float(pad_sup_r), 5),
+                            wall_thickness_m=round(float(loc_wall_t), 5),
+                            rim_tangent_xyz=rim_tan,
+                            radial_inward_normal_xyz=rad_in_n,
                         )
                     )
 
@@ -3376,6 +3784,9 @@ class AffordanceAnalyzer:
                         parallax_corrected=bool(pr.parallax_corrected),
                         reach_mode=str(pr.reach_mode or "vertical_center"),
                         support_clearance_m=eff_sup_clr,
+                        wall_thickness_m=pr.wall_thickness_m,
+                        rim_tangent_xyz=pr.rim_tangent_xyz,
+                        radial_inward_normal_xyz=pr.radial_inward_normal_xyz,
                     )
                 )
             proposals = enriched
@@ -3440,6 +3851,11 @@ class AffordanceAnalyzer:
                     "parallax_corrected": bool(top_prop.parallax_corrected),
                     "reach_mode": top_prop.reach_mode,
                     "support_clearance_m": top_prop.support_clearance_m,
+                    "wall_thickness_m": top_prop.wall_thickness_m,
+                    "rim_tangent_xyz": list(top_prop.rim_tangent_xyz) if top_prop.rim_tangent_xyz is not None else None,
+                    "radial_inward_normal_xyz": (
+                        list(top_prop.radial_inward_normal_xyz) if top_prop.radial_inward_normal_xyz is not None else None
+                    ),
                     **reach_metrics,
                     **isolation_metrics,
                 },

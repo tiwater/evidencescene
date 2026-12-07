@@ -264,7 +264,7 @@ def test_v42_p0_2_explicit_grasp_z_fields_across_modes() -> None:
     # Check hollow rim pinch
     aff_bowl = scene.queries.entity_affordances("bowl", seed_world_xyz_m=(0.18, 0.0, 0.055), max_jaw_width_m=0.085)
     assert aff_bowl["decision"] == "ready" and aff_bowl["best_proposal"] is not None, aff_bowl
-    assert aff_bowl["best_proposal"]["grasp_mode"] == "hollow_rim_pinch", aff_bowl["best_proposal"]
+    assert aff_bowl["best_proposal"]["grasp_mode"] == "rim_pinch", aff_bowl["best_proposal"]
     _assert_explicit_grasp_z_fields(aff_bowl["best_proposal"], expected_top_z=0.065, tol_top=0.008)
     assert float(aff_bowl["best_proposal"]["grasp_depth_below_top_m"]) >= 0.012
 

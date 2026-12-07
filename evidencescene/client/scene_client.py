@@ -623,6 +623,45 @@ class SceneWriter:
             },
         )
 
+    def reanchor_revolute_fixture(
+        self,
+        fixture_id: str,
+        *,
+        hinge_xyz_m: Sequence[float] | None = None,
+        camera_id: str | None = None,
+        panel_pixel_uv: Sequence[int] | None = None,
+        panel_xyz_m: Sequence[float] | None = None,
+        closed_panel_normal_xyz: Sequence[float] | None = None,
+        hinge_axis: str | None = None,
+        baseline_state: str | None = None,
+        preserve_baseline_state: bool = True,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> dict[str, Any]:
+        return self._transport.write(
+            self._scene_id,
+            "reanchor_revolute_fixture",
+            {
+                "fixture_id": fixture_id,
+                "hinge_xyz_m": [float(hinge_xyz_m[0]), float(hinge_xyz_m[1]), float(hinge_xyz_m[2])] if hinge_xyz_m is not None else None,
+                "camera_id": camera_id,
+                "panel_pixel_uv": [int(panel_pixel_uv[0]), int(panel_pixel_uv[1])] if panel_pixel_uv is not None else None,
+                "panel_xyz_m": [float(panel_xyz_m[0]), float(panel_xyz_m[1]), float(panel_xyz_m[2])] if panel_xyz_m is not None else None,
+                "closed_panel_normal_xyz": (
+                    [float(closed_panel_normal_xyz[0]), float(closed_panel_normal_xyz[1]), float(closed_panel_normal_xyz[2])]
+                    if closed_panel_normal_xyz is not None
+                    else None
+                ),
+                "hinge_axis": hinge_axis,
+                "baseline_state": baseline_state,
+                "preserve_baseline_state": bool(preserve_baseline_state),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "transaction_id": transaction_id,
+            },
+        )
+
 
 class SceneQueries:
     """Plane 2 (Query): read-only, lock-free, cursor-pinned spatial queries for agents and planners."""
@@ -1568,10 +1607,21 @@ class SceneHandle:
         *,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         reason: str = "explicit_reset",
+        epoch_transform_4x4: Sequence[Sequence[float]] | None = None,
+        preserve_fixtures: bool | None = None,
     ) -> dict[str, Any]:
         return self._transport.reset_scene(
             self._scene_id,
-            {"expected_cursor": _cursor_opt(expected_cursor), "reason": reason},
+            {
+                "expected_cursor": _cursor_opt(expected_cursor),
+                "reason": reason,
+                "epoch_transform_4x4": (
+                    [[float(v) for v in row] for row in epoch_transform_4x4]
+                    if epoch_transform_4x4 is not None
+                    else None
+                ),
+                "preserve_fixtures": bool(preserve_fixtures) if preserve_fixtures is not None else None,
+            },
         )
 
     def close(self) -> dict[str, Any]:
