@@ -180,12 +180,38 @@ class RelocationStabilityMixin:
             except RevisionConflict:
                 before_rec = None
 
+        has_interior_poly_v = bool(
+            receptacle is not None
+            and receptacle.interior_polygon_xy_m is not None
+            and len(receptacle.interior_polygon_xy_m) >= 3
+        )
+        # Consistent perimeter tolerance for polygon cavities (matching AABB pad_xy & region_ops.py):
+        # surface receptacles expand up to 1.2 cm around slightly inset rims; containers stay strictly inside outer walls.
+        pad_vol_xy = 0.0
+        if has_interior_poly_v and receptacle is not None:
+            if receptacle.mode == "surface":
+                pad_vol_xy = 0.012
+            else:
+                pad_vol_xy = min(0.010, max(0.004, 0.5 * float(receptacle.wall_thickness_m)))
+        hf_x0, hf_x1, hf_y0, hf_y1 = (
+            in_x0 - pad_vol_xy,
+            in_x1 + pad_vol_xy,
+            in_y0 - pad_vol_xy,
+            in_y1 + pad_vol_xy,
+        )
+        if has_interior_poly_v and receptacle is not None and receptacle.mode == "container":
+            ob_r = receptacle.outer_bounds_xy_m
+            hf_x0 = max(hf_x0, float(ob_r[0]))
+            hf_x1 = min(hf_x1, float(ob_r[1]))
+            hf_y0 = max(hf_y0, float(ob_r[2]))
+            hf_y1 = min(hf_y1, float(ob_r[3]))
+
         pitch = 0.005
         z_lo = floor_z - 0.025
         z_hi = max(rim_z + 0.14, floor_z + 0.22)
         after_z, after_obs = build_world_heightfield(
             list(after_rec.views.values()),
-            bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+            bounds_xy_m=(hf_x0, hf_x1, hf_y0, hf_y1),
             z_min_m=z_lo,
             z_max_m=z_hi,
             pitch_m=pitch,
@@ -196,7 +222,7 @@ class RelocationStabilityMixin:
         if before_rec is not None and before_rec.views:
             before_z, before_obs = build_world_heightfield(
                 list(before_rec.views.values()),
-                bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                bounds_xy_m=(hf_x0, hf_x1, hf_y0, hf_y1),
                 z_min_m=z_lo,
                 z_max_m=z_hi,
                 pitch_m=pitch,
@@ -209,8 +235,8 @@ class RelocationStabilityMixin:
             if region_id is not None and str(region_id) in self._region_baseline_heightfields and receptacle is not None:
                 bz_full, bo_full = self._region_baseline_heightfields[str(region_id)]
                 ox0_b, _, oy0_b, _ = receptacle.outer_bounds_xy_m
-                ix_off = int(round((in_x0 - ox0_b) / 0.005))
-                iy_off = int(round((in_y0 - oy0_b) / 0.005))
+                ix_off = int(round((hf_x0 - ox0_b) / 0.005))
+                iy_off = int(round((hf_y0 - oy0_b) / 0.005))
                 for i_c in range(nx):
                     bi = ix_off + i_c
                     if 0 <= bi < bz_full.shape[0]:
@@ -220,8 +246,8 @@ class RelocationStabilityMixin:
                                 before_z[i_c, j_c] = float(bz_full[bi, bj])
                                 before_obs[i_c, j_c] = True
 
-        gx_coords = in_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
-        gy_coords = in_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
+        gx_coords = hf_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
+        gy_coords = hf_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
         gx, gy = np.meshgrid(gx_coords, gy_coords, indexing="ij")
         grid_xy = np.column_stack([gx.ravel(), gy.ravel()])
 
@@ -268,21 +294,24 @@ class RelocationStabilityMixin:
                     b_cert,
                     use_merged_region_memory=True,
                 )
-        has_interior_poly_v = bool(
-            receptacle is not None
-            and receptacle.interior_polygon_xy_m is not None
-            and len(receptacle.interior_polygon_xy_m) >= 3
-        )
-        if has_interior_poly_v:
-            in_poly_flat_v, _ = _points_in_polygon_and_edge_dist(
+        if has_interior_poly_v and receptacle is not None:
+            in_poly_flat_v, ed_poly_flat_v = _points_in_polygon_and_edge_dist(
                 grid_xy,
-                receptacle.interior_polygon_xy_m,  # type: ignore[union-attr,arg-type]
+                receptacle.interior_polygon_xy_m,  # type: ignore[arg-type]
             )
-            in_poly_grid_v = in_poly_flat_v.reshape(nx, ny)
+            poly_vol_flat_v = in_poly_flat_v | (ed_poly_flat_v <= pad_vol_xy)
+            if (
+                receptacle.mode == "container"
+                and receptacle.outer_polygon_xy_m is not None
+                and len(receptacle.outer_polygon_xy_m) >= 3
+            ):
+                in_outer_v, _ = _points_in_polygon_and_edge_dist(grid_xy, receptacle.outer_polygon_xy_m)
+                poly_vol_flat_v = poly_vol_flat_v & in_outer_v
+            in_poly_grid_v = poly_vol_flat_v.reshape(nx, ny)
             after_obs = after_obs & in_poly_grid_v
             before_obs = before_obs & in_poly_grid_v
             vis_frac = float(np.mean(vis_mask[in_poly_flat_v])) if np.any(in_poly_flat_v) else 0.0
-            after_obs_frac = float(np.mean(after_obs[in_poly_grid_v])) if np.any(in_poly_grid_v) else 0.0
+            after_obs_frac = float(np.mean(after_obs[in_poly_flat_v.reshape(nx, ny)])) if np.any(in_poly_flat_v) else 0.0
         else:
             in_poly_grid_v = np.ones((nx, ny), dtype=bool)
             vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
@@ -309,8 +338,8 @@ class RelocationStabilityMixin:
                     largest_blob_vol_cm3 = vol_c
                     ci, cj = np.where(comp)
                     largest_blob_centroid = (
-                        round(float(np.mean(in_x0 + (ci + 0.5) * pitch)), 5),
-                        round(float(np.mean(in_y0 + (cj + 0.5) * pitch)), 5),
+                        round(float(np.mean(hf_x0 + (ci + 0.5) * pitch)), 5),
+                        round(float(np.mean(hf_y0 + (cj + 0.5) * pitch)), 5),
                         round(float(np.mean(after_z[comp])), 5),
                     )
 
@@ -330,7 +359,7 @@ class RelocationStabilityMixin:
             z_hi_inner = rim_z - 0.018
             in_after_z, in_after_obs = build_world_heightfield(
                 list(after_rec.views.values()),
-                bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                bounds_xy_m=(hf_x0, hf_x1, hf_y0, hf_y1),
                 z_min_m=z_lo,
                 z_max_m=z_hi_inner,
                 pitch_m=pitch,
@@ -339,7 +368,7 @@ class RelocationStabilityMixin:
             if before_rec is not None and before_rec.views:
                 in_before_z, in_before_obs = build_world_heightfield(
                     list(before_rec.views.values()),
-                    bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+                    bounds_xy_m=(hf_x0, hf_x1, hf_y0, hf_y1),
                     z_min_m=z_lo,
                     z_max_m=z_hi_inner,
                     pitch_m=pitch,
@@ -369,8 +398,8 @@ class RelocationStabilityMixin:
                         in_blob_vol = vc_i
                         ci_i, cj_i = np.where(comp_i)
                         in_blob_ctr = (
-                            round(float(np.mean(in_x0 + (ci_i + 0.5) * pitch)), 5),
-                            round(float(np.mean(in_y0 + (cj_i + 0.5) * pitch)), 5),
+                            round(float(np.mean(hf_x0 + (ci_i + 0.5) * pitch)), 5),
+                            round(float(np.mean(hf_y0 + (cj_i + 0.5) * pitch)), 5),
                             round(float(np.mean(in_after_z[comp_i])), 5),
                         )
                 in_vol_total = float(np.sum(in_dz[in_valid]) * (pitch * pitch) * 1e6) if np.any(in_valid) else 0.0
@@ -385,11 +414,11 @@ class RelocationStabilityMixin:
 
         def _xy_inside_cavity(px_m: float, py_m: float) -> bool:
             if has_interior_poly_v:
-                in_p_c, _ = _points_in_polygon_and_edge_dist(
+                in_p_c, ed_p_c = _points_in_polygon_and_edge_dist(
                     np.array([[float(px_m), float(py_m)]], dtype=np.float64),
                     receptacle.interior_polygon_xy_m,  # type: ignore[union-attr,arg-type]
                 )
-                return bool(in_p_c[0])
+                return bool(in_p_c[0] or float(ed_p_c[0]) <= pad_xy)
             return (in_x0 - pad_xy) <= px_m <= (in_x1 + pad_xy) and (in_y0 - pad_xy) <= py_m <= (in_y1 + pad_xy)
 
         matched_eid: str | None = None

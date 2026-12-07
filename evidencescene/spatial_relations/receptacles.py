@@ -620,18 +620,22 @@ class ReceptacleRegistryMixin:
         camera_id: str | None = None,
         mask_hints: Sequence[Any] = (),
         polygon_xy_m: Sequence[Sequence[float]] | None = None,
+        union_with_bounds: bool = True,
+        expand_footprint: bool = False,
     ) -> ReceptacleModel3D:
         """Register a first-class 3D container or surface receptacle with auto wall-peeling and MVCC sync.
 
         Supports axis-aligned bounds/center, entity OBB, seed reconstruction, explicit 2D world polygons
         (``polygon_xy_m``), and exact 2D calibrated pixel masks (``mask_bool_hw`` + ``camera_id`` or
-        ``mask_hints``) producing tight rotated ``outer_polygon_xy_m`` and inward-peeled
-        ``interior_polygon_xy_m`` footprints.
+        ``mask_hints``) with morphological hole-closing (``binary_fill_holes``), optional union with
+        explicit bounds (``union_with_bounds=True``), and monotonic footprint expansion across frames
+        (``expand_footprint=True``) so frame-0 occluding objects never carve or shrink the cavity.
         """
         rec = self._resolve_record(cursor)
         cur = rec.cursor if rec is not None else self.store.snapshot().cursor
         views_list = list(rec.views.values()) if rec is not None else []
         rec_mode, ws_mode = _normalize_receptacle_modes(mode)
+        prev_receptacle = self._receptacles.get(str(receptacle_id))
 
         outer_xy: tuple[float, float, float, float] | None = None
         outer_poly_xy: tuple[tuple[float, float], ...] | None = None
@@ -640,15 +644,35 @@ class ReceptacleRegistryMixin:
         inferred_sup = support_plane_z_m
         poly_peel_est: float | None = None
         fit_source = "bounds"
+        holes_filled_pixels = 0
+        bounds_unioned = False
+        footprint_expanded = False
+
+        # Parse optional explicit bounds/center independently so polygon/mask inputs never silently discard them
+        explicit_box_xy: tuple[float, float, float, float] | None = None
+        explicit_box_source = "bounds"
+        if bounds_xy_m is not None:
+            b_exp = [float(v) for v in bounds_xy_m]
+            if len(b_exp) != 4:
+                raise ValueError("bounds_xy_m must be a 4-element (x0, x1, y0, y1) sequence")
+            explicit_box_xy = (min(b_exp[0], b_exp[1]), max(b_exp[0], b_exp[1]), min(b_exp[2], b_exp[3]), max(b_exp[2], b_exp[3]))
+        elif center_world_xyz_m is not None and half_extents_xy_m is not None:
+            c_exp = [float(v) for v in center_world_xyz_m]
+            h_exp = [abs(float(v)) for v in half_extents_xy_m]
+            explicit_box_xy = (c_exp[0] - h_exp[0], c_exp[0] + h_exp[0], c_exp[1] - h_exp[1], c_exp[1] + h_exp[1])
+            explicit_box_source = "center_extents"
 
         has_mask_inputs = (mask_bool_hw is not None) or bool(mask_hints)
+        poly_from_arg: tuple[tuple[float, float], ...] | None = None
         if polygon_xy_m is not None:
-            outer_poly_xy = _normalize_polygon_xy(polygon_xy_m)
+            poly_from_arg = _normalize_polygon_xy(polygon_xy_m)
+            outer_poly_xy = poly_from_arg
             xs_p = [p[0] for p in outer_poly_xy]
             ys_p = [p[1] for p in outer_poly_xy]
             outer_xy = (float(min(xs_p)), float(max(xs_p)), float(min(ys_p)), float(max(ys_p)))
             fit_source = "polygon"
-        elif has_mask_inputs:
+
+        if has_mask_inputs:
             if rec is None or not rec.views:
                 raise ValueError("register_receptacle with mask_bool_hw/mask_hints requires ingested calibrated views")
             resolved_masks: list[tuple[str, np.ndarray]] = []
@@ -707,7 +731,13 @@ class ReceptacleRegistryMixin:
 
             mask_pts_chunks: list[np.ndarray] = []
             for cid_k, m_k in resolved_masks:
-                ys_k, xs_k = np.nonzero(m_k)
+                if not np.any(m_k):
+                    continue
+                # Morphological hole-closing so foreground items sitting on a plate/towel/bin
+                # never carve holes out of the frame-0 receptacle mask footprint!
+                m_closed = ndimage.binary_fill_holes(m_k)
+                holes_filled_pixels += int(np.count_nonzero(m_closed & (~m_k)))
+                ys_k, xs_k = np.nonzero(m_closed)
                 if len(ys_k) == 0:
                     continue
                 v0_k, v1_k = int(ys_k.min()), int(ys_k.max()) + 1
@@ -717,7 +747,7 @@ class ReceptacleRegistryMixin:
                     v1_k,
                     u0_k,
                     u1_k,
-                    mask_roi=m_k[v0_k:v1_k, u0_k:u1_k],
+                    mask_roi=m_closed[v0_k:v1_k, u0_k:u1_k],
                     stride=1,
                 )
                 if len(pts_k) > 0:
@@ -761,7 +791,7 @@ class ReceptacleRegistryMixin:
             full_hull_xy = _convex_hull_2d_ccw(clean_pts[:, :2])
             if full_hull_xy is None:
                 raise ValueError(f"Could not fit non-degenerate 2D hull from receptacle mask for {receptacle_id!r}")
-            outer_poly_xy = full_hull_xy
+            mask_hull_xy = full_hull_xy
             # For containers, snap loose masks/bboxes tightly onto the raised 3D rim/wall points so
             # surrounding tabletop bleed pixels are stripped automatically without hurting tight masks.
             if rec_mode == "container":
@@ -777,14 +807,20 @@ class ReceptacleRegistryMixin:
                         a_full = abs(_polygon_signed_area_xy(full_hull_xy))
                         a_raised = abs(_polygon_signed_area_xy(raised_hull_xy))
                         if a_full > 1e-6 and a_raised >= 0.25 * a_full:
-                            outer_poly_xy = raised_hull_xy
-                            in_r_hull, _ = _points_in_polygon_and_edge_dist(clean_pts[:, :2], outer_poly_xy)
+                            mask_hull_xy = raised_hull_xy
+                            in_r_hull, _ = _points_in_polygon_and_edge_dist(clean_pts[:, :2], mask_hull_xy)
                             if int(np.sum(in_r_hull)) >= 12:
                                 clean_pts = clean_pts[in_r_hull]
+            if poly_from_arg is not None:
+                merged_pm = _convex_hull_2d_ccw(np.vstack([np.asarray(poly_from_arg, dtype=np.float64), np.asarray(mask_hull_xy, dtype=np.float64)]))
+                outer_poly_xy = merged_pm if merged_pm is not None else poly_from_arg
+                fit_source = "polygon+mask_rgbd"
+            else:
+                outer_poly_xy = mask_hull_xy
+                fit_source = "mask_rgbd"
             xs_p = [p[0] for p in outer_poly_xy]
             ys_p = [p[1] for p in outer_poly_xy]
             outer_xy = (float(min(xs_p)), float(max(xs_p)), float(min(ys_p)), float(max(ys_p)))
-            fit_source = "mask_rgbd"
 
             # Infer support, floor, and rim elevations from the masked 3D points
             _, pt_edge_d = _points_in_polygon_and_edge_dist(clean_pts[:, :2], outer_poly_xy)
@@ -803,21 +839,28 @@ class ReceptacleRegistryMixin:
                     inferred_rim = float(np.percentile(clean_pts[perim_sel, 2], 92.0))
                 else:
                     inferred_rim = float(np.percentile(clean_pts[:, 2], 92.0))
-        elif bounds_xy_m is not None:
-            b = [float(v) for v in bounds_xy_m]
-            if len(b) != 4:
-                raise ValueError("bounds_xy_m must be a 4-element (x0, x1, y0, y1) sequence")
-            outer_xy = (min(b[0], b[1]), max(b[0], b[1]), min(b[2], b[3]), max(b[2], b[3]))
-        elif center_world_xyz_m is not None and half_extents_xy_m is not None:
-            c = [float(v) for v in center_world_xyz_m]
-            h = [abs(float(v)) for v in half_extents_xy_m]
-            outer_xy = (c[0] - h[0], c[0] + h[0], c[1] - h[1], c[1] + h[1])
-            if inferred_floor is None:
-                inferred_floor = c[2]
-            if inferred_sup is None:
-                inferred_sup = c[2]
-            fit_source = "center_extents"
-        elif entity_id is not None:
+
+        # Union polygon/mask footprint with explicitly declared bounds/center+half_extents when requested
+        if explicit_box_xy is not None:
+            if outer_poly_xy is not None and bool(union_with_bounds):
+                bx0, bx1, by0, by1 = explicit_box_xy
+                box_corners = np.array([[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], dtype=np.float64)
+                unioned_h = _convex_hull_2d_ccw(np.vstack([np.asarray(outer_poly_xy, dtype=np.float64), box_corners]))
+                if unioned_h is not None:
+                    outer_poly_xy = unioned_h
+                    xs_u = [p[0] for p in outer_poly_xy]
+                    ys_u = [p[1] for p in outer_poly_xy]
+                    outer_xy = (float(min(xs_u)), float(max(xs_u)), float(min(ys_u)), float(max(ys_u)))
+                    bounds_unioned = True
+            elif outer_xy is None:
+                outer_xy = explicit_box_xy
+                fit_source = explicit_box_source
+            if center_world_xyz_m is not None and len(center_world_xyz_m) >= 3:
+                if inferred_floor is None:
+                    inferred_floor = float(center_world_xyz_m[2])
+                if inferred_sup is None:
+                    inferred_sup = float(center_world_xyz_m[2])
+        elif outer_xy is None and entity_id is not None:
             fit_source = "entity_id"
             snap = rec.snapshot if rec is not None else self.store.snapshot()
             st = snap.entity_states_3d.get(str(entity_id))
@@ -889,6 +932,43 @@ class ReceptacleRegistryMixin:
                 "register_receptacle requires one of bounds_xy_m, (center_world_xyz_m + half_extents_xy_m), "
                 "entity_id, seed_world_xyz_m, polygon_xy_m, or mask_bool_hw/mask_hints"
             )
+
+        # Monotonic footprint expansion (`expand_footprint=True`): union with previously registered footprint
+        # so re-registration from a partially occluded later view NEVER shrinks an established cavity!
+        if bool(expand_footprint) and prev_receptacle is not None:
+            p_ob = prev_receptacle.outer_bounds_xy_m
+            if outer_poly_xy is not None or prev_receptacle.outer_polygon_xy_m is not None:
+                pts_cur_e = (
+                    np.asarray(outer_poly_xy, dtype=np.float64)
+                    if outer_poly_xy is not None
+                    else np.array(
+                        [[outer_xy[0], outer_xy[2]], [outer_xy[1], outer_xy[2]], [outer_xy[1], outer_xy[3]], [outer_xy[0], outer_xy[3]]],
+                        dtype=np.float64,
+                    )
+                )
+                pts_prev_e = (
+                    np.asarray(prev_receptacle.outer_polygon_xy_m, dtype=np.float64)
+                    if prev_receptacle.outer_polygon_xy_m is not None
+                    else np.array(
+                        [[p_ob[0], p_ob[2]], [p_ob[1], p_ob[2]], [p_ob[1], p_ob[3]], [p_ob[0], p_ob[3]]],
+                        dtype=np.float64,
+                    )
+                )
+                exp_hull = _convex_hull_2d_ccw(np.vstack([pts_cur_e, pts_prev_e]))
+                if exp_hull is not None:
+                    outer_poly_xy = exp_hull
+                    xs_e = [p[0] for p in outer_poly_xy]
+                    ys_e = [p[1] for p in outer_poly_xy]
+                    outer_xy = (float(min(xs_e)), float(max(xs_e)), float(min(ys_e)), float(max(ys_e)))
+                    footprint_expanded = True
+            else:
+                outer_xy = (
+                    min(float(outer_xy[0]), float(p_ob[0])),
+                    max(float(outer_xy[1]), float(p_ob[1])),
+                    min(float(outer_xy[2]), float(p_ob[2])),
+                    max(float(outer_xy[3]), float(p_ob[3])),
+                )
+                footprint_expanded = True
 
         # For polygon / mask receptacles, refine floor/rim and concentric-ring wall peel directly inside `outer_poly_xy`
         # so rotated containers are never corrupted by empty outside-polygon AABB corners!
@@ -1005,6 +1085,17 @@ class ReceptacleRegistryMixin:
                 interior_poly_xy = _inward_inset_polygon_xy(outer_poly_xy, 0.5 * peel_use)
             if interior_poly_xy is None:
                 interior_poly_xy = outer_poly_xy
+            if footprint_expanded and prev_receptacle is not None and prev_receptacle.interior_polygon_xy_m is not None:
+                exp_in_h = _convex_hull_2d_ccw(
+                    np.vstack(
+                        [
+                            np.asarray(interior_poly_xy, dtype=np.float64),
+                            np.asarray(prev_receptacle.interior_polygon_xy_m, dtype=np.float64),
+                        ]
+                    )
+                )
+                if exp_in_h is not None:
+                    interior_poly_xy = exp_in_h
             ixs_p = [p[0] for p in interior_poly_xy]
             iys_p = [p[1] for p in interior_poly_xy]
             in_bounds_poly = (float(min(ixs_p)), float(max(ixs_p)), float(min(iys_p)), float(max(iys_p)))
@@ -1015,6 +1106,9 @@ class ReceptacleRegistryMixin:
                 "polygon_vertex_count": len(outer_poly_xy),
                 "interior_polygon_vertex_count": len(interior_poly_xy),
                 "auto_peeled": bool(rec_mode == "container" and wall_peel_m is None),
+                "holes_filled_pixels": int(holes_filled_pixels),
+                "bounds_unioned": bool(bounds_unioned),
+                "footprint_expanded": bool(footprint_expanded),
             }
             receptacle = ReceptacleModel3D(
                 receptacle_id=receptacle.receptacle_id,
@@ -1046,7 +1140,13 @@ class ReceptacleRegistryMixin:
                 center_xy_m=receptacle.center_xy_m,
                 source_observation=src_obs,
             )
-        elif entity_id is not None:
+        elif entity_id is not None or footprint_expanded or bounds_unioned or holes_filled_pixels > 0:
+            rec_meta = {
+                **dict(receptacle.metrics),
+                "holes_filled_pixels": int(holes_filled_pixels),
+                "bounds_unioned": bool(bounds_unioned),
+                "footprint_expanded": bool(footprint_expanded),
+            }
             receptacle = ReceptacleModel3D(
                 receptacle_id=receptacle.receptacle_id,
                 mode=receptacle.mode,
@@ -1060,8 +1160,8 @@ class ReceptacleRegistryMixin:
                 cavity_height_m=receptacle.cavity_height_m,
                 open_top=receptacle.open_top,
                 baseline_cursor=receptacle.baseline_cursor,
-                source_entity_id=str(entity_id),
-                metrics=dict(receptacle.metrics),
+                source_entity_id=str(entity_id) if entity_id is not None else receptacle.source_entity_id,
+                metrics=rec_meta,
                 outer_polygon_xy_m=receptacle.outer_polygon_xy_m,
                 interior_polygon_xy_m=receptacle.interior_polygon_xy_m,
             )

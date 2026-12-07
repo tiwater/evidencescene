@@ -88,6 +88,7 @@ class DropSlotQueryParams:
     allow_stable_stacking: bool = False
     max_stack_height_m: float | None = None
     packing_mode: str = "balanced"
+    allow_tight_fallback: bool = False
     use_merged_region_memory: bool = True
     reachable_xy_bounds_m: tuple[float, float, float, float] | None = None
     reachable_circles_xy_m: tuple[dict[str, Any], ...] | None = None
@@ -120,6 +121,7 @@ class DropSlotQueryParams:
             "allow_stable_stacking": bool(self.allow_stable_stacking),
             "max_stack_height_m": float(self.max_stack_height_m) if self.max_stack_height_m is not None else None,
             "packing_mode": str(self.packing_mode),
+            "allow_tight_fallback": bool(self.allow_tight_fallback),
             "use_merged_region_memory": bool(self.use_merged_region_memory),
             "reachable_xy_bounds_m": [float(v) for v in self.reachable_xy_bounds_m] if self.reachable_xy_bounds_m is not None else None,
             "reachable_circles_xy_m": self.normalize_circles(self.reachable_circles_xy_m),
@@ -144,6 +146,7 @@ class DropSlotQueryParams:
             allow_stable_stacking=bool(payload.get("allow_stable_stacking", False)),
             max_stack_height_m=_opt_float(payload.get("max_stack_height_m")),
             packing_mode=str(payload.get("packing_mode", "balanced")),
+            allow_tight_fallback=bool(payload.get("allow_tight_fallback", False)),
             use_merged_region_memory=bool(payload.get("use_merged_region_memory", True)),
             reachable_xy_bounds_m=bounds,
             reachable_circles_xy_m=tuple(raw_circles) if raw_circles is not None else None,

@@ -99,6 +99,7 @@ class DropSlotsMixin:
         allow_stable_stacking: bool = False,
         max_stack_height_m: float | None = None,
         packing_mode: str = "balanced",
+        allow_tight_fallback: bool = False,
         cursor: SceneCursor | None = None,
         clearance_field: Any | None = None,
         clearance_field_version: int | None = None,
@@ -109,14 +110,18 @@ class DropSlotsMixin:
     ) -> DropSlotProposalVerdict:
         """Propose ranked, collision-free interior drop slots inside a registered receptacle or region.
 
-        Supports ``packing_mode="balanced"`` (default v4.1 centered safety margins) and
-        ``packing_mode="tight"`` (dense-pile corner/perimeter packing with tighter safe clearances),
-        plus optional ``allow_stable_stacking=True`` flat-top second-layer placement capped at
-        ``max_stack_height_m`` above the receptacle floor.
+        Supports ``packing_mode="balanced"`` (default centered safety margins), ``packing_mode="tight"``
+        (dense-pile packing with anti-overhang wall safety on flat surfaces and clearance-prioritized
+        scoring), and ``packing_mode="auto"`` (or ``balanced`` + ``allow_tight_fallback=True``) for
+        native 3-tier progressive fallback:
+          Tier 1 ``bare_surface`` (balanced) ->
+          Tier 2 ``tight_bare_fallback`` (only if Tier 1 < ``max_slots``) ->
+          Tier 3 ``stacked_fallback`` (only if ``allow_stable_stacking=True`` and bare < ``max_slots``).
         """
         pack_mode = str(packing_mode or "balanced").strip().lower()
-        if pack_mode not in ("balanced", "tight"):
-            raise ValueError(f"Unsupported packing_mode {packing_mode!r}; expected 'balanced' or 'tight'")
+        if pack_mode not in ("balanced", "tight", "auto"):
+            raise ValueError(f"Unsupported packing_mode {packing_mode!r}; expected 'balanced', 'tight', or 'auto'")
+        use_progressive_tight = (pack_mode == "auto") or (pack_mode == "balanced" and bool(allow_tight_fallback))
         rec = self._resolve_record(cursor)
         cur = rec.cursor if rec is not None else self.store.snapshot().cursor
         rid = str(region_id)
@@ -344,20 +349,34 @@ class DropSlotsMixin:
                 np.minimum(grid_xy[:, 1] - in_y0, in_y1 - grid_xy[:, 1]),
             )
         max_possible_wall = float(np.max(wall_margins[in_poly_mask])) if np.any(in_poly_mask) else 0.0
-        if pack_mode == "tight":
-            eff_wall_req = min(
+        # Compute balanced and anti-overhang-safe tight parameters
+        bal_wall_req = min(float(min_wall_margin_m), max(0.0, max_possible_wall - 1e-4))
+        bal_req_clr = max(float(min_clearance_m), 0.5 * item_r)
+        bal_min_sep = max(2.0 * item_r, 0.035)
+
+        if receptacle.mode == "surface":
+            # Flat surfaces (plates/towels/mats) lack raised walls: never collapse wall margin into physical overhang!
+            safe_surface_wall = max(float(min_wall_margin_m), min(0.85 * item_min_half, 0.032))
+            tight_wall_req = min(safe_surface_wall, max(0.0, max_possible_wall - 1e-4))
+            tight_req_clr = max(0.012, min(float(min_clearance_m), max(0.014, 0.70 * item_min_half)))
+        else:
+            # Walled containers already have wall_thickness peeled inward: preserve dense corner pocket reachability.
+            tight_wall_req = min(
                 float(min_wall_margin_m),
-                max(0.005, 0.45 * item_min_half),
+                max(0.006, 0.50 * item_min_half),
                 max(0.0, max_possible_wall - 1e-4),
             )
-            req_clr = max(0.008, min(float(min_clearance_m), max(0.008, 0.55 * item_min_half)))
-            min_slot_sep = max(min(item_dx, item_dy) + 0.006, 0.022)
+            tight_req_clr = max(0.008, min(float(min_clearance_m), max(0.008, 0.55 * item_min_half)))
+        tight_min_sep = max(min(item_dx, item_dy) + 0.006, 0.022)
+
+        if pack_mode == "tight":
+            eff_wall_req = tight_wall_req
+            req_clr = tight_req_clr
+            min_slot_sep = tight_min_sep
         else:
-            req_wall_m = float(min_wall_margin_m)
-            # If receptacle is narrower than 2 * min_wall_margin_m, relax to half-width so center remains feasible
-            eff_wall_req = min(req_wall_m, max(0.0, max_possible_wall - 1e-4))
-            req_clr = max(float(min_clearance_m), 0.5 * item_r)
-            min_slot_sep = max(2.0 * item_r, 0.035)
+            eff_wall_req = bal_wall_req
+            req_clr = bal_req_clr
+            min_slot_sep = bal_min_sep
 
         if len(occ_xy) > 0:
             diff = grid_xy[:, None, :] - occ_xy[None, :, :]
@@ -370,8 +389,21 @@ class DropSlotsMixin:
         feasible = unconstrained_floor_feasible & reach_mask
         floor_filtered_by_reach = int(np.sum(unconstrained_floor_feasible & (~reach_mask)))
 
+        tight_fb_unconstrained = (
+            in_poly_mask & vis_mask & (wall_margins >= tight_wall_req) & (dists >= tight_req_clr)
+            if use_progressive_tight
+            else np.zeros_like(feasible)
+        )
+        tight_fb_feasible = tight_fb_unconstrained & reach_mask
+        if use_progressive_tight:
+            floor_filtered_by_reach = max(
+                floor_filtered_by_reach,
+                int(np.sum(tight_fb_unconstrained & (~reach_mask))),
+            )
+
+        any_bare_feasible = bool(np.any(feasible) or (use_progressive_tight and np.any(tight_fb_feasible)))
         # Fail closed when cavity is occluded before proposing any floor or stacked slots
-        if not np.any(feasible) and vis_frac < 0.25:
+        if not any_bare_feasible and vis_frac < 0.25:
             return DropSlotProposalVerdict(
                 decision="occluded_unknown",
                 region_id=rid,
@@ -399,6 +431,7 @@ class DropSlotsMixin:
                     "occupied_interior_cells": int(len(occ_xy)),
                     "visible_cavity_fraction": round(vis_frac, 4),
                     "packing_mode": pack_mode,
+                    "allow_tight_fallback": bool(use_progressive_tight),
                     "allow_stable_stacking": bool(allow_stable_stacking),
                     "reach_filter_applied": bool(reach_filter_applied),
                     "reachable_cell_count": int(reachable_cell_count),
@@ -409,26 +442,39 @@ class DropSlotsMixin:
 
         cx_r, cy_r = receptacle.center_xy_m
         dist_center = np.hypot(grid_xy[:, 0] - cx_r, grid_xy[:, 1] - cy_r)
-        if pack_mode == "tight":
-            scores = 0.30 * np.minimum(dists, 0.06) + 0.25 * dist_center + 0.15 * np.minimum(wall_margins, 0.04)
-        else:
-            scores = eff_clearance + 0.45 * wall_margins - 0.12 * dist_center
+        bal_scores = eff_clearance + 0.45 * wall_margins - 0.12 * dist_center
+        # Prioritize clearance + safe wall margin + gentle centering (never shove slots onto outer rims!)
+        tight_scores = 0.55 * np.minimum(dists, 0.12) + 0.40 * np.minimum(wall_margins, 0.08) - 0.08 * dist_center
+        scores = tight_scores if pack_mode == "tight" else bal_scores
 
         max_slots_i = max(1, int(max_slots))
         release_z = (rim_z + 0.035) if receptacle.mode == "container" else (floor_z + 0.045)
         chosen: list[DropSlot3D] = []
         chosen_xy: list[np.ndarray] = []
-        cand_indices = np.flatnonzero(feasible)
-        if len(cand_indices) > 0:
-            order = cand_indices[np.argsort(scores[cand_indices])[::-1]]
-            for idx_c in order:
+
+        def _pick_floor_tier(
+            cand_mask: np.ndarray,
+            tier_scores: np.ndarray,
+            sep_m: float,
+            tier_label: str,
+            score_cap: float | None = None,
+        ) -> int:
+            cand_idx_t = np.flatnonzero(cand_mask)
+            if len(cand_idx_t) == 0:
+                return 0
+            order_t = cand_idx_t[np.argsort(tier_scores[cand_idx_t])[::-1]]
+            added = 0
+            for idx_c in order_t:
                 if len(chosen) >= max_slots_i:
                     break
                 xy_c = grid_xy[idx_c]
-                if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
+                if any(float(np.linalg.norm(xy_c - prev_xy)) < sep_m for prev_xy in chosen_xy):
                     continue
                 local_z = float(zmax_flat[idx_c]) if obs_flat[idx_c] and np.isfinite(zmax_flat[idx_c]) else floor_z
                 drop_z = max(floor_z + 0.020, min(rim_z + 0.015, local_z + 0.015))
+                sc_val = float(tier_scores[idx_c])
+                if score_cap is not None:
+                    sc_val = min(sc_val, float(score_cap))
                 chosen_xy.append(xy_c)
                 chosen.append(
                     DropSlot3D(
@@ -438,16 +484,35 @@ class DropSlotsMixin:
                         wall_margin_m=round(float(wall_margins[idx_c]), 5),
                         clearance_m=round(float(dists[idx_c]), 5),
                         visibility="visible",
-                        score=round(float(scores[idx_c]), 5),
+                        score=round(sc_val, 5),
                         certifying_camera_id=cert_cams[idx_c],
                         is_stacked=False,
                         placement_mode="floor",
                         support_surface_z_m=round(float(local_z), 5),
-                        slot_tier="bare_surface",
+                        slot_tier=tier_label,
                     )
                 )
+                added += 1
+            return added
 
-        # Optional flat-top stable second-layer stacking when floor slots are exhausted or below max_slots
+        cand_indices = np.flatnonzero(feasible)
+        _pick_floor_tier(feasible, scores, min_slot_sep, "bare_surface")
+
+        # Tier 2 progressive fallback: tight_bare_fallback only if Tier 1 balanced bare_surface < max_slots
+        if use_progressive_tight and len(chosen) < max_slots_i:
+            min_t1_score = min((s.score for s in chosen), default=None)
+            _pick_floor_tier(
+                tight_fb_feasible,
+                tight_scores,
+                tight_min_sep,
+                "tight_bare_fallback",
+                score_cap=(float(min_t1_score) - 0.02) if min_t1_score is not None else None,
+            )
+
+        # Tier 3: Optional flat-top stable second-layer stacking when bare slots are below max_slots
+        stack_wall_req = tight_wall_req if (pack_mode == "tight" or use_progressive_tight) else bal_wall_req
+        stack_req_clr = tight_req_clr if (pack_mode == "tight" or use_progressive_tight) else bal_req_clr
+        stack_min_sep = tight_min_sep if (pack_mode == "tight" or use_progressive_tight) else bal_min_sep
         stacked_candidates_checked = 0
         stacked_filtered_by_reach = 0
         if bool(allow_stable_stacking) and len(chosen) < max_slots_i and vis_frac >= 0.25:
@@ -475,7 +540,7 @@ class DropSlotsMixin:
                     if not np.isfinite(z_c) or z_c <= occ_z_thr or z_c > stack_z_cap:
                         continue
                     w_m = float(wall_margins[idx_f])
-                    if w_m < eff_wall_req:
+                    if w_m < stack_wall_req:
                         continue
                     stacked_candidates_checked += 1
 
@@ -505,7 +570,7 @@ class DropSlotsMixin:
                     if np.any(higher_mask):
                         h_xy = grid_xy[higher_mask]
                         h_clr = float(np.min(np.hypot(h_xy[:, 0] - grid_xy[idx_f, 0], h_xy[:, 1] - grid_xy[idx_f, 1])))
-                        if h_clr < req_clr:
+                        if h_clr < stack_req_clr:
                             continue
                     else:
                         h_clr = min(w_m + 0.025, 0.25)
@@ -527,7 +592,7 @@ class DropSlotsMixin:
                 if len(chosen) >= max_slots_i:
                     break
                 xy_c = grid_xy[idx_f]
-                if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
+                if any(float(np.linalg.norm(xy_c - prev_xy)) < stack_min_sep for prev_xy in chosen_xy):
                     continue
                 drop_z_s = sup_z_c + 0.015
                 rel_z_s = max(release_z, sup_z_c + 0.045)
@@ -549,9 +614,10 @@ class DropSlotsMixin:
                     )
                 )
 
-        # Strictly order all bare_surface slots ahead of any stacked_fallback slots and re-index
+        # Strictly order bare_surface -> tight_bare_fallback -> stacked_fallback and re-index
         if chosen:
-            chosen.sort(key=lambda s: (0 if s.slot_tier == "bare_surface" else 1, -float(s.score)))
+            _tier_ord = {"bare_surface": 0, "tight_bare_fallback": 1, "stacked_fallback": 2}
+            chosen.sort(key=lambda s: (_tier_ord.get(s.slot_tier, 3), -float(s.score)))
             chosen = [
                 DropSlot3D(
                     slot_index=i_s,
@@ -598,6 +664,7 @@ class DropSlotsMixin:
                     "required_clearance_m": round(req_clr, 5),
                     "required_wall_margin_m": round(eff_wall_req, 5),
                     "packing_mode": pack_mode,
+                    "allow_tight_fallback": bool(use_progressive_tight),
                     "allow_stable_stacking": bool(allow_stable_stacking),
                     "max_stack_height_m": round(float(eff_stack_h), 5) if bool(allow_stable_stacking) else None,
                     "stacked_candidates_checked": int(stacked_candidates_checked),
@@ -608,10 +675,16 @@ class DropSlotsMixin:
                 },
             )
 
-        floor_cnt = sum(1 for s in chosen if not s.is_stacked)
+        bare_cnt = sum(1 for s in chosen if s.slot_tier == "bare_surface")
+        tight_fb_cnt = sum(1 for s in chosen if s.slot_tier == "tight_bare_fallback")
+        floor_cnt = bare_cnt + tight_fb_cnt
         stacked_cnt = sum(1 for s in chosen if s.is_stacked)
         if stacked_cnt == 0:
-            ok_reason = "collision_free_drop_slots_certified"
+            ok_reason = (
+                "progressive_tight_drop_slots_certified"
+                if (tight_fb_cnt > 0 and bare_cnt == 0)
+                else "collision_free_drop_slots_certified"
+            )
         elif floor_cnt == 0:
             ok_reason = "stable_stack_drop_slots_certified"
         else:
@@ -632,10 +705,12 @@ class DropSlotsMixin:
                 "item_radius_m": round(float(item_r), 5),
                 "visible_cavity_fraction": round(vis_frac, 4),
                 "packing_mode": pack_mode,
+                "allow_tight_fallback": bool(use_progressive_tight),
                 "allow_stable_stacking": bool(allow_stable_stacking),
                 "floor_slot_count": int(floor_cnt),
                 "stacked_slot_count": int(stacked_cnt),
-                "bare_surface_slot_count": int(floor_cnt),
+                "bare_surface_slot_count": int(bare_cnt),
+                "tight_bare_fallback_slot_count": int(tight_fb_cnt),
                 "stacked_fallback_slot_count": int(stacked_cnt),
                 "required_clearance_m": round(req_clr, 5),
                 "required_wall_margin_m": round(eff_wall_req, 5),

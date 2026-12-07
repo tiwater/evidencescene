@@ -706,6 +706,11 @@ class SceneService:
                     far_plane_is_free_space=(
                         bool(p["far_plane_is_free_space"]) if p.get("far_plane_is_free_space") is not None else None
                     ),
+                    receptacle_residual_min_height_m=(
+                        float(p["receptacle_residual_min_height_m"])
+                        if p.get("receptacle_residual_min_height_m") is not None
+                        else None
+                    ),
                 )
                 return json_sanitize(res)
 
@@ -817,6 +822,8 @@ class SceneService:
                     camera_id=p.get("camera_id"),
                     mask_hints=raw_masks,
                     polygon_xy_m=p.get("polygon_xy_m"),
+                    union_with_bounds=bool(p.get("union_with_bounds", True)),
+                    expand_footprint=bool(p.get("expand_footprint", False)),
                 )
                 return {
                     "cursor": rt.snapshot().cursor.to_dict(),
@@ -1369,6 +1376,7 @@ class SceneService:
                 allow_stable_stacking=spec.allow_stable_stacking,
                 max_stack_height_m=spec.max_stack_height_m,
                 packing_mode=spec.packing_mode,
+                allow_tight_fallback=spec.allow_tight_fallback,
                 cursor=at_cur,
                 clearance_field=cf,
                 clearance_field_version=cf_ver,

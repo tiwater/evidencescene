@@ -86,6 +86,7 @@ class SceneWriter:
         camera_fusion_policy: str = "auto",
         unmerge_crowded_clusters: str | bool = "auto",
         far_plane_is_free_space: bool | None = None,
+        receptacle_residual_min_height_m: float | None = None,
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -114,6 +115,9 @@ class SceneWriter:
             "camera_fusion_policy": str(camera_fusion_policy),
             "unmerge_crowded_clusters": unmerge_crowded_clusters,
             "far_plane_is_free_space": bool(far_plane_is_free_space) if far_plane_is_free_space is not None else None,
+            "receptacle_residual_min_height_m": (
+                float(receptacle_residual_min_height_m) if receptacle_residual_min_height_m is not None else None
+            ),
             "transaction_id": transaction_id,
         }
         return self._transport.write(
@@ -276,6 +280,8 @@ class SceneWriter:
         camera_id: str | None = None,
         mask_hints: Sequence[Any] = (),
         polygon_xy_m: Sequence[Sequence[float]] | None = None,
+        union_with_bounds: bool = True,
+        expand_footprint: bool = False,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         transaction_id: str | None = None,
@@ -312,6 +318,8 @@ class SceneWriter:
                 "wall_peel_m": float(wall_peel_m) if wall_peel_m is not None else None,
                 "camera_id": str(camera_id) if camera_id is not None else None,
                 "polygon_xy_m": norm_poly,
+                "union_with_bounds": bool(union_with_bounds),
+                "expand_footprint": bool(expand_footprint),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 "transaction_id": transaction_id,
@@ -1071,6 +1079,7 @@ class SceneQueries:
         allow_stable_stacking: bool = False,
         max_stack_height_m: float | None = None,
         packing_mode: str = "balanced",
+        allow_tight_fallback: bool = False,
         use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
         reachable_xy_bounds_m: Sequence[float] | None = None,
@@ -1090,6 +1099,7 @@ class SceneQueries:
                 "allow_stable_stacking": allow_stable_stacking,
                 "max_stack_height_m": max_stack_height_m,
                 "packing_mode": packing_mode,
+                "allow_tight_fallback": allow_tight_fallback,
                 "use_merged_region_memory": use_merged_region_memory,
                 "reachable_xy_bounds_m": reachable_xy_bounds_m,
                 "reachable_circles_xy_m": reachable_circles_xy_m,

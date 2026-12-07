@@ -16,6 +16,7 @@ from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from evidencescene.volumetric.geometry_ops import (
     _backproject_view_points,
@@ -98,6 +99,7 @@ def build_volumetric_entity_graph(
     unmerge_crowded_clusters: str | bool = "auto",
     receptacle_bounds_xy: Sequence[tuple[float, float, float, float]] = (),
     registered_receptacles: Sequence[Mapping[str, Any]] = (),
+    receptacle_residual_min_height_m: float | None = None,
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
@@ -276,6 +278,13 @@ def build_volumetric_entity_graph(
                         pad_m=o_pad,
                     )
 
+            def _zone_b_min_elev(reg_item: Mapping[str, Any]) -> float:
+                if receptacle_residual_min_height_m is not None:
+                    return max(0.002, float(receptacle_residual_min_height_m))
+                # Flat surface receptacles (plates/towels/pans) surface thin 4-7 mm utensils cleanly;
+                # walled containers retain 8 mm floor noise immunity.
+                return 0.0045 if reg_item["mode"] == "surface" else 0.008
+
             # Zone A: Bare tabletop foreground (`support_zone="table"`), strictly excluding registered receptacle footprints
             table_fg_mask = fg_mask & (~in_any_rec_outer)
             fg_pts = all_pts[table_fg_mask]
@@ -283,20 +292,29 @@ def build_volumetric_entity_graph(
             fg_cam = all_cam_idx[table_fg_mask]
             fg_rc = all_rc[table_fg_mask]
             if len(fg_pts) >= min_cluster_points:
-                uncovered = np.ones((len(fg_pts),), dtype=bool)
-                pad_m = float(voxel_size_m) + 0.010
+                sub_rad_a = max(0.010, min(0.014, float(voxel_size_m) + 0.004))
+                known_a_chunks: list[np.ndarray] = []
+                fg_lo = fg_pts.min(axis=0) - sub_rad_a
+                fg_hi = fg_pts.max(axis=0) + sub_rad_a
                 for rc in raw_clusters:
                     p_m = rc["pts_w"]
                     if len(p_m) < 4:
                         continue
-                    lo_m = p_m.min(axis=0) - pad_m
-                    hi_m = p_m.max(axis=0) + pad_m
-                    in_aabb = (
-                        (fg_pts[:, 0] >= lo_m[0]) & (fg_pts[:, 0] <= hi_m[0])
-                        & (fg_pts[:, 1] >= lo_m[1]) & (fg_pts[:, 1] <= hi_m[1])
-                        & (fg_pts[:, 2] >= lo_m[2]) & (fg_pts[:, 2] <= hi_m[2])
-                    )
-                    uncovered &= ~in_aabb
+                    p_lo = p_m.min(axis=0)
+                    p_hi = p_m.max(axis=0)
+                    if (
+                        p_hi[0] < fg_lo[0] or p_lo[0] > fg_hi[0]
+                        or p_hi[1] < fg_lo[1] or p_lo[1] > fg_hi[1]
+                        or p_hi[2] < fg_lo[2] or p_lo[2] > fg_hi[2]
+                    ):
+                        continue
+                    known_a_chunks.append(p_m)
+                if known_a_chunks:
+                    tree_a = cKDTree(np.vstack(known_a_chunks), balanced_tree=False, compact_nodes=False, leafsize=24)
+                    d_a, _ = tree_a.query(fg_pts, k=1, distance_upper_bound=sub_rad_a)
+                    uncovered = ~np.isfinite(d_a)
+                else:
+                    uncovered = np.ones((len(fg_pts),), dtype=bool)
                 if int(np.sum(uncovered)) >= min_cluster_points:
                     rem_cap = max(0, int(max_entities) - len(raw_clusters))
                     if rem_cap > 0:
@@ -338,7 +356,6 @@ def build_volumetric_entity_graph(
             if norm_recs:
                 pts_xy_all = all_pts[:, :2]
                 pts_z_all = all_pts[:, 2]
-                min_int_pts = min(int(min_cluster_points), 10)
                 for reg in norm_recs:
                     rem_cap = max(0, int(max_entities) - len(raw_clusters))
                     if rem_cap <= 0:
@@ -353,7 +370,8 @@ def build_volumetric_entity_graph(
                         reg["interior_polygon_xy_m"],
                         pad_m=-wall_guard,
                     )
-                    elev_z_thr = float(reg["floor_z_m"]) + 0.008
+                    min_int_pts = min(int(min_cluster_points), 8) if reg["mode"] == "surface" else min(int(min_cluster_points), 10)
+                    elev_z_thr = float(reg["floor_z_m"]) + _zone_b_min_elev(reg)
                     int_fg_mask = in_int_xy & (pts_z_all >= elev_z_thr)
                     if int(np.sum(int_fg_mask)) < min_int_pts:
                         continue
@@ -361,23 +379,40 @@ def build_volumetric_entity_graph(
                     r_rgb = all_rgb[int_fg_mask]
                     r_cam = all_cam_idx[int_fg_mask]
                     r_rc = all_rc[int_fg_mask]
-                    r_uncov = np.ones((len(r_pts),), dtype=bool)
-                    r_pad = float(voxel_size_m) + 0.006
+                    # Fine 3D KD-tree point-neighborhood subtraction against known cluster points `rc["pts_w"]`
+                    # so elongated diagonal or curved known items NEVER erase adjacent items via coarse AABB bloat!
+                    r_sub_rad = max(0.008, min(0.011, float(voxel_size_m) + 0.002))
+                    r_lo_reg = r_pts.min(axis=0) - r_sub_rad
+                    r_hi_reg = r_pts.max(axis=0) + r_sub_rad
+                    known_b_chunks: list[np.ndarray] = []
                     for rc in raw_clusters:
-                        # Never let the receptacle's own mask AABB erase elevated objects sitting inside it!
+                        # Never let the receptacle's own mask erase elevated objects sitting inside it!
                         if _is_cluster_receptacle_body(rc, reg):
                             continue
                         p_m = rc["pts_w"]
                         if len(p_m) < 4:
                             continue
-                        lo_m = p_m.min(axis=0) - r_pad
-                        hi_m = p_m.max(axis=0) + r_pad
-                        in_aabb = (
-                            (r_pts[:, 0] >= lo_m[0]) & (r_pts[:, 0] <= hi_m[0])
-                            & (r_pts[:, 1] >= lo_m[1]) & (r_pts[:, 1] <= hi_m[1])
-                            & (r_pts[:, 2] >= lo_m[2]) & (r_pts[:, 2] <= hi_m[2])
+                        p_lo = p_m.min(axis=0)
+                        p_hi = p_m.max(axis=0)
+                        if (
+                            p_hi[0] < r_lo_reg[0] or p_lo[0] > r_hi_reg[0]
+                            or p_hi[1] < r_lo_reg[1] or p_lo[1] > r_hi_reg[1]
+                            or p_hi[2] < r_lo_reg[2] or p_lo[2] > r_hi_reg[2]
+                        ):
+                            continue
+                        in_loc = (
+                            (p_m[:, 0] >= r_lo_reg[0]) & (p_m[:, 0] <= r_hi_reg[0])
+                            & (p_m[:, 1] >= r_lo_reg[1]) & (p_m[:, 1] <= r_hi_reg[1])
+                            & (p_m[:, 2] >= r_lo_reg[2]) & (p_m[:, 2] <= r_hi_reg[2])
                         )
-                        r_uncov &= ~in_aabb
+                        if np.any(in_loc):
+                            known_b_chunks.append(p_m[in_loc])
+                    if known_b_chunks:
+                        tree_b = cKDTree(np.vstack(known_b_chunks), balanced_tree=False, compact_nodes=False, leafsize=24)
+                        d_b, _ = tree_b.query(r_pts, k=1, distance_upper_bound=r_sub_rad)
+                        r_uncov = ~np.isfinite(d_b)
+                    else:
+                        r_uncov = np.ones((len(r_pts),), dtype=bool)
                     if int(np.sum(r_uncov)) < min_int_pts:
                         continue
                     res_int = _cluster_mask_free_3d(
@@ -474,7 +509,11 @@ def build_volumetric_entity_graph(
                         continue
                     if (
                         bool(_points_in_receptacle_xy(c_xy_arr, reg["interior_bounds_xy_m"], reg["interior_polygon_xy_m"])[0])
-                        and q90 >= float(reg["floor_z_m"]) + 0.008
+                        and q90 >= float(reg["floor_z_m"]) + (
+                            max(0.002, float(receptacle_residual_min_height_m))
+                            if receptacle_residual_min_height_m is not None
+                            else (0.0045 if reg["mode"] == "surface" else 0.008)
+                        )
                     ):
                         eff_support_zone = reg["receptacle_id"]
                         break

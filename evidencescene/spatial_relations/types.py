@@ -303,7 +303,7 @@ class DropSlot3D:
     is_stacked: bool = False
     placement_mode: str = "floor"  # "floor" | "stable_stack"
     support_surface_z_m: float | None = None
-    slot_tier: str = "bare_surface"  # "bare_surface" | "stacked_fallback"
+    slot_tier: str = "bare_surface"  # "bare_surface" | "tight_bare_fallback" | "stacked_fallback"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
