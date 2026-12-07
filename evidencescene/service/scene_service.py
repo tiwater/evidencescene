@@ -711,7 +711,7 @@ class SceneService:
                         if p.get("receptacle_residual_min_height_m") is not None
                         else None
                     ),
-                    anti_split_3d=p.get("anti_split_3d", "auto"),
+                    anti_split_3d=p.get("anti_split_3d", "annotate"),
                 )
                 return json_sanitize(res)
 

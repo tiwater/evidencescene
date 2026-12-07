@@ -313,26 +313,7 @@ def _synthesize_rim_pinch_proposals(
                     half_w = max(0.5 * (r_hi - r_lo), 0.04)
                     prox_bonus = 0.06 * (1.0 - 0.85 * abs(r_rim - r_mid) / half_w)
             else:
-                # Default base-singularity guard (r_xy < 0.22 m) + smooth mid-workspace radial comfort
-                r_singularity_min = 0.22
-                r_safe_inner = 0.28
-                if r_rim < r_singularity_min:
-                    prox_bonus = -0.18 - min(0.25, 1.5 * (r_singularity_min - r_rim))
-                elif r_vertical_max_m is not None and r_rim > float(r_vertical_max_m) + 1e-4:
-                    prox_bonus = -0.10 - min(0.20, 1.0 * (r_rim - float(r_vertical_max_m)))
-                else:
-                    r_safe_outer = (
-                        max(r_safe_inner + 0.04, float(r_vertical_max_m) - 0.02)
-                        if r_vertical_max_m is not None
-                        else max(r_safe_inner + 0.18, ent_r_ctr_rim)
-                    )
-                    r_target = min(r_safe_outer, max(r_safe_inner, ent_r_ctr_rim - 0.5 * float(hollow.rim_radius_m)))
-                    scale_r = max(float(hollow.rim_radius_m), 0.06)
-                    if r_rim < r_target:
-                        span_in = max(r_target - r_singularity_min, 0.04)
-                        prox_bonus = 0.06 * max(0.0, (r_rim - r_singularity_min) / span_in)
-                    else:
-                        prox_bonus = float(np.clip(0.06 * (1.0 - (r_rim - r_target) / scale_r), -0.04, 0.06))
+                prox_bonus = float(np.clip(0.06 * (ent_r_ctr_rim - r_rim) / max(hollow.rim_radius_m, 0.04), -0.06, 0.06))
             if r_vertical_max_m is not None and ent_r_ctr_rim > float(r_vertical_max_m) and r_rim <= float(r_vertical_max_m) + 1e-4:
                 rim_reach_mode = "vertical_proximal"
 

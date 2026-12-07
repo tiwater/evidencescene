@@ -87,7 +87,7 @@ class SceneWriter:
         unmerge_crowded_clusters: str | bool = "auto",
         far_plane_is_free_space: bool | None = None,
         receptacle_residual_min_height_m: float | None = None,
-        anti_split_3d: str | bool = "auto",
+        anti_split_3d: str | bool = "annotate",
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {

@@ -48,6 +48,8 @@ class ConceptDetection:
     mask_bool_hw: np.ndarray
     source: str = "sam3_text"
     competing_labels: tuple[tuple[str, float], ...] = ()
+    contained_labels: tuple[str, ...] = ()
+    contained_in_labels: tuple[str, ...] = ()
     suppressed_part_count: int = 0
 
 
@@ -133,6 +135,58 @@ def _coerce_external_proposals(
                 )
             )
     return out
+
+
+def _annotate_geometric_overlaps(
+    candidates: Sequence[ConceptDetection],
+    *,
+    containment_threshold: float = 0.72,
+    overlap_iou_threshold: float = 0.50,
+) -> tuple[ConceptDetection, ...]:
+    """Attach pure 2D geometric containment & overlap metadata without dropping or promoting any mask."""
+    if not candidates:
+        return ()
+    n = len(candidates)
+    masks = [np.asarray(c.mask_bool_hw, dtype=np.bool_) for c in candidates]
+    areas = [int(np.count_nonzero(m)) for m in masks]
+    competing: dict[int, list[tuple[str, float]]] = {i: list(c.competing_labels) for i, c in enumerate(candidates)}
+    contained: dict[int, list[str]] = {i: list(c.contained_labels) for i, c in enumerate(candidates)}
+    contained_in: dict[int, list[str]] = {i: list(c.contained_in_labels) for i, c in enumerate(candidates)}
+
+    for i in range(n):
+        if areas[i] <= 0:
+            continue
+        mi = masks[i]
+        ai = areas[i]
+        for j in range(i + 1, n):
+            if areas[j] <= 0:
+                continue
+            inter = int(np.count_nonzero(mi & masks[j]))
+            if inter <= 0:
+                continue
+            aj = areas[j]
+            iou = inter / float(max(1, ai + aj - inter))
+            if aj < int(0.88 * ai) and (inter / float(aj)) >= float(containment_threshold):
+                contained[i].append(candidates[j].label)
+                contained_in[j].append(candidates[i].label)
+            elif ai < int(0.88 * aj) and (inter / float(ai)) >= float(containment_threshold):
+                contained[j].append(candidates[i].label)
+                contained_in[i].append(candidates[j].label)
+            elif iou >= float(overlap_iou_threshold):
+                competing[i].append((candidates[j].label, float(candidates[j].score)))
+                competing[j].append((candidates[i].label, float(candidates[i].score)))
+
+    order = sorted(range(n), key=lambda k: (candidates[k].score, areas[k]), reverse=True)
+    return tuple(
+        replace(
+            candidates[i],
+            competing_labels=tuple(competing[i]),
+            contained_labels=tuple(dict.fromkeys(contained[i])),
+            contained_in_labels=tuple(dict.fromkeys(contained_in[i])),
+        )
+        for i in order
+        if areas[i] > 0
+    )
 
 
 def suppress_cross_concept_splits(
@@ -582,22 +636,28 @@ class SAM3ConceptSegmenter:
         prompts: Sequence[str],
         *,
         threshold: float = 0.35,
-        low_threshold: float = 0.18,
         mask_threshold: float = 0.5,
         external_proposals: Sequence[ExternalBoxProposal | Mapping[str, Any]] = (),
+        box_score_threshold: float = 0.20,
         box_fallback_iou_threshold: float = 0.30,
         allow_box_mask_fallback: bool = True,
+        suppress_splits: bool = False,
+        low_threshold: float | None = None,
         containment_threshold: float = 0.72,
         whole_tile_coverage_min: float = 0.65,
         nms_iou_threshold: float = 0.60,
         nms_iomin_threshold: float = 0.80,
         max_seam_gap_px: int = 2,
     ) -> MultiConceptSegmentationResult:
-        """Segment multiple concepts in one shared-vision pass with cross-concept anti-split & optional box fusion.
+        """Segment multiple concepts in one shared-vision pass with optional external proposal-box refinement.
 
         Reuses ``Sam3Model.get_vision_features`` once per image across all concept prompts and
-        optional ``external_proposals`` (e.g., Grounding DINO boxes for low-res 3DGS recall),
-        then resolves conflicting part splits via :func:`suppress_cross_concept_splits`.
+        optional ``external_proposals`` (filtering visual-exemplar outputs strictly by box IoU).
+        By default (``suppress_splits=False``), returns every per-prompt detection ``>= threshold``
+        honestly with pure 2D overlap/containment metadata (``competing_labels``, ``contained_labels``,
+        ``contained_in_labels``) so downstream VLMs or joint classifiers resolve semantics without
+        hidden heuristic drops. Set ``suppress_splits=True`` to explicitly opt in to 2D whole-vs-part
+        suppression via :func:`suppress_cross_concept_splits`.
         """
         from PIL import Image
 
@@ -634,7 +694,13 @@ class SAM3ConceptSegmenter:
             )
 
         model, processor = self._ensure_loaded()
-        eff_low = min(float(low_threshold), float(threshold))
+        if low_threshold is not None:
+            text_post_thresh = min(float(low_threshold), float(threshold))
+        elif suppress_splits:
+            text_post_thresh = min(0.18, float(threshold))
+        else:
+            text_post_thresh = float(threshold)
+        box_post_thresh = min(float(box_score_threshold), text_post_thresh)
         t0 = time.perf_counter()
 
         # Encode vision features ONCE when running on a real Sam3Model supporting get_vision_features
@@ -685,7 +751,7 @@ class SAM3ConceptSegmenter:
             *,
             text: str | None = None,
             box_xyxy: tuple[float, float, float, float] | None = None,
-            post_thresh: float = eff_low,
+            post_thresh: float = text_post_thresh,
         ) -> list[ConceptDetection]:
             lbl = text or ""
             src = "sam3_box_prompt" if box_xyxy is not None else "sam3_text"
@@ -745,9 +811,9 @@ class SAM3ConceptSegmenter:
 
         raw_candidates: list[ConceptDetection] = []
         for prompt in clean_prompts:
-            raw_candidates.extend(_run_decoder(text=prompt, post_thresh=eff_low))
+            raw_candidates.extend(_run_decoder(text=prompt, post_thresh=text_post_thresh))
 
-        # External proposal-box hybrid fusion (recovers low-res 3DGS recall and whole-object boxes)
+        # External proposal-box refinement (recovers low-res recall via explicit box prompt)
         for ext in ext_list:
             ext_lbl = ext.label or (clean_prompts[0] if clean_prompts else "object")
             best_same_iou = max(
@@ -765,7 +831,7 @@ class SAM3ConceptSegmenter:
             # (critical because Sam3Model PCS treats input_boxes as an image-wide visual exemplar!).
             matched_box_det: ConceptDetection | None = None
             for box_text in ((ext_lbl, None) if ext_lbl else (None,)):
-                cands_b = _run_decoder(text=box_text, box_xyxy=ext.bbox_xyxy, post_thresh=eff_low)
+                cands_b = _run_decoder(text=box_text, box_xyxy=ext.bbox_xyxy, post_thresh=box_post_thresh)
                 best_pair: tuple[float, ConceptDetection] | None = None
                 for cb in cands_b:
                     biou = _box_iou_xyxy(cb.bbox_xyxy, ext.bbox_xyxy)
@@ -805,16 +871,24 @@ class SAM3ConceptSegmenter:
             torch.cuda.synchronize()
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
-        kept_dets, suppressed_dets = suppress_cross_concept_splits(
-            raw_candidates,
-            primary_threshold=float(threshold),
-            min_whole_score=float(eff_low),
-            containment_threshold=float(containment_threshold),
-            whole_tile_coverage_min=float(whole_tile_coverage_min),
-            nms_iou_threshold=float(nms_iou_threshold),
-            nms_iomin_threshold=float(nms_iomin_threshold),
-            max_seam_gap_px=int(max_seam_gap_px),
-        )
+        if suppress_splits:
+            kept_dets, suppressed_dets = suppress_cross_concept_splits(
+                raw_candidates,
+                primary_threshold=float(threshold),
+                min_whole_score=float(text_post_thresh),
+                containment_threshold=float(containment_threshold),
+                whole_tile_coverage_min=float(whole_tile_coverage_min),
+                nms_iou_threshold=float(nms_iou_threshold),
+                nms_iomin_threshold=float(nms_iomin_threshold),
+                max_seam_gap_px=int(max_seam_gap_px),
+            )
+        else:
+            surviving = [d for d in raw_candidates if d.score >= float(text_post_thresh)]
+            kept_dets = _annotate_geometric_overlaps(
+                surviving,
+                containment_threshold=float(containment_threshold),
+            )
+            suppressed_dets = ()
         return MultiConceptSegmentationResult(
             prompts=tuple(clean_prompts),
             image_width=int(width),

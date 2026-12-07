@@ -893,15 +893,15 @@ def _estimate_monocular_2d_table_contacts(
 
 
 
-ANTI_SPLIT_3D_MODES: tuple[str, ...] = ("auto", "merge", "annotate", "off")
+ANTI_SPLIT_3D_MODES: tuple[str, ...] = ("annotate", "merge", "off")
 
 
 def _normalize_anti_split_mode(mode: str | bool | None) -> str:
-    """Normalize ``anti_split_3d`` policy to one of ``auto | merge | annotate | off``."""
+    """Normalize ``anti_split_3d`` policy to one of ``annotate | merge | off``."""
     if mode is False:
         return "off"
     if mode is True or mode is None:
-        return "auto"
+        return "annotate"
     norm = str(mode).strip().lower()
     if norm not in ANTI_SPLIT_3D_MODES:
         raise ValueError(f"Unsupported anti_split_3d mode {mode!r}; expected one of {ANTI_SPLIT_3D_MODES}")
@@ -918,31 +918,28 @@ def _proposal_vox_set(pts_w: np.ndarray, voxel_size_m: float) -> set[tuple[int, 
 def detect_and_merge_3d_split_masks(
     proposals: Sequence[Mapping[str, Any]],
     *,
-    anti_split_3d: str | bool = "auto",
+    anti_split_3d: str | bool = "annotate",
     support_plane_z_m: float | None = None,
     continuity_gap_m: float = 0.010,
     max_seam_dz_m: float = 0.010,
     min_seam_contact_pairs: int = 4,
     voxel_size_m: float = 0.008,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Pure-3D physical-continuity guard against semantic over-splitting of a single rigid object.
+    """Pure-3D physical-continuity check for adjacent/overlapping 2D semantic masks.
 
-    When an external 2D open-vocabulary segmenter splits a two-tone or multi-material object
-    (for example a wooden-handle / silver-bowl spoon split into ``carrot`` + ``spoon``) into
-    adjacent 2D masks, their back-projected 3D point clouds form one smooth, continuous rigid
-    surface (gap <= ``continuity_gap_m`` with continuous seam elevation).
+    Measures whether back-projected 3D mask point clouds share a smooth, continuous rigid
+    surface (3D voxel overlap or <= ``continuity_gap_m`` seam with <= ``max_seam_dz_m``
+    elevation step), excluding hollow-container enclosure and vertical stacking.
 
-    Policies:
-      - ``"auto"`` (default): merges 3D-continuous non-stacked, non-container-enclosing pairs
-        when (i) 3D voxel ``IoMin >= 0.25`` (overlapping whole-vs-part masks), OR (ii) either
-        fragment is anonymous (``entity_id_hint is None``), OR (iii) at least one fragment has
-        slender/split-part geometry (``eff_height < 0.038 m`` or ``xy_minor < 0.040 m``).
-        Bulky touching solids with distinct explicit IDs stay separate while receiving
-        ``label_ambiguity=True`` and ``physical_continuity_peers``.
-      - ``"merge"``: merges all non-stacked, non-container-enclosing 3D-continuous pairs.
-      - ``"annotate"``: never merges; only annotates ``label_ambiguity`` & peers.
+    Policies (strictly physics-honest, zero object-size heuristics):
+      - ``"annotate"`` (default): never merges caller masks; surfaces honest 3D continuity
+        evidence (``label_ambiguity=True``, ``physical_continuity_peers``, ``seam_gap_m``,
+        ``seam_dz_m``, ``overlap_iomin``) so a downstream VLM or planner resolves identity.
+      - ``"merge"``: explicit caller opt-in that merges all non-stacked, non-container-enclosing
+        3D-continuous pairs into one rigid body while recording the same geometric evidence.
       - ``"off"``: no-op passthrough.
     """
+    _ = support_plane_z_m  # retained in signature for backward compatibility; unused by pure-3D seam geometry
     mode = _normalize_anti_split_mode(anti_split_3d)
     items: list[dict[str, Any]] = [dict(p) for p in proposals]
     summary: dict[str, Any] = {
@@ -971,9 +968,6 @@ def detect_and_merge_3d_split_masks(
         z_min, z_p10, z_p50, z_p90, z_max = _fast_quantiles_1d(zs, (0.0, 0.10, 0.50, 0.90, 1.0))
         lo = pts.min(axis=0)
         hi = pts.max(axis=0)
-        xy_minor, xy_major = _xy_pca_extents(pts[:, :2], pad_m=eff_vox)
-        elev_h = (z_p90 - float(support_plane_z_m)) if support_plane_z_m is not None else 0.0
-        eff_height = max(float(z_max - z_min), float(elev_h))
         vox_set = item.get("vox_set")
         if vox_set is None:
             vox_set = _proposal_vox_set(pts, eff_vox)
@@ -989,9 +983,6 @@ def detect_and_merge_3d_split_masks(
                 "z_p50": z_p50,
                 "z_p90": z_p90,
                 "z_max": z_max,
-                "eff_height": eff_height,
-                "xy_minor": float(xy_minor),
-                "xy_major": float(xy_major),
                 "vox_set": vox_set,
                 "is_container": bool(cav.get("is_concave_container", False)),
                 "obb": None,
@@ -1071,7 +1062,7 @@ def detect_and_merge_3d_split_masks(
             ):
                 continue
 
-            # Measure pure-3D continuity: voxel overlap OR smooth <= 10 mm cKDTree seam
+            # Measure pure-3D continuity: voxel overlap OR smooth <= continuity_gap_m cKDTree seam
             if vox_iomin >= 0.25:
                 seam_gap_m = 0.0
                 seam_dz_m = 0.0
@@ -1111,20 +1102,7 @@ def detect_and_merge_3d_split_masks(
                 if seam_dz_m > dz_cap:
                     continue
 
-            # Decide whether to merge or annotate based on policy
-            ha = items[i].get("entity_id_hint")
-            hb = items[j].get("entity_id_hint")
-            slender_split = (
-                min(ma["eff_height"], mb["eff_height"]) < 0.038
-                or min(ma["xy_minor"], mb["xy_minor"]) < 0.040
-            )
-            if mode == "merge":
-                should_merge = True
-            elif mode == "annotate":
-                should_merge = False
-            else:  # "auto"
-                should_merge = bool(vox_iomin >= 0.25 or ha is None or hb is None or slender_split)
-
+            should_merge = mode == "merge"
             continuous_pairs.append((i, j, seam_gap_m, seam_dz_m, vox_iomin, should_merge))
             if should_merge:
                 ri, rj = _find(i), _find(j)
@@ -1139,19 +1117,22 @@ def detect_and_merge_3d_split_masks(
     for idx in range(n):
         comp_members.setdefault(_find(idx), []).append(idx)
 
-    # Collect per-component seam stats and cross-component unmerged peers
-    comp_seam_stats: dict[int, list[tuple[float, float]]] = {}
+    # Collect per-component seam stats (both merged internal seams and unmerged peer seams)
+    comp_seam_stats: dict[int, list[tuple[float, float, float]]] = {}
     comp_peer_roots: dict[int, set[int]] = {}
+    comp_peer_stats: dict[int, list[tuple[float, float, float]]] = {}
     merged_pair_count = 0
-    for i, j, s_gap, s_dz, _viom, did_merge in continuous_pairs:
+    for i, j, s_gap, s_dz, viom, did_merge in continuous_pairs:
         ri, rj = _find(i), _find(j)
         if ri == rj:
-            comp_seam_stats.setdefault(ri, []).append((s_gap, s_dz))
+            comp_seam_stats.setdefault(ri, []).append((s_gap, s_dz, viom))
             if did_merge:
                 merged_pair_count += 1
         else:
             comp_peer_roots.setdefault(ri, set()).add(rj)
             comp_peer_roots.setdefault(rj, set()).add(ri)
+            comp_peer_stats.setdefault(ri, []).append((s_gap, s_dz, viom))
+            comp_peer_stats.setdefault(rj, []).append((s_gap, s_dz, viom))
 
     # First select deterministic primary label per component so peer names are resolved cleanly
     comp_primary_idx: dict[int, int] = {}
@@ -1183,10 +1164,14 @@ def detect_and_merge_3d_split_masks(
         if len(members) == 1:
             single = dict(primary)
             if peer_labels:
+                p_stats = comp_peer_stats.get(root, [(0.0, 0.0, 0.0)])
                 amb_meta = dict(single.get("anti_split_metrics") or {})
                 amb_meta["label_ambiguity"] = True
                 amb_meta["anti_split_merged"] = False
                 amb_meta["physical_continuity_peers"] = peer_labels
+                amb_meta["seam_gap_m"] = round(float(min(s[0] for s in p_stats)), 5)
+                amb_meta["seam_dz_m"] = round(float(min(s[1] for s in p_stats)), 5)
+                amb_meta["overlap_iomin"] = round(float(max(s[2] for s in p_stats)), 5)
                 single["anti_split_metrics"] = amb_meta
                 ambiguity_count += 1
             out_items.append(single)
@@ -1227,9 +1212,10 @@ def detect_and_merge_3d_split_masks(
 
         cavity_u, _ = _detect_cavity_and_interior_split(pts_u, rgb_u, cell_m=max(0.008, eff_vox))
         cavity_u.pop("_container_keep_mask", None)
-        seams = comp_seam_stats.get(root, [(0.0, 0.0)])
+        seams = comp_seam_stats.get(root, [(0.0, 0.0, 0.0)])
         min_gap = min(s[0] for s in seams)
         min_dz = min(s[1] for s in seams)
+        max_iomin = max(s[2] for s in seams)
         has_label_amb = len(distinct_hints) >= 2 or bool(peer_labels)
         amb_meta = {
             "label_ambiguity": bool(has_label_amb),
@@ -1238,6 +1224,7 @@ def detect_and_merge_3d_split_masks(
             "merged_hint_count": int(len(members)),
             "seam_gap_m": round(float(min_gap), 5),
             "seam_dz_m": round(float(min_dz), 5),
+            "overlap_iomin": round(float(max_iomin), 5),
         }
         if peer_labels:
             amb_meta["physical_continuity_peers"] = peer_labels
@@ -1271,7 +1258,7 @@ def _extract_mask_proposals_3d(
     support_plane_z_m: float,
     min_cluster_points: int = 12,
     voxel_size_m: float = 0.008,
-    anti_split_3d: str | bool = "auto",
+    anti_split_3d: str | bool = "annotate",
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Back-project external 2D masks/boxes with MAD denoising, multi-view merge, and 3D anti-split guard."""
     raw_props: list[dict[str, Any]] = []

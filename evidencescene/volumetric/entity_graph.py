@@ -103,7 +103,7 @@ def build_volumetric_entity_graph(
     receptacle_bounds_xy: Sequence[tuple[float, float, float, float]] = (),
     registered_receptacles: Sequence[Mapping[str, Any]] = (),
     receptacle_residual_min_height_m: float | None = None,
-    anti_split_3d: str | bool = "auto",
+    anti_split_3d: str | bool = "annotate",
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 

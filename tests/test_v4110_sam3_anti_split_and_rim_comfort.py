@@ -1,7 +1,11 @@
-"""ES v4.11 regression tests for:
-- es-b6w: SAM3ConceptSegmenter cross-concept whole-vs-part suppression & external proposal-box hybrid fusion
-- es-86v: Pure-3D physical-continuity anti-split guard during mask_assisted / hybrid ingestion
-- es-isv: Workspace-comfort radial reach preference & inner base-singularity guard in rim_pinch grasp synthesis
+"""ES v4.11.1 regression tests (physics-honest Option A):
+- es-b6w: SAM3ConceptSegmenter shared-vision segment_concepts (default honest masks + geometric
+  overlap/containment metadata; opt-in suppress_splits; ExternalBoxProposal box-prompt refinement)
+- es-86v: Pure-3D physical-continuity guard during mask_assisted / hybrid ingestion
+  (default anti_split_3d="annotate" surfacing seam_gap_m/seam_dz_m/overlap_iomin without silent
+  size-class auto-merge; explicit opt-in "merge" pure-3D continuity; "off")
+- es-isv: Robot-declared preferred_reach_range_m on ReachCapabilitySpec for 16-sector rim_pinch
+  with zero hardcoded arm singularity cutoff when preferred_reach_range_m is None
 """
 
 from __future__ import annotations
@@ -260,11 +264,13 @@ def test_v4110_es_b6w_negative_controls_bowl_apple_and_tray() -> None:
     assert len(supp_mc) == 1 and supp_mc[0].label == "cup"
 
 
-def test_v4110_es_b6w_segment_concepts_external_box_fusion_and_exemplar_guard() -> None:
-    """segment_concepts fuses external box proposals and filters Sam3Model visual-exemplar leaks."""
+def test_v4110_es_b6w_segment_concepts_default_honest_and_box_refinement() -> None:
+    """Default segment_concepts returns honest masks + overlap/containment metadata without silent drops."""
     h, w = 80, 120
     img = np.zeros((h, w, 3), dtype=np.uint8)
     m_target = _rect_mask(h, w, 15, 20, 45, 50)
+    m_handle = _rect_mask(h, w, 15, 20, 30, 50)
+    m_head = _rect_mask(h, w, 30, 20, 45, 50)
     m_leak_1 = _rect_mask(h, w, 70, 10, 100, 40)
     m_leak_2 = _rect_mask(h, w, 75, 45, 105, 75)
 
@@ -291,8 +297,17 @@ def test_v4110_es_b6w_segment_concepts_external_box_fusion_and_exemplar_guard() 
 
     class _MockModel:
         def __call__(self, *, text=None, input_boxes=None, original_sizes=None):
-            # Text-only returns empty for low-res "red cube" and "missed block"
             if input_boxes is None:
+                if text == "carrot":
+                    return {"masks": [m_handle], "boxes": [(15, 20, 30, 50)], "scores": [0.74]}
+                if text == "spoon":
+                    # Whole spoon (0.42) + head (0.53) + low-confidence noise (0.21 < threshold 0.35)
+                    return {
+                        "masks": [m_head, m_target, m_leak_1],
+                        "boxes": [(30, 20, 45, 50), (15, 20, 45, 50), (70, 10, 100, 40)],
+                        "scores": [0.53, 0.42, 0.21],
+                    }
+                # Low-res text prompts return empty
                 return {"masks": [], "boxes": [], "scores": []}
             box = input_boxes[0][0]
             # Box prompt near (15, 20, 45, 50) returns the true mask PLUS 2 image-wide exemplar leaks!
@@ -302,35 +317,49 @@ def test_v4110_es_b6w_segment_concepts_external_box_fusion_and_exemplar_guard() 
                     "boxes": [(70, 10, 100, 40), (16, 21, 44, 49), (75, 45, 105, 75)],
                     "scores": [0.92, 0.31, 0.88],
                 }
-            # Box prompt for "missed block" returns empty (tests allow_box_mask_fallback)
             return {"masks": [], "boxes": [], "scores": []}
 
     seg = SAM3ConceptSegmenter(_model=_MockModel(), _processor=_MockProcessor())
+
+    # 1. Default suppress_splits=False: honest detections strictly >= threshold=0.35, zero silent drops,
+    #    pure geometric containment metadata populated (whole spoon contains carrot + spoon head!)
+    res_honest = seg.segment_concepts(img, prompts=["carrot", "spoon"], threshold=0.35)
+    assert len(res_honest.suppressed_detections) == 0
+    assert len(res_honest.detections) == 3  # 0.21 leak NOT fished out; all 3 >=0.35 kept honestly!
+    whole_det = [d for d in res_honest.detections if d.bbox_xyxy == (15.0, 20.0, 45.0, 50.0)][0]
+    assert set(whole_det.contained_labels) == {"carrot", "spoon"}
+    handle_det = [d for d in res_honest.detections if d.label == "carrot"][0]
+    assert handle_det.contained_in_labels == ("spoon",)
+
+    # 2. Explicit opt-in suppress_splits=True suppresses the two split parts cleanly
+    res_supp = seg.segment_concepts(img, prompts=["carrot", "spoon"], threshold=0.35, suppress_splits=True)
+    assert len(res_supp.detections) == 1
+    assert res_supp.detections[0].label == "spoon"
+    assert res_supp.detections[0].suppressed_part_count == 2
+
+    # 3. ExternalBoxProposal refinement filters Sam3Model visual-exemplar leaks strictly by box IoU
     ext = [
         ExternalBoxProposal(label="red cube", bbox_xyxy=(15, 20, 45, 50), score=0.46, source="gdino"),
         ExternalBoxProposal(label="missed block", bbox_xyxy=(80, 40, 110, 70), score=0.52, source="gdino"),
     ]
-    res = seg.segment_concepts(
+    res_ext = seg.segment_concepts(
         img,
         prompts=["red cube", "missed block"],
         threshold=0.35,
-        low_threshold=0.18,
         external_proposals=ext,
         allow_box_mask_fallback=True,
     )
-    # Exemplar leaks MUST be rejected; only the two requested targets survive!
-    assert len(res.detections) == 2
-    by_lbl = {d.label: d for d in res.detections}
+    assert len(res_ext.detections) == 2
+    by_lbl = {d.label: d for d in res_ext.detections}
     assert by_lbl["red cube"].source == "sam3_box_prompt"
     assert by_lbl["red cube"].bbox_xyxy == (16.0, 21.0, 44.0, 49.0)
     assert by_lbl["red cube"].score == pytest.approx(0.46)
     assert by_lbl["missed block"].source == "external_box_fallback"
 
-    hints = res.to_mask_hints("cam0")
+    hints = res_ext.to_mask_hints("cam0")
     assert len(hints) == 2
     assert all(isinstance(hm, EntityMaskHint2D) and hm.camera_id == "cam0" for hm in hints)
 
-    # With allow_box_mask_fallback=False, uncorroborated external box fails closed
     res_strict = seg.segment_concepts(
         img,
         prompts=["red cube", "missed block"],
@@ -391,8 +420,8 @@ def test_v4110_es_b6w_live_gpu_sam3_segment_concepts() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_v4110_es_86v_two_tone_utensil_anti_split_auto_merge_annotate_off() -> None:
-    """Two-tone utensil split into 'carrot' + 'spoon' masks stays ONE 3D entity under auto & merge."""
+def test_v4110_es_86v_two_tone_utensil_anti_split_annotate_merge_off() -> None:
+    """Default anti_split_3d='annotate' surfaces honest 3D continuity evidence; explicit 'merge' merges."""
     # Wooden handle (-0.075..0.000) + silver bowl head (0.000..0.065), 1.8 cm tall, zero gap at x=0
     utensil_parts = [
         {"name": "handle", "center": (-0.0375, 0.0, 0.009), "extents": (0.075, 0.018, 0.018), "color": (210, 125, 45)},
@@ -411,46 +440,53 @@ def test_v4110_es_86v_two_tone_utensil_anti_split_auto_merge_annotate_off() -> N
         EntityMaskHint2D("cam0", mask_bool_hw=m0["bowl_head"], entity_id_hint="spoon", source_id="sam3", confidence=0.531),
     ]
 
-    # 1. Default anti_split_3d="auto" via SceneClient (in-process) in hybrid mode -> ONE rigid body!
     client = SceneClient.in_process(SceneService())
     try:
-        sc = client.open_scene("es_86v_auto")
-        res = sc.writer.ingest_frames(
+        # 1. Default anti_split_3d="annotate": never silently merges; surfaces honest 3D seam evidence!
+        sc_def = client.open_scene("es_86v_default_annotate")
+        res_def = sc_def.writer.ingest_frames(
             [f0],
             plane_hint=PlaneHint.horizontal(0.0),
             stride=1,
             mask_hints=hints,
             entity_graph_mode="hybrid",
         )
-        assert res["volumetric_graph"]["anti_split_3d"] == "auto"
-        assert res["volumetric_graph"]["anti_split_merges"] == 1
-        assert res["volumetric_graph"]["label_ambiguity_entities"] == 1
-        snap = sc.queries.snapshot()
-        ents = snap["entity_states_3d"]
-        assert len(ents) == 1, ents.keys()
-        only_ent = next(iter(ents.values()))
-        # Whole rigid utensil spans ~14 cm (NOT split into 7.5 cm + 6.5 cm!)
-        assert max(only_ent["obb"]["extents_xyz_m"]) >= 0.115
-        assert only_ent["metrics"]["label_ambiguity"] is True
-        assert only_ent["metrics"]["anti_split_merged"] is True
-        assert set(only_ent["metrics"]["merged_entity_id_hints"]) == {"carrot", "spoon"}
-        assert "anti_split_3d_merged" in only_ent["provenance_sources"]
+        assert res_def["volumetric_graph"]["anti_split_3d"] == "annotate"
+        assert res_def["volumetric_graph"]["anti_split_merges"] == 0
+        assert res_def["volumetric_graph"]["label_ambiguity_entities"] == 2
+        ents_def = sc_def.queries.snapshot()["entity_states_3d"]
+        assert set(ents_def.keys()) == {"carrot", "spoon"}
+        for eid, peer in (("carrot", "spoon"), ("spoon", "carrot")):
+            em = ents_def[eid]["metrics"]
+            assert em["label_ambiguity"] is True
+            assert em["anti_split_merged"] is False
+            assert peer in em["physical_continuity_peers"]
+            assert 0.0 <= em["seam_gap_m"] <= 0.010
+            assert 0.0 <= em["seam_dz_m"] <= 0.010
+            assert "overlap_iomin" in em
 
-        # 2. anti_split_3d="annotate": keeps 2 entities, marks both with label_ambiguity & peers
-        sc_ann = client.open_scene("es_86v_annotate")
-        sc_ann.writer.ingest_frames(
+        # 2. Explicit opt-in anti_split_3d="merge": fuses pure-3D-continuous body into ONE entity!
+        sc_m = client.open_scene("es_86v_merge")
+        res_m = sc_m.writer.ingest_frames(
             [f0],
             plane_hint=PlaneHint.horizontal(0.0),
             stride=1,
             mask_hints=hints,
-            anti_split_3d="annotate",
+            entity_graph_mode="hybrid",
+            anti_split_3d="merge",
         )
-        ents_ann = sc_ann.queries.snapshot()["entity_states_3d"]
-        assert set(ents_ann.keys()) == {"carrot", "spoon"}
-        assert ents_ann["carrot"]["metrics"]["label_ambiguity"] is True
-        assert "spoon" in ents_ann["carrot"]["metrics"]["physical_continuity_peers"]
-        assert ents_ann["spoon"]["metrics"]["label_ambiguity"] is True
-        assert "carrot" in ents_ann["spoon"]["metrics"]["physical_continuity_peers"]
+        assert res_m["volumetric_graph"]["anti_split_3d"] == "merge"
+        assert res_m["volumetric_graph"]["anti_split_merges"] == 1
+        assert res_m["volumetric_graph"]["label_ambiguity_entities"] == 1
+        ents_m = sc_m.queries.snapshot()["entity_states_3d"]
+        assert len(ents_m) == 1, ents_m.keys()
+        only_ent = next(iter(ents_m.values()))
+        assert max(only_ent["obb"]["extents_xyz_m"]) >= 0.115
+        assert only_ent["metrics"]["label_ambiguity"] is True
+        assert only_ent["metrics"]["anti_split_merged"] is True
+        assert set(only_ent["metrics"]["merged_entity_id_hints"]) == {"carrot", "spoon"}
+        assert "overlap_iomin" in only_ent["metrics"]
+        assert "anti_split_3d_merged" in only_ent["provenance_sources"]
 
         # 3. anti_split_3d="off": keeps 2 entities without label_ambiguity
         sc_off = client.open_scene("es_86v_off")
@@ -469,8 +505,8 @@ def test_v4110_es_86v_two_tone_utensil_anti_split_auto_merge_annotate_off() -> N
 
 
 def test_v4110_es_86v_bulky_separated_stacked_and_contained_guards() -> None:
-    """Anti-split preserves bulky touching blocks in auto, never merges air-gapped, stacked, or contained objects."""
-    # 1. Bulky zero-gap touching blocks (8x6x7 cm + 8x4.5x7 cm): auto preserves both + annotates; merge fuses
+    """Default annotate keeps touching blocks separate with seam metrics; merge never fuses gapped/stacked/contained."""
+    # 1. Bulky zero-gap touching blocks: default "annotate" preserves both + seam metrics; explicit "merge" fuses
     bulky = [
         {"name": "block_a", "center": (-0.04, 0.0, 0.035), "extents": (0.08, 0.06, 0.07), "color": (210, 60, 50)},
         {"name": "block_b", "center": (0.04, 0.0, 0.035), "extents": (0.08, 0.045, 0.07), "color": (45, 190, 75)},
@@ -480,12 +516,13 @@ def test_v4110_es_86v_bulky_separated_stacked_and_contained_guards() -> None:
         EntityMaskHint2D("c0", mask_bool_hw=mb["block_a"], entity_id_hint="block_a"),
         EntityMaskHint2D("c0", mask_bool_hw=mb["block_b"], entity_id_hint="block_b"),
     ]
-    rt_auto = EvidenceSceneRuntime("world")
-    rt_auto.ingest_frames([fb], plane_hint=PlaneHint.horizontal(0.0), stride=1, mask_hints=bhints, anti_split_3d="auto")
-    st_auto = rt_auto.snapshot().entity_states_3d
-    assert set(st_auto.keys()) == {"block_a", "block_b"}
-    assert st_auto["block_a"].metrics.get("label_ambiguity") is True
-    assert "block_b" in st_auto["block_a"].metrics.get("physical_continuity_peers", [])
+    rt_ann = EvidenceSceneRuntime("world")
+    rt_ann.ingest_frames([fb], plane_hint=PlaneHint.horizontal(0.0), stride=1, mask_hints=bhints)
+    st_ann = rt_ann.snapshot().entity_states_3d
+    assert set(st_ann.keys()) == {"block_a", "block_b"}
+    assert st_ann["block_a"].metrics.get("label_ambiguity") is True
+    assert "block_b" in st_ann["block_a"].metrics.get("physical_continuity_peers", [])
+    assert st_ann["block_a"].metrics.get("seam_gap_m", 1.0) <= 0.010
 
     rt_merge = EvidenceSceneRuntime("world")
     rt_merge.ingest_frames([fb], plane_hint=PlaneHint.horizontal(0.0), stride=1, mask_hints=bhints, anti_split_3d="merge")
@@ -594,8 +631,9 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
         sc = client.open_scene("es_isv_close_bowl")
         sc.writer.ingest_frames([f1, f2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
 
-        # Default base_xy_m=(0, 0) without explicit preferred_reach_range_m MUST avoid r < 0.22 m singularity!
-        aff_def = sc.queries.entity_affordances(
+        # 1. Without preferred_reach_range_m: zero hardcoded 0.22 m cutoff so compact desktop arms
+        #    (e.g. SO-101) can legitimately pick near-side arcs inside 0.14-0.22 m!
+        aff_none = sc.queries.entity_affordances(
             "pot",
             prior_label_or_spec_id="bowl",
             seed_world_xyz_m=(0.28, 0.0, 0.06),
@@ -605,13 +643,13 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
             base_xy_m=(0.0, 0.0),
             r_vertical_max_m=0.50,
         )
-        assert aff_def["decision"] == "ready", aff_def
-        best_def = aff_def["proposals"][0]
-        assert best_def["grasp_mode"] == "rim_pinch", best_def
-        r_def = math.hypot(best_def["grasp_xyz_m"][0], best_def["grasp_xyz_m"][1])
-        assert r_def >= 0.22, f"Expected rim_pinch to avoid <0.22 m base singularity, got r={r_def:.4f} m"
+        assert aff_none["decision"] == "ready", aff_none
+        best_none = aff_none["proposals"][0]
+        assert best_none["grasp_mode"] == "rim_pinch", best_none
+        r_none = math.hypot(best_none["grasp_xyz_m"][0], best_none["grasp_xyz_m"][1])
+        assert r_none <= 0.23, f"Without preferred_reach_range_m, near-side rim should remain selectable, got r={r_none:.4f} m"
 
-        # Explicit preferred_reach_range_m=(0.30, 0.40) steers top proposal into the outer-mid workspace band!
+        # 2. Explicit Franka/UR-style preferred_reach_range_m=(0.26, 0.42) steers rim_pinch cleanly out of <0.22 m!
         aff_pref = sc.queries.entity_affordances(
             "pot",
             prior_label_or_spec_id="bowl",
@@ -621,19 +659,21 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
             open_jaw_span_m=0.095,
             base_xy_m=(0.0, 0.0),
             r_vertical_max_m=0.50,
-            preferred_reach_range_m=(0.30, 0.40),
+            preferred_reach_range_m=(0.26, 0.42),
         )
         assert aff_pref["decision"] == "ready", aff_pref
-        assert aff_pref["metrics"]["preferred_reach_range_m"] == [0.3, 0.4]
+        assert aff_pref["metrics"]["preferred_reach_range_m"] == [0.26, 0.42]
         best_pref = aff_pref["proposals"][0]
         assert best_pref["grasp_mode"] == "rim_pinch"
         r_pref = math.hypot(best_pref["grasp_xyz_m"][0], best_pref["grasp_xyz_m"][1])
-        assert 0.29 <= r_pref <= 0.41, f"Expected rim_pinch inside [0.30, 0.40] m, got r={r_pref:.4f} m"
+        assert 0.25 <= r_pref <= 0.42, f"Expected rim_pinch inside [0.26, 0.42] m, got r={r_pref:.4f} m"
 
-        # Very close bowl (center r=0.20 m, inner rim at 0.10 m) MUST select outer comfortable arc (>= 0.24 m)!
+        # 3. Very close bowl (center r=0.20 m, inner rim 0.10 m, outer rim 0.30 m):
+        #    robot declaring preferred_reach_range_m=(0.24, 0.40) escapes to outer arc >= 0.24 m,
+        #    while a desktop arm declaring preferred_reach_range_m=(0.14, 0.22) selects the compact near-mid arc!
         sc_vc = client.open_scene("es_isv_very_close_bowl")
         sc_vc.writer.ingest_frames([fv1, fv2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
-        aff_vc = sc_vc.queries.entity_affordances(
+        aff_large = sc_vc.queries.entity_affordances(
             "vclose_pot",
             prior_label_or_spec_id="bowl",
             seed_world_xyz_m=(0.20, 0.0, 0.06),
@@ -642,11 +682,25 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
             open_jaw_span_m=0.095,
             base_xy_m=(0.0, 0.0),
             r_vertical_max_m=0.50,
+            preferred_reach_range_m=(0.24, 0.40),
         )
-        assert aff_vc["decision"] == "ready", aff_vc
-        best_vc = aff_vc["proposals"][0]
-        assert best_vc["grasp_mode"] == "rim_pinch"
-        r_vc = math.hypot(best_vc["grasp_xyz_m"][0], best_vc["grasp_xyz_m"][1])
-        assert r_vc >= 0.24, f"Expected very-close bowl to pick outer rim >=0.24 m, got r={r_vc:.4f} m"
+        assert aff_large["decision"] == "ready", aff_large
+        r_large = math.hypot(aff_large["proposals"][0]["grasp_xyz_m"][0], aff_large["proposals"][0]["grasp_xyz_m"][1])
+        assert r_large >= 0.24, f"Expected preferred_reach_range_m=(0.24,0.40) to pick outer arc >=0.24 m, got r={r_large:.4f} m"
+
+        aff_desktop = sc_vc.queries.entity_affordances(
+            "vclose_pot",
+            prior_label_or_spec_id="bowl",
+            seed_world_xyz_m=(0.20, 0.0, 0.06),
+            support_plane_z_m=0.0,
+            max_jaw_width_m=0.095,
+            open_jaw_span_m=0.095,
+            base_xy_m=(0.0, 0.0),
+            r_vertical_max_m=0.32,
+            preferred_reach_range_m=(0.14, 0.22),
+        )
+        assert aff_desktop["decision"] == "ready", aff_desktop
+        r_desk = math.hypot(aff_desktop["proposals"][0]["grasp_xyz_m"][0], aff_desktop["proposals"][0]["grasp_xyz_m"][1])
+        assert 0.13 <= r_desk <= 0.23, f"Expected desktop arm preferred range [0.14,0.22] m, got r={r_desk:.4f} m"
     finally:
         client.close()

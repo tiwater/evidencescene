@@ -262,7 +262,7 @@ class IngestPipelineMixin:
         unmerge_crowded_clusters: str | bool = "auto",
         far_plane_is_free_space: bool | None = None,
         receptacle_residual_min_height_m: float | None = None,
-        anti_split_3d: str | bool = "auto",
+        anti_split_3d: str | bool = "annotate",
     ) -> dict[str, Any]:
         """Commit a synchronized acquisition. Timestamped frames can supply the bundle clock and time."""
         if clock_id is None or observation_ns is None:
@@ -341,7 +341,7 @@ class IngestPipelineMixin:
         unmerge_crowded_clusters: str | bool = "auto",
         far_plane_is_free_space: bool | None = None,
         receptacle_residual_min_height_m: float | None = None,
-        anti_split_3d: str | bool = "auto",
+        anti_split_3d: str | bool = "annotate",
     ) -> dict[str, Any]:
         """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
