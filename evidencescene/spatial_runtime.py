@@ -776,6 +776,30 @@ class EvidenceSceneRuntime:
         with self._lock:
             return (int(q_cur.epoch), int(q_cur.revision)) in self._ephemeral_cursor_keys
 
+    def resolve_full_observation_cursor(self, cursor: SceneCursor | Mapping[str, Any] | None = None) -> SceneCursor | None:
+        """Resolve ``cursor`` to the latest revision-aligned full-observation cursor with retained RGB-D views."""
+        with self._lock:
+            head = self._store.snapshot()
+            snap = head if cursor is None else self._store.snapshot_at(self._parse_cursor(cursor))
+            if snap is None:
+                return None
+            key = (int(snap.cursor.epoch), int(snap.cursor.revision))
+            if key not in self._ephemeral_cursor_keys:
+                return snap.cursor
+            rgbd_key = self._find_rgbd_key_for_snapshot_locked(snap)
+            if rgbd_key is not None:
+                cand = SceneCursor(scene_id=snap.cursor.scene_id, epoch=int(rgbd_key[0]), revision=int(rgbd_key[1]))
+                if self._store.snapshot_at(cand) is not None:
+                    return cand
+            ep = int(snap.cursor.epoch)
+            for r in range(int(snap.cursor.revision) - 1, 0, -1):
+                if (ep, r) in self._ephemeral_cursor_keys:
+                    continue
+                cand = SceneCursor(scene_id=snap.cursor.scene_id, epoch=ep, revision=r)
+                if self._store.snapshot_at(cand) is not None:
+                    return cand
+            return snap.cursor
+
     def pin_cursor(
         self,
         cursor: SceneCursor | Mapping[str, Any],
@@ -1740,15 +1764,52 @@ class EvidenceSceneRuntime:
                 min_next_entity_seq = int(self._next_entity_seq)
                 published_xyz_snap = dict(self._published_entity_xyz)
                 receptacle_bounds_snap: list[tuple[float, float, float, float]] = []
-                for rec_obj in self._store._aux_receptacles.values():
+                registered_receptacles_snap: list[dict[str, Any]] = []
+                for rec_id, rec_obj in self._store._aux_receptacles.items():
                     ib = getattr(rec_obj, "interior_bounds_xy_m", None)
-                    if ib is not None and len(ib) == 4:
-                        receptacle_bounds_snap.append(tuple(float(v) for v in ib))
+                    ob = getattr(rec_obj, "outer_bounds_xy_m", None) or ib
+                    if ib is not None and len(ib) == 4 and ob is not None and len(ob) == 4:
+                        ib_t = tuple(float(v) for v in ib)
+                        ob_t = tuple(float(v) for v in ob)
+                        receptacle_bounds_snap.append(ib_t)
+                        registered_receptacles_snap.append(
+                            {
+                                "receptacle_id": str(rec_id),
+                                "mode": str(getattr(rec_obj, "mode", "surface")),
+                                "outer_bounds_xy_m": ob_t,
+                                "interior_bounds_xy_m": ib_t,
+                                "outer_polygon_xy_m": getattr(rec_obj, "outer_polygon_xy_m", None),
+                                "interior_polygon_xy_m": getattr(rec_obj, "interior_polygon_xy_m", None),
+                                "floor_z_m": float(getattr(rec_obj, "floor_z_m", getattr(rec_obj, "support_plane_z_m", 0.0))),
+                                "rim_z_m": float(getattr(rec_obj, "rim_z_m", getattr(rec_obj, "floor_z_m", 0.0))),
+                                "support_plane_z_m": float(getattr(rec_obj, "support_plane_z_m", 0.0)),
+                                "wall_thickness_m": float(getattr(rec_obj, "wall_thickness_m", 0.0)),
+                            }
+                        )
                 for reg_id, reg_obj in self._store._aux_regions.items():
                     if reg_id not in self._store._aux_receptacles:
                         ib = getattr(reg_obj, "interior_bounds_xy_m", None)
-                        if ib is not None and len(ib) == 4:
-                            receptacle_bounds_snap.append(tuple(float(v) for v in ib))
+                        ob = getattr(reg_obj, "outer_bounds_xy_m", None) or ib
+                        if ib is not None and len(ib) == 4 and ob is not None and len(ob) == 4:
+                            ib_t = tuple(float(v) for v in ib)
+                            ob_t = tuple(float(v) for v in ob)
+                            receptacle_bounds_snap.append(ib_t)
+                            raw_rm = str(getattr(reg_obj, "mode", "surface")).strip().lower()
+                            norm_rm = "container" if raw_rm in ("container", "concave_container") else "surface"
+                            registered_receptacles_snap.append(
+                                {
+                                    "receptacle_id": str(reg_id),
+                                    "mode": norm_rm,
+                                    "outer_bounds_xy_m": ob_t,
+                                    "interior_bounds_xy_m": ib_t,
+                                    "outer_polygon_xy_m": None,
+                                    "interior_polygon_xy_m": None,
+                                    "floor_z_m": float(getattr(reg_obj, "floor_z_m", getattr(reg_obj, "support_plane_z_m", 0.0))),
+                                    "rim_z_m": float(getattr(reg_obj, "rim_z_m", getattr(reg_obj, "floor_z_m", 0.0))),
+                                    "support_plane_z_m": float(getattr(reg_obj, "support_plane_z_m", 0.0)),
+                                    "wall_thickness_m": max(0.0, 0.5 * ((ob_t[1] - ob_t[0]) - (ib_t[1] - ib_t[0]))),
+                                }
+                            )
 
             cloud_hash = hashlib.sha256(
                 f"{next_ingest_seq}:{total_surfels}:{corroborated_count}:{safe_obs_ns}".encode("utf-8")
@@ -2039,6 +2100,7 @@ class EvidenceSceneRuntime:
                         robot_link_capsules_world=norm_robot_capsules or None,
                         unmerge_crowded_clusters=unmerge_crowded_clusters,
                         receptacle_bounds_xy=receptacle_bounds_snap,
+                        registered_receptacles=registered_receptacles_snap,
                     )
                     volumetric_graph_ms = (time.perf_counter() - t_vg0) * 1000.0
                     vol_states = vol_res.entity_states_3d
@@ -5262,10 +5324,12 @@ class EvidenceSceneRuntime:
                         "ray_plane_pixel_count": int(proj["pixel_count"]),
                         "merged_region_id": rid,
                         "entity_id_hint": str(m_eid_hint) if m_eid_hint is not None else None,
+                        "support_zone": str(rid),
                     },
                     base_contact_xy_m=(px_w, py_w),
                     standing_axis_xyz=(0.0, 0.0, 1.0),
                     parallax_corrected=False,
+                    support_zone=str(rid),
                 )
 
         # Fail closed cleanly when ONLY RGB-only frames were passed with no valid mask projection (zero depth fabrication!)
@@ -5364,12 +5428,13 @@ class EvidenceSceneRuntime:
                             continue
                         new_contained = tuple(sorted(set((*ist.contained_in, rid))))
                         new_prov = tuple(dict.fromkeys((*ist.provenance_sources, "merged_region_observation", f"region:{rid}")))
-                        new_metrics = {**dict(ist.metrics), "merged_region_id": rid}
+                        new_metrics = {**dict(ist.metrics), "merged_region_id": rid, "support_zone": str(rid)}
                         interior_states_tagged[str(ieid)] = _dc_replace(
                             ist,
                             contained_in=new_contained,
                             provenance_sources=new_prov,
                             metrics=new_metrics,
+                            support_zone=str(rid),
                         )
                 elif not replace:
                     # RGB-only merge preserves existing verified interior entities and deduplicates against them!

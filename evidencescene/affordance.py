@@ -2007,6 +2007,24 @@ class AffordanceAnalyzer:
            identical table-clearance & approach-corridor safety guarantees.
         """
         rec = self.evaluator._resolve_record(cursor)
+        ephemeral_fallback_metrics: dict[str, Any] = {}
+        if (
+            rec is not None
+            and self.evaluator._runtime is not None
+            and hasattr(self.evaluator._runtime, "is_ephemeral_cursor")
+            and self.evaluator._runtime.is_ephemeral_cursor(rec.cursor)
+        ):
+            orig_ephem_cur = rec.cursor
+            full_cur = self.evaluator._runtime.resolve_full_observation_cursor(orig_ephem_cur)
+            if full_cur is not None and full_cur != orig_ephem_cur:
+                full_rec = self.evaluator._resolve_record(full_cur)
+                if full_rec is not None:
+                    rec = full_rec
+                    ephemeral_fallback_metrics = {
+                        "resolved_from_ephemeral_cursor": True,
+                        "requested_ephemeral_cursor": orig_ephem_cur.to_dict(),
+                        "resolved_full_observation_cursor": rec.cursor.to_dict(),
+                    }
         empty_prior = PriorConsistencyVerdict(status="no_prior", spec_id=None, inferred_pose_state="unknown")
         if rec is None:
             cur = self.evaluator.store.snapshot().cursor
@@ -2154,7 +2172,7 @@ class AffordanceAnalyzer:
             rec,
             entity_id,
             raw_seed,
-            cursor_supplied=(cursor is not None),
+            cursor_supplied=bool(cursor is not None or ephemeral_fallback_metrics),
             explicit_entity_obb=entity_obb,
             explicit_support_plane_z_m=support_plane_z_m,
         )
@@ -2177,6 +2195,7 @@ class AffordanceAnalyzer:
             "used_entity_obb": resolved_obb is not None,
             "used_merged_region_memory": merged_region_id is not None,
             "merged_region_id": merged_region_id,
+            **ephemeral_fallback_metrics,
         }
 
         pitch = 0.003
@@ -3430,9 +3449,17 @@ class AffordanceAnalyzer:
                 grasp_frame_convention=GRASP_FRAME_CONVENTION,
             )
 
-        # If reach-constrained and valid vertical proposals were filtered out solely by reach (or no table-safe
-        # reachable grasp survived), fail closed with explicit `decision="unreachable"` before jaw-width fallback.
-        if reach_constrained and reach_filtered_count > 0 and neighbor_blocked_count == 0:
+        # If reach-constrained and valid vertical proposals were filtered out solely by reach — OR target
+        # exceeds vertical reach while fitting inside max_jaw_width_m — fail closed with `decision="unreachable"`
+        # BEFORE jaw-width fallback.
+        if (
+            reach_constrained
+            and neighbor_blocked_count == 0
+            and (
+                reach_filtered_count > 0
+                or (ent_r_ctr > r_vmax - 1e-4 and float(geom.minor_width_m) <= float(eff_max_jaw_m) - 0.002)
+            )
+        ):
             return AffordanceQueryVerdict(
                 decision="unreachable",
                 entity_id=entity_id,

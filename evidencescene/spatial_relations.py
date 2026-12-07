@@ -8349,6 +8349,24 @@ class SpatialRelationEvaluator:
         vertical approach corridor via ``SpatialSnapshot.free_space_at_points``.
         """
         rec = self._resolve_record(cursor)
+        ephemeral_fallback_metrics: dict[str, Any] = {}
+        if (
+            rec is not None
+            and self._runtime is not None
+            and hasattr(self._runtime, "is_ephemeral_cursor")
+            and self._runtime.is_ephemeral_cursor(rec.cursor)
+        ):
+            orig_ephem_cur = rec.cursor
+            full_cur = self._runtime.resolve_full_observation_cursor(orig_ephem_cur)
+            if full_cur is not None and full_cur != orig_ephem_cur:
+                full_rec = self._resolve_record(full_cur)
+                if full_rec is not None:
+                    rec = full_rec
+                    ephemeral_fallback_metrics = {
+                        "resolved_from_ephemeral_cursor": True,
+                        "requested_ephemeral_cursor": orig_ephem_cur.to_dict(),
+                        "resolved_full_observation_cursor": rec.cursor.to_dict(),
+                    }
         if rec is None:
             cur = self.store.snapshot().cursor
             return GraspGeometryVerdict(
@@ -8517,7 +8535,7 @@ class SpatialRelationEvaluator:
             rec,
             entity_id,
             raw_seed,
-            cursor_supplied=(cursor is not None),
+            cursor_supplied=bool(cursor is not None or ephemeral_fallback_metrics),
             explicit_entity_obb=entity_obb,
             explicit_support_plane_z_m=support_plane_z_m,
         )
@@ -8593,6 +8611,7 @@ class SpatialRelationEvaluator:
             "parallax_corrected": bool(parallax_applied),
             "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
             "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
+            **ephemeral_fallback_metrics,
         }
 
         # Optional reach-capability envelope check (es-2j2)

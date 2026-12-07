@@ -458,6 +458,7 @@ class ObjectState3D:
     base_contact_xy_m: tuple[float, float] | None = None
     standing_axis_xyz: tuple[float, float, float] | None = None
     parallax_corrected: bool = False
+    support_zone: str = "table"  # "table" | <registered receptacle_id / region_id>
 
     def __post_init__(self) -> None:
         if not isinstance(self.entity_id, str) or not self.entity_id.strip():
@@ -493,6 +494,8 @@ class ObjectState3D:
                 ),
             )
         object.__setattr__(self, "parallax_corrected", bool(self.parallax_corrected))
+        sz_val = str(self.support_zone or "table").strip()
+        object.__setattr__(self, "support_zone", sz_val if sz_val else "table")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -529,6 +532,7 @@ class ObjectState3D:
                 [round(float(v), 6) for v in self.standing_axis_xyz] if self.standing_axis_xyz is not None else None
             ),
             "parallax_corrected": bool(self.parallax_corrected),
+            "support_zone": str(self.support_zone),
             "metrics": dict(self.metrics),
         }
 
@@ -3058,6 +3062,113 @@ def _project_obb_bboxes_by_cam(
     return out
 
 
+def _points_in_polygon_2d(pts_xy: np.ndarray, poly_xy: Sequence[tuple[float, float]]) -> np.ndarray:
+    """Vectorized 2D ray-casting point-in-polygon check (pure numpy, zero external deps)."""
+    n_pts = len(pts_xy)
+    if n_pts == 0 or len(poly_xy) < 3:
+        return np.zeros((n_pts,), dtype=bool)
+    px = pts_xy[:, 0]
+    py = pts_xy[:, 1]
+    inside = np.zeros((n_pts,), dtype=bool)
+    n_v = len(poly_xy)
+    j = n_v - 1
+    for i in range(n_v):
+        xi, yi = float(poly_xy[i][0]), float(poly_xy[i][1])
+        xj, yj = float(poly_xy[j][0]), float(poly_xy[j][1])
+        cond = (yi > py) != (yj > py)
+        denom = (yj - yi) if abs(yj - yi) > 1e-12 else 1e-12
+        x_int = (xj - xi) * (py - yi) / denom + xi
+        inside ^= cond & (px < x_int)
+        j = i
+    return inside
+
+
+def _min_dist_to_polygon_edges_2d(pts_xy: np.ndarray, poly_xy: Sequence[tuple[float, float]]) -> np.ndarray:
+    """Vectorized minimum Euclidean distance from 2D points to any polygon edge."""
+    n_pts = len(pts_xy)
+    if n_pts == 0 or len(poly_xy) < 3:
+        return np.full((n_pts,), float("inf"), dtype=np.float64)
+    min_d2 = np.full((n_pts,), float("inf"), dtype=np.float64)
+    n_v = len(poly_xy)
+    for i in range(n_v):
+        ax, ay = float(poly_xy[i][0]), float(poly_xy[i][1])
+        bx, by = float(poly_xy[(i + 1) % n_v][0]), float(poly_xy[(i + 1) % n_v][1])
+        ex, ey = bx - ax, by - ay
+        elen2 = ex * ex + ey * ey
+        dx = pts_xy[:, 0] - ax
+        dy = pts_xy[:, 1] - ay
+        if elen2 <= 1e-12:
+            d2 = dx * dx + dy * dy
+        else:
+            t = np.clip((dx * ex + dy * ey) / elen2, 0.0, 1.0)
+            cx = dx - t * ex
+            cy = dy - t * ey
+            d2 = cx * cx + cy * cy
+        min_d2 = np.minimum(min_d2, d2)
+    return np.sqrt(min_d2)
+
+
+def _points_in_receptacle_xy(
+    pts_xy: np.ndarray,
+    bounds_xy: tuple[float, float, float, float],
+    polygon_xy: Sequence[tuple[float, float]] | None = None,
+    *,
+    pad_m: float = 0.0,
+) -> np.ndarray:
+    """Test whether 2D world points fall inside a receptacle's AABB or exact 2D polygon (with +/- pad_m)."""
+    n_pts = len(pts_xy)
+    if n_pts == 0:
+        return np.zeros((0,), dtype=bool)
+    x0, x1, y0, y1 = (float(v) for v in bounds_xy)
+    eff_x0, eff_x1 = x0 - float(pad_m), x1 + float(pad_m)
+    eff_y0, eff_y1 = y0 - float(pad_m), y1 + float(pad_m)
+    if eff_x1 <= eff_x0 or eff_y1 <= eff_y0:
+        return np.zeros((n_pts,), dtype=bool)
+    in_box = (
+        (pts_xy[:, 0] >= eff_x0)
+        & (pts_xy[:, 0] <= eff_x1)
+        & (pts_xy[:, 1] >= eff_y0)
+        & (pts_xy[:, 1] <= eff_y1)
+    )
+    if not polygon_xy or len(polygon_xy) < 3 or not np.any(in_box):
+        return in_box
+    idx = np.flatnonzero(in_box)
+    sub_xy = pts_xy[idx]
+    in_poly = _points_in_polygon_2d(sub_xy, polygon_xy)
+    if pad_m < -1e-6:
+        d_edge = _min_dist_to_polygon_edges_2d(sub_xy, polygon_xy)
+        in_poly = in_poly & (d_edge >= abs(float(pad_m)))
+    elif pad_m > 1e-6:
+        d_edge = _min_dist_to_polygon_edges_2d(sub_xy, polygon_xy)
+        in_poly = in_poly | (d_edge <= float(pad_m))
+    out = np.zeros((n_pts,), dtype=bool)
+    out[idx[in_poly]] = True
+    return out
+
+
+def _is_cluster_receptacle_body(rc: Mapping[str, Any], reg: Mapping[str, Any]) -> bool:
+    """Return True if a masked cluster represents the registered receptacle body itself (plate/towel/bin)."""
+    hint = rc.get("entity_id_hint")
+    if hint is not None and str(hint).strip() == str(reg["receptacle_id"]):
+        return True
+    pts = rc.get("pts_w")
+    if pts is None or len(pts) < 4:
+        return False
+    ox0, ox1, oy0, oy1 = reg["outer_bounds_xy_m"]
+    reg_area = max(1e-6, (ox1 - ox0) * (oy1 - oy0))
+    px0, px1 = float(np.min(pts[:, 0])), float(np.max(pts[:, 0]))
+    py0, py1 = float(np.min(pts[:, 1])), float(np.max(pts[:, 1]))
+    ix = max(0.0, min(px1, ox1) - max(px0, ox0))
+    iy = max(0.0, min(py1, oy1) - max(py0, oy0))
+    cov = (ix * iy) / reg_area
+    if cov < 0.50:
+        return False
+    if str(reg.get("mode", "surface")) == "container":
+        return True
+    z_p90 = float(np.percentile(pts[:, 2], 90.0))
+    return z_p90 <= float(reg["floor_z_m"]) + 0.012
+
+
 def build_volumetric_entity_graph(
     views: Sequence[CalibratedViewAdapter],
     *,
@@ -3078,6 +3189,7 @@ def build_volumetric_entity_graph(
     robot_link_capsules_world: Sequence[Any] | None = None,
     unmerge_crowded_clusters: str | bool = "auto",
     receptacle_bounds_xy: Sequence[tuple[float, float, float, float]] = (),
+    registered_receptacles: Sequence[Mapping[str, Any]] = (),
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
@@ -3163,55 +3275,103 @@ def build_volumetric_entity_graph(
     input_point_count = int(len(all_pts))
     z_plane, support_planes = _detect_support_planes(all_pts, explicit_support_z_m=support_plane_z_m)
 
-    # Step 2: Cluster extraction (`mask_free`, `mask_assisted`, or `hybrid` with unmasked residual recovery)
+    # Normalize optional registered receptacles for zone-tagged residual surfacing (es-2zy)
+    norm_recs: list[dict[str, Any]] = []
+    for raw_r in registered_receptacles or ():
+        if not isinstance(raw_r, Mapping):
+            continue
+        rid = str(raw_r.get("receptacle_id") or "").strip()
+        ib = raw_r.get("interior_bounds_xy_m")
+        ob = raw_r.get("outer_bounds_xy_m") or ib
+        if not rid or ib is None or len(ib) != 4 or ob is None or len(ob) != 4:
+            continue
+        rmode_raw = str(raw_r.get("mode") or "surface").strip().lower()
+        rmode = "container" if rmode_raw in ("container", "concave_container") else "surface"
+        fl_z = float(raw_r.get("floor_z_m", raw_r.get("support_plane_z_m", z_plane)))
+        norm_recs.append(
+            {
+                "receptacle_id": rid,
+                "mode": rmode,
+                "outer_bounds_xy_m": tuple(float(v) for v in ob[:4]),
+                "interior_bounds_xy_m": tuple(float(v) for v in ib[:4]),
+                "outer_polygon_xy_m": raw_r.get("outer_polygon_xy_m"),
+                "interior_polygon_xy_m": raw_r.get("interior_polygon_xy_m"),
+                "floor_z_m": fl_z,
+                "rim_z_m": float(raw_r.get("rim_z_m", fl_z)),
+                "support_plane_z_m": float(raw_r.get("support_plane_z_m", z_plane)),
+                "wall_thickness_m": float(raw_r.get("wall_thickness_m", 0.0)),
+            }
+        )
+
+    # Step 2: Cluster extraction (`mask_free`, `mask_assisted`, or `hybrid` with zone-tagged unmasked residual recovery)
     foreground_point_count = 0
     residual_entity_count = 0
+    residual_table_count = 0
+    residual_receptacle_count = 0
     monocular_contacts: list[dict[str, Any]] = []
     use_masks = bool(mask_hints) and req_mode != "mask_free"
-    use_hybrid = req_mode == "hybrid" and bool(mask_hints)
-    if use_masks:
+    use_hybrid = req_mode == "hybrid" and (bool(mask_hints) or bool(norm_recs))
+    if use_masks or use_hybrid:
         mode = "hybrid" if use_hybrid else "mask_assisted"
-        raw_clusters = _extract_mask_proposals_3d(
-            views_by_id,
-            mask_hints,
-            support_plane_z_m=z_plane,
-            min_cluster_points=min(min_cluster_points, 10),
-            voxel_size_m=voxel_size_m,
-        )
-        if roi_bounds_m is not None and raw_clusters:
-            (x0, x1), (y0, y1), (z0, z1) = roi_bounds_m
-            filtered_mc: list[dict[str, Any]] = []
+        if use_masks:
+            raw_clusters = _extract_mask_proposals_3d(
+                views_by_id,
+                mask_hints,
+                support_plane_z_m=z_plane,
+                min_cluster_points=min(min_cluster_points, 10),
+                voxel_size_m=voxel_size_m,
+            )
+            if roi_bounds_m is not None and raw_clusters:
+                (x0, x1), (y0, y1), (z0, z1) = roi_bounds_m
+                filtered_mc: list[dict[str, Any]] = []
+                for rc in raw_clusters:
+                    p_m = rc["pts_w"]
+                    ok_m = (
+                        (p_m[:, 0] >= float(x0)) & (p_m[:, 0] <= float(x1))
+                        & (p_m[:, 1] >= float(y0)) & (p_m[:, 1] <= float(y1))
+                        & (p_m[:, 2] >= float(z0)) & (p_m[:, 2] <= float(z1))
+                    )
+                    if int(np.sum(ok_m)) >= min(min_cluster_points, 10):
+                        rc_copy = dict(rc)
+                        rc_copy["pts_w"] = p_m[ok_m]
+                        rc_copy["rgb_u8"] = rc["rgb_u8"][ok_m]
+                        filtered_mc.append(rc_copy)
+                raw_clusters = filtered_mc
+            covered_hints: set[int] = set()
             for rc in raw_clusters:
-                p_m = rc["pts_w"]
-                ok_m = (
-                    (p_m[:, 0] >= float(x0)) & (p_m[:, 0] <= float(x1))
-                    & (p_m[:, 1] >= float(y0)) & (p_m[:, 1] <= float(y1))
-                    & (p_m[:, 2] >= float(z0)) & (p_m[:, 2] <= float(z1))
-                )
-                if int(np.sum(ok_m)) >= min(min_cluster_points, 10):
-                    rc_copy = dict(rc)
-                    rc_copy["pts_w"] = p_m[ok_m]
-                    rc_copy["rgb_u8"] = rc["rgb_u8"][ok_m]
-                    filtered_mc.append(rc_copy)
-            raw_clusters = filtered_mc
-        covered_hints: set[int] = set()
-        for rc in raw_clusters:
-            for hi in rc.get("hint_indices", ()):
-                covered_hints.add(int(hi))
-        monocular_contacts = _estimate_monocular_2d_table_contacts(
-            views_by_id,
-            mask_hints,
-            covered_hints,
-            support_plane_z_m=z_plane,
-            roi_bounds_m=roi_bounds_m,
-        )
-        foreground_point_count = sum(int(len(rc["pts_w"])) for rc in raw_clusters)
-        if use_hybrid and len(all_pts) >= min_cluster_points:
+                for hi in rc.get("hint_indices", ()):
+                    covered_hints.add(int(hi))
+            monocular_contacts = _estimate_monocular_2d_table_contacts(
+                views_by_id,
+                mask_hints,
+                covered_hints,
+                support_plane_z_m=z_plane,
+                roi_bounds_m=roi_bounds_m,
+            )
+            foreground_point_count = sum(int(len(rc["pts_w"])) for rc in raw_clusters)
+        else:
+            raw_clusters = []
+
+        if use_hybrid and len(all_pts) >= min(min_cluster_points, 10):
             fg_mask = _filter_multi_plane_foreground(all_pts, support_planes, z_plane)
-            fg_pts = all_pts[fg_mask]
-            fg_rgb = all_rgb[fg_mask]
-            fg_cam = all_cam_idx[fg_mask]
-            fg_rc = all_rc[fg_mask]
+            in_any_rec_outer = np.zeros((len(all_pts),), dtype=bool)
+            if norm_recs:
+                pts_xy_all = all_pts[:, :2]
+                for reg in norm_recs:
+                    o_pad = 0.005 if reg["mode"] == "container" else 0.002
+                    in_any_rec_outer |= _points_in_receptacle_xy(
+                        pts_xy_all,
+                        reg["outer_bounds_xy_m"],
+                        reg["outer_polygon_xy_m"],
+                        pad_m=o_pad,
+                    )
+
+            # Zone A: Bare tabletop foreground (`support_zone="table"`), strictly excluding registered receptacle footprints
+            table_fg_mask = fg_mask & (~in_any_rec_outer)
+            fg_pts = all_pts[table_fg_mask]
+            fg_rgb = all_rgb[table_fg_mask]
+            fg_cam = all_cam_idx[table_fg_mask]
+            fg_rc = all_rc[table_fg_mask]
             if len(fg_pts) >= min_cluster_points:
                 uncovered = np.ones((len(fg_pts),), dtype=bool)
                 pad_m = float(voxel_size_m) + 0.010
@@ -3243,7 +3403,8 @@ def build_volumetric_entity_graph(
                             unmerge_crowded_clusters=unmerge_mode_norm,
                             receptacle_bounds_xy=receptacle_bounds_xy,
                         )
-                        residual_entity_count = len(res_c)
+                        residual_table_count += len(res_c)
+                        residual_entity_count += len(res_c)
                         for rc in res_c:
                             raw_clusters.append(
                                 {
@@ -3254,12 +3415,96 @@ def build_volumetric_entity_graph(
                                     "provenance": (
                                         tuple(f"rgbd:{cam_id_list[int(i)]}" for i in rc["cam_indices"])
                                         + tuple(rc["provenance"])
-                                        + ("rgbd_residual_unmasked",)
+                                        + ("rgbd_residual_unmasked", "support_zone:table")
                                     ),
                                     "cavity": rc["cavity"],
+                                    "support_zone": "table",
                                 }
                             )
-                        foreground_point_count = max(foreground_point_count, int(np.sum(fg_mask)))
+                        foreground_point_count = max(foreground_point_count, int(np.sum(table_fg_mask)))
+
+            # Zone B: Elevated unmasked foreground resting INSIDE registered receptacles (`support_zone=region_id`),
+            # peeled inward from container walls so walls are NEVER emitted while missed items on plates/towels/bins surface!
+            if norm_recs:
+                pts_xy_all = all_pts[:, :2]
+                pts_z_all = all_pts[:, 2]
+                min_int_pts = min(int(min_cluster_points), 10)
+                for reg in norm_recs:
+                    rem_cap = max(0, int(max_entities) - len(raw_clusters))
+                    if rem_cap <= 0:
+                        break
+                    rid = reg["receptacle_id"]
+                    ib = reg["interior_bounds_xy_m"]
+                    min_int_span = min(ib[1] - ib[0], ib[3] - ib[2])
+                    wall_guard = 0.004 if (reg["mode"] == "container" and min_int_span >= 0.045) else 0.0
+                    in_int_xy = _points_in_receptacle_xy(
+                        pts_xy_all,
+                        ib,
+                        reg["interior_polygon_xy_m"],
+                        pad_m=-wall_guard,
+                    )
+                    elev_z_thr = float(reg["floor_z_m"]) + 0.008
+                    int_fg_mask = in_int_xy & (pts_z_all >= elev_z_thr)
+                    if int(np.sum(int_fg_mask)) < min_int_pts:
+                        continue
+                    r_pts = all_pts[int_fg_mask]
+                    r_rgb = all_rgb[int_fg_mask]
+                    r_cam = all_cam_idx[int_fg_mask]
+                    r_rc = all_rc[int_fg_mask]
+                    r_uncov = np.ones((len(r_pts),), dtype=bool)
+                    r_pad = float(voxel_size_m) + 0.006
+                    for rc in raw_clusters:
+                        # Never let the receptacle's own mask AABB erase elevated objects sitting inside it!
+                        if _is_cluster_receptacle_body(rc, reg):
+                            continue
+                        p_m = rc["pts_w"]
+                        if len(p_m) < 4:
+                            continue
+                        lo_m = p_m.min(axis=0) - r_pad
+                        hi_m = p_m.max(axis=0) + r_pad
+                        in_aabb = (
+                            (r_pts[:, 0] >= lo_m[0]) & (r_pts[:, 0] <= hi_m[0])
+                            & (r_pts[:, 1] >= lo_m[1]) & (r_pts[:, 1] <= hi_m[1])
+                            & (r_pts[:, 2] >= lo_m[2]) & (r_pts[:, 2] <= hi_m[2])
+                        )
+                        r_uncov &= ~in_aabb
+                    if int(np.sum(r_uncov)) < min_int_pts:
+                        continue
+                    res_int = _cluster_mask_free_3d(
+                        r_pts[r_uncov],
+                        r_rgb[r_uncov],
+                        r_cam[r_uncov],
+                        voxel_size_m=voxel_size_m,
+                        min_cluster_points=min_int_pts,
+                        max_entities=rem_cap,
+                        views=views,
+                        sub_rc=r_rc[r_uncov],
+                        view_sub_shapes=view_sub_shapes,
+                        unmerge_crowded_clusters=unmerge_mode_norm,
+                        receptacle_bounds_xy=(ib,),
+                    )
+                    for rc in res_int:
+                        if float(np.percentile(rc["pts_w"][:, 2], 85.0)) < elev_z_thr:
+                            continue
+                        residual_receptacle_count += 1
+                        residual_entity_count += 1
+                        raw_clusters.append(
+                            {
+                                "pts_w": rc["pts_w"],
+                                "rgb_u8": rc["rgb_u8"],
+                                "camera_ids": tuple(cam_id_list[int(i)] for i in rc["cam_indices"]),
+                                "entity_id_hint": None,
+                                "provenance": (
+                                    tuple(f"rgbd:{cam_id_list[int(i)]}" for i in rc["cam_indices"])
+                                    + tuple(rc["provenance"])
+                                    + ("rgbd_residual_unmasked", f"support_zone:{rid}")
+                                ),
+                                "cavity": rc["cavity"],
+                                "support_zone": rid,
+                                "support_zone_floor_z_m": float(reg["floor_z_m"]),
+                            }
+                        )
+                    foreground_point_count = max(foreground_point_count, int(np.sum(int_fg_mask)))
     else:
         mode = "mask_free"
         fg_mask = _filter_multi_plane_foreground(all_pts, support_planes, z_plane)
@@ -3307,6 +3552,22 @@ def build_volumetric_entity_graph(
             support_planes,
             z_plane,
         )
+        if rc.get("support_zone_floor_z_m") is not None:
+            local_plane_z = float(rc["support_zone_floor_z_m"])
+        eff_support_zone = str(rc.get("support_zone") or "").strip()
+        if not eff_support_zone:
+            eff_support_zone = "table"
+            if norm_recs:
+                c_xy_arr = np.array([[float(obb.center_xyz_m[0]), float(obb.center_xyz_m[1])]], dtype=np.float64)
+                for reg in norm_recs:
+                    if _is_cluster_receptacle_body(rc, reg):
+                        continue
+                    if (
+                        bool(_points_in_receptacle_xy(c_xy_arr, reg["interior_bounds_xy_m"], reg["interior_polygon_xy_m"])[0])
+                        and q90 >= float(reg["floor_z_m"]) + 0.008
+                    ):
+                        eff_support_zone = reg["receptacle_id"]
+                        break
         height = HeightDistribution3D(
             z_min_m=q0,
             z_p10_m=q10,
@@ -3334,6 +3595,7 @@ def build_volumetric_entity_graph(
                 "entity_id_hint": rc["entity_id_hint"],
                 "provenance": rc["provenance"],
                 "cavity": rc["cavity"],
+                "support_zone": eff_support_zone,
             }
         )
 
@@ -3722,6 +3984,8 @@ def build_volumetric_entity_graph(
             height=cand["height"],
         )
         meta["is_tall_standing"] = bool(shaft_info["is_tall_standing"])
+        cand_zone = str(cand.get("support_zone") or "table")
+        meta["support_zone"] = cand_zone
         states_3d[eid] = ObjectState3D(
             entity_id=eid,
             obb=cand["obb"],
@@ -3743,6 +4007,7 @@ def build_volumetric_entity_graph(
             base_contact_xy_m=shaft_info["base_contact_xy_m"],
             standing_axis_xyz=shaft_info["standing_axis_xyz"],
             parallax_corrected=bool(shaft_info["parallax_corrected"]),
+            support_zone=cand_zone,
         )
 
     # Step 6: Mandatory ray-visibility & occlusion honesty for unmatched prior entities!
@@ -3785,6 +4050,7 @@ def build_volumetric_entity_graph(
                 base_contact_xy_m=pstate.base_contact_xy_m,
                 standing_axis_xyz=pstate.standing_axis_xyz,
                 parallax_corrected=pstate.parallax_corrected,
+                support_zone=pstate.support_zone,
             )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -3806,6 +4072,8 @@ def build_volumetric_entity_graph(
             "edge_count": len(relation_edges),
             "mask_hint_count": len(mask_hints),
             "residual_unmasked_entity_count": int(residual_entity_count),
+            "residual_table_entity_count": int(residual_table_count),
+            "residual_receptacle_entity_count": int(residual_receptacle_count),
             "pile_unmerged_entity_count": int(pile_unmerged_count),
             "unmerge_crowded_clusters": unmerge_mode_norm,
             "monocular_2d_table_contact_count": len(monocular_contacts),

@@ -1481,7 +1481,8 @@ class SceneService:
         if query_name == "entity_affordances":
             at_cur, _ = self._resolve_read_cursors(scene, p)
             check_nc = bool(p.get("check_neighbor_clearance", True))
-            cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur) if check_nc else (None, None)
+            cf_cur = rt.resolve_full_observation_cursor(at_cur) if rt.is_ephemeral_cursor(at_cur) else at_cur
+            cf, cf_ver = rt.resolve_clearance_field_for_cursor(cf_cur) if check_nc else (None, None)
             max_jaw_raw = p.get("max_jaw_width_m")
             b_xy_a = p.get("base_xy_m")
             r_vm_a = p.get("r_vertical_max_m")
