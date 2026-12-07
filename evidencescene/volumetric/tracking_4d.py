@@ -26,14 +26,14 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 from scipy import ndimage
 
-from evidencescene.volumetric.entity_graph import (
+from evidencescene.volumetric.geometry_ops import _is_underside_gap_observed_free
+from evidencescene.volumetric.graph_types import (
     CalibratedViewAdapter,
     HeightDistribution3D,
     ObjectState3D,
     OrientedBox3D,
     _cursor_to_dict,
     _fast_lab_signature,
-    _is_underside_gap_observed_free,
     _lab_similarity,
 )
 

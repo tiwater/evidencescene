@@ -22,6 +22,13 @@ from evidencescene.protocol.frame_wire import (
     encode_binary_envelope,
     open_shm_envelope,
 )
+from evidencescene.protocol.requests import (
+    DropSlotQueryParams,
+    ReachCapabilitySpec,
+    ReanchorRevoluteParams,
+    ReceptacleStabilityParams,
+    RegionMergeParams,
+)
 from evidencescene.protocol.transport import LocalServiceDispatch, ServiceTransport
 from evidencescene.protocol.types import (
     PROTOCOL_VERSION,
@@ -36,9 +43,14 @@ __all__ = [
     "BINARY_FRAMES_MIME",
     "ChangeEventBatch",
     "ChangeRecord",
+    "DropSlotQueryParams",
     "InvalidRequestError",
     "LocalServiceDispatch",
     "PROTOCOL_VERSION",
+    "ReachCapabilitySpec",
+    "ReanchorRevoluteParams",
+    "ReceptacleStabilityParams",
+    "RegionMergeParams",
     "RevisionConflict",
     "SHM_FRAMES_MIME",
     "SceneAlreadyExistsError",

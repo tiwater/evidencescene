@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from evidencescene.volumetric.entity_graph import CalibratedViewAdapter, ObjectState3D
+from evidencescene.volumetric.graph_types import CalibratedViewAdapter, ObjectState3D
 
 VO_METHODS = frozenset({"known_extrinsics", "rgbd_icp_sift", "abstained"})
 VO_POSE_SOURCES = frozenset({"calibrated_known", "noisy_odometry", "unknown"})

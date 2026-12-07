@@ -23,7 +23,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 from scipy import ndimage
 
-from evidencescene.volumetric.entity_graph import (
+from evidencescene.volumetric.graph_types import (
     CalibratedViewAdapter,
     _cursor_to_dict,
 )

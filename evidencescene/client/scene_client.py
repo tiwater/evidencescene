@@ -18,6 +18,13 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from evidencescene.client.transports import HttpTransport, LocalTransport
+from evidencescene.protocol.requests import (
+    DropSlotQueryParams,
+    ReachCapabilitySpec,
+    ReanchorRevoluteParams,
+    ReceptacleStabilityParams,
+    RegionMergeParams,
+)
 from evidencescene.protocol.transport import LocalServiceDispatch, ServiceTransport
 from evidencescene.protocol.types import ChangeEventBatch, SceneCursor, SceneInfo
 
@@ -330,18 +337,21 @@ class SceneWriter:
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         """Fuse close-up/wrist calibrated RGB-D or RGB-only frames into persistent interior memory for a registered receptacle."""
+        spec = RegionMergeParams(
+            region_id=str(region_id),
+            replace=bool(replace),
+            max_age_revisions=int(max_age_revisions) if max_age_revisions is not None else None,
+            update_entity_graph=bool(update_entity_graph),
+            update_clearance_field=bool(update_clearance_field),
+            unmerge_crowded_clusters=bool(unmerge_crowded_clusters),
+            plane_z_m=float(plane_z_m) if plane_z_m is not None else None,
+            dedup_radius_m=float(dedup_radius_m),
+            clock_id=clock_id,
+            observation_ns=int(observation_ns) if observation_ns is not None else None,
+        )
         payload: dict[str, Any] = {
-            "region_id": str(region_id),
+            **spec.to_payload(),
             "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
-            "replace": bool(replace),
-            "max_age_revisions": int(max_age_revisions) if max_age_revisions is not None else None,
-            "update_entity_graph": bool(update_entity_graph),
-            "update_clearance_field": bool(update_clearance_field),
-            "unmerge_crowded_clusters": bool(unmerge_crowded_clusters),
-            "plane_z_m": float(plane_z_m) if plane_z_m is not None else None,
-            "dedup_radius_m": float(dedup_radius_m),
-            "clock_id": clock_id,
-            "observation_ns": observation_ns,
             "expected_cursor": _cursor_opt(expected_cursor),
             "transaction_id": transaction_id,
         }
@@ -639,23 +649,26 @@ class SceneWriter:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
+        spec = ReanchorRevoluteParams(
+            fixture_id=str(fixture_id),
+            hinge_xyz_m=(float(hinge_xyz_m[0]), float(hinge_xyz_m[1]), float(hinge_xyz_m[2])) if hinge_xyz_m is not None else None,
+            camera_id=camera_id,
+            panel_pixel_uv=(int(panel_pixel_uv[0]), int(panel_pixel_uv[1])) if panel_pixel_uv is not None else None,
+            panel_xyz_m=(float(panel_xyz_m[0]), float(panel_xyz_m[1]), float(panel_xyz_m[2])) if panel_xyz_m is not None else None,
+            closed_panel_normal_xyz=(
+                (float(closed_panel_normal_xyz[0]), float(closed_panel_normal_xyz[1]), float(closed_panel_normal_xyz[2]))
+                if closed_panel_normal_xyz is not None
+                else None
+            ),
+            hinge_axis=hinge_axis,
+            baseline_state=baseline_state,
+            preserve_baseline_state=bool(preserve_baseline_state),
+        )
         return self._transport.write(
             self._scene_id,
             "reanchor_revolute_fixture",
             {
-                "fixture_id": fixture_id,
-                "hinge_xyz_m": [float(hinge_xyz_m[0]), float(hinge_xyz_m[1]), float(hinge_xyz_m[2])] if hinge_xyz_m is not None else None,
-                "camera_id": camera_id,
-                "panel_pixel_uv": [int(panel_pixel_uv[0]), int(panel_pixel_uv[1])] if panel_pixel_uv is not None else None,
-                "panel_xyz_m": [float(panel_xyz_m[0]), float(panel_xyz_m[1]), float(panel_xyz_m[2])] if panel_xyz_m is not None else None,
-                "closed_panel_normal_xyz": (
-                    [float(closed_panel_normal_xyz[0]), float(closed_panel_normal_xyz[1]), float(closed_panel_normal_xyz[2])]
-                    if closed_panel_normal_xyz is not None
-                    else None
-                ),
-                "hinge_axis": hinge_axis,
-                "baseline_state": baseline_state,
-                "preserve_baseline_state": bool(preserve_baseline_state),
+                **spec.to_payload(),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 "transaction_id": transaction_id,
@@ -1064,35 +1077,27 @@ class SceneQueries:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Query ranked collision-free interior drop slots inside a registered receptacle or region."""
-        norm_circles: list[dict[str, Any]] | None = None
-        if reachable_circles_xy_m is not None:
-            norm_circles = []
-            for c in reachable_circles_xy_m:
-                cd = dict(c)
-                if "center_xy_m" in cd and cd["center_xy_m"] is not None:
-                    cxy = cd["center_xy_m"]
-                    cd["center_xy_m"] = [float(cxy[0]), float(cxy[1])]
-                if "max_radius_m" in cd and cd["max_radius_m"] is not None:
-                    cd["max_radius_m"] = float(cd["max_radius_m"])
-                if "min_radius_m" in cd and cd["min_radius_m"] is not None:
-                    cd["min_radius_m"] = float(cd["min_radius_m"])
-                norm_circles.append(cd)
+        spec = DropSlotQueryParams.from_payload(
+            {
+                "region_id": str(region_id),
+                "item_footprint_xy_m": item_footprint_xy_m,
+                "item_entity_id": item_entity_id,
+                "max_slots": max_slots,
+                "min_wall_margin_m": min_wall_margin_m,
+                "min_clearance_m": min_clearance_m,
+                "allow_stable_stacking": allow_stable_stacking,
+                "max_stack_height_m": max_stack_height_m,
+                "packing_mode": packing_mode,
+                "use_merged_region_memory": use_merged_region_memory,
+                "reachable_xy_bounds_m": reachable_xy_bounds_m,
+                "reachable_circles_xy_m": reachable_circles_xy_m,
+            }
+        )
         return self._call(
             "propose_drop_slots",
             {
-                "region_id": str(region_id),
-                "item_footprint_xy_m": list(item_footprint_xy_m) if item_footprint_xy_m is not None else None,
-                "item_entity_id": item_entity_id,
-                "max_slots": int(max_slots),
-                "min_wall_margin_m": float(min_wall_margin_m),
-                "min_clearance_m": float(min_clearance_m),
-                "allow_stable_stacking": bool(allow_stable_stacking),
-                "max_stack_height_m": float(max_stack_height_m) if max_stack_height_m is not None else None,
-                "packing_mode": str(packing_mode),
-                "use_merged_region_memory": bool(use_merged_region_memory),
+                **spec.to_payload(),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
-                "reachable_xy_bounds_m": [float(v) for v in reachable_xy_bounds_m] if reachable_xy_bounds_m is not None else None,
-                "reachable_circles_xy_m": norm_circles,
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
             },
@@ -1183,16 +1188,19 @@ class SceneQueries:
                     "source_id": "verify_receptacle_stability",
                 },
             )
+        spec = ReceptacleStabilityParams(
+            region_id=str(region_id) if region_id is not None else None,
+            entity_id=str(entity_id) if entity_id is not None else None,
+            camera_id=str(camera_id) if camera_id is not None else None,
+            displacement_threshold_m=float(displacement_threshold_m),
+            min_visible_envelope_fraction=float(min_visible_envelope_fraction),
+            min_extent_consistency_ratio=float(min_extent_consistency_ratio),
+        )
         return self._call(
             "verify_receptacle_stability",
             {
-                "region_id": str(region_id) if region_id is not None else None,
-                "entity_id": str(entity_id) if entity_id is not None else None,
+                **spec.to_payload(),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
-                "camera_id": str(camera_id) if camera_id is not None else None,
-                "displacement_threshold_m": float(displacement_threshold_m),
-                "min_visible_envelope_fraction": float(min_visible_envelope_fraction),
-                "min_extent_consistency_ratio": float(min_extent_consistency_ratio),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
             },
@@ -1272,17 +1280,20 @@ class SceneQueries:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
+        reach = ReachCapabilitySpec(
+            base_xy_m=(float(base_xy_m[0]), float(base_xy_m[1])) if base_xy_m is not None else None,
+            r_vertical_max_m=float(r_vertical_max_m) if r_vertical_max_m is not None else None,
+            max_approach_tilt_rad=float(max_approach_tilt_rad),
+            open_jaw_span_m=float(open_jaw_span_m) if open_jaw_span_m is not None else None,
+            finger_pad_length_m=float(finger_pad_length_m),
+            wrist_to_tcp_m=float(wrist_to_tcp_m),
+        )
         return self._call(
             "grasp_geometry",
             {
                 "entity_id": entity_id,
                 "parallax_correction": bool(parallax_correction),
-                "base_xy_m": [float(base_xy_m[0]), float(base_xy_m[1])] if base_xy_m is not None else None,
-                "r_vertical_max_m": float(r_vertical_max_m) if r_vertical_max_m is not None else None,
-                "max_approach_tilt_rad": float(max_approach_tilt_rad),
-                "open_jaw_span_m": float(open_jaw_span_m) if open_jaw_span_m is not None else None,
-                "finger_pad_length_m": float(finger_pad_length_m),
-                "wrist_to_tcp_m": float(wrist_to_tcp_m),
+                **reach.to_payload(),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,
@@ -1311,6 +1322,14 @@ class SceneQueries:
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
+        reach = ReachCapabilitySpec(
+            base_xy_m=(float(base_xy_m[0]), float(base_xy_m[1])) if base_xy_m is not None else None,
+            r_vertical_max_m=float(r_vertical_max_m) if r_vertical_max_m is not None else None,
+            max_approach_tilt_rad=float(max_approach_tilt_rad),
+            open_jaw_span_m=float(open_jaw_span_m) if open_jaw_span_m is not None else None,
+            finger_pad_length_m=float(finger_pad_length_m),
+            wrist_to_tcp_m=float(wrist_to_tcp_m),
+        )
         return self._call(
             "entity_affordances",
             {
@@ -1323,12 +1342,7 @@ class SceneQueries:
                 "use_merged_region_memory": bool(use_merged_region_memory),
                 "parallax_correction": bool(parallax_correction),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
-                "base_xy_m": [float(base_xy_m[0]), float(base_xy_m[1])] if base_xy_m is not None else None,
-                "r_vertical_max_m": float(r_vertical_max_m) if r_vertical_max_m is not None else None,
-                "max_approach_tilt_rad": float(max_approach_tilt_rad),
-                "open_jaw_span_m": float(open_jaw_span_m) if open_jaw_span_m is not None else None,
-                "finger_pad_length_m": float(finger_pad_length_m),
-                "wrist_to_tcp_m": float(wrist_to_tcp_m),
+                **reach.to_payload(),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,

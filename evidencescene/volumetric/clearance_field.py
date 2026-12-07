@@ -26,11 +26,11 @@ import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation, Slerp
 
-from evidencescene.volumetric.entity_graph import (
+from evidencescene.volumetric.geometry_ops import _backproject_view_points
+from evidencescene.volumetric.graph_types import (
     CalibratedViewAdapter,
     ObjectState3D,
     OrientedBox3D,
-    _backproject_view_points,
     _cursor_to_dict,
 )
 
