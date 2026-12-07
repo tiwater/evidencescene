@@ -1366,6 +1366,12 @@ class SceneService:
             )
             return _wrap(res, at_cur)
 
+        def _eff_robot_capsules() -> Any:
+            raw_rc = p.get("robot_link_capsules_world")
+            if raw_rc is not None:
+                return _coerce_world_capsules(raw_rc)
+            return rt._last_robot_link_capsules_world or None
+
         if query_name == "propose_drop_slots":
             at_cur, _ = self._resolve_read_cursors(scene, p)
             cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur)
@@ -1385,7 +1391,7 @@ class SceneService:
                 cursor=at_cur,
                 clearance_field=cf,
                 clearance_field_version=cf_ver,
-                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                robot_link_capsules_world=_eff_robot_capsules(),
                 use_merged_region_memory=spec.use_merged_region_memory,
                 reachable_xy_bounds_m=spec.reachable_xy_bounds_m,
                 reachable_circles_xy_m=spec.reachable_circles_xy_m,
@@ -1402,7 +1408,7 @@ class SceneService:
                 cursor=at_cur,
                 min_added_volume_cm3=float(p.get("min_added_volume_cm3", 3.0)),
                 allow_cross_id_association=bool(p.get("allow_cross_id_association", True)),
-                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                robot_link_capsules_world=_eff_robot_capsules(),
                 use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
             )
             return _wrap(res, at_cur)
@@ -1432,7 +1438,7 @@ class SceneService:
             res = ev.verify_receptacle_stability(
                 region_id=spec.region_id,
                 entity_id=spec.entity_id,
-                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                robot_link_capsules_world=_eff_robot_capsules(),
                 mask_bool_hw=p.get("mask_bool_hw"),
                 camera_id=spec.camera_id,
                 mask_hints=raw_masks,
@@ -1489,6 +1495,7 @@ class SceneService:
                 held_obb=_coerce_obb(p.get("held_obb")),
                 held_exclusion_radius_m=float(p.get("held_exclusion_radius_m", 0.02)),
                 auto_exclude_held_lifecycle=bool(p.get("auto_exclude_held_lifecycle", True)),
+                robot_link_capsules_world=_eff_robot_capsules(),
             )
             return _wrap(res, at_cur)
 
@@ -1520,6 +1527,7 @@ class SceneService:
                 open_jaw_span_m=reach.open_jaw_span_m,
                 finger_pad_length_m=reach.finger_pad_length_m,
                 wrist_to_tcp_m=reach.wrist_to_tcp_m,
+                robot_link_capsules_world=_eff_robot_capsules(),
             )
             return _wrap(res, at_cur)
 
@@ -1578,7 +1586,7 @@ class SceneService:
                 check_neighbor_clearance=check_nc,
                 clearance_field=cf,
                 clearance_field_version=cf_ver,
-                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                robot_link_capsules_world=_eff_robot_capsules(),
                 entity_mask_by_camera=eff_entity_masks or None,
                 entity_obb=_coerce_obb(p.get("entity_obb")),
                 support_plane_z_m=p.get("support_plane_z_m"),
@@ -1644,11 +1652,7 @@ class SceneService:
                 reanchor_panel_pixel_uv=(int(ra_uv[0]), int(ra_uv[1])) if ra_uv is not None else None,
                 reanchor_camera_id=p.get("reanchor_camera_id"),
                 reanchor_closed_panel_normal_xyz=p.get("reanchor_closed_panel_normal_xyz"),
-                robot_link_capsules_world=(
-                    _coerce_world_capsules(p.get("robot_link_capsules_world"))
-                    if p.get("robot_link_capsules_world") is not None
-                    else (rt._last_robot_link_capsules_world or None)
-                ),
+                robot_link_capsules_world=_eff_robot_capsules(),
             )
             return _wrap(res, at_cur)
 

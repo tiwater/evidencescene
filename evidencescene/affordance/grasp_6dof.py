@@ -165,6 +165,7 @@ def _synthesize_rim_pinch_proposals(
     ext_scores: Mapping[str, float],
     near_forbidden: Callable[[tuple[float, float, float]], bool],
     best_approach: ApproachClearanceVerdict | None,
+    robot_link_capsules_world: Sequence[Any] | None = None,
 ) -> tuple[list[AffordanceProposal], ApproachClearanceVerdict | None, bool]:
     """Synthesize thin-wall 6-DoF ``rim_pinch`` grasps across 16 measured angular rim sectors."""
     proposals: list[AffordanceProposal] = []
@@ -287,6 +288,7 @@ def _synthesize_rim_pinch_proposals(
             corridor_radius_m=0.018,
             step_m=0.020,
             safety_margin_m=0.012,
+            robot_link_capsules_world=robot_link_capsules_world,
         )
         if app.decision != "clear":
             continue
@@ -389,6 +391,7 @@ def _synthesize_reach_aware_6dof_proposals(
     decision_clock_id: str | None,
     maximum_age_ns: int | None,
     best_approach: ApproachClearanceVerdict | None,
+    robot_link_capsules_world: Sequence[Any] | None = None,
 ) -> tuple[list[AffordanceProposal], ApproachClearanceVerdict | None, int, dict[str, Any], float, float]:
     """Filter standard vertical grasps by reach radius and synthesize Stage A proximal + Stage B tilted 6-DoF grasps."""
     bx_r, by_r = float(base_xy_m[0]), float(base_xy_m[1])
@@ -553,6 +556,7 @@ def _synthesize_reach_aware_6dof_proposals(
                         corridor_radius_m=0.018,
                         step_m=0.020,
                         safety_margin_m=0.010,
+                        robot_link_capsules_world=robot_link_capsules_world,
                     )
                     if app_p.decision != "clear":
                         continue
@@ -746,6 +750,7 @@ def _synthesize_reach_aware_6dof_proposals(
                                 corridor_radius_m=0.018,
                                 step_m=0.020,
                                 safety_margin_m=0.010,
+                                robot_link_capsules_world=robot_link_capsules_world,
                             )
                             if app_t.decision != "clear":
                                 continue

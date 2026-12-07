@@ -961,6 +961,7 @@ def reconstruct_entity_geometry_from_rgbd(
     exclude_obbs: Sequence[Any] = (),
     obb_margin_xy_m: float = 0.018,
     obb_margin_z_m: float = 0.015,
+    robot_link_capsules_world: Sequence[Any] | None = None,
 ) -> tuple[EntityGeometry3D | None, tuple[np.ndarray, np.ndarray, np.ndarray, float, float]]:
     """Fuse multi-view calibrated RGB-D into a 3D entity surface cluster centered on its true top face.
 
@@ -1009,6 +1010,17 @@ def reconstruct_entity_geometry_from_rgbd(
         (float(obb_z_max) + 0.14) if obb_z_max is not None else (float(z_cap) + 0.14),
     )
     roi_box_all = (float(x0), float(x_hi_all), float(y0), float(y_hi_all), z_lo_all, z_hi_all)
+    norm_robot_caps = None
+    robot_cap_pad_m = 0.018
+    if robot_link_capsules_world:
+        from evidencescene.volumetric.clearance_primitives import (
+            mask_points_in_world_capsules,
+            normalize_world_capsules,
+            robot_capsule_pad_m as _robot_capsule_pad_m,
+        )
+
+        norm_robot_caps = normalize_world_capsules(robot_link_capsules_world)
+        robot_cap_pad_m = _robot_capsule_pad_m(0.008)
     cached_roi_views: list[tuple[CalibratedCameraObservation, np.ndarray, np.ndarray | None, np.ndarray, np.ndarray]] = []
     for view in views:
         mask_full_v: np.ndarray | None = None
@@ -1036,9 +1048,18 @@ def reconstruct_entity_geometry_from_rgbd(
         if not np.any(in_xy_z):
             continue
         pts_f = pts_v[in_xy_z]
+        in_mask_f = mask_full_v[vs_v[in_xy_z], us_v[in_xy_z]] if mask_full_v is not None else None
+        if norm_robot_caps:
+            rob_hit = mask_points_in_world_capsules(pts_f, norm_robot_caps, pad_m=robot_cap_pad_m)
+            if np.any(rob_hit):
+                keep_r = ~rob_hit
+                if not np.any(keep_r):
+                    continue
+                pts_f = pts_f[keep_r]
+                if in_mask_f is not None:
+                    in_mask_f = in_mask_f[keep_r]
         ix_f = np.clip(((pts_f[:, 0] - x0) / pitch_m).astype(int), 0, nx_g_all - 1)
         iy_f = np.clip(((pts_f[:, 1] - y0) / pitch_m).astype(int), 0, ny_g_all - 1)
-        in_mask_f = mask_full_v[vs_v[in_xy_z], us_v[in_xy_z]] if mask_full_v is not None else None
         cached_roi_views.append((view, pts_f, in_mask_f, ix_f, iy_f))
 
     def _bin_cached_hf(

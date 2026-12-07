@@ -23,10 +23,26 @@ from evidencescene.spatial_relations.types import (
     _shaft_xy_at_z,
 )
 from evidencescene.spatial_state import SceneCursor
+from evidencescene.volumetric.clearance_primitives import (
+    mask_points_in_world_capsules,
+    normalize_world_capsules,
+    robot_capsule_pad_m,
+)
 
 
 class GraspApproachMixin:
     """Mixin for cylindrical approach-corridor clearance and single-entity grasp geometry checks."""
+
+    def _resolve_effective_robot_capsules(
+        self,
+        robot_link_capsules_world: Sequence[Any] | None,
+    ) -> tuple[Any, ...]:
+        """Resolve explicit query robot link capsules or fall back to runtime's last ingested capsules."""
+        if robot_link_capsules_world is not None:
+            return normalize_world_capsules(robot_link_capsules_world)
+        rt = getattr(self, "_runtime", None)
+        stored = getattr(rt, "_last_robot_link_capsules_world", None) if rt is not None else None
+        return normalize_world_capsules(stored) if stored else ()
 
     def assess_approach_clearance(
         self,
@@ -46,6 +62,7 @@ class GraspApproachMixin:
         held_exclusion_radius_m: float | None = None,
         auto_exclude_held_lifecycle: bool = True,
         use_merged_region_memory: bool = True,
+        robot_link_capsules_world: Sequence[Any] | None = None,
     ) -> ApproachClearanceVerdict:
         """Check 3D free-space clearance along a straight approach corridor via ``SpatialSnapshot``.
 
@@ -211,19 +228,35 @@ class GraspApproachMixin:
         all_pts = np.asarray([start + d * axis + off for d in dists for off in offsets], dtype=np.float64)
         n_off = len(offsets)
 
-        # Samples strictly inside the initial held volume at `start` are occupied only by the carried
-        # object itself (self-cleared); samples outside still strictly require positive ray carving!
+        norm_robot_caps = self._resolve_effective_robot_capsules(robot_link_capsules_world)
+        robot_cap_pad = robot_capsule_pad_m(0.008)
+
+        def _point_in_robot_capsules(pt_w: np.ndarray) -> bool:
+            if not norm_robot_caps:
+                return False
+            return bool(mask_points_in_world_capsules(pt_w.reshape(1, 3), norm_robot_caps, pad_m=robot_cap_pad)[0])
+
+        # Samples strictly inside the initial held volume at `start` (or physically inside the
+        # robot's own current unpadded link volume) are occupied only by the carried object or
+        # the robot itself; samples outside still strictly require positive ray carving!
         self_held_sample = (
             np.asarray([_point_in_held_volume(p) for p in all_pts], dtype=bool)
             if (excl_boxes or excl_spheres)
             else np.zeros(len(all_pts), dtype=bool)
         )
+        self_robot_sample = (
+            mask_points_in_world_capsules(all_pts, norm_robot_caps, pad_m=0.0)
+            if norm_robot_caps
+            else np.zeros(len(all_pts), dtype=bool)
+        )
 
         # Evaluate across all active cameras: distinguish TRUE external 3D obstacles inside the corridor
-        # from held-object self-points and distant foreground occluders along oblique rays!
-        free_any = self_held_sample.copy()
+        # from held-object/self-robot points and distant foreground occluders along oblique rays!
+        free_any = self_held_sample | self_robot_sample
         blocked_any = np.zeros(len(all_pts), dtype=bool)
+        robot_occluded_any = np.zeros(len(all_pts), dtype=bool)
         held_hits_ignored = 0
+        robot_hits_ignored = 0
         far_plane_free_samples = 0
         is_vertical_corridor = abs(float(axis[2])) > 0.70
         if is_vertical_corridor:
@@ -261,10 +294,14 @@ class GraspApproachMixin:
             cam_fp_ok = view.has_verified_finite_foreground_depth()
 
             def _surface_pixel_blocks(u_px: int, v_px: int, sample_idx: int) -> bool:
-                nonlocal held_hits_ignored
+                nonlocal held_hits_ignored, robot_hits_ignored
                 surf_xyz = view.backproject_pixel(u_px, v_px)
                 if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
                     held_hits_ignored += 1
+                    return False
+                if norm_robot_caps and _point_in_robot_capsules(surf_xyz):
+                    robot_hits_ignored += 1
+                    robot_occluded_any[sample_idx] = True
                     return False
                 p_cur = all_pts[sample_idx]
                 xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
@@ -362,6 +399,10 @@ class GraspApproachMixin:
                         surf_m = mem_view.backproject_pixel(u_i, v_i)
                         if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_m):
                             continue
+                        if norm_robot_caps and _point_in_robot_capsules(surf_m):
+                            robot_hits_ignored += 1
+                            robot_occluded_any[idx] = True
+                            continue
                         p_cur = all_pts[idx]
                         xy_d = float(np.hypot(surf_m[0] - p_cur[0], surf_m[1] - p_cur[1]))
                         if xy_d <= (eff_corridor_radius + 0.012) and float(surf_m[2]) >= float(p_cur[2]) - 0.015:
@@ -370,6 +411,8 @@ class GraspApproachMixin:
         held_meta = {
             "excluded_held_entity_ids": sorted(effective_held_ids),
             "excluded_held_hit_count": int(held_hits_ignored),
+            "excluded_robot_capsule_hit_count": int(robot_hits_ignored),
+            "self_robot_occluded_sample_count": int(np.count_nonzero(robot_occluded_any & (~free_any))),
             "effective_corridor_radius_m": round(eff_corridor_radius, 5),
             "observed_free_far_plane_samples": int(far_plane_free_samples),
             "far_plane_free_space_used": bool(far_plane_free_samples > 0),
@@ -661,6 +704,7 @@ class GraspApproachMixin:
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,
         wrist_to_tcp_m: float = 0.125,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         _precomputed_geom: tuple[Any, tuple[np.ndarray, np.ndarray, np.ndarray, float, float]] | None = None,
     ) -> GraspGeometryVerdict:
         """Synthesize and certify a collision-free, table-cleared 3D grasp geometry for ``entity_id``.
@@ -853,6 +897,7 @@ class GraspApproachMixin:
             live_views=rec.views,
             use_merged_region_memory=use_merged_region_memory,
         )
+        eff_robot_caps = self._resolve_effective_robot_capsules(robot_link_capsules_world)
         pitch = 0.003
         if _precomputed_geom is not None:
             geom, (zmax, obs, entity_mask, gx0, gy0) = _precomputed_geom
@@ -867,6 +912,7 @@ class GraspApproachMixin:
                 entity_mask_by_camera=entity_mask_by_camera,
                 entity_obb=ctx["entity_obb"],
                 exclude_obbs=ctx["exclude_obbs"],
+                robot_link_capsules_world=eff_robot_caps or None,
             )
         if geom is None:
             return GraspGeometryVerdict(
@@ -1068,6 +1114,7 @@ class GraspApproachMixin:
             corridor_radius_m=corridor_radius_m,
             step_m=0.020,
             safety_margin_m=0.015,
+            robot_link_capsules_world=eff_robot_caps,
         )
         if approach.decision == "blocked":
             return GraspGeometryVerdict(
@@ -1114,7 +1161,12 @@ class GraspApproachMixin:
                 reason="vertical_approach_corridor_unobserved",
                 missing_evidence=("approach_corridor_depth",),
                 reobservation_hint=approach.reobservation_hint,
-                metrics={**fresh_metrics, **shaft_metrics},
+                metrics={
+                    **fresh_metrics,
+                    **shaft_metrics,
+                    "excluded_robot_capsule_hit_count": int(approach.metrics.get("excluded_robot_capsule_hit_count", 0)),
+                    "self_robot_occluded_sample_count": int(approach.metrics.get("self_robot_occluded_sample_count", 0)),
+                },
                 base_contact_xy_m=geom.base_contact_xy_m,
                 standing_axis_xyz=geom.standing_axis_xyz,
                 parallax_corrected=bool(parallax_applied),

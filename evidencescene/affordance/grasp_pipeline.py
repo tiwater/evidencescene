@@ -537,6 +537,7 @@ def run_entity_affordance_query(
         **ephemeral_fallback_metrics,
     }
 
+    eff_robot_caps = self.evaluator._resolve_effective_robot_capsules(robot_link_capsules_world)
     pitch = 0.003
     eff_search_r = 0.14
     if resolved_obb is not None and hasattr(resolved_obb, "extents_xyz_m"):
@@ -552,6 +553,7 @@ def run_entity_affordance_query(
         entity_mask_by_camera=entity_mask_by_camera,
         entity_obb=resolved_obb,
         exclude_obbs=exclude_obbs,
+        robot_link_capsules_world=eff_robot_caps or None,
     )
     # If an unboxed wide vessel (e.g. 25 cm bowl) hit the default 0.14 m crop border, widen once automatically
     if (
@@ -569,6 +571,7 @@ def run_entity_affordance_query(
             entity_mask_by_camera=entity_mask_by_camera,
             entity_obb=resolved_obb,
             exclude_obbs=exclude_obbs,
+            robot_link_capsules_world=eff_robot_caps or None,
         )
         if w_geom is not None:
             geom, (zmax, obs, entity_mask, gx0, gy0) = w_geom, w_grid
@@ -770,6 +773,7 @@ def run_entity_affordance_query(
                 corridor_radius_m=0.015,
                 step_m=0.020,
                 safety_margin_m=0.010,
+                robot_link_capsules_world=eff_robot_caps,
             )
             if app.decision == "clear":
                 if best_approach is None:
@@ -820,6 +824,7 @@ def run_entity_affordance_query(
                 corridor_radius_m=0.015,
                 step_m=0.020,
                 safety_margin_m=0.010,
+                robot_link_capsules_world=eff_robot_caps,
             )
             if app.decision == "clear":
                 if best_approach is None:
@@ -888,6 +893,7 @@ def run_entity_affordance_query(
                     corridor_radius_m=0.018,
                     step_m=0.020,
                     safety_margin_m=0.012,
+                    robot_link_capsules_world=eff_robot_caps,
                 )
                 if app.decision == "clear":
                     if best_approach is None:
@@ -968,6 +974,7 @@ def run_entity_affordance_query(
             ext_scores=ext_scores,
             near_forbidden=_near_forbidden,
             best_approach=best_approach,
+            robot_link_capsules_world=eff_robot_caps,
         )
         if rim_jaw_overflow:
             saw_jaw_width_overflow = True
@@ -1071,6 +1078,7 @@ def run_entity_affordance_query(
                     corridor_radius_m=0.018,
                     step_m=0.020,
                     safety_margin_m=0.010,
+                    robot_link_capsules_world=eff_robot_caps,
                 )
                 if app.decision == "clear":
                     if best_approach is None:
@@ -1146,6 +1154,7 @@ def run_entity_affordance_query(
                     corridor_radius_m=0.020,
                     step_m=0.020,
                     safety_margin_m=0.010,
+                    robot_link_capsules_world=eff_robot_caps,
                 )
                 if app.decision == "clear":
                     if best_approach is None:
@@ -1224,6 +1233,7 @@ def run_entity_affordance_query(
                 support_plane_z_m=support_z,
                 use_merged_region_memory=use_merged_region_memory,
                 parallax_correction=parallax_correction,
+                robot_link_capsules_world=eff_robot_caps,
                 _precomputed_geom=(geom, (zmax, obs, entity_mask, gx0, gy0)),
             )
             if (
@@ -1352,6 +1362,7 @@ def run_entity_affordance_query(
             decision_clock_id=decision_clock_id,
             maximum_age_ns=maximum_age_ns,
             best_approach=best_approach,
+            robot_link_capsules_world=eff_robot_caps,
         )
     if preferred_reach_range_m is not None:
         reach_metrics["preferred_reach_range_m"] = [
@@ -1375,7 +1386,7 @@ def run_entity_affordance_query(
         check_neighbor_clearance=check_neighbor_clearance,
         clearance_field=clearance_field,
         clearance_field_version=clearance_field_version,
-        robot_link_capsules_world=robot_link_capsules_world,
+        robot_link_capsules_world=eff_robot_caps or None,
         reach_constrained=reach_constrained,
         rejections=rejections,
     )

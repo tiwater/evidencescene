@@ -47,7 +47,7 @@ from evidencescene.volumetric import EntityMaskHint2D
 from evidencescene.volumetric.clearance_field import Capsule3D, mask_points_in_world_capsules
 from evidencescene.volumetric.entity_graph import CalibratedViewAdapter, build_volumetric_entity_graph
 from evidencescene.spatial_runtime import Capsule3D, OrientedBox3D, PlaneHint
-from evidencescene.spatial_state import EntityLifecycleRecord, SceneCapacityError, SceneStore
+from evidencescene.spatial_state import EntityLifecycleRecord, SceneCapacityError, SceneCursor, SceneStore
 from evidencescene.primitives import CalibratedRGBDFrame
 from evidencescene.spatial_runtime import Capsule3D, PlaneHint
 from evidencescene.affordance import AffordanceAnalyzer
@@ -3529,4 +3529,230 @@ def test_es_2r7_mark_entity_held_bounds_stale_offset_and_preserves_reff_on_pos_o
         safety_margin_m=0.005,
     )
     assert v_blk["decision"] == "blocked", v_blk
+
+
+def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affordances():
+    """Stored robot_link_capsules_world must never false-block approach_clearance or entity_affordances."""
+    target_box = {"id": "target_item", "bounds": (0.27, 0.33, 0.03, 0.07, 0.0, 0.04), "rgb": (220, 120, 40)}
+    # Robot finger sitting along the oblique camera ray from (0.0, -0.35, 0.35) toward corridor (0.30, 0.05, 0.11):
+    # t=0.86 along ray => (0.258, -0.006, 0.144), XY dist 0.070 m <= vertical corridor hit tol 0.085 m.
+    finger_box = {"id": "robot_finger", "bounds": (0.248, 0.268, -0.016, 0.004, 0.125, 0.175), "rgb": (90, 90, 95)}
+    finger_cap = Capsule3D(p0_local_m=(0.258, -0.006, 0.125), p1_local_m=(0.258, -0.006, 0.175), radius_m=0.018)
+
+    f_oblique, masks_obl = render_box_scene_rgbd(
+        camera_id="cam_oblique",
+        cam_pos=(0.0, -0.35, 0.35),
+        target=(0.30, 0.05, 0.06),
+        boxes=[target_box, finger_box],
+        observation_ns=1_000_000_000,
+    )
+    f_side, _ = render_box_scene_rgbd(
+        camera_id="cam_side",
+        cam_pos=(0.30, 0.45, 0.48),
+        target=(0.30, 0.05, 0.04),
+        boxes=[target_box, finger_box],
+        observation_ns=1_000_000_000,
+    )
+
+    # A) Without robot_link_capsules_world, the finger along the oblique ray genuinely blocks the approach corridor.
+    svc_a, _, scene_a = open_in_process_scene("self_cap_no_caps")
+    try:
+        scene_a.writer.ingest_frames(
+            [f_oblique],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[EntityMaskHint2D(camera_id="cam_oblique", mask_bool_hw=masks_obl["target_item"], entity_id_hint="target_item")],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_no_cap = scene_a.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
+        assert v_no_cap["decision"] == "blocked", v_no_cap
+    finally:
+        svc_a.shutdown()
+
+    # B) Single oblique camera + robot_link_capsules_world supplied ONLY at ingest_frames:
+    #    MUST NOT return false "blocked" -> returns honest "unknown" (self-occluded) with reobservation hint!
+    svc_b, _, scene_b = open_in_process_scene("self_cap_single_cam")
+    try:
+        scene_b.writer.ingest_frames(
+            [f_oblique],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[EntityMaskHint2D(camera_id="cam_oblique", mask_bool_hw=masks_obl["target_item"], entity_id_hint="target_item")],
+            robot_link_capsules_world=[finger_cap],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_self_occ = scene_b.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
+        assert v_self_occ["decision"] == "unknown", v_self_occ
+        assert v_self_occ["metrics"]["excluded_robot_capsule_hit_count"] >= 1, v_self_occ["metrics"]
+        assert v_self_occ["metrics"]["self_robot_occluded_sample_count"] >= 1, v_self_occ["metrics"]
+
+        aff_self_occ = scene_b.queries.entity_affordances(
+            "target_item",
+            seed_world_xyz_m=(0.30, 0.05, 0.02),
+            entity_mask_by_camera={"cam_oblique": masks_obl["target_item"]},
+            approach_height_m=0.10,
+        )
+        assert aff_self_occ["decision"] == "unknown", aff_self_occ
+        assert aff_self_occ["reobservation_hint"] is not None
+        assert aff_self_occ["metrics"]["excluded_robot_capsule_hit_count"] >= 1, aff_self_occ["metrics"]
+
+        # Explicit empty-list opt-out must restore unexcluded behavior ("blocked").
+        v_opt_out = scene_b.queries.approach_clearance(
+            (0.30, 0.05, 0.14),
+            (0.30, 0.05, 0.055),
+            robot_link_capsules_world=[],
+        )
+        assert v_opt_out["decision"] == "blocked", v_opt_out
+    finally:
+        svc_b.shutdown()
+
+    # C) Two cameras (self-occluded oblique + unoccluded side) + stored capsules from ingest_frames:
+    #    cam_oblique self-robot pixels do NOT poison cam_side -> approach "clear" & affordances "ready"!
+    svc_c, _, scene_c = open_in_process_scene("self_cap_two_cam")
+    try:
+        scene_c.writer.ingest_frames(
+            [f_oblique, f_side],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[EntityMaskHint2D(camera_id="cam_oblique", mask_bool_hw=masks_obl["target_item"], entity_id_hint="target_item")],
+            robot_link_capsules_world=[finger_cap],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_two_cam = scene_c.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
+        assert v_two_cam["decision"] == "clear", v_two_cam
+        assert v_two_cam["metrics"]["excluded_robot_capsule_hit_count"] >= 1, v_two_cam["metrics"]
+
+        aff_two_cam = scene_c.queries.entity_affordances(
+            "target_item",
+            seed_world_xyz_m=(0.30, 0.05, 0.02),
+            approach_height_m=0.10,
+        )
+        assert aff_two_cam["decision"] == "ready", aff_two_cam
+        assert len(aff_two_cam["proposals"]) >= 1
+    finally:
+        svc_c.shutdown()
+
+    # D) Real external overhanging obstacle outside robot_link_capsules_world MUST still return "blocked"!
+    shelf_bar = {"id": "shelf_bar", "bounds": (0.285, 0.315, 0.035, 0.065, 0.095, 0.125), "rgb": (50, 160, 80)}
+    f_obl_blk, _ = render_box_scene_rgbd(
+        camera_id="cam_oblique",
+        cam_pos=(0.0, -0.35, 0.35),
+        target=(0.30, 0.05, 0.06),
+        boxes=[target_box, finger_box, shelf_bar],
+        observation_ns=2_000_000_000,
+    )
+    f_side_blk, _ = render_box_scene_rgbd(
+        camera_id="cam_side",
+        cam_pos=(0.30, 0.45, 0.48),
+        target=(0.30, 0.05, 0.04),
+        boxes=[target_box, finger_box, shelf_bar],
+        observation_ns=2_000_000_000,
+    )
+    svc_d, _, scene_d = open_in_process_scene("self_cap_real_obstacle")
+    try:
+        scene_d.writer.ingest_frames(
+            [f_obl_blk, f_side_blk],
+            plane_hint=PlaneHint.horizontal(0.0),
+            robot_link_capsules_world=[finger_cap],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_real_blk = scene_d.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
+        assert v_real_blk["decision"] == "blocked", v_real_blk
+    finally:
+        svc_d.shutdown()
+
+
+def test_swept_clearance_honors_stored_robot_capsules_without_resending():
+    """check_swept_clearance must pass stored eff_robot_capsules on both head and historical paths."""
+    arm_box = {"id": "arm_link", "bounds": (0.10, 0.14, -0.02, 0.02, 0.06, 0.18), "rgb": (100, 105, 115)}
+    arm_cap = Capsule3D(p0_local_m=(0.12, 0.0, 0.06), p1_local_m=(0.12, 0.0, 0.18), radius_m=0.025)
+    f0, _ = render_box_scene_rgbd(
+        camera_id="cam_a",
+        cam_pos=(0.0, -0.50, 0.55),
+        target=(0.12, 0.0, 0.08),
+        boxes=[arm_box],
+        observation_ns=1_000_000_000,
+    )
+    f0_side, _ = render_box_scene_rgbd(
+        camera_id="cam_b",
+        cam_pos=(0.12, 0.50, 0.55),
+        target=(0.12, 0.0, 0.08),
+        boxes=[arm_box],
+        observation_ns=1_000_000_000,
+    )
+    f1, _ = render_box_scene_rgbd(
+        camera_id="cam_a",
+        cam_pos=(0.0, -0.50, 0.55),
+        target=(0.12, 0.0, 0.08),
+        boxes=[arm_box],
+        observation_ns=2_000_000_000,
+    )
+    f1_side, _ = render_box_scene_rgbd(
+        camera_id="cam_b",
+        cam_pos=(0.12, 0.50, 0.55),
+        target=(0.12, 0.0, 0.08),
+        boxes=[arm_box],
+        observation_ns=2_000_000_000,
+    )
+    svc, _, scene = open_in_process_scene("stored_rcaps_swept")
+    try:
+        # Ingest frame 0 WITHOUT capsules so the clearance snapshot retains arm_box voxels;
+        # then ingest frame 1 WITH capsules so _last_robot_link_capsules_world stores arm_cap.
+        r0 = scene.writer.ingest_frames(
+            [f0, f0_side],
+            plane_hint=PlaneHint.horizontal(0.0),
+            enable_clearance_field=True,
+            stride=1,
+        )
+        c_hist = SceneCursor.from_any(r0["cursor"])
+        tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.04), radius_m=0.015)
+
+        # Before capsules are registered, sweeping past arm_box is blocked.
+        v_pre = scene.queries.swept_clearance(
+            waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
+            tool_capsule=tool_cap,
+            exclude_support_plane_m=0.02,
+            safety_margin_m=0.005,
+        )
+        assert v_pre["decision"] == "blocked", v_pre
+
+        # Register robot_link_capsules_world on ingest_frames with enable_clearance_field=False so
+        # the retained clearance snapshot still has snap.robot_link_capsules_world == () while
+        # rt._last_robot_link_capsules_world stores [arm_cap]: specifically exercises
+        # volumetric_queries.py passing eff_robot_capsules to check_swept_clearance!
+        scene.writer.ingest_frames(
+            [f1, f1_side],
+            plane_hint=PlaneHint.horizontal(0.0),
+            robot_link_capsules_world=[arm_cap],
+            enable_clearance_field=False,
+            stride=1,
+        )
+        # Head cursor path (volumetric_queries.py:512)
+        v_head = scene.queries.swept_clearance(
+            waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
+            tool_capsule=tool_cap,
+            exclude_support_plane_m=0.02,
+            safety_margin_m=0.005,
+        )
+        assert v_head["decision"] != "blocked", v_head
+        assert v_head["metrics"]["excluded_robot_capsule_voxel_count"] >= 1, v_head["metrics"]
+
+        # Historical cursor / ephemeral_views path (volumetric_queries.py:469)
+        v_hist = scene.queries.swept_clearance(
+            waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
+            tool_capsule=tool_cap,
+            exclude_support_plane_m=0.02,
+            safety_margin_m=0.005,
+            at_cursor=c_hist,
+        )
+        assert v_hist["decision"] != "blocked", v_hist
+        assert v_hist["metrics"]["excluded_robot_capsule_voxel_count"] >= 1, v_hist["metrics"]
+    finally:
+        svc.shutdown()
+
 

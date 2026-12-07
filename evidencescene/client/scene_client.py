@@ -1295,6 +1295,7 @@ class SceneQueries:
         start_xyz_m: Sequence[float],
         target_xyz_m: Sequence[float],
         *,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
@@ -1304,6 +1305,7 @@ class SceneQueries:
             {
                 "start_xyz_m": list(start_xyz_m),
                 "target_xyz_m": list(target_xyz_m),
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,
@@ -1315,6 +1317,7 @@ class SceneQueries:
         entity_id: str,
         *,
         parallax_correction: bool = True,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         base_xy_m: Sequence[float] | None = None,
         r_vertical_max_m: float | None = None,
         preferred_reach_range_m: Sequence[float] | None = None,
@@ -1344,6 +1347,7 @@ class SceneQueries:
             {
                 "entity_id": entity_id,
                 "parallax_correction": bool(parallax_correction),
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 **reach.to_payload(),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
