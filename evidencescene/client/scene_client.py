@@ -280,7 +280,7 @@ class SceneWriter:
         camera_id: str | None = None,
         mask_hints: Sequence[Any] = (),
         polygon_xy_m: Sequence[Sequence[float]] | None = None,
-        union_with_bounds: bool = True,
+        union_with_bounds: bool = False,
         expand_footprint: bool = False,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,

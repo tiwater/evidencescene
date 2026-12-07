@@ -822,7 +822,7 @@ class SceneService:
                     camera_id=p.get("camera_id"),
                     mask_hints=raw_masks,
                     polygon_xy_m=p.get("polygon_xy_m"),
-                    union_with_bounds=bool(p.get("union_with_bounds", True)),
+                    union_with_bounds=bool(p.get("union_with_bounds", False)),
                     expand_footprint=bool(p.get("expand_footprint", False)),
                 )
                 return {

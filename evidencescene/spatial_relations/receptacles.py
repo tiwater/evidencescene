@@ -666,15 +666,16 @@ class ReceptacleRegistryMixin:
         camera_id: str | None = None,
         mask_hints: Sequence[Any] = (),
         polygon_xy_m: Sequence[Sequence[float]] | None = None,
-        union_with_bounds: bool = True,
+        union_with_bounds: bool = False,
         expand_footprint: bool = False,
     ) -> ReceptacleModel3D:
         """Register a first-class 3D container or surface receptacle with auto wall-peeling and MVCC sync.
 
         Supports axis-aligned bounds/center, entity OBB, seed reconstruction, explicit 2D world polygons
         (``polygon_xy_m``), and exact 2D calibrated pixel masks (``mask_bool_hw`` + ``camera_id`` or
-        ``mask_hints``) with morphological hole-closing (``binary_fill_holes``), optional union with
-        explicit bounds (``union_with_bounds=True``), and monotonic footprint expansion across frames
+        ``mask_hints``) with morphological hole-closing (``binary_fill_holes``), opt-in union with
+        explicit rectangular bounds (``union_with_bounds=True``; default ``False`` so circular plates/pans
+        do not inflate into circumscribing squares), and monotonic footprint expansion across frames
         (``expand_footprint=True``) so frame-0 occluding objects never carve or shrink the cavity.
         """
         rec = self._resolve_record(cursor)
