@@ -15,16 +15,27 @@ Provides two cleanly decoupled, lazy-loaded perception adapters built on Meta's
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-import hashlib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 import time
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
+from scipy import ndimage
 
 from evidencescene.spatial_state import ImageCandidate, SemanticObservation
 
 DEFAULT_SAM3_REPO_ID = "facebook/sam3"
+
+
+@dataclass(frozen=True)
+class ExternalBoxProposal:
+    """Optional external 2D box proposal (e.g. Grounding DINO) fused into SAM 3 concept segmentation."""
+
+    label: str
+    bbox_xyxy: tuple[float, float, float, float]
+    score: float = 0.5
+    source: str = "external"
 
 
 @dataclass(frozen=True)
@@ -35,6 +46,266 @@ class ConceptDetection:
     score: float
     bbox_xyxy: tuple[float, float, float, float]
     mask_bool_hw: np.ndarray
+    source: str = "sam3_text"
+    competing_labels: tuple[tuple[str, float], ...] = ()
+    suppressed_part_count: int = 0
+
+
+@dataclass(frozen=True)
+class MultiConceptSegmentationResult:
+    """Cross-concept resolved detections across multiple prompts and optional external box proposals."""
+
+    prompts: tuple[str, ...]
+    image_width: int
+    image_height: int
+    detections: tuple[ConceptDetection, ...]
+    suppressed_detections: tuple[ConceptDetection, ...]
+    latency_ms: float
+    model_id: str
+
+    def detections_for_label(self, label: str) -> tuple[ConceptDetection, ...]:
+        key = str(label).strip().casefold()
+        return tuple(d for d in self.detections if d.label.strip().casefold() == key)
+
+    def to_mask_hints(
+        self,
+        camera_id: str,
+        *,
+        source_id: str = "sam3",
+        include_label_as_entity_hint: bool = True,
+    ) -> list[Any]:
+        """Convert resolved detections into `EntityMaskHint2D` instances ready for `ingest_frames`."""
+        from evidencescene.volumetric.graph_types import EntityMaskHint2D
+
+        label_counts: dict[str, int] = {}
+        hints: list[Any] = []
+        for idx, det in enumerate(self.detections):
+            base_lbl = det.label.strip()
+            count = label_counts.get(base_lbl, 0)
+            label_counts[base_lbl] = count + 1
+            eid = (f"{base_lbl}_{count}" if count > 0 else base_lbl) if include_label_as_entity_hint else None
+            hints.append(
+                EntityMaskHint2D(
+                    camera_id=str(camera_id),
+                    mask_bool_hw=np.ascontiguousarray(det.mask_bool_hw, dtype=np.bool_),
+                    bbox_xyxy=det.bbox_xyxy,
+                    entity_id_hint=eid,
+                    hint_id=f"{det.source}:{base_lbl}:{idx}",
+                    source_id=str(source_id),
+                    confidence=float(det.score),
+                )
+            )
+        return hints
+
+
+def _box_iou_xyxy(a: Sequence[float], b: Sequence[float]) -> float:
+    ax0, ay0, ax1, ay1 = float(a[0]), float(a[1]), float(a[2]), float(a[3])
+    bx0, by0, bx1, by1 = float(b[0]), float(b[1]), float(b[2]), float(b[3])
+    ix0, iy0 = max(ax0, bx0), max(ay0, by0)
+    ix1, iy1 = min(ax1, bx1), min(ay1, by1)
+    inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+    if inter <= 0.0:
+        return 0.0
+    area_a = max(0.0, ax1 - ax0) * max(0.0, ay1 - ay0)
+    area_b = max(0.0, bx1 - bx0) * max(0.0, by1 - by0)
+    return float(inter / max(1e-9, area_a + area_b - inter))
+
+
+def _coerce_external_proposals(
+    proposals: Sequence[ExternalBoxProposal | Mapping[str, Any]] | None,
+) -> list[ExternalBoxProposal]:
+    out: list[ExternalBoxProposal] = []
+    if not proposals:
+        return out
+    for raw in proposals:
+        if isinstance(raw, ExternalBoxProposal):
+            out.append(raw)
+        elif isinstance(raw, Mapping):
+            box = raw.get("bbox_xyxy")
+            if box is None or len(box) != 4:
+                continue
+            out.append(
+                ExternalBoxProposal(
+                    label=str(raw.get("label", "")).strip(),
+                    bbox_xyxy=(float(box[0]), float(box[1]), float(box[2]), float(box[3])),
+                    score=float(raw.get("score", 0.5)),
+                    source=str(raw.get("source", "external")),
+                )
+            )
+    return out
+
+
+def suppress_cross_concept_splits(
+    candidates: Sequence[ConceptDetection],
+    *,
+    primary_threshold: float = 0.35,
+    min_whole_score: float = 0.18,
+    containment_threshold: float = 0.72,
+    whole_tile_coverage_min: float = 0.65,
+    single_subsumption_area_ratio_min: float = 0.55,
+    nms_iou_threshold: float = 0.60,
+    nms_iomin_threshold: float = 0.80,
+    max_seam_gap_px: int = 2,
+) -> tuple[tuple[ConceptDetection, ...], tuple[ConceptDetection, ...]]:
+    """Resolve cross-concept part splits and overlapping duplicates across open-vocabulary detections.
+
+    Two task-neutral geometric rules (zero category priors):
+      1. **Whole-object vs. split-parts subsumption:** If a whole-object detection ``W`` (even with
+         score in ``[min_whole_score, primary_threshold)``) contains ``>= 2`` strictly smaller
+         spatially contiguous part masks (connected within ``max_seam_gap_px``) whose union tiles
+         ``>= whole_tile_coverage_min`` of ``W``, ``W`` is promoted and the split parts are
+         suppressed. Separate disconnected objects sitting inside a larger tray/bowl are NEVER
+         merged because their union has ``>= 2`` disconnected components; a single small object
+         inside a larger bowl is NEVER suppressed because its area ratio is below
+         ``single_subsumption_area_ratio_min``.
+      2. **Cross-concept same-region NMS:** Among surviving detections ``>= primary_threshold``,
+         suppress lower-scoring duplicates with ``IoU >= nms_iou_threshold`` or
+         ``IoMin >= nms_iomin_threshold`` at comparable scale (area ratio ``>= 0.55``).
+    """
+    if not candidates:
+        return (), ()
+
+    n = len(candidates)
+    masks = [np.asarray(c.mask_bool_hw, dtype=np.bool_) for c in candidates]
+    areas = [int(np.count_nonzero(m)) for m in masks]
+
+    suppressed: set[int] = set()
+    promoted: set[int] = set()
+    competing_map: dict[int, list[tuple[str, float]]] = {i: list(c.competing_labels) for i, c in enumerate(candidates)}
+    part_count_map: dict[int, int] = {i: int(c.suppressed_part_count) for i, c in enumerate(candidates)}
+    source_override: dict[int, str] = {}
+
+    # Step 1: Evaluate whole-object candidates (prioritize high-score, then larger clean whole bodies)
+    whole_order = sorted(
+        range(n),
+        key=lambda i: (
+            1 if candidates[i].score >= primary_threshold else 0,
+            1 if candidates[i].source in ("sam3_box_prompt", "external_box_fallback") else 0,
+            candidates[i].score,
+            areas[i],
+        ),
+        reverse=True,
+    )
+    struct_3x3 = np.ones((3, 3), dtype=np.bool_)
+
+    for w_idx in whole_order:
+        if w_idx in suppressed or areas[w_idx] < 16:
+            continue
+        w_cand = candidates[w_idx]
+        if w_cand.score < float(min_whole_score):
+            continue
+        w_mask = masks[w_idx]
+        w_area = areas[w_idx]
+
+        # Find all strictly smaller masks contained inside W
+        contained_parts: list[int] = []
+        for p_idx in range(n):
+            if p_idx == w_idx or p_idx in suppressed or areas[p_idx] == 0:
+                continue
+            if areas[p_idx] >= int(0.88 * w_area):
+                continue
+            inter = int(np.count_nonzero(masks[p_idx] & w_mask))
+            if inter / float(areas[p_idx]) >= float(containment_threshold):
+                contained_parts.append(p_idx)
+
+        if len(contained_parts) >= 2:
+            # Verify >=2 contained parts form ONE contiguous 2D body (<= max_seam_gap_px) that tiles W.
+            # Evaluating per connected component prevents unrelated speckles from blocking promotion
+            # while guaranteeing disconnected objects inside a tray/bowl NEVER trigger promotion.
+            union_all = np.zeros_like(w_mask, dtype=np.bool_)
+            for p_idx in contained_parts:
+                union_all |= masks[p_idx]
+            if int(max_seam_gap_px) > 0:
+                bridged = ndimage.binary_dilation(union_all, structure=struct_3x3, iterations=int(max_seam_gap_px))
+            else:
+                bridged = union_all
+            lbl_u, n_comp = ndimage.label(bridged, structure=struct_3x3)
+            best_comp_parts: list[int] | None = None
+            best_comp_cov = 0.0
+            for cid in range(1, n_comp + 1):
+                comp_mask = lbl_u == cid
+                comp_parts = [p_idx for p_idx in contained_parts if np.any(masks[p_idx] & comp_mask)]
+                if len(comp_parts) < 2:
+                    continue
+                comp_union = np.zeros_like(w_mask, dtype=np.bool_)
+                for p_idx in comp_parts:
+                    comp_union |= masks[p_idx]
+                cov = int(np.count_nonzero(comp_union & w_mask)) / float(w_area)
+                if cov >= float(whole_tile_coverage_min) and cov > best_comp_cov:
+                    best_comp_cov = cov
+                    best_comp_parts = comp_parts
+            if best_comp_parts is not None:
+                # Promote W and suppress its contiguous split parts
+                promoted.add(w_idx)
+                if w_cand.score < float(primary_threshold):
+                    source_override[w_idx] = "sam3_hybrid_promoted"
+                for p_idx in best_comp_parts:
+                    suppressed.add(p_idx)
+                    p_c = candidates[p_idx]
+                    competing_map[w_idx].append((p_c.label, float(p_c.score)))
+                    part_count_map[w_idx] += 1
+                continue
+
+        # Single-part subsumption ONLY when P covers a comparable fraction of W (>= 0.55) and W is competitive
+        if len(contained_parts) == 1 and w_cand.score >= float(primary_threshold):
+            p_idx = contained_parts[0]
+            p_c = candidates[p_idx]
+            inter = int(np.count_nonzero(masks[p_idx] & w_mask))
+            if (inter / float(w_area)) >= float(single_subsumption_area_ratio_min) and w_cand.score >= 0.85 * p_c.score:
+                suppressed.add(p_idx)
+                competing_map[w_idx].append((p_c.label, float(p_c.score)))
+                part_count_map[w_idx] += 1
+
+    # Step 2: Filter surviving candidates to >= primary_threshold (unless explicitly promoted in Step 1)
+    survivors_pre = [
+        i
+        for i in range(n)
+        if i not in suppressed and areas[i] > 0 and (i in promoted or candidates[i].score >= float(primary_threshold))
+    ]
+    # Sort descending by (promoted_with_parts > 0, score, area)
+    survivors_pre.sort(
+        key=lambda i: (1 if i in promoted else 0, candidates[i].score, areas[i]),
+        reverse=True,
+    )
+
+    kept_indices: list[int] = []
+    for idx in survivors_pre:
+        if idx in suppressed:
+            continue
+        m_i = masks[idx]
+        a_i = areas[idx]
+        is_dup = False
+        for k_idx in kept_indices:
+            m_k = masks[k_idx]
+            a_k = areas[k_idx]
+            inter = int(np.count_nonzero(m_i & m_k))
+            if inter == 0:
+                continue
+            union = a_i + a_k - inter
+            iou = inter / float(max(1, union))
+            iomin = inter / float(max(1, min(a_i, a_k)))
+            area_ratio = min(a_i, a_k) / float(max(1, max(a_i, a_k)))
+            if iou >= float(nms_iou_threshold) or (
+                iomin >= float(nms_iomin_threshold) and area_ratio >= float(single_subsumption_area_ratio_min)
+            ):
+                suppressed.add(idx)
+                competing_map[k_idx].append((candidates[idx].label, float(candidates[idx].score)))
+                is_dup = True
+                break
+        if not is_dup:
+            kept_indices.append(idx)
+
+    kept_dets = tuple(
+        replace(
+            candidates[i],
+            source=source_override.get(i, candidates[i].source),
+            competing_labels=tuple(competing_map[i]),
+            suppressed_part_count=int(part_count_map[i]),
+        )
+        for i in kept_indices
+    )
+    suppressed_dets = tuple(candidates[i] for i in range(n) if i in suppressed)
+    return kept_dets, suppressed_dets
 
 
 @dataclass(frozen=True)
@@ -301,6 +572,255 @@ class SAM3ConceptSegmenter:
             image_width=int(width),
             image_height=int(height),
             detections=tuple(detections),
+            latency_ms=round(latency_ms, 3),
+            model_id=self.model_id,
+        )
+
+    def segment_concepts(
+        self,
+        image_rgb: np.ndarray | Any,
+        prompts: Sequence[str],
+        *,
+        threshold: float = 0.35,
+        low_threshold: float = 0.18,
+        mask_threshold: float = 0.5,
+        external_proposals: Sequence[ExternalBoxProposal | Mapping[str, Any]] = (),
+        box_fallback_iou_threshold: float = 0.30,
+        allow_box_mask_fallback: bool = True,
+        containment_threshold: float = 0.72,
+        whole_tile_coverage_min: float = 0.65,
+        nms_iou_threshold: float = 0.60,
+        nms_iomin_threshold: float = 0.80,
+        max_seam_gap_px: int = 2,
+    ) -> MultiConceptSegmentationResult:
+        """Segment multiple concepts in one shared-vision pass with cross-concept anti-split & optional box fusion.
+
+        Reuses ``Sam3Model.get_vision_features`` once per image across all concept prompts and
+        optional ``external_proposals`` (e.g., Grounding DINO boxes for low-res 3DGS recall),
+        then resolves conflicting part splits via :func:`suppress_cross_concept_splits`.
+        """
+        from PIL import Image
+
+        if isinstance(image_rgb, np.ndarray):
+            if image_rgb.ndim != 3 or image_rgb.shape[2] != 3 or image_rgb.dtype != np.uint8:
+                raise ValueError(f"Expected uint8 (H, W, 3) RGB image, got {image_rgb.shape} {image_rgb.dtype}")
+            pil_img = Image.fromarray(image_rgb, mode="RGB")
+        else:
+            pil_img = image_rgb.convert("RGB")
+        width, height = pil_img.size
+
+        ext_list = _coerce_external_proposals(external_proposals)
+        clean_prompts: list[str] = []
+        seen_p: set[str] = set()
+        for raw_p in prompts:
+            sp = str(raw_p).strip()
+            if sp and sp.casefold() not in seen_p:
+                clean_prompts.append(sp)
+                seen_p.add(sp.casefold())
+        for ext in ext_list:
+            if ext.label and ext.label.casefold() not in seen_p:
+                clean_prompts.append(ext.label)
+                seen_p.add(ext.label.casefold())
+
+        if not clean_prompts and not ext_list:
+            return MultiConceptSegmentationResult(
+                prompts=(),
+                image_width=int(width),
+                image_height=int(height),
+                detections=(),
+                suppressed_detections=(),
+                latency_ms=0.0,
+                model_id=self.model_id,
+            )
+
+        model, processor = self._ensure_loaded()
+        eff_low = min(float(low_threshold), float(threshold))
+        t0 = time.perf_counter()
+
+        # Encode vision features ONCE when running on a real Sam3Model supporting get_vision_features
+        vision_embeds: Any = None
+        orig_sizes: list[list[int]] = [[height, width]]
+        use_shared_vis = self._device != "mock" and hasattr(model, "get_vision_features")
+        if use_shared_vis:
+            import torch
+
+            inp_vis = processor(images=pil_img, return_tensors="pt").to(self._device)
+            orig_sizes = inp_vis["original_sizes"].tolist()
+            if self._device.startswith("cuda"):
+                torch.cuda.synchronize()
+            with torch.inference_mode(), torch.autocast(
+                device_type="cuda" if self._device.startswith("cuda") else "cpu",
+                dtype=self._torch_dtype,
+                enabled=self._device.startswith("cuda") and self._torch_dtype in (torch.bfloat16, torch.float16),
+            ):
+                vision_embeds = model.get_vision_features(pixel_values=inp_vis["pixel_values"])
+
+        def _extract_post(post: Mapping[str, Any], *, label: str, source: str) -> list[ConceptDetection]:
+            raw_masks = post["masks"]
+            raw_boxes = post["boxes"]
+            raw_scores = post["scores"]
+            if len(raw_scores) == 0:
+                return []
+            masks_np = raw_masks.bool().cpu().numpy() if hasattr(raw_masks, "cpu") else np.asarray(raw_masks, dtype=bool)
+            boxes_np = raw_boxes.float().cpu().numpy() if hasattr(raw_boxes, "cpu") else np.asarray(raw_boxes, dtype=np.float32)
+            scores_np = raw_scores.float().cpu().numpy() if hasattr(raw_scores, "cpu") else np.asarray(raw_scores, dtype=np.float32)
+            out_dets: list[ConceptDetection] = []
+            for idx in np.argsort(scores_np)[::-1]:
+                m = np.ascontiguousarray(masks_np[int(idx)], dtype=np.bool_)
+                if m.shape != (height, width) or not np.any(m):
+                    continue
+                b = boxes_np[int(idx)]
+                out_dets.append(
+                    ConceptDetection(
+                        label=label,
+                        score=float(scores_np[int(idx)]),
+                        bbox_xyxy=(float(b[0]), float(b[1]), float(b[2]), float(b[3])),
+                        mask_bool_hw=m,
+                        source=source,
+                    )
+                )
+            return out_dets
+
+        def _run_decoder(
+            *,
+            text: str | None = None,
+            box_xyxy: tuple[float, float, float, float] | None = None,
+            post_thresh: float = eff_low,
+        ) -> list[ConceptDetection]:
+            lbl = text or ""
+            src = "sam3_box_prompt" if box_xyxy is not None else "sam3_text"
+            if self._device == "mock":
+                pk: dict[str, Any] = {"images": pil_img, "return_tensors": "pt"}
+                if text is not None:
+                    pk["text"] = text
+                if box_xyxy is not None:
+                    pk["input_boxes"] = [[list(box_xyxy)]]
+                    pk["input_boxes_labels"] = [[1]]
+                inp = processor(**pk)
+                out = model(**inp)
+                tsizes = inp.get("original_sizes", [[height, width]])
+                if hasattr(tsizes, "tolist"):
+                    tsizes = tsizes.tolist()
+                post = processor.post_process_instance_segmentation(
+                    out, threshold=float(post_thresh), mask_threshold=float(mask_threshold), target_sizes=tsizes
+                )[0]
+                return _extract_post(post, label=lbl, source=src)
+
+            import torch
+
+            if use_shared_vis and box_xyxy is None and text is not None:
+                inp_t = processor(text=text, return_tensors="pt").to(self._device)
+                fwd_kwargs: dict[str, Any] = {
+                    "vision_embeds": vision_embeds,
+                    "input_ids": inp_t["input_ids"],
+                    "attention_mask": inp_t["attention_mask"],
+                }
+                tsizes = orig_sizes
+            else:
+                pk = {"images": pil_img, "return_tensors": "pt"}
+                if text is not None:
+                    pk["text"] = text
+                if box_xyxy is not None:
+                    pk["input_boxes"] = [[list(box_xyxy)]]
+                    pk["input_boxes_labels"] = [[1]]
+                inp_b = processor(**pk).to(self._device)
+                tsizes = inp_b["original_sizes"].tolist()
+                if use_shared_vis:
+                    fwd_kwargs = {
+                        "vision_embeds": vision_embeds,
+                        **{k: v for k, v in inp_b.items() if k not in ("pixel_values", "original_sizes")},
+                    }
+                else:
+                    fwd_kwargs = dict(inp_b)
+            with torch.inference_mode(), torch.autocast(
+                device_type="cuda" if self._device.startswith("cuda") else "cpu",
+                dtype=self._torch_dtype,
+                enabled=self._device.startswith("cuda") and self._torch_dtype in (torch.bfloat16, torch.float16),
+            ):
+                out = model(**fwd_kwargs)
+            post = processor.post_process_instance_segmentation(
+                out, threshold=float(post_thresh), mask_threshold=float(mask_threshold), target_sizes=tsizes
+            )[0]
+            return _extract_post(post, label=lbl, source=src)
+
+        raw_candidates: list[ConceptDetection] = []
+        for prompt in clean_prompts:
+            raw_candidates.extend(_run_decoder(text=prompt, post_thresh=eff_low))
+
+        # External proposal-box hybrid fusion (recovers low-res 3DGS recall and whole-object boxes)
+        for ext in ext_list:
+            ext_lbl = ext.label or (clean_prompts[0] if clean_prompts else "object")
+            best_same_iou = max(
+                (
+                    _box_iou_xyxy(d.bbox_xyxy, ext.bbox_xyxy)
+                    for d in raw_candidates
+                    if d.label.casefold() == ext_lbl.casefold() and d.score >= float(threshold)
+                ),
+                default=0.0,
+            )
+            if best_same_iou >= max(0.60, float(box_fallback_iou_threshold)):
+                continue
+
+            # Prompt SAM 3 with box+text (then box-only), selecting ONLY the single instance matching ext.bbox_xyxy
+            # (critical because Sam3Model PCS treats input_boxes as an image-wide visual exemplar!).
+            matched_box_det: ConceptDetection | None = None
+            for box_text in ((ext_lbl, None) if ext_lbl else (None,)):
+                cands_b = _run_decoder(text=box_text, box_xyxy=ext.bbox_xyxy, post_thresh=eff_low)
+                best_pair: tuple[float, ConceptDetection] | None = None
+                for cb in cands_b:
+                    biou = _box_iou_xyxy(cb.bbox_xyxy, ext.bbox_xyxy)
+                    if biou >= float(box_fallback_iou_threshold):
+                        if best_pair is None or biou > best_pair[0]:
+                            best_pair = (biou, cb)
+                if best_pair is not None:
+                    cb = best_pair[1]
+                    fused_score = min(0.99, max(float(cb.score), float(ext.score)))
+                    matched_box_det = replace(cb, label=ext_lbl, score=fused_score, source="sam3_box_prompt")
+                    break
+
+            if matched_box_det is not None:
+                raw_candidates.append(matched_box_det)
+            elif allow_box_mask_fallback and float(ext.score) >= float(threshold):
+                x0, y0, x1, y1 = ext.bbox_xyxy
+                u0 = max(0, min(width, int(np.floor(x0))))
+                u1 = max(u0 + 1, min(width, int(np.ceil(x1))))
+                v0 = max(0, min(height, int(np.floor(y0))))
+                v1 = max(v0 + 1, min(height, int(np.ceil(y1))))
+                m_box = np.zeros((height, width), dtype=np.bool_)
+                m_box[v0:v1, u0:u1] = True
+                if np.any(m_box):
+                    raw_candidates.append(
+                        ConceptDetection(
+                            label=ext_lbl,
+                            score=float(ext.score),
+                            bbox_xyxy=(float(u0), float(v0), float(u1), float(v1)),
+                            mask_bool_hw=m_box,
+                            source="external_box_fallback",
+                        )
+                    )
+
+        if self._device != "mock" and self._device.startswith("cuda"):
+            import torch
+
+            torch.cuda.synchronize()
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+
+        kept_dets, suppressed_dets = suppress_cross_concept_splits(
+            raw_candidates,
+            primary_threshold=float(threshold),
+            min_whole_score=float(eff_low),
+            containment_threshold=float(containment_threshold),
+            whole_tile_coverage_min=float(whole_tile_coverage_min),
+            nms_iou_threshold=float(nms_iou_threshold),
+            nms_iomin_threshold=float(nms_iomin_threshold),
+            max_seam_gap_px=int(max_seam_gap_px),
+        )
+        return MultiConceptSegmentationResult(
+            prompts=tuple(clean_prompts),
+            image_width=int(width),
+            image_height=int(height),
+            detections=kept_dets,
+            suppressed_detections=suppressed_dets,
             latency_ms=round(latency_ms, 3),
             model_id=self.model_id,
         )

@@ -336,6 +336,7 @@ def run_entity_affordance_query(
     parallax_correction: bool = True,
     base_xy_m: Sequence[float] | None = None,
     r_vertical_max_m: float | None = None,
+    preferred_reach_range_m: Sequence[float] | None = None,
     max_approach_tilt_rad: float = 0.0,
     open_jaw_span_m: float | None = None,
     finger_pad_length_m: float = 0.045,
@@ -956,6 +957,11 @@ def run_entity_affordance_query(
             approach_height_m=approach_height_m,
             base_xy_m=base_xy_m,
             r_vertical_max_m=r_vertical_max_m,
+            preferred_reach_range_m=(
+                (float(preferred_reach_range_m[0]), float(preferred_reach_range_m[1]))
+                if preferred_reach_range_m is not None
+                else None
+            ),
             decision_ns=decision_ns,
             decision_clock_id=decision_clock_id,
             maximum_age_ns=maximum_age_ns,
@@ -1346,6 +1352,11 @@ def run_entity_affordance_query(
             maximum_age_ns=maximum_age_ns,
             best_approach=best_approach,
         )
+    if preferred_reach_range_m is not None:
+        reach_metrics["preferred_reach_range_m"] = [
+            round(float(preferred_reach_range_m[0]), 5),
+            round(float(preferred_reach_range_m[1]), 5),
+        ]
 
     # 5. Unified 6-DoF pose enrichment, ClearanceField neighbor check, and deterministic rejection lattice
     rejections = GraspRejectionTracker()

@@ -19,10 +19,13 @@ from evidencescene.perception.sam3_segmenter import (
     DEFAULT_SAM3_REPO_ID,
     ConceptDetection,
     ConceptSegmentationResult,
+    ExternalBoxProposal,
+    MultiConceptSegmentationResult,
     SAM3ConceptSegmenter,
     SAM3TrackedMask,
     SAM3VideoMaskTracker,
     prune_sam3_tracker_session,
+    suppress_cross_concept_splits,
 )
 
 __all__ = [
@@ -31,7 +34,9 @@ __all__ = [
     "DEFAULT_SAM3_REPO_ID",
     "DEFAULT_STEREO_ONNX_FILENAME",
     "DEFAULT_STEREO_REPO_ID",
+    "ExternalBoxProposal",
     "FastFoundationStereoEstimator",
+    "MultiConceptSegmentationResult",
     "SAM3ConceptSegmenter",
     "SAM3TrackedMask",
     "SAM3VideoMaskTracker",
@@ -39,4 +44,5 @@ __all__ = [
     "disparity_to_depth_and_valid_mask",
     "prepare_stereo_pair_imagenet",
     "prune_sam3_tracker_session",
+    "suppress_cross_concept_splits",
 ]

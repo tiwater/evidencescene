@@ -711,6 +711,7 @@ class SceneService:
                         if p.get("receptacle_residual_min_height_m") is not None
                         else None
                     ),
+                    anti_split_3d=p.get("anti_split_3d", "auto"),
                 )
                 return json_sanitize(res)
 
@@ -1513,6 +1514,7 @@ class SceneService:
                 parallax_correction=bool(p.get("parallax_correction", True)),
                 base_xy_m=reach.base_xy_m,
                 r_vertical_max_m=reach.r_vertical_max_m,
+                preferred_reach_range_m=reach.preferred_reach_range_m,
                 max_approach_tilt_rad=reach.max_approach_tilt_rad,
                 open_jaw_span_m=reach.open_jaw_span_m,
                 finger_pad_length_m=reach.finger_pad_length_m,
@@ -1584,6 +1586,7 @@ class SceneService:
                 parallax_correction=bool(p.get("parallax_correction", True)),
                 base_xy_m=reach.base_xy_m,
                 r_vertical_max_m=reach.r_vertical_max_m,
+                preferred_reach_range_m=reach.preferred_reach_range_m,
                 max_approach_tilt_rad=reach.max_approach_tilt_rad,
                 open_jaw_span_m=reach.open_jaw_span_m,
                 finger_pad_length_m=reach.finger_pad_length_m,

@@ -262,6 +262,7 @@ class IngestPipelineMixin:
         unmerge_crowded_clusters: str | bool = "auto",
         far_plane_is_free_space: bool | None = None,
         receptacle_residual_min_height_m: float | None = None,
+        anti_split_3d: str | bool = "auto",
     ) -> dict[str, Any]:
         """Commit a synchronized acquisition. Timestamped frames can supply the bundle clock and time."""
         if clock_id is None or observation_ns is None:
@@ -305,6 +306,7 @@ class IngestPipelineMixin:
             unmerge_crowded_clusters=unmerge_crowded_clusters,
             far_plane_is_free_space=far_plane_is_free_space,
             receptacle_residual_min_height_m=receptacle_residual_min_height_m,
+            anti_split_3d=anti_split_3d,
         )
 
 
@@ -339,6 +341,7 @@ class IngestPipelineMixin:
         unmerge_crowded_clusters: str | bool = "auto",
         far_plane_is_free_space: bool | None = None,
         receptacle_residual_min_height_m: float | None = None,
+        anti_split_3d: str | bool = "auto",
     ) -> dict[str, Any]:
         """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
@@ -1057,6 +1060,7 @@ class IngestPipelineMixin:
                         receptacle_bounds_xy=receptacle_bounds_snap,
                         registered_receptacles=registered_receptacles_snap,
                         receptacle_residual_min_height_m=receptacle_residual_min_height_m,
+                        anti_split_3d=anti_split_3d,
                     )
                     volumetric_graph_ms = (time.perf_counter() - t_vg0) * 1000.0
                     vol_states = vol_res.entity_states_3d

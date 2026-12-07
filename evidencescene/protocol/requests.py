@@ -30,6 +30,17 @@ def _opt_xy(val: Sequence[Any] | None) -> tuple[float, float] | None:
     return (float(val[0]), float(val[1]))
 
 
+def _opt_range(val: Sequence[Any] | None) -> tuple[float, float] | None:
+    if val is None:
+        return None
+    if len(val) != 2:
+        raise ValueError(f"preferred_reach_range_m must have length 2, got {val!r}")
+    lo, hi = float(val[0]), float(val[1])
+    if lo < 0.0 or hi < lo:
+        raise ValueError(f"preferred_reach_range_m must satisfy 0 <= min <= max, got {(lo, hi)!r}")
+    return (lo, hi)
+
+
 def _opt_xyz(val: Sequence[Any] | None) -> tuple[float, float, float] | None:
     if val is None:
         return None
@@ -48,6 +59,7 @@ class ReachCapabilitySpec:
 
     base_xy_m: tuple[float, float] | None = None
     r_vertical_max_m: float | None = None
+    preferred_reach_range_m: tuple[float, float] | None = None
     max_approach_tilt_rad: float = 0.0
     open_jaw_span_m: float | None = None
     finger_pad_length_m: float = 0.045
@@ -57,6 +69,11 @@ class ReachCapabilitySpec:
         return {
             "base_xy_m": [float(self.base_xy_m[0]), float(self.base_xy_m[1])] if self.base_xy_m is not None else None,
             "r_vertical_max_m": float(self.r_vertical_max_m) if self.r_vertical_max_m is not None else None,
+            "preferred_reach_range_m": (
+                [float(self.preferred_reach_range_m[0]), float(self.preferred_reach_range_m[1])]
+                if self.preferred_reach_range_m is not None
+                else None
+            ),
             "max_approach_tilt_rad": float(self.max_approach_tilt_rad),
             "open_jaw_span_m": float(self.open_jaw_span_m) if self.open_jaw_span_m is not None else None,
             "finger_pad_length_m": float(self.finger_pad_length_m),
@@ -68,6 +85,7 @@ class ReachCapabilitySpec:
         return cls(
             base_xy_m=_opt_xy(payload.get("base_xy_m")),
             r_vertical_max_m=_opt_float(payload.get("r_vertical_max_m")),
+            preferred_reach_range_m=_opt_range(payload.get("preferred_reach_range_m")),
             max_approach_tilt_rad=float(payload.get("max_approach_tilt_rad", 0.0)),
             open_jaw_span_m=_opt_float(payload.get("open_jaw_span_m")),
             finger_pad_length_m=float(payload.get("finger_pad_length_m", 0.045)),

@@ -22,6 +22,7 @@ from evidencescene.volumetric.clearance_field import (
     normalize_world_capsules,
 )
 from evidencescene.volumetric.entity_graph import (
+    ANTI_SPLIT_3D_MODES,
     DELTA_CLASSES,
     ENTITY_VISIBILITY_STATES,
     VOLUMETRIC_RELATIONS,
@@ -37,6 +38,7 @@ from evidencescene.volumetric.entity_graph import (
     build_volumetric_entity_graph,
     compute_scene_delta,
     deduplicate_cavity_entities_3d,
+    detect_and_merge_3d_split_masks,
     estimate_standing_shaft_3d,
     fit_oriented_box_3d,
     project_rgb_mask_to_plane,
@@ -71,6 +73,7 @@ from evidencescene.volumetric.visual_odometry import (
 )
 
 __all__ = [
+    "ANTI_SPLIT_3D_MODES",
     "BimodalForegroundProfile",
     "CLEARANCE_DECISIONS",
     "CalibratedViewAdapter",
@@ -111,6 +114,7 @@ __all__ = [
     "build_volumetric_entity_graph",
     "compute_scene_delta",
     "deduplicate_cavity_entities_3d",
+    "detect_and_merge_3d_split_masks",
     "estimate_standing_shaft_3d",
     "extract_bimodal_foreground",
     "fit_oriented_box_3d",

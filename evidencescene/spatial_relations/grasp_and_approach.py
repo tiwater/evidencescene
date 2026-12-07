@@ -656,6 +656,7 @@ class GraspApproachMixin:
         parallax_correction: bool = True,
         base_xy_m: Sequence[float] | None = None,
         r_vertical_max_m: float | None = None,
+        preferred_reach_range_m: Sequence[float] | None = None,
         max_approach_tilt_rad: float = 0.0,
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,

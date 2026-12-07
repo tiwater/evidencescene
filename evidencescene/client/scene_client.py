@@ -87,6 +87,7 @@ class SceneWriter:
         unmerge_crowded_clusters: str | bool = "auto",
         far_plane_is_free_space: bool | None = None,
         receptacle_residual_min_height_m: float | None = None,
+        anti_split_3d: str | bool = "auto",
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -118,6 +119,7 @@ class SceneWriter:
             "receptacle_residual_min_height_m": (
                 float(receptacle_residual_min_height_m) if receptacle_residual_min_height_m is not None else None
             ),
+            "anti_split_3d": anti_split_3d,
             "transaction_id": transaction_id,
         }
         return self._transport.write(
@@ -1290,6 +1292,7 @@ class SceneQueries:
         parallax_correction: bool = True,
         base_xy_m: Sequence[float] | None = None,
         r_vertical_max_m: float | None = None,
+        preferred_reach_range_m: Sequence[float] | None = None,
         max_approach_tilt_rad: float = 0.0,
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,
@@ -1301,6 +1304,11 @@ class SceneQueries:
         reach = ReachCapabilitySpec(
             base_xy_m=(float(base_xy_m[0]), float(base_xy_m[1])) if base_xy_m is not None else None,
             r_vertical_max_m=float(r_vertical_max_m) if r_vertical_max_m is not None else None,
+            preferred_reach_range_m=(
+                (float(preferred_reach_range_m[0]), float(preferred_reach_range_m[1]))
+                if preferred_reach_range_m is not None
+                else None
+            ),
             max_approach_tilt_rad=float(max_approach_tilt_rad),
             open_jaw_span_m=float(open_jaw_span_m) if open_jaw_span_m is not None else None,
             finger_pad_length_m=float(finger_pad_length_m),
@@ -1332,6 +1340,7 @@ class SceneQueries:
         robot_link_capsules_world: Sequence[Any] | None = None,
         base_xy_m: Sequence[float] | None = None,
         r_vertical_max_m: float | None = None,
+        preferred_reach_range_m: Sequence[float] | None = None,
         max_approach_tilt_rad: float = 0.0,
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,
@@ -1345,6 +1354,11 @@ class SceneQueries:
         reach = ReachCapabilitySpec(
             base_xy_m=(float(base_xy_m[0]), float(base_xy_m[1])) if base_xy_m is not None else None,
             r_vertical_max_m=float(r_vertical_max_m) if r_vertical_max_m is not None else None,
+            preferred_reach_range_m=(
+                (float(preferred_reach_range_m[0]), float(preferred_reach_range_m[1]))
+                if preferred_reach_range_m is not None
+                else None
+            ),
             max_approach_tilt_rad=float(max_approach_tilt_rad),
             open_jaw_span_m=float(open_jaw_span_m) if open_jaw_span_m is not None else None,
             finger_pad_length_m=float(finger_pad_length_m),

@@ -62,10 +62,13 @@ from evidencescene.volumetric.graph_types import (
     _lab_similarity,
 )
 from evidencescene.volumetric.pile_clustering import (
+    ANTI_SPLIT_3D_MODES,
     _cluster_mask_free_3d,
     _estimate_monocular_2d_table_contacts,
     _extract_mask_proposals_3d,
+    _normalize_anti_split_mode,
     _unmerge_crowded_pile_cluster,
+    detect_and_merge_3d_split_masks,
 )
 from evidencescene.volumetric.scene_delta import (
     _symmetric_obb_rotation_deg,
@@ -100,6 +103,7 @@ def build_volumetric_entity_graph(
     receptacle_bounds_xy: Sequence[tuple[float, float, float, float]] = (),
     registered_receptacles: Sequence[Mapping[str, Any]] = (),
     receptacle_residual_min_height_m: float | None = None,
+    anti_split_3d: str | bool = "auto",
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
@@ -113,6 +117,7 @@ def build_volumetric_entity_graph(
     if req_mode not in ("auto", "mask_free", "mask_assisted", "hybrid"):
         raise ValueError(f"Unsupported clustering_mode {clustering_mode!r}")
     unmerge_mode_norm = _normalize_unmerge_mode(unmerge_crowded_clusters)
+    anti_split_mode_norm = _normalize_anti_split_mode(anti_split_3d)
     if not views:
         return VolumetricEntityGraphResult(
             entity_states_3d=MappingProxyType({}),
@@ -221,17 +226,24 @@ def build_volumetric_entity_graph(
     residual_table_count = 0
     residual_receptacle_count = 0
     monocular_contacts: list[dict[str, Any]] = []
+    anti_split_summary: dict[str, Any] = {
+        "anti_split_3d": anti_split_mode_norm,
+        "anti_split_merges": 0,
+        "anti_split_merged_pairs": 0,
+        "label_ambiguity_entities": 0,
+    }
     use_masks = bool(mask_hints) and req_mode != "mask_free"
     use_hybrid = req_mode == "hybrid" and (bool(mask_hints) or bool(norm_recs))
     if use_masks or use_hybrid:
         mode = "hybrid" if use_hybrid else "mask_assisted"
         if use_masks:
-            raw_clusters = _extract_mask_proposals_3d(
+            raw_clusters, anti_split_summary = _extract_mask_proposals_3d(
                 views_by_id,
                 mask_hints,
                 support_plane_z_m=z_plane,
                 min_cluster_points=min(min_cluster_points, 10),
                 voxel_size_m=voxel_size_m,
+                anti_split_3d=anti_split_mode_norm,
             )
             if roi_bounds_m is not None and raw_clusters:
                 (x0, x1), (y0, y1), (z0, z1) = roi_bounds_m
@@ -545,6 +557,7 @@ def build_volumetric_entity_graph(
                 "provenance": rc["provenance"],
                 "cavity": rc["cavity"],
                 "support_zone": eff_support_zone,
+                "anti_split_metrics": rc.get("anti_split_metrics"),
             }
         )
 
@@ -935,6 +948,8 @@ def build_volumetric_entity_graph(
         meta["is_tall_standing"] = bool(shaft_info["is_tall_standing"])
         cand_zone = str(cand.get("support_zone") or "table")
         meta["support_zone"] = cand_zone
+        if cand.get("anti_split_metrics"):
+            meta.update(cand["anti_split_metrics"])
         states_3d[eid] = ObjectState3D(
             entity_id=eid,
             obb=cand["obb"],
@@ -1025,6 +1040,10 @@ def build_volumetric_entity_graph(
             "residual_receptacle_entity_count": int(residual_receptacle_count),
             "pile_unmerged_entity_count": int(pile_unmerged_count),
             "unmerge_crowded_clusters": unmerge_mode_norm,
+            "anti_split_3d": anti_split_mode_norm,
+            "anti_split_merges": int(anti_split_summary.get("anti_split_merges", 0)),
+            "anti_split_merged_pairs": int(anti_split_summary.get("anti_split_merged_pairs", 0)),
+            "label_ambiguity_entities": int(anti_split_summary.get("label_ambiguity_entities", 0)),
             "monocular_2d_table_contact_count": len(monocular_contacts),
             "monocular_2d_table_contacts": monocular_contacts,
             "roi_clipped": roi_bounds_m is not None,
