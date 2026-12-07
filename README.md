@@ -2,10 +2,10 @@
 
 # EvidenceScene: The Spatial Engine for Robot Agents
 
-**Tiwater · v4.0.0**<br>
+**Tiwater · v4.5.0**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide (v4)**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
+[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide (v4.5)**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
 
 </div>
 
@@ -197,7 +197,7 @@ The runtime can publish estimates from the following RGB-D tracking, observabili
 6. **Layered 3D Structural Affordances & Dataset Catalog (`evidencescene.affordance`, `evidencescene/data/default_affordance_catalog.json`):** Class-agnostic 3D geometry extraction (hollow rims + offset vectors, protruding handles, tapered necks, SVD plane normals, directional sub-regions, prismatic & revolute articulation) layered under a dataset-derived 41-archetype physical prior catalog (YCB/GSO/PartNet-Mobility/3D AffordanceNet/UMD/LVIS) with strict conflict interception, candidate discovery, and lightweight 2D→3D part-projection hooks (`project_2d_part_hints_to_3d`, `avoid_parts`).
 
 <div align="center">
-  <img src="docs/assets/figures/evidencescene_architecture.svg" alt="EvidenceScene Architecture" width="94%"/>
+  <img src="docs/assets/figures/fig_v4_spatial_engine_arch.svg" alt="EvidenceScene v4.5 Modular 5-Layer Spatial Engine Architecture" width="96%"/>
 </div>
 
 ---
@@ -224,7 +224,7 @@ Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewR
 
 ## 🛠️ Installation & Quick Start
 
-EvidenceScene v4 runs as a **stateful spatial state service** ([architecture spec](docs/architecture/evidencescene-service-architecture.md) · [v4 developer guide](docs/v4-developer-guide.md)) supporting both zero-copy in-process embedding (`SceneClient.in_process`) and standalone multi-client daemon mode (`evidencescene serve` + `SceneClient.connect`) across four orthogonal planes (`writer`, `queries`, `viewer`, `watcher`).
+EvidenceScene v4.5 runs as a **modular, strictly layered Stateful Spatial State Service** ([architecture spec](docs/architecture/evidencescene-service-architecture.md) · [v4.5 developer guide](docs/v4-developer-guide.md)) backed by one MVCC `SceneStore` with two-level observation/substep cursors, pure-stdlib Layer-0 request contracts (`evidencescene/protocol/requests.py`), strict inter+intra-package DAG + module-size guardrails (`tools/check_arch.py --report-sizes`), and **414 automated tests** across zero-copy in-process embedding (`SceneClient.in_process`) and standalone multi-client daemon mode (`evidencescene serve` + `SceneClient.connect`) over four orthogonal planes (`writer`, `queries`, `viewer`, `watcher`).
 
 Download the [v3.1.0 stable release](https://github.com/tiwater/evidencescene/releases/tag/v3.1.0) or the [v3.2.0rc3 prerelease](https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3) with the interactive operator and agent handoff.
 

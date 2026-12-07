@@ -1,8 +1,8 @@
 # Architecture Specification: EvidenceScene Stateful Spatial State Service
 
-- **Status**: Authoritative Architecture Specification (v4.1 Service Architecture)
+- **Status**: Authoritative Architecture Specification (v4.5.0 Modular Service Architecture)
 - **Extends**: [`docs/architecture/evidencescene-v3.md`](evidencescene-v3.md) & [`docs/architecture/evidencescene-v4-rfc.md`](evidencescene-v4-rfc.md)
-- **Date**: 2026-12-06
+- **Date**: 2026-12-07
 
 ---
 
@@ -66,22 +66,31 @@ Every `SceneHandle` (`client.scene(scene_id)` or `client.open_scene(...)`) expos
 
 | Plane | Handle | Responsibility | Concurrency & Consistency Contract |
 | --- | --- | --- | --- |
-| **1. Write / Ingest** | `scene.writer` | Calibrated RGB-D ingestion (`ingest_frames` with persisted `reference_poses_xyz_m` and echoed `support_plane_z_m`), 4D tracking (`track_step`), operator provenance writes (`select_surface_target`), region/entity/fixture registration (`register_region`, `bind_entity` with atomic Pillar 1 `obj_*` promotion, `register_prismatic_fixture`, `register_revolute_fixture`), lifecycle & anchors (`publish_entity_lifecycle`, `mark_entity_held` with optional `effector_pose_se3` tool-local OBB binding, `mark_entity_released`, `mark_entity_relocated`, `register_affordance_anchor`, `clear_affordance_anchors`), and bounded milestone pinning (`pin_cursor`, `unpin_cursor`). | Atomic `SceneStore` commits (`revision += 1`), optional `expected_cursor` optimistic concurrency (CAS -> `RevisionConflict`), optional `transaction_id` idempotency window (duplicate returns cached receipt; mismatched payload raises `RevisionConflict`). |
-| **2. Query** | `scene.queries` | Read-only spatial queries: `snapshot`, `entity_states`, `entity_lifecycles`, `entity_track`, `align_vo_frame`, `scene_delta`, `local_roi_change`, `swept_clearance` (with `exclude_support_plane_m` & `held_obb="auto"`), `tool_tip_clearance`, `lift_evacuation`, `approach_clearance`, `free_space_in_region`, `free_space_in_subregion`, `bimodal_foreground`, `precision_feature`, `mating_alignment`, `verify_contact`, `surface_continuity`, `entity_separation`, `grasp_retention`, `region_containment`, `grasp_geometry`, `entity_affordances` (with `best_proposal`), `discover_prior_candidates`, `prismatic_articulation`, `revolute_articulation`, `assess_spatial_requirements`, `revalidate_spatial_requirements`, `evaluate_viewpoints`, `release_assessment`. | Strictly read-only & lock-free against immutable `SpatialSnapshot` & retained `VerifiedDepthBuffer`. Every query returns a normalized response envelope (`cursor`, `decision`, `reason`, `contract_version`, `protocol_version`) and supports explicit consistency modes: **latest**, **`at_cursor`** (historical; evicted -> fail-closed `RevisionConflict`), or **`expected_cursor`** (strict HEAD assertion -> `RevisionConflict`). |
+| **1. Write / Ingest** | `scene.writer` | Calibrated RGB-D ingestion (`ingest_frames` with persisted `reference_poses_xyz_m`, echoed `support_plane_z_m`, zone-tagged hybrid residuals, and vectorized 48-capsule `robot_link_capsules_world` self-exclusion), 4D tracking (`track_step`, ephemeral `track_step_fast`), multi-station cavity fusion (`merge_region_observation`, `clear_region_observation`), operator provenance writes (`select_surface_target`), region/receptacle/entity/fixture registration (`register_region`, `register_receptacle`, `bind_entity`, `register_prismatic_fixture`, `register_revolute_fixture`, `reanchor_revolute_fixture`), lifecycle & anchors (`publish_entity_lifecycle`, `mark_entity_held`, `mark_entity_released`, `mark_entity_relocated`, `register_affordance_anchor`, `clear_affordance_anchors`), VO-epoch SE(3) fixture persistence on base moves, and bounded milestone pinning (`pin_cursor`, `unpin_cursor`). | Atomic `SceneStore` commits (`revision += 1`) with two-level cursor metadata (`cursor_kind ∈ {"full_observation", "ephemeral_substep"}` + O(1) `last_full_observation_cursor`), optional `expected_cursor` optimistic concurrency (CAS -> `RevisionConflict`), optional `transaction_id` idempotency window (duplicate returns cached receipt; mismatched payload raises `RevisionConflict`). |
+| **2. Query** | `scene.queries` | Read-only spatial queries: `snapshot`, `entity_states`, `entity_lifecycles`, `entity_track`, `align_vo_frame`, `scene_delta`, `local_roi_change`, `swept_clearance` (with `exclude_support_plane_m` & `held_obb="auto"`), `tool_tip_clearance`, `lift_evacuation`, `approach_clearance`, `free_space_in_region`, `free_space_in_subregion`, `propose_drop_slots` (`slot_tier` + reach constraints), `verify_relocation`, `verify_receptacle_stability`, `refine_entity_xy_from_overhead_rgb`, `bimodal_foreground`, `precision_feature`, `mating_alignment`, `verify_contact`, `surface_continuity`, `entity_separation`, `grasp_retention`, `region_containment`, `grasp_geometry`, `entity_affordances` (`rim_pinch`, standing-shaft parallax, reach-aware Stage A/B 6-DoF grasps, `GraspRejectionTracker` lattice), `discover_prior_candidates`, `prismatic_articulation`, `revolute_articulation`, `assess_spatial_requirements`, `revalidate_spatial_requirements`, `evaluate_viewpoints`, `release_assessment`. | Strictly read-only & lock-free against immutable `SpatialSnapshot` & retained `VerifiedDepthBuffer`. Depth-dependent queries resolve depth/clearance O(1) via `last_full_observation_cursor` (zero OBB-vs-depth skew on ephemeral substeps). Every query returns a normalized response envelope (`cursor`, `decision`, `reason`, `contract_version`, `protocol_version`) and supports explicit consistency modes: **latest**, **`at_cursor`** (historical; evicted -> fail-closed `RevisionConflict`), or **`expected_cursor`** (strict HEAD assertion -> `RevisionConflict`). |
 | **3. View / Human** | `scene.viewer` | Decoupled human visualization & interactive picking data: `snapshot`, `surfels`, `surface_target_view`, `views_metadata`, `project_active_entities`. | Independent read cadence; identical `cursor` guarantees geometric & relational agreement with `scene.queries`. Operator actions flow back through `scene.writer`. |
 | **4. Watch / Events** | `scene.watcher` | Reactive change and physical-event streaming: `changes_since`, `wait_for_changes`, `watch`. | Emits contiguous `SceneChange` records + revision-scoped `DynamicEvent4D` events; signals `resnapshot_required=True` on epoch reset or history eviction; wakes cleanly on scene close / server shutdown. |
 
 ---
 
-## 4. Strict Package Layering (`tools/check_arch.py`)
+## 4. Strict Package & Submodule Layering (`tools/check_arch.py`)
 
-| Layer | Package | Allowed Internal Imports | Forbidden Dependencies |
+`tools/check_arch.py` enforces **both inter-package and intra-package acyclic DAGs**, strict layer purity, and per-module line-count ceilings on modularized core packages:
+
+| Layer | Package (Submodules / Ceiling) | Allowed Internal Imports | Forbidden Dependencies |
 | --- | --- | --- | --- |
-| **L0: Wire Contracts** | `evidencescene.protocol` | *(none)* | `cv2`, `scipy`, `torch`, `PIL`, all server/perception modules |
-| **L1: Thin Client** | `evidencescene.client` | `client`, `protocol` | `cv2`, `scipy`, `torch`, `PIL`, `service`, `spatial_runtime`, `spatial_state`, `spatial_relations`, `volumetric`, `surface`, `tracking`, `affordance` |
-| **L2: Leaf Primitives** | `evidencescene.primitives` | `primitives`, `_accel` | all higher subpackages |
-| **L3: Core State & Perception** | `observability`, `surface`, `tracking`, `volumetric`, `spatial_state`, `contact_verification`, `spatial_relations`, `affordance`, `spatial_runtime` | Strict DAG; `spatial_state` imports `SceneCursor` & errors from `protocol` | cycles, `benchmarks`, `examples`, `sira`, `tests`, `tools` |
-| **L4: Service Host** | `evidencescene.service` | `protocol`, core state & perception layers | `benchmarks`, `examples`, `sira`, `tests`, `tools` |
+| **L0: Wire Contracts** | `evidencescene.protocol/` (6 mods, ≤1,600L; includes declarative pure-stdlib `requests.py`) | *(none)* | `cv2`, `scipy`, `torch`, `PIL`, `numpy` (except `frame_wire`), all server/perception modules |
+| **L1: Thin Client** | `evidencescene.client/` (3 mods) | `client`, `protocol` | `cv2`, `scipy`, `torch`, `PIL`, `service`, `spatial_runtime`, `spatial_state`, `spatial_relations`, `volumetric`, `surface`, `tracking`, `affordance` |
+| **L2A: Leaf Primitives & Volumetric Engine** | `primitives/` (`-> _accel`), `volumetric/` (11 mods, ≤2,000L: `graph_types`, `geometry_ops`, `standing_and_rgb`, `pile_clustering`, `scene_delta`, `entity_graph`, `clearance_field`, `precision_mating`, `tracking_4d`, `visual_odometry`) | `primitives -> _accel`; `volumetric -> primitives` (zero intra-package cycles) | all higher state/service subpackages |
+| **L2B / L3: Stateful MVCC Core & Manipulation Grounding** | `observability/`, `surface/`, `tracking/`, `spatial_state`, `contact_verification`, `spatial_relations/` (13 mods, ≤1,600L), `affordance/` (8 mods, ≤1,600L), `spatial_runtime/` (10 mods, ≤1,600L) | Strict inter+intra DAG; zero-breaking same-name package façades (`__init__.py`) | cycles, `benchmarks`, `examples`, `sira`, `tests`, `tools` |
+| **L4: Service Host** | `evidencescene.service/` (3 mods) | `protocol`, core state & perception layers | `benchmarks`, `examples`, `sira`, `tests`, `tools` |
+
+### Dual-Resolution Geometry Principle (Layer 2A vs. Layer 2B)
+- **Layer 2A (`volumetric/`)** operates at workspace scale (centimeter voxel OBB graphs, zone-tagged residuals, tri-state swept clearance, 48-capsule robot self-exclusion, 30 Hz 4D tracking & Schur VO) with zero dependency on `SceneStore`.
+- **Layer 2B (`spatial_relations/` + `affordance/`)** operates over `SceneStore` using tight 3 mm local-ROI heightfields projected into calibrated views for fine manipulation geometry (`rim_pinch`, standing-shaft parallax, reach-aware Stage A/B finger-pad validation, cavity drop slots, and receptacle stability).
+
+### Two-Level MVCC Cursor Model
+Every committed `SpatialSnapshot` records `cursor_kind` (`"full_observation"` vs. `"ephemeral_substep"`) and an O(1) `last_full_observation_cursor` pointer. High-frequency pose substeps (`track_step_fast`, `bind_entity`) advance `revision` cleanly without duplicating depth buffers, while depth- and clearance-dependent queries (`assess_grasp_geometry`, `entity_affordances`, `ClearanceField` neighbor checks) resolve depth deterministically via `last_full_observation_cursor` (zero OBB-vs-depth skew, zero linear history walks).
 
 In addition, `evidencescene/__init__.py` uses PEP 562 lazy attribute loading (`__getattr__`) so importing `evidencescene.protocol` or `evidencescene.client` never pulls in heavy server/perception dependencies.
 
@@ -91,6 +100,6 @@ In addition, `evidencescene/__init__.py` uses PEP 562 lazy attribute loading (`_
 
 All core EvidenceScene invariants remain strictly enforced across both embedded and daemon deployments:
 - **Zero VLM / LLM / Simulator / Benchmark Coupling** inside `evidencescene`.
-- **Single Authoritative `SceneStore` per Scene**: Including epoch-scoped articulation baselines (`_aux_prismatic_baselines`, `_aux_revolute_baselines`) cleared atomically on `reset()`.
+- **Single Authoritative `SceneStore` per Scene**: Including epoch-scoped articulation baselines (`_aux_prismatic_baselines`, `_aux_revolute_baselines`) that clear atomically on bare `reset()` while supporting explicit SE(3) rigid persistence across VO/base-move epoch transitions (`preserve_fixtures=True` / `epoch_transform_4x4`).
 - **Zero Unobserved-State Fabrication**: `occupied`, `observed_free`, and `unknown/occluded` remain strictly distinct; evicted historical cursors fail closed (`RevisionConflict`, HTTP 409).
 - **Zero Actuation Ownership**: Read-only verdicts and optional `ReobservationHint` only; `hardware_approval` remains unconditionally `False`.

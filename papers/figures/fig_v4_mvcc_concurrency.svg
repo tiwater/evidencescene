@@ -26,8 +26,8 @@
 <rect x="0.0" y="0.0" width="1040.0" height="360.0" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.0"/>
 <rect x="0.0" y="0.0" width="1040.0" height="36.0" rx="10" fill="#0B1220" stroke="none" stroke-width="1.2"/>
 <rect x="0" y="26" width="1040" height="10" fill="#0B1220"/>
-<text x="18.0" y="23.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11.2" font-weight="bold" fill="#F8FAFC" text-anchor="start">STATEFUL MVCC CONCURRENCY, DECOUPLED LOCKS &amp; CURSOR CONSISTENCY</text>
-<text x="1022.0" y="23.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10.0" font-weight="normal" fill="#94A3B8" text-anchor="end">Readers Never Stall on Slow Mapping · Fail-Closed Historical Eviction</text>
+<text x="18.0" y="23.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11.0" font-weight="bold" fill="#F8FAFC" text-anchor="start">TWO-LEVEL MVCC CURSORS, DECOUPLED LOCKS &amp; ZERO-SKEW READ CONSISTENCY</text>
+<text x="1022.0" y="23.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.6" font-weight="normal" fill="#94A3B8" text-anchor="end">full_observation vs. ephemeral_substep · O(1) Depth Pointer · Fail-Closed Eviction</text>
 <rect x="16.0" y="54.0" width="152.0" height="46.0" rx="6" fill="#EFF7FA" stroke="#1B5E7A" stroke-width="1.0"/>
 <text x="26.0" y="72.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.6" font-weight="bold" fill="#0F172A" text-anchor="start">Mapping Lane</text>
 <text x="26.0" y="88.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.4" font-weight="normal" fill="#64748B" text-anchor="start">(_mapping_lock)</text>
@@ -53,56 +53,56 @@
 <rect x="192.0" y="60.0" width="148.0" height="34.0" rx="5" fill="#EFF7FA" stroke="#1B5E7A" stroke-width="1.2"/>
 <text x="266.0" y="75.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#1B5E7A" text-anchor="middle">ingest_frames (3-cam)</text>
 <text x="266.0" y="88.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.0" font-weight="normal" fill="#334155" text-anchor="middle">surfels + P1 + P2</text>
-<rect x="488.0" y="60.0" width="210.0" height="34.0" rx="5" fill="#EFF7FA" stroke="#1B5E7A" stroke-width="1.2"/>
-<text x="593.0" y="75.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#1B5E7A" text-anchor="middle">ingest_frames (wide-room ~113 ms)</text>
-<text x="593.0" y="88.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.0" font-weight="normal" fill="#334155" text-anchor="middle">runs outside _lock → clean rebase</text>
-<rect x="412.0" y="120.0" width="78.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
-<text x="451.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="bold" fill="#15803D" text-anchor="middle">track_step</text>
-<text x="451.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">1.2 ms</text>
-<rect x="532.0" y="120.0" width="92.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
-<text x="578.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="bold" fill="#15803D" text-anchor="middle">track_step</text>
-<text x="578.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">1.2 ms (no stall!)</text>
-<rect x="628.0" y="120.0" width="78.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
-<text x="667.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="bold" fill="#15803D" text-anchor="middle">track_step</text>
-<text x="667.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">1.2 ms</text>
-<rect x="372.0" y="180.0" width="118.0" height="34.0" rx="5" fill="#EEF2FF" stroke="#3730A3" stroke-width="1.2"/>
-<text x="431.0" y="194.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.8" font-weight="bold" fill="#3730A3" text-anchor="middle">align_vo_frame</text>
-<text x="431.0" y="207.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="middle">ref=rev1 · rank 6/6</text>
+<rect x="488.0" y="60.0" width="232.0" height="34.0" rx="5" fill="#EFF7FA" stroke="#1B5E7A" stroke-width="1.2"/>
+<text x="604.0" y="75.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#1B5E7A" text-anchor="middle">ingest_frames (wide-room ~113 ms)</text>
+<text x="604.0" y="88.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.0" font-weight="normal" fill="#334155" text-anchor="middle">runs outside _lock → clean rebase</text>
+<rect x="398.0" y="120.0" width="92.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
+<text x="444.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step_fast</text>
+<text x="444.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.5" font-weight="normal" fill="#334155" text-anchor="middle">ephemeral 1.2 ms</text>
+<rect x="504.0" y="120.0" width="96.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
+<text x="552.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step_fast</text>
+<text x="552.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.5" font-weight="normal" fill="#334155" text-anchor="middle">1.2 ms (no stall!)</text>
+<rect x="610.0" y="120.0" width="92.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
+<text x="656.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step_fast</text>
+<text x="656.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.5" font-weight="normal" fill="#334155" text-anchor="middle">ephemeral 1.2 ms</text>
+<rect x="372.0" y="180.0" width="122.0" height="34.0" rx="5" fill="#EEF2FF" stroke="#3730A3" stroke-width="1.2"/>
+<text x="433.0" y="194.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.8" font-weight="bold" fill="#3730A3" text-anchor="middle">align_vo_frame</text>
+<text x="433.0" y="207.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">rank 6/6 · SE(3) fix</text>
 <rect x="748.0" y="180.0" width="142.0" height="34.0" rx="5" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.2"/>
 <text x="819.0" y="194.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="bold" fill="#BE123C" text-anchor="middle">align_vo_frame (blank)</text>
 <text x="819.0" y="207.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#BE123C" text-anchor="middle">rank&lt;6 → abstained</text>
-<rect x="320.0" y="240.0" width="56.0" height="36.0" rx="6" fill="#0B1220" stroke="#15803D" stroke-width="1.6"/>
+<rect x="318.0" y="240.0" width="60.0" height="36.0" rx="6" fill="#0B1220" stroke="#15803D" stroke-width="1.6"/>
 <text x="348.0" y="256.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" font-weight="bold" fill="#F8FAFC" text-anchor="middle">rev 1</text>
-<text x="348.0" y="269.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.6" font-weight="normal" fill="#94A3B8" text-anchor="middle">PIN</text>
-<rect x="464.0" y="240.0" width="56.0" height="36.0" rx="6" fill="#0B1220" stroke="#1B5E7A" stroke-width="1.6"/>
+<text x="348.0" y="269.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.4" font-weight="normal" fill="#CBD5E1" text-anchor="middle">full·PIN</text>
+<rect x="462.0" y="240.0" width="60.0" height="36.0" rx="6" fill="#0B1220" stroke="#38BDF8" stroke-width="1.6"/>
 <text x="492.0" y="256.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" font-weight="bold" fill="#F8FAFC" text-anchor="middle">rev 2</text>
-<text x="492.0" y="269.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.6" font-weight="normal" fill="#94A3B8" text-anchor="middle">track</text>
-<rect x="584.0" y="240.0" width="56.0" height="36.0" rx="6" fill="#0B1220" stroke="#1B5E7A" stroke-width="1.6"/>
+<text x="492.0" y="269.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.4" font-weight="normal" fill="#CBD5E1" text-anchor="middle">eph→f:1</text>
+<rect x="582.0" y="240.0" width="60.0" height="36.0" rx="6" fill="#0B1220" stroke="#38BDF8" stroke-width="1.6"/>
 <text x="612.0" y="256.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" font-weight="bold" fill="#F8FAFC" text-anchor="middle">rev 3</text>
-<text x="612.0" y="269.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.6" font-weight="normal" fill="#94A3B8" text-anchor="middle">track</text>
-<rect x="682.0" y="240.0" width="56.0" height="36.0" rx="6" fill="#0B1220" stroke="#1B5E7A" stroke-width="1.6"/>
-<text x="710.0" y="256.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" font-weight="bold" fill="#F8FAFC" text-anchor="middle">rev 4</text>
-<text x="710.0" y="269.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.6" font-weight="normal" fill="#94A3B8" text-anchor="middle">rebase</text>
-<rect x="888.0" y="240.0" width="56.0" height="36.0" rx="6" fill="#0B1220" stroke="#B45309" stroke-width="1.6"/>
+<text x="612.0" y="269.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.4" font-weight="normal" fill="#CBD5E1" text-anchor="middle">eph→f:1</text>
+<rect x="696.0" y="240.0" width="60.0" height="36.0" rx="6" fill="#0B1220" stroke="#1B5E7A" stroke-width="1.6"/>
+<text x="726.0" y="256.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" font-weight="bold" fill="#F8FAFC" text-anchor="middle">rev 4</text>
+<text x="726.0" y="269.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.4" font-weight="normal" fill="#CBD5E1" text-anchor="middle">full·f:4</text>
+<rect x="886.0" y="240.0" width="60.0" height="36.0" rx="6" fill="#0B1220" stroke="#B45309" stroke-width="1.6"/>
 <text x="916.0" y="256.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="9.2" font-weight="bold" fill="#F8FAFC" text-anchor="middle">rev 5</text>
-<text x="916.0" y="269.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.6" font-weight="normal" fill="#94A3B8" text-anchor="middle">reset/evict</text>
+<text x="916.0" y="269.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="7.4" font-weight="normal" fill="#CBD5E1" text-anchor="middle">ep+1·VO</text>
 <line x1="340.0" y1="94.0" x2="348.0" y2="238.0" stroke="#1B5E7A" stroke-width="1.4" marker-end="url(#arr-teal)"/>
 <line x1="488.0" y1="154.0" x2="492.0" y2="238.0" stroke="#15803D" stroke-width="1.4" marker-end="url(#arr-emerald)"/>
 <line x1="612.0" y1="154.0" x2="612.0" y2="238.0" stroke="#15803D" stroke-width="1.4" marker-end="url(#arr-emerald)"/>
-<line x1="698.0" y1="94.0" x2="710.0" y2="238.0" stroke="#1B5E7A" stroke-width="1.4" marker-end="url(#arr-teal)"/>
-<rect x="210.0" y="298.0" width="146.0" height="40.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.1"/>
-<text x="283.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#15803D" text-anchor="middle">pin_cursor(rev 1)</text>
-<text x="283.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">protects RGB-D + clearance</text>
-<rect x="382.0" y="298.0" width="158.0" height="40.0" rx="5" fill="#FFFBEB" stroke="#B45309" stroke-width="1.1"/>
-<text x="461.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#B45309" text-anchor="middle">queries(latest → rev 1)</text>
-<text x="461.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">lock-free read during map</text>
-<rect x="560.0" y="298.0" width="160.0" height="40.0" rx="5" fill="#EEF2FF" stroke="#3730A3" stroke-width="1.1"/>
-<text x="640.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#3730A3" text-anchor="middle">watcher SSE stream</text>
-<text x="640.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">pushes rev 2 → 3 → 4</text>
-<rect x="742.0" y="298.0" width="142.0" height="40.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.1"/>
-<text x="813.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#15803D" text-anchor="middle">queries(at_cursor=1)</text>
-<text x="813.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">pinned milestone OK!</text>
-<rect x="896.0" y="298.0" width="126.0" height="40.0" rx="5" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.1"/>
-<text x="959.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#BE123C" text-anchor="middle">stale pick(exp=2)</text>
-<text x="959.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">RevisionConflict!</text>
+<line x1="716.0" y1="94.0" x2="726.0" y2="238.0" stroke="#1B5E7A" stroke-width="1.4" marker-end="url(#arr-teal)"/>
+<rect x="204.0" y="298.0" width="148.0" height="40.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.1"/>
+<text x="278.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#15803D" text-anchor="middle">pin_cursor(rev 1)</text>
+<text x="278.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">shields RGB-D + clearance</text>
+<rect x="372.0" y="298.0" width="168.0" height="40.0" rx="5" fill="#FFFBEB" stroke="#B45309" stroke-width="1.1"/>
+<text x="456.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#B45309" text-anchor="middle">affordances(rev 2 → f:1)</text>
+<text x="456.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">O(1) depth-aligned read</text>
+<rect x="556.0" y="298.0" width="164.0" height="40.0" rx="5" fill="#EEF2FF" stroke="#3730A3" stroke-width="1.1"/>
+<text x="638.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#3730A3" text-anchor="middle">watcher SSE stream</text>
+<text x="638.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">pushes rev 2 → 3 → 4</text>
+<rect x="738.0" y="298.0" width="146.0" height="40.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.1"/>
+<text x="811.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#15803D" text-anchor="middle">queries(at_cursor=1)</text>
+<text x="811.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">pinned milestone OK!</text>
+<rect x="898.0" y="298.0" width="124.0" height="40.0" rx="5" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.1"/>
+<text x="960.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#BE123C" text-anchor="middle">stale pick(exp=2)</text>
+<text x="960.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">RevisionConflict!</text>
 </svg>

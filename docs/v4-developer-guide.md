@@ -1,8 +1,8 @@
-# Getting Started & Developer Guide (EvidenceScene v4)
+# Getting Started & Developer Guide (EvidenceScene v4.5)
 
 EvidenceScene is a **stateful spatial state service** (**One Spatial State, Two Interfaces**).
 
-Instead of wrapping a camera feed in a stateless frame-diff helper, EvidenceScene maintains a **live, versioned world state** (`SceneStore`) that multiple asynchronous clients share concurrently:
+Instead of wrapping a camera feed in a stateless frame-diff helper, EvidenceScene maintains a **live, versioned spatial state** (`SceneStore`) with two-level observation/substep cursors that multiple asynchronous clients share concurrently:
 - **Producers** push calibrated RGB-D frames, 4D tracking updates, robot held/released events, and operator target selections (`scene.writer`).
 - **Planning agents** (such as SIRA) issue strictly read-only, cursor-pinned spatial queries on demand (`scene.queries`).
 - **Human 3D viewers** read geometry, surfels, and 2D projections at their own display rate (`scene.viewer`).
@@ -54,7 +54,7 @@ evidencescene status --url http://127.0.0.1:8765
 | Same-host multi-process robot (camera driver + viewer + agent) | `evidencescene serve --unix-socket /tmp/es.sock` + `SceneClient.connect("unix:///tmp/es.sock")` (or `http://127.0.0.1:8765`) | Zero-copy POSIX Shared Memory (`application/vnd.evidencescene.frames+shm+json`) |
 | Cross-host workstation / remote viewer or planner | `evidencescene serve --host 0.0.0.0 --port 8765` + `SceneClient.connect("http://<host>:8765")` | Raw length-prefixed binary framing (`application/vnd.evidencescene.frames+bin`) |
 
-> **Thin client purity:** Importing `evidencescene.client` or `evidencescene.protocol` never imports `cv2`, `scipy`, `torch`, or any server perception module (statically enforced by `tools/check_arch.py`).
+> **Thin client purity & modular DAG:** Importing `evidencescene.client` or `evidencescene.protocol` (including shared Layer-0 request specs in `evidencescene.protocol.requests`) never imports `cv2`, `scipy`, `torch`, or any server perception module. Both inter-package and intra-package acyclic DAGs plus module line-count guardrails across `protocol/`, `volumetric/`, `spatial_relations/`, `affordance/`, and `spatial_runtime/` are statically enforced by `tools/check_arch.py`.
 
 ---
 
@@ -92,11 +92,12 @@ before = scene.writer.ingest_frames(
 ```
 
 Other Write-plane operations on the same shared scene:
-- `scene.writer.ingest_frames(frames, ...)` — atomic multi-view ingestion updating wide-room adaptive surfels (with per-stage `ingest_timing_ms` telemetry), volumetric entity graph (with `entity_graph_mode="auto"|"mask_free"|"mask_assisted"|"hybrid"`, optional `roi_bounds_m` workspace clipping, `robot_link_capsules_world` 3D robot self-exclusion, oblique scanline bridging, and honest `monocular_2d_table_contacts` fallback when stereo depth drops out inside a 2D mask), and 3D clearance field (with fast $O(N)$ isolated-voxel stereo denoising).
-- `scene.writer.track_step(frames, ..., robot_link_capsules_world=...)` — fast 30 Hz 4D ROI tracking + intruder / mid-flight-drop / post-release-roll events (strips known robot links via `robot_link_capsules_world` while preserving foreign intruder detection).
+- `scene.writer.ingest_frames(frames, ...)` — atomic multi-view ingestion updating wide-room adaptive surfels (with per-stage `ingest_timing_ms` telemetry), volumetric entity graph (`entity_graph_mode="auto"|"mask_free"|"mask_assisted"|"hybrid"`, zone-tagged unmasked residuals, vectorized 48-capsule `robot_link_capsules_world` self-exclusion in ~0.7 ms, oblique scanline bridging, and honest `monocular_2d_table_contacts` fallback), and 3D clearance field (with $O(N)$ isolated-voxel stereo denoising).
+- `scene.writer.track_step(...)` / `scene.writer.track_step_fast(...)` — 30 Hz 4D ROI tracking + intruder / mid-flight-drop / post-release-roll events (`track_step_fast` commits `cursor_kind="ephemeral_substep"` with an O(1) `last_full_observation_cursor` back-pointer so depth/clearance queries stay aligned with zero skew).
+- `scene.writer.merge_region_observation(region_id, frames, ...)` — fuses close-up wrist RGB-D or overhead RGB-only observations into persistent multi-station receptacle interior memory (`clear_region_observation` resets).
 - `scene.writer.select_surface_target(...)` — provenance-tagged human operator 3D target selection.
-- `scene.writer.bind_entity(...)` — binds a semantic entity ID using depth-consistent foreground patch colors and atomically promotes any matching anonymous Pillar 1 `obj_*` cluster to the same ID; `register_region(...)` / `register_prismatic_fixture(...)` / `register_revolute_fixture(...)` persist regions & articulation baselines in `SceneStore` (cleared on `scene.reset()`).
-- `scene.writer.mark_entity_held(..., effector_pose_se3=...)` — records held state and persists the tool-local OBB for automatic `swept_clearance(..., held_obb="auto")` lever-arm protection; plus `mark_entity_released(...)`, `mark_entity_relocated(..., verify=True)` (shadow-tolerant chromaticity, hollow-rim annulus probing, and cross-ID Pillar 1 match reporting), `publish_entity_lifecycle(...)`, `register_affordance_anchor(...)`.
+- `scene.writer.bind_entity(...)` — binds a semantic entity ID using depth-consistent foreground patch colors and atomically promotes any matching anonymous Pillar 1 `obj_*` cluster to the same ID; `register_region(...)` / `register_receptacle(...)` / `register_prismatic_fixture(...)` / `register_revolute_fixture(...)` / `reanchor_revolute_fixture(...)` persist regions & articulation baselines in `SceneStore` (bare `reset()` clears them; base-move / VO epoch resets transform fixtures rigidly via SE(3)).
+- `scene.writer.mark_entity_held(..., effector_pose_se3=...)` — records held state and persists the tool-local OBB for automatic `swept_clearance(..., held_obb="auto")` lever-arm protection; plus `mark_entity_released(...)`, `mark_entity_relocated(..., verify=True)`, `publish_entity_lifecycle(...)`, `register_affordance_anchor(...)`.
 - `scene.pin_cursor(cursor, label=...)` / `scene.unpin_cursor(cursor)` — pins up to `max_pinned_cursors` milestone revisions (default `8`) against snapshot, RGB-D, and clearance-field sliding-window eviction for long-horizon tasks.
 - Use `PlaneHint.horizontal(height_z_m)` (or `{"height_z_m": z}`) to specify a horizontal tabletop without manual sign negation; `CalibratedRGBDFrame` enforces keyword-only `depth_m` / `rgb_u8` / `intrinsics_3x3` / `world_from_camera_4x4` so argument swaps fail fast.
 
@@ -114,7 +115,9 @@ All Query-plane methods are **strictly read-only and lock-free** (they never mut
 | Is the pre-grasp tool tip free or occupied / did a lift evacuate the site? | `tool_tip_clearance(...)` and `lift_evacuation(...)` |
 | Measure thin 1–15 mm rod/rim/bore/slot/ledge & verify mating alignment | `bimodal_foreground(...)` (`foreground_centroid_xyz_m`, `foreground_top_z_m`, core-aware outer wrist-mask tolerance), `precision_feature(...)` (auto-fallback on unknown `expected_kind`), `mating_alignment(..., female_feature_or_roi=feature \| [center, r] \| {"roi_center_xyz_m", "radius_m"})` |
 | Cross-check a robot contact receipt against measured geometry | `verify_contact(contact, surface_tol_m=0.022, free_margin_m=0.028, ...)` |
-| 3D structural affordances (`best_proposal`), containment, grasp retention & articulation | `entity_affordances(...)`, `region_containment(...)`, `grasp_retention(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` (3D plane-normal fit) |
+| 3D structural affordances (`best_proposal`), 6-DoF `rim_pinch` & reach-aware grasps | `entity_affordances(...)` (tall-object standing-shaft parallax, 16-sector hollow `rim_pinch`, Stage A `vertical_proximal` + Stage B `tilted_approach` 3D finger-pad checks, deterministic `GraspRejectionTracker` lattice) |
+| Tiered drop slots, relocation, receptacle stability & RGB XY refinement | `propose_drop_slots(...)` (`slot_tier` + reach circles/bounds), `verify_relocation(...)`, `verify_receptacle_stability(...)`, `refine_entity_xy_from_overhead_rgb(...)` |
+| Containment, grasp retention & articulation | `region_containment(...)`, `grasp_retention(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` (3D plane-normal fit + VO SE(3) persistence) |
 | Task-conditioned observability & revision-aware plan revalidation | `assess_spatial_requirements(...)`, `revalidate_spatial_requirements(...)`, `evaluate_viewpoints(...)` |
 
 ### Plane 3: View (`scene.viewer`) — Human 3D Visualization & Picking

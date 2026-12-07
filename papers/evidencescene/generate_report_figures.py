@@ -230,45 +230,45 @@ def build_fig1_teaser() -> None:
 # Figure 2: Spatial Engine System Architecture in the Robot-Agent (RUA) Stack
 # ---------------------------------------------------------------------------
 def build_fig2_architecture() -> None:
-    W, H = 1060, 470
+    W, H = 1060, 540
     p: list[str] = []
     p.append(_rect(0, 0, W, H, fill=CARD_BG, stroke=BORDER, sw=1.0, rx=10))
 
     # Top title bar
     p.append(_rect(0, 0, W, 38, fill=DARK_BG, stroke="none", rx=10))
     p.append(f'<rect x="0" y="28" width="{W}" height="10" fill="{DARK_BG}"/>')
-    p.append(_text(18, 24, "EVIDENCESCENE SPATIAL ENGINE ARCHITECTURE IN THE ROBOT-AGENT (RUA) STACK", size=11.5, weight="bold", fill="#F8FAFC"))
-    p.append(_text(W - 18, 24, "Strict Acyclic DAG · Pure-Protocol Client · Zero VLM / Actuation Ownership", size=10.2, fill="#94A3B8", anchor="end"))
+    p.append(_text(18, 24, "EVIDENCESCENE v4.5 SPATIAL ENGINE ARCHITECTURE IN THE ROBOT-AGENT (RUA) STACK", size=11.3, weight="bold", fill="#F8FAFC"))
+    p.append(_text(W - 18, 24, "Strict Inter+Intra DAG · Pure-Protocol Client · Zero VLM / Actuation Ownership", size=9.8, fill="#94A3B8", anchor="end"))
 
-    # Column 1: Physical Sensors & Inputs (x=18..198)
+    # Column 1: Physical Sensors & Inputs (x=18..196)
     c1x, c1w = 18, 178
-    p.append(_rect(c1x, 54, c1w, 352, fill=LIGHT_BG, stroke=BORDER, sw=1.1, rx=8))
+    p.append(_rect(c1x, 54, c1w, 422, fill=LIGHT_BG, stroke=BORDER, sw=1.1, rx=8))
     p.append(_text(c1x + c1w / 2, 75, "Physical Inputs", size=11, weight="bold", fill=INK, anchor="middle"))
     p.append(_text(c1x + c1w / 2, 90, "(Asynchronous Producers)", size=9.2, fill=MUTED, anchor="middle"))
 
     in_boxes = [
-        ("Calibrated RGB-D", "Multi-cam 15–30 Hz\n640×400 → 1280×1056\nCached undistortion", TEAL_BG, TEAL_BORDER, TEAL),
-        ("Robot Kinematics", "robot_link_capsules\neffector_poses_world\ncontact_receipts", EMERALD_BG, EMERALD_BORDER, EMERALD),
-        ("Optional 2D Hints", "Upstream SAM2 / GDINO\nmasks & part hints\n(zero VLM inside ES)", INDIGO_BG, INDIGO_BORDER, INDIGO),
+        ("Calibrated RGB-D", "Multi-cam 15–30 Hz\n640×400 → 1280×1056\nCached undistortion\nStation + wrist views", TEAL_BG, TEAL_BORDER, TEAL),
+        ("Robot Kinematics", "48-capsule FK (~0.7 ms)\neffector_poses_world\ncontact_receipts\nreach envelope specs", EMERALD_BG, EMERALD_BORDER, EMERALD),
+        ("Optional 2D Hints", "Upstream SAM2 / GDINO\nmasks & part hints\nRGB overhead masks\n(zero VLM inside ES)", INDIGO_BG, INDIGO_BORDER, INDIGO),
     ]
-    by = 104
+    by = 106
     for title, desc, bg, bd, tc in in_boxes:
-        p.append(_rect(c1x + 10, by, c1w - 20, 88, fill=bg, stroke=bd, sw=1.1, rx=6))
+        p.append(_rect(c1x + 10, by, c1w - 20, 110, fill=bg, stroke=bd, sw=1.1, rx=6))
         p.append(_text(c1x + 20, by + 20, title, size=10.2, weight="bold", fill=tc))
         for i, dl in enumerate(desc.split("\n")):
-            p.append(_text(c1x + 20, by + 38 + i * 15, dl, size=9.0, fill=SLATE))
-        by += 98
+            p.append(_text(c1x + 20, by + 39 + i * 16, dl, size=8.9, fill=SLATE))
+        by += 122
 
-    # Column 2: Core EvidenceScene Spatial Engine (x=224..646)
+    # Column 2: Core EvidenceScene Spatial Engine (x=224..648)
     c2x, c2w = 224, 424
-    p.append(_rect(c2x, 54, c2w, 352, fill="#F4F8FB", stroke=TEAL, sw=1.6, rx=9))
+    p.append(_rect(c2x, 54, c2w, 422, fill="#F4F8FB", stroke=TEAL, sw=1.6, rx=9))
     p.append(_rect(c2x, 54, c2w, 30, fill=TEAL, stroke="none", rx=8))
     p.append(f'<rect x="{c2x}" y="74" width="{c2w}" height="10" fill="{TEAL}"/>')
     p.append(_text(c2x + c2w / 2, 74, "EvidenceScene Spatial Engine  (SceneService · Single Owner)", size=11, weight="bold", fill="#FFFFFF", anchor="middle"))
 
     # Layer 1 inside Core: Live 4D Spatial Twin
-    p.append(_rect(c2x + 12, 92, c2w - 24, 80, fill=CARD_BG, stroke=TEAL_BORDER, sw=1.1, rx=6))
-    p.append(_text(c2x + 22, 109, "Layer 1 · Live 4D Spatial Twin (Geometry & Persistence)", size=10, weight="bold", fill=TEAL))
+    p.append(_rect(c2x + 12, 92, c2w - 24, 76, fill=CARD_BG, stroke=TEAL_BORDER, sw=1.1, rx=6))
+    p.append(_text(c2x + 22, 108, "Layer 1 · Live 4D Spatial Twin  (surface · tracking · primitives/_native)", size=9.6, weight="bold", fill=TEAL))
     l1_items = [
         ("Adaptive Surfels", "65k–262k voxels\nSoA delta updates"),
         ("Persistent Planes", "Hole-honest static\nmulti-plane meshes"),
@@ -276,58 +276,71 @@ def build_fig2_architecture() -> None:
     ]
     lx = c2x + 22
     for t, d in l1_items:
-        p.append(_rect(lx, 117, 122, 47, fill=TEAL_BG, stroke=TEAL_BORDER, sw=0.8, rx=4))
-        p.append(_text(lx + 61, 132, t, size=9.0, weight="bold", fill=INK, anchor="middle"))
+        p.append(_rect(lx, 115, 122, 45, fill=TEAL_BG, stroke=TEAL_BORDER, sw=0.8, rx=4))
+        p.append(_text(lx + 61, 130, t, size=8.9, weight="bold", fill=INK, anchor="middle"))
         d1, d2 = d.split("\n")
-        p.append(_text(lx + 61, 145, d1, size=7.8, fill=SLATE, anchor="middle"))
-        p.append(_text(lx + 61, 156, d2, size=7.8, fill=SLATE, anchor="middle"))
+        p.append(_text(lx + 61, 142, d1, size=7.7, fill=SLATE, anchor="middle"))
+        p.append(_text(lx + 61, 153, d2, size=7.7, fill=SLATE, anchor="middle"))
         lx += 129
 
-    # Layer 2 inside Core: Four Volumetric Pillars (2x2)
-    p.append(_rect(c2x + 12, 180, c2w - 24, 136, fill=CARD_BG, stroke=BORDER, sw=1.1, rx=6))
-    p.append(_text(c2x + 22, 197, "Layer 2 · Four Volumetric Spatial Grounding Pillars + Affordances", size=10, weight="bold", fill=INK))
+    # Layer 2A inside Core: Pure Volumetric Leaf Pillars (volumetric/ -> primitives)
+    p.append(_rect(c2x + 12, 175, c2w - 24, 130, fill=CARD_BG, stroke=BORDER, sw=1.1, rx=6))
+    p.append(_text(c2x + 22, 191, "Layer 2A · Pure Volumetric Pillars  (volumetric/ → primitives · leaf DAG)", size=9.6, weight="bold", fill=INK))
     pillars = [
-        (c2x + 22, 205, "P1 · 3D Entity Graph & Diff", "Dual-mode/hybrid OBBs · relations\nmonocular_2d_table_contact fallback", TEAL_BG, TEAL_BORDER, TEAL),
-        (c2x + 216, 205, "P2 · Tri-State Clearance", "occupied / free / unknown pockets\nrobot_link_capsules + O(N) denoise", EMERALD_BG, EMERALD_BORDER, EMERALD),
-        (c2x + 22, 259, "P3 · Sub-cm Precision", "1–15 mm bimodal Otsu isolation\nplanar_ledge · wrist-core masking", AMBER_BG, AMBER_BORDER, AMBER),
-        (c2x + 216, 259, "P4 · 4D Track & Schur VO", "30 Hz events (1.2 ms) · wide-base\nVO (6.95 ms) · strict rank-6 abstain", INDIGO_BG, INDIGO_BORDER, INDIGO),
+        (c2x + 22, 198, "P1 · 3D Entity Graph & Diff", "Hybrid OBBs · zone residuals\npile unmerge · scene_delta", TEAL_BG, TEAL_BORDER, TEAL),
+        (c2x + 216, 198, "P2 · Tri-State Clearance", "occupied / free / unknown pockets\n48-capsule self-excl · O(N) denoise", EMERALD_BG, EMERALD_BORDER, EMERALD),
+        (c2x + 22, 250, "P3 · Sub-cm Precision", "1–15 mm bimodal Otsu isolation\nplanar_ledge · wrist-core masking", AMBER_BG, AMBER_BORDER, AMBER),
+        (c2x + 216, 250, "P4 · 4D Track & Schur VO", "30 Hz events (1.2 ms) · wide-base\nVO (6.95 ms) · strict rank-6 abstain", INDIGO_BG, INDIGO_BORDER, INDIGO),
     ]
     for px, py, pt, pd, bg, bd, tc in pillars:
-        p.append(_rect(px, py, 186, 48, fill=bg, stroke=bd, sw=0.9, rx=5))
-        p.append(_text(px + 9, py + 15, pt, size=9.1, weight="bold", fill=tc))
+        p.append(_rect(px, py, 186, 46, fill=bg, stroke=bd, sw=0.9, rx=5))
+        p.append(_text(px + 9, py + 14, pt, size=9.0, weight="bold", fill=tc))
         for i, dl in enumerate(pd.split("\n")):
-            p.append(_text(px + 9, py + 29 + i * 11.5, dl, size=8.0, fill=SLATE))
+            p.append(_text(px + 9, py + 28 + i * 11, dl, size=7.9, fill=SLATE))
 
-    # Layer 3 inside Core: MVCC SceneStore
-    p.append(_rect(c2x + 12, 324, c2w - 24, 72, fill=DARK_BG, stroke=DARK_BORDER, sw=1.2, rx=6))
-    p.append(_text(c2x + 22, 343, "Layer 3 · Single-Owner MVCC SceneStore (Schema v2)", size=10, weight="bold", fill="#38BDF8"))
-    p.append(_text(c2x + 22, 361, "• Atomic commit_bundle (rev+1) shared by reconstruction, relations & affordances", size=8.6, fill="#E2E8F0"))
-    p.append(_text(c2x + 22, 376, "• Deduplicated RGB-D pool · bounded pin_cursor · decoupled map / track / VO locks", size=8.6, fill="#CBD5E1"))
-    p.append(_text(c2x + 22, 390, "• Monotonic SceneCursor(scene_id, epoch, rev) · zero per-client shadow state", size=8.6, fill="#94A3B8"))
+    # Layer 2B inside Core: Modular Manipulation Grounding (spatial_relations/ & affordance/)
+    p.append(_rect(c2x + 12, 312, c2w - 24, 76, fill=CARD_BG, stroke=AMBER_BORDER, sw=1.1, rx=6))
+    p.append(_text(c2x + 22, 328, "Layer 2B · Manipulation Grounding  (spatial_relations/ 13 · affordance/ 8)", size=9.6, weight="bold", fill=AMBER))
+    l2b_boxes = [
+        (c2x + 22, 335, "Receptacles & Placement (3 mm ROI)", "merge_region · RGB ray-plane\nreach slot_tier · stability check", AMBER_BG, AMBER_BORDER, AMBER),
+        (c2x + 216, 335, "6-DoF Grasp & Articulation", "rim_pinch · parallax · Stage A/B\nrejection lattice · VO SE(3) fixtures", ROSE_BG, ROSE_BORDER, ROSE),
+    ]
+    for px, py, pt, pd, bg, bd, tc in l2b_boxes:
+        p.append(_rect(px, py, 186, 46, fill=bg, stroke=bd, sw=0.9, rx=5))
+        p.append(_text(px + 9, py + 14, pt, size=8.8, weight="bold", fill=tc))
+        for i, dl in enumerate(pd.split("\n")):
+            p.append(_text(px + 9, py + 28 + i * 11, dl, size=7.8, fill=SLATE))
+
+    # Layer 3 inside Core: MVCC SceneStore + spatial_runtime/
+    p.append(_rect(c2x + 12, 395, c2w - 24, 73, fill=DARK_BG, stroke=DARK_BORDER, sw=1.2, rx=6))
+    p.append(_text(c2x + 22, 413, "Layer 3 · Single-Owner MVCC SceneStore + spatial_runtime/ (10 mods)", size=9.6, weight="bold", fill="#38BDF8"))
+    p.append(_text(c2x + 22, 430, "• Two-level cursors: full_observation vs. ephemeral_substep + O(1) last_full pointer", size=8.3, fill="#E2E8F0"))
+    p.append(_text(c2x + 22, 444, "• Deduplicated RGB-D pool · bounded pin_cursor · decoupled map / track / VO locks", size=8.3, fill="#CBD5E1"))
+    p.append(_text(c2x + 22, 458, "• Monotonic SceneCursor(scene_id, epoch, rev) · zero per-client shadow state", size=8.3, fill="#94A3B8"))
 
     # Column 3: Four Orthogonal Client Planes (x=676..864)
     c3x, c3w = 676, 188
-    p.append(_rect(c3x, 54, c3w, 352, fill=LIGHT_BG, stroke=BORDER, sw=1.1, rx=8))
+    p.append(_rect(c3x, 54, c3w, 422, fill=LIGHT_BG, stroke=BORDER, sw=1.1, rx=8))
     p.append(_text(c3x + c3w / 2, 75, "Thin SceneClient", size=11, weight="bold", fill=INK, anchor="middle"))
-    p.append(_text(c3x + c3w / 2, 90, "(Pure client → protocol)", size=9.0, fill=MUTED, anchor="middle", font=FONT_MONO))
+    p.append(_text(c3x + c3w / 2, 90, "(client → protocol/requests)", size=8.6, fill=MUTED, anchor="middle", font=FONT_MONO))
 
     planes = [
-        ("scene.writer", "ingest · track_step · bind\nCAS · tx_id · pin_cursor", TEAL_BG, TEAL_BORDER, TEAL),
+        ("scene.writer", "ingest · track_step_fast\nmerge_region · CAS · pin", TEAL_BG, TEAL_BORDER, TEAL),
         ("scene.queries", "Strictly read-only & lock-free\nlatest | at_cursor | expected", EMERALD_BG, EMERALD_BORDER, EMERALD),
         ("scene.viewer", "Rate-decoupled surfels\nmeshes & 2D overlays", AMBER_BG, AMBER_BORDER, AMBER),
         ("scene.watcher", "Revision & 4D events\nwait_for_changes / SSE", INDIGO_BG, INDIGO_BORDER, INDIGO),
     ]
-    py = 104
+    py = 108
     for pn, pd, bg, bd, tc in planes:
-        p.append(_rect(c3x + 10, py, c3w - 20, 68, fill=bg, stroke=bd, sw=1.1, rx=6))
-        p.append(_text(c3x + 20, py + 20, pn, size=10.2, weight="bold", fill=tc, font=FONT_MONO))
+        p.append(_rect(c3x + 10, py, c3w - 20, 82, fill=bg, stroke=bd, sw=1.1, rx=6))
+        p.append(_text(c3x + 20, py + 23, pn, size=10.2, weight="bold", fill=tc, font=FONT_MONO))
         for i, dl in enumerate(pd.split("\n")):
-            p.append(_text(c3x + 20, py + 37 + i * 14, dl, size=8.6, fill=SLATE))
-        py += 74
+            p.append(_text(c3x + 20, py + 43 + i * 16, dl, size=8.6, fill=SLATE))
+        py += 92
 
     # Column 4: Downstream Consumers (x=890..1042)
     c4x, c4w = 890, 152
-    p.append(_rect(c4x, 54, c4w, 352, fill=LIGHT_BG, stroke=BORDER, sw=1.1, rx=8))
+    p.append(_rect(c4x, 54, c4w, 422, fill=LIGHT_BG, stroke=BORDER, sw=1.1, rx=8))
     p.append(_text(c4x + c4w / 2, 75, "Consumers", size=11, weight="bold", fill=INK, anchor="middle"))
     p.append(_text(c4x + c4w / 2, 90, "(Upper Layers)", size=9.2, fill=MUTED, anchor="middle"))
 
@@ -336,29 +349,29 @@ def build_fig2_architecture() -> None:
         ("Motion & Safety\nControllers", "Swept clearance\ncontact verification\n(owns actuation)", ROSE_BG, ROSE_BORDER, ROSE),
         ("Human 3D Twin\n& Operator UI", "Live 3D inspection\ntarget retargeting\nrevision-pinned", AMBER_BG, AMBER_BORDER, AMBER),
     ]
-    cy = 104
+    cy = 108
     for ct, cd, bg, bd, tc in cons:
-        p.append(_rect(c4x + 10, cy, c4w - 20, 92, fill=bg, stroke=bd, sw=1.1, rx=6))
+        p.append(_rect(c4x + 10, cy, c4w - 20, 110, fill=bg, stroke=bd, sw=1.1, rx=6))
         lines_t = ct.split("\n")
-        p.append(_text(c4x + 18, cy + 18, lines_t[0], size=9.8, weight="bold", fill=tc))
-        p.append(_text(c4x + 18, cy + 31, lines_t[1], size=9.4, weight="bold", fill=tc))
+        p.append(_text(c4x + 18, cy + 20, lines_t[0], size=9.8, weight="bold", fill=tc))
+        p.append(_text(c4x + 18, cy + 34, lines_t[1], size=9.4, weight="bold", fill=tc))
         for i, dl in enumerate(cd.split("\n")):
-            p.append(_text(c4x + 18, cy + 49 + i * 13.5, dl, size=8.4, fill=SLATE))
-        cy += 100
+            p.append(_text(c4x + 18, cy + 54 + i * 15, dl, size=8.4, fill=SLATE))
+        cy += 122
 
     # Arrows between columns
-    for ay in (148, 246, 344):
+    for ay in (161, 283, 405):
         p.append(_arrow(c1x + c1w + 2, ay, c2x - 3, ay, color=TEAL, sw=1.8, marker="arr-teal"))
-    for ay, col, mk in ((138, TEAL, "arr-teal"), (212, EMERALD, "arr-emerald"), (286, AMBER, "arr-amber"), (360, INDIGO, "arr-indigo")):
+    for ay, col, mk in ((149, TEAL, "arr-teal"), (241, EMERALD, "arr-emerald"), (333, AMBER, "arr-amber"), (425, INDIGO, "arr-indigo")):
         p.append(_arrow(c2x + c2w + 2, ay, c3x - 3, ay, color=col, sw=1.8, marker=mk))
-    for ay, col, mk in ((150, EMERALD, "arr-emerald"), (250, ROSE, "arr-rose"), (350, AMBER, "arr-amber")):
+    for ay, col, mk in ((163, EMERALD, "arr-emerald"), (285, ROSE, "arr-rose"), (407, AMBER, "arr-amber")):
         p.append(_arrow(c3x + c3w + 2, ay, c4x - 3, ay, color=col, sw=1.8, marker=mk))
 
     # Bottom dual-transport bar
-    p.append(_rect(18, 418, W - 36, 38, fill=DARK_BG, stroke=DARK_BORDER, sw=1.0, rx=7))
-    p.append(_text(32, 441, "Dual Zero-Boilerplate Transport:", size=9.8, weight="bold", fill="#38BDF8"))
-    p.append(_text(236, 441, "1) LocalTransport — Zero-copy in-process embedding", size=9.3, fill="#E2E8F0"))
-    p.append(_text(552, 441, "|   2) evidencescene serve — TCP / Unix socket · POSIX SHM or Binary RGB-D · HTTP/JSON + SSE", size=9.3, fill="#A7F3D0"))
+    p.append(_rect(18, 488, W - 36, 38, fill=DARK_BG, stroke=DARK_BORDER, sw=1.0, rx=7))
+    p.append(_text(32, 511, "Dual Zero-Boilerplate Transport:", size=9.8, weight="bold", fill="#38BDF8"))
+    p.append(_text(236, 511, "1) LocalTransport — Zero-copy in-process embedding", size=9.3, fill="#E2E8F0"))
+    p.append(_text(552, 511, "|   2) evidencescene serve — TCP / Unix socket · POSIX SHM or Binary RGB-D · HTTP/JSON + SSE", size=9.3, fill="#A7F3D0"))
 
     _save_svg_and_pdf("fig_v4_spatial_engine_arch", _svg_wrap(W, H, "\n".join(p)))
 
@@ -372,8 +385,8 @@ def build_fig3_mvcc() -> None:
     p.append(_rect(0, 0, W, H, fill=CARD_BG, stroke=BORDER, sw=1.0, rx=10))
     p.append(_rect(0, 0, W, 36, fill=DARK_BG, stroke="none", rx=10))
     p.append(f'<rect x="0" y="26" width="{W}" height="10" fill="{DARK_BG}"/>')
-    p.append(_text(18, 23, "STATEFUL MVCC CONCURRENCY, DECOUPLED LOCKS & CURSOR CONSISTENCY", size=11.2, weight="bold", fill="#F8FAFC"))
-    p.append(_text(W - 18, 23, "Readers Never Stall on Slow Mapping · Fail-Closed Historical Eviction", size=10.0, fill="#94A3B8", anchor="end"))
+    p.append(_text(18, 23, "TWO-LEVEL MVCC CURSORS, DECOUPLED LOCKS & ZERO-SKEW READ CONSISTENCY", size=11.0, weight="bold", fill="#F8FAFC"))
+    p.append(_text(W - 18, 23, "full_observation vs. ephemeral_substep · O(1) Depth Pointer · Fail-Closed Eviction", size=9.6, fill="#94A3B8", anchor="end"))
 
     lanes = [
         ("Mapping Lane\n(_mapping_lock)", 78, TEAL_BG, TEAL),
@@ -400,22 +413,22 @@ def build_fig3_mvcc() -> None:
     p.append(_text(266, 75, "ingest_frames (3-cam)", size=9.0, weight="bold", fill=TEAL, anchor="middle"))
     p.append(_text(266, 88, "surfels + P1 + P2", size=8.0, fill=SLATE, anchor="middle"))
 
-    p.append(_rect(488, 60, 210, 34, fill=TEAL_BG, stroke=TEAL, sw=1.2, rx=5))
-    p.append(_text(593, 75, "ingest_frames (wide-room ~113 ms)", size=9.0, weight="bold", fill=TEAL, anchor="middle"))
-    p.append(_text(593, 88, "runs outside _lock → clean rebase", size=8.0, fill=SLATE, anchor="middle"))
+    p.append(_rect(488, 60, 232, 34, fill=TEAL_BG, stroke=TEAL, sw=1.2, rx=5))
+    p.append(_text(604, 75, "ingest_frames (wide-room ~113 ms)", size=9.0, weight="bold", fill=TEAL, anchor="middle"))
+    p.append(_text(604, 88, "runs outside _lock → clean rebase", size=8.0, fill=SLATE, anchor="middle"))
 
     # Fast 30Hz tracking blocks (running CONCURRENTLY with slow mapping!)
-    for tx, lbl in ((412, "track_step\n1.2 ms"), (532, "track_step\n1.2 ms (no stall!)"), (628, "track_step\n1.2 ms")):
-        w_t = 92 if "stall" in lbl else 78
+    for tx, lbl in ((398, "track_step_fast\nephemeral 1.2 ms"), (504, "track_step_fast\n1.2 ms (no stall!)"), (610, "track_step_fast\nephemeral 1.2 ms")):
+        w_t = 96 if "stall" in lbl else 92
         p.append(_rect(tx, 120, w_t, 34, fill=EMERALD_BG, stroke=EMERALD, sw=1.2, rx=5))
         a, b = lbl.split("\n")
-        p.append(_text(tx + w_t / 2, 134, a, size=8.6, weight="bold", fill=EMERALD, anchor="middle"))
-        p.append(_text(tx + w_t / 2, 147, b, size=7.8, fill=SLATE, anchor="middle"))
+        p.append(_text(tx + w_t / 2, 134, a, size=8.1, weight="bold", fill=EMERALD, anchor="middle"))
+        p.append(_text(tx + w_t / 2, 147, b, size=7.5, fill=SLATE, anchor="middle"))
 
     # VO lane blocks
-    p.append(_rect(372, 180, 118, 34, fill=INDIGO_BG, stroke=INDIGO, sw=1.2, rx=5))
-    p.append(_text(431, 194, "align_vo_frame", size=8.8, weight="bold", fill=INDIGO, anchor="middle"))
-    p.append(_text(431, 207, "ref=rev1 · rank 6/6", size=7.9, fill=SLATE, anchor="middle"))
+    p.append(_rect(372, 180, 122, 34, fill=INDIGO_BG, stroke=INDIGO, sw=1.2, rx=5))
+    p.append(_text(433, 194, "align_vo_frame", size=8.8, weight="bold", fill=INDIGO, anchor="middle"))
+    p.append(_text(433, 207, "rank 6/6 · SE(3) fix", size=7.8, fill=SLATE, anchor="middle"))
 
     p.append(_rect(748, 180, 142, 34, fill=ROSE_BG, stroke=ROSE, sw=1.2, rx=5))
     p.append(_text(819, 194, "align_vo_frame (blank)", size=8.6, weight="bold", fill=ROSE, anchor="middle"))
@@ -423,30 +436,30 @@ def build_fig3_mvcc() -> None:
 
     # Committed MVCC revisions on SceneStore lane (y=258)
     revs = [
-        (348, "rev 1", "PIN", EMERALD),
-        (492, "rev 2", "track", TEAL),
-        (612, "rev 3", "track", TEAL),
-        (710, "rev 4", "rebase", TEAL),
-        (916, "rev 5", "reset/evict", AMBER),
+        (348, "rev 1", "full·PIN", EMERALD),
+        (492, "rev 2", "eph→f:1", "#38BDF8"),
+        (612, "rev 3", "eph→f:1", "#38BDF8"),
+        (726, "rev 4", "full·f:4", TEAL),
+        (916, "rev 5", "ep+1·VO", AMBER),
     ]
     for rx, rlbl, tag, col in revs:
-        p.append(_rect(rx - 28, 240, 56, 36, fill=DARK_BG, stroke=col, sw=1.6, rx=6))
+        p.append(_rect(rx - 30, 240, 60, 36, fill=DARK_BG, stroke=col, sw=1.6, rx=6))
         p.append(_text(rx, 256, rlbl, size=9.2, weight="bold", fill="#F8FAFC", anchor="middle", font=FONT_MONO))
-        p.append(_text(rx, 269, tag, size=7.6, fill="#94A3B8", anchor="middle"))
+        p.append(_text(rx, 269, tag, size=7.4, fill="#CBD5E1", anchor="middle", font=FONT_MONO))
 
     # Commit arrows down into SceneStore
     p.append(_arrow(340, 94, 348, 238, color=TEAL, sw=1.4, marker="arr-teal"))
     p.append(_arrow(488, 154, 492, 238, color=EMERALD, sw=1.4, marker="arr-emerald"))
     p.append(_arrow(612, 154, 612, 238, color=EMERALD, sw=1.4, marker="arr-emerald"))
-    p.append(_arrow(698, 94, 710, 238, color=TEAL, sw=1.4, marker="arr-teal"))
+    p.append(_arrow(716, 94, 726, 238, color=TEAL, sw=1.4, marker="arr-teal"))
 
     # Reader / Watcher operations (y=318)
     ops = [
-        (210, 146, "pin_cursor(rev 1)", "protects RGB-D + clearance", EMERALD_BG, EMERALD),
-        (382, 158, "queries(latest → rev 1)", "lock-free read during map", AMBER_BG, AMBER),
-        (560, 160, "watcher SSE stream", "pushes rev 2 → 3 → 4", INDIGO_BG, INDIGO),
-        (742, 142, "queries(at_cursor=1)", "pinned milestone OK!", EMERALD_BG, EMERALD),
-        (896, 126, "stale pick(exp=2)", "RevisionConflict!", ROSE_BG, ROSE),
+        (204, 148, "pin_cursor(rev 1)", "shields RGB-D + clearance", EMERALD_BG, EMERALD),
+        (372, 168, "affordances(rev 2 → f:1)", "O(1) depth-aligned read", AMBER_BG, AMBER),
+        (556, 164, "watcher SSE stream", "pushes rev 2 → 3 → 4", INDIGO_BG, INDIGO),
+        (738, 146, "queries(at_cursor=1)", "pinned milestone OK!", EMERALD_BG, EMERALD),
+        (898, 124, "stale pick(exp=2)", "RevisionConflict!", ROSE_BG, ROSE),
     ]
     for ox, ow, ot, od, bg, col in ops:
         p.append(_rect(ox, 298, ow, 40, fill=bg, stroke=col, sw=1.1, rx=5))

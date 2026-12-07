@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="540" viewBox="0 0 1060 540">
+
+  <defs>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1B5E7A"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803D"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"/>
+    </marker>
+    <marker id="arr-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#BE123C"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3730A3"/>
+    </marker>
+    
+  </defs>
+
+<rect x="0.0" y="0.0" width="1060.0" height="540.0" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.0"/>
+<rect x="0.0" y="0.0" width="1060.0" height="38.0" rx="10" fill="#0B1220" stroke="none" stroke-width="1.2"/>
+<rect x="0" y="28" width="1060" height="10" fill="#0B1220"/>
+<text x="18.0" y="24.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11.3" font-weight="bold" fill="#F8FAFC" text-anchor="start">EVIDENCESCENE v4.5 SPATIAL ENGINE ARCHITECTURE IN THE ROBOT-AGENT (RUA) STACK</text>
+<text x="1042.0" y="24.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.8" font-weight="normal" fill="#94A3B8" text-anchor="end">Strict Inter+Intra DAG · Pure-Protocol Client · Zero VLM / Actuation Ownership</text>
+<rect x="18.0" y="54.0" width="178.0" height="422.0" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1"/>
+<text x="107.0" y="75.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">Physical Inputs</text>
+<text x="107.0" y="90.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.2" font-weight="normal" fill="#64748B" text-anchor="middle">(Asynchronous Producers)</text>
+<rect x="28.0" y="106.0" width="158.0" height="110.0" rx="6" fill="#EFF7FA" stroke="#7FB4C9" stroke-width="1.1"/>
+<text x="38.0" y="126.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10.2" font-weight="bold" fill="#1B5E7A" text-anchor="start">Calibrated RGB-D</text>
+<text x="38.0" y="145.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">Multi-cam 15–30 Hz</text>
+<text x="38.0" y="161.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">640×400 → 1280×1056</text>
+<text x="38.0" y="177.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">Cached undistortion</text>
+<text x="38.0" y="193.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">Station + wrist views</text>
+<rect x="28.0" y="228.0" width="158.0" height="110.0" rx="6" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.1"/>
+<text x="38.0" y="248.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10.2" font-weight="bold" fill="#15803D" text-anchor="start">Robot Kinematics</text>
+<text x="38.0" y="267.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">48-capsule FK (~0.7 ms)</text>
+<text x="38.0" y="283.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">effector_poses_world</text>
+<text x="38.0" y="299.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">contact_receipts</text>
+<text x="38.0" y="315.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">reach envelope specs</text>
+<rect x="28.0" y="350.0" width="158.0" height="110.0" rx="6" fill="#EEF2FF" stroke="#A5B4FC" stroke-width="1.1"/>
+<text x="38.0" y="370.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10.2" font-weight="bold" fill="#3730A3" text-anchor="start">Optional 2D Hints</text>
+<text x="38.0" y="389.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">Upstream SAM2 / GDINO</text>
+<text x="38.0" y="405.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">masks &amp; part hints</text>
+<text x="38.0" y="421.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">RGB overhead masks</text>
+<text x="38.0" y="437.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="normal" fill="#334155" text-anchor="start">(zero VLM inside ES)</text>
+<rect x="224.0" y="54.0" width="424.0" height="422.0" rx="9" fill="#F4F8FB" stroke="#1B5E7A" stroke-width="1.6"/>
+<rect x="224.0" y="54.0" width="424.0" height="30.0" rx="8" fill="#1B5E7A" stroke="none" stroke-width="1.2"/>
+<rect x="224" y="74" width="424" height="10" fill="#1B5E7A"/>
+<text x="436.0" y="74.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" fill="#FFFFFF" text-anchor="middle">EvidenceScene Spatial Engine  (SceneService · Single Owner)</text>
+<rect x="236.0" y="92.0" width="400.0" height="76.0" rx="6" fill="#FFFFFF" stroke="#7FB4C9" stroke-width="1.1"/>
+<text x="246.0" y="108.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.6" font-weight="bold" fill="#1B5E7A" text-anchor="start">Layer 1 · Live 4D Spatial Twin  (surface · tracking · primitives/_native)</text>
+<rect x="246.0" y="115.0" width="122.0" height="45.0" rx="4" fill="#EFF7FA" stroke="#7FB4C9" stroke-width="0.8"/>
+<text x="307.0" y="130.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="bold" fill="#0F172A" text-anchor="middle">Adaptive Surfels</text>
+<text x="307.0" y="142.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.7" font-weight="normal" fill="#334155" text-anchor="middle">65k–262k voxels</text>
+<text x="307.0" y="153.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.7" font-weight="normal" fill="#334155" text-anchor="middle">SoA delta updates</text>
+<rect x="375.0" y="115.0" width="122.0" height="45.0" rx="4" fill="#EFF7FA" stroke="#7FB4C9" stroke-width="0.8"/>
+<text x="436.0" y="130.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="bold" fill="#0F172A" text-anchor="middle">Persistent Planes</text>
+<text x="436.0" y="142.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.7" font-weight="normal" fill="#334155" text-anchor="middle">Hole-honest static</text>
+<text x="436.0" y="153.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.7" font-weight="normal" fill="#334155" text-anchor="middle">multi-plane meshes</text>
+<rect x="504.0" y="115.0" width="122.0" height="45.0" rx="4" fill="#EFF7FA" stroke="#7FB4C9" stroke-width="0.8"/>
+<text x="565.0" y="130.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.9" font-weight="bold" fill="#0F172A" text-anchor="middle">C11 / AVX-512</text>
+<text x="565.0" y="142.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.7" font-weight="normal" fill="#334155" text-anchor="middle">Ray-carved free space</text>
+<text x="565.0" y="153.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.7" font-weight="normal" fill="#334155" text-anchor="middle">0.005–0.35 ms kernels</text>
+<rect x="236.0" y="175.0" width="400.0" height="130.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.1"/>
+<text x="246.0" y="191.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.6" font-weight="bold" fill="#0F172A" text-anchor="start">Layer 2A · Pure Volumetric Pillars  (volumetric/ → primitives · leaf DAG)</text>
+<rect x="246.0" y="198.0" width="186.0" height="46.0" rx="5" fill="#EFF7FA" stroke="#7FB4C9" stroke-width="0.9"/>
+<text x="255.0" y="212.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#1B5E7A" text-anchor="start">P1 · 3D Entity Graph &amp; Diff</text>
+<text x="255.0" y="226.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">Hybrid OBBs · zone residuals</text>
+<text x="255.0" y="237.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">pile unmerge · scene_delta</text>
+<rect x="440.0" y="198.0" width="186.0" height="46.0" rx="5" fill="#F0FDF4" stroke="#86EFAC" stroke-width="0.9"/>
+<text x="449.0" y="212.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#15803D" text-anchor="start">P2 · Tri-State Clearance</text>
+<text x="449.0" y="226.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">occupied / free / unknown pockets</text>
+<text x="449.0" y="237.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">48-capsule self-excl · O(N) denoise</text>
+<rect x="246.0" y="250.0" width="186.0" height="46.0" rx="5" fill="#FFFBEB" stroke="#FCD34D" stroke-width="0.9"/>
+<text x="255.0" y="264.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#B45309" text-anchor="start">P3 · Sub-cm Precision</text>
+<text x="255.0" y="278.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">1–15 mm bimodal Otsu isolation</text>
+<text x="255.0" y="289.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">planar_ledge · wrist-core masking</text>
+<rect x="440.0" y="250.0" width="186.0" height="46.0" rx="5" fill="#EEF2FF" stroke="#A5B4FC" stroke-width="0.9"/>
+<text x="449.0" y="264.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#3730A3" text-anchor="start">P4 · 4D Track &amp; Schur VO</text>
+<text x="449.0" y="278.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">30 Hz events (1.2 ms) · wide-base</text>
+<text x="449.0" y="289.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.9" font-weight="normal" fill="#334155" text-anchor="start">VO (6.95 ms) · strict rank-6 abstain</text>
+<rect x="236.0" y="312.0" width="400.0" height="76.0" rx="6" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1.1"/>
+<text x="246.0" y="328.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.6" font-weight="bold" fill="#B45309" text-anchor="start">Layer 2B · Manipulation Grounding  (spatial_relations/ 13 · affordance/ 8)</text>
+<rect x="246.0" y="335.0" width="186.0" height="46.0" rx="5" fill="#FFFBEB" stroke="#FCD34D" stroke-width="0.9"/>
+<text x="255.0" y="349.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.8" font-weight="bold" fill="#B45309" text-anchor="start">Receptacles &amp; Placement (3 mm ROI)</text>
+<text x="255.0" y="363.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="start">merge_region · RGB ray-plane</text>
+<text x="255.0" y="374.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="start">reach slot_tier · stability check</text>
+<rect x="440.0" y="335.0" width="186.0" height="46.0" rx="5" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="0.9"/>
+<text x="449.0" y="349.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.8" font-weight="bold" fill="#BE123C" text-anchor="start">6-DoF Grasp &amp; Articulation</text>
+<text x="449.0" y="363.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="start">rim_pinch · parallax · Stage A/B</text>
+<text x="449.0" y="374.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="start">rejection lattice · VO SE(3) fixtures</text>
+<rect x="236.0" y="395.0" width="400.0" height="73.0" rx="6" fill="#0B1220" stroke="#24344D" stroke-width="1.2"/>
+<text x="246.0" y="413.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.6" font-weight="bold" fill="#38BDF8" text-anchor="start">Layer 3 · Single-Owner MVCC SceneStore + spatial_runtime/ (10 mods)</text>
+<text x="246.0" y="430.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.3" font-weight="normal" fill="#E2E8F0" text-anchor="start">• Two-level cursors: full_observation vs. ephemeral_substep + O(1) last_full pointer</text>
+<text x="246.0" y="444.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.3" font-weight="normal" fill="#CBD5E1" text-anchor="start">• Deduplicated RGB-D pool · bounded pin_cursor · decoupled map / track / VO locks</text>
+<text x="246.0" y="458.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.3" font-weight="normal" fill="#94A3B8" text-anchor="start">• Monotonic SceneCursor(scene_id, epoch, rev) · zero per-client shadow state</text>
+<rect x="676.0" y="54.0" width="188.0" height="422.0" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1"/>
+<text x="770.0" y="75.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">Thin SceneClient</text>
+<text x="770.0" y="90.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.6" font-weight="normal" fill="#64748B" text-anchor="middle">(client → protocol/requests)</text>
+<rect x="686.0" y="108.0" width="168.0" height="82.0" rx="6" fill="#EFF7FA" stroke="#7FB4C9" stroke-width="1.1"/>
+<text x="696.0" y="131.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="10.2" font-weight="bold" fill="#1B5E7A" text-anchor="start">scene.writer</text>
+<text x="696.0" y="151.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">ingest · track_step_fast</text>
+<text x="696.0" y="167.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">merge_region · CAS · pin</text>
+<rect x="686.0" y="200.0" width="168.0" height="82.0" rx="6" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.1"/>
+<text x="696.0" y="223.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="10.2" font-weight="bold" fill="#15803D" text-anchor="start">scene.queries</text>
+<text x="696.0" y="243.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">Strictly read-only &amp; lock-free</text>
+<text x="696.0" y="259.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">latest | at_cursor | expected</text>
+<rect x="686.0" y="292.0" width="168.0" height="82.0" rx="6" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.1"/>
+<text x="696.0" y="315.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="10.2" font-weight="bold" fill="#B45309" text-anchor="start">scene.viewer</text>
+<text x="696.0" y="335.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">Rate-decoupled surfels</text>
+<text x="696.0" y="351.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">meshes &amp; 2D overlays</text>
+<rect x="686.0" y="384.0" width="168.0" height="82.0" rx="6" fill="#EEF2FF" stroke="#A5B4FC" stroke-width="1.1"/>
+<text x="696.0" y="407.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="10.2" font-weight="bold" fill="#3730A3" text-anchor="start">scene.watcher</text>
+<text x="696.0" y="427.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">Revision &amp; 4D events</text>
+<text x="696.0" y="443.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.6" font-weight="normal" fill="#334155" text-anchor="start">wait_for_changes / SSE</text>
+<rect x="890.0" y="54.0" width="152.0" height="422.0" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1"/>
+<text x="966.0" y="75.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" fill="#0F172A" text-anchor="middle">Consumers</text>
+<text x="966.0" y="90.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.2" font-weight="normal" fill="#64748B" text-anchor="middle">(Upper Layers)</text>
+<rect x="900.0" y="108.0" width="132.0" height="110.0" rx="6" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.1"/>
+<text x="908.0" y="128.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.8" font-weight="bold" fill="#15803D" text-anchor="start">Robot Agents</text>
+<text x="908.0" y="142.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.4" font-weight="bold" fill="#15803D" text-anchor="start">(RUA / SIRA)</text>
+<text x="908.0" y="162.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">Long-horizon plans</text>
+<text x="908.0" y="177.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">pre/post grounding</text>
+<text x="908.0" y="192.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">failure recovery</text>
+<rect x="900.0" y="230.0" width="132.0" height="110.0" rx="6" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1.1"/>
+<text x="908.0" y="250.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.8" font-weight="bold" fill="#BE123C" text-anchor="start">Motion &amp; Safety</text>
+<text x="908.0" y="264.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.4" font-weight="bold" fill="#BE123C" text-anchor="start">Controllers</text>
+<text x="908.0" y="284.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">Swept clearance</text>
+<text x="908.0" y="299.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">contact verification</text>
+<text x="908.0" y="314.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">(owns actuation)</text>
+<rect x="900.0" y="352.0" width="132.0" height="110.0" rx="6" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.1"/>
+<text x="908.0" y="372.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.8" font-weight="bold" fill="#B45309" text-anchor="start">Human 3D Twin</text>
+<text x="908.0" y="386.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.4" font-weight="bold" fill="#B45309" text-anchor="start">&amp; Operator UI</text>
+<text x="908.0" y="406.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">Live 3D inspection</text>
+<text x="908.0" y="421.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">target retargeting</text>
+<text x="908.0" y="436.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.4" font-weight="normal" fill="#334155" text-anchor="start">revision-pinned</text>
+<line x1="198.0" y1="161.0" x2="221.0" y2="161.0" stroke="#1B5E7A" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+<line x1="198.0" y1="283.0" x2="221.0" y2="283.0" stroke="#1B5E7A" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+<line x1="198.0" y1="405.0" x2="221.0" y2="405.0" stroke="#1B5E7A" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+<line x1="650.0" y1="149.0" x2="673.0" y2="149.0" stroke="#1B5E7A" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+<line x1="650.0" y1="241.0" x2="673.0" y2="241.0" stroke="#15803D" stroke-width="1.8" marker-end="url(#arr-emerald)"/>
+<line x1="650.0" y1="333.0" x2="673.0" y2="333.0" stroke="#B45309" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+<line x1="650.0" y1="425.0" x2="673.0" y2="425.0" stroke="#3730A3" stroke-width="1.8" marker-end="url(#arr-indigo)"/>
+<line x1="866.0" y1="163.0" x2="887.0" y2="163.0" stroke="#15803D" stroke-width="1.8" marker-end="url(#arr-emerald)"/>
+<line x1="866.0" y1="285.0" x2="887.0" y2="285.0" stroke="#BE123C" stroke-width="1.8" marker-end="url(#arr-rose)"/>
+<line x1="866.0" y1="407.0" x2="887.0" y2="407.0" stroke="#B45309" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+<rect x="18.0" y="488.0" width="1024.0" height="38.0" rx="7" fill="#0B1220" stroke="#24344D" stroke-width="1.0"/>
+<text x="32.0" y="511.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.8" font-weight="bold" fill="#38BDF8" text-anchor="start">Dual Zero-Boilerplate Transport:</text>
+<text x="236.0" y="511.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.3" font-weight="normal" fill="#E2E8F0" text-anchor="start">1) LocalTransport — Zero-copy in-process embedding</text>
+<text x="552.0" y="511.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.3" font-weight="normal" fill="#A7F3D0" text-anchor="start">|   2) evidencescene serve — TCP / Unix socket · POSIX SHM or Binary RGB-D · HTTP/JSON + SSE</text>
+</svg>
