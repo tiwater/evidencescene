@@ -191,10 +191,11 @@ def test_v46_es_wd0_tight_anti_overhang_no_edge_shoving_and_3tier_fallback() -> 
         observation_ns=2_000_000,
     )
 
-    # (c) Tight-only container (zero balanced slots, 1 tight 2.7 x 3.8 cm pocket) -> balanced="full", auto="ok" (tight_bare_fallback)
+    # (c) Tight-only container (zero balanced slots, 1 tight 3.8 x 4.2 cm pocket with zero wall overhang)
+    # -> balanced="full", auto="ok" (tight_bare_fallback)
     occ_tight_only = [
-        ((0.100, 0.315, -0.100, 0.100, 0.0, 0.050), (120, 175, 95), "o1"),
-        ((0.315, 0.342, -0.100, 0.064, 0.0, 0.050), (175, 115, 95), "o2"),
+        ((0.100, 0.304, -0.100, 0.100, 0.0, 0.050), (120, 175, 95), "o1"),
+        ((0.304, 0.342, -0.100, 0.060, 0.0, 0.050), (175, 115, 95), "o2"),
     ]
     f_tight_only, _ = _render_scene_boxes_and_obbs(
         "overhead",
@@ -271,7 +272,7 @@ def test_v46_es_wd0_tight_anti_overhang_no_edge_shoving_and_3tier_fallback() -> 
             assert res_3["metrics"]["tight_bare_fallback_slot_count"] >= 1
             assert res_3["metrics"]["stacked_fallback_slot_count"] >= 1
 
-        # (c) Tight-only container: register on empty bin, then fill leaving 3.2 x 3.8 cm pocket -> balanced='full', auto='ok' (tight_bare_fallback)
+        # (c) Tight-only container: register on empty bin, then fill leaving 3.8 x 4.2 cm pocket -> balanced='full', auto='ok' (tight_bare_fallback)
         f_empty_bin, _ = _render_scene_boxes_and_obbs(
             "overhead",
             cam_pos=(0.22, 0.0, 0.78),

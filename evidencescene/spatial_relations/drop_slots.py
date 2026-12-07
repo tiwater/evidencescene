@@ -24,6 +24,237 @@ from evidencescene.spatial_relations.types import (
 from evidencescene.spatial_state import SceneCursor
 
 
+def _candidate_placement_yaws(
+    item_dx: float,
+    item_dy: float,
+    *,
+    item_yaw_rad: float | None = None,
+    interior_polygon_xy_m: Sequence[tuple[float, float]] | None = None,
+) -> list[float]:
+    """Return canonical 2D planar placement orientations to test for a rigid ``(item_dx, item_dy)`` footprint."""
+    if item_yaw_rad is not None:
+        val = float(item_yaw_rad)
+        if not math.isfinite(val):
+            raise ValueError(f"item_yaw_rad must be finite, got {item_yaw_rad!r}")
+        return [val]
+
+    poly_angle: float | None = None
+    if interior_polygon_xy_m is not None and len(interior_polygon_xy_m) >= 3:
+        pts = np.asarray(interior_polygon_xy_m, dtype=np.float64).reshape(-1, 2)
+        edges = np.roll(pts, -1, axis=0) - pts
+        lens = np.hypot(edges[:, 0], edges[:, 1])
+        if len(lens) > 0 and float(np.max(lens)) > 1e-6:
+            k_long = int(np.argmax(lens))
+            poly_angle = float(math.atan2(edges[k_long, 1], edges[k_long, 0])) % math.pi
+
+    if abs(float(item_dx) - float(item_dy)) <= 1e-4:
+        if poly_angle is None:
+            return [0.0]
+        a_sq = poly_angle % (0.5 * math.pi)
+        return [0.0] if (a_sq < 1e-3 or abs(a_sq - 0.5 * math.pi) < 1e-3) else [a_sq, 0.0]
+
+    # Rectangle is pi-symmetric: test 8 canonical angles (every 22.5 deg) plus rotated polygon axes
+    raw_yaws = [k * (math.pi / 8.0) for k in range(8)]
+    if poly_angle is not None:
+        raw_yaws.append(poly_angle)
+        raw_yaws.append((poly_angle + 0.5 * math.pi) % math.pi)
+    unique_yaws: list[float] = []
+    for ang in raw_yaws:
+        norm_a = float(ang) % math.pi
+        if all(min(abs(norm_a - prev), math.pi - abs(norm_a - prev)) > 1e-3 for prev in unique_yaws):
+            unique_yaws.append(norm_a)
+    return unique_yaws
+
+
+def _oriented_box_sdf_2d(
+    xy_centers: np.ndarray,
+    occ_xy: np.ndarray,
+    *,
+    hx: float,
+    hy: float,
+    yaw_rad: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Exact 2D signed distance from oriented rectangle ``[-hx, hx] x [-hy, hy]`` to obstacle points."""
+    k = len(xy_centers)
+    if k == 0:
+        return np.empty((0,), dtype=np.float64), np.empty((0,), dtype=np.float64)
+    if len(occ_xy) == 0:
+        return np.full(k, 0.25, dtype=np.float64), np.full(k, 0.25, dtype=np.float64)
+    c, s = math.cos(yaw_rad), math.sin(yaw_rad)
+    dx = occ_xy[None, :, 0] - xy_centers[:, None, 0]
+    dy = occ_xy[None, :, 1] - xy_centers[:, None, 1]
+    c_dists = np.min(np.hypot(dx, dy), axis=1)
+    lx = dx * c + dy * s
+    ly = -dx * s + dy * c
+    qx = np.abs(lx) - hx
+    qy = np.abs(ly) - hy
+    sdf = np.hypot(np.maximum(qx, 0.0), np.maximum(qy, 0.0)) + np.minimum(np.maximum(qx, qy), 0.0)
+    return np.min(sdf, axis=1), c_dists
+
+
+def _polygon_footprint_wall_clearance(
+    xy_pts: np.ndarray,
+    poly: Sequence[tuple[float, float]],
+    *,
+    hx: float,
+    hy: float,
+    yaw_rad: float,
+) -> np.ndarray:
+    """Exact signed wall clearance of an oriented rectangle's 8 boundary points inside an arbitrary polygon."""
+    k = len(xy_pts)
+    if k == 0:
+        return np.empty((0,), dtype=np.float64)
+    c, s = math.cos(yaw_rad), math.sin(yaw_rad)
+    # 4 corners + 4 edge midpoints in local box coordinates
+    loc_offsets = np.array(
+        [
+            [-hx, -hy],
+            [hx, -hy],
+            [hx, hy],
+            [-hx, hy],
+            [0.0, -hy],
+            [0.0, hy],
+            [-hx, 0.0],
+            [hx, 0.0],
+        ],
+        dtype=np.float64,
+    )
+    rot_offsets = np.column_stack(
+        [
+            loc_offsets[:, 0] * c - loc_offsets[:, 1] * s,
+            loc_offsets[:, 0] * s + loc_offsets[:, 1] * c,
+        ]
+    )  # (8, 2)
+    bpts = (xy_pts[:, None, :] + rot_offsets[None, :, :]).reshape(-1, 2)
+    in_p, edge_d = _points_in_polygon_and_edge_dist(bpts, poly)
+    signed = np.where(in_p, edge_d, -edge_d).reshape(k, 8)
+    return np.min(signed, axis=1)
+
+
+def _evaluate_minkowski_footprint_grid(
+    grid_xy: np.ndarray,
+    in_poly_mask: np.ndarray,
+    *,
+    in_bounds: tuple[float, float, float, float],
+    interior_polygon_xy_m: Sequence[tuple[float, float]] | None,
+    center_xy_m: tuple[float, float],
+    pitch: float,
+    hx: float,
+    hy: float,
+    yaws: Sequence[float],
+    occ_xy: np.ndarray,
+    eval_reach_fn: Any,
+    reach_filter_applied: bool,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Evaluate exact 2D Minkowski wall & obstacle clearance across candidate placement yaws.
+
+    Returns per-cell arrays ``(best_xy, best_yaw, best_fp_wall, best_fp_obs, best_wall_m,
+    best_center_dist, best_reach_mask)``.
+    """
+    n = len(grid_xy)
+    in_x0, in_x1, in_y0, in_y1 = in_bounds
+    has_poly = bool(interior_polygon_xy_m is not None and len(interior_polygon_xy_m) >= 3)
+    cx_r, cy_r = float(center_xy_m[0]), float(center_xy_m[1])
+    half_pitch = 0.5 * float(pitch)
+
+    best_xy = grid_xy.copy()
+    best_yaw = np.full(n, float(yaws[0]), dtype=np.float64)
+    best_fp_wall = np.full(n, -1e6, dtype=np.float64)
+    best_fp_obs = np.full(n, -1e6, dtype=np.float64)
+    best_wall_m = np.full(n, -1.0, dtype=np.float64)
+    best_center_dist = np.full(n, 0.25, dtype=np.float64)
+    best_reach = np.asarray(eval_reach_fn(grid_xy), dtype=bool)
+    best_rank = np.full(n, -1e9, dtype=np.float64)
+
+    active_idx = np.flatnonzero(in_poly_mask)
+    if len(active_idx) == 0:
+        return best_xy, best_yaw, best_fp_wall, best_fp_obs, best_wall_m, best_center_dist, best_reach
+
+    act_xy_base = grid_xy[active_idx]
+    for yaw in yaws:
+        c, s = math.cos(yaw), math.sin(yaw)
+        if not has_poly:
+            half_x = hx * abs(c) + hy * abs(s)
+            half_y = hx * abs(s) + hy * abs(c)
+            ex0, ex1 = in_x0 + half_x, in_x1 - half_x
+            ey0, ey1 = in_y0 + half_y, in_y1 - half_y
+
+            xy_eff = act_xy_base.copy()
+            # Continuous Minkowski boundary snap strictly within the cell (<= 0.5 * pitch)
+            # eliminates discrete grid aliasing on tight-fit rigid objects without relaxing wall containment.
+            if ex0 <= ex1:
+                near_x = (xy_eff[:, 0] >= ex0 - half_pitch - 1e-9) & (xy_eff[:, 0] <= ex1 + half_pitch + 1e-9)
+                xy_eff[near_x, 0] = np.clip(xy_eff[near_x, 0], ex0, ex1)
+            if ey0 <= ey1:
+                near_y = (xy_eff[:, 1] >= ey0 - half_pitch - 1e-9) & (xy_eff[:, 1] <= ey1 + half_pitch + 1e-9)
+                xy_eff[near_y, 1] = np.clip(xy_eff[near_y, 1], ey0, ey1)
+
+            if reach_filter_applied:
+                reach_eff = np.asarray(eval_reach_fn(xy_eff), dtype=bool)
+                reach_orig = best_reach[active_idx]
+                # Never let a cell-internal snap step outside the caller's reach envelope
+                reverted = (~reach_eff) & reach_orig
+                if np.any(reverted):
+                    xy_eff[reverted] = act_xy_base[reverted]
+                    reach_eff[reverted] = True
+            else:
+                reach_eff = np.ones(len(active_idx), dtype=bool)
+
+            wm_x = np.minimum(xy_eff[:, 0] - in_x0, in_x1 - xy_eff[:, 0])
+            wm_y = np.minimum(xy_eff[:, 1] - in_y0, in_y1 - xy_eff[:, 1])
+            fp_wall_y = np.minimum(wm_x - half_x, wm_y - half_y)
+            wall_m_y = np.minimum(wm_x, wm_y)
+        else:
+            poly = interior_polygon_xy_m  # type: ignore[assignment]
+            xy_eff = act_xy_base.copy()
+            fp_wall_y = _polygon_footprint_wall_clearance(xy_eff, poly, hx=hx, hy=hy, yaw_rad=yaw)
+            # Continuous cell-internal nudge (<= 0.5 * pitch) toward receptacle center for boundary-straddling cells
+            straddle = (fp_wall_y >= -(half_pitch + 1e-6)) & (fp_wall_y < 0.0)
+            if np.any(straddle):
+                s_idx = np.flatnonzero(straddle)
+                v_to_ctr = np.column_stack([cx_r - xy_eff[s_idx, 0], cy_r - xy_eff[s_idx, 1]])
+                v_norm = np.hypot(v_to_ctr[:, 0], v_to_ctr[:, 1])
+                has_dir = v_norm > 1e-6
+                if np.any(has_dir):
+                    si_d = s_idx[has_dir]
+                    step = np.minimum(half_pitch, -fp_wall_y[si_d] + 0.0005)
+                    cand_xy = xy_eff[si_d] + (v_to_ctr[has_dir] / v_norm[has_dir, None]) * step[:, None]
+                    in_c, _ = _points_in_polygon_and_edge_dist(cand_xy, poly)
+                    fp_cand = _polygon_footprint_wall_clearance(cand_xy, poly, hx=hx, hy=hy, yaw_rad=yaw)
+                    ok_nudge = in_c & (fp_cand > fp_wall_y[si_d])
+                    if reach_filter_applied and np.any(ok_nudge):
+                        ok_nudge &= np.asarray(eval_reach_fn(cand_xy), dtype=bool) | (~best_reach[active_idx[si_d]])
+                    if np.any(ok_nudge):
+                        xy_eff[si_d[ok_nudge]] = cand_xy[ok_nudge]
+                        fp_wall_y[si_d[ok_nudge]] = fp_cand[ok_nudge]
+            _, wall_m_y = _points_in_polygon_and_edge_dist(xy_eff, poly)
+            reach_eff = np.asarray(eval_reach_fn(xy_eff), dtype=bool) if reach_filter_applied else np.ones(len(active_idx), dtype=bool)
+
+        fp_obs_y, c_dist_y = _oriented_box_sdf_2d(xy_eff, occ_xy, hx=hx, hy=hy, yaw_rad=yaw)
+
+        bottleneck = np.minimum(fp_wall_y, fp_obs_y)
+        rank_y = (
+            np.where(fp_wall_y >= -1e-6, 10.0, 0.0)
+            + np.where(fp_obs_y >= -1e-6, 5.0, 0.0)
+            + bottleneck
+            + 0.25 * np.minimum(fp_obs_y, 0.12)
+            + 0.15 * np.minimum(fp_wall_y, 0.08)
+        )
+        better = rank_y > best_rank[active_idx]
+        if np.any(better):
+            upd = active_idx[better]
+            best_rank[upd] = rank_y[better]
+            best_xy[upd] = xy_eff[better]
+            best_yaw[upd] = float(yaw)
+            best_fp_wall[upd] = fp_wall_y[better]
+            best_fp_obs[upd] = fp_obs_y[better]
+            best_wall_m[upd] = wall_m_y[better]
+            best_center_dist[upd] = c_dist_y[better]
+            best_reach[upd] = reach_eff[better]
+
+    return best_xy, best_yaw, best_fp_wall, best_fp_obs, best_wall_m, best_center_dist, best_reach
+
+
 class DropSlotsMixin:
     """Mixin for cavity visibility evaluation and ranked 3D drop-slot synthesis."""
 
@@ -93,6 +324,7 @@ class DropSlotsMixin:
         *,
         item_footprint_xy_m: Sequence[float] | None = None,
         item_entity_id: str | None = None,
+        item_yaw_rad: float | None = None,
         max_slots: int = 4,
         min_wall_margin_m: float = 0.015,
         min_clearance_m: float = 0.020,
@@ -185,6 +417,10 @@ class DropSlotsMixin:
                 item_dy = max(0.014, float(ext[1]))
         item_r = max(0.008, 0.5 * max(item_dx, item_dy))
         item_min_half = max(0.006, 0.5 * min(item_dx, item_dy))
+        item_hx = 0.5 * item_dx
+        item_hy = 0.5 * item_dy
+        if item_yaw_rad is not None and not math.isfinite(float(item_yaw_rad)):
+            raise ValueError(f"item_yaw_rad must be finite, got {item_yaw_rad!r}")
 
         pitch = 0.006 if (pack_mode == "tight" or bool(allow_stable_stacking)) else 0.008
         default_stack_h = max(float(receptacle.cavity_height_m) + 0.04, 0.16) if receptacle.mode == "container" else 0.16
@@ -244,26 +480,19 @@ class DropSlotsMixin:
             poly_wall_margins = None
             vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
 
-        # Build optional workspace-reach constraint mask (bounds intersected with union of reach circles)
-        reach_mask = np.ones(len(grid_xy), dtype=bool)
+        # Build optional workspace-reach constraint evaluator (bounds intersected with union of reach circles)
         reach_filter_applied = False
+        norm_reach_bounds: tuple[float, float, float, float] | None = None
+        norm_reach_circles: list[tuple[float, float, float, float]] = []
         if reachable_xy_bounds_m is not None:
             rb = [float(v) for v in reachable_xy_bounds_m]
             if len(rb) != 4 or not all(math.isfinite(v) for v in rb):
                 raise ValueError("reachable_xy_bounds_m must be 4 finite floats (x_min, x_max, y_min, y_max)")
-            rx0, rx1 = min(rb[0], rb[1]), max(rb[0], rb[1])
-            ry0, ry1 = min(rb[2], rb[3]), max(rb[2], rb[3])
-            reach_mask &= (
-                (grid_xy[:, 0] >= rx0 - 1e-9)
-                & (grid_xy[:, 0] <= rx1 + 1e-9)
-                & (grid_xy[:, 1] >= ry0 - 1e-9)
-                & (grid_xy[:, 1] <= ry1 + 1e-9)
-            )
+            norm_reach_bounds = (min(rb[0], rb[1]), max(rb[0], rb[1]), min(rb[2], rb[3]), max(rb[2], rb[3]))
             reach_filter_applied = True
         if reachable_circles_xy_m is not None:
             circles_list = list(reachable_circles_xy_m)
             if circles_list:
-                circ_union = np.zeros(len(grid_xy), dtype=bool)
                 for c_spec in circles_list:
                     if not isinstance(c_spec, Mapping) or "center_xy_m" not in c_spec or "max_radius_m" not in c_spec:
                         raise ValueError("Each reachable_circles_xy_m entry requires center_xy_m and max_radius_m")
@@ -277,10 +506,28 @@ class DropSlotsMixin:
                         raise ValueError("reachable_circles_xy_m parameters must be finite")
                     if r_max <= 0.0 or r_min < 0.0 or r_min > r_max:
                         raise ValueError("reachable_circles_xy_m requires 0 <= min_radius_m <= max_radius_m and max_radius_m > 0")
-                    d_c = np.hypot(grid_xy[:, 0] - bx_r, grid_xy[:, 1] - by_r)
-                    circ_union |= (d_c >= r_min - 1e-9) & (d_c <= r_max + 1e-9)
-                reach_mask &= circ_union
+                    norm_reach_circles.append((bx_r, by_r, r_min, r_max))
                 reach_filter_applied = True
+
+        def _eval_reach_mask(pts_xy: np.ndarray) -> np.ndarray:
+            rm = np.ones(len(pts_xy), dtype=bool)
+            if norm_reach_bounds is not None:
+                rx0, rx1, ry0, ry1 = norm_reach_bounds
+                rm &= (
+                    (pts_xy[:, 0] >= rx0 - 1e-9)
+                    & (pts_xy[:, 0] <= rx1 + 1e-9)
+                    & (pts_xy[:, 1] >= ry0 - 1e-9)
+                    & (pts_xy[:, 1] <= ry1 + 1e-9)
+                )
+            if norm_reach_circles:
+                circ_union = np.zeros(len(pts_xy), dtype=bool)
+                for bx_r, by_r, r_min, r_max in norm_reach_circles:
+                    d_c = np.hypot(pts_xy[:, 0] - bx_r, pts_xy[:, 1] - by_r)
+                    circ_union |= (d_c >= r_min - 1e-9) & (d_c <= r_max + 1e-9)
+                rm &= circ_union
+            return rm
+
+        reach_mask = _eval_reach_mask(grid_xy)
         reachable_cell_count = int(np.sum(in_poly_mask & reach_mask))
 
         # Collect occupied interior obstacle XY points (above floor + 15 mm, excluding robot capsules)
@@ -290,6 +537,10 @@ class DropSlotsMixin:
         base_hf = self._region_baseline_heightfields.get(rid)
         if base_hf is not None and np.any(occ_cell_mask):
             bz_g, bo_g = base_hf
+            # Match the 5 mm baseline heightfield over the full 6-8 mm cell footprint (`3x3` max)
+            # so sub-cell wall pixels at `in_x0`/`in_x1` do not alias into phantom interior obstacles.
+            bz_cov = ndimage.maximum_filter(np.where(bo_g, bz_g, -1e9), size=3, mode="nearest")
+            bo_cov = ndimage.maximum_filter(bo_g.astype(np.uint8), size=3, mode="nearest") > 0
             ox0_b, _, oy0_b, _ = receptacle.outer_bounds_xy_m
             cand_idx = np.flatnonzero(occ_cell_mask)
             bix = np.floor((grid_xy[cand_idx, 0] - ox0_b) / 0.005).astype(int)
@@ -298,8 +549,8 @@ class DropSlotsMixin:
             still_occ = np.ones(len(cand_idx), dtype=bool)
             if np.any(in_b):
                 ib_i = np.flatnonzero(in_b)
-                b_obs = bo_g[bix[ib_i], biy[ib_i]]
-                b_z = bz_g[bix[ib_i], biy[ib_i]]
+                b_obs = bo_cov[bix[ib_i], biy[ib_i]]
+                b_z = bz_cov[bix[ib_i], biy[ib_i]]
                 # Keep if raised >= 14mm above empty baseline OR above floor + 15mm where baseline wasn't observed
                 raised = (~b_obs) | ((zmax_flat[cand_idx[ib_i]] - b_z) >= 0.014)
                 still_occ[ib_i] = raised
@@ -320,47 +571,89 @@ class DropSlotsMixin:
             except KeyError:
                 cf_pts = np.empty((0, 3), dtype=np.float64)
             if len(cf_pts) > 0:
+                cf_vox_m = float(getattr(clearance_field, "voxel_size_m", 0.010) or 0.010)
+                # Exclude the half-voxel wall layer straddling interior bounds (`> 0.5 * voxel_size_m`)
+                # so the container's own walls never leak into `occ_xy` as phantom interior obstacles.
+                cf_wall_pad = max(0.004, 0.65 * cf_vox_m)
                 in_cav = (
-                    (cf_pts[:, 0] >= in_x0 + 0.004)
-                    & (cf_pts[:, 0] <= in_x1 - 0.004)
-                    & (cf_pts[:, 1] >= in_y0 + 0.004)
-                    & (cf_pts[:, 1] <= in_y1 - 0.004)
+                    (cf_pts[:, 0] >= in_x0 + cf_wall_pad)
+                    & (cf_pts[:, 0] <= in_x1 - cf_wall_pad)
+                    & (cf_pts[:, 1] >= in_y0 + cf_wall_pad)
+                    & (cf_pts[:, 1] <= in_y1 - cf_wall_pad)
                     & (cf_pts[:, 2] <= z_hi_cav)
                 )
                 if np.any(in_cav):
                     cf_cav_xy = cf_pts[in_cav, :2]
                     if has_interior_poly:
-                        cf_in_p, _ = _points_in_polygon_and_edge_dist(
+                        cf_in_p, cf_edge_d = _points_in_polygon_and_edge_dist(
                             cf_cav_xy,
                             receptacle.interior_polygon_xy_m,  # type: ignore[arg-type]
                         )
-                        cf_cav_xy = cf_cav_xy[cf_in_p]
+                        cf_cav_xy = cf_cav_xy[cf_in_p & (cf_edge_d >= cf_wall_pad)]
                     if len(cf_cav_xy) > 0:
                         occ_xy_list.append(cf_cav_xy)
 
         occ_xy = np.vstack(occ_xy_list) if occ_xy_list else np.empty((0, 2), dtype=np.float64)
 
-        # Evaluate every interior candidate cell
-        if has_interior_poly and poly_wall_margins is not None:
-            wall_margins = np.where(in_poly_mask, poly_wall_margins, -1.0)
-        else:
-            wall_margins = np.minimum(
-                np.minimum(grid_xy[:, 0] - in_x0, in_x1 - grid_xy[:, 0]),
-                np.minimum(grid_xy[:, 1] - in_y0, in_y1 - grid_xy[:, 1]),
-            )
+        # Evaluate exact 2D Minkowski oriented rigid-body footprint clearance across candidate yaws
+        cand_yaws = _candidate_placement_yaws(
+            item_dx,
+            item_dy,
+            item_yaw_rad=item_yaw_rad,
+            interior_polygon_xy_m=receptacle.interior_polygon_xy_m if has_interior_poly else None,
+        )
+        (
+            best_xy,
+            best_yaw,
+            best_fp_wall,
+            best_fp_obs,
+            wall_margins,
+            dists,
+            reach_mask,
+        ) = _evaluate_minkowski_footprint_grid(
+            grid_xy,
+            in_poly_mask,
+            in_bounds=(in_x0, in_x1, in_y0, in_y1),
+            interior_polygon_xy_m=receptacle.interior_polygon_xy_m if has_interior_poly else None,
+            center_xy_m=receptacle.center_xy_m,
+            pitch=pitch,
+            hx=item_hx,
+            hy=item_hy,
+            yaws=cand_yaws,
+            occ_xy=occ_xy,
+            eval_reach_fn=_eval_reach_mask,
+            reach_filter_applied=reach_filter_applied,
+        )
+        reachable_cell_count = int(np.sum(in_poly_mask & reach_mask))
         max_possible_wall = float(np.max(wall_margins[in_poly_mask])) if np.any(in_poly_mask) else 0.0
-        # Compute balanced and anti-overhang-safe tight parameters
+        max_fp_wall = float(np.max(best_fp_wall[in_poly_mask])) if np.any(in_poly_mask) else -1.0
+        footprint_exceeds_receptacle = bool(max_fp_wall < -1e-6)
+
+        # Hard physical Minkowski wall containment:
+        # - Walled containers NEVER permit rigid-body wall overhang (`best_fp_wall >= 0.0`).
+        # - Flat open surfaces enforce zero overhang whenever the item fits, and fall back to
+        #   maximizing centered COM support when an elongated item exceeds the open surface span.
+        # - Balanced (Tier 1) enforces caller's `min_wall_margin_m` as rigid-body footprint cushion
+        #   (clamped cleanly to `max_fp_wall` for tight-fit containers so a 16.2 cm item in a
+        #   16.8 cm box stays feasible at center while narrow pockets naturally classify as Tier 2).
+        if receptacle.mode == "container":
+            wall_fp_ok = best_fp_wall >= -1e-6
+        elif not footprint_exceeds_receptacle:
+            wall_fp_ok = best_fp_wall >= -1e-6
+        else:
+            wall_fp_ok = best_fp_wall >= (max_fp_wall - 0.005)
+        bal_fp_wall_req = min(float(min_wall_margin_m), max(0.0, max_fp_wall - 1e-4)) if not footprint_exceeds_receptacle else (max_fp_wall - 0.005)
+
+        # Compute balanced and tight obstacle-clearance parameters (center margin preserved for small items)
         bal_wall_req = min(float(min_wall_margin_m), max(0.0, max_possible_wall - 1e-4))
         bal_req_clr = max(float(min_clearance_m), 0.5 * item_r)
         bal_min_sep = max(2.0 * item_r, 0.035)
 
         if receptacle.mode == "surface":
-            # Flat surfaces (plates/towels/mats) lack raised walls: never collapse wall margin into physical overhang!
             safe_surface_wall = max(float(min_wall_margin_m), min(0.85 * item_min_half, 0.032))
             tight_wall_req = min(safe_surface_wall, max(0.0, max_possible_wall - 1e-4))
             tight_req_clr = max(0.012, min(float(min_clearance_m), max(0.014, 0.70 * item_min_half)))
         else:
-            # Walled containers already have wall_thickness peeled inward: preserve dense corner pocket reachability.
             tight_wall_req = min(
                 float(min_wall_margin_m),
                 max(0.006, 0.50 * item_min_half),
@@ -368,29 +661,44 @@ class DropSlotsMixin:
             )
             tight_req_clr = max(0.008, min(float(min_clearance_m), max(0.008, 0.55 * item_min_half)))
         tight_min_sep = max(min(item_dx, item_dy) + 0.006, 0.022)
+        tight_obs_pen_cap = min(0.010, 0.45 * item_min_half)
 
         if pack_mode == "tight":
             eff_wall_req = tight_wall_req
             req_clr = tight_req_clr
             min_slot_sep = tight_min_sep
+            unconstrained_floor_feasible = (
+                in_poly_mask
+                & vis_mask
+                & wall_fp_ok
+                & (wall_margins >= tight_wall_req)
+                & (dists >= tight_req_clr)
+                & (best_fp_obs >= -tight_obs_pen_cap)
+            )
         else:
             eff_wall_req = bal_wall_req
             req_clr = bal_req_clr
             min_slot_sep = bal_min_sep
+            unconstrained_floor_feasible = (
+                in_poly_mask
+                & vis_mask
+                & wall_fp_ok
+                & (best_fp_wall >= bal_fp_wall_req - 1e-6)
+                & (wall_margins >= bal_wall_req)
+                & (dists >= bal_req_clr)
+                & (best_fp_obs >= -1e-6)
+            )
 
-        if len(occ_xy) > 0:
-            diff = grid_xy[:, None, :] - occ_xy[None, :, :]
-            dists = np.sqrt(np.min(np.sum(diff * diff, axis=2), axis=1))
-        else:
-            dists = np.full(len(grid_xy), 0.25, dtype=np.float64)
-
-        eff_clearance = np.minimum(dists, wall_margins + 0.025)
-        unconstrained_floor_feasible = in_poly_mask & vis_mask & (wall_margins >= eff_wall_req) & (dists >= req_clr)
         feasible = unconstrained_floor_feasible & reach_mask
         floor_filtered_by_reach = int(np.sum(unconstrained_floor_feasible & (~reach_mask)))
 
         tight_fb_unconstrained = (
-            in_poly_mask & vis_mask & (wall_margins >= tight_wall_req) & (dists >= tight_req_clr)
+            in_poly_mask
+            & vis_mask
+            & wall_fp_ok
+            & (wall_margins >= tight_wall_req)
+            & (dists >= tight_req_clr)
+            & (best_fp_obs >= -tight_obs_pen_cap)
             if use_progressive_tight
             else np.zeros_like(feasible)
         )
@@ -437,14 +745,19 @@ class DropSlotsMixin:
                     "reachable_cell_count": int(reachable_cell_count),
                     "filtered_out_by_reach_count": int(floor_filtered_by_reach),
                     "has_interior_polygon": bool(has_interior_poly),
+                    "item_footprint_xy_m": [round(float(item_dx), 5), round(float(item_dy), 5)],
+                    "item_yaw_rad": round(float(item_yaw_rad), 5) if item_yaw_rad is not None else None,
+                    "footprint_minkowski_enforced": True,
+                    "footprint_exceeds_receptacle": bool(footprint_exceeds_receptacle),
                 },
             )
 
         cx_r, cy_r = receptacle.center_xy_m
-        dist_center = np.hypot(grid_xy[:, 0] - cx_r, grid_xy[:, 1] - cy_r)
-        bal_scores = eff_clearance + 0.45 * wall_margins - 0.12 * dist_center
-        # Prioritize clearance + safe wall margin + gentle centering (never shove slots onto outer rims!)
-        tight_scores = 0.55 * np.minimum(dists, 0.12) + 0.40 * np.minimum(wall_margins, 0.08) - 0.08 * dist_center
+        dist_center = np.hypot(best_xy[:, 0] - cx_r, best_xy[:, 1] - cy_r)
+        eff_clearance = np.minimum(best_fp_obs, best_fp_wall + 0.025)
+        bal_scores = eff_clearance + 0.45 * best_fp_wall - 0.12 * dist_center
+        # Prioritize exact oriented obstacle clearance + Minkowski wall clearance + gentle centering
+        tight_scores = 0.55 * np.minimum(best_fp_obs, 0.12) + 0.40 * np.minimum(best_fp_wall, 0.08) - 0.08 * dist_center
         scores = tight_scores if pack_mode == "tight" else bal_scores
 
         max_slots_i = max(1, int(max_slots))
@@ -467,7 +780,7 @@ class DropSlotsMixin:
             for idx_c in order_t:
                 if len(chosen) >= max_slots_i:
                     break
-                xy_c = grid_xy[idx_c]
+                xy_c = best_xy[idx_c]
                 if any(float(np.linalg.norm(xy_c - prev_xy)) < sep_m for prev_xy in chosen_xy):
                     continue
                 local_z = float(zmax_flat[idx_c]) if obs_flat[idx_c] and np.isfinite(zmax_flat[idx_c]) else floor_z
@@ -490,6 +803,8 @@ class DropSlotsMixin:
                         placement_mode="floor",
                         support_surface_z_m=round(float(local_z), 5),
                         slot_tier=tier_label,
+                        recommended_yaw_rad=round(float(best_yaw[idx_c]), 5),
+                        footprint_wall_clearance_m=round(float(best_fp_wall[idx_c]), 5),
                     )
                 )
                 added += 1
@@ -540,7 +855,7 @@ class DropSlotsMixin:
                     if not np.isfinite(z_c) or z_c <= occ_z_thr or z_c > stack_z_cap:
                         continue
                     w_m = float(wall_margins[idx_f])
-                    if w_m < stack_wall_req:
+                    if not bool(wall_fp_ok[idx_f]) or w_m < stack_wall_req:
                         continue
                     stacked_candidates_checked += 1
 
@@ -591,7 +906,7 @@ class DropSlotsMixin:
             for s_score, idx_f, sup_z_c, h_clr in stack_cands:
                 if len(chosen) >= max_slots_i:
                     break
-                xy_c = grid_xy[idx_f]
+                xy_c = best_xy[idx_f]
                 if any(float(np.linalg.norm(xy_c - prev_xy)) < stack_min_sep for prev_xy in chosen_xy):
                     continue
                 drop_z_s = sup_z_c + 0.015
@@ -611,6 +926,8 @@ class DropSlotsMixin:
                         placement_mode="stable_stack",
                         support_surface_z_m=round(float(sup_z_c), 5),
                         slot_tier="stacked_fallback",
+                        recommended_yaw_rad=round(float(best_yaw[idx_f]), 5),
+                        footprint_wall_clearance_m=round(float(best_fp_wall[idx_f]), 5),
                     )
                 )
 
@@ -632,6 +949,8 @@ class DropSlotsMixin:
                     placement_mode=s.placement_mode,
                     support_surface_z_m=s.support_surface_z_m,
                     slot_tier=s.slot_tier,
+                    recommended_yaw_rad=s.recommended_yaw_rad,
+                    footprint_wall_clearance_m=s.footprint_wall_clearance_m,
                 )
                 for i_s, s in enumerate(chosen)
             ]
@@ -641,15 +960,10 @@ class DropSlotsMixin:
             is_unreachable = bool(
                 reach_filter_applied and (filtered_out_by_reach_count > 0 or reachable_cell_count == 0)
             )
-            return DropSlotProposalVerdict(
-                decision="unreachable" if is_unreachable else "full",
-                region_id=rid,
-                slots=(),
-                visible_cavity_fraction=round(vis_frac, 4),
-                receptacle=receptacle,
-                scene_cursor=rec.cursor,
-                supporting_observations=supporting,
-                reason=(
+            fail_reason = (
+                "item_footprint_exceeds_receptacle_interior"
+                if (receptacle.mode == "container" and footprint_exceeds_receptacle)
+                else (
                     "no_reachable_interior_drop_slot_available"
                     if is_unreachable
                     else (
@@ -657,7 +971,17 @@ class DropSlotsMixin:
                         if bool(allow_stable_stacking)
                         else "no_collision_free_interior_drop_slot_available"
                     )
-                ),
+                )
+            )
+            return DropSlotProposalVerdict(
+                decision="unreachable" if (is_unreachable and not (receptacle.mode == "container" and footprint_exceeds_receptacle)) else "full",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=round(vis_frac, 4),
+                receptacle=receptacle,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason=fail_reason,
                 metrics={
                     "occupied_interior_cells": int(len(occ_xy)),
                     "visible_cavity_fraction": round(vis_frac, 4),
@@ -672,6 +996,11 @@ class DropSlotsMixin:
                     "reachable_cell_count": int(reachable_cell_count),
                     "filtered_out_by_reach_count": int(filtered_out_by_reach_count),
                     "has_interior_polygon": bool(has_interior_poly),
+                    "item_footprint_xy_m": [round(float(item_dx), 5), round(float(item_dy), 5)],
+                    "item_yaw_rad": round(float(item_yaw_rad), 5) if item_yaw_rad is not None else None,
+                    "footprint_minkowski_enforced": True,
+                    "footprint_exceeds_receptacle": bool(footprint_exceeds_receptacle),
+                    "max_footprint_wall_clearance_m": round(float(max_fp_wall), 5),
                 },
             )
 
@@ -722,6 +1051,16 @@ class DropSlotsMixin:
                 "reachable_cell_count": int(reachable_cell_count),
                 "filtered_out_by_reach_count": int(filtered_out_by_reach_count),
                 "has_interior_polygon": bool(has_interior_poly),
+                "item_footprint_xy_m": [round(float(item_dx), 5), round(float(item_dy), 5)],
+                "item_yaw_rad": round(float(item_yaw_rad), 5) if item_yaw_rad is not None else None,
+                "footprint_minkowski_enforced": True,
+                "footprint_exceeds_receptacle": bool(footprint_exceeds_receptacle),
+                "max_footprint_wall_clearance_m": round(float(max_fp_wall), 5),
+                **(
+                    {"footprint_overhang_m": round(float(-max_fp_wall), 5)}
+                    if (receptacle.mode == "surface" and footprint_exceeds_receptacle)
+                    else {}
+                ),
             },
         )
 

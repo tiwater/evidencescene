@@ -304,6 +304,8 @@ class DropSlot3D:
     placement_mode: str = "floor"  # "floor" | "stable_stack"
     support_surface_z_m: float | None = None
     slot_tier: str = "bare_surface"  # "bare_surface" | "tight_bare_fallback" | "stacked_fallback"
+    recommended_yaw_rad: float | None = None
+    footprint_wall_clearance_m: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -100,6 +100,7 @@ class DropSlotQueryParams:
     region_id: str
     item_footprint_xy_m: tuple[float, float] | None = None
     item_entity_id: str | None = None
+    item_yaw_rad: float | None = None
     max_slots: int = 4
     min_wall_margin_m: float = 0.015
     min_clearance_m: float = 0.020
@@ -133,6 +134,7 @@ class DropSlotQueryParams:
             "region_id": str(self.region_id),
             "item_footprint_xy_m": list(self.item_footprint_xy_m) if self.item_footprint_xy_m is not None else None,
             "item_entity_id": self.item_entity_id,
+            "item_yaw_rad": float(self.item_yaw_rad) if self.item_yaw_rad is not None else None,
             "max_slots": int(self.max_slots),
             "min_wall_margin_m": float(self.min_wall_margin_m),
             "min_clearance_m": float(self.min_clearance_m),
@@ -158,6 +160,7 @@ class DropSlotQueryParams:
             region_id=str(payload["region_id"]),
             item_footprint_xy_m=_opt_xy(payload.get("item_footprint_xy_m")),
             item_entity_id=payload.get("item_entity_id"),
+            item_yaw_rad=_opt_float(payload.get("item_yaw_rad")),
             max_slots=int(payload.get("max_slots", 4)),
             min_wall_margin_m=float(payload.get("min_wall_margin_m", 0.015)),
             min_clearance_m=float(payload.get("min_clearance_m", 0.020)),

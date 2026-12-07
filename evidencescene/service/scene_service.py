@@ -1374,6 +1374,7 @@ class SceneService:
                 spec.region_id,
                 item_footprint_xy_m=spec.item_footprint_xy_m,
                 item_entity_id=spec.item_entity_id,
+                item_yaw_rad=spec.item_yaw_rad,
                 max_slots=spec.max_slots,
                 min_wall_margin_m=spec.min_wall_margin_m,
                 min_clearance_m=spec.min_clearance_m,
