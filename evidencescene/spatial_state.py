@@ -895,6 +895,8 @@ class SpatialSnapshot:
     affordance_anchors: Mapping[str, MeasuredAffordanceAnchor] = field(default_factory=lambda: MappingProxyType({}))
     vo_alignments: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     station_xyyaw: tuple[float, float, float] | None = None
+    cursor_kind: str = "full_observation"  # "full_observation" | "ephemeral_substep"
+    last_full_observation_cursor: SceneCursor | None = None
     schema_version: int = field(default=2, init=False)
 
     def is_active(self, entity_id: str) -> bool:
@@ -2047,6 +2049,8 @@ class SceneStore:
         clear_affordance_anchors: bool = False,
         vo_alignments: Mapping[str, Any] | None = None,
         station_xyyaw: tuple[float, float, float] | None | object = _UNSET,
+        cursor_kind: str = "full_observation",
+        last_full_observation_cursor: SceneCursor | None | object = _UNSET,
         cause: str = "observation",
     ) -> SpatialSnapshot:
         """Atomically commit a multi-entity / multi-camera state bundle in a single ``revision + 1``.
@@ -2444,6 +2448,8 @@ class SceneStore:
             affordance_anchors=MappingProxyType(new_anchors) if new_anchors is not None else None,
             vo_alignments=new_vo,
             station_xyyaw=new_station,
+            cursor_kind=cursor_kind,
+            last_full_observation_cursor=last_full_observation_cursor,
         )
 
     def reset(self, expected: SceneCursor) -> SpatialSnapshot:
@@ -2486,6 +2492,8 @@ class SceneStore:
         affordance_anchors: Mapping[str, MeasuredAffordanceAnchor] | None = None,
         vo_alignments: Mapping[str, Any] | None = None,
         station_xyyaw: tuple[float, float, float] | None | object = _UNSET,
+        cursor_kind: str = "full_observation",
+        last_full_observation_cursor: SceneCursor | None | object = _UNSET,
     ) -> SpatialSnapshot:
         change_batch: tuple[SceneChange, ...] | None
         if changes is not None:
@@ -2532,6 +2540,17 @@ class SceneStore:
                     for previous in bucket
                 ):
                     raise RevisionConflict("Correction transaction already committed", cursor=self._head.cursor)
+            if change_batch is None:
+                eff_cursor_kind = "full_observation"
+                eff_last_full: SceneCursor | None = None
+            else:
+                eff_cursor_kind = str(cursor_kind or "full_observation")
+                if last_full_observation_cursor is not _UNSET:
+                    eff_last_full = last_full_observation_cursor  # type: ignore[assignment]
+                elif eff_cursor_kind == "ephemeral_substep":
+                    eff_last_full = head.last_full_observation_cursor or (head.cursor if head.semantic_views else None)
+                else:
+                    eff_last_full = cursor
             snapshot = SpatialSnapshot(
                 cursor,
                 head.frame_id,
@@ -2553,6 +2572,8 @@ class SceneStore:
                 head.affordance_anchors if affordance_anchors is None else affordance_anchors,
                 head.vo_alignments if vo_alignments is None else vo_alignments,
                 head.station_xyyaw if station_xyyaw is _UNSET else station_xyyaw,
+                eff_cursor_kind,
+                eff_last_full,
             )
             if change_batch is None:  # The new epoch starts at revision zero.
                 self._history.clear()

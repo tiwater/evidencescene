@@ -4010,6 +4010,36 @@ class SpatialRelationEvaluator:
             verified_depth=bundle.get("verified_depth", {}),
         )
 
+    def _resolve_depth_aligned_record(
+        self,
+        cursor: SceneCursor | Mapping[str, Any] | None,
+    ) -> tuple[_PublishedRevisionRecord | None, dict[str, Any]]:
+        """Resolve a depth-aligned full-observation record, stepping back cleanly past ephemeral substeps."""
+        rec = self._resolve_record(cursor)
+        if rec is None:
+            return None, {}
+        snap_is_ephem = getattr(rec.snapshot, "cursor_kind", "full_observation") == "ephemeral_substep"
+        rt_is_ephem = (
+            self._runtime is not None
+            and hasattr(self._runtime, "is_ephemeral_cursor")
+            and self._runtime.is_ephemeral_cursor(rec.cursor)
+        )
+        if not (snap_is_ephem or rt_is_ephem):
+            return rec, {}
+        orig_ephem_cur = rec.cursor
+        full_cur = getattr(rec.snapshot, "last_full_observation_cursor", None)
+        if full_cur is None and self._runtime is not None and hasattr(self._runtime, "resolve_full_observation_cursor"):
+            full_cur = self._runtime.resolve_full_observation_cursor(orig_ephem_cur)
+        if full_cur is not None and full_cur != orig_ephem_cur:
+            full_rec = self._resolve_record(full_cur)
+            if full_rec is not None:
+                return full_rec, {
+                    "resolved_from_ephemeral_cursor": True,
+                    "requested_ephemeral_cursor": orig_ephem_cur.to_dict(),
+                    "resolved_full_observation_cursor": full_rec.cursor.to_dict(),
+                }
+        return rec, {}
+
     def _verify_registered_depths(self, rec: _PublishedRevisionRecord, camera_ids: Sequence[str]) -> None:
         for cam in camera_ids:
             sem = rec.snapshot.semantic_views.get(cam)
@@ -8356,25 +8386,7 @@ class SpatialRelationEvaluator:
         feasibility and lateral finger clearance against nearby obstacles, and certifies the
         vertical approach corridor via ``SpatialSnapshot.free_space_at_points``.
         """
-        rec = self._resolve_record(cursor)
-        ephemeral_fallback_metrics: dict[str, Any] = {}
-        if (
-            rec is not None
-            and self._runtime is not None
-            and hasattr(self._runtime, "is_ephemeral_cursor")
-            and self._runtime.is_ephemeral_cursor(rec.cursor)
-        ):
-            orig_ephem_cur = rec.cursor
-            full_cur = self._runtime.resolve_full_observation_cursor(orig_ephem_cur)
-            if full_cur is not None and full_cur != orig_ephem_cur:
-                full_rec = self._resolve_record(full_cur)
-                if full_rec is not None:
-                    rec = full_rec
-                    ephemeral_fallback_metrics = {
-                        "resolved_from_ephemeral_cursor": True,
-                        "requested_ephemeral_cursor": orig_ephem_cur.to_dict(),
-                        "resolved_full_observation_cursor": rec.cursor.to_dict(),
-                    }
+        rec, ephemeral_fallback_metrics = self._resolve_depth_aligned_record(cursor)
         if rec is None:
             cur = self.store.snapshot().cursor
             return GraspGeometryVerdict(

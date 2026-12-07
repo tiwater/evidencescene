@@ -778,6 +778,9 @@ class EvidenceSceneRuntime:
         except Exception:
             return False
         with self._lock:
+            snap = self._store.snapshot_at(q_cur)
+            if snap is not None and getattr(snap, "cursor_kind", "full_observation") == "ephemeral_substep":
+                return True
             return (int(q_cur.epoch), int(q_cur.revision)) in self._ephemeral_cursor_keys
 
     def resolve_full_observation_cursor(self, cursor: SceneCursor | Mapping[str, Any] | None = None) -> SceneCursor | None:
@@ -788,8 +791,14 @@ class EvidenceSceneRuntime:
             if snap is None:
                 return None
             key = (int(snap.cursor.epoch), int(snap.cursor.revision))
-            if key not in self._ephemeral_cursor_keys:
+            is_ephem = getattr(snap, "cursor_kind", "full_observation") == "ephemeral_substep" or (
+                key in self._ephemeral_cursor_keys
+            )
+            if not is_ephem:
                 return snap.cursor
+            ptr = getattr(snap, "last_full_observation_cursor", None)
+            if ptr is not None and self._store.snapshot_at(ptr) is not None:
+                return ptr
             rgbd_key = self._find_rgbd_key_for_snapshot_locked(snap)
             if rgbd_key is not None:
                 cand = SceneCursor(scene_id=snap.cursor.scene_id, epoch=int(rgbd_key[0]), revision=int(rgbd_key[1]))
@@ -5333,6 +5342,7 @@ class EvidenceSceneRuntime:
                         entity_lifecycles=lc_commit or None,
                         entity_states_3d=states_commit,
                         entity_tracks_4d=tracks_commit,
+                        cursor_kind="full_observation" if bool(retain_frames) else "ephemeral_substep",
                         cause=cause,
                     )
                     self._concurrency_counters["track_commits"] += 1

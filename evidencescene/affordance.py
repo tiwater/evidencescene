@@ -2281,25 +2281,7 @@ class AffordanceAnalyzer:
            ``grasp_handle``) or supply external 3D part point clouds while preserving
            identical table-clearance & approach-corridor safety guarantees.
         """
-        rec = self.evaluator._resolve_record(cursor)
-        ephemeral_fallback_metrics: dict[str, Any] = {}
-        if (
-            rec is not None
-            and self.evaluator._runtime is not None
-            and hasattr(self.evaluator._runtime, "is_ephemeral_cursor")
-            and self.evaluator._runtime.is_ephemeral_cursor(rec.cursor)
-        ):
-            orig_ephem_cur = rec.cursor
-            full_cur = self.evaluator._runtime.resolve_full_observation_cursor(orig_ephem_cur)
-            if full_cur is not None and full_cur != orig_ephem_cur:
-                full_rec = self.evaluator._resolve_record(full_cur)
-                if full_rec is not None:
-                    rec = full_rec
-                    ephemeral_fallback_metrics = {
-                        "resolved_from_ephemeral_cursor": True,
-                        "requested_ephemeral_cursor": orig_ephem_cur.to_dict(),
-                        "resolved_full_observation_cursor": rec.cursor.to_dict(),
-                    }
+        rec, ephemeral_fallback_metrics = self.evaluator._resolve_depth_aligned_record(cursor)
         empty_prior = PriorConsistencyVerdict(status="no_prior", spec_id=None, inferred_pose_state="unknown")
         if rec is None:
             cur = self.evaluator.store.snapshot().cursor
