@@ -2955,3 +2955,94 @@ def test_jaw_axis_xyz_pull_alias_planar_push_and_bimanual_pair_proposals() -> No
         svc.shutdown()
 
 
+def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearance() -> None:
+    """An isolated flat object's <=8 mm lower skirt/bevel must not false-block assess_grasp_geometry, while real neighbors still block."""
+    from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+
+    # Isolated flat utensil-like object: 24 mm tall narrow body + 6 mm tall outer bevel/skirt
+    # (below geometry.py's 8 mm entity_mask cutoff, so skirt stays outside entity_mask!).
+    # With grasp_depth_below_top_m=0.015 -> safe_grasp_z = max(0.009, 0.008) = 0.009 m ->
+    # safe_grasp_z - 0.010 = -0.001 m < 0.006 m skirt! Must NOT trigger lateral_jaw_clearance_blocked!
+    bevel_boxes = [
+        {"id": "flat_core", "bounds": (-0.012, 0.012, -0.012, 0.012, 0.0, 0.024), "rgb": (205, 195, 180)},
+        {"id": "flat_skirt", "bounds": (-0.036, 0.036, -0.036, 0.036, 0.0, 0.006), "rgb": (195, 185, 170)},
+    ]
+    f0, m0 = render_box_scene_rgbd(
+        camera_id="cam_top",
+        cam_pos=(0.0, -0.35, 0.58),
+        target=(0.0, 0.0, 0.012),
+        boxes=bevel_boxes,
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=1_000_000_000,
+    )
+    svc, _, scene = open_in_process_scene("flat_skirt_jaw_clear")
+    try:
+        scene.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m0["flat_core"] | m0["flat_skirt"], entity_id_hint="flat_utensil"),
+            ],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        gg = scene.queries.grasp_geometry(
+            "flat_utensil",
+            seed_world_xyz_m=(0.0, 0.0, 0.012),
+            entity_mask_by_camera={"cam_top": m0["flat_core"] | m0["flat_skirt"]},
+            max_jaw_width_m=0.080,
+            finger_thickness_m=0.012,
+            grasp_depth_below_top_m=0.015,
+            min_support_clearance_m=0.008,
+        )
+        assert gg["decision"] == "ready", gg
+        assert gg["jaw_clearance_m"] is not None and gg["jaw_clearance_m"] >= 0.004
+
+        # Control: compact 24x24 mm flat object surrounded on all sides at 18 mm by 35 mm walls -> MUST block!
+        walled_boxes = [
+            {"id": "flat_sq", "bounds": (-0.012, 0.012, -0.012, 0.012, 0.0, 0.024), "rgb": (205, 195, 180)},
+            {"id": "wall_pos", "bounds": (-0.05, 0.05, 0.018, 0.050, 0.0, 0.035), "rgb": (80, 120, 190)},
+            {"id": "wall_neg", "bounds": (-0.05, 0.05, -0.050, -0.018, 0.0, 0.035), "rgb": (80, 120, 190)},
+            {"id": "wall_x1", "bounds": (0.018, 0.050, -0.050, 0.050, 0.0, 0.035), "rgb": (80, 120, 190)},
+            {"id": "wall_x0", "bounds": (-0.050, -0.018, -0.050, 0.050, 0.0, 0.035), "rgb": (80, 120, 190)},
+        ]
+        f1, m1 = render_box_scene_rgbd(
+            camera_id="cam_top",
+            cam_pos=(0.0, -0.35, 0.58),
+            target=(0.0, 0.0, 0.012),
+            boxes=walled_boxes,
+            width=220,
+            height=180,
+            fx=250.0,
+            fy=250.0,
+            observation_ns=2_000_000_000,
+        )
+        scene.writer.ingest_frames(
+            [f1],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m1["flat_sq"], entity_id_hint="flat_sq"),
+            ],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        gg_blk = scene.queries.grasp_geometry(
+            "flat_sq",
+            seed_world_xyz_m=(0.0, 0.0, 0.012),
+            entity_mask_by_camera={"cam_top": m1["flat_sq"]},
+            max_jaw_width_m=0.080,
+            finger_thickness_m=0.012,
+            grasp_depth_below_top_m=0.015,
+            min_support_clearance_m=0.008,
+        )
+        assert gg_blk["decision"] == "blocked", gg_blk
+        assert gg_blk["reason"] == "lateral_jaw_clearance_blocked_by_neighboring_obstacle"
+    finally:
+        svc.shutdown()
+
+

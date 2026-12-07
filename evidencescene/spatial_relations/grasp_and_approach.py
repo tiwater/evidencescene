@@ -1049,8 +1049,11 @@ class GraspApproachMixin:
                 parallax_corrected=bool(parallax_applied),
             )
 
-        # Evaluate lateral jaw-finger clearance against surrounding non-entity obstacles
-        non_entity_obs = obs & (~entity_mask) & (zmax > safe_grasp_z - 0.010)
+        # Evaluate lateral jaw-finger clearance against surrounding non-entity obstacles.
+        # Floor at `support_z + 0.008` to match `reconstruct_entity_geometry_from_rgbd`'s
+        # `entity_mask` threshold (`support_plane_z_m + 0.008`) so a flat object's own lower
+        # bevel/skirt (<= 8 mm) or tabletop depth ripple never self-blocks lateral jaw clearance.
+        non_entity_obs = obs & (~entity_mask) & (zmax > max(safe_grasp_z - 0.010, support_z + 0.008))
         obs_ix, obs_iy = np.where(non_entity_obs)
         obs_xy = (
             np.column_stack([gx0 + (obs_ix + 0.5) * pitch, gy0 + (obs_iy + 0.5) * pitch])
