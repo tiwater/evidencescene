@@ -1349,6 +1349,10 @@ class SceneStore:
         with self._lock:
             return self._head.cursor.scene_id
 
+    @property
+    def max_entities(self) -> int:
+        return int(self._max_entities)
+
     def baseline_cursor(self) -> SceneCursor | None:
         with self._lock:
             cur = self._aux_baseline_cursor

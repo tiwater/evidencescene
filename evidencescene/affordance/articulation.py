@@ -6,6 +6,7 @@ import math
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from evidencescene.affordance.parts import estimate_local_surface_normal_xy
 from evidencescene.affordance.types import (
@@ -77,7 +78,149 @@ def _fit_revolute_panel_tangent_xy(
     rmse_m = float(np.sqrt(np.mean(proj_n ** 2)))
     if rmse_m > 0.014:
         return None
+    # Verify fitted panel plane passes near the hinge axis (rejects disconnected parallel walls)
+    hinge_plane_dist = abs(float(np.dot(h_xy - mean_p[:2], n_xy)))
+    if hinge_plane_dist > 0.055:
+        return None
     return float(math.atan2(t_xy[1], t_xy[0])), (float(n_xy[0]), float(n_xy[1])), span_t, rmse_m
+
+
+def _mask_points_in_capsules_local(
+    pts_w: np.ndarray,
+    capsules: Sequence[Any] | None,
+    *,
+    pad_m: float = 0.020,
+) -> np.ndarray:
+    """Return boolean mask of points lying inside any world-frame capsule (pure numpy, zero volumetric import)."""
+    n = int(len(pts_w))
+    if n == 0 or not capsules:
+        return np.zeros((n,), dtype=bool)
+    hit = np.zeros((n,), dtype=bool)
+    pts = np.asarray(pts_w, dtype=np.float64).reshape(-1, 3)
+    pad = max(0.0, float(pad_m))
+    for cap in capsules:
+        if isinstance(cap, Mapping):
+            p0 = np.asarray(cap.get("p0_local_m", cap.get("p0", (0.0, 0.0, 0.0))), dtype=np.float64).reshape(3)
+            p1 = np.asarray(cap.get("p1_local_m", cap.get("p1", (0.0, 0.0, 0.0))), dtype=np.float64).reshape(3)
+            rad = float(cap.get("radius_m", cap.get("radius", 0.0)))
+        else:
+            p0 = np.asarray(getattr(cap, "p0_local_m"), dtype=np.float64).reshape(3)
+            p1 = np.asarray(getattr(cap, "p1_local_m"), dtype=np.float64).reshape(3)
+            rad = float(getattr(cap, "radius_m"))
+        ab = p1 - p0
+        ab_sq = float(np.dot(ab, ab))
+        ap = pts - p0[None, :]
+        if ab_sq <= 1e-12:
+            d_sq = np.sum(ap * ap, axis=1)
+        else:
+            t = np.clip((ap @ ab) / ab_sq, 0.0, 1.0)
+            closest = p0[None, :] + t[:, None] * ab[None, :]
+            diff = pts - closest
+            d_sq = np.sum(diff * diff, axis=1)
+        thr = rad + pad
+        hit |= d_sq <= (thr * thr)
+    return hit
+
+
+def _extract_baseline_static_voxels_z(
+    views: Sequence[Any],
+    hinge_xyz: Sequence[float],
+    panel_xyz: Sequence[float],
+    *,
+    r_lever: float,
+    ang0: float,
+    exclude_closed_half_rad: float = 0.22,
+    voxel_size_m: float = 0.015,
+    max_voxels: int = 1500,
+) -> np.ndarray:
+    """Capture compact 3D static voxels around ``hinge_xyz`` outside the closed door blade at baseline."""
+    h_arr = np.asarray(hinge_xyz, dtype=np.float64)
+    r_hi_band = min(max(0.20, 1.8 * r_lever), r_lever + 0.14)
+    r_lo_band = max(0.03, 0.20 * r_lever)
+    arc_aabb = (
+        float(h_arr[0] - r_hi_band),
+        float(h_arr[0] + r_hi_band),
+        float(h_arr[1] - r_hi_band),
+        float(h_arr[1] + r_hi_band),
+        float(panel_xyz[2] - 0.10),
+        float(panel_xyz[2] + 0.10),
+    )
+    chunks: list[np.ndarray] = []
+    for vw in views:
+        roi = vw.project_aabb_to_pixel_roi(arc_aabb, pad_px=4)
+        if roi is None:
+            continue
+        v0r, v1r, u0r, u1r = roi
+        pts, _, _ = vw.backproject_roi(v0r, v1r, u0r, u1r)
+        if len(pts) == 0:
+            continue
+        dz = np.abs(pts[:, 2] - float(panel_xyz[2]))
+        dxy = pts[:, :2] - h_arr[:2]
+        rs = np.hypot(dxy[:, 0], dxy[:, 1])
+        in_band = (dz <= 0.095) & (rs >= r_lo_band) & (rs <= r_hi_band)
+        if not np.any(in_band):
+            continue
+        pb = pts[in_band]
+        dxy_b = dxy[in_band]
+        ang_b = np.arctan2(dxy_b[:, 1], dxy_b[:, 0])
+        delta_b = np.arctan2(np.sin(ang_b - ang0), np.cos(ang_b - ang0))
+        static_sel = np.abs(delta_b) > float(exclude_closed_half_rad)
+        if np.any(static_sel):
+            chunks.append(pb[static_sel])
+    if not chunks:
+        return np.empty((0, 3), dtype=np.float32)
+    all_st = np.vstack(chunks)
+    inv_v = 1.0 / max(0.005, float(voxel_size_m))
+    ijk = np.floor(all_st * inv_v).astype(np.int64)
+    off = 1 << 20
+    keys = ((ijk[:, 0] + off) << 42) | ((ijk[:, 1] + off) << 21) | (ijk[:, 2] + off)
+    _, first_idx = np.unique(keys, return_index=True)
+    uniq = all_st[first_idx]
+    if len(uniq) > max_voxels:
+        pick = np.linspace(0, len(uniq) - 1, max_voxels, dtype=np.int64)
+        uniq = uniq[pick]
+    out = np.asarray(uniq, dtype=np.float32)
+    out.setflags(write=False)
+    return out
+
+
+def _extract_angular_modes(
+    angles: np.ndarray,
+    *,
+    half_width_rad: float = 0.15,
+    min_count: int = 6,
+    max_modes: int = 4,
+) -> list[tuple[float, int]]:
+    """Extract up to ``max_modes`` well-separated angular clusters ``(median_rad, count)``."""
+    rem = np.asarray(angles, dtype=np.float64).copy()
+    modes: list[tuple[float, int]] = []
+    width = 2.0 * max(0.02, float(half_width_rad))
+    sep = max(0.24, 1.5 * float(half_width_rad))
+    for _ in range(max_modes):
+        n = len(rem)
+        if n < min_count:
+            break
+        arr = np.sort(rem)
+        best_lo = 0
+        best_hi = 0
+        best_cnt = 0
+        j = 0
+        for i in range(n):
+            lim = arr[i] + width
+            while j < n and arr[j] <= lim:
+                j += 1
+            cnt = j - i
+            if cnt > best_cnt:
+                best_cnt = cnt
+                best_lo = i
+                best_hi = j
+        if best_cnt < min_count:
+            break
+        med = float(np.median(arr[best_lo:best_hi]))
+        modes.append((med, int(best_cnt)))
+        diff = np.abs(np.arctan2(np.sin(rem - med), np.cos(rem - med)))
+        rem = rem[diff > sep]
+    return modes
 
 
 def _dominant_angular_cluster_median(angles: Sequence[float], *, half_width_rad: float = 0.15) -> float:
@@ -435,6 +578,7 @@ class ArticulationMixin:
             return False
         door_front_xy: tuple[float, float] | None = None
         base_plane_ang: float | None = None
+        baseline_static_xyz = np.empty((0, 3), dtype=np.float32)
         if hinge_axis == "z":
             v0_xy = np.asarray(panel_xyz[:2], dtype=np.float64) - np.asarray(hinge_t[:2], dtype=np.float64)
             v0_n = float(np.linalg.norm(v0_xy))
@@ -448,10 +592,23 @@ class ArticulationMixin:
                         if proj_front < 0.0:
                             perp = -perp
                         door_front_xy = (float(perp[0]), float(perp[1]))
+                    baseline_static_xyz = _extract_baseline_static_voxels_z(
+                        list(rec.views.values()),
+                        hinge_t,
+                        panel_xyz,
+                        r_lever=lever,
+                        ang0=ang0_ray,
+                    )
                 if val.any():
                     fit0 = _fit_revolute_panel_tangent_xy(pw[val], hinge_t, ang0_ray, lever, panel_xyz[2])
                     if fit0 is not None:
                         base_plane_ang = fit0[0]
+        base_meta: dict[str, Any] = {
+            "status": "active",
+            "baseline_cursor": rec.cursor.to_dict(),
+            "baseline_static_xyz": baseline_static_xyz,
+            "baseline_static_voxel_count": int(len(baseline_static_xyz)),
+        }
         self._revolute_baselines[str(fixture_id)] = (
             hinge_t,
             panel_xyz,
@@ -460,6 +617,7 @@ class ArticulationMixin:
             baseline_state,
             door_front_xy,
             base_plane_ang,
+            base_meta,
         )
         self.evaluator.register_affordance_anchor(
             f"{fixture_id}:hinge",
@@ -608,6 +766,10 @@ class ArticulationMixin:
             "vo_transformed": False,
             "hinge_axis_xyz": (0.0, 0.0, 1.0) if eff_axis == "z" else (1.0, 0.0, 0.0),
             "closed_panel_normal_xyz": closed_norm_3d,
+            # Do not snapshot current-epoch voxels as closed baseline static background during seed re-anchoring
+            # because the door may already be articulated open in the new epoch!
+            "baseline_static_xyz": np.empty((0, 3), dtype=np.float32),
+            "baseline_static_voxel_count": 0,
         }
         self._revolute_baselines[fid] = (
             eff_hinge,
@@ -655,6 +817,7 @@ class ArticulationMixin:
         reanchor_panel_pixel_uv: Sequence[int] | None = None,
         reanchor_camera_id: str | None = None,
         reanchor_closed_panel_normal_xyz: Sequence[float] | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
     ) -> RevoluteArticulationVerdict:
         """Measure 3D swing angle of a registered revolute door/lid around its hinge axis."""
         rec = self.evaluator._resolve_record(cursor)
@@ -783,11 +946,14 @@ class ArticulationMixin:
         max_ang = max(0.3, float(max_opening_angle_rad))
         angle_estimation_mode = "hinge_arc_median"
         panel_plane_metrics: dict[str, Any] = {}
+        baseline_static_subtracted = 0
+        robot_capsule_filtered = 0
+        radial_continuity_ratio: float | None = None
+        candidate_mode_count = 0
         if hinge_axis == "z":
             v0 = b_arr[:2] - h_arr[:2]
             r_lever = float(np.linalg.norm(v0))
             ang0 = float(np.arctan2(v0[1], v0[0]))
-            angle_chunks: list[np.ndarray] = []
             panel_cand_chunks: list[np.ndarray] = []
             r_hi_band = min(max(0.20, 1.8 * r_lever), r_lever + 0.12)
             r_lo_band = max(0.03, 0.25 * r_lever)
@@ -799,6 +965,7 @@ class ArticulationMixin:
                 float(base_panel_xyz[2] - 0.095),
                 float(base_panel_xyz[2] + 0.095),
             )
+            f_arr = np.asarray(door_front_xy, dtype=np.float64) if door_front_xy is not None else None
             for cam in active_cams:
                 view = rec.views[cam]
                 roi = view.project_aabb_to_pixel_roi(arc_aabb, pad_px=4)
@@ -808,31 +975,48 @@ class ArticulationMixin:
                 pts, _, _ = view.backproject_roi(v0r, v1r, u0r, u1r)
                 if len(pts) == 0:
                     continue
+                if robot_link_capsules_world:
+                    in_rob = _mask_points_in_capsules_local(pts, robot_link_capsules_world, pad_m=0.022)
+                    if np.any(in_rob):
+                        robot_capsule_filtered += int(np.sum(in_rob))
+                        pts = pts[~in_rob]
+                        if len(pts) == 0:
+                            continue
                 dz = np.abs(pts[:, 2] - base_panel_xyz[2])
                 dxy = pts[:, :2] - h_arr[:2]
                 rs = np.hypot(dxy[:, 0], dxy[:, 1])
                 panel_band = (dz <= 0.085) & (rs >= r_lo_band) & (rs <= r_hi_band)
-                if door_front_xy is not None:
-                    f_arr = np.asarray(door_front_xy, dtype=np.float64)
+                if f_arr is not None:
                     panel_band &= (dxy @ f_arr) >= -0.045
                 if panel_band.any():
-                    p_band = pts[panel_band]
-                    panel_cand_chunks.append(p_band)
-                    # Restrict arc sampling to the same narrow band around lever radius & panel height
-                    dz_b = dz[panel_band]
-                    rs_b = rs[panel_band]
-                    dxy_b = dxy[panel_band]
-                    sel = (dz_b <= 0.030) & (np.abs(rs_b - r_lever) <= 0.025)
-                    if door_front_xy is not None:
-                        sel &= (dxy_b @ f_arr) >= -0.035
-                    if sel.any():
-                        cur_ang = np.arctan2(dxy_b[sel, 1], dxy_b[sel, 0])
-                        delta = np.arctan2(np.sin(cur_ang - ang0), np.cos(cur_ang - ang0))
-                        arc_sel = np.abs(delta) <= max_ang
-                        if arc_sel.any():
-                            angle_chunks.append(delta[arc_sel])
-            angles_arr = np.concatenate(angle_chunks) if angle_chunks else np.empty((0,), dtype=np.float64)
-            if len(angles_arr) < 8:
+                    panel_cand_chunks.append(pts[panel_band])
+
+            all_panel_cand = np.vstack(panel_cand_chunks) if panel_cand_chunks else np.empty((0, 3), dtype=np.float64)
+            if len(all_panel_cand) > 0 and baseline_state == "closed":
+                dxy_all = all_panel_cand[:, :2] - h_arr[:2]
+                ang_all = np.arctan2(dxy_all[:, 1], dxy_all[:, 0])
+                delta_all = np.arctan2(np.sin(ang_all - ang0), np.cos(ang_all - ang0))
+                keep_cand = np.ones((len(all_panel_cand),), dtype=bool)
+                # Outward-hemisphere guard for non-zero opening angles rejects rear cabinet side walls
+                # extending behind the closed door plane even if unseen at baseline!
+                if f_arr is not None:
+                    behind_nonzero = (np.abs(delta_all) > 0.24) & ((dxy_all @ f_arr) < -0.022)
+                    keep_cand &= ~behind_nonzero
+                # Subtract static background voxels occupied at baseline outside the closed door blade
+                raw_static = rev_meta.get("baseline_static_xyz")
+                if raw_static is not None and len(raw_static) > 0:
+                    st_arr = np.asarray(raw_static, dtype=np.float64).reshape(-1, 3)
+                    nonzero_idx = np.flatnonzero(keep_cand & (np.abs(delta_all) > 0.22))
+                    if len(nonzero_idx) > 0:
+                        st_tree = cKDTree(st_arr, balanced_tree=False, compact_nodes=False, leafsize=24)
+                        st_dists, _ = st_tree.query(all_panel_cand[nonzero_idx], k=1, distance_upper_bound=0.028)
+                        hit_static = np.isfinite(st_dists)
+                        if np.any(hit_static):
+                            baseline_static_subtracted = int(np.sum(hit_static))
+                            keep_cand[nonzero_idx[hit_static]] = False
+                all_panel_cand = all_panel_cand[keep_cand]
+
+            def _unknown_rev(reason_str: str, extra_m: Mapping[str, Any] | None = None) -> RevoluteArticulationVerdict:
                 return RevoluteArticulationVerdict(
                     decision="unknown",
                     fixture_id=fixture_id,
@@ -845,7 +1029,7 @@ class ArticulationMixin:
                     decision_ns=decision_ns,
                     decision_clock_id=decision_clock_id,
                     freshness_status=fresh_status,
-                    reason="revolute_panel_occluded_or_missing_depth",
+                    reason=reason_str,
                     missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
                     reobservation_hint=ReobservationHint(
                         missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
@@ -854,17 +1038,93 @@ class ArticulationMixin:
                         recommended_camera_role="mobile",
                         recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
                         recommended_viewpoint_xyz_m=(base_panel_xyz[0], base_panel_xyz[1], base_panel_xyz[2] + 0.25),
-                        reason="Re-observe hinged panel arc around hinge axis to measure opening angle.",
+                        reason="Re-observe hinged panel arc around hinge axis from a clear viewpoint to measure opening angle.",
                     ),
-                    metrics=fresh_metrics,
+                    metrics={
+                        **fresh_metrics,
+                        "baseline_static_subtracted_points": int(baseline_static_subtracted),
+                        "robot_capsule_filtered_points": int(robot_capsule_filtered),
+                        "candidate_mode_count": int(candidate_mode_count),
+                        **(dict(extra_m) if extra_m else {}),
+                    },
                 )
-            # Pick the dominant angular cluster (robust to adjacent doors or cabinet side panels)
-            delta_ang_arc = _dominant_angular_cluster_median(angles_arr, half_width_rad=0.15)
+
+            if len(all_panel_cand) < 8:
+                return _unknown_rev("revolute_panel_occluded_or_missing_depth")
+
+            dxy_p = all_panel_cand[:, :2] - h_arr[:2]
+            rs_p = np.hypot(dxy_p[:, 0], dxy_p[:, 1])
+            dz_p = np.abs(all_panel_cand[:, 2] - base_panel_xyz[2])
+            arc_sel = (dz_p <= 0.030) & (np.abs(rs_p - r_lever) <= 0.025)
+            if f_arr is not None:
+                arc_sel &= (dxy_p @ f_arr) >= -0.035
+            if np.any(arc_sel):
+                cur_ang_a = np.arctan2(dxy_p[arc_sel, 1], dxy_p[arc_sel, 0])
+                delta_a = np.arctan2(np.sin(cur_ang_a - ang0), np.cos(cur_ang_a - ang0))
+                angles_arr = delta_a[np.abs(delta_a) <= max_ang]
+            else:
+                angles_arr = np.empty((0,), dtype=np.float64)
+
+            if len(angles_arr) < 8:
+                return _unknown_rev("revolute_panel_occluded_or_missing_depth")
+
+            # Discover distinct angular candidate modes and validate radial continuity from hinge_xyz out to r_lever
+            raw_modes = _extract_angular_modes(angles_arr, half_width_rad=0.15, min_count=6, max_modes=4)
+            r_lo_chk = max(0.03, 0.25 * r_lever)
+            r_hi_chk = max(r_lo_chk + 0.03, r_lever - 0.005)
+            n_rad_bins = 5
+            bin_edges = np.linspace(r_lo_chk, r_hi_chk, n_rad_bins + 1)
+
+            valid_modes: list[tuple[float, float, int, float]] = []  # (score, delta_rad, arc_cnt, cont_ratio)
+            for delta_m, cnt_m in raw_modes:
+                th_m = ang0 + delta_m
+                u_m = np.array([math.cos(th_m), math.sin(th_m)], dtype=np.float64)
+                n_m = np.array([-u_m[1], u_m[0]], dtype=np.float64)
+                along_m = dxy_p @ u_m
+                perp_m = np.abs(dxy_p @ n_m)
+                blade_sel = (perp_m <= 0.036) & (along_m >= max(0.025, 0.18 * r_lever)) & (along_m <= r_lever + 0.04)
+                if int(np.sum(blade_sel)) < 8:
+                    continue
+                al_b = along_m[blade_sel]
+                hist_b, _ = np.histogram(al_b, bins=bin_edges)
+                min_bin_pts = 2 if len(al_b) >= 25 else 1
+                bin_cov = float(np.mean(hist_b >= min_bin_pts))
+                span_b = float(np.percentile(al_b, 95) - np.percentile(al_b, 5))
+                span_ratio = span_b / max(0.03, r_hi_chk - r_lo_chk)
+                near_hinge = float(np.min(al_b)) <= max(0.055, 0.65 * r_lever)
+                if bin_cov >= 0.60 and span_ratio >= 0.40 and near_hinge:
+                    score_m = float(cnt_m) * (0.5 + 0.5 * bin_cov)
+                    valid_modes.append((score_m, float(delta_m), int(cnt_m), float(bin_cov)))
+
+            candidate_mode_count = len(valid_modes)
+            if not valid_modes:
+                return _unknown_rev(
+                    "revolute_panel_sparse_or_disconnected",
+                    {"raw_mode_count": len(raw_modes), "arc_sample_count": int(len(angles_arr))},
+                )
+
+            valid_modes.sort(key=lambda item: item[0], reverse=True)
+            # Fail closed on genuinely ambiguous bimodal continuous panels instead of jumping angles across viewpoints
+            if len(valid_modes) >= 2:
+                top_sc, top_d, top_cnt, top_cov = valid_modes[0]
+                sec_sc, sec_d, sec_cnt, sec_cov = valid_modes[1]
+                mode_sep = abs(float(math.atan2(math.sin(top_d - sec_d), math.cos(top_d - sec_d))))
+                if mode_sep >= 0.45 and sec_cnt >= 0.45 * top_cnt and sec_sc >= 0.45 * top_sc:
+                    return _unknown_rev(
+                        "revolute_panel_ambiguous_bimodal_clusters",
+                        {
+                            "candidate_modes_deg": [round(math.degrees(m[1]), 2) for m in valid_modes],
+                            "candidate_mode_counts": [m[2] for m in valid_modes],
+                            "candidate_mode_continuities": [round(m[3], 3) for m in valid_modes],
+                        },
+                    )
+
+            delta_ang_arc = valid_modes[0][1]
+            radial_continuity_ratio = valid_modes[0][3]
             cur_ang_world = ang0 + delta_ang_arc
             delta_ang = delta_ang_arc
-            # Refine with viewpoint-invariant 3D plane-normal SVD fit on the door panel face!
-            if panel_cand_chunks:
-                all_panel_cand = np.vstack(panel_cand_chunks)
+            # Refine with viewpoint-invariant 3D plane-normal SVD fit on post-subtraction door panel points!
+            if len(all_panel_cand) >= 24:
                 fit_p = _fit_revolute_panel_tangent_xy(
                     all_panel_cand,
                     hinge_xyz,
@@ -926,6 +1186,13 @@ class ArticulationMixin:
                 pts, _, _ = view.backproject_roi(v0r, v1r, u0r, u1r)
                 if len(pts) == 0:
                     continue
+                if robot_link_capsules_world:
+                    in_rob_h = _mask_points_in_capsules_local(pts, robot_link_capsules_world, pad_m=0.022)
+                    if np.any(in_rob_h):
+                        robot_capsule_filtered += int(np.sum(in_rob_h))
+                        pts = pts[~in_rob_h]
+                        if len(pts) == 0:
+                            continue
                 dxy = pts[:, :2] - h_arr[:2]
                 lat = np.abs(dxy @ t_xy)
                 rad_xy = dxy @ u_xy
@@ -1019,6 +1286,12 @@ class ArticulationMixin:
                 "angle_estimation_mode": angle_estimation_mode,
                 **panel_plane_metrics,
                 "arc_sample_count": arc_sample_count,
+                "baseline_static_subtracted_points": int(baseline_static_subtracted),
+                "robot_capsule_filtered_points": int(robot_capsule_filtered),
+                "radial_continuity_ratio": (
+                    round(float(radial_continuity_ratio), 4) if radial_continuity_ratio is not None else None
+                ),
+                "candidate_mode_count": int(candidate_mode_count),
                 "active_cameras": list(active_cams),
                 "fixture_epoch": int(base_epoch),
                 "vo_transformed": bool(rev_meta.get("vo_transformed", False)),

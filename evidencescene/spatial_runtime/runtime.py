@@ -117,6 +117,7 @@ class EvidenceSceneRuntime(
             "stale_mapping_dropped": 0,
             "stale_tracking_dropped": 0,
             "vo_abstained_drops": 0,
+            "evicted_auto_entities": 0,
         }
         self._clear_observation_metadata()
 

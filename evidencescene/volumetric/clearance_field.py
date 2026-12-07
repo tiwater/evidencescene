@@ -1122,6 +1122,7 @@ class VolumetricClearanceField:
         exclude_support_plane_m: float | None = None,
         support_plane_z_m: float | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        region_free_memories: Sequence[Mapping[str, Any]] | None = None,
     ) -> SweptCollisionVerdict:
         """Evaluate tri-state 3D swept collision & clearance along ``waypoints``.
 
@@ -1236,13 +1237,49 @@ class VolumetricClearanceField:
                 half_pad = 0.5 * st.obb.extents_array() + self.voxel_size_m + 0.006
                 excl_obbs.append((st.obb.center_array(), st.obb.rotation_matrix(), half_pad))
 
-        # Exclude voxels belonging to the carried `held_obb` itself at initial pose T0 = waypoints[0]!
+        # Exclude voxels belonging to the carried `held_obb` itself at initial pose T0 = waypoints[0],
+        # AND spatially exclude any re-clustered entity overlapping the rigidly transformed `held_obb` at T0
+        # regardless of auto-cluster ID churn across move_base / ingest_frames (es-7vr)!
+        spatial_excl_ids: list[str] = []
         if held_obb is not None and exclude_initial_held_volume and held_half_ext is not None and held_c_local is not None and held_R_local is not None:
             T0_init = wps[0]
             c0_w = T0_init[:3, :3] @ held_c_local + T0_init[:3, 3]
             R0_w = T0_init[:3, :3] @ held_R_local
-            h0_pad = held_half_ext + self.voxel_size_m + 0.008
+            h0_pad = held_half_ext + self.voxel_size_m + 0.012
             excl_obbs.append((c0_w, R0_w, h0_pad))
+            if entity_states_3d:
+                held_ext_full = 2.0 * held_half_ext
+                held_max_ext = float(np.max(held_ext_full))
+                held_vol = float(np.prod(np.maximum(held_ext_full, 0.01)))
+                ov_pad = max(0.018, self.voxel_size_m + 0.012)
+                h0_ov = held_half_ext + ov_pad
+                for eid_s, st_s in entity_states_3d.items():
+                    if eid_s in all_exclude_ids:
+                        continue
+                    st_ext = st_s.obb.extents_array()
+                    # Never exclude large static furniture/shelves/tables touching the held item
+                    if float(np.max(st_ext)) > max(0.35, 1.8 * held_max_ext):
+                        continue
+                    if float(np.prod(np.maximum(st_ext, 0.01))) > max(0.030, 4.5 * held_vol):
+                        continue
+                    sc = st_s.obb.center_array()
+                    sR = st_s.obb.rotation_matrix()
+                    sh = 0.5 * st_ext
+                    # Test OBB center + 8 corners against rigidly transformed held_obb at T0
+                    c_sdf = float(_box_sdf_points(sc.reshape(1, 3), c0_w, R0_w, h0_ov)[0])
+                    if c_sdf <= 0.015:
+                        overlaps = True
+                    else:
+                        corners_loc = np.array(
+                            [[sx * sh[0], sy * sh[1], sz * sh[2]] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)],
+                            dtype=np.float64,
+                        )
+                        sample_pts = np.vstack([sc.reshape(1, 3), corners_loc @ sR.T + sc[None, :]])
+                        sdfs = _box_sdf_points(sample_pts, c0_w, R0_w, h0_ov)
+                        overlaps = float(np.mean(sdfs <= 1e-6)) >= 0.40
+                    if overlaps:
+                        spatial_excl_ids.append(str(eid_s))
+                        excl_obbs.append((sc, sR, sh + self.voxel_size_m + 0.008))
 
         # Opt-in: exclude voxels belonging to the robot's own tool capsule(s) at initial pose T0 = waypoints[0]
         T0_init = wps[0]
@@ -1262,6 +1299,25 @@ class VolumetricClearanceField:
         elif held_entity_ids and held_obb is None and not matched_held_state:
             # Fallback local held-volume sphere around TCP at T0 when held entity is not in entity_states_3d
             excl_spheres.append((wps[0][:3, 3].copy(), max(0.065, max(cap_radii) + 0.040)))
+
+        # If caller supplied held_entity_ids without held_obb and ID churn hid the named entity,
+        # also exclude compact auto-clusters centered inside the T0 held sphere.
+        if exclude_initial_held_volume and excl_spheres and held_obb is None and entity_states_3d:
+            for eid_s, st_s in entity_states_3d.items():
+                if eid_s in all_exclude_ids or eid_s in spatial_excl_ids:
+                    continue
+                is_auto = (eid_s.startswith("obj_") and eid_s[4:].isdigit()) or (eid_s.startswith("res_") and eid_s[4:].isdigit())
+                if not is_auto:
+                    continue
+                st_ext = st_s.obb.extents_array()
+                if float(np.max(st_ext)) > 0.30:
+                    continue
+                sc = st_s.obb.center_array()
+                if any(float(np.linalg.norm(sc - cs)) <= max(rs, 0.09) for cs, rs in excl_spheres):
+                    spatial_excl_ids.append(str(eid_s))
+                    excl_obbs.append((sc, st_s.obb.rotation_matrix(), 0.5 * st_ext + self.voxel_size_m + 0.008))
+
+        effective_exclude_ids = tuple(dict.fromkeys([*all_exclude_ids, *spatial_excl_ids]))
 
         def _mask_in_held_excluded_volumes(pts_w: np.ndarray) -> np.ndarray:
             if len(pts_w) == 0 or (not excl_obbs and not excl_spheres):
@@ -1339,7 +1395,7 @@ class VolumetricClearanceField:
             best_eid: str | None = None
             best_d = 0.025
             for eid, st in entity_states_3d.items():
-                if eid in all_exclude_ids:
+                if eid in effective_exclude_ids:
                     continue
                 d_b = float(_box_sdf_points(pt_w.reshape(1, 3), st.obb.center_array(), st.obb.rotation_matrix(), 0.5 * st.obb.extents_array())[0])
                 if d_b <= best_d:
@@ -1496,6 +1552,39 @@ class VolumetricClearanceField:
                 )
                 if np.any(band_visible):
                     free_flat_all[unfree_idx[in_band][band_visible]] = True
+        # Merged-region free-space fusion (es-7vr): persisted calibrated close-up views from
+        # `merge_region_observation` certify free-space inside registered cavities transiently
+        # shadowed by the entering arm/held object (zero fabricated depth; obstacles already checked in Step 2!).
+        merged_region_free_probes = 0
+        merged_region_ids_used: set[str] = set()
+        if region_free_memories and np.any(~free_flat_all):
+            for rmem in region_free_memories:
+                rviews = rmem.get("views")
+                rb = rmem.get("bounds_xyz_m")
+                if not rviews or rb is None or len(rb) < 6:
+                    continue
+                rem_u = np.flatnonzero(~free_flat_all)
+                if len(rem_u) == 0:
+                    break
+                pts_u = probes_flat[rem_u]
+                bx0, bx1, by0, by1, bz0, bz1 = (float(v) for v in rb[:6])
+                in_rb = (
+                    (pts_u[:, 0] >= bx0) & (pts_u[:, 0] <= bx1)
+                    & (pts_u[:, 1] >= by0) & (pts_u[:, 1] <= by1)
+                    & (pts_u[:, 2] >= bz0) & (pts_u[:, 2] <= bz1)
+                )
+                if not np.any(in_rb):
+                    continue
+                sub_u = rem_u[in_rb]
+                reg_free = _classify_probes_observed_free(
+                    probes_flat[sub_u],
+                    rviews,
+                    ray_free_margin_m=ray_free_margin_m,
+                )
+                if np.any(reg_free):
+                    free_flat_all[sub_u[reg_free]] = True
+                    merged_region_free_probes += int(np.sum(reg_free))
+                    merged_region_ids_used.add(str(rmem.get("region_id", "")))
         free_by_pose_all = free_flat_all.reshape(p_tot, n_q)
 
         # 4. Aggregate exact per-segment verdicts & strict tri-state priority (blocked > unknown > clear)
@@ -1653,10 +1742,14 @@ class VolumetricClearanceField:
             "self_masked_start_probe_count": int(self_masked_start_probes),
             "observed_free_far_plane_probes": int(far_plane_free_probes),
             "far_plane_free_space_used": bool(far_plane_free_probes > 0),
+            "merged_region_free_probes": int(merged_region_free_probes),
+            "used_merged_region_memory": bool(merged_region_free_probes > 0),
+            "merged_region_ids_used": sorted(merged_region_ids_used),
+            "spatial_excluded_held_entity_ids": sorted(spatial_excl_ids),
             "fabricated_depth": False,
             "denoised_isolated_voxel_count": int(snap.denoised_isolated_voxel_count) if snap is not None else 0,
             "exclude_support_plane_m": float(exclude_support_plane_m) if exclude_support_plane_m is not None else None,
-            "excluded_entity_ids": list(all_exclude_ids),
+            "excluded_entity_ids": list(effective_exclude_ids),
             "active_camera_count": len(active_views),
             "unknown_policy": unknown_policy,
             "min_observed_free_ratio": float(min_observed_free_ratio),

@@ -94,6 +94,12 @@ class TrackingVoMixin:
             ax_n = float(np.linalg.norm(ax_new))
             if ax_n > 1e-6:
                 ax_new = ax_new / ax_n
+            raw_bstatic = meta.get("baseline_static_xyz")
+            if raw_bstatic is not None and len(raw_bstatic) > 0:
+                bs_arr = np.asarray(raw_bstatic, dtype=np.float64).reshape(-1, 3)
+                bs_tr = (bs_arr @ R.T + t[None, :]).astype(np.float32)
+                bs_tr.setflags(write=False)
+                meta["baseline_static_xyz"] = bs_tr
             meta.update(
                 {
                     "status": "active",
@@ -703,11 +709,30 @@ class TrackingVoMixin:
                             if ceid not in base_head.entity_states_3d and ceid not in states_commit and ceid not in lc_commit:
                                 states_commit[ceid] = cst
 
+                (
+                    states_for_commit,
+                    replace_states_for_commit,
+                    lc_for_commit,
+                    replace_lc_for_commit,
+                    tracks_for_commit,
+                    replace_tracks_for_commit,
+                    _,
+                    evicted_auto_ids,
+                ) = self._compact_auto_entities_locked(
+                    cur_head,
+                    entity_states_3d=states_commit,
+                    replace_entity_states_3d=False,
+                    entity_lifecycles=lc_commit or None,
+                    entity_tracks_4d=tracks_commit,
+                )
                 snap = self._store.commit_bundle(
                     cur_head.cursor,
-                    entity_lifecycles=lc_commit or None,
-                    entity_states_3d=states_commit,
-                    entity_tracks_4d=tracks_commit,
+                    entity_lifecycles=lc_for_commit,
+                    replace_entity_lifecycles=replace_lc_for_commit,
+                    entity_states_3d=states_for_commit,
+                    replace_entity_states_3d=replace_states_for_commit,
+                    entity_tracks_4d=tracks_for_commit,
+                    replace_entity_tracks_4d=replace_tracks_for_commit,
                     vo_alignments=vo_commit,
                     cause=cause,
                 )
@@ -730,6 +755,7 @@ class TrackingVoMixin:
                     "tracked_entity_count": len(tracks_commit or {}),
                     "compute_ms": round(float(step_res["latency_ms"]), 4),
                     "rebased": rebased,
+                    "evicted_auto_entity_count": int(len(evicted_auto_ids)),
                 },
             )
 
@@ -848,12 +874,32 @@ class TrackingVoMixin:
                     states_commit = dict(cur_head.entity_states_3d)
                     states_commit.update(step_res["states_3d"])
                 has_mutation = bool(lc_commit) or (states_commit is not None) or (tracks_commit is not None)
+                evicted_fast_ids: tuple[str, ...] = ()
                 if has_mutation:
+                    (
+                        states_for_commit_f,
+                        replace_states_f,
+                        lc_for_commit_f,
+                        replace_lc_f,
+                        tracks_for_commit_f,
+                        replace_tracks_f,
+                        _,
+                        evicted_fast_ids,
+                    ) = self._compact_auto_entities_locked(
+                        cur_head,
+                        entity_states_3d=states_commit,
+                        replace_entity_states_3d=False,
+                        entity_lifecycles=lc_commit or None,
+                        entity_tracks_4d=tracks_commit,
+                    )
                     snap = self._store.commit_bundle(
                         cur_head.cursor,
-                        entity_lifecycles=lc_commit or None,
-                        entity_states_3d=states_commit,
-                        entity_tracks_4d=tracks_commit,
+                        entity_lifecycles=lc_for_commit_f,
+                        replace_entity_lifecycles=replace_lc_f,
+                        entity_states_3d=states_for_commit_f,
+                        replace_entity_states_3d=replace_states_f,
+                        entity_tracks_4d=tracks_for_commit_f,
+                        replace_entity_tracks_4d=replace_tracks_f,
                         cursor_kind="full_observation" if bool(retain_frames) else "ephemeral_substep",
                         cause=cause,
                     )
@@ -913,6 +959,7 @@ class TrackingVoMixin:
                 "preserved_clearance_field": snap.clearance_field_ref is not None,
                 "preserved_surface_count": len(snap.surfaces),
                 "stride": max(1, int(stride)),
+                "evicted_auto_entity_count": int(len(evicted_fast_ids)),
                 "roi_radius_m": float(roi_radius_m),
             },
         }

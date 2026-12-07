@@ -1190,6 +1190,7 @@ class SceneService:
                 exclude_support_plane_m=float(ex_sup) if ex_sup is not None else None,
                 support_plane_z_m=float(sup_z) if sup_z is not None else None,
                 robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
             )
             return _wrap(res, at_cur)
 
@@ -1609,6 +1610,11 @@ class SceneService:
                 reanchor_panel_pixel_uv=(int(ra_uv[0]), int(ra_uv[1])) if ra_uv is not None else None,
                 reanchor_camera_id=p.get("reanchor_camera_id"),
                 reanchor_closed_panel_normal_xyz=p.get("reanchor_closed_panel_normal_xyz"),
+                robot_link_capsules_world=(
+                    _coerce_world_capsules(p.get("robot_link_capsules_world"))
+                    if p.get("robot_link_capsules_world") is not None
+                    else (rt._last_robot_link_capsules_world or None)
+                ),
             )
             return _wrap(res, at_cur)
 

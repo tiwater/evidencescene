@@ -846,6 +846,7 @@ class SceneQueries:
         exclude_support_plane_m: float | None = None,
         support_plane_z_m: float | None = None,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        use_merged_region_memory: bool = True,
         **kwargs: Any,
     ) -> dict[str, Any]:
         return self._call(
@@ -859,6 +860,7 @@ class SceneQueries:
                 "exclude_support_plane_m": exclude_support_plane_m,
                 "support_plane_z_m": support_plane_z_m,
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "use_merged_region_memory": bool(use_merged_region_memory),
                 **kwargs,
             },
         )
@@ -1401,6 +1403,7 @@ class SceneQueries:
         self,
         fixture_id: str,
         *,
+        robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
@@ -1409,6 +1412,7 @@ class SceneQueries:
             "revolute_articulation",
             {
                 "fixture_id": fixture_id,
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,

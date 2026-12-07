@@ -831,6 +831,14 @@ class DynamicTracker4D:
         self._prev_cam_poses.clear()
         self._pending_mobile_intruders.clear()
 
+    def evict_entities(self, entity_ids: Sequence[str]) -> int:
+        """Remove evicted stale auto-entity memories so tracker state stays bounded across mobile episodes."""
+        removed = 0
+        for eid in entity_ids:
+            if self._memory.pop(str(eid), None) is not None:
+                removed += 1
+        return removed
+
     def _classify_mobile_cameras(self, views: Sequence[CalibratedViewAdapter]) -> frozenset[str]:
         """Identify wrist/eye-in-hand views and any camera whose extrinsics moved since the prior tick."""
         mobile: set[str] = set()

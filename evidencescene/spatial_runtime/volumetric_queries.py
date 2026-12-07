@@ -263,6 +263,7 @@ class VolumetricQueriesMixin:
         exclude_support_plane_m: float | None = None,
         support_plane_z_m: float | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        use_merged_region_memory: bool = True,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
@@ -378,6 +379,38 @@ class VolumetricQueriesMixin:
             )
             stored_robot_capsules = self._last_robot_link_capsules_world
             cur = snap.cursor
+            raw_region_mems: list[tuple[str, tuple[float, float, float, float, float, float], Mapping[str, Any]]] = []
+            if bool(use_merged_region_memory) and self._store._aux_region_interiors:
+                for rid_m, hist_m in self._store._aux_region_interiors.items():
+                    best_m = None
+                    for cand_m in hist_m:
+                        obs_c = getattr(cand_m, "observation_cursor", None)
+                        if obs_c is None or obs_c.epoch != cur.epoch or obs_c.revision > cur.revision:
+                            continue
+                        max_age_m = getattr(cand_m, "max_age_revisions", None)
+                        if max_age_m is not None and (cur.revision - obs_c.revision) > int(max_age_m):
+                            continue
+                        if best_m is None or obs_c.revision >= best_m.observation_cursor.revision:
+                            best_m = cand_m
+                    if best_m is not None and best_m.views:
+                        ib_m = best_m.interior_bounds_xy_m
+                        fl_m = float(best_m.floor_z_m)
+                        rm_m = float(best_m.rim_z_m)
+                        b6 = (
+                            float(ib_m[0]) - 0.015,
+                            float(ib_m[1]) + 0.015,
+                            float(ib_m[2]) - 0.015,
+                            float(ib_m[3]) + 0.015,
+                            fl_m - 0.015,
+                            max(rm_m + 0.08, fl_m + 0.28),
+                        )
+                        raw_region_mems.append((str(rid_m), b6, dict(best_m.views)))
+
+        region_free_memories: list[dict[str, Any]] = []
+        for rid_m, b6_m, views_m in raw_region_mems:
+            v_ad_m = self._to_volumetric_views(views_m)
+            if v_ad_m:
+                region_free_memories.append({"region_id": rid_m, "bounds_xyz_m": b6_m, "views": tuple(v_ad_m)})
 
         query_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
         eff_robot_capsules = query_robot_capsules if robot_link_capsules_world is not None else stored_robot_capsules
@@ -413,6 +446,7 @@ class VolumetricQueriesMixin:
                 exclude_support_plane_m=exclude_support_plane_m,
                 support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
                 robot_link_capsules_world=query_robot_capsules or None,
+                region_free_memories=region_free_memories or None,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
@@ -453,6 +487,7 @@ class VolumetricQueriesMixin:
                 exclude_support_plane_m=exclude_support_plane_m,
                 support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
                 robot_link_capsules_world=query_robot_capsules or None,
+                region_free_memories=region_free_memories or None,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
