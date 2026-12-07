@@ -11,7 +11,7 @@
 
 ---
 
-**EvidenceScene (`v4.12.0`)** is a **pure-physics, stateful 4D spatial state engine** built to give **Code-as-Policies (CaP)** robot agents and human operators a single, revision-pinned source of truth for calibrated 3D geometry, 6-DoF grasp affordances, exact 2D Minkowski placement slots, tri-state 3D swept clearance, articulated fixture tracking, and cross-time physical verification.
+**EvidenceScene (`v4.13.0`)** is a **pure-physics, stateful 4D spatial state engine** built to give **Code-as-Policies (CaP)** robot agents and human operators a single, revision-pinned source of truth for calibrated 3D geometry, 6-DoF grasp/push/bimanual affordances, exact 2D Minkowski placement slots (stateless or registered), tri-state 3D swept clearance, unified read-only articulated fixture queries, zoomed ROI inspection, and cross-time physical verification.
 
 - **Zero Core Neural Dependencies:** Core `evidencescene` runs deterministically on CPU using only NumPy, SciPy, OpenCV, Pillow, and portable C11/SIMD kernels (`AVX-512` / `AVX2`). Optional decoupled front-end adapters in `evidencescene.perception` lazy-load **SAM 3** and **C-Fast-FoundationStereo**.
 - **Strict Epistemic Honesty (Fail-Closed):** Unobserved, occluded, masked, out-of-FOV, or evicted space explicitly returns `unknown` (with an actionable `reobservation_hint`) or `RevisionConflict`—never fabricated `clear` or `verified`.
@@ -21,7 +21,7 @@
   <img src="docs/assets/figures/fig_v4_spatial_engine_arch.svg" alt="EvidenceScene Modular 5-Layer Spatial State Engine Architecture" width="96%"/>
 </div>
 
-## Verified Single-Process CPU Performance (`v4.12.0`, Ryzen 9 9950X)
+## Verified Single-Process CPU Performance (`v4.13.0`, Ryzen 9 9950X)
 
 | CaP Operation | API Call | p50 (ms) | p95 (ms) |
 | :--- | :--- | ---: | ---: |
@@ -109,7 +109,7 @@ evidencescene scene-handoff --interactive
   author      = {{Tiwater}},
   institution = {{Tiwater}},
   type        = {Technical Report},
-  number      = {v4.12.0},
+  number      = {v4.13.0},
   year        = {2026},
   url         = {https://tiwater.github.io/evidencescene/}
 }

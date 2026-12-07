@@ -482,6 +482,14 @@ class DropSlotsMixin:
         cur = rec.cursor if rec is not None else self.store.snapshot().cursor
         rid = str(region_id)
         receptacle = self.get_receptacle(rid)
+        auto_derived_from_entity = False
+        if receptacle is None and rec is not None:
+            receptacle = self._derive_ephemeral_receptacle_from_entity(
+                rid,
+                rec,
+                robot_link_capsules_world=robot_link_capsules_world,
+            )
+            auto_derived_from_entity = receptacle is not None
         if receptacle is None:
             return DropSlotProposalVerdict(
                 decision="unknown_region",
@@ -1155,6 +1163,7 @@ class DropSlotsMixin:
                     "footprint_minkowski_enforced": True,
                     "footprint_exceeds_receptacle": bool(footprint_exceeds_receptacle),
                     "max_footprint_wall_clearance_m": round(float(max_fp_wall), 5),
+                    "auto_derived_from_entity": bool(auto_derived_from_entity),
                 },
             )
 
@@ -1210,6 +1219,7 @@ class DropSlotsMixin:
                 "footprint_minkowski_enforced": True,
                 "footprint_exceeds_receptacle": bool(footprint_exceeds_receptacle),
                 "max_footprint_wall_clearance_m": round(float(max_fp_wall), 5),
+                "auto_derived_from_entity": bool(auto_derived_from_entity),
                 **(
                     {"footprint_overhang_m": round(float(-max_fp_wall), 5)}
                     if (receptacle.mode == "surface" and footprint_exceeds_receptacle)

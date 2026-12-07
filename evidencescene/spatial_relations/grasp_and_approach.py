@@ -63,6 +63,7 @@ class GraspApproachMixin:
         auto_exclude_held_lifecycle: bool = True,
         use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        exclude_below_z_m: float | None = None,
     ) -> ApproachClearanceVerdict:
         """Check 3D free-space clearance along a straight approach corridor via ``SpatialSnapshot``.
 
@@ -296,6 +297,8 @@ class GraspApproachMixin:
             def _surface_pixel_blocks(u_px: int, v_px: int, sample_idx: int) -> bool:
                 nonlocal held_hits_ignored, robot_hits_ignored
                 surf_xyz = view.backproject_pixel(u_px, v_px)
+                if exclude_below_z_m is not None and float(surf_xyz[2]) <= float(exclude_below_z_m):
+                    return False
                 if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
                     held_hits_ignored += 1
                     return False
@@ -397,6 +400,8 @@ class GraspApproachMixin:
                         free_any[idx] = True
                     elif z_obs <= (oz + 0.015):
                         surf_m = mem_view.backproject_pixel(u_i, v_i)
+                        if exclude_below_z_m is not None and float(surf_m[2]) <= float(exclude_below_z_m):
+                            continue
                         if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_m):
                             continue
                         if norm_robot_caps and _point_in_robot_capsules(surf_m):

@@ -131,7 +131,7 @@ def build_volumetric_entity_graph(
             entity_states_3d=MappingProxyType({}),
             relation_edges=(),
             support_plane_z_m=0.0 if support_plane_z_m is None else float(support_plane_z_m),
-            mode=(req_mode if req_mode != "auto" else ("mask_assisted" if mask_hints else "mask_free")),
+            mode=(req_mode if req_mode != "auto" else ("hybrid" if mask_hints else "mask_free")),
             latency_ms=0.0,
             metrics={"camera_count": 0},
         )
@@ -237,7 +237,11 @@ def build_volumetric_entity_graph(
     def _masked_refs_for_dedup(exclude_reg: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
         refs: list[dict[str, Any]] = []
         for mc in raw_clusters:
-            if "external_mask_2d" not in mc.get("provenance", ()):
+            prov_mc = mc.get("provenance", ())
+            if not (
+                bool(mc.get("hint_indices"))
+                or any(str(pr).startswith("mask:") or str(pr) == "external_mask_2d" for pr in prov_mc)
+            ):
                 continue
             if exclude_reg is not None and _is_cluster_receptacle_body(mc, exclude_reg):
                 continue
@@ -304,6 +308,19 @@ def build_volumetric_entity_graph(
             near_frac = float(np.mean(np.isfinite(d_m)))
             if near_frac >= 0.45 or (near_frac >= 0.25 and vol_iomin >= 0.40 and ctr_in_m):
                 return True
+            # Multi-view opposite-face dedup: when camera A masked a solid non-concave object and
+            # camera B saw its opposite back/side face unmasked, that residual is a thin vertical
+            # surface slab sitting on/inside the masked entity's padded 3D AABB (even when unpadded
+            # intersection volume is ~0 on the boundary plane).
+            if not mref["is_concave"] and ctr_in_m:
+                in_m_box = np.all(
+                    (rc_pts >= (m_lo[None, :] - 0.008)) & (rc_pts <= (m_hi[None, :] + 0.008)),
+                    axis=1,
+                )
+                in_m_frac = float(np.mean(in_m_box))
+                is_thin_wall = float(min(r_span[0], r_span[1])) <= 0.014
+                if (in_m_frac >= 0.85 and is_thin_wall) or (in_m_frac >= 0.75 and vol_iomin >= 0.55):
+                    return True
         return False
     anti_split_summary: dict[str, Any] = {
         "anti_split_3d": anti_split_mode_norm,
@@ -312,7 +329,10 @@ def build_volumetric_entity_graph(
         "label_ambiguity_entities": 0,
     }
     use_masks = bool(mask_hints) and req_mode != "mask_free"
-    use_hybrid = req_mode == "hybrid" and (bool(mask_hints) or bool(norm_recs))
+    use_hybrid = (
+        (req_mode == "hybrid" and (bool(mask_hints) or bool(norm_recs)))
+        or (req_mode == "auto" and bool(mask_hints))
+    )
     if use_masks or use_hybrid:
         mode = "hybrid" if use_hybrid else "mask_assisted"
         if use_masks:
@@ -1087,7 +1107,11 @@ def build_volumetric_entity_graph(
         for veid, vst in states_3d.items():
             if vst.visibility not in ("verified", "partial"):
                 continue
-            if _is_anonymous_entity_id(veid) and ("external_mask_2d" not in vst.provenance_sources):
+            has_mask_prov = any(
+                str(pr).startswith("mask:") or str(pr) == "external_mask_2d"
+                for pr in vst.provenance_sources
+            )
+            if _is_anonymous_entity_id(veid) and not has_mask_prov:
                 continue
             v_lo, v_hi, v_vol, v_xy = _obb_world_aabb(vst.obb)
             v_is_cav = bool(visible_meta_by_id.get(veid, {}).get("cavity", {}).get("is_concave_container", False))

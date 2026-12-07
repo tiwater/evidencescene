@@ -990,10 +990,20 @@ def test_consolidated_wire_kwargs_parity_across_http_binary_and_shm(use_shm: boo
         )
         assert sw_rem["decision"] == sw_loc["decision"]
 
-        # query_pixels parity
+        # query_pixels, observe_roi, and query_articulation HTTP wire parity
         px_rem = sc_rem.queries.query_pixels([{"camera_id": "cam0", "u": 80, "v": 60, "patch_radius_px": 2}])
         px_loc = sc_loc.queries.query_pixels([{"camera_id": "cam0", "u": 80, "v": 60, "patch_radius_px": 2}])
-        assert px_rem["results"] == px_loc["results"]
+        assert px_rem["status"] == "ok" and px_rem["results"] == px_loc["results"]
+
+        roi_rem = sc_rem.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
+        roi_loc = sc_loc.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
+        assert roi_rem["status"] == "ok" and roi_rem["crop_intrinsics_3x3"] == roi_loc["crop_intrinsics_3x3"]
+        roi_view_rem = sc_rem.viewer.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
+        assert roi_view_rem["status"] == "ok" and isinstance(roi_view_rem["rgb_png_b64"], str)
+
+        art_rem = sc_rem.queries.query_articulation("box0", kind="prismatic")
+        art_loc = sc_loc.queries.query_articulation("box0", kind="prismatic")
+        assert art_rem["status"] == "ok" and art_rem["kind"] == art_loc["kind"] and art_rem["decision"] == art_loc["decision"]
 
         # Ephemeral track_step_fast parity
         f1, _ = render_box_scene_rgbd(
@@ -1005,3 +1015,148 @@ def test_consolidated_wire_kwargs_parity_across_http_binary_and_shm(use_shm: boo
         )
         tf = sc_rem.writer.track_step_fast([f1])
         assert tf["cursor"]["revision"] >= res_ing["cursor"]["revision"]
+
+
+def test_query_pixels_cursor_without_scene_id_status_entity_id_and_height_above_support() -> None:
+    """query_pixels accepts {epoch, revision} cursors without scene_id and returns status, entity_id, and height_above_support_m."""
+    svc, _, scene = open_in_process_scene("qp_cap_schema")
+    try:
+        boxes = [
+            {"id": "red_cube", "bounds": (-0.03, 0.03, -0.03, 0.03, 0.0, 0.06), "rgb": (220, 50, 45)},
+        ]
+        f0, masks0 = render_box_scene_rgbd(
+            camera_id="cam_head",
+            cam_pos=(0.0, -0.55, 0.65),
+            target=(0.0, 0.0, 0.03),
+            boxes=boxes,
+            observation_ns=1_000_000_000,
+        )
+        r0 = scene.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[EntityMaskHint2D(camera_id="cam_head", mask_bool_hw=masks0["red_cube"], entity_id_hint="red_cube")],
+            enable_entity_graph=True,
+            stride=1,
+        )
+        # Shorthand cursor omitting scene_id MUST work without KeyError!
+        short_cur = {"epoch": r0["cursor"]["epoch"], "revision": r0["cursor"]["revision"]}
+        ys, xs = np.nonzero(masks0["red_cube"])
+        u_obj, v_obj = int(np.median(xs)), int(np.median(ys))
+
+        res = scene.queries.query_pixels(
+            [
+                {"camera_id": "cam_head", "u": u_obj, "v": v_obj, "patch_radius_px": 2},
+                {"camera_id": "cam_head", "u": 9999, "v": 9999},
+            ],
+            at_cursor=short_cur,
+        )
+        assert res["status"] == "ok", res
+        assert res["support_plane_z_m"] == pytest.approx(0.0, abs=1e-3)
+        p_ok, p_oob = res["results"]
+        assert p_ok["validity"] == "valid", p_ok
+        assert p_ok["entity_id"] == "red_cube", p_ok
+        assert p_ok["height_above_support_m"] is not None and p_ok["height_above_support_m"] > 0.02
+        assert p_oob["validity"] == "out_of_bounds"
+        assert p_oob["entity_id"] is None and p_oob["height_above_support_m"] is None
+    finally:
+        svc.shutdown()
+
+
+def test_observe_roi_query_and_viewer_intrinsics_depth_quantiles_entities_and_png() -> None:
+    """observe_roi supports cursor-pinned ROI inspection on both Plane 2 (queries) and Plane 3 (viewer with PNG)."""
+    import base64
+    import cv2
+
+    svc, _, scene = open_in_process_scene("obs_roi_scene")
+    try:
+        boxes = [
+            {"id": "mug", "bounds": (-0.04, 0.04, -0.04, 0.04, 0.0, 0.08), "rgb": (50, 120, 220)},
+        ]
+        f0, masks0 = render_box_scene_rgbd(
+            camera_id="cam_head",
+            cam_pos=(0.0, -0.55, 0.65),
+            target=(0.0, 0.0, 0.04),
+            boxes=boxes,
+            width=160,
+            height=120,
+            observation_ns=1_000_000_000,
+        )
+        r0 = scene.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[EntityMaskHint2D(camera_id="cam_head", mask_bool_hw=masks0["mug"], entity_id_hint="mug")],
+            enable_entity_graph=True,
+            stride=1,
+        )
+        short_cur = {"epoch": r0["cursor"]["epoch"], "revision": r0["cursor"]["revision"]}
+
+        q_roi = scene.queries.observe_roi("cam_head", bbox_px=[40, 20, 120, 100], zoom=2.0, at_cursor=short_cur)
+        assert q_roi["status"] == "ok", q_roi
+        assert q_roi["bbox_px"] == [40, 20, 120, 100]
+        assert q_roi["crop_size_hw"] == [160, 160]
+        assert q_roi["valid_depth_fraction"] > 0.90
+        assert q_roi["depth_quantiles_m"] is not None and q_roi["depth_quantiles_m"]["p50"] > 0.3
+        assert q_roi["rgb_png_b64"] is None
+        assert any(e["entity_id"] == "mug" for e in q_roi["entities_in_roi"]), q_roi["entities_in_roi"]
+        fx0, fy0, cx0, cy0 = f0.intrinsics_tuple
+        K_crop = q_roi["crop_intrinsics_3x3"]
+        assert K_crop[0][0] == pytest.approx(float(fx0) * 2.0, rel=1e-4)
+        assert K_crop[0][2] == pytest.approx((float(cx0) - 40.0) * 2.0, rel=1e-4)
+
+        v_roi = scene.viewer.observe_roi("cam_head", bbox_px=[40, 20, 120, 100], zoom=2.0, at_cursor=short_cur)
+        assert v_roi["status"] == "ok" and isinstance(v_roi["rgb_png_b64"], str)
+        raw_png = base64.b64decode(v_roi["rgb_png_b64"])
+        img = cv2.imdecode(np.frombuffer(raw_png, dtype=np.uint8), cv2.IMREAD_COLOR)
+        assert img is not None and img.shape[:2] == (160, 160)
+
+        missing = scene.queries.observe_roi("no_such_cam")
+        assert missing["status"] == "camera_not_found"
+    finally:
+        svc.shutdown()
+
+
+def test_entity_states_top_level_label_ambiguity_support_plane_and_camera_ids() -> None:
+    """entity_states exposes top-level support_plane_z_m, camera_ids, ambiguous_entity_ids, and per-entity label_ambiguity."""
+    svc, _, scene = open_in_process_scene("ent_states_meta")
+    try:
+        boxes = [
+            {"id": "long_spoon", "bounds": (-0.08, 0.08, -0.015, 0.015, 0.0, 0.025), "rgb": (200, 175, 50)},
+        ]
+        f0, masks0 = render_box_scene_rgbd(
+            camera_id="cam_top",
+            cam_pos=(0.0, -0.45, 0.65),
+            target=(0.0, 0.0, 0.01),
+            boxes=boxes,
+            observation_ns=1_000_000_000,
+        )
+        m_full = masks0["long_spoon"]
+        ys, xs = np.nonzero(m_full)
+        x_mid = int(np.median(xs))
+        m_left = m_full.copy()
+        m_left[:, x_mid + 3 :] = False
+        m_right = m_full.copy()
+        m_right[:, : x_mid - 3] = False
+
+        scene.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_left, entity_id_hint="spoon_a"),
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_right, entity_id_hint="spoon_b"),
+            ],
+            anti_split_3d="annotate",
+            enable_entity_graph=True,
+            stride=1,
+        )
+        es = scene.queries.entity_states()
+        assert es["support_plane_z_m"] == pytest.approx(0.0, abs=1e-3)
+        assert es["camera_ids"] == ["cam_top"]
+        assert "ambiguous_entity_ids" in es
+        assert len(es["ambiguous_entity_ids"]) >= 1, es
+        for eid in es["ambiguous_entity_ids"]:
+            assert es["entity_states_3d"][eid]["label_ambiguity"] is True
+        for st in es["entity_states_3d"].values():
+            assert isinstance(st["label_ambiguity"], bool)
+    finally:
+        svc.shutdown()
+

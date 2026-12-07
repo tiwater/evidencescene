@@ -2864,3 +2864,94 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
     finally:
         client.close()
 
+
+def test_jaw_axis_xyz_pull_alias_planar_push_and_bimanual_pair_proposals() -> None:
+    """AffordanceProposal exposes unit jaw_axis_xyz; 'pull'->'grasp_handle'; planar_push & bimanual pair synthesis work."""
+    from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+
+    assert canonicalize_affordance_intent("pull") == "grasp_handle"
+    assert canonicalize_affordance_intent("pull_open") == "grasp_handle"
+    assert canonicalize_affordance_intent("planar_push") == "planar_push"
+    assert canonicalize_affordance_intent("slide") == "planar_push"
+    assert canonicalize_affordance_intent("push") == "press_control"
+
+    svc, _, scene = open_in_process_scene("cap_p0_p2_aff")
+    try:
+        boxes = [
+            {"id": "small_bar", "bounds": (-0.18, -0.08, -0.02, 0.02, 0.0, 0.045), "rgb": (220, 80, 50)},
+            {"id": "wide_block", "bounds": (0.04, 0.22, -0.08, 0.08, 0.0, 0.075), "rgb": (65, 165, 95)},
+        ]
+        f_a, m_a = render_box_scene_rgbd(
+            camera_id="cam_a",
+            cam_pos=(-0.22, -0.45, 0.62),
+            target=(0.0, 0.0, 0.03),
+            boxes=boxes,
+            width=220,
+            height=180,
+            fx=250.0,
+            fy=250.0,
+            observation_ns=1_000_000_000,
+        )
+        f_b, m_b = render_box_scene_rgbd(
+            camera_id="cam_b",
+            cam_pos=(0.24, 0.42, 0.62),
+            target=(0.0, 0.0, 0.03),
+            boxes=boxes,
+            width=220,
+            height=180,
+            fx=250.0,
+            fy=250.0,
+            observation_ns=1_000_000_000,
+        )
+        scene.writer.ingest_frames(
+            [f_a, f_b],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_a", mask_bool_hw=m_a["small_bar"], entity_id_hint="small_bar"),
+                EntityMaskHint2D(camera_id="cam_b", mask_bool_hw=m_b["small_bar"], entity_id_hint="small_bar"),
+                EntityMaskHint2D(camera_id="cam_a", mask_bool_hw=m_a["wide_block"], entity_id_hint="wide_block"),
+                EntityMaskHint2D(camera_id="cam_b", mask_bool_hw=m_b["wide_block"], entity_id_hint="wide_block"),
+            ],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+
+        # 1. jaw_axis_xyz present, unit length, orthogonal to approach_axis_xyz, matches T[:3, 0]
+        aff = scene.queries.entity_affordances("small_bar", max_jaw_width_m=0.085)
+        assert aff["decision"] == "ready" and aff["best_proposal"] is not None
+        p = aff["best_proposal"]
+        assert "jaw_axis_xyz" in p and p["jaw_axis_xyz"] is not None
+        j_ax = np.asarray(p["jaw_axis_xyz"], dtype=np.float64)
+        a_ax = np.asarray(p["approach_axis_xyz"], dtype=np.float64)
+        T = np.asarray(p["grasp_pose_4x4"], dtype=np.float64)
+        assert np.linalg.norm(j_ax) == pytest.approx(1.0, abs=1e-4)
+        assert abs(float(np.dot(j_ax, a_ax))) < 1e-4
+        assert np.allclose(j_ax, T[:3, 0], atol=1e-4)
+
+        # 2. Pure-3D planar push contact opposite push_target_xy_m
+        aff_push = scene.queries.entity_affordances(
+            "small_bar",
+            intent="planar_push",
+            push_target_xy_m=(0.05, 0.0),
+        )
+        assert aff_push["decision"] == "ready" and aff_push["best_proposal"] is not None, aff_push
+        pp = aff_push["best_proposal"]
+        assert pp["affordance_type"] == "planar_push" and pp["grasp_mode"] == "planar_push"
+        assert pp["approach_axis_xyz"][0] > 0.95
+        assert pp["grasp_xyz_m"][0] < -0.14  # Back face opposite +X push target
+        assert pp["pregrasp_xyz_m"][0] < pp["grasp_xyz_m"][0]
+
+        # 3. Opposing bimanual pair proposals when ungraspable_exceeds_jaw_width=True
+        aff_wide = scene.queries.entity_affordances("wide_block", max_jaw_width_m=0.060)
+        assert aff_wide["decision"] == "insufficient_grasp_geometry", aff_wide
+        assert aff_wide["ungraspable_exceeds_jaw_width"] is True
+        bi_pairs = aff_wide["metrics"].get("bimanual_pair_proposals")
+        assert isinstance(bi_pairs, list) and len(bi_pairs) >= 1, aff_wide["metrics"]
+        bp0 = bi_pairs[0]
+        assert bp0["separation_m"] >= 0.12
+        assert np.dot(bp0["left_approach_axis_xyz"], bp0["right_approach_axis_xyz"]) == pytest.approx(-1.0, abs=1e-3)
+    finally:
+        svc.shutdown()
+
+

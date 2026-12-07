@@ -27,17 +27,30 @@ class SceneCursor:
         }
 
     @classmethod
-    def from_any(cls, value: SceneCursor | Mapping[str, Any]) -> SceneCursor:
+    def from_any(
+        cls,
+        value: SceneCursor | Mapping[str, Any],
+        *,
+        default_scene_id: str | None = None,
+    ) -> SceneCursor:
         if isinstance(value, cls):
             return value
         if isinstance(value, Mapping):
             raw = value.get("cursor", value) if "cursor" in value and isinstance(value.get("cursor"), Mapping) else value
-            if all(k in raw for k in ("scene_id", "epoch", "revision")):
-                return cls(
-                    scene_id=str(raw["scene_id"]),
-                    epoch=int(raw["epoch"]),
-                    revision=int(raw["revision"]),
-                )
+            if "epoch" in raw and "revision" in raw:
+                raw_sid = raw.get("scene_id")
+                if raw_sid is not None and str(raw_sid).strip():
+                    return cls(
+                        scene_id=str(raw_sid),
+                        epoch=int(raw["epoch"]),
+                        revision=int(raw["revision"]),
+                    )
+                if default_scene_id is not None and str(default_scene_id).strip():
+                    return cls(
+                        scene_id=str(default_scene_id),
+                        epoch=int(raw["epoch"]),
+                        revision=int(raw["revision"]),
+                    )
         raise ValueError(f"Expected SceneCursor or cursor mapping, got {type(value).__name__}")
 
 

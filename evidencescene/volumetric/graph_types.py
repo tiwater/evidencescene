@@ -358,6 +358,26 @@ class OrientedBox3D:
     def extents_array(self) -> np.ndarray:
         return np.asarray(self.extents_xyz_m, dtype=np.float64)
 
+    def corners_3d(self) -> np.ndarray:
+        """Return ``(8, 3)`` world-frame coordinates of all eight OBB vertices."""
+        c = self.center_array()
+        h = 0.5 * self.extents_array()
+        R = self.rotation_matrix()
+        signs = np.array(
+            [
+                [-1.0, -1.0, -1.0],
+                [-1.0, -1.0, 1.0],
+                [-1.0, 1.0, -1.0],
+                [-1.0, 1.0, 1.0],
+                [1.0, -1.0, -1.0],
+                [1.0, -1.0, 1.0],
+                [1.0, 1.0, -1.0],
+                [1.0, 1.0, 1.0],
+            ],
+            dtype=np.float64,
+        )
+        return (signs * h[None, :]) @ R.T + c[None, :]
+
     def xy_area_m2(self) -> float:
         return float(max(1e-6, self.extents_xyz_m[0] * self.extents_xyz_m[1]))
 
@@ -557,6 +577,7 @@ class ObjectState3D:
             ),
             "parallax_corrected": bool(self.parallax_corrected),
             "support_zone": str(self.support_zone),
+            "label_ambiguity": bool(self.metrics.get("label_ambiguity", False)),
             "metrics": dict(self.metrics),
         }
 

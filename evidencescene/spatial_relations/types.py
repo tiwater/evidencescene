@@ -233,6 +233,11 @@ class WorkspaceRegion3D:
 
 
 
+def _is_auto_rim_mode(raw_mode: str | None) -> bool:
+    """Return True when receptacle mode should infer concave container vs flat surface from 3D rim height."""
+    return str(raw_mode or "").strip().lower() in ("tray", "auto")
+
+
 def _normalize_receptacle_modes(raw_mode: str | None) -> tuple[str, str]:
     """Normalize receptacle/region mode aliases into ``(receptacle_mode, workspace_region_mode)``."""
     m = str(raw_mode or "surface").strip().lower()
@@ -302,10 +307,16 @@ class DropSlot3D:
     certifying_camera_id: str | None = None
     is_stacked: bool = False
     placement_mode: str = "floor"  # "floor" | "stable_stack"
-    support_surface_z_m: float | None = None
+    support_surface_z_m: float = 0.0
     slot_tier: str = "bare_surface"  # "bare_surface" | "tight_bare_fallback" | "stacked_fallback"
     recommended_yaw_rad: float | None = None
     footprint_wall_clearance_m: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.support_surface_z_m is None:
+            object.__setattr__(self, "support_surface_z_m", round(float(self.drop_xyz_m[2]) - 0.015, 5))
+        else:
+            object.__setattr__(self, "support_surface_z_m", float(self.support_surface_z_m))
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

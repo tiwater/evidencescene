@@ -1,6 +1,6 @@
 # Architecture Specification: EvidenceScene Stateful Spatial State Service
 
-- **Status**: Authoritative Architecture Specification (v4.12.0 Modular Service Architecture)
+- **Status**: Authoritative Architecture Specification (v4.13.0 Modular Service Architecture)
 - **Guides**: [CaP Quick-Reference](../cap-guide.md) · [Developer Guide](../v4-developer-guide.md)
 - **Date**: 2026-12-07
 

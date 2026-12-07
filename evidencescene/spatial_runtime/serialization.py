@@ -773,9 +773,6 @@ class SerializationObservabilityMixin:
             }
 
 
-    @staticmethod
-    def _parse_cursor(raw: SceneCursor | Mapping[str, Any]) -> SceneCursor:
-        if isinstance(raw, SceneCursor):
-            return raw
-        return SceneCursor(str(raw["scene_id"]), int(raw["epoch"]), int(raw["revision"]))
+    def _parse_cursor(self, raw: SceneCursor | Mapping[str, Any]) -> SceneCursor:
+        return SceneCursor.from_any(raw, default_scene_id=getattr(self, "scene_id", None))
 

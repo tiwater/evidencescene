@@ -92,18 +92,51 @@ class VolumetricQueriesMixin:
                     raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
             else:
                 snap = head
+            sup_z_raw = getattr(snap, "support_plane_z_m", None)
+            if sup_z_raw is None:
+                sup_z_raw = self._last_support_plane_z_m
+            sup_z_out = round(float(sup_z_raw), 6) if sup_z_raw is not None else None
+            if snap.cursor == head.cursor and self._last_camera_views:
+                cam_ids = sorted(str(c) for c in self._last_camera_views.keys())
+            else:
+                hist_v = self._lookup_rgbd_views_locked(snap.cursor)
+                if hist_v:
+                    cam_ids = sorted(str(c) for c in hist_v.keys())
+                else:
+                    cam_ids = sorted(
+                        {
+                            str(cid)
+                            for st_c in snap.entity_states_3d.values()
+                            for cid in (getattr(st_c, "observing_camera_ids", None) or ())
+                        }
+                    )
             if entity_id is not None:
                 st = snap.entity_states_3d.get(str(entity_id))
                 return {
                     "cursor": self._cursor_dict(snap.cursor),
+                    "support_plane_z_m": sup_z_out,
+                    "camera_ids": cam_ids,
                     "entity_state": _ser_state(st),
                 }
+            ser_entities = {
+                eid: _ser_state(st)
+                for eid, st in snap.entity_states_3d.items()
+            }
+            ambiguous_ids = sorted(
+                eid
+                for eid, d_st in ser_entities.items()
+                if isinstance(d_st, Mapping)
+                and (
+                    bool(d_st.get("label_ambiguity", False))
+                    or bool((d_st.get("metrics") or {}).get("label_ambiguity", False))
+                )
+            )
             return {
                 "cursor": self._cursor_dict(snap.cursor),
-                "entity_states_3d": {
-                    eid: _ser_state(st)
-                    for eid, st in snap.entity_states_3d.items()
-                },
+                "support_plane_z_m": sup_z_out,
+                "camera_ids": cam_ids,
+                "ambiguous_entity_ids": ambiguous_ids,
+                "entity_states_3d": ser_entities,
                 "relation_edges": [
                     e.to_dict() if hasattr(e, "to_dict") else e
                     for e in snap.relation_edges
@@ -654,11 +687,7 @@ class VolumetricQueriesMixin:
             head = self._store.snapshot()
             self._require_cursor(head, expected_cursor)
             if target_cur is not None:
-                q_cur = (
-                    target_cur
-                    if isinstance(target_cur, SceneCursor)
-                    else SceneCursor(str(target_cur["scene_id"]), int(target_cur["epoch"]), int(target_cur["revision"]))
-                )
+                q_cur = SceneCursor.from_any(target_cur, default_scene_id=head.cursor.scene_id)
                 if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
                     raise RevisionConflict("Queried cursor belongs to a different or reset scene epoch", cursor=head.cursor)
                 hist_snap = self._store.snapshot_at(q_cur)
@@ -677,6 +706,33 @@ class VolumetricQueriesMixin:
                         cursor=head.cursor,
                     )
                 views_map = dict(hist_views)
+            support_z_ref: float | None = (
+                float(snap.support_plane_z_m)
+                if getattr(snap, "support_plane_z_m", None) is not None
+                else (float(self._last_support_plane_z_m) if self._last_support_plane_z_m is not None else None)
+            )
+            ent_obbs: list[tuple[str, np.ndarray, np.ndarray, np.ndarray, float]] = []
+            for eid_s, st_s in (getattr(snap, "entity_states_3d", None) or {}).items():
+                obb_s = getattr(st_s, "obb", None)
+                if obb_s is None:
+                    continue
+                c_s = np.asarray(obb_s.center_array(), dtype=np.float64).reshape(3)
+                ext_s = np.asarray(obb_s.extents_array(), dtype=np.float64).reshape(3)
+                rot_s = np.asarray(obb_s.rotation_matrix(), dtype=np.float64).reshape(3, 3)
+                vol_s = float(max(1e-9, ext_s[0] * ext_s[1] * ext_s[2]))
+                ent_obbs.append((str(eid_s), c_s, rot_s, 0.5 * ext_s + 0.012, vol_s))
+
+        def _match_entity_id(pt_w: np.ndarray) -> str | None:
+            best_eid: str | None = None
+            best_key: tuple[float, float] | None = None
+            for eid_s, c_s, rot_s, half_pad, vol_s in ent_obbs:
+                loc = rot_s.T @ (pt_w - c_s)
+                if np.all(np.abs(loc) <= half_pad):
+                    key = (vol_s, float(np.linalg.norm(pt_w - c_s)))
+                    if best_key is None or key < best_key:
+                        best_key = key
+                        best_eid = eid_s
+            return best_eid
 
         results: list[dict[str, Any]] = []
         valid_count = 0
@@ -702,6 +758,8 @@ class VolumetricQueriesMixin:
                         "normal_xyz": None,
                         "depth_m": None,
                         "valid_patch_points": 0,
+                        "entity_id": None,
+                        "height_above_support_m": None,
                     }
                 )
                 continue
@@ -722,6 +780,8 @@ class VolumetricQueriesMixin:
                         "normal_xyz": None,
                         "depth_m": None,
                         "valid_patch_points": 0,
+                        "entity_id": None,
+                        "height_above_support_m": None,
                     }
                 )
                 continue
@@ -738,6 +798,8 @@ class VolumetricQueriesMixin:
                         "normal_xyz": None,
                         "depth_m": None,
                         "valid_patch_points": 0,
+                        "entity_id": None,
+                        "height_above_support_m": None,
                     }
                 )
                 continue
@@ -761,6 +823,8 @@ class VolumetricQueriesMixin:
                         "normal_xyz": None,
                         "depth_m": None,
                         "valid_patch_points": 0,
+                        "entity_id": None,
+                        "height_above_support_m": None,
                     }
                 )
                 continue
@@ -813,6 +877,10 @@ class VolumetricQueriesMixin:
                         normal_out = [round(float(n_vec[0]), 6), round(float(n_vec[1]), 6), round(float(n_vec[2]), 6)]
 
             valid_count += 1
+            matched_eid = _match_entity_id(p_world)
+            height_above_sup = (
+                round(float(p_world[2] - support_z_ref), 6) if support_z_ref is not None else None
+            )
             results.append(
                 {
                     "camera_id": cid,
@@ -824,14 +892,212 @@ class VolumetricQueriesMixin:
                     "normal_xyz": normal_out,
                     "depth_m": round(float(z_est), 6),
                     "valid_patch_points": int(len(pts_in)),
+                    "entity_id": matched_eid,
+                    "height_above_support_m": height_above_sup,
                 }
             )
 
         return {
+            "status": "ok",
             "cursor": snap.cursor.to_dict(),
+            "support_plane_z_m": round(float(support_z_ref), 6) if support_z_ref is not None else None,
             "results": results,
             "valid_count": int(valid_count),
             "query_count": int(len(results)),
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 4),
+        }
+
+    def observe_roi(
+        self,
+        camera_id: str,
+        *,
+        bbox_px: Sequence[float] | None = None,
+        zoom: float = 1.0,
+        include_rgb_crop: bool = False,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Cursor-pinned read-only calibrated ROI inspection over retained RGB-D views.
+
+        Returns clamped pixel bounds, exact crop-adjusted pinhole intrinsics ``crop_intrinsics_3x3``,
+        ``valid_depth_fraction``, ``depth_quantiles_m``, intersecting ``entities_in_roi``, and an
+        optional PNG-encoded zoomed RGB crop when ``include_rgb_crop=True``.
+        """
+        t0 = time.perf_counter()
+        target_cur = at_cursor if at_cursor is not None else cursor
+        cid = str(camera_id)
+        eff_zoom = float(zoom)
+        if not math.isfinite(eff_zoom) or eff_zoom <= 0.0:
+            raise ValueError(f"zoom must be finite and positive, got {zoom!r}")
+        eff_zoom = float(np.clip(eff_zoom, 0.25, 4.0))
+
+        with self._lock:
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if target_cur is not None:
+                q_cur = SceneCursor.from_any(target_cur, default_scene_id=head.cursor.scene_id)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Queried cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+                hist_snap = self._store.snapshot_at(q_cur)
+                if hist_snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+                snap = hist_snap
+            else:
+                snap = head
+            if snap.cursor == head.cursor:
+                views_map = dict(self._last_camera_views)
+            else:
+                hist_views = self._lookup_rgbd_views_locked(snap.cursor)
+                if not hist_views:
+                    raise RevisionConflict(
+                        "Requested historical cursor has no retained calibrated RGB-D views for observe_roi",
+                        cursor=head.cursor,
+                    )
+                views_map = dict(hist_views)
+
+        view = views_map.get(cid)
+        if view is None:
+            return {
+                "status": "camera_not_found",
+                "cursor": snap.cursor.to_dict(),
+                "camera_id": cid,
+                "available_camera_ids": sorted(views_map.keys()),
+                "image_size_hw": None,
+                "bbox_px": None,
+                "zoom": eff_zoom,
+                "crop_size_hw": None,
+                "crop_intrinsics_3x3": None,
+                "valid_depth_fraction": 0.0,
+                "depth_quantiles_m": None,
+                "entities_in_roi": [],
+                "rgb_png_b64": None,
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 4),
+            }
+
+        h = int(view.image_height)
+        w = int(view.image_width)
+        if bbox_px is not None:
+            if len(bbox_px) != 4:
+                raise ValueError("bbox_px must be a 4-element [u0, v0, u1, v1] sequence")
+            ru0, rv0, ru1, rv1 = (float(bbox_px[0]), float(bbox_px[1]), float(bbox_px[2]), float(bbox_px[3]))
+            u0 = max(0, min(w - 1, int(math.floor(min(ru0, ru1)))))
+            v0 = max(0, min(h - 1, int(math.floor(min(rv0, rv1)))))
+            u1 = max(u0 + 1, min(w, int(math.ceil(max(ru0, ru1)))))
+            v1 = max(v0 + 1, min(h, int(math.ceil(max(rv0, rv1)))))
+        elif eff_zoom > 1.0:
+            crop_w = max(2, int(round(w / eff_zoom)))
+            crop_h = max(2, int(round(h / eff_zoom)))
+            u0 = max(0, (w - crop_w) // 2)
+            v0 = max(0, (h - crop_h) // 2)
+            u1 = min(w, u0 + crop_w)
+            v1 = min(h, v0 + crop_h)
+        else:
+            u0, v0, u1, v1 = 0, 0, w, h
+
+        crop_w = int(u1 - u0)
+        crop_h = int(v1 - v0)
+        scale = eff_zoom if bbox_px is not None else (eff_zoom if eff_zoom > 1.0 else 1.0)
+        out_w = max(1, int(round(crop_w * scale)))
+        out_h = max(1, int(round(crop_h * scale)))
+        sx = float(out_w) / float(max(1, crop_w))
+        sy = float(out_h) / float(max(1, crop_h))
+
+        fx, fy, cx, cy = view.intrinsics_tuple
+        crop_k = [
+            [round(float(fx * sx), 6), 0.0, round(float((cx - float(u0)) * sx), 6)],
+            [0.0, round(float(fy * sy), 6), round(float((cy - float(v0)) * sy), 6)],
+            [0.0, 0.0, 1.0],
+        ]
+
+        valid_roi = view.effective_valid_mask()[v0:v1, u0:u1]
+        total_px = int(crop_w * crop_h)
+        valid_px = int(np.count_nonzero(valid_roi))
+        valid_frac = float(valid_px) / float(max(1, total_px))
+        quantiles: dict[str, float] | None = None
+        if valid_px > 0:
+            z_vals = np.asarray(view.depth_m[v0:v1, u0:u1], dtype=np.float64)[valid_roi]
+            q10, q25, q50, q75, q90 = np.percentile(z_vals, [10.0, 25.0, 50.0, 75.0, 90.0])
+            quantiles = {
+                "p10": round(float(q10), 6),
+                "p25": round(float(q25), 6),
+                "p50": round(float(q50), 6),
+                "p75": round(float(q75), 6),
+                "p90": round(float(q90), 6),
+            }
+
+        entities_in_roi: list[dict[str, Any]] = []
+        roi_area = float(max(1, crop_w * crop_h))
+        for eid_s, st_s in (getattr(snap, "entity_states_3d", None) or {}).items():
+            eb = (getattr(st_s, "projected_bboxes_by_cam", None) or {}).get(cid)
+            if eb is None and getattr(st_s, "obb", None) is not None:
+                corners = st_s.obb.corners_3d()
+                opt_c = view.world_to_optical(corners)
+                pos_c = opt_c[:, 2] > 1e-4
+                if np.any(pos_c):
+                    us_c = opt_c[pos_c, 0] * fx / opt_c[pos_c, 2] + cx
+                    vs_c = opt_c[pos_c, 1] * fy / opt_c[pos_c, 2] + cy
+                    eu0 = int(math.floor(float(np.min(us_c))))
+                    ev0 = int(math.floor(float(np.min(vs_c))))
+                    eu1 = int(math.ceil(float(np.max(us_c))))
+                    ev1 = int(math.ceil(float(np.max(vs_c))))
+                    if eu1 > 0 and ev1 > 0 and eu0 < w and ev0 < h:
+                        eb = (max(0, eu0), max(0, ev0), min(w, eu1), min(h, ev1))
+            if eb is None or len(eb) != 4:
+                continue
+            eu0, ev0, eu1, ev1 = (int(eb[0]), int(eb[1]), int(eb[2]), int(eb[3]))
+            ix0 = max(u0, eu0)
+            iy0 = max(v0, ev0)
+            ix1 = min(u1, eu1)
+            iy1 = min(v1, ev1)
+            if ix1 <= ix0 or iy1 <= iy0:
+                continue
+            inter_area = float((ix1 - ix0) * (iy1 - iy0))
+            ent_area = float(max(1, (eu1 - eu0) * (ev1 - ev0)))
+            obb_s = getattr(st_s, "obb", None)
+            metrics_s = getattr(st_s, "metrics", None) or {}
+            entities_in_roi.append(
+                {
+                    "entity_id": str(eid_s),
+                    "bbox_px": [eu0, ev0, eu1, ev1],
+                    "roi_overlap_fraction": round(inter_area / roi_area, 4),
+                    "entity_overlap_fraction": round(inter_area / ent_area, 4),
+                    "center_xyz_m": [round(float(v), 5) for v in obb_s.center_xyz_m] if obb_s is not None else None,
+                    "extents_xyz_m": [round(float(v), 5) for v in obb_s.extents_xyz_m] if obb_s is not None else None,
+                    "visibility": str(getattr(st_s, "visibility", "unknown")),
+                    "label_ambiguity": bool(metrics_s.get("label_ambiguity", False)),
+                }
+            )
+        entities_in_roi.sort(key=lambda item: (-float(item["roi_overlap_fraction"]), item["entity_id"]))
+
+        rgb_png_b64: str | None = None
+        if include_rgb_crop and getattr(view, "rgb", None) is not None:
+            import base64
+            import cv2
+
+            crop_rgb = np.asarray(view.rgb[v0:v1, u0:u1], dtype=np.uint8)
+            if crop_rgb.ndim == 3 and crop_rgb.shape[2] >= 3:
+                crop_rgb = crop_rgb[:, :, :3]
+                if out_w != crop_w or out_h != crop_h:
+                    interp = cv2.INTER_LINEAR if (out_w >= crop_w) else cv2.INTER_AREA
+                    crop_rgb = cv2.resize(crop_rgb, (out_w, out_h), interpolation=interp)
+                ok_enc, buf_png = cv2.imencode(".png", cv2.cvtColor(crop_rgb, cv2.COLOR_RGB2BGR))
+                if ok_enc:
+                    rgb_png_b64 = base64.b64encode(buf_png.tobytes()).decode("ascii")
+
+        return {
+            "status": "ok",
+            "cursor": snap.cursor.to_dict(),
+            "camera_id": cid,
+            "image_size_hw": [h, w],
+            "bbox_px": [u0, v0, u1, v1],
+            "zoom": round(eff_zoom, 4),
+            "crop_size_hw": [out_h, out_w],
+            "crop_intrinsics_3x3": crop_k,
+            "valid_depth_fraction": round(valid_frac, 4),
+            "depth_quantiles_m": quantiles,
+            "entities_in_roi": entities_in_roi,
+            "rgb_png_b64": rgb_png_b64,
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 4),
         }
 

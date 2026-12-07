@@ -29,10 +29,20 @@ from evidencescene.protocol.transport import LocalServiceDispatch, ServiceTransp
 from evidencescene.protocol.types import ChangeEventBatch, SceneCursor, SceneInfo
 
 
-def _cursor_opt(value: SceneCursor | Mapping[str, Any] | None) -> dict[str, Any] | None:
+def _cursor_opt(
+    value: SceneCursor | Mapping[str, Any] | None,
+    *,
+    default_scene_id: str | None = None,
+) -> dict[str, Any] | None:
     if value is None:
         return None
-    return SceneCursor.from_any(value).to_dict()
+    if isinstance(value, Mapping):
+        raw = value.get("cursor", value) if "cursor" in value and isinstance(value.get("cursor"), Mapping) else value
+        if "epoch" in raw and "revision" in raw and not raw.get("scene_id"):
+            if default_scene_id:
+                return SceneCursor(str(default_scene_id), int(raw["epoch"]), int(raw["revision"])).to_dict()
+            return {"epoch": int(raw["epoch"]), "revision": int(raw["revision"])}
+    return SceneCursor.from_any(value, default_scene_id=default_scene_id).to_dict()
 
 
 def _capsules_opt(value: Sequence[Any] | None) -> list[dict[str, Any]] | None:
@@ -855,8 +865,62 @@ class SceneQueries:
             "query_pixels",
             {
                 "queries": norm_q,
-                "at_cursor": _cursor_opt(eff_at),
-                "expected_cursor": _cursor_opt(expected_cursor),
+                "at_cursor": _cursor_opt(eff_at, default_scene_id=self._scene_id),
+                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
+            },
+        )
+
+    def observe_roi(
+        self,
+        camera_id: str,
+        *,
+        bbox_px: Sequence[float] | None = None,
+        zoom: float = 1.0,
+        include_rgb_crop: bool = False,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Cursor-pinned read-only calibrated ROI inspection returning crop intrinsics, depth quantiles, and entities."""
+        eff_at = at_cursor if at_cursor is not None else cursor
+        return self._call(
+            "observe_roi",
+            {
+                "camera_id": str(camera_id),
+                "bbox_px": [float(v) for v in bbox_px] if bbox_px is not None else None,
+                "zoom": float(zoom),
+                "include_rgb_crop": bool(include_rgb_crop),
+                "at_cursor": _cursor_opt(eff_at, default_scene_id=self._scene_id),
+                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
+            },
+        )
+
+    def query_articulation(
+        self,
+        fixture_id: str,
+        *,
+        kind: str = "auto",
+        hinge_xyz_m: Sequence[float] | None = None,
+        axis_xyz: Sequence[float] | None = None,
+        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Unified read-only articulation query (revolute or prismatic) from registered baselines or stateless 3D state."""
+        return self._call(
+            "query_articulation",
+            {
+                "fixture_id": str(fixture_id),
+                "kind": str(kind),
+                "hinge_xyz_m": [float(v) for v in hinge_xyz_m] if hinge_xyz_m is not None else None,
+                "axis_xyz": [float(v) for v in axis_xyz] if axis_xyz is not None else None,
+                "before_cursor": _cursor_opt(before_cursor, default_scene_id=self._scene_id),
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
+                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
+                **kwargs,
             },
         )
 
@@ -1374,6 +1438,7 @@ class SceneQueries:
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,
         wrist_to_tcp_m: float = 0.125,
+        push_target_xy_m: Sequence[float] | None = None,
         entity_mask_by_camera: Mapping[str, Any] | None = None,
         mask_hints: Sequence[Any] = (),
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -1417,6 +1482,7 @@ class SceneQueries:
                 "use_merged_region_memory": bool(use_merged_region_memory),
                 "parallax_correction": bool(parallax_correction),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "push_target_xy_m": [float(push_target_xy_m[0]), float(push_target_xy_m[1])] if push_target_xy_m is not None else None,
                 **reach.to_payload(),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
@@ -1607,9 +1673,33 @@ class SceneViewer:
                 "camera_obs_or_id": camera_obs_or_id,
                 "include_affordances": include_affordances,
                 "query_points_xyz_m": query_points_xyz_m,
-                "at_cursor": _cursor_opt(at_cursor),
-                "expected_cursor": _cursor_opt(expected_cursor),
+                "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
+                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
                 **kwargs,
+            },
+        )
+
+    def observe_roi(
+        self,
+        camera_id: str,
+        *,
+        bbox_px: Sequence[float] | None = None,
+        zoom: float = 1.0,
+        include_rgb_crop: bool = True,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Plane-3 viewer ROI crop returning zoomed PNG RGB crop, crop intrinsics, depth stats, and entities."""
+        return self._transport.view(
+            self._scene_id,
+            "observe_roi",
+            {
+                "camera_id": str(camera_id),
+                "bbox_px": [float(v) for v in bbox_px] if bbox_px is not None else None,
+                "zoom": float(zoom),
+                "include_rgb_crop": bool(include_rgb_crop),
+                "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
+                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
             },
         )
 

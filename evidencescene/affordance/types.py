@@ -122,6 +122,7 @@ class AffordanceProposal:
     grasp_offset_from_center_xy_m: tuple[float, float] = (0.0, 0.0)
     grasp_mode: str = "body_top_down"
     approach_axis_xyz: tuple[float, float, float] = (0.0, 0.0, -1.0)
+    jaw_axis_xyz: tuple[float, float, float] | None = None
     grasp_frame_convention: str = GRASP_FRAME_CONVENTION
     grasp_pose_4x4: tuple[tuple[float, float, float, float], ...] | None = None
     pregrasp_pose_4x4: tuple[tuple[float, float, float, float], ...] | None = None
@@ -138,6 +139,40 @@ class AffordanceProposal:
     wall_thickness_m: float | None = None
     rim_tangent_xyz: tuple[float, float, float] | None = None
     radial_inward_normal_xyz: tuple[float, float, float] | None = None
+
+    def __post_init__(self) -> None:
+        if self.jaw_axis_xyz is not None:
+            j = np.asarray(self.jaw_axis_xyz, dtype=np.float64).reshape(3)
+            jn = float(np.linalg.norm(j))
+            if jn > 1e-6:
+                j = j / jn
+                object.__setattr__(self, "jaw_axis_xyz", (round(float(j[0]), 6), round(float(j[1]), 6), round(float(j[2]), 6)))
+                return
+        if self.grasp_pose_4x4 is not None:
+            gp = self.grasp_pose_4x4
+            j = np.array([float(gp[0][0]), float(gp[1][0]), float(gp[2][0])], dtype=np.float64)
+            jn = float(np.linalg.norm(j))
+            if jn > 1e-6:
+                j = j / jn
+                object.__setattr__(self, "jaw_axis_xyz", (round(float(j[0]), 6), round(float(j[1]), 6), round(float(j[2]), 6)))
+                return
+        z_vec = np.asarray(self.approach_axis_xyz, dtype=np.float64).reshape(3)
+        zn = float(np.linalg.norm(z_vec))
+        z_ax = (z_vec / zn) if zn > 1e-6 else np.array([0.0, 0.0, -1.0], dtype=np.float64)
+        if self.approach_mode == "side_radial" and abs(float(z_ax[2])) < 0.2:
+            x_in = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+        else:
+            x_in = np.array([float(np.cos(self.jaw_yaw_rad)), float(np.sin(self.jaw_yaw_rad)), 0.0], dtype=np.float64)
+        x_proj = x_in - float(np.dot(x_in, z_ax)) * z_ax
+        xn = float(np.linalg.norm(x_proj))
+        if xn <= 1e-6:
+            fallback = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+            if abs(float(np.dot(fallback, z_ax))) > 0.95:
+                fallback = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+            x_proj = fallback - float(np.dot(fallback, z_ax)) * z_ax
+            xn = max(1e-9, float(np.linalg.norm(x_proj)))
+        x_ax = x_proj / xn
+        object.__setattr__(self, "jaw_axis_xyz", (round(float(x_ax[0]), 6), round(float(x_ax[1]), 6), round(float(x_ax[2]), 6)))
 
 
 

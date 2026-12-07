@@ -12,6 +12,7 @@ from evidencescene.affordance.grasp_6dof import (
     _enrich_and_rank_proposals,
     _evaluate_6dof_finger_pads_world,
     _resolve_empty_grasp_verdict,
+    _synthesize_planar_push_proposal,
     _synthesize_reach_aware_6dof_proposals,
     _synthesize_rim_pinch_proposals,
 )
@@ -53,6 +54,7 @@ _CANONICAL_INTENTS = frozenset({
     "use",
     "rotate_control",
     "press_control",
+    "planar_push",
 })
 
 _EXACT_INTENT_ALIASES: dict[str, str] = {
@@ -73,6 +75,15 @@ _EXACT_INTENT_ALIASES: dict[str, str] = {
     "press_button": "press_control",
     "push_button": "press_control",
     "toggle_switch": "press_control",
+    "planar_push": "planar_push",
+    "push_object": "planar_push",
+    "slide": "planar_push",
+    "nudge": "planar_push",
+    "shove": "planar_push",
+    "pull": "grasp_handle",
+    "pull_open": "grasp_handle",
+    "pull_drawer": "grasp_handle",
+    "pull_door": "grasp_handle",
     "rim": "grasp_rim",
     "rim_pinch": "grasp_rim",
     "pinch_rim": "grasp_rim",
@@ -174,6 +185,10 @@ def canonicalize_affordance_intent(intent: str | None) -> str:
         bool(tok_set & {"turn", "rotate", "twist", "unscrew"}) and not has_grasp_verb
     ):
         return "rotate_control"
+    if tok_set & {"slide", "nudge", "shove"}:
+        return "planar_push"
+    if tok_set & {"pull", "pulling"} and not has_rim:
+        return "grasp_handle"
     if (tok_set & {"button", "switch", "buttons", "switches"}) or (
         bool(tok_set & {"press", "push", "click", "tap", "toggle"}) and not has_grasp_verb
     ):
@@ -341,6 +356,7 @@ def run_entity_affordance_query(
     open_jaw_span_m: float | None = None,
     finger_pad_length_m: float = 0.045,
     wrist_to_tcp_m: float = 0.125,
+    push_target_xy_m: Sequence[float] | None = None,
 ) -> AffordanceQueryVerdict:
     """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
 
@@ -753,6 +769,31 @@ def run_entity_affordance_query(
     proposals: list[AffordanceProposal] = []
     best_approach: ApproachClearanceVerdict | None = None
     intent_norm = canonical_intent
+
+    # 0a. Pure-3D planar push back-face contact (when intent="planar_push" or push_target_xy_m supplied)
+    if intent_norm == "planar_push" or (push_target_xy_m is not None and intent_norm in ("press_control", "grasp", "use")):
+        push_prop, push_app = _synthesize_planar_push_proposal(
+            evaluator=self.evaluator,
+            rec=rec,
+            geom=geom,
+            entity_mask=entity_mask,
+            gx0=gx0,
+            gy0=gy0,
+            pitch=pitch,
+            support_z=support_z,
+            min_support_clearance_m=min_support_clearance_m,
+            approach_height_m=approach_height_m,
+            push_target_xy_m=push_target_xy_m,
+            near_forbidden=_near_forbidden,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+            robot_link_capsules_world=eff_robot_caps,
+        )
+        if push_prop is not None:
+            proposals.append(push_prop)
+            if best_approach is None and push_app is not None:
+                best_approach = push_app
 
     # 0. Precision functional controls from Route-B part_regions_3d (knobs/dials & buttons/switches)
     knob_key = next((k for k in ("knob", "dial") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
@@ -1207,6 +1248,7 @@ def run_entity_affordance_query(
     part_name = "neck" if is_tapered else "body"
     allow_body_candidate = (
         part_name not in blocked_parts
+        and intent_norm != "planar_push"
         and not (hollow is not None and hollow.is_hollow and "rim" not in blocked_parts and proposals)
     )
     g_verdict = None
@@ -1480,6 +1522,7 @@ def run_entity_affordance_query(
         supporting=supporting,
         decision_ns=decision_ns,
         decision_clock_id=decision_clock_id,
+        maximum_age_ns=maximum_age_ns,
         fresh_status=fresh_status,
         fresh_metrics=fresh_metrics,
         reach_metrics=reach_metrics,
@@ -1493,4 +1536,11 @@ def run_entity_affordance_query(
         clearance_checked=clearance_checked,
         rejections=rejections,
         intent_metrics=intent_metrics,
+        entity_mask=entity_mask,
+        gx0=gx0,
+        gy0=gy0,
+        pitch=pitch,
+        support_z=support_z,
+        approach_height_m=approach_height_m,
+        robot_link_capsules_world=eff_robot_caps,
     )

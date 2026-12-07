@@ -1,4 +1,4 @@
-# Getting Started & Developer Guide (EvidenceScene v4.12.0)
+# Getting Started & Developer Guide (EvidenceScene v4.13.0)
 
 > Looking for copy-pasteable Code-as-Policies (CaP) recipes and return schemas? Start with the [**CaP Quick-Reference Guide (`docs/cap-guide.md`)**](cap-guide.md).
 

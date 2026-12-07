@@ -2106,3 +2106,114 @@ def test_es_017_edge_on_85deg_revolute_door_and_bimodal_fail_closed():
     assert v_bi["decision"] == "unknown", v_bi
     assert v_bi["reason"] == "revolute_panel_ambiguous_bimodal_clusters"
 
+
+def test_read_only_query_articulation_revolute_prismatic_stateless_and_registered() -> None:
+    """Unified read-only query_articulation works statelessly from entity_states_3d + before_cursor AND delegates registered fixtures."""
+    svc, _, scene = open_in_process_scene("unified_artic_ro")
+    try:
+        # 1. Stateless Revolute Door: closed -> swung open 50 deg around vertical hinge at (0.0, 0.0, 0.18)
+        hinge = (0.0, 0.0, 0.18)
+        closed_boxes = [
+            {"id": "door_panel", "center": (0.11, 0.0, 0.18), "extents": (0.22, 0.024, 0.28), "yaw_rad": 0.0, "rgb": (175, 130, 85)},
+            {"id": "drawer_box", "center": (-0.22, 0.0, 0.08), "extents": (0.14, 0.12, 0.10), "yaw_rad": 0.0, "rgb": (95, 125, 175)},
+        ]
+        f0, m0 = render_box_scene_rgbd(
+            camera_id="cam_front",
+            cam_pos=(0.0, -0.78, 0.36),
+            target=(-0.04, 0.0, 0.14),
+            boxes=closed_boxes,
+            width=200,
+            height=160,
+            fx=210.0,
+            fy=210.0,
+            observation_ns=1_000_000_000,
+        )
+        r0 = scene.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m0["door_panel"], entity_id_hint="door_panel"),
+                EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m0["drawer_box"], entity_id_hint="drawer_box"),
+            ],
+            enable_entity_graph=True,
+            stride=1,
+        )
+        c0 = r0["cursor"]
+
+        # Single-frame unregistered query: honest unknown decision, valid 3D contact_xyz_m & pull_direction_xyz!
+        q_door0 = scene.queries.query_articulation("door_panel", hinge_xyz_m=hinge, axis_xyz=(0.0, 0.0, 1.0))
+        assert q_door0["status"] == "ok" and q_door0["kind"] == "revolute" and q_door0["registered"] is False
+        assert q_door0["decision"] == "unknown"
+        assert q_door0["contact_xyz_m"] is not None and q_door0["pull_direction_xyz"] is not None
+        assert abs(q_door0["pull_direction_xyz"][1]) > 0.85
+
+        q_drw0 = scene.queries.query_articulation("drawer_box", kind="prismatic", axis_xyz=(0.0, -1.0, 0.0))
+        assert q_drw0["kind"] == "prismatic" and q_drw0["decision"] == "unknown"
+        assert q_drw0["contact_xyz_m"] is not None and q_drw0["pull_direction_xyz"][1] < -0.9
+
+        # Frame 1: door swings open -50 deg toward camera; drawer pulls out -0.11 m toward camera!
+        ang = -math.radians(50.0)
+        open_boxes = [
+            {
+                "id": "door_panel",
+                "center": (0.11 * math.cos(ang), 0.11 * math.sin(ang), 0.18),
+                "extents": (0.22, 0.024, 0.28),
+                "yaw_rad": ang,
+                "rgb": (175, 130, 85),
+            },
+            {
+                "id": "drawer_box",
+                "center": (-0.22, -0.11, 0.08),
+                "extents": (0.14, 0.12, 0.10),
+                "yaw_rad": 0.0,
+                "rgb": (95, 125, 175),
+            },
+        ]
+        f1, m1 = render_box_scene_rgbd(
+            camera_id="cam_front",
+            cam_pos=(0.0, -0.78, 0.36),
+            target=(-0.04, -0.05, 0.14),
+            boxes=open_boxes,
+            width=200,
+            height=160,
+            fx=210.0,
+            fy=210.0,
+            observation_ns=2_000_000_000,
+        )
+        scene.writer.ingest_frames(
+            [f1],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m1["door_panel"], entity_id_hint="door_panel"),
+                EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m1["drawer_box"], entity_id_hint="drawer_box"),
+            ],
+            enable_entity_graph=True,
+            stride=1,
+        )
+        # Stateless revolute delta with before_cursor (works with shorthand cursor too!)
+        q_door1 = scene.queries.query_articulation(
+            "door_panel",
+            hinge_xyz_m=hinge,
+            axis_xyz=(0.0, 0.0, 1.0),
+            before_cursor={"epoch": c0["epoch"], "revision": c0["revision"]},
+        )
+        assert q_door1["kind"] == "revolute" and q_door1["decision"] == "open", q_door1
+        assert abs(math.degrees(q_door1["opening_angle_rad"]) - 50.0) <= 10.0, q_door1
+
+        # Stateless prismatic delta with before_cursor
+        q_drw1 = scene.queries.query_articulation(
+            "drawer_box",
+            kind="prismatic",
+            axis_xyz=(0.0, -1.0, 0.0),
+            before_cursor=c0,
+        )
+        assert q_drw1["kind"] == "prismatic" and q_drw1["decision"] == "open", q_drw1
+        assert abs(float(q_drw1["extension_m"]) - 0.11) <= 0.025, q_drw1
+
+        # Missing unknown fixture -> honest unavailable
+        q_miss = scene.queries.query_articulation("nonexistent_hinge")
+        assert q_miss["decision"] == "unavailable"
+    finally:
+        svc.shutdown()
+
+

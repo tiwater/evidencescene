@@ -156,6 +156,10 @@ class DropSlotQueryParams:
             else None
         )
         raw_circles = cls.normalize_circles(payload.get("reachable_circles_xy_m"))
+        pack_mode = str(payload.get("packing_mode", "balanced") or "balanced").strip().lower()
+        if pack_mode not in ("balanced", "tight", "auto"):
+            raise ValueError(f"Unsupported packing_mode {pack_mode!r}; expected 'balanced', 'tight', or 'auto'")
+        allow_tight = bool(payload.get("allow_tight_fallback", False)) or (pack_mode == "auto")
         return cls(
             region_id=str(payload["region_id"]),
             item_footprint_xy_m=_opt_xy(payload.get("item_footprint_xy_m")),
@@ -166,8 +170,8 @@ class DropSlotQueryParams:
             min_clearance_m=float(payload.get("min_clearance_m", 0.020)),
             allow_stable_stacking=bool(payload.get("allow_stable_stacking", False)),
             max_stack_height_m=_opt_float(payload.get("max_stack_height_m")),
-            packing_mode=str(payload.get("packing_mode", "balanced")),
-            allow_tight_fallback=bool(payload.get("allow_tight_fallback", False)),
+            packing_mode=pack_mode,
+            allow_tight_fallback=allow_tight,
             use_merged_region_memory=bool(payload.get("use_merged_region_memory", True)),
             reachable_xy_bounds_m=bounds,
             reachable_circles_xy_m=tuple(raw_circles) if raw_circles is not None else None,

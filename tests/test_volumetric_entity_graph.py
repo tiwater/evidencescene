@@ -2937,3 +2937,36 @@ def test_mask_hint_dedup_retires_prior_anonymous_ghost_and_preserves_tracking():
     # The unmasked second object (cube) MUST still exist cleanly!
     assert len(st1) == 2
 
+
+def test_clustering_mode_auto_with_mask_hints_defaults_to_hybrid_preserving_unprompted_obstacles() -> None:
+    """clustering_mode='auto' + mask_hints defaults to 'hybrid' so unprompted obstacles/receptacles are never blinded."""
+    _, _, scene = open_in_process_scene("auto_hybrid_no_blind")
+    boxes = [
+        {"id": "spoon", "bounds": (-0.16, -0.06, -0.015, 0.015, 0.0, 0.025), "rgb": (210, 175, 55)},
+        {"id": "unprompted_obstacle", "bounds": (0.10, 0.18, -0.04, 0.04, 0.0, 0.07), "rgb": (70, 150, 210)},
+    ]
+    f0, masks0 = render_box_scene_rgbd(
+        camera_id="cam_main",
+        cam_pos=(0.0, -0.60, 0.62),
+        target=(0.0, 0.0, 0.03),
+        boxes=boxes,
+        observation_ns=1_000_000_000,
+    )
+    # Default entity_graph_mode="auto" with only a partial mask for "spoon"
+    r0 = scene.writer.ingest_frames(
+        [f0],
+        plane_hint=PlaneHint.horizontal(0.0),
+        mask_hints=[EntityMaskHint2D(camera_id="cam_main", mask_bool_hw=masks0["spoon"], entity_id_hint="spoon")],
+        enable_entity_graph=True,
+        stride=1,
+    )
+    assert r0["volumetric_graph"]["mode"] == "hybrid", r0
+    st = scene.queries.entity_states()["entity_states_3d"]
+    assert "spoon" in st
+    # Unprompted obstacle MUST be surfaced as a tracked residual entity (not blinded!)
+    assert len(st) == 2, st
+    other_eids = [eid for eid in st if eid != "spoon"]
+    other_c = np.asarray(st[other_eids[0]]["obb"]["center_xyz_m"], dtype=np.float64)
+    assert abs(other_c[0] - 0.14) < 0.03
+
+

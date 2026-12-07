@@ -9,6 +9,7 @@ import numpy as np
 from scipy import ndimage
 
 from evidencescene.affordance.articulation import ArticulationMixin
+from evidencescene.affordance.articulation_query import run_unified_articulation_query
 from evidencescene.affordance.grasp_pipeline import run_entity_affordance_query
 from evidencescene.affordance.parts import detect_hollow_rim_geometry
 from evidencescene.affordance.specs import (
@@ -70,6 +71,43 @@ class AffordanceAnalyzer(ArticulationMixin):
         if store is not None and hasattr(store, "_aux_revolute_baselines"):
             return store._aux_revolute_baselines
         return self._local_revolute_baselines
+
+    def query_articulation(
+        self,
+        fixture_id: str,
+        *,
+        kind: str = "auto",
+        hinge_xyz_m: Sequence[float] | None = None,
+        axis_xyz: Sequence[float] | None = None,
+        before_cursor: SceneCursor | None = None,
+        cursor: SceneCursor | None = None,
+        decision_ns: int | None = None,
+        decision_clock_id: str | None = None,
+        maximum_age_ns: int | None = None,
+        closed_threshold_rad: float = 0.14,
+        open_threshold_rad: float = 0.45,
+        closed_threshold_m: float = 0.025,
+        open_threshold_m: float = 0.080,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+    ) -> dict[str, Any]:
+        """Unified read-only articulation query supporting both registered fixtures and stateless 3D measurement."""
+        return run_unified_articulation_query(
+            self,
+            fixture_id,
+            kind=kind,
+            hinge_xyz_m=hinge_xyz_m,
+            axis_xyz=axis_xyz,
+            before_cursor=before_cursor,
+            cursor=cursor,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+            closed_threshold_rad=closed_threshold_rad,
+            open_threshold_rad=open_threshold_rad,
+            closed_threshold_m=closed_threshold_m,
+            open_threshold_m=open_threshold_m,
+            robot_link_capsules_world=robot_link_capsules_world,
+        )
 
     def register_prior(self, spec: ObjectAffordanceSpec) -> None:
         """Register or override an ObjectAffordanceSpec at runtime."""
@@ -225,6 +263,7 @@ class AffordanceAnalyzer(ArticulationMixin):
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,
         wrist_to_tcp_m: float = 0.125,
+        push_target_xy_m: Sequence[float] | None = None,
     ) -> AffordanceQueryVerdict:
         """Synthesize and safety-certify 3D affordance proposals for ``entity_id``."""
         return run_entity_affordance_query(
@@ -264,6 +303,7 @@ class AffordanceAnalyzer(ArticulationMixin):
             open_jaw_span_m=open_jaw_span_m,
             finger_pad_length_m=finger_pad_length_m,
             wrist_to_tcp_m=wrist_to_tcp_m,
+            push_target_xy_m=push_target_xy_m,
         )
 
     def discover_prior_consistent_candidates(

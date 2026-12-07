@@ -3098,3 +3098,80 @@ def test_wave2_relocation_dark_tray_hollow_rim_and_cross_id() -> None:
     )["lifecycle"]
     assert lc_for["state"] == "unknown" and lc_for["reason"] == "relocated_surface_appearance_mismatch", lc_for
 
+
+def test_stateless_propose_drop_slots_tray_rim_inference_auto_packing_and_non_null_support_z() -> None:
+    """(1) Stateless propose_drop_slots auto-derives container/surface from entity_states_3d; (2) mode='tray' infers rim physics; (3) packing_mode='auto' & float support_surface_z_m."""
+    from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+
+    svc, _, scene = open_in_process_scene("stateless_drop_tray")
+    try:
+        # Left: rimmed concave tray (4 cm walls around recessed floor at z=0.005);
+        # Right: flat rimless plate/tray (1 cm thick solid slab at z=0.0..0.012).
+        boxes = [
+            {"id": "rimmed_tray_w1", "bounds": (-0.28, -0.26, -0.10, 0.10, 0.0, 0.045), "rgb": (175, 115, 70)},
+            {"id": "rimmed_tray_w2", "bounds": (-0.08, -0.06, -0.10, 0.10, 0.0, 0.045), "rgb": (175, 115, 70)},
+            {"id": "rimmed_tray_w3", "bounds": (-0.28, -0.06, -0.10, -0.08, 0.0, 0.045), "rgb": (175, 115, 70)},
+            {"id": "rimmed_tray_w4", "bounds": (-0.28, -0.06, 0.08, 0.10, 0.0, 0.045), "rgb": (175, 115, 70)},
+            {"id": "rimmed_tray_fl", "bounds": (-0.26, -0.08, -0.08, 0.08, 0.0, 0.006), "rgb": (165, 105, 65)},
+            {"id": "flat_plate", "bounds": (0.06, 0.24, -0.09, 0.09, 0.0, 0.012), "rgb": (210, 210, 215)},
+        ]
+        f0, m0 = render_box_scene_rgbd(
+            camera_id="cam_top",
+            cam_pos=(0.0, -0.18, 0.72),
+            target=(0.0, 0.0, 0.02),
+            boxes=boxes,
+            width=220,
+            height=180,
+            fx=250.0,
+            fy=250.0,
+            observation_ns=1_000_000_000,
+        )
+        m_rimmed = m0["rimmed_tray_w1"] | m0["rimmed_tray_w2"] | m0["rimmed_tray_w3"] | m0["rimmed_tray_w4"] | m0["rimmed_tray_fl"]
+        m_flat = m0["flat_plate"]
+        scene.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_rimmed, entity_id_hint="rimmed_tray"),
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_flat, entity_id_hint="flat_plate"),
+            ],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+
+        # 1. Stateless propose_drop_slots WITHOUT register_receptacle + packing_mode="auto"
+        ds_rim = scene.queries.propose_drop_slots(
+            "rimmed_tray",
+            item_footprint_xy_m=(0.05, 0.05),
+            packing_mode="auto",
+        )
+        assert ds_rim["decision"] == "ok" and len(ds_rim["slots"]) >= 1, ds_rim
+        assert ds_rim["metrics"]["auto_derived_from_entity"] is True
+        assert ds_rim["receptacle"]["mode"] == "container"
+        for sl in ds_rim["slots"]:
+            assert isinstance(sl["support_surface_z_m"], float), sl
+
+        ds_flat = scene.queries.propose_drop_slots(
+            "flat_plate",
+            item_footprint_xy_m=(0.05, 0.05),
+            packing_mode="auto",
+        )
+        assert ds_flat["decision"] == "ok" and len(ds_flat["slots"]) >= 1, ds_flat
+        assert ds_flat["metrics"]["auto_derived_from_entity"] is True
+        assert ds_flat["receptacle"]["mode"] == "surface"
+        for sl in ds_flat["slots"]:
+            assert isinstance(sl["support_surface_z_m"], float), sl
+
+        # 2. mode="tray" in register_receptacle infers "container" on rimmed tray & "surface" on flat tray!
+        reg_rim = scene.writer.register_receptacle("reg_rimmed", mask_bool_hw=m_rimmed, camera_id="cam_top", mode="tray")
+        assert reg_rim["receptacle"]["mode"] == "container", reg_rim
+        assert reg_rim["receptacle"]["metrics"]["inferred_mode_from_rim_height"] is True
+
+        reg_flat = scene.writer.register_receptacle("reg_flat", mask_bool_hw=m_flat, camera_id="cam_top", mode="tray")
+        assert reg_flat["receptacle"]["mode"] == "surface", reg_flat
+        assert reg_flat["receptacle"]["metrics"]["inferred_mode_from_rim_height"] is True
+    finally:
+        svc.shutdown()
+
+

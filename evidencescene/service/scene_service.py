@@ -548,18 +548,24 @@ class SceneService:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _parse_optional_cursor(raw: Any) -> SceneCursor | None:
+    def _parse_optional_cursor(raw: Any, *, default_scene_id: str | None = None) -> SceneCursor | None:
         if raw is None:
             return None
-        return SceneCursor.from_any(raw)
+        return SceneCursor.from_any(raw, default_scene_id=default_scene_id)
 
     def _resolve_read_cursors(
         self,
         scene: ManagedScene,
         payload: Mapping[str, Any],
     ) -> tuple[SceneCursor | None, SceneCursor | None]:
-        at_cur = self._parse_optional_cursor(payload.get("at_cursor", payload.get("cursor")))
-        exp_cur = self._parse_optional_cursor(payload.get("expected_cursor"))
+        at_cur = self._parse_optional_cursor(
+            payload.get("at_cursor", payload.get("cursor")),
+            default_scene_id=scene.scene_id,
+        )
+        exp_cur = self._parse_optional_cursor(
+            payload.get("expected_cursor"),
+            default_scene_id=scene.scene_id,
+        )
         if at_cur is not None and exp_cur is not None and at_cur != exp_cur:
             raise InvalidRequestError(
                 "at_cursor and expected_cursor cannot refer to different revisions",
@@ -1600,6 +1606,7 @@ class SceneService:
                 open_jaw_span_m=reach.open_jaw_span_m,
                 finger_pad_length_m=reach.finger_pad_length_m,
                 wrist_to_tcp_m=reach.wrist_to_tcp_m,
+                push_target_xy_m=p.get("push_target_xy_m"),
             )
             return _wrap(res, at_cur)
 
@@ -1647,11 +1654,32 @@ class SceneService:
                 max_opening_angle_rad=float(p.get("max_opening_angle_rad", 2.4)),
                 camera_ids=p.get("camera_ids"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
-                reanchor_hinge_xyz_m=p.get("reanchor_hinge_xyz_m"),
+                reanchor_hinge_xyz_m=p.get("reanchor_hinge_xyz_m", p.get("hinge_xyz_m")),
                 reanchor_panel_xyz_m=p.get("reanchor_panel_xyz_m"),
                 reanchor_panel_pixel_uv=(int(ra_uv[0]), int(ra_uv[1])) if ra_uv is not None else None,
                 reanchor_camera_id=p.get("reanchor_camera_id"),
                 reanchor_closed_panel_normal_xyz=p.get("reanchor_closed_panel_normal_xyz"),
+                robot_link_capsules_world=_eff_robot_capsules(),
+            )
+            return _wrap(res, at_cur)
+
+        if query_name == "query_articulation":
+            at_cur, _ = self._resolve_read_cursors(scene, p)
+            bef_cur = self._parse_optional_cursor(p.get("before_cursor"), default_scene_id=scene.scene_id)
+            res = aff.query_articulation(
+                str(p["fixture_id"]),
+                kind=str(p.get("kind", "auto")),
+                hinge_xyz_m=p.get("hinge_xyz_m"),
+                axis_xyz=p.get("axis_xyz"),
+                before_cursor=bef_cur,
+                cursor=at_cur,
+                decision_ns=p.get("decision_ns"),
+                decision_clock_id=p.get("decision_clock_id"),
+                maximum_age_ns=p.get("maximum_age_ns"),
+                closed_threshold_rad=float(p.get("closed_threshold_rad", 0.14)),
+                open_threshold_rad=float(p.get("open_threshold_rad", 0.45)),
+                closed_threshold_m=float(p.get("closed_threshold_m", 0.025)),
+                open_threshold_m=float(p.get("open_threshold_m", 0.080)),
                 robot_link_capsules_world=_eff_robot_capsules(),
             )
             return _wrap(res, at_cur)
@@ -1690,6 +1718,18 @@ class SceneService:
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
             res = rt.query_pixels(
                 p.get("queries") or (),
+                at_cursor=at_cur,
+                expected_cursor=exp_cur,
+            )
+            return _wrap(res, at_cur)
+
+        if query_name == "observe_roi":
+            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            res = rt.observe_roi(
+                str(p["camera_id"]),
+                bbox_px=p.get("bbox_px"),
+                zoom=float(p.get("zoom", 1.0)),
+                include_rgb_crop=bool(p.get("include_rgb_crop", False)),
                 at_cursor=at_cur,
                 expected_cursor=exp_cur,
             )
@@ -1741,6 +1781,18 @@ class SceneService:
                 free_margin_m=float(p.get("free_margin_m", 0.018)),
                 occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
                 patch_radius_px=int(p.get("patch_radius_px", 2)),
+            )
+            return json_sanitize(res)
+
+        if view_name == "observe_roi":
+            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            res = rt.observe_roi(
+                str(p["camera_id"]),
+                bbox_px=p.get("bbox_px"),
+                zoom=float(p.get("zoom", 1.0)),
+                include_rgb_crop=bool(p.get("include_rgb_crop", True)),
+                at_cursor=at_cur,
+                expected_cursor=exp_cur,
             )
             return json_sanitize(res)
 

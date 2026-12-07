@@ -894,6 +894,11 @@ def _enrich_and_rank_proposals(
                 if pr.support_clearance_m is not None
                 else round(max(0.0, float(pr.table_clearance_m)), 5)
             )
+            jaw_ax_out = (
+                round(float(g_pose[0][0]), 6),
+                round(float(g_pose[1][0]), 6),
+                round(float(g_pose[2][0]), 6),
+            )
             enriched.append(
                 AffordanceProposal(
                     affordance_type=pr.affordance_type,
@@ -912,6 +917,7 @@ def _enrich_and_rank_proposals(
                     grasp_offset_from_center_xy_m=pr.grasp_offset_from_center_xy_m,
                     grasp_mode=pr.grasp_mode,
                     approach_axis_xyz=pr.approach_axis_xyz,
+                    jaw_axis_xyz=jaw_ax_out,
                     grasp_frame_convention=GRASP_FRAME_CONVENTION,
                     grasp_pose_4x4=g_pose,
                     pregrasp_pose_4x4=p_pose,
@@ -944,6 +950,213 @@ def _enrich_and_rank_proposals(
     return proposals, clearance_checked
 
 
+def _synthesize_planar_push_proposal(
+    *,
+    evaluator: Any,
+    rec: Any,
+    geom: EntityGeometry3D,
+    entity_mask: np.ndarray,
+    gx0: float,
+    gy0: float,
+    pitch: float,
+    support_z: float,
+    min_support_clearance_m: float,
+    approach_height_m: float,
+    push_target_xy_m: Sequence[float] | None,
+    near_forbidden: Callable[[tuple[float, float, float]], bool],
+    decision_ns: int | None,
+    decision_clock_id: str | None,
+    maximum_age_ns: int | None,
+    robot_link_capsules_world: Sequence[Any] | None = None,
+) -> tuple[AffordanceProposal | None, ApproachClearanceVerdict | None]:
+    """Synthesize a pure-3D planar push contact on the back face opposite ``push_target_xy_m``."""
+    cx, cy = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
+    if push_target_xy_m is not None and len(push_target_xy_m) >= 2:
+        dx = float(push_target_xy_m[0]) - cx
+        dy = float(push_target_xy_m[1]) - cy
+        dn = math.hypot(dx, dy)
+        if dn <= 1e-4:
+            return None, None
+        ux, uy = dx / dn, dy / dn
+    else:
+        ux = math.cos(float(geom.principal_axis_yaw_rad))
+        uy = math.sin(float(geom.principal_axis_yaw_rad))
+
+    e_ix, e_iy = np.where(entity_mask)
+    if len(e_ix) < 6:
+        return None, None
+    e_xs = gx0 + (e_ix + 0.5) * pitch
+    e_ys = gy0 + (e_iy + 0.5) * pitch
+    proj = (e_xs - cx) * ux + (e_ys - cy) * uy
+    lat = np.abs(-(e_xs - cx) * uy + (e_ys - cy) * ux)
+    band = lat <= max(0.015, 0.35 * float(geom.minor_width_m))
+    back_proj = float(np.percentile(proj[band], 8.0)) if int(np.sum(band)) >= 4 else float(np.percentile(proj, 8.0))
+
+    contact_x = cx + back_proj * ux
+    contact_y = cy + back_proj * uy
+    low_z = support_z + max(0.008, min(float(min_support_clearance_m), 0.40 * max(0.010, float(geom.height_m))))
+    hi_z = max(low_z, float(geom.top_z_m) - 0.004)
+    z_push = float(np.clip(support_z + 0.50 * float(geom.height_m), low_z, hi_z))
+    contact_xyz = (round(contact_x, 5), round(contact_y, 5), round(z_push, 5))
+    if near_forbidden(contact_xyz):
+        return None, None
+
+    push_dist = max(0.055, min(0.14, float(approach_height_m)))
+    pre_xyz = (
+        round(contact_x - push_dist * ux, 5),
+        round(contact_y - push_dist * uy, 5),
+        round(z_push, 5),
+    )
+    z_chk = max(z_push, support_z + 0.028)
+    app = evaluator.assess_approach_clearance(
+        (pre_xyz[0], pre_xyz[1], round(z_chk, 5)),
+        (round(contact_x - 0.020 * ux, 5), round(contact_y - 0.020 * uy, 5), round(z_chk, 5)),
+        cursor=rec.cursor,
+        decision_ns=decision_ns,
+        decision_clock_id=decision_clock_id,
+        maximum_age_ns=maximum_age_ns,
+        corridor_radius_m=0.008,
+        step_m=0.020,
+        safety_margin_m=0.010,
+        exclude_entity_ids=(geom.entity_id,),
+        robot_link_capsules_world=robot_link_capsules_world,
+        exclude_below_z_m=float(support_z + 0.008),
+    )
+    if app.decision != "clear":
+        return None, app
+
+    prop = AffordanceProposal(
+        affordance_type="planar_push",
+        target_part="body",
+        approach_mode="side_radial",
+        grasp_xyz_m=contact_xyz,
+        safe_top_reference_xyz_m=(round(contact_x, 5), round(contact_y, 5), round(float(geom.top_z_m), 5)),
+        pregrasp_xyz_m=pre_xyz,
+        jaw_yaw_rad=float(math.atan2(uy, ux)),
+        required_jaw_width_m=0.0,
+        clearance_m=0.05,
+        table_clearance_m=round(max(0.0, z_push - support_z), 5),
+        score=0.42,
+        reason="planar_push_back_face_contact_certified",
+        entity_center_xy_m=(round(cx, 5), round(cy, 5)),
+        grasp_offset_from_center_xy_m=(round(contact_x - cx, 5), round(contact_y - cy, 5)),
+        grasp_mode="planar_push",
+        approach_axis_xyz=(round(ux, 6), round(uy, 6), 0.0),
+        top_surface_z_m=round(float(max(geom.top_z_m, z_push)), 5),
+        pinch_z_m=round(z_push, 5),
+        grasp_depth_below_top_m=round(max(0.0, float(geom.top_z_m) - z_push), 5),
+    )
+    return prop, app
+
+
+def _synthesize_bimanual_pair_proposals(
+    *,
+    evaluator: Any,
+    rec: Any,
+    geom: EntityGeometry3D,
+    entity_mask: np.ndarray | None,
+    gx0: float,
+    gy0: float,
+    pitch: float,
+    support_z: float,
+    approach_height_m: float,
+    decision_ns: int | None,
+    decision_clock_id: str | None,
+    maximum_age_ns: int | None,
+    robot_link_capsules_world: Sequence[Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Synthesize opposing 2-arm contact pairs when an object exceeds single-gripper max jaw width."""
+    cx, cy = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
+    z_bi = float(
+        np.clip(
+            support_z + 0.55 * float(geom.height_m),
+            support_z + 0.012,
+            max(support_z + 0.012, float(geom.top_z_m) - 0.008),
+        )
+    )
+    e_xs: np.ndarray | None = None
+    e_ys: np.ndarray | None = None
+    if entity_mask is not None:
+        e_ix, e_iy = np.where(entity_mask)
+        if len(e_ix) >= 8:
+            e_xs = gx0 + (e_ix + 0.5) * pitch
+            e_ys = gy0 + (e_iy + 0.5) * pitch
+
+    pairs: list[dict[str, Any]] = []
+    app_d = max(0.06, min(0.14, float(approach_height_m)))
+    for axis_name, ang in (
+        ("minor_axis", float(geom.principal_axis_yaw_rad) + 0.5 * math.pi),
+        ("major_axis", float(geom.principal_axis_yaw_rad)),
+    ):
+        ux, uy = math.cos(ang), math.sin(ang)
+        if e_xs is not None and e_ys is not None:
+            proj = (e_xs - cx) * ux + (e_ys - cy) * uy
+            p_neg = float(np.percentile(proj, 5.0))
+            p_pos = float(np.percentile(proj, 95.0))
+        else:
+            half_s = 0.5 * (float(geom.minor_width_m) if axis_name == "minor_axis" else float(geom.major_length_m))
+            p_neg, p_pos = -half_s, half_s
+        sep = float(p_pos - p_neg)
+        if sep < 0.04:
+            continue
+        lx, ly = cx + p_neg * ux, cy + p_neg * uy
+        rx, ry = cx + p_pos * ux, cy + p_pos * uy
+        l_pre = (lx - app_d * ux, ly - app_d * uy, z_bi)
+        r_pre = (rx + app_d * ux, ry + app_d * uy, z_bi)
+        z_bi_chk = max(z_bi, support_z + 0.028)
+        app_l = evaluator.assess_approach_clearance(
+            (l_pre[0], l_pre[1], z_bi_chk),
+            (lx - 0.022 * ux, ly - 0.022 * uy, z_bi_chk),
+            cursor=rec.cursor,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+            corridor_radius_m=0.010,
+            step_m=0.020,
+            safety_margin_m=0.010,
+            exclude_entity_ids=(geom.entity_id,),
+            robot_link_capsules_world=robot_link_capsules_world,
+            exclude_below_z_m=float(support_z + 0.008),
+        )
+        app_r = evaluator.assess_approach_clearance(
+            (r_pre[0], r_pre[1], z_bi_chk),
+            (rx + 0.022 * ux, ry + 0.022 * uy, z_bi_chk),
+            cursor=rec.cursor,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+            corridor_radius_m=0.010,
+            step_m=0.020,
+            safety_margin_m=0.010,
+            exclude_entity_ids=(geom.entity_id,),
+            robot_link_capsules_world=robot_link_capsules_world,
+            exclude_below_z_m=float(support_z + 0.008),
+        )
+        if app_l.decision == "blocked" or app_r.decision == "blocked":
+            continue
+        both_clear = (app_l.decision == "clear") and (app_r.decision == "clear")
+        score = (1.0 if both_clear else 0.35) + (0.15 if axis_name == "minor_axis" else 0.0) - 0.5 * sep
+        pairs.append(
+            {
+                "axis_name": axis_name,
+                "separation_m": round(sep, 5),
+                "center_xyz_m": [round(cx, 5), round(cy, 5), round(z_bi, 5)],
+                "left_grasp_xyz_m": [round(lx, 5), round(ly, 5), round(z_bi, 5)],
+                "left_pregrasp_xyz_m": [round(l_pre[0], 5), round(l_pre[1], 5), round(l_pre[2], 5)],
+                "left_approach_axis_xyz": [round(ux, 6), round(uy, 6), 0.0],
+                "left_clearance_decision": app_l.decision,
+                "right_grasp_xyz_m": [round(rx, 5), round(ry, 5), round(z_bi, 5)],
+                "right_pregrasp_xyz_m": [round(r_pre[0], 5), round(r_pre[1], 5), round(r_pre[2], 5)],
+                "right_approach_axis_xyz": [round(-ux, 6), round(-uy, 6), 0.0],
+                "right_clearance_decision": app_r.decision,
+                "both_clear": bool(both_clear),
+                "score": round(float(score), 5),
+            }
+        )
+    pairs.sort(key=lambda item: (-int(item["both_clear"]), -float(item["score"])))
+    return pairs
+
+
 def _resolve_empty_grasp_verdict(
     *,
     evaluator: Any,
@@ -960,6 +1173,7 @@ def _resolve_empty_grasp_verdict(
     supporting: tuple[SupportingObservation, ...],
     decision_ns: int | None,
     decision_clock_id: str | None,
+    maximum_age_ns: int | None = None,
     fresh_status: str,
     fresh_metrics: Mapping[str, Any],
     reach_metrics: Mapping[str, Any],
@@ -973,6 +1187,13 @@ def _resolve_empty_grasp_verdict(
     clearance_checked: bool,
     rejections: GraspRejectionTracker,
     intent_metrics: Mapping[str, Any] | None = None,
+    entity_mask: np.ndarray | None = None,
+    gx0: float = 0.0,
+    gy0: float = 0.0,
+    pitch: float = 0.003,
+    support_z: float = 0.0,
+    approach_height_m: float = 0.085,
+    robot_link_capsules_world: Sequence[Any] | None = None,
 ) -> AffordanceQueryVerdict:
     """Deterministic rejection-lattice resolver when zero grasp proposals survive all physical gates."""
     rej_m = rejections.to_metrics()
@@ -1022,6 +1243,21 @@ def _resolve_empty_grasp_verdict(
 
     # 2. Explicit jaw-width overflow when caller supplied max_jaw_width_m / open_jaw_span_m and ZERO modes fit
     if strict_jaw_gate and rejections.jaw_width > 0 and rejections.neighbor_collision == 0 and not blocked_parts:
+        bimanual_pairs = _synthesize_bimanual_pair_proposals(
+            evaluator=evaluator,
+            rec=rec,
+            geom=geom,
+            entity_mask=entity_mask,
+            gx0=gx0,
+            gy0=gy0,
+            pitch=pitch,
+            support_z=support_z,
+            approach_height_m=approach_height_m,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            maximum_age_ns=maximum_age_ns,
+            robot_link_capsules_world=robot_link_capsules_world,
+        )
         return AffordanceQueryVerdict(
             decision="insufficient_grasp_geometry",
             entity_id=entity_id,
@@ -1046,6 +1282,7 @@ def _resolve_empty_grasp_verdict(
                 "measured_minor_width_m": round(float(geom.minor_width_m), 5),
                 "measured_height_m": round(float(geom.height_m), 5),
                 "grasp_frame_convention": GRASP_FRAME_CONVENTION,
+                "bimanual_pair_proposals": bimanual_pairs,
                 **isolation_metrics,
                 **rej_m,
             },

@@ -32,6 +32,7 @@ from evidencescene.spatial_relations.types import (
     SupportingObservation,
     WorkspaceRegion3D,
     _PublishedRevisionRecord,
+    _is_auto_rim_mode,
     _normalize_receptacle_modes,
 )
 from evidencescene.spatial_state import EntityLifecycleRecord, SceneCursor
@@ -690,7 +691,9 @@ class ReceptacleRegistryMixin:
         rec = self._resolve_record(cursor)
         cur = rec.cursor if rec is not None else self.store.snapshot().cursor
         views_list = list(rec.views.values()) if rec is not None else []
-        rec_mode, ws_mode = _normalize_receptacle_modes(mode)
+        raw_mode_norm = str(mode or "container").strip().lower()
+        auto_rim_mode = _is_auto_rim_mode(raw_mode_norm)
+        rec_mode, ws_mode = _normalize_receptacle_modes(raw_mode_norm)
         prev_receptacle = self._receptacles.get(str(receptacle_id))
 
         outer_xy: tuple[float, float, float, float] | None = None
@@ -1121,14 +1124,14 @@ class ReceptacleRegistryMixin:
                 )
                 footprint_expanded = True
 
-        # For polygon / mask receptacles, refine floor/rim and concentric-ring wall peel directly inside `outer_poly_xy`
-        # so rotated containers are never corrupted by empty outside-polygon AABB corners!
-        if outer_poly_xy is not None and views_list:
+        # For polygon / mask receptacles (or auto/tray mode over bounds), refine floor/rim and concentric-ring
+        # wall peel directly from calibrated 3D depth so rimmed trays infer "container" and flat trays infer "surface".
+        if (outer_poly_xy is not None or auto_rim_mode) and views_list:
             span_min_p = max(1e-3, min(outer_xy[1] - outer_xy[0], outer_xy[3] - outer_xy[2]))
             z_lo_p = min(
                 float(inferred_sup) if inferred_sup is not None else -0.5,
                 float(inferred_floor) if inferred_floor is not None else -0.5,
-            ) - (0.65 if (rec_mode == "container" and floor_z_m is None) else 0.05)
+            ) - (0.65 if ((rec_mode == "container" or auto_rim_mode) and floor_z_m is None) else 0.05)
             z_hi_p = max(
                 float(inferred_rim) if inferred_rim is not None else 0.6,
                 float(inferred_floor) if inferred_floor is not None else 0.6,
@@ -1150,7 +1153,14 @@ class ReceptacleRegistryMixin:
                 gy_p = outer_xy[2] + (np.arange(ny_p, dtype=np.float64) + 0.5) * pitch_p
                 mx_p, my_p = np.meshgrid(gx_p, gy_p, indexing="ij")
                 hf_xy_p = np.column_stack([mx_p.ravel(), my_p.ravel()])
-                in_out_p, ed_p = _points_in_polygon_and_edge_dist(hf_xy_p, outer_poly_xy)
+                if outer_poly_xy is not None:
+                    in_out_p, ed_p = _points_in_polygon_and_edge_dist(hf_xy_p, outer_poly_xy)
+                else:
+                    in_out_p = np.ones((len(hf_xy_p),), dtype=bool)
+                    ed_p = np.minimum(
+                        np.minimum(hf_xy_p[:, 0] - outer_xy[0], outer_xy[1] - hf_xy_p[:, 0]),
+                        np.minimum(hf_xy_p[:, 1] - outer_xy[2], outer_xy[3] - hf_xy_p[:, 1]),
+                    )
                 sel_p = ob_p.ravel() & in_out_p
                 if int(np.sum(sel_p)) >= 12:
                     zs_p = zm_p.ravel()[sel_p]
@@ -1167,7 +1177,16 @@ class ReceptacleRegistryMixin:
                         rim_cand = float(np.percentile(zs_p[perim_p], 90.0))
                         if inferred_rim is None or rim_cand > float(inferred_floor or 0.0) + 0.012:
                             inferred_rim = max(float(inferred_rim) if inferred_rim is not None else rim_cand, rim_cand)
-                    if rec_mode == "container" and wall_peel_m is None:
+                    if auto_rim_mode:
+                        fl_chk = float(inferred_floor if inferred_floor is not None else 0.0)
+                        rm_chk = float(inferred_rim if inferred_rim is not None else fl_chk)
+                        if (rm_chk - fl_chk) >= 0.015:
+                            rec_mode, ws_mode = ("container", "concave_container")
+                        else:
+                            rec_mode, ws_mode = ("surface", "support_surface")
+                            if rim_z_m is None:
+                                inferred_rim = fl_chk
+                    if rec_mode == "container" and wall_peel_m is None and outer_poly_xy is not None:
                         fl_tmp = float(inferred_floor if inferred_floor is not None else 0.0)
                         rm_tmp = float(inferred_rim if inferred_rim is not None else fl_tmp + 0.05)
                         w_thr_p = fl_tmp + max(0.015, 0.35 * max(0.0, rm_tmp - fl_tmp))
@@ -1186,6 +1205,12 @@ class ReceptacleRegistryMixin:
                             poly_peel_est = float(np.clip(w_rings * pitch_p + 0.004, 0.010, max_peel_p))
                         else:
                             poly_peel_est = float(min(0.018, 0.14 * span_min_p))
+
+        if auto_rim_mode and inferred_floor is not None and inferred_rim is not None:
+            if (float(inferred_rim) - float(inferred_floor)) >= 0.015:
+                rec_mode, ws_mode = ("container", "concave_container")
+            else:
+                rec_mode, ws_mode = ("surface", "support_surface")
 
         sup_z = float(inferred_sup if inferred_sup is not None else (inferred_floor if inferred_floor is not None else 0.0))
         fl_z = float(inferred_floor if inferred_floor is not None else sup_z)
@@ -1291,6 +1316,8 @@ class ReceptacleRegistryMixin:
                 "mask_3d_hull_coverage": round(float(min(1.0, mask_3d_hull_coverage)), 4) if mask_3d_hull_coverage is not None else None,
                 "mask_projection_z_m": round(float(mask_projection_z_m), 5) if mask_projection_z_m is not None else None,
                 "recessed_container": bool(rec_mode == "container" and fl_z < sup_z - 0.005),
+                "requested_mode": raw_mode_norm,
+                "inferred_mode_from_rim_height": bool(auto_rim_mode),
                 "reobservation_hint": receptacle_reobs_hint,
                 "fabricated_depth": False,
             }
@@ -1330,6 +1357,7 @@ class ReceptacleRegistryMixin:
             or bounds_unioned
             or holes_filled_pixels > 0
             or partial_3d_coverage
+            or auto_rim_mode
             or (rec_mode == "container" and fl_z < sup_z - 0.005)
         ):
             rec_meta = {
@@ -1340,6 +1368,8 @@ class ReceptacleRegistryMixin:
                 "partial_3d_coverage": bool(partial_3d_coverage),
                 "mask_projection_fused": bool(mask_projection_fused),
                 "recessed_container": bool(rec_mode == "container" and fl_z < sup_z - 0.005),
+                "requested_mode": raw_mode_norm,
+                "inferred_mode_from_rim_height": bool(auto_rim_mode),
                 "reobservation_hint": receptacle_reobs_hint,
                 "fabricated_depth": False,
             }
@@ -1363,4 +1393,137 @@ class ReceptacleRegistryMixin:
             )
             self._receptacles[receptacle.receptacle_id] = receptacle
         return receptacle
+
+    def _derive_ephemeral_receptacle_from_entity(
+        self,
+        entity_id: str,
+        rec: _PublishedRevisionRecord,
+        *,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+    ) -> ReceptacleModel3D | None:
+        """Read-only derivation of an ephemeral ``ReceptacleModel3D`` from a tracked ``ObjectState3D``.
+
+        Never mutates ``self._receptacles`` or ``self._regions``. Measures 3D perimeter rim vs.
+        interior core height from calibrated RGB-D views to distinguish concave containers
+        (``rim_z - floor_z >= 15 mm``) from flat plates/mats/trays (``mode="surface"``).
+        """
+        eid = str(entity_id)
+        st = (getattr(rec.snapshot, "entity_states_3d", None) or {}).get(eid)
+        if st is None or getattr(st, "obb", None) is None:
+            return None
+        obb = st.obb
+        corners = obb.corners_3d()
+        outer_poly = _convex_hull_2d_ccw(corners[:, :2])
+        x0, x1 = float(np.min(corners[:, 0])), float(np.max(corners[:, 0]))
+        y0, y1 = float(np.min(corners[:, 1])), float(np.max(corners[:, 1]))
+        z_bot = float(np.min(corners[:, 2]))
+        z_top = float(np.max(corners[:, 2]))
+        span_min = min(x1 - x0, y1 - y0)
+        if span_min < 0.03:
+            return None
+        outer_xy = (x0, x1, y0, y1)
+        sup_z = (
+            float(st.height.support_plane_z_m)
+            if getattr(st, "height", None) is not None and getattr(st.height, "support_plane_z_m", None) is not None
+            else z_bot
+        )
+        fl_z = z_bot
+        rm_z = z_top
+        mode = "surface"
+        wall_t = 0.0
+        views_list = list(rec.views.values())
+        if views_list:
+            pitch = 0.005
+            zm, ob = build_world_heightfield(
+                views_list,
+                bounds_xy_m=outer_xy,
+                z_min_m=min(sup_z, z_bot) - 0.08,
+                z_max_m=z_top + 0.08,
+                pitch_m=pitch,
+                robot_link_capsules_world=robot_link_capsules_world,
+            )
+            if ob.any():
+                nx_p, ny_p = zm.shape
+                gx_p = x0 + (np.arange(nx_p, dtype=np.float64) + 0.5) * pitch
+                gy_p = y0 + (np.arange(ny_p, dtype=np.float64) + 0.5) * pitch
+                mx_p, my_p = np.meshgrid(gx_p, gy_p, indexing="ij")
+                hf_xy = np.column_stack([mx_p.ravel(), my_p.ravel()])
+                if outer_poly is not None:
+                    in_p, ed_p = _points_in_polygon_and_edge_dist(hf_xy, outer_poly)
+                else:
+                    in_p = np.ones((len(hf_xy),), dtype=bool)
+                    ed_p = np.minimum(
+                        np.minimum(hf_xy[:, 0] - x0, x1 - hf_xy[:, 0]),
+                        np.minimum(hf_xy[:, 1] - y0, y1 - hf_xy[:, 1]),
+                    )
+                sel = ob.ravel() & in_p
+                if int(np.sum(sel)) >= 12:
+                    zs = zm.ravel()[sel]
+                    eds = ed_p[sel]
+                    core = eds > min(0.028, 0.20 * span_min)
+                    perim = eds <= min(0.032, 0.25 * span_min)
+                    core_fl = float(np.percentile(zs[core], 15.0)) if int(np.sum(core)) >= 6 else float(np.percentile(zs, 15.0))
+                    perim_rm = float(np.percentile(zs[perim], 90.0)) if int(np.sum(perim)) >= 6 else float(np.percentile(zs, 90.0))
+                    if (perim_rm - core_fl) >= 0.015:
+                        mode = "container"
+                        fl_z = core_fl
+                        rm_z = perim_rm
+                        w_thr = fl_z + max(0.015, 0.35 * max(0.0, rm_z - fl_z))
+                        max_peel = min(0.040, 0.24 * span_min)
+                        n_rings = max(1, int(math.floor(max_peel / pitch)))
+                        w_rings = 0
+                        for rk in range(n_rings):
+                            r_sel = (eds >= rk * pitch) & (eds < (rk + 1) * pitch)
+                            if int(np.sum(r_sel)) < 3:
+                                continue
+                            if float(np.mean(zs[r_sel] >= w_thr)) >= 0.35:
+                                w_rings += 1
+                            else:
+                                break
+                        wall_t = float(np.clip(w_rings * pitch + 0.004, 0.010, max_peel)) if w_rings > 0 else float(min(0.016, 0.14 * span_min))
+                    else:
+                        mode = "surface"
+                        fl_z = float(np.percentile(zs[core], 35.0)) if int(np.sum(core)) >= 6 else float(np.percentile(zs, 50.0))
+                        rm_z = fl_z
+                        wall_t = 0.0
+        if outer_poly is not None:
+            in_poly = _inward_inset_polygon_xy(outer_poly, wall_t) if wall_t > 0.0 else outer_poly
+            if in_poly is None:
+                in_poly = outer_poly
+            ixs = [p[0] for p in in_poly]
+            iys = [p[1] for p in in_poly]
+            in_xy = (float(min(ixs)), float(max(ixs)), float(min(iys)), float(max(iys)))
+            ctr_xy = _polygon_centroid_xy(in_poly)
+        else:
+            in_poly = None
+            in_xy = (
+                min(x0 + wall_t, 0.5 * (x0 + x1) - 0.005),
+                max(x1 - wall_t, 0.5 * (x0 + x1) + 0.005),
+                min(y0 + wall_t, 0.5 * (y0 + y1) - 0.005),
+                max(y1 - wall_t, 0.5 * (y0 + y1) + 0.005),
+            )
+            ctr_xy = (0.5 * (in_xy[0] + in_xy[1]), 0.5 * (in_xy[2] + in_xy[3]))
+
+        return ReceptacleModel3D(
+            receptacle_id=eid,
+            mode=mode,
+            outer_bounds_xy_m=outer_xy,
+            interior_bounds_xy_m=in_xy,
+            center_xy_m=ctr_xy,
+            wall_thickness_m=round(float(wall_t), 5),
+            floor_z_m=round(float(fl_z), 5),
+            rim_z_m=round(float(rm_z), 5),
+            support_plane_z_m=round(float(sup_z), 5),
+            cavity_height_m=round(max(0.0, float(rm_z - fl_z)), 5),
+            open_top=True,
+            baseline_cursor=rec.cursor,
+            source_entity_id=eid,
+            metrics={
+                "auto_derived_from_entity": True,
+                "inferred_mode_from_rim_height": True,
+                "fabricated_depth": False,
+            },
+            outer_polygon_xy_m=outer_poly,
+            interior_polygon_xy_m=in_poly,
+        )
 
