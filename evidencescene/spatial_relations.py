@@ -723,6 +723,23 @@ class EntityGeometry3D:
     area_cm2: float
     point_count: int
     raw_seed_xyz_m: tuple[float, float, float]
+    base_contact_xy_m: tuple[float, float] | None = None
+    standing_axis_xyz: tuple[float, float, float] | None = None
+    parallax_corrected: bool = False
+
+
+def _shaft_xy_at_z(geom: EntityGeometry3D, z_m: float) -> tuple[float, float] | None:
+    """Evaluate the fitted 3D standing-shaft centerline XY at height ``z_m``."""
+    if geom.base_contact_xy_m is None or geom.standing_axis_xyz is None:
+        return None
+    ax, ay, az = geom.standing_axis_xyz
+    if not (math.isfinite(ax) and math.isfinite(ay) and math.isfinite(az)) or abs(az) < 0.25:
+        return None
+    dz = max(0.0, float(z_m) - float(geom.support_plane_z_m))
+    return (
+        float(geom.base_contact_xy_m[0] + dz * (ax / az)),
+        float(geom.base_contact_xy_m[1] + dz * (ay / az)),
+    )
 
 
 @dataclass(frozen=True)
@@ -753,6 +770,9 @@ class GraspGeometryVerdict:
     top_surface_z_m: float | None = None
     pinch_z_m: float | None = None
     grasp_depth_below_top_m: float | None = None
+    base_contact_xy_m: tuple[float, float] | None = None
+    standing_axis_xyz: tuple[float, float, float] | None = None
+    parallax_corrected: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -799,9 +819,255 @@ class ReceptacleModel3D:
     baseline_cursor: SceneCursor | None = None
     source_entity_id: str | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
+    outer_polygon_xy_m: tuple[tuple[float, float], ...] | None = None
+    interior_polygon_xy_m: tuple[tuple[float, float], ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _polygon_signed_area_xy(poly: Sequence[tuple[float, float]]) -> float:
+    n = len(poly)
+    if n < 3:
+        return 0.0
+    area2 = 0.0
+    for i in range(n):
+        x0, y0 = poly[i]
+        x1, y1 = poly[(i + 1) % n]
+        area2 += x0 * y1 - x1 * y0
+    return 0.5 * area2
+
+
+def _normalize_polygon_xy(polygon_xy_m: Sequence[Sequence[float]]) -> tuple[tuple[float, float], ...]:
+    """Validate and normalize a 2D XY polygon into CCW vertex order with >= 3 finite vertices."""
+    raw: list[tuple[float, float]] = []
+    for pt in polygon_xy_m:
+        if len(pt) < 2:
+            raise ValueError("polygon_xy_m vertices must each contain at least (x, y)")
+        x, y = float(pt[0]), float(pt[1])
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError("polygon_xy_m must contain finite (x, y) coordinates")
+        if raw and math.hypot(x - raw[-1][0], y - raw[-1][1]) <= 1e-9:
+            continue
+        raw.append((x, y))
+    if len(raw) >= 2 and math.hypot(raw[0][0] - raw[-1][0], raw[0][1] - raw[-1][1]) <= 1e-9:
+        raw.pop()
+    if len(raw) < 3:
+        raise ValueError("polygon_xy_m requires at least 3 distinct (x, y) vertices")
+    area = _polygon_signed_area_xy(raw)
+    if abs(area) < 1e-6:
+        raise ValueError("polygon_xy_m has degenerate zero area")
+    if area < 0.0:
+        raw.reverse()
+    return tuple((round(p[0], 5), round(p[1], 5)) for p in raw)
+
+
+def _convex_hull_2d_ccw(pts_xy: np.ndarray) -> tuple[tuple[float, float], ...] | None:
+    """Fast pure-NumPy 2D convex hull (Andrew's monotone chain) returning CCW vertices."""
+    pts = np.asarray(pts_xy, dtype=np.float64).reshape(-1, 2)
+    if len(pts) < 3:
+        return None
+    # Quantize to 1 mm unique grid and keep per-column min/max y (exact hull pre-reduction in < 0.5 ms)
+    q = np.round(pts * 1000.0).astype(np.int64)
+    q_u = np.unique(q, axis=0)
+    if len(q_u) < 3:
+        return None
+    # Group by unique quantized x (q_u is already lexicographically sorted by (x, y)!)
+    xs_q = q_u[:, 0]
+    first_mask = np.empty(len(q_u), dtype=bool)
+    first_mask[0] = True
+    first_mask[1:] = xs_q[1:] != xs_q[:-1]
+    last_mask = np.empty(len(q_u), dtype=bool)
+    last_mask[-1] = True
+    last_mask[:-1] = xs_q[:-1] != xs_q[1:]
+    ext_q = q_u[first_mask | last_mask]
+    pts_s = [(float(p[0]) * 1e-3, float(p[1]) * 1e-3) for p in ext_q]
+    if len(pts_s) < 3:
+        return None
+
+    def _cross(o: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[float, float]] = []
+    for p in pts_s:
+        while len(lower) >= 2 and _cross(lower[-2], lower[-1], p) <= 1e-12:
+            lower.pop()
+        lower.append(p)
+    upper: list[tuple[float, float]] = []
+    for p in reversed(pts_s):
+        while len(upper) >= 2 and _cross(upper[-2], upper[-1], p) <= 1e-12:
+            upper.pop()
+        upper.append(p)
+    hull = lower[:-1] + upper[:-1]
+    if len(hull) < 3 or abs(_polygon_signed_area_xy(hull)) < 1e-5:
+        return None
+    return tuple((round(p[0], 5), round(p[1], 5)) for p in hull)
+
+
+def _polygon_centroid_xy(poly_ccw: Sequence[tuple[float, float]]) -> tuple[float, float]:
+    n = len(poly_ccw)
+    if n == 0:
+        return (0.0, 0.0)
+    area = _polygon_signed_area_xy(poly_ccw)
+    if abs(area) < 1e-9:
+        return (
+            float(sum(p[0] for p in poly_ccw) / n),
+            float(sum(p[1] for p in poly_ccw) / n),
+        )
+    cx = 0.0
+    cy = 0.0
+    for i in range(n):
+        x0, y0 = poly_ccw[i]
+        x1, y1 = poly_ccw[(i + 1) % n]
+        cr = x0 * y1 - x1 * y0
+        cx += (x0 + x1) * cr
+        cy += (y0 + y1) * cr
+    inv = 1.0 / (6.0 * area)
+    return (round(cx * inv, 5), round(cy * inv, 5))
+
+
+def _is_convex_ccw_polygon(poly_ccw: Sequence[tuple[float, float]]) -> bool:
+    n = len(poly_ccw)
+    if n < 3:
+        return False
+    for i in range(n):
+        ax, ay = poly_ccw[i]
+        bx, by = poly_ccw[(i + 1) % n]
+        cx, cy = poly_ccw[(i + 2) % n]
+        if (bx - ax) * (cy - by) - (by - ay) * (cx - bx) < -1e-9:
+            return False
+    return True
+
+
+def _inward_inset_polygon_xy(
+    poly_ccw: Sequence[tuple[float, float]],
+    inset_m: float,
+) -> tuple[tuple[float, float], ...] | None:
+    """Shrink a 2D CCW polygon inward by ``inset_m`` (exact half-plane clipping for convex polygons)."""
+    d = float(inset_m)
+    if d <= 1e-6:
+        return tuple((round(float(p[0]), 5), round(float(p[1]), 5)) for p in poly_ccw)
+    n = len(poly_ccw)
+    if n < 3:
+        return None
+    if _is_convex_ccw_polygon(poly_ccw):
+        clipped: list[tuple[float, float]] = [(float(p[0]), float(p[1])) for p in poly_ccw]
+        for i in range(n):
+            ax, ay = poly_ccw[i]
+            bx, by = poly_ccw[(i + 1) % n]
+            ex, ey = bx - ax, by - ay
+            elen = math.hypot(ex, ey)
+            if elen <= 1e-9:
+                continue
+            # Inward unit normal for CCW edge A -> B
+            nx_e, ny_e = -ey / elen, ex / elen
+            rhs = nx_e * ax + ny_e * ay + d
+            if not clipped:
+                return None
+            out_poly: list[tuple[float, float]] = []
+            m = len(clipped)
+            for j in range(m):
+                p0 = clipped[j]
+                p1 = clipped[(j + 1) % m]
+                v0 = nx_e * p0[0] + ny_e * p0[1] - rhs
+                v1 = nx_e * p1[0] + ny_e * p1[1] - rhs
+                in0 = v0 >= -1e-9
+                in1 = v1 >= -1e-9
+                if in0 and in1:
+                    out_poly.append(p1)
+                elif in0 and not in1:
+                    denom = v0 - v1
+                    if abs(denom) > 1e-12:
+                        t = v0 / denom
+                        out_poly.append((p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])))
+                elif not in0 and in1:
+                    denom = v0 - v1
+                    if abs(denom) > 1e-12:
+                        t = v0 / denom
+                        out_poly.append((p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])))
+                    out_poly.append(p1)
+            clipped = out_poly
+            if len(clipped) < 3:
+                return None
+        dedup: list[tuple[float, float]] = []
+        for p in clipped:
+            if dedup and math.hypot(p[0] - dedup[-1][0], p[1] - dedup[-1][1]) <= 1e-6:
+                continue
+            dedup.append(p)
+        if len(dedup) >= 2 and math.hypot(dedup[0][0] - dedup[-1][0], dedup[0][1] - dedup[-1][1]) <= 1e-6:
+            dedup.pop()
+        if len(dedup) < 3 or _polygon_signed_area_xy(dedup) < 1e-5:
+            return None
+        return tuple((round(p[0], 5), round(p[1], 5)) for p in dedup)
+
+    # Non-convex fallback: inward vertex bisector offset clamped toward centroid
+    cx, cy = _polygon_centroid_xy(poly_ccw)
+    out_nc: list[tuple[float, float]] = []
+    for i in range(n):
+        p_prev = poly_ccw[(i - 1) % n]
+        p_curr = poly_ccw[i]
+        p_next = poly_ccw[(i + 1) % n]
+        e1x, e1y = p_curr[0] - p_prev[0], p_curr[1] - p_prev[1]
+        e2x, e2y = p_next[0] - p_curr[0], p_next[1] - p_curr[1]
+        l1, l2 = math.hypot(e1x, e1y), math.hypot(e2x, e2y)
+        if l1 <= 1e-9 or l2 <= 1e-9:
+            out_nc.append(p_curr)
+            continue
+        n1x, n1y = -e1y / l1, e1x / l1
+        n2x, n2y = -e2y / l2, e2x / l2
+        bx, by = n1x + n2x, n1y + n2y
+        bn = math.hypot(bx, by)
+        if bn > 1e-6:
+            denom = max(0.4, 1.0 + n1x * n2x + n1y * n2y)
+            scale = min(2.2, 1.0 / denom)
+            out_nc.append((round(p_curr[0] + d * scale * (bx / bn), 5), round(p_curr[1] + d * scale * (by / bn), 5)))
+        else:
+            vx, vy = cx - p_curr[0], cy - p_curr[1]
+            vn = max(1e-6, math.hypot(vx, vy))
+            step = min(d, 0.45 * vn)
+            out_nc.append((round(p_curr[0] + step * (vx / vn), 5), round(p_curr[1] + step * (vy / vn), 5)))
+    if len(out_nc) < 3 or _polygon_signed_area_xy(out_nc) < 1e-5:
+        return None
+    return tuple(out_nc)
+
+
+def _points_in_polygon_and_edge_dist(
+    pts_xy: np.ndarray,
+    poly_xy: Sequence[tuple[float, float]],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Vectorized exact point-in-polygon mask and minimum Euclidean distance to polygon edges."""
+    pts = np.asarray(pts_xy, dtype=np.float64).reshape(-1, 2)
+    n_pts = len(pts)
+    if n_pts == 0:
+        return np.zeros((0,), dtype=bool), np.zeros((0,), dtype=np.float64)
+    poly = np.asarray(poly_xy, dtype=np.float64).reshape(-1, 2)
+    if len(poly) < 3:
+        return np.zeros((n_pts,), dtype=bool), np.zeros((n_pts,), dtype=np.float64)
+    a = poly
+    b = np.roll(poly, -1, axis=0)
+    px = pts[:, 0:1]
+    py = pts[:, 1:2]
+    ax = a[None, :, 0]
+    ay = a[None, :, 1]
+    bx = b[None, :, 0]
+    by = b[None, :, 1]
+
+    # Exact point-to-segment distance across all edges
+    ab_x = bx - ax
+    ab_y = by - ay
+    ab_len2 = np.maximum(ab_x * ab_x + ab_y * ab_y, 1e-18)
+    t = np.clip(((px - ax) * ab_x + (py - ay) * ab_y) / ab_len2, 0.0, 1.0)
+    dx = px - (ax + t * ab_x)
+    dy = py - (ay + t * ab_y)
+    min_edge_dist = np.sqrt(np.min(dx * dx + dy * dy, axis=1))
+
+    # Vectorized ray-casting (even-odd) + boundary inclusion
+    cond = (ay > py) != (by > py)
+    dy_e = by - ay
+    safe_dy = np.where(np.abs(dy_e) > 1e-12, dy_e, 1e-12)
+    x_int = ax + (py - ay) * (bx - ax) / safe_dy
+    inside = ((np.sum(cond & (px < x_int), axis=1) % 2) == 1) | (min_edge_dist <= 1e-7)
+    return inside, min_edge_dist
 
 
 @dataclass
@@ -847,7 +1113,7 @@ class DropSlot3D:
 class DropSlotProposalVerdict:
     """Ranked interior placement slots verdict for a registered receptacle or region."""
 
-    decision: str  # "ok" | "full" | "occluded_unknown" | "unknown_region"
+    decision: str  # "ok" | "full" | "unreachable" | "occluded_unknown" | "unknown_region"
     region_id: str
     slots: tuple[DropSlot3D, ...]
     visible_cavity_fraction: float
@@ -1923,6 +2189,69 @@ def reconstruct_entity_geometry_from_rgbd(
     if minor_wid > major_len:
         minor_wid, major_len = major_len, minor_wid
 
+    # Estimate support-plane base contact and 3D standing shaft axis (parallax compensation for tall standing objects).
+    # For tall objects (>= 6.5 cm), gather full 3D surface points inside `comp_mask` from observing views so
+    # vertical front-wall points are not collapsed by the 2.5D max-Z heightfield.
+    from evidencescene.volumetric.entity_graph import estimate_standing_shaft_3d
+
+    shaft_pts: np.ndarray
+    obs_cam_positions: list[Any] = []
+    if height_m >= 0.065 and comp_mask is not None:
+        nx_g, ny_g = comp_mask.shape
+        ent_box_3d = (
+            float(wx.min() - pitch_m),
+            float(wx.max() + pitch_m),
+            float(wy.min() - pitch_m),
+            float(wy.max() + pitch_m),
+            float(support_plane_z_m + 0.008),
+            float(top_z + 0.015),
+        )
+        shaft_chunks: list[np.ndarray] = []
+        for view in views:
+            m_full = None
+            if entity_mask_by_camera is not None:
+                cm = entity_mask_by_camera.get(view.camera_id)
+                if cm is None:
+                    continue
+                m_full = np.asarray(cm, dtype=bool)
+            roi = view.project_aabb_to_pixel_roi(ent_box_3d, pad_px=2)
+            if roi is None:
+                continue
+            v0, v1, u0, u1 = roi
+            m_roi = m_full[v0:v1, u0:u1] if m_full is not None else None
+            pts_v, _, _ = view.backproject_roi(v0, v1, u0, u1, mask_roi=m_roi, stride=1)
+            if len(pts_v) == 0:
+                continue
+            in_z = (pts_v[:, 2] >= ent_box_3d[4]) & (pts_v[:, 2] <= ent_box_3d[5])
+            if not in_z.any():
+                continue
+            pv = pts_v[in_z]
+            ix_v = np.floor((pv[:, 0] - x0) / pitch_m).astype(int)
+            iy_v = np.floor((pv[:, 1] - y0) / pitch_m).astype(int)
+            in_g = (ix_v >= 0) & (ix_v < nx_g) & (iy_v >= 0) & (iy_v < ny_g)
+            if not in_g.any():
+                continue
+            pv = pv[in_g]
+            ix_v = ix_v[in_g]
+            iy_v = iy_v[in_g]
+            on_ent = comp_mask[ix_v, iy_v]
+            if int(on_ent.sum()) >= 8:
+                shaft_chunks.append(pv[on_ent])
+                obs_cam_positions.append(view.camera_position_m)
+        if shaft_chunks:
+            shaft_pts = np.vstack(shaft_chunks)
+        else:
+            shaft_pts = np.column_stack([wx, wy, zs])
+            obs_cam_positions = [v.camera_position_m for v in views]
+    else:
+        shaft_pts = np.column_stack([wx, wy, zs])
+    shaft_info = estimate_standing_shaft_3d(
+        shaft_pts,
+        support_plane_z_m=float(support_plane_z_m),
+        camera_positions_w=obs_cam_positions,
+        is_concave_container=False,
+    )
+
     cell_cm2 = (pitch_m * 100.0) ** 2
     geom = EntityGeometry3D(
         entity_id=entity_id,
@@ -1951,6 +2280,9 @@ def reconstruct_entity_geometry_from_rgbd(
         area_cm2=float(len(ixs) * cell_cm2),
         point_count=int(len(ixs)),
         raw_seed_xyz_m=(sx, sy, sz),
+        base_contact_xy_m=shaft_info["base_contact_xy_m"],
+        standing_axis_xyz=shaft_info["standing_axis_xyz"],
+        parallax_corrected=bool(shaft_info["parallax_corrected"]),
     )
     return geom, (zmax_for_entity, obs, comp_mask, x0, y0)
 
@@ -2870,19 +3202,194 @@ class SpatialRelationEvaluator:
         seed_world_xyz_m: Sequence[float] | None = None,
         wall_peel_m: float | None = None,
         cursor: SceneCursor | None = None,
+        mask_bool_hw: Any | None = None,
+        camera_id: str | None = None,
+        mask_hints: Sequence[Any] = (),
+        polygon_xy_m: Sequence[Sequence[float]] | None = None,
     ) -> ReceptacleModel3D:
-        """Register a first-class 3D container or surface receptacle with auto wall-peeling and MVCC sync."""
+        """Register a first-class 3D container or surface receptacle with auto wall-peeling and MVCC sync.
+
+        Supports axis-aligned bounds/center, entity OBB, seed reconstruction, explicit 2D world polygons
+        (``polygon_xy_m``), and exact 2D calibrated pixel masks (``mask_bool_hw`` + ``camera_id`` or
+        ``mask_hints``) producing tight rotated ``outer_polygon_xy_m`` and inward-peeled
+        ``interior_polygon_xy_m`` footprints.
+        """
         rec = self._resolve_record(cursor)
         cur = rec.cursor if rec is not None else self.store.snapshot().cursor
         views_list = list(rec.views.values()) if rec is not None else []
         rec_mode, ws_mode = _normalize_receptacle_modes(mode)
 
         outer_xy: tuple[float, float, float, float] | None = None
+        outer_poly_xy: tuple[tuple[float, float], ...] | None = None
         inferred_floor = floor_z_m
         inferred_rim = rim_z_m
         inferred_sup = support_plane_z_m
+        poly_peel_est: float | None = None
+        fit_source = "bounds"
 
-        if bounds_xy_m is not None:
+        has_mask_inputs = (mask_bool_hw is not None) or bool(mask_hints)
+        if polygon_xy_m is not None:
+            outer_poly_xy = _normalize_polygon_xy(polygon_xy_m)
+            xs_p = [p[0] for p in outer_poly_xy]
+            ys_p = [p[1] for p in outer_poly_xy]
+            outer_xy = (float(min(xs_p)), float(max(xs_p)), float(min(ys_p)), float(max(ys_p)))
+            fit_source = "polygon"
+        elif has_mask_inputs:
+            if rec is None or not rec.views:
+                raise ValueError("register_receptacle with mask_bool_hw/mask_hints requires ingested calibrated views")
+            resolved_masks: list[tuple[str, np.ndarray]] = []
+            if mask_bool_hw is not None:
+                if camera_id is not None and str(camera_id).strip():
+                    cid_m = str(camera_id).strip()
+                elif len(rec.views) == 1:
+                    cid_m = next(iter(rec.views.keys()))
+                else:
+                    raise ValueError("camera_id is required with mask_bool_hw when multiple views exist")
+                if cid_m not in rec.views:
+                    raise ValueError(f"Unknown camera_id {cid_m!r} for register_receptacle mask")
+                m_arr = np.asarray(mask_bool_hw, dtype=bool)
+                v_m = rec.views[cid_m]
+                if m_arr.shape != v_m.depth_m.shape:
+                    raise ValueError(
+                        f"mask_bool_hw shape {m_arr.shape} mismatches camera {cid_m!r} depth shape {v_m.depth_m.shape}"
+                    )
+                resolved_masks.append((cid_m, m_arr))
+
+            for mh in mask_hints or ():
+                if isinstance(mh, Mapping):
+                    mh_cid = str(mh.get("camera_id") or "").strip()
+                    mh_mask = mh.get("mask_bool_hw")
+                    mh_bbox = mh.get("bbox_xyxy")
+                else:
+                    mh_cid = str(getattr(mh, "camera_id", "") or "").strip()
+                    mh_mask = getattr(mh, "mask_bool_hw", None)
+                    mh_bbox = getattr(mh, "bbox_xyxy", None)
+                if not mh_cid:
+                    if camera_id is not None and str(camera_id).strip():
+                        mh_cid = str(camera_id).strip()
+                    elif len(rec.views) == 1:
+                        mh_cid = next(iter(rec.views.keys()))
+                    else:
+                        raise ValueError("mask_hints entries require camera_id when multiple views exist")
+                if mh_cid not in rec.views:
+                    raise ValueError(f"Unknown camera_id {mh_cid!r} in register_receptacle mask_hints")
+                v_h = rec.views[mh_cid]
+                if mh_mask is not None:
+                    m_h = np.asarray(mh_mask, dtype=bool)
+                    if m_h.shape != v_h.depth_m.shape:
+                        raise ValueError(
+                            f"mask_hints mask shape {m_h.shape} mismatches camera {mh_cid!r} depth shape {v_h.depth_m.shape}"
+                        )
+                    resolved_masks.append((mh_cid, m_h))
+                elif mh_bbox is not None and len(mh_bbox) == 4:
+                    h_d, w_d = v_h.depth_m.shape
+                    x0_b = max(0, min(w_d - 1, int(round(float(mh_bbox[0])))))
+                    y0_b = max(0, min(h_d - 1, int(round(float(mh_bbox[1])))))
+                    x1_b = max(x0_b + 1, min(w_d, int(round(float(mh_bbox[2])))))
+                    y1_b = max(y0_b + 1, min(h_d, int(round(float(mh_bbox[3])))))
+                    m_b = np.zeros((h_d, w_d), dtype=bool)
+                    m_b[y0_b:y1_b, x0_b:x1_b] = True
+                    resolved_masks.append((mh_cid, m_b))
+
+            mask_pts_chunks: list[np.ndarray] = []
+            for cid_k, m_k in resolved_masks:
+                ys_k, xs_k = np.nonzero(m_k)
+                if len(ys_k) == 0:
+                    continue
+                v0_k, v1_k = int(ys_k.min()), int(ys_k.max()) + 1
+                u0_k, u1_k = int(xs_k.min()), int(xs_k.max()) + 1
+                pts_k, _, _ = rec.views[cid_k].backproject_roi(
+                    v0_k,
+                    v1_k,
+                    u0_k,
+                    u1_k,
+                    mask_roi=m_k[v0_k:v1_k, u0_k:u1_k],
+                    stride=1,
+                )
+                if len(pts_k) > 0:
+                    mask_pts_chunks.append(pts_k)
+            if not mask_pts_chunks:
+                raise ValueError(
+                    f"Insufficient valid calibrated 3D depth points (0) inside receptacle mask for {receptacle_id!r}"
+                )
+            mask_pts = np.vstack(mask_pts_chunks)
+            if len(mask_pts) < 12:
+                raise ValueError(
+                    f"Insufficient valid calibrated 3D depth points ({len(mask_pts)}) inside receptacle mask for {receptacle_id!r}"
+                )
+            # Reject extreme Z spikes & detached mask-edge outlier speckles via 1 cm 2D connected component
+            z_q02, z_q98 = np.percentile(mask_pts[:, 2], (2.0, 98.0))
+            in_z_m = (mask_pts[:, 2] >= z_q02 - 0.15) & (mask_pts[:, 2] <= z_q98 + 0.15)
+            clean_pts = mask_pts[in_z_m] if int(np.sum(in_z_m)) >= 12 else mask_pts
+            cc_cell = 0.010
+            cx0_m = float(clean_pts[:, 0].min())
+            cy0_m = float(clean_pts[:, 1].min())
+            cix = np.floor((clean_pts[:, 0] - cx0_m) / cc_cell).astype(int)
+            ciy = np.floor((clean_pts[:, 1] - cy0_m) / cc_cell).astype(int)
+            nx_m = int(cix.max()) + 1
+            ny_m = int(ciy.max()) + 1
+            if nx_m <= 400 and ny_m <= 400:
+                occ_m = np.zeros((nx_m, ny_m), dtype=bool)
+                occ_m[cix, ciy] = True
+                grp_m = ndimage.binary_dilation(occ_m, iterations=1)
+                lbl_m, n_lbl_m = ndimage.label(grp_m)
+                if n_lbl_m >= 1:
+                    pt_lbl = lbl_m[cix, ciy]
+                    counts_m = np.bincount(pt_lbl)
+                    counts_m[0] = 0
+                    best_lbl = int(np.argmax(counts_m))
+                    if counts_m[best_lbl] >= 12:
+                        clean_pts = clean_pts[pt_lbl == best_lbl]
+            if len(clean_pts) < 12:
+                raise ValueError(
+                    f"Insufficient coherent 3D points ({len(clean_pts)}) inside receptacle mask for {receptacle_id!r}"
+                )
+            full_hull_xy = _convex_hull_2d_ccw(clean_pts[:, :2])
+            if full_hull_xy is None:
+                raise ValueError(f"Could not fit non-degenerate 2D hull from receptacle mask for {receptacle_id!r}")
+            outer_poly_xy = full_hull_xy
+            # For containers, snap loose masks/bboxes tightly onto the raised 3D rim/wall points so
+            # surrounding tabletop bleed pixels are stripped automatically without hurting tight masks.
+            if rec_mode == "container":
+                z_base_ref = (
+                    float(support_plane_z_m)
+                    if support_plane_z_m is not None
+                    else float(np.percentile(clean_pts[:, 2], 10.0))
+                )
+                raised_mask = clean_pts[:, 2] >= (z_base_ref + 0.014)
+                if int(np.sum(raised_mask)) >= 12:
+                    raised_hull_xy = _convex_hull_2d_ccw(clean_pts[raised_mask, :2])
+                    if raised_hull_xy is not None:
+                        a_full = abs(_polygon_signed_area_xy(full_hull_xy))
+                        a_raised = abs(_polygon_signed_area_xy(raised_hull_xy))
+                        if a_full > 1e-6 and a_raised >= 0.25 * a_full:
+                            outer_poly_xy = raised_hull_xy
+                            in_r_hull, _ = _points_in_polygon_and_edge_dist(clean_pts[:, :2], outer_poly_xy)
+                            if int(np.sum(in_r_hull)) >= 12:
+                                clean_pts = clean_pts[in_r_hull]
+            xs_p = [p[0] for p in outer_poly_xy]
+            ys_p = [p[1] for p in outer_poly_xy]
+            outer_xy = (float(min(xs_p)), float(max(xs_p)), float(min(ys_p)), float(max(ys_p)))
+            fit_source = "mask_rgbd"
+
+            # Infer support, floor, and rim elevations from the masked 3D points
+            _, pt_edge_d = _points_in_polygon_and_edge_dist(clean_pts[:, :2], outer_poly_xy)
+            span_min_m = max(1e-3, min(outer_xy[1] - outer_xy[0], outer_xy[3] - outer_xy[2]))
+            perim_sel = pt_edge_d <= min(0.035, 0.25 * span_min_m)
+            core_sel = pt_edge_d > min(0.030, 0.20 * span_min_m)
+            if inferred_sup is None:
+                inferred_sup = float(np.percentile(clean_pts[:, 2], 5.0))
+            if inferred_floor is None:
+                if int(np.sum(core_sel)) >= 8:
+                    inferred_floor = float(np.percentile(clean_pts[core_sel, 2], 12.0))
+                else:
+                    inferred_floor = float(np.percentile(clean_pts[:, 2], 10.0))
+            if inferred_rim is None:
+                if int(np.sum(perim_sel)) >= 8:
+                    inferred_rim = float(np.percentile(clean_pts[perim_sel, 2], 92.0))
+                else:
+                    inferred_rim = float(np.percentile(clean_pts[:, 2], 92.0))
+        elif bounds_xy_m is not None:
             b = [float(v) for v in bounds_xy_m]
             if len(b) != 4:
                 raise ValueError("bounds_xy_m must be a 4-element (x0, x1, y0, y1) sequence")
@@ -2895,7 +3402,9 @@ class SpatialRelationEvaluator:
                 inferred_floor = c[2]
             if inferred_sup is None:
                 inferred_sup = c[2]
+            fit_source = "center_extents"
         elif entity_id is not None:
+            fit_source = "entity_id"
             snap = rec.snapshot if rec is not None else self.store.snapshot()
             st = snap.entity_states_3d.get(str(entity_id))
             if st is not None and hasattr(st, "obb") and st.obb is not None:
@@ -2933,6 +3442,7 @@ class SpatialRelationEvaluator:
                     if inferred_floor is None:
                         inferred_floor = bz
         if outer_xy is None and seed_world_xyz_m is not None:
+            fit_source = "seed_rgbd"
             sx, sy, sz = (float(seed_world_xyz_m[0]), float(seed_world_xyz_m[1]), float(seed_world_xyz_m[2]))
             if rec is not None and rec.views:
                 prim = self._select_primary_camera(rec)
@@ -2962,8 +3472,74 @@ class SpatialRelationEvaluator:
 
         if outer_xy is None:
             raise ValueError(
-                "register_receptacle requires one of bounds_xy_m, (center_world_xyz_m + half_extents_xy_m), entity_id, or seed_world_xyz_m"
+                "register_receptacle requires one of bounds_xy_m, (center_world_xyz_m + half_extents_xy_m), "
+                "entity_id, seed_world_xyz_m, polygon_xy_m, or mask_bool_hw/mask_hints"
             )
+
+        # For polygon / mask receptacles, refine floor/rim and concentric-ring wall peel directly inside `outer_poly_xy`
+        # so rotated containers are never corrupted by empty outside-polygon AABB corners!
+        if outer_poly_xy is not None and views_list:
+            span_min_p = max(1e-3, min(outer_xy[1] - outer_xy[0], outer_xy[3] - outer_xy[2]))
+            z_lo_p = min(
+                float(inferred_sup) if inferred_sup is not None else -0.5,
+                float(inferred_floor) if inferred_floor is not None else -0.5,
+            ) - 0.05
+            z_hi_p = max(
+                float(inferred_rim) if inferred_rim is not None else 0.6,
+                float(inferred_floor) if inferred_floor is not None else 0.6,
+            ) + 0.16
+            if inferred_sup is None and inferred_floor is None and inferred_rim is None:
+                z_lo_p, z_hi_p = -0.5, 1.5
+            pitch_p = 0.005
+            zm_p, ob_p = build_world_heightfield(
+                views_list,
+                bounds_xy_m=outer_xy,
+                z_min_m=z_lo_p,
+                z_max_m=z_hi_p,
+                pitch_m=pitch_p,
+            )
+            if ob_p.any():
+                nx_p, ny_p = zm_p.shape
+                gx_p = outer_xy[0] + (np.arange(nx_p, dtype=np.float64) + 0.5) * pitch_p
+                gy_p = outer_xy[2] + (np.arange(ny_p, dtype=np.float64) + 0.5) * pitch_p
+                mx_p, my_p = np.meshgrid(gx_p, gy_p, indexing="ij")
+                hf_xy_p = np.column_stack([mx_p.ravel(), my_p.ravel()])
+                in_out_p, ed_p = _points_in_polygon_and_edge_dist(hf_xy_p, outer_poly_xy)
+                sel_p = ob_p.ravel() & in_out_p
+                if int(np.sum(sel_p)) >= 12:
+                    zs_p = zm_p.ravel()[sel_p]
+                    eds_p = ed_p[sel_p]
+                    core_p = eds_p > min(0.030, 0.20 * span_min_p)
+                    perim_p = eds_p <= min(0.035, 0.25 * span_min_p)
+                    if floor_z_m is None and int(np.sum(core_p)) >= 8:
+                        inferred_floor = float(np.percentile(zs_p[core_p], 15.0))
+                    elif inferred_floor is None:
+                        inferred_floor = float(np.percentile(zs_p, 12.0))
+                    if support_plane_z_m is None and inferred_sup is None:
+                        inferred_sup = float(np.percentile(zs_p, 5.0))
+                    if rim_z_m is None and int(np.sum(perim_p)) >= 8:
+                        rim_cand = float(np.percentile(zs_p[perim_p], 90.0))
+                        if inferred_rim is None or rim_cand > float(inferred_floor or 0.0) + 0.012:
+                            inferred_rim = max(float(inferred_rim) if inferred_rim is not None else rim_cand, rim_cand)
+                    if rec_mode == "container" and wall_peel_m is None:
+                        fl_tmp = float(inferred_floor if inferred_floor is not None else 0.0)
+                        rm_tmp = float(inferred_rim if inferred_rim is not None else fl_tmp + 0.05)
+                        w_thr_p = fl_tmp + max(0.015, 0.35 * max(0.0, rm_tmp - fl_tmp))
+                        max_peel_p = min(0.045, 0.26 * span_min_p)
+                        n_rings = max(1, int(math.floor(max_peel_p / pitch_p)))
+                        w_rings = 0
+                        for rk in range(n_rings):
+                            r_sel = (eds_p >= rk * pitch_p) & (eds_p < (rk + 1) * pitch_p)
+                            if int(np.sum(r_sel)) < 3:
+                                continue
+                            if float(np.mean(zs_p[r_sel] >= w_thr_p)) >= 0.35:
+                                w_rings += 1
+                            else:
+                                break
+                        if w_rings > 0:
+                            poly_peel_est = float(np.clip(w_rings * pitch_p + 0.004, 0.010, max_peel_p))
+                        else:
+                            poly_peel_est = float(min(0.018, 0.14 * span_min_p))
 
         sup_z = float(inferred_sup if inferred_sup is not None else (inferred_floor if inferred_floor is not None else 0.0))
         fl_z = float(inferred_floor if inferred_floor is not None else sup_z)
@@ -2992,13 +3568,71 @@ class SpatialRelationEvaluator:
             center_xy_m=(0.5 * (outer_xy[0] + outer_xy[1]), 0.5 * (outer_xy[2] + outer_xy[3])),
             source_observation=src_obs,
         )
+        eff_peel_arg = wall_peel_m
+        if outer_poly_xy is not None and eff_peel_arg is None:
+            if rec_mode == "container":
+                span_min_f = max(1e-3, min(outer_xy[1] - outer_xy[0], outer_xy[3] - outer_xy[2]))
+                eff_peel_arg = poly_peel_est if poly_peel_est is not None else float(min(0.018, 0.14 * span_min_f))
+            else:
+                eff_peel_arg = 0.0
+
         receptacle = self.register_region(
             base_reg,
             mode=rec_mode,
-            wall_peel_m=wall_peel_m,
+            wall_peel_m=eff_peel_arg,
             cursor=cursor,
         )
-        if entity_id is not None:
+
+        interior_poly_xy: tuple[tuple[float, float], ...] | None = None
+        if outer_poly_xy is not None:
+            peel_use = float(receptacle.wall_thickness_m) if rec_mode == "container" else max(0.0, float(eff_peel_arg or 0.0))
+            interior_poly_xy = _inward_inset_polygon_xy(outer_poly_xy, peel_use)
+            if interior_poly_xy is None and peel_use > 0.0:
+                interior_poly_xy = _inward_inset_polygon_xy(outer_poly_xy, 0.5 * peel_use)
+            if interior_poly_xy is None:
+                interior_poly_xy = outer_poly_xy
+            ixs_p = [p[0] for p in interior_poly_xy]
+            iys_p = [p[1] for p in interior_poly_xy]
+            in_bounds_poly = (float(min(ixs_p)), float(max(ixs_p)), float(min(iys_p)), float(max(iys_p)))
+            poly_ctr = _polygon_centroid_xy(interior_poly_xy)
+            rec_metrics = {
+                **dict(receptacle.metrics),
+                "fit_source": fit_source,
+                "polygon_vertex_count": len(outer_poly_xy),
+                "interior_polygon_vertex_count": len(interior_poly_xy),
+                "auto_peeled": bool(rec_mode == "container" and wall_peel_m is None),
+            }
+            receptacle = ReceptacleModel3D(
+                receptacle_id=receptacle.receptacle_id,
+                mode=receptacle.mode,
+                outer_bounds_xy_m=outer_xy,
+                interior_bounds_xy_m=in_bounds_poly,
+                center_xy_m=poly_ctr,
+                wall_thickness_m=round(float(peel_use), 5),
+                floor_z_m=round(float(fl_z), 5),
+                rim_z_m=round(float(rm_z), 5),
+                support_plane_z_m=round(float(sup_z), 5),
+                cavity_height_m=round(max(0.0, float(rm_z - fl_z)), 5),
+                open_top=receptacle.open_top,
+                baseline_cursor=receptacle.baseline_cursor,
+                source_entity_id=str(entity_id) if entity_id is not None else receptacle.source_entity_id,
+                metrics=rec_metrics,
+                outer_polygon_xy_m=outer_poly_xy,
+                interior_polygon_xy_m=interior_poly_xy,
+            )
+            self._receptacles[receptacle.receptacle_id] = receptacle
+            self._regions[receptacle.receptacle_id] = WorkspaceRegion3D(
+                region_id=receptacle.receptacle_id,
+                mode=ws_mode,
+                support_plane_z_m=receptacle.support_plane_z_m,
+                floor_z_m=receptacle.floor_z_m,
+                rim_z_m=receptacle.rim_z_m,
+                outer_bounds_xy_m=receptacle.outer_bounds_xy_m,
+                interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
+                center_xy_m=receptacle.center_xy_m,
+                source_observation=src_obs,
+            )
+        elif entity_id is not None:
             receptacle = ReceptacleModel3D(
                 receptacle_id=receptacle.receptacle_id,
                 mode=receptacle.mode,
@@ -3014,6 +3648,8 @@ class SpatialRelationEvaluator:
                 baseline_cursor=receptacle.baseline_cursor,
                 source_entity_id=str(entity_id),
                 metrics=dict(receptacle.metrics),
+                outer_polygon_xy_m=receptacle.outer_polygon_xy_m,
+                interior_polygon_xy_m=receptacle.interior_polygon_xy_m,
             )
             self._receptacles[receptacle.receptacle_id] = receptacle
         return receptacle
@@ -5514,6 +6150,8 @@ class SpatialRelationEvaluator:
         clearance_field_version: int | None = None,
         robot_link_capsules_world: Sequence[Any] | None = None,
         use_merged_region_memory: bool = True,
+        reachable_xy_bounds_m: Sequence[float] | None = None,
+        reachable_circles_xy_m: Sequence[Mapping[str, Any]] | None = None,
     ) -> DropSlotProposalVerdict:
         """Propose ranked, collision-free interior drop slots inside a registered receptacle or region.
 
@@ -5631,11 +6269,64 @@ class SpatialRelationEvaluator:
         )
         obs_flat = obs_cav.ravel()
         zmax_flat = zmax_cav.ravel()
-        vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
+
+        # Exact interior polygon mask & edge distance when registered with mask/polygon geometry
+        has_interior_poly = bool(
+            receptacle.interior_polygon_xy_m is not None and len(receptacle.interior_polygon_xy_m) >= 3
+        )
+        if has_interior_poly:
+            in_poly_mask, poly_wall_margins = _points_in_polygon_and_edge_dist(
+                grid_xy,
+                receptacle.interior_polygon_xy_m,  # type: ignore[arg-type]
+            )
+            vis_frac = float(np.mean(vis_mask[in_poly_mask])) if np.any(in_poly_mask) else 0.0
+        else:
+            in_poly_mask = np.ones(len(grid_xy), dtype=bool)
+            poly_wall_margins = None
+            vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
+
+        # Build optional workspace-reach constraint mask (bounds intersected with union of reach circles)
+        reach_mask = np.ones(len(grid_xy), dtype=bool)
+        reach_filter_applied = False
+        if reachable_xy_bounds_m is not None:
+            rb = [float(v) for v in reachable_xy_bounds_m]
+            if len(rb) != 4 or not all(math.isfinite(v) for v in rb):
+                raise ValueError("reachable_xy_bounds_m must be 4 finite floats (x_min, x_max, y_min, y_max)")
+            rx0, rx1 = min(rb[0], rb[1]), max(rb[0], rb[1])
+            ry0, ry1 = min(rb[2], rb[3]), max(rb[2], rb[3])
+            reach_mask &= (
+                (grid_xy[:, 0] >= rx0 - 1e-9)
+                & (grid_xy[:, 0] <= rx1 + 1e-9)
+                & (grid_xy[:, 1] >= ry0 - 1e-9)
+                & (grid_xy[:, 1] <= ry1 + 1e-9)
+            )
+            reach_filter_applied = True
+        if reachable_circles_xy_m is not None:
+            circles_list = list(reachable_circles_xy_m)
+            if circles_list:
+                circ_union = np.zeros(len(grid_xy), dtype=bool)
+                for c_spec in circles_list:
+                    if not isinstance(c_spec, Mapping) or "center_xy_m" not in c_spec or "max_radius_m" not in c_spec:
+                        raise ValueError("Each reachable_circles_xy_m entry requires center_xy_m and max_radius_m")
+                    c_xy = c_spec["center_xy_m"]
+                    if len(c_xy) < 2:
+                        raise ValueError("reachable_circles_xy_m center_xy_m requires (x, y)")
+                    bx_r, by_r = float(c_xy[0]), float(c_xy[1])
+                    r_max = float(c_spec["max_radius_m"])
+                    r_min = float(c_spec.get("min_radius_m", 0.0) or 0.0)
+                    if not (math.isfinite(bx_r) and math.isfinite(by_r) and math.isfinite(r_max) and math.isfinite(r_min)):
+                        raise ValueError("reachable_circles_xy_m parameters must be finite")
+                    if r_max <= 0.0 or r_min < 0.0 or r_min > r_max:
+                        raise ValueError("reachable_circles_xy_m requires 0 <= min_radius_m <= max_radius_m and max_radius_m > 0")
+                    d_c = np.hypot(grid_xy[:, 0] - bx_r, grid_xy[:, 1] - by_r)
+                    circ_union |= (d_c >= r_min - 1e-9) & (d_c <= r_max + 1e-9)
+                reach_mask &= circ_union
+                reach_filter_applied = True
+        reachable_cell_count = int(np.sum(in_poly_mask & reach_mask))
 
         # Collect occupied interior obstacle XY points (above floor + 15 mm, excluding robot capsules)
         occ_z_thr = floor_z + 0.015
-        occ_cell_mask = obs_flat & (zmax_flat > occ_z_thr)
+        occ_cell_mask = in_poly_mask & obs_flat & (zmax_flat > occ_z_thr)
         # Subtract baseline static interior heightfield if available so container bottom ribs/liners aren't obstacles
         base_hf = self._region_baseline_heightfields.get(rid)
         if base_hf is not None and np.any(occ_cell_mask):
@@ -5678,16 +6369,27 @@ class SpatialRelationEvaluator:
                     & (cf_pts[:, 2] <= z_hi_cav)
                 )
                 if np.any(in_cav):
-                    occ_xy_list.append(cf_pts[in_cav, :2])
+                    cf_cav_xy = cf_pts[in_cav, :2]
+                    if has_interior_poly:
+                        cf_in_p, _ = _points_in_polygon_and_edge_dist(
+                            cf_cav_xy,
+                            receptacle.interior_polygon_xy_m,  # type: ignore[arg-type]
+                        )
+                        cf_cav_xy = cf_cav_xy[cf_in_p]
+                    if len(cf_cav_xy) > 0:
+                        occ_xy_list.append(cf_cav_xy)
 
         occ_xy = np.vstack(occ_xy_list) if occ_xy_list else np.empty((0, 2), dtype=np.float64)
 
         # Evaluate every interior candidate cell
-        wall_margins = np.minimum(
-            np.minimum(grid_xy[:, 0] - in_x0, in_x1 - grid_xy[:, 0]),
-            np.minimum(grid_xy[:, 1] - in_y0, in_y1 - grid_xy[:, 1]),
-        )
-        max_possible_wall = float(np.max(wall_margins)) if len(wall_margins) > 0 else 0.0
+        if has_interior_poly and poly_wall_margins is not None:
+            wall_margins = np.where(in_poly_mask, poly_wall_margins, -1.0)
+        else:
+            wall_margins = np.minimum(
+                np.minimum(grid_xy[:, 0] - in_x0, in_x1 - grid_xy[:, 0]),
+                np.minimum(grid_xy[:, 1] - in_y0, in_y1 - grid_xy[:, 1]),
+            )
+        max_possible_wall = float(np.max(wall_margins[in_poly_mask])) if np.any(in_poly_mask) else 0.0
         if pack_mode == "tight":
             eff_wall_req = min(
                 float(min_wall_margin_m),
@@ -5710,7 +6412,9 @@ class SpatialRelationEvaluator:
             dists = np.full(len(grid_xy), 0.25, dtype=np.float64)
 
         eff_clearance = np.minimum(dists, wall_margins + 0.025)
-        feasible = vis_mask & (wall_margins >= eff_wall_req) & (dists >= req_clr)
+        unconstrained_floor_feasible = in_poly_mask & vis_mask & (wall_margins >= eff_wall_req) & (dists >= req_clr)
+        feasible = unconstrained_floor_feasible & reach_mask
+        floor_filtered_by_reach = int(np.sum(unconstrained_floor_feasible & (~reach_mask)))
 
         # Fail closed when cavity is occluded before proposing any floor or stacked slots
         if not np.any(feasible) and vis_frac < 0.25:
@@ -5742,6 +6446,10 @@ class SpatialRelationEvaluator:
                     "visible_cavity_fraction": round(vis_frac, 4),
                     "packing_mode": pack_mode,
                     "allow_stable_stacking": bool(allow_stable_stacking),
+                    "reach_filter_applied": bool(reach_filter_applied),
+                    "reachable_cell_count": int(reachable_cell_count),
+                    "filtered_out_by_reach_count": int(floor_filtered_by_reach),
+                    "has_interior_polygon": bool(has_interior_poly),
                 },
             )
 
@@ -5786,6 +6494,7 @@ class SpatialRelationEvaluator:
 
         # Optional flat-top stable second-layer stacking when floor slots are exhausted or below max_slots
         stacked_candidates_checked = 0
+        stacked_filtered_by_reach = 0
         if bool(allow_stable_stacking) and len(chosen) < max_slots_i and vis_frac >= 0.25:
             vis_grid = vis_mask.reshape(nx, ny)
             stab_r = max(0.014, min(0.024, 0.50 * item_min_half))
@@ -5804,10 +6513,12 @@ class SpatialRelationEvaluator:
                 for iy_c in range(ny):
                     if not (obs_cav[ix_c, iy_c] and vis_grid[ix_c, iy_c]):
                         continue
+                    idx_f = ix_c * ny + iy_c
+                    if not in_poly_mask[idx_f]:
+                        continue
                     z_c = float(zmax_cav[ix_c, iy_c])
                     if not np.isfinite(z_c) or z_c <= occ_z_thr or z_c > stack_z_cap:
                         continue
-                    idx_f = ix_c * ny + iy_c
                     w_m = float(wall_margins[idx_f])
                     if w_m < eff_wall_req:
                         continue
@@ -5835,7 +6546,7 @@ class SpatialRelationEvaluator:
                         continue
 
                     # Check horizontal clearance against even-taller neighboring obstacles above this support surface
-                    higher_mask = obs_flat & (zmax_flat > (z_c + 0.012))
+                    higher_mask = in_poly_mask & obs_flat & (zmax_flat > (z_c + 0.012))
                     if np.any(higher_mask):
                         h_xy = grid_xy[higher_mask]
                         h_clr = float(np.min(np.hypot(h_xy[:, 0] - grid_xy[idx_f, 0], h_xy[:, 1] - grid_xy[idx_f, 1])))
@@ -5843,6 +6554,10 @@ class SpatialRelationEvaluator:
                             continue
                     else:
                         h_clr = min(w_m + 0.025, 0.25)
+
+                    if not reach_mask[idx_f]:
+                        stacked_filtered_by_reach += 1
+                        continue
 
                     # Rank flatter, lower, wall-cleared support surfaces higher (strictly below floor slots)
                     flatness_bonus = max(0.0, 1.0 - (z_d_std / 0.006))
@@ -5878,9 +6593,13 @@ class SpatialRelationEvaluator:
                     )
                 )
 
+        filtered_out_by_reach_count = int(floor_filtered_by_reach + stacked_filtered_by_reach)
         if not chosen:
+            is_unreachable = bool(
+                reach_filter_applied and (filtered_out_by_reach_count > 0 or reachable_cell_count == 0)
+            )
             return DropSlotProposalVerdict(
-                decision="full",
+                decision="unreachable" if is_unreachable else "full",
                 region_id=rid,
                 slots=(),
                 visible_cavity_fraction=round(vis_frac, 4),
@@ -5888,9 +6607,13 @@ class SpatialRelationEvaluator:
                 scene_cursor=rec.cursor,
                 supporting_observations=supporting,
                 reason=(
-                    "no_collision_free_or_stable_stack_drop_slot_available"
-                    if bool(allow_stable_stacking)
-                    else "no_collision_free_interior_drop_slot_available"
+                    "no_reachable_interior_drop_slot_available"
+                    if is_unreachable
+                    else (
+                        "no_collision_free_or_stable_stack_drop_slot_available"
+                        if bool(allow_stable_stacking)
+                        else "no_collision_free_interior_drop_slot_available"
+                    )
                 ),
                 metrics={
                     "occupied_interior_cells": int(len(occ_xy)),
@@ -5901,6 +6624,10 @@ class SpatialRelationEvaluator:
                     "allow_stable_stacking": bool(allow_stable_stacking),
                     "max_stack_height_m": round(float(eff_stack_h), 5) if bool(allow_stable_stacking) else None,
                     "stacked_candidates_checked": int(stacked_candidates_checked),
+                    "reach_filter_applied": bool(reach_filter_applied),
+                    "reachable_cell_count": int(reachable_cell_count),
+                    "filtered_out_by_reach_count": int(filtered_out_by_reach_count),
+                    "has_interior_polygon": bool(has_interior_poly),
                 },
             )
 
@@ -5937,6 +6664,10 @@ class SpatialRelationEvaluator:
                 "merged_region_observation_revision": (
                     int(used_region_mem.observation_cursor.revision) if used_region_mem is not None else None
                 ),
+                "reach_filter_applied": bool(reach_filter_applied),
+                "reachable_cell_count": int(reachable_cell_count),
+                "filtered_out_by_reach_count": int(filtered_out_by_reach_count),
+                "has_interior_polygon": bool(has_interior_poly),
             },
         )
 
@@ -6141,8 +6872,25 @@ class SpatialRelationEvaluator:
                     b_cert,
                     use_merged_region_memory=True,
                 )
-        vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
-        after_obs_frac = float(np.mean(after_obs)) if after_obs.size > 0 else 0.0
+        has_interior_poly_v = bool(
+            receptacle is not None
+            and receptacle.interior_polygon_xy_m is not None
+            and len(receptacle.interior_polygon_xy_m) >= 3
+        )
+        if has_interior_poly_v:
+            in_poly_flat_v, _ = _points_in_polygon_and_edge_dist(
+                grid_xy,
+                receptacle.interior_polygon_xy_m,  # type: ignore[union-attr,arg-type]
+            )
+            in_poly_grid_v = in_poly_flat_v.reshape(nx, ny)
+            after_obs = after_obs & in_poly_grid_v
+            before_obs = before_obs & in_poly_grid_v
+            vis_frac = float(np.mean(vis_mask[in_poly_flat_v])) if np.any(in_poly_flat_v) else 0.0
+            after_obs_frac = float(np.mean(after_obs[in_poly_grid_v])) if np.any(in_poly_grid_v) else 0.0
+        else:
+            in_poly_grid_v = np.ones((nx, ny), dtype=bool)
+            vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
+            after_obs_frac = float(np.mean(after_obs)) if after_obs.size > 0 else 0.0
 
         ref_z = np.where(before_obs, before_z, floor_z)
         dz = np.where(after_obs, np.maximum(0.0, after_z - ref_z), 0.0)
@@ -6204,6 +6952,9 @@ class SpatialRelationEvaluator:
             else:
                 in_before_z = np.full((nx, ny), floor_z, dtype=np.float64)
                 in_before_obs = np.zeros((nx, ny), dtype=bool)
+            if has_interior_poly_v:
+                in_after_obs = in_after_obs & in_poly_grid_v
+                in_before_obs = in_before_obs & in_poly_grid_v
             in_ref_z = np.where(in_before_obs, in_before_z, floor_z)
             in_dz = np.where(in_after_obs, np.maximum(0.0, in_after_z - in_ref_z), 0.0)
             in_raw_pos = in_after_obs & (in_dz >= 0.008)
@@ -6235,6 +6986,16 @@ class SpatialRelationEvaluator:
 
         # Check entity_states_3d inside cavity (exact ID first, then cross-ID association)
         pad_xy = 0.015
+
+        def _xy_inside_cavity(px_m: float, py_m: float) -> bool:
+            if has_interior_poly_v:
+                in_p_c, _ = _points_in_polygon_and_edge_dist(
+                    np.array([[float(px_m), float(py_m)]], dtype=np.float64),
+                    receptacle.interior_polygon_xy_m,  # type: ignore[union-attr,arg-type]
+                )
+                return bool(in_p_c[0])
+            return (in_x0 - pad_xy) <= px_m <= (in_x1 + pad_xy) and (in_y0 - pad_xy) <= py_m <= (in_y1 + pad_xy)
+
         matched_eid: str | None = None
         matched_ctr: tuple[float, float, float] | None = None
         cross_id = False
@@ -6244,7 +7005,7 @@ class SpatialRelationEvaluator:
             for b_eid, b_st in before_rec.snapshot.entity_states_3d.items():
                 if hasattr(b_st, "obb") and b_st.obb is not None:
                     bc = b_st.obb.center_xyz_m
-                    if (in_x0 - pad_xy) <= bc[0] <= (in_x1 + pad_xy) and (in_y0 - pad_xy) <= bc[1] <= (in_y1 + pad_xy):
+                    if _xy_inside_cavity(bc[0], bc[1]):
                         before_eids_in_cav.add(str(b_eid))
 
         after_states = after_rec.snapshot.entity_states_3d
@@ -6258,8 +7019,7 @@ class SpatialRelationEvaluator:
                 st_vis == "visible"
                 and fresh_at_after
                 and vis_frac >= 0.35
-                and (in_x0 - pad_xy) <= ec[0] <= (in_x1 + pad_xy)
-                and (in_y0 - pad_xy) <= ec[1] <= (in_y1 + pad_xy)
+                and _xy_inside_cavity(ec[0], ec[1])
                 and ec[2] >= floor_z - 0.01
             ):
                 matched_eid = eid
@@ -6280,11 +7040,7 @@ class SpatialRelationEvaluator:
                 # Skip clusters spanning the container itself (e.g., unmasked bin walls)
                 if max(float(ext_c[0]), float(ext_c[1])) >= 0.72 * max(cav_dx, cav_dy) and min(float(ext_c[0]), float(ext_c[1])) >= 0.72 * min(cav_dx, cav_dy):
                     continue
-                if not (
-                    (in_x0 - pad_xy) <= cc[0] <= (in_x1 + pad_xy)
-                    and (in_y0 - pad_xy) <= cc[1] <= (in_y1 + pad_xy)
-                    and cc[2] >= floor_z + 0.005
-                ):
+                if not (_xy_inside_cavity(cc[0], cc[1]) and cc[2] >= floor_z + 0.005):
                     continue
                 is_new_in_cav = str(cand_eid) not in before_eids_in_cav
                 if not is_new_in_cav and largest_blob_centroid is not None:
@@ -6366,6 +7122,7 @@ class SpatialRelationEvaluator:
                 "visible_cavity_fraction": round(float(reported_vis_frac), 4),
                 "observed_interior_fraction": round(float(after_obs_frac), 4),
                 "robot_capsules_excluded": bool(robot_link_capsules_world),
+                "has_interior_polygon": bool(has_interior_poly_v),
             },
         )
 
@@ -6944,6 +7701,7 @@ class SpatialRelationEvaluator:
         entity_obb: Any | None = None,
         support_plane_z_m: float | None = None,
         use_merged_region_memory: bool = True,
+        parallax_correction: bool = True,
     ) -> GraspGeometryVerdict:
         """Synthesize and certify a collision-free, table-cleared 3D grasp geometry for ``entity_id``.
 
@@ -7183,10 +7941,22 @@ class SpatialRelationEvaluator:
         # Guarantee safe Z strictly above support plane to prevent tabletop collisions!
         safe_grasp_z = max(top_z - grasp_depth_below_top_m, support_z + min_support_clearance_m)
         table_clearance_m = safe_grasp_z - support_z
-        grasp_xyz = (float(top_cx), float(top_cy), float(safe_grasp_z))
-        safe_top_ref_xyz = (float(top_cx), float(top_cy), float(safe_grasp_z + grasp_depth_below_top_m))
-        pregrasp_xyz = (float(top_cx), float(top_cy), float(top_z + approach_height_m))
+        parallax_applied = False
+        grasp_cx, grasp_cy = float(top_cx), float(top_cy)
+        if parallax_correction and geom.parallax_corrected:
+            shaft_xy = _shaft_xy_at_z(geom, safe_grasp_z)
+            if shaft_xy is not None:
+                grasp_cx, grasp_cy = float(shaft_xy[0]), float(shaft_xy[1])
+                parallax_applied = True
+        grasp_xyz = (grasp_cx, grasp_cy, float(safe_grasp_z))
+        safe_top_ref_xyz = (grasp_cx, grasp_cy, float(safe_grasp_z + grasp_depth_below_top_m))
+        pregrasp_xyz = (grasp_cx, grasp_cy, float(top_z + approach_height_m))
         refinement_shift_m = float(np.linalg.norm(np.asarray(grasp_xyz) - np.asarray(raw_seed)))
+        shaft_metrics = {
+            "parallax_corrected": bool(parallax_applied),
+            "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
+            "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
+        }
 
         # Check physical jaw-width feasibility
         if geom.minor_width_m > max_jaw_width_m - jaw_margin_m:
@@ -7210,9 +7980,13 @@ class SpatialRelationEvaluator:
                 reason="object_minor_width_exceeds_max_jaw_width",
                 metrics={
                     **fresh_metrics,
+                    **shaft_metrics,
                     "minor_width_m": geom.minor_width_m,
                     "max_jaw_width_m": max_jaw_width_m,
                 },
+                base_contact_xy_m=geom.base_contact_xy_m,
+                standing_axis_xyz=geom.standing_axis_xyz,
+                parallax_corrected=bool(parallax_applied),
             )
 
         # Evaluate lateral jaw-finger clearance against surrounding non-entity obstacles
@@ -7236,8 +8010,8 @@ class SpatialRelationEvaluator:
         for yaw in candidate_yaws:
             dx = pad_offset * float(np.cos(yaw))
             dy = pad_offset * float(np.sin(yaw))
-            p_pos = np.array([top_cx + dx, top_cy + dy], dtype=np.float64)
-            p_neg = np.array([top_cx - dx, top_cy - dy], dtype=np.float64)
+            p_pos = np.array([grasp_cx + dx, grasp_cy + dy], dtype=np.float64)
+            p_neg = np.array([grasp_cx - dx, grasp_cy - dy], dtype=np.float64)
             if len(obs_xy) > 0:
                 d_pos = float(np.min(np.linalg.norm(obs_xy - p_pos, axis=1))) - 0.5 * finger_thickness_m
                 d_neg = float(np.min(np.linalg.norm(obs_xy - p_neg, axis=1))) - 0.5 * finger_thickness_m
@@ -7267,11 +8041,14 @@ class SpatialRelationEvaluator:
                 decision_clock_id=decision_clock_id,
                 freshness_status=fresh_status,
                 reason="lateral_jaw_clearance_blocked_by_neighboring_obstacle",
-                metrics={**fresh_metrics, "best_jaw_clearance_m": float(best_jaw_clr)},
+                metrics={**fresh_metrics, **shaft_metrics, "best_jaw_clearance_m": float(best_jaw_clr)},
+                base_contact_xy_m=geom.base_contact_xy_m,
+                standing_axis_xyz=geom.standing_axis_xyz,
+                parallax_corrected=bool(parallax_applied),
             )
 
         # Certify vertical approach corridor from pregrasp down to above object top surface
-        approach_end = (float(top_cx), float(top_cy), float(top_z + 0.020))
+        approach_end = (grasp_cx, grasp_cy, float(top_z + 0.020))
         approach = self.assess_approach_clearance(
             pregrasp_xyz,
             approach_end,
@@ -7302,7 +8079,10 @@ class SpatialRelationEvaluator:
                 decision_clock_id=decision_clock_id,
                 freshness_status=fresh_status,
                 reason="vertical_approach_corridor_blocked",
-                metrics={**fresh_metrics, "approach_max_safe_m": approach.max_safe_distance_m},
+                metrics={**fresh_metrics, **shaft_metrics, "approach_max_safe_m": approach.max_safe_distance_m},
+                base_contact_xy_m=geom.base_contact_xy_m,
+                standing_axis_xyz=geom.standing_axis_xyz,
+                parallax_corrected=bool(parallax_applied),
             )
         if approach.decision != "clear":
             return GraspGeometryVerdict(
@@ -7325,7 +8105,10 @@ class SpatialRelationEvaluator:
                 reason="vertical_approach_corridor_unobserved",
                 missing_evidence=("approach_corridor_depth",),
                 reobservation_hint=approach.reobservation_hint,
-                metrics=fresh_metrics,
+                metrics={**fresh_metrics, **shaft_metrics},
+                base_contact_xy_m=geom.base_contact_xy_m,
+                standing_axis_xyz=geom.standing_axis_xyz,
+                parallax_corrected=bool(parallax_applied),
             )
 
         return GraspGeometryVerdict(
@@ -7348,6 +8131,7 @@ class SpatialRelationEvaluator:
             reason="3d_grasp_geometry_and_approach_corridor_certified",
             metrics={
                 **fresh_metrics,
+                **shaft_metrics,
                 "height_m": geom.height_m,
                 "minor_width_m": geom.minor_width_m,
                 "major_length_m": geom.major_length_m,
@@ -7361,6 +8145,9 @@ class SpatialRelationEvaluator:
                 max(0.0, max(round(float(top_z), 6), float(safe_grasp_z)) - float(safe_grasp_z)),
                 6,
             ),
+            base_contact_xy_m=geom.base_contact_xy_m,
+            standing_axis_xyz=geom.standing_axis_xyz,
+            parallax_corrected=bool(parallax_applied),
         )
 
     # ------------------------------------------------------------------

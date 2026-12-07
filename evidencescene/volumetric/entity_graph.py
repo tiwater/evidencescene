@@ -455,6 +455,9 @@ class ObjectState3D:
     )
     is_residual: bool = False
     promoted_from_residual_id: str | None = None
+    base_contact_xy_m: tuple[float, float] | None = None
+    standing_axis_xyz: tuple[float, float, float] | None = None
+    parallax_corrected: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.entity_id, str) or not self.entity_id.strip():
@@ -473,6 +476,23 @@ class ObjectState3D:
             "promoted_from_residual_id",
             str(self.promoted_from_residual_id) if self.promoted_from_residual_id is not None else None,
         )
+        if self.base_contact_xy_m is not None:
+            object.__setattr__(
+                self,
+                "base_contact_xy_m",
+                (float(self.base_contact_xy_m[0]), float(self.base_contact_xy_m[1])),
+            )
+        if self.standing_axis_xyz is not None:
+            object.__setattr__(
+                self,
+                "standing_axis_xyz",
+                (
+                    float(self.standing_axis_xyz[0]),
+                    float(self.standing_axis_xyz[1]),
+                    float(self.standing_axis_xyz[2]),
+                ),
+            )
+        object.__setattr__(self, "parallax_corrected", bool(self.parallax_corrected))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -502,6 +522,13 @@ class ObjectState3D:
             },
             "is_residual": bool(self.is_residual),
             "promoted_from_residual_id": self.promoted_from_residual_id,
+            "base_contact_xy_m": (
+                [round(float(v), 5) for v in self.base_contact_xy_m] if self.base_contact_xy_m is not None else None
+            ),
+            "standing_axis_xyz": (
+                [round(float(v), 6) for v in self.standing_axis_xyz] if self.standing_axis_xyz is not None else None
+            ),
+            "parallax_corrected": bool(self.parallax_corrected),
             "metrics": dict(self.metrics),
         }
 
@@ -1281,6 +1308,288 @@ def _xy_pca_extents(pts_xy: np.ndarray, *, pad_m: float = 0.004) -> tuple[float,
     if e_min > e_maj:
         e_min, e_maj = e_maj, e_min
     return e_min, e_maj
+
+
+def estimate_standing_shaft_3d(
+    pts_w: np.ndarray,
+    *,
+    support_plane_z_m: float,
+    camera_positions_w: Sequence[Sequence[float]] = (),
+    is_concave_container: bool = False,
+    obb: OrientedBox3D | None = None,
+    height: HeightDistribution3D | None = None,
+) -> dict[str, Any]:
+    """Estimate support-plane ``base_contact_xy_m`` and 3D ``standing_axis_xyz`` for standing objects.
+
+    Compensates single-side oblique camera front-shell parallax (using transverse shaft width clamped by
+    observed top-face radial thickness so thin cartons never overshoot) and fits a multi-slice 3D shaft
+    centerline so grasps evaluated at arbitrary ``pinch_z_m`` stay centered on vertical or leaning tall
+    standing objects (bottles, cans, standing utensils, cylinders).
+    """
+    pts = np.asarray(pts_w, dtype=np.float64).reshape(-1, 3)
+    n_pts = len(pts)
+    if n_pts == 0:
+        return {
+            "base_contact_xy_m": None,
+            "standing_axis_xyz": (0.0, 0.0, 1.0),
+            "parallax_corrected": False,
+            "slope_xy_per_z": (0.0, 0.0),
+            "is_tall_standing": False,
+        }
+
+    sup_z = float(support_plane_z_m)
+
+    # Zero-overhead O(1) fast path using precomputed OBB/height when available
+    if n_pts < 16 or is_concave_container:
+        if obb is not None:
+            cx0, cy0 = float(obb.center_xyz_m[0]), float(obb.center_xyz_m[1])
+        else:
+            cx0, cy0 = float(np.mean(pts[:, 0])), float(np.mean(pts[:, 1]))
+        return {
+            "base_contact_xy_m": (round(cx0, 5), round(cy0, 5)),
+            "standing_axis_xyz": (0.0, 0.0, 1.0),
+            "parallax_corrected": False,
+            "slope_xy_per_z": (0.0, 0.0),
+            "is_tall_standing": False,
+        }
+
+    if height is not None and obb is not None:
+        z_p05 = float(height.z_p10_m)
+        z_p95 = float(height.z_max_m)
+        height_m = max(0.0, z_p95 - sup_z)
+        e_min = float(min(obb.extents_xyz_m[0], obb.extents_xyz_m[1]))
+        e_maj = float(max(obb.extents_xyz_m[0], obb.extents_xyz_m[1]))
+        is_tall = (height_m >= 0.075) and (e_maj <= 0.28) and (height_m / max(e_min, 0.015) >= 1.15)
+        if not is_tall:
+            return {
+                "base_contact_xy_m": (round(float(obb.center_xyz_m[0]), 5), round(float(obb.center_xyz_m[1]), 5)),
+                "standing_axis_xyz": (0.0, 0.0, 1.0),
+                "parallax_corrected": False,
+                "slope_xy_per_z": (0.0, 0.0),
+                "is_tall_standing": False,
+            }
+        raw_med_x = float(obb.center_xyz_m[0])
+        raw_med_y = float(obb.center_xyz_m[1])
+        xy = pts[:, :2]
+        z = pts[:, 2]
+    else:
+        xy = pts[:, :2]
+        z = pts[:, 2]
+        z_p05, z_p95 = _fast_quantiles_1d(z, (0.05, 0.95))
+        height_m = max(0.0, z_p95 - sup_z)
+        e_min, e_maj = _xy_pca_extents(xy, pad_m=0.004)
+        is_tall = (height_m >= 0.075) and (e_maj <= 0.28) and (height_m / max(e_min, 0.015) >= 1.15)
+        if not is_tall:
+            low_sel = z <= (z_p05 + max(0.020, 0.50 * max(0.0, z_p95 - z_p05)))
+            if int(np.sum(low_sel)) >= 4:
+                x_lo, x_hi = _fast_quantiles_1d(xy[low_sel, 0], (0.04, 0.96))
+                y_lo, y_hi = _fast_quantiles_1d(xy[low_sel, 1], (0.04, 0.96))
+                bx_s, by_s = 0.5 * (x_lo + x_hi), 0.5 * (y_lo + y_hi)
+            else:
+                bx_s, by_s = float(np.mean(xy[:, 0])), float(np.mean(xy[:, 1]))
+            return {
+                "base_contact_xy_m": (round(bx_s, 5), round(by_s, 5)),
+                "standing_axis_xyz": (0.0, 0.0, 1.0),
+                "parallax_corrected": False,
+                "slope_xy_per_z": (0.0, 0.0),
+                "is_tall_standing": False,
+            }
+        raw_med_x = float(np.mean(xy[:, 0]))
+        raw_med_y = float(np.mean(xy[:, 1]))
+
+    # Determine whether observing cameras are single-side oblique vs multi-view surround
+    obj_xy = np.array([raw_med_x, raw_med_y], dtype=np.float64)
+    cam_dirs_xy: list[np.ndarray] = []
+    cam_elev_sins: list[float] = []
+    for cp in camera_positions_w or ():
+        c_arr = np.asarray(cp, dtype=np.float64).reshape(-1)
+        if len(c_arr) < 2 or not np.isfinite(c_arr[:2]).all():
+            continue
+        dv = c_arr[:2] - obj_xy
+        dn = float(np.linalg.norm(dv))
+        if dn >= 0.06:
+            cam_dirs_xy.append(dv / dn)
+        if len(c_arr) >= 3 and np.isfinite(c_arr[2]):
+            dz_c = float(c_arr[2] - z_p95)
+            d3 = math.hypot(dn, dz_c)
+            if d3 > 1e-4:
+                cam_elev_sins.append(dz_c / d3)
+
+    max_cam_elev_sin = max(cam_elev_sins) if cam_elev_sins else 0.0
+    single_side_oblique = False
+    u_cam = np.array([0.0, -1.0], dtype=np.float64)
+    v_perp = np.array([1.0, 0.0], dtype=np.float64)
+    if cam_dirs_xy:
+        u_sum = np.sum(cam_dirs_xy, axis=0)
+        un = float(np.linalg.norm(u_sum))
+        if un > 1e-6:
+            u_mean = u_sum / un
+            min_cos = min(float(np.dot(u_i, u_mean)) for u_i in cam_dirs_xy)
+            if min_cos > 0.35:
+                single_side_oblique = True
+                u_cam = u_mean
+                v_perp = np.array([-u_cam[1], u_cam[0]], dtype=np.float64)
+
+    # Fast path for multi-view surround strictly vertical objects (no single-side bias, < 7 deg tilt)
+    if not single_side_oblique and obb is not None and float(obb.up_alignment_cos) >= 0.992:
+        return {
+            "base_contact_xy_m": (round(raw_med_x, 5), round(raw_med_y, 5)),
+            "standing_axis_xyz": (0.0, 0.0, 1.0),
+            "parallax_corrected": False,
+            "slope_xy_per_z": (0.0, 0.0),
+            "is_tall_standing": True,
+        }
+
+    # Measure flat top-face radial thickness (prevents overshooting thin cartons when top is directly visible)
+    top_flat_mask = z >= (z_p95 - 0.008)
+    top_band_d = min(0.016, max(0.008, 0.16 * height_m))
+    top_flat_cnt = int(np.sum(top_flat_mask))
+    top_mask = top_flat_mask if top_flat_cnt >= 8 else (z >= (z_p95 - top_band_d))
+    w_rad_top = 0.0
+    w_perp_top = 0.0
+    top_mx = raw_med_x
+    top_my = raw_med_y
+    top_cnt = int(np.sum(top_mask))
+    if top_cnt >= 6:
+        txy = xy[top_mask]
+        tx_lo, tx_hi = _fast_quantiles_1d(txy[:, 0], (0.04, 0.96))
+        ty_lo, ty_hi = _fast_quantiles_1d(txy[:, 1], (0.04, 0.96))
+        top_mx = 0.5 * (tx_lo + tx_hi)
+        top_my = 0.5 * (ty_lo + ty_hi)
+        if single_side_oblique:
+            st_lo, st_hi = _fast_quantiles_1d(txy @ u_cam, (0.04, 0.96))
+            pt_lo, pt_hi = _fast_quantiles_1d(txy @ v_perp, (0.04, 0.96))
+            w_rad_top = st_hi - st_lo
+            w_perp_top = pt_hi - pt_lo
+
+    elevated_top_visible = bool(
+        single_side_oblique
+        and max_cam_elev_sin >= 0.22
+        and top_flat_cnt >= 8
+        and w_rad_top >= 0.016
+    )
+
+    def _slice_center_xy(s_xy: np.ndarray, *, is_top_slice: bool = False) -> tuple[float, float, float]:
+        """Return ``(cx, cy, radial_shift_m)`` with single-side front-shell half-thickness compensation."""
+        if not single_side_oblique:
+            x_lo, x_hi = _fast_quantiles_1d(s_xy[:, 0], (0.04, 0.96))
+            y_lo, y_hi = _fast_quantiles_1d(s_xy[:, 1], (0.04, 0.96))
+            return 0.5 * (x_lo + x_hi), 0.5 * (y_lo + y_hi), 0.0
+        s_back, s_front = _fast_quantiles_1d(s_xy @ u_cam, (0.04, 0.96))
+        p_lo, p_hi = _fast_quantiles_1d(s_xy @ v_perp, (0.04, 0.96))
+        w_rad = max(0.0, s_front - s_back)
+        w_perp = max(0.008, p_hi - p_lo)
+        p_mid = 0.5 * (p_lo + p_hi)
+        s_mid_raw = 0.5 * (s_front + s_back)
+
+        # Estimate true front-to-back radial thickness `d_est` for this slice
+        flat_top_spans_slice = bool(
+            elevated_top_visible and (w_perp <= 1.25 * max(w_perp_top, 0.012))
+        )
+        if is_top_slice:
+            if flat_top_spans_slice:
+                # Directly observed flat horizontal top face (exact radial depth for cartons & cylinders)
+                d_est = min(w_perp, max(w_rad_top, 0.012))
+            elif w_rad < 0.55 * w_perp and w_perp <= 0.11:
+                # Grazing/tilted top cap where back lip is self-occluded
+                d_est = min(w_perp, 0.095)
+            else:
+                d_est = w_rad
+        elif flat_top_spans_slice:
+            # Straight carton or cylinder whose horizontal top face directly reveals true front-to-back depth
+            d_est = min(w_perp, max(w_rad_top, 0.012))
+        elif elevated_top_visible and w_perp > 1.25 * max(w_perp_top, 0.015):
+            # Tapered bottle body wider than neck/cap -> symmetric circular cross-section
+            d_est = min(w_perp, 0.11)
+        else:
+            d_est = min(w_perp, 0.095)
+
+        if w_rad < 0.85 * d_est:
+            s_ctr = s_front - 0.5 * d_est
+            shift_m = abs(s_ctr - s_mid_raw)
+        else:
+            s_ctr = s_mid_raw
+            shift_m = 0.0
+        pt_ctr = s_ctr * u_cam + p_mid * v_perp
+        return float(pt_ctr[0]), float(pt_ctr[1]), float(shift_m)
+
+    # Partition visible shaft into horizontal Z-slices and fit 3D centerline
+    z_slice_lo = max(sup_z + 0.008, z_p05)
+    z_slice_hi = z_p95
+    z_obs_span = max(0.0, z_slice_hi - z_slice_lo)
+    slices: list[tuple[float, float, float, float]] = []  # (z_k, cx_k, cy_k, weight)
+    max_radial_shift = 0.0
+
+    if z_obs_span >= 0.030:
+        n_bins = 5 if z_obs_span >= 0.090 else 3
+        edges = np.linspace(z_slice_lo, z_slice_hi + 1e-6, n_bins + 1)
+        for bi in range(n_bins):
+            sel = (z >= edges[bi]) & (z < edges[bi + 1])
+            cnt = int(np.sum(sel))
+            if cnt < 6:
+                continue
+            is_top_bin = bi == (n_bins - 1)
+            cx_k, cy_k, sh_k = _slice_center_xy(xy[sel], is_top_slice=is_top_bin)
+            max_radial_shift = max(max_radial_shift, sh_k)
+            z_k = float(_fast_quantiles_1d(z[sel], (0.5,))[0])
+            # Slightly upweight lowest visible shaft slice (closest to true support contact) & full top disk
+            w_k = float(math.sqrt(cnt)) * (1.25 if bi == 0 else (1.15 if is_top_bin else 1.0))
+            slices.append((z_k, cx_k, cy_k, w_k))
+
+    if len(slices) >= 2 and (slices[-1][0] - slices[0][0]) >= 0.028:
+        zs_arr = np.array([s[0] - sup_z for s in slices], dtype=np.float64)
+        xs_arr = np.array([s[1] for s in slices], dtype=np.float64)
+        ys_arr = np.array([s[2] for s in slices], dtype=np.float64)
+        ws_arr = np.array([s[3] for s in slices], dtype=np.float64)
+        w_sum = float(np.sum(ws_arr))
+        z_bar = float(np.sum(ws_arr * zs_arr) / w_sum)
+        x_bar = float(np.sum(ws_arr * xs_arr) / w_sum)
+        y_bar = float(np.sum(ws_arr * ys_arr) / w_sum)
+        dz_c = zs_arr - z_bar
+        denom = float(np.sum(ws_arr * dz_c * dz_c))
+        if denom > 1e-6:
+            mx = float(np.sum(ws_arr * dz_c * (xs_arr - x_bar)) / denom)
+            my = float(np.sum(ws_arr * dz_c * (ys_arr - y_bar)) / denom)
+        else:
+            mx, my = 0.0, 0.0
+        tilt_slope = math.hypot(mx, my)
+        if tilt_slope < 0.08:
+            # Near-vertical standing shaft (< ~4.5 deg): snap cleanly vertical to prevent extrapolation noise
+            mx, my = 0.0, 0.0
+            bx, by = x_bar, y_bar
+        else:
+            if tilt_slope > 0.75:
+                scale = 0.75 / tilt_slope
+                mx *= scale
+                my *= scale
+            bx = x_bar - mx * z_bar
+            by = y_bar - my * z_bar
+    else:
+        cx_0, cy_0, sh_0 = _slice_center_xy(xy, is_top_slice=True)
+        max_radial_shift = max(max_radial_shift, sh_0)
+        bx, by = cx_0, cy_0
+        mx, my = 0.0, 0.0
+
+    ax_norm = math.sqrt(mx * mx + my * my + 1.0)
+    axis_xyz = (
+        round(mx / ax_norm, 6),
+        round(my / ax_norm, 6),
+        round(1.0 / ax_norm, 6),
+    )
+    base_vs_raw = math.hypot(bx - raw_med_x, by - raw_med_y)
+    base_vs_top = math.hypot(bx - top_mx, by - top_my)
+    parallax_corrected = bool(
+        (max_radial_shift >= 0.004)
+        or (base_vs_top >= 0.006)
+        or (single_side_oblique and base_vs_raw >= 0.004)
+    )
+    return {
+        "base_contact_xy_m": (round(bx, 5), round(by, 5)),
+        "standing_axis_xyz": axis_xyz,
+        "parallax_corrected": parallax_corrected,
+        "slope_xy_per_z": (float(mx), float(my)),
+        "is_tall_standing": True,
+    }
 
 
 def _unmerge_crowded_pile_cluster(
@@ -3091,6 +3400,20 @@ def build_volumetric_entity_graph(
             views,
             cand["camera_ids"],
         )
+        obs_cam_pos = [
+            views_by_id[cid].world_from_camera_4x4[:3, 3]
+            for cid in cand["camera_ids"]
+            if cid in views_by_id
+        ]
+        shaft_info = estimate_standing_shaft_3d(
+            cand["pts_w"],
+            support_plane_z_m=float(cand.get("local_plane_z_m", z_plane)),
+            camera_positions_w=obs_cam_pos,
+            is_concave_container=bool(cand["cavity"].get("is_concave_container", False)),
+            obb=cand["obb"],
+            height=cand["height"],
+        )
+        meta["is_tall_standing"] = bool(shaft_info["is_tall_standing"])
         states_3d[eid] = ObjectState3D(
             entity_id=eid,
             obb=cand["obb"],
@@ -3109,6 +3432,9 @@ def build_volumetric_entity_graph(
             projected_bboxes_by_cam=proj_boxes,
             is_residual=is_res,
             promoted_from_residual_id=promoted_from,
+            base_contact_xy_m=shaft_info["base_contact_xy_m"],
+            standing_axis_xyz=shaft_info["standing_axis_xyz"],
+            parallax_corrected=bool(shaft_info["parallax_corrected"]),
         )
 
     # Step 6: Mandatory ray-visibility & occlusion honesty for unmatched prior entities!
@@ -3148,6 +3474,9 @@ def build_volumetric_entity_graph(
                 projected_bboxes_by_cam=MappingProxyType({}),
                 is_residual=pstate.is_residual,
                 promoted_from_residual_id=pstate.promoted_from_residual_id,
+                base_contact_xy_m=pstate.base_contact_xy_m,
+                standing_axis_xyz=pstate.standing_axis_xyz,
+                parallax_corrected=pstate.parallax_corrected,
             )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

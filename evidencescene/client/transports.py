@@ -253,11 +253,12 @@ class HttpTransport:
         mask_hints: Sequence[Any] = (),
     ) -> Any:
         path = self._scene_path(scene_id, "write", action)
-        if frames is not None:
+        if frames is not None or mask_hints:
+            eff_frames = frames or ()
             if self._use_shm:
-                with open_shm_envelope(frames, payload, mask_hints=mask_hints) as manifest:
+                with open_shm_envelope(eff_frames, payload, mask_hints=mask_hints) as manifest:
                     return self._send("POST", path, body=manifest, content_type=SHM_FRAMES_MIME)
-            encoded = encode_binary_envelope(frames, payload, mask_hints=mask_hints)
+            encoded = encode_binary_envelope(eff_frames, payload, mask_hints=mask_hints)
             return self._send("POST", path, body=encoded, content_type=BINARY_FRAMES_MIME)
         return self._send_json("POST", path, payload)
 

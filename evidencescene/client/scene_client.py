@@ -263,11 +263,29 @@ class SceneWriter:
         entity_id: str | None = None,
         seed_world_xyz_m: Sequence[float] | None = None,
         wall_peel_m: float | None = None,
+        mask_bool_hw: Any | None = None,
+        camera_id: str | None = None,
+        mask_hints: Sequence[Any] = (),
+        polygon_xy_m: Sequence[Sequence[float]] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         """Register a persistent 3D container or surface ReceptacleModel3D (synced with region queries)."""
+        eff_masks: list[Any] = list(mask_hints or ())
+        if mask_bool_hw is not None:
+            eff_masks.insert(
+                0,
+                {
+                    "camera_id": str(camera_id or ""),
+                    "mask_bool_hw": mask_bool_hw,
+                    "hint_id": f"receptacle:{receptacle_id}",
+                    "source_id": "register_receptacle",
+                },
+            )
+        norm_poly = (
+            [[float(pt[0]), float(pt[1])] for pt in polygon_xy_m] if polygon_xy_m is not None else None
+        )
         return self._transport.write(
             self._scene_id,
             "register_receptacle",
@@ -283,10 +301,13 @@ class SceneWriter:
                 "entity_id": entity_id,
                 "seed_world_xyz_m": list(seed_world_xyz_m) if seed_world_xyz_m is not None else None,
                 "wall_peel_m": float(wall_peel_m) if wall_peel_m is not None else None,
+                "camera_id": str(camera_id) if camera_id is not None else None,
+                "polygon_xy_m": norm_poly,
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 "transaction_id": transaction_id,
             },
+            mask_hints=eff_masks,
         )
 
     def merge_region_observation(
@@ -987,10 +1008,25 @@ class SceneQueries:
         packing_mode: str = "balanced",
         use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        reachable_xy_bounds_m: Sequence[float] | None = None,
+        reachable_circles_xy_m: Sequence[Mapping[str, Any]] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Query ranked collision-free interior drop slots inside a registered receptacle or region."""
+        norm_circles: list[dict[str, Any]] | None = None
+        if reachable_circles_xy_m is not None:
+            norm_circles = []
+            for c in reachable_circles_xy_m:
+                cd = dict(c)
+                if "center_xy_m" in cd and cd["center_xy_m"] is not None:
+                    cxy = cd["center_xy_m"]
+                    cd["center_xy_m"] = [float(cxy[0]), float(cxy[1])]
+                if "max_radius_m" in cd and cd["max_radius_m"] is not None:
+                    cd["max_radius_m"] = float(cd["max_radius_m"])
+                if "min_radius_m" in cd and cd["min_radius_m"] is not None:
+                    cd["min_radius_m"] = float(cd["min_radius_m"])
+                norm_circles.append(cd)
         return self._call(
             "propose_drop_slots",
             {
@@ -1005,6 +1041,8 @@ class SceneQueries:
                 "packing_mode": str(packing_mode),
                 "use_merged_region_memory": bool(use_merged_region_memory),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "reachable_xy_bounds_m": [float(v) for v in reachable_xy_bounds_m] if reachable_xy_bounds_m is not None else None,
+                "reachable_circles_xy_m": norm_circles,
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
             },
@@ -1103,6 +1141,7 @@ class SceneQueries:
         self,
         entity_id: str,
         *,
+        parallax_correction: bool = True,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
@@ -1111,6 +1150,7 @@ class SceneQueries:
             "grasp_geometry",
             {
                 "entity_id": entity_id,
+                "parallax_correction": bool(parallax_correction),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,
@@ -1127,6 +1167,7 @@ class SceneQueries:
         min_grasp_depth_m: float = 0.012,
         check_neighbor_clearance: bool = True,
         use_merged_region_memory: bool = True,
+        parallax_correction: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -1142,6 +1183,7 @@ class SceneQueries:
                 "min_grasp_depth_m": float(min_grasp_depth_m),
                 "check_neighbor_clearance": bool(check_neighbor_clearance),
                 "use_merged_region_memory": bool(use_merged_region_memory),
+                "parallax_correction": bool(parallax_correction),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),

@@ -347,6 +347,9 @@ class AffordanceProposal:
     top_surface_z_m: float | None = None
     pinch_z_m: float | None = None
     grasp_depth_below_top_m: float | None = None
+    base_contact_xy_m: tuple[float, float] | None = None
+    standing_axis_xyz: tuple[float, float, float] | None = None
+    parallax_corrected: bool = False
 
 
 @dataclass(frozen=True)
@@ -1870,6 +1873,7 @@ class AffordanceAnalyzer:
         support_plane_z_m: float | None = None,
         publish_anchors: bool = True,
         use_merged_region_memory: bool = True,
+        parallax_correction: bool = True,
     ) -> AffordanceQueryVerdict:
         """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
 
@@ -2563,6 +2567,9 @@ class AffordanceAnalyzer:
                                     top_surface_z_m=float(max(geom.top_z_m, safe_z)),
                                     pinch_z_m=float(safe_z),
                                     grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, safe_z)) - float(safe_z)), 6),
+                                    base_contact_xy_m=geom.base_contact_xy_m,
+                                    standing_axis_xyz=geom.standing_axis_xyz,
+                                    parallax_corrected=False,
                                 )
                             )
 
@@ -2575,6 +2582,14 @@ class AffordanceAnalyzer:
                 cx_s, cy_s = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
                 deep_d = max(eff_min_depth_m, 0.45 * float(geom.height_m))
                 safe_z = max(float(geom.top_z_m) - deep_d, support_z + min(float(min_support_clearance_m), 0.014))
+                sph_parallax = False
+                if parallax_correction and geom.parallax_corrected and not (hollow is not None and hollow.is_hollow):
+                    from evidencescene.spatial_relations import _shaft_xy_at_z
+
+                    sh_xy = _shaft_xy_at_z(geom, safe_z)
+                    if sh_xy is not None:
+                        cx_s, cy_s = float(sh_xy[0]), float(sh_xy[1])
+                        sph_parallax = True
                 pre_xyz = (cx_s, cy_s, float(geom.top_z_m + approach_height_m))
                 if not _near_forbidden((cx_s, cy_s, safe_z)):
                     app = self.evaluator.assess_approach_clearance(
@@ -2627,6 +2642,9 @@ class AffordanceAnalyzer:
                                     top_surface_z_m=float(max(geom.top_z_m, safe_z)),
                                     pinch_z_m=float(safe_z),
                                     grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, safe_z)) - float(safe_z)), 6),
+                                    base_contact_xy_m=geom.base_contact_xy_m,
+                                    standing_axis_xyz=geom.standing_axis_xyz,
+                                    parallax_corrected=bool(sph_parallax),
                                 )
                             )
 
@@ -2660,6 +2678,8 @@ class AffordanceAnalyzer:
                     entity_mask_by_camera=entity_mask_by_camera,
                     entity_obb=resolved_obb,
                     support_plane_z_m=support_z,
+                    use_merged_region_memory=use_merged_region_memory,
+                    parallax_correction=parallax_correction,
                 )
                 if (
                     g_verdict.decision == "ready"
@@ -2723,6 +2743,17 @@ class AffordanceAnalyzer:
                                     ),
                                     6,
                                 ),
+                                base_contact_xy_m=(
+                                    g_verdict.base_contact_xy_m
+                                    if g_verdict.base_contact_xy_m is not None
+                                    else geom.base_contact_xy_m
+                                ),
+                                standing_axis_xyz=(
+                                    g_verdict.standing_axis_xyz
+                                    if g_verdict.standing_axis_xyz is not None
+                                    else geom.standing_axis_xyz
+                                ),
+                                parallax_corrected=bool(g_verdict.parallax_corrected),
                             )
                         )
                 elif strict_jaw_gate and g_verdict is not None and "jaw" in str(g_verdict.reason).lower():
@@ -2811,6 +2842,13 @@ class AffordanceAnalyzer:
                         top_surface_z_m=top_z_val,
                         pinch_z_m=pinch_z_val,
                         grasp_depth_below_top_m=depth_below_val,
+                        base_contact_xy_m=(
+                            pr.base_contact_xy_m if pr.base_contact_xy_m is not None else geom.base_contact_xy_m
+                        ),
+                        standing_axis_xyz=(
+                            pr.standing_axis_xyz if pr.standing_axis_xyz is not None else geom.standing_axis_xyz
+                        ),
+                        parallax_corrected=bool(pr.parallax_corrected),
                     )
                 )
             proposals = enriched
@@ -2866,6 +2904,9 @@ class AffordanceAnalyzer:
                     "neighbor_clearance_checked": clearance_checked,
                     "neighbor_blocked_count": neighbor_blocked_count,
                     "grasp_frame_convention": GRASP_FRAME_CONVENTION,
+                    "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
+                    "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
+                    "parallax_corrected": bool(top_prop.parallax_corrected),
                     **isolation_metrics,
                 },
                 protruding_handle=handle,
@@ -2930,6 +2971,9 @@ class AffordanceAnalyzer:
                     "neighbor_clearance_checked": clearance_checked,
                     "neighbor_blocked_count": neighbor_blocked_count,
                     "grasp_frame_convention": GRASP_FRAME_CONVENTION,
+                    "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
+                    "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
+                    "parallax_corrected": False,
                     **isolation_metrics,
                 },
                 protruding_handle=handle,

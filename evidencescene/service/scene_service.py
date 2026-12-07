@@ -777,6 +777,7 @@ class SceneService:
 
             if action == "register_receptacle":
                 at_cur, _ = self._resolve_read_cursors(scene, p)
+                raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
                 receptacle = ev.register_receptacle(
                     str(p["receptacle_id"]),
                     mode=str(p.get("mode", "container")),
@@ -790,6 +791,10 @@ class SceneService:
                     seed_world_xyz_m=p.get("seed_world_xyz_m"),
                     wall_peel_m=float(p["wall_peel_m"]) if p.get("wall_peel_m") is not None else None,
                     cursor=at_cur,
+                    mask_bool_hw=p.get("mask_bool_hw"),
+                    camera_id=p.get("camera_id"),
+                    mask_hints=raw_masks,
+                    polygon_xy_m=p.get("polygon_xy_m"),
                 )
                 return {
                     "cursor": rt.snapshot().cursor.to_dict(),
@@ -1327,6 +1332,8 @@ class SceneService:
                 clearance_field_version=cf_ver,
                 robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
                 use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
+                reachable_xy_bounds_m=p.get("reachable_xy_bounds_m"),
+                reachable_circles_xy_m=p.get("reachable_circles_xy_m"),
             )
             return _wrap(res, at_cur)
 
@@ -1413,6 +1420,7 @@ class SceneService:
                 entity_obb=_coerce_obb(p.get("entity_obb")),
                 support_plane_z_m=p.get("support_plane_z_m"),
                 use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
+                parallax_correction=bool(p.get("parallax_correction", True)),
             )
             return _wrap(res, at_cur)
 
@@ -1447,6 +1455,7 @@ class SceneService:
                 support_plane_z_m=p.get("support_plane_z_m"),
                 publish_anchors=bool(p.get("publish_anchors", False)),
                 use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
+                parallax_correction=bool(p.get("parallax_correction", True)),
             )
             return _wrap(res, at_cur)
 
