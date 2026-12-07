@@ -150,3 +150,43 @@ def test_check_arch_script_enforces_inter_intra_dag_and_sizes():
     )
     assert proc.returncode == 0, f"check_arch failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     assert "strict inter+intra DAG, zero cycles" in proc.stdout
+
+
+def test_spatial_runtime_facade_backwards_compat_reexports():
+    """Verify evidencescene.spatial_runtime retains backwards-compatible façade re-exports (e.g. EntityMaskHint2D, Capsule3D)."""
+    from evidencescene.spatial_runtime import (
+        CalibratedRGBDFrame,
+        CalibratedViewAdapter,
+        Capsule3D,
+        EntityMaskHint2D,
+        EntityObservationHint,
+        EvidenceSceneRuntime,
+        OrientedBox3D,
+        PlaneHint,
+        RGBDFrameInput,
+        SceneCursor,
+        SceneStore,
+        SweptCollisionVerdict,
+        VolumetricClearanceField,
+    )
+    from evidencescene.volumetric import Capsule3D as VolCapsule3D
+    from evidencescene.volumetric import EntityMaskHint2D as VolEntityMaskHint2D
+
+    assert EntityMaskHint2D is VolEntityMaskHint2D
+    assert Capsule3D is VolCapsule3D
+    assert all(
+        sym is not None
+        for sym in (
+            CalibratedRGBDFrame,
+            CalibratedViewAdapter,
+            EntityObservationHint,
+            EvidenceSceneRuntime,
+            OrientedBox3D,
+            PlaneHint,
+            RGBDFrameInput,
+            SceneCursor,
+            SceneStore,
+            SweptCollisionVerdict,
+            VolumetricClearanceField,
+        )
+    )

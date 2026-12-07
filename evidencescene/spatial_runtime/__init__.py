@@ -14,6 +14,13 @@ Layered package architecture (zero-breaking façade over ``evidencescene.spatial
 
 from __future__ import annotations
 
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.spatial_relations import (
+    CalibratedCameraObservation,
+    MeasuredAffordanceAnchor,
+    ReceptacleModel3D,
+    WorkspaceRegion3D,
+)
 from evidencescene.spatial_runtime.runtime import EvidenceSceneRuntime
 from evidencescene.spatial_runtime.types import (
     EntityObservationHint,
@@ -25,10 +32,63 @@ from evidencescene.spatial_runtime.types import (
     _rgbd_buffer_sample_sig,
     _voxel_colors_and_visibility,
 )
+from evidencescene.spatial_state import (
+    EntityLifecycleRecord,
+    RevisionConflict,
+    SceneCapacityError,
+    SceneCursor,
+    SceneStore,
+    SpatialSnapshot,
+)
+from evidencescene.volumetric import (
+    CalibratedViewAdapter,
+    Capsule3D,
+    DynamicEvent4D,
+    EntityMaskHint2D,
+    EntityTrack4D,
+    MatingAlignmentVerdict,
+    OrientedBox3D,
+    PrecisionFeature3D,
+    SceneStateDiff,
+    SweptCollisionVerdict,
+    TrackingStepReceipt,
+    VOFrameAlignment,
+    VolumetricClearanceField,
+    build_volumetric_entity_graph,
+    mask_points_in_world_capsules,
+    normalize_world_capsules,
+)
 
 __all__ = [
+    "CalibratedCameraObservation",
+    "CalibratedRGBDFrame",
+    "CalibratedViewAdapter",
+    "Capsule3D",
+    "DynamicEvent4D",
+    "EntityLifecycleRecord",
+    "EntityMaskHint2D",
     "EntityObservationHint",
+    "EntityTrack4D",
     "EvidenceSceneRuntime",
+    "MatingAlignmentVerdict",
+    "MeasuredAffordanceAnchor",
+    "OrientedBox3D",
     "PlaneHint",
+    "PrecisionFeature3D",
     "RGBDFrameInput",
+    "ReceptacleModel3D",
+    "RevisionConflict",
+    "SceneCapacityError",
+    "SceneCursor",
+    "SceneStateDiff",
+    "SceneStore",
+    "SpatialSnapshot",
+    "SweptCollisionVerdict",
+    "TrackingStepReceipt",
+    "VOFrameAlignment",
+    "VolumetricClearanceField",
+    "WorkspaceRegion3D",
+    "build_volumetric_entity_graph",
+    "mask_points_in_world_capsules",
+    "normalize_world_capsules",
 ]
