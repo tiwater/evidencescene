@@ -2970,3 +2970,105 @@ def test_clustering_mode_auto_with_mask_hints_defaults_to_hybrid_preserving_unpr
     assert abs(other_c[0] - 0.14) < 0.03
 
 
+def test_anti_split_3d_uses_robust_z_quantiles_for_item_on_flat_plate_with_boundary_bleed() -> None:
+    """Mask-boundary depth bleed on a flat plate's z_max must not trigger false label_ambiguity with an item resting on it."""
+    from scipy import ndimage
+
+    # Flat plate (16x16 cm, 6 mm tall) + spoon resting on top (13x3 cm, z=6..30 mm)
+    boxes = [
+        {"id": "plate", "bounds": (-0.08, 0.08, -0.08, 0.08, 0.0, 0.006), "rgb": (215, 215, 220)},
+        {"id": "spoon", "bounds": (-0.065, 0.065, -0.015, 0.015, 0.006, 0.030), "rgb": (190, 140, 75)},
+    ]
+    f0, m0 = render_box_scene_rgbd(
+        camera_id="cam_top",
+        cam_pos=(0.0, -0.32, 0.56),
+        target=(0.0, 0.0, 0.015),
+        boxes=boxes,
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=1_000_000_000,
+    )
+    # Inject ~20 spoon-boundary pixels (z~30 mm) into plate's mask so raw plate.z_max jumps ~24 mm
+    # above plate.z_p90 (~6 mm) while overlap_iomin stays small (~0.02-0.08), matching real mask bleed!
+    bleed_band = ndimage.binary_dilation(m0["plate"], iterations=1) & m0["spoon"]
+    b_ys, b_xs = np.nonzero(bleed_band)
+    plate_mask_bleed = m0["plate"].copy()
+    plate_mask_bleed[b_ys[::6], b_xs[::6]] = True
+    spoon_mask = m0["spoon"]
+
+    # 1. Default anti_split_3d="annotate": ZERO false label_ambiguity on plate or spoon!
+    svc_a, _, sc_a = open_in_process_scene("plate_spoon_bleed_ann")
+    try:
+        sc_a.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=plate_mask_bleed, entity_id_hint="plate"),
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_mask, entity_id_hint="spoon"),
+            ],
+            anti_split_3d="annotate",
+            enable_entity_graph=True,
+            stride=1,
+        )
+        es = sc_a.queries.entity_states()
+        plate_h = es["entity_states_3d"]["plate"]["height"]
+        assert plate_h["z_max_m"] >= 0.025 and plate_h["z_p90_m"] <= 0.008, plate_h
+        assert es["ambiguous_entity_ids"] == [], es
+        assert es["entity_states_3d"]["plate"]["label_ambiguity"] is False
+        assert es["entity_states_3d"]["spoon"]["label_ambiguity"] is False
+        assert "plate" in es["entity_states_3d"]["spoon"]["supported_by"]
+    finally:
+        svc_a.shutdown()
+
+    # 2. Explicit anti_split_3d="merge": plate and spoon MUST still stay 2 distinct entities!
+    svc_m, _, sc_m = open_in_process_scene("plate_spoon_bleed_merge")
+    try:
+        sc_m.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=plate_mask_bleed, entity_id_hint="plate"),
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_mask, entity_id_hint="spoon"),
+            ],
+            anti_split_3d="merge",
+            enable_entity_graph=True,
+            stride=1,
+        )
+        st_m = sc_m.queries.entity_states()["entity_states_3d"]
+        assert "plate" in st_m and "spoon" in st_m, st_m
+    finally:
+        svc_m.shutdown()
+
+    # 3. Control: a genuinely over-split two-half spoon on the SAME plate MUST still flag the two halves
+    #    as label_ambiguity=True while keeping plate clean (label_ambiguity=False)!
+    ys, xs = np.nonzero(spoon_mask)
+    x_mid = int(np.median(xs))
+    spoon_left = spoon_mask.copy()
+    spoon_left[:, x_mid + 2 :] = False
+    spoon_right = spoon_mask.copy()
+    spoon_right[:, : x_mid - 2] = False
+    svc_c, _, sc_c = open_in_process_scene("plate_split_spoon_ctrl")
+    try:
+        sc_c.writer.ingest_frames(
+            [f0],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=plate_mask_bleed, entity_id_hint="plate"),
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_left, entity_id_hint="spoon_l"),
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_right, entity_id_hint="spoon_r"),
+            ],
+            anti_split_3d="annotate",
+            enable_entity_graph=True,
+            stride=1,
+        )
+        es_c = sc_c.queries.entity_states()
+        assert es_c["entity_states_3d"]["plate"]["label_ambiguity"] is False, es_c["entity_states_3d"]["plate"]
+        assert es_c["entity_states_3d"]["spoon_l"]["label_ambiguity"] is True, es_c["entity_states_3d"]["spoon_l"]
+        assert es_c["entity_states_3d"]["spoon_r"]["label_ambiguity"] is True, es_c["entity_states_3d"]["spoon_r"]
+        assert set(es_c["ambiguous_entity_ids"]) == {"spoon_l", "spoon_r"}
+    finally:
+        svc_c.shutdown()
+
+

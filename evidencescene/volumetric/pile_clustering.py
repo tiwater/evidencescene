@@ -1041,15 +1041,18 @@ def detect_and_merge_3d_split_masks(
                     and ov_s_in_l >= 0.70
                     and l_obb.contains_xy(s_obb.center_xyz_m[:2], margin_m=-0.002)
                     and vox_iomin < 0.25
-                    and (l_m["z_max"] > s_m["z_min"] + 0.025 or s_m["z_max"] > l_m["z_max"] + 0.012)
+                    and (l_m["z_p90"] > s_m["z_p10"] + 0.025 or s_m["z_p90"] > l_m["z_p90"] + 0.012)
                 ):
                     continue
 
-            # Exclusion Guard 2: Vertically stacked objects NEVER merge
+            # Exclusion Guard 2: Vertically stacked objects NEVER merge (use robust z_p10/z_p90
+            # instead of single-pixel z_min/z_max so mask-boundary depth bleed from a resting item
+            # onto its supporting plate/tray never defeats vertical separation).
             up_m, lo_m, lo_obb = (ma, mb, obb_b) if ma["z_p50"] >= mb["z_p50"] else (mb, ma, obb_a)
             if (
-                up_m["z_min"] >= lo_m["z_max"] - 0.015
-                and up_m["z_max"] > lo_m["z_max"] + 0.015
+                vox_iomin < 0.25
+                and up_m["z_p10"] >= lo_m["z_p90"] - 0.015
+                and up_m["z_p90"] > lo_m["z_p90"] + 0.015
                 and _xy_overlap_ratio(up_m["pts"], lo_obb) >= 0.25
             ):
                 continue
