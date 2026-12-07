@@ -1,5 +1,0 @@
-# Opened supplementary CUDA comparison
-
-The primary-surface challenger at 42bc199 returned 16,318 poses over 16,380 labeled positions with zero rotations above 90°. Archived native BundleTrack returned 16,176 poses and one rotation above 90°. The independent mesh scorer reproduced all 28 conditions. The challenger had higher failure-inclusive corresponding-vertex ADD AUC in 24. Multiple mask conditions share recordings. Its four deficits were Clock Hard, cracker-box reorientation with reference masks, sugar box with reference masks and soup can with generated masks.
-
-Across 16,408 stream positions, the challenger changed 198 matrices versus fe78c52 across 12 conditions. Changes in condition-level AUC ranged from −0.00084 on the moving-camera wood block to +0.00099 on bleach with generated masks. The per-condition directories contain raw SDK trajectories, scores for both workers and the digests of the archived native trajectories. [Independent scores](independent-audit.json) · [Earlier SDK comparison](../sdk-fe78c52-28/) · [Replay script](../sdk-fe78c52-28/run.sh)

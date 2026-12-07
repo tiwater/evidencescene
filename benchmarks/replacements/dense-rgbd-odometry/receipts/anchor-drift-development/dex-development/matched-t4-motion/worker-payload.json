@@ -1,9 +1,0 @@
-{
-  "remote_sha256": {
-    "worker.py": "96fd2d7a3f51a310e3eeef824c9697d62c44464393d7151595c123cce4f4e709",
-    "input.tgz": "61e25c23f083d150080d07dfed80bf02f095b8ead723b14e211fe82fc39ca4bd",
-    "weights/raft_small_C_T_V2-01064c6d.pth": "01064c6dba73b0fc9fc8edf772248560a00a3acfd62ac6677e9eeebad9680e27"
-  },
-  "replay_revision": "d9b5f47",
-  "sdk_revision": "2da2880a56880eae734f71d6b8c23313ae7b2554"
-}

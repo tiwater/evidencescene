@@ -1,5 +1,0 @@
-# Clean foreground verification on the 28 supplementary development conditions
-
-At revision fe78c52 the independent pose scorer reproduced the [frozen SDK’s 28 accuracy results](../sdk-e88bf9c-28/independent-audit.json) exactly. It scored 16,318 of 16,380 labeled positions with zero rotations above 90°. Archived native BundleTrack scored 16,176 with one such rotation. The clean SDK had higher failure-inclusive ADD AUC in 24 conditions. BundleTrack retained its advantage on Clock Hard (0.0237 AUC), cracker-box reorientation with reference masks (0.0259), the sugar box with reference masks (0.0037), and the soup can with generated masks (0.0172). Several conditions share an underlying recording.
-
-Run the [replay script](run.sh) with a checkout at the pinned revision and an output directory. The native trajectories in this comparison were previously archived. The SDK used the local GPU. The directory holds the original SDK matrices and each worker’s metrics for all conditions. [Independent rescoring](independent-audit.json) · [Decomposition of the four remaining error gaps](../development-error-components/README.md)

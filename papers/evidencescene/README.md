@@ -21,7 +21,7 @@ V3 established the shared reconstruction for operators and agents. V4 developmen
 
 ## Shared spatial state
 
-The manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy SIRA simulator runs, the unchanged-target control and two YCB development replays. [Current manuscript](evidencescene.pdf) · [Tagged v3.2.0rc1 paper](https://github.com/tiwater/evidencescene/releases/download/v3.2.0rc1/evidencescene.pdf) · [SIRA endpoints](../../docs/benchmarks/sira-retarget.json) · [Candidate tracking measurements](../../benchmarks/receipts/v3.2-development/rc1-default-tracking.json)
+The manuscript reports how an operator can select a measured vertex and how a planning agent checks that selection before dispatch. It includes six paired-policy SIRA simulator runs, the unchanged-target control and two YCB development replays. [Current manuscript](evidencescene.pdf) · [Tagged v3.2.0rc1 paper](https://github.com/tiwater/evidencescene/releases/download/v3.2.0rc1/evidencescene.pdf) · [SIRA endpoints](../../docs/benchmarks/sira-retarget.json)
 
 ## Scope and evidence status
 
@@ -34,8 +34,6 @@ The rc3 evaluation compares the optional oriented-texture tracker, the SDK defau
 The rc2 evaluation adds same-GPU masked Open3D odometry, paired SDK handoff timings and an end-to-end browser integration trial. [Recorded results](../../benchmarks/receipts/v3.2-rc2/)
 
 The v3.3 update adds revision-pinned 3D spatial relations (`evidencescene.spatial_relations`) and layered 3D structural affordances (`evidencescene.affordance`, backed by the dataset-derived 41-archetype catalog `evidencescene/data/default_affordance_catalog.json` and lightweight Route-B `project_2d_part_hints_to_3d` hooks), including frozen-code blinded transport panels (12/12 TP, 4/4 TN, 0 FP, 8/8 withheld-views unknown), LIBERO-Pro Long 6/6 recovery under unavailable second destination requery with 0 actions on occlusion controls, and 2/2 hollow-bowl rim grasps on seen and held-out layouts. Physical target-hardware receipts remain an explicit open deployment blocker.
-
-The [product and evidence review](../../docs/documentation-audit-v3.md) covers integration findings on main after v3.2.0rc1.
 
 The claims in this preprint are supported by the figures and tables
 vendored here and by the benchmark evidence directory under `benchmarks/`.

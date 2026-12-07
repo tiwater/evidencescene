@@ -1,6 +1,0 @@
-{
-  "revision": "74e877a89acd4a8c0f0786b291bf281ee347a36c",
-  "configuration": "isolated Git archive; native extension built in place; optional learned models unset",
-  "result": "211 passed, 2 warnings in 12.19s",
-  "log_sha256": "c6bdbc9efd4856b41f1328038658400481c75e40faa874e821e275da4cb8da48"
-}

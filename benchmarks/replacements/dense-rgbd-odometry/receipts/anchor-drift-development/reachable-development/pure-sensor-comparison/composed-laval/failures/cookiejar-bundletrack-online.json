@@ -1,9 +1,0 @@
-{
-  "scene": "cookiejar",
-  "arm": "bundletrack-online",
-  "exit_code": 255,
-  "reason": "CUDA out of memory",
-  "last_error": "/home/hugh/tc/ticos-edge/artifacts/evaluation/registration-retention-native-rebuild-20261101/native-build/source/BundleTrack/src/cuda/CUDACache.cu(110) : cudaSafeCall() Runtime API error 2: out of memory.",
-  "log_sha256": "7c76e6cb75a19c0a9b6c176c261055d85dc4eb620c9b970664ea80caab2c93f5",
-  "free_mib_at_start": 6068
-}

@@ -1,5 +1,0 @@
-# Prospective small-surface initialization transfer
-
-All three SDK revisions frozen before examining these four recordings produced identical pose rows on the same T4. Every registered SDK/native pair completed. The audit from `9316da3` to `b8f3faf` found zero additions, removals or revisions in 32 tracks. The earlier transfer study’s initialization improvement did not transfer to these actions.
-
-Against the pinned native baseline this SDK’s paired recording-balanced ADD AUC gain was +0.00208 [+0.00104, +0.00313] across all tracks. The grasped subgroup gain was −0.00471 [−0.01036, +0.00094]. The SDK published 2,237 of 2,300 labeled poses, native published 2,287, and the severe rotation counts were zero and 28. End-to-end throughput was 6.47 versus 2.90 FPS. Grasped-subgroup p95 update latency was 876 versus 331 ms. The full stream counts, startup, latency and host/GPU resource measurements are in `summary.json`. `paired-sdk-change-audit.json` verifies the absence of SDK pose changes against the preceding frozen worker. The five-cohort development improvements on later revisions were measured separately.

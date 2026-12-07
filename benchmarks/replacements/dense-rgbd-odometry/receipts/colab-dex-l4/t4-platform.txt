@@ -1,3 +1,0 @@
-CPU(s):                                  8
-Model name:                              Intel(R) Xeon(R) CPU @ 2.00GHz
-Tesla T4, 15360 MiB, 580.82.07

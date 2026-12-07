@@ -1,9 +1,0 @@
-# Hand motion during gaps in object tracking
-
-A GPU hand landmarker processed all 16 camera clips in the eight opened DexYCB transfer recordings. The diagnostic reused the measured-hand estimator from the alternate SDK. At the latest primary observation with reliable target ranges and a measured hand, it attached the object's pose to the palm. During an omission it transferred the pose by the current palm motion. A second rule required attachment to agree with observed object motion at two earlier anchors, with current finger motion, and with measured target surfaces at both ends.
-
-Across all 60 tracks, 329 of 360 missing primary observations had one detected hand, 82 provided nearby metric hand measurements and 50 also had sufficient measured object surface points. A palm-only attachment added 72 scored poses beyond measured flow. Median ADD for these additions was 129.1 mm. One rotation exceeded 90°, with a maximum of 104.7°. The verified-attachment rule added zero. Both variants retained the ten existing measured-flow poses in this panel.
-
-In the longest native-only interval (48 observations), a hand was detected on every frame. On 43 of them, the hand and target surface had metric measurements. The last eligible hand anchor was frame 24. The palm and distal finger motions disagreed by about 50–82° on the sampled frames 34, 38, 42, 46, 50, 54, 58, 62, 66 and 70. Hand visibility alone did not establish a rigid attachment across the grasp change. The palm-only outputs carry enough error to exclude this rule from the candidate.
-
-[Public hand observations](hand-observations.tar.gz) · [Ungated diagnostic](contact-only/) · [Verified attachment](verified-attachment/) · [Collector and evaluator](../../../moving-camera/native-development/shared-start-errors/contact_motion_observability.py) · [GPU landmark extraction](../../../verified-planar-grasp/observed_hands.py)

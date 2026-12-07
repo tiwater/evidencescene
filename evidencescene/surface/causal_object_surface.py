@@ -231,7 +231,6 @@ class CausalObjectSurface:
         self._shadow_retired_correction = shadow_retired_correction
         # QUARANTINED offline reproduction only: failed to remove the target
         # XY extrema while reducing other support. Never enabled by live factory.
-        # docs/operations/retired-mask-conflict-shadow-decision-20261017.json
         if type(shadow_retired_mask_conflict)is not bool or (shadow_retired_mask_conflict and not shadow_retired_correction):
             raise ValueError('Explicit retired-mask shadow requires original retired correction')
         self._shadow_retired_mask_conflict=shadow_retired_mask_conflict

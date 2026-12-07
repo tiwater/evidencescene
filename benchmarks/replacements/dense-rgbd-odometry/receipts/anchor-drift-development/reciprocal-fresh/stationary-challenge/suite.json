@@ -1,8 +1,0 @@
-{
-  "revision": "b4977ddbe895715fa342d308d8b24a9e2a955851",
-  "test_command": "python -m pytest tests -q",
-  "source": "isolated git archive with native extension built in place",
-  "profile": "optional depth, flow and grasp models unset",
-  "result": "210 passed, 2 warnings in 12.07s",
-  "log_sha256": "5b3c031071cc9fd5a767ea87abd7104f1d70e5555e0dc3cd813a9dc742e86a0c"
-}

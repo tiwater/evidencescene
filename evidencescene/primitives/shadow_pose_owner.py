@@ -31,7 +31,7 @@ CONTROLLED_REANCHOR_REASONS = frozenset(
     }
 )
 
-# Explicitly rejected as re-anchor triggers (see tools/patches/README.md).
+# Explicitly rejected as re-anchor triggers.
 REJECTED_REANCHOR_REASONS = frozenset(
     {
         "sam_depth_support_insufficient",

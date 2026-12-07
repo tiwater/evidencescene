@@ -1,9 +1,0 @@
-{
-  "scene": "clock-full",
-  "arm": "bundletrack",
-  "exit_code": 255,
-  "reason": "CUDA out of memory",
-  "last_error": "(325) : cudaSafeCall() Runtime API error 2: out of memory.",
-  "log_sha256": "f6dc40d2fb917e267e2f640671198367461b725f29907959969f1eadb25580b5",
-  "free_mib_at_start": 6068
-}

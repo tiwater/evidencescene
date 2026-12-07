@@ -1,7 +1,4 @@
-"""Offline adapter only; never allocates or mutates a surface or estimates pose.
-
-Producer/owner: docs/operations/supplemental-surface-packet-design-20261023.json.
-"""
+"""Offline adapter only; never allocates or mutates a surface or estimates pose."""
 import numpy as np
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput

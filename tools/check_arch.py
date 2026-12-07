@@ -25,6 +25,23 @@ PKG_ROOT = REPO_ROOT / "evidencescene"
 
 EXTERNAL_PROJECT_MODULES = frozenset({"benchmarks", "examples", "sira", "tests", "tools"})
 THIN_CLIENT_FORBIDDEN_DEPS = frozenset({"cv2", "scipy", "torch", "PIL", "timm", "numpy"})
+FORBIDDEN_BENCHMARK_AND_SIM_TOKENS: tuple[str, ...] = (
+    "robocasa",
+    "robocoliseum",
+    "robodojo",
+    "simplerenv",
+    "libero",
+    "geniesim",
+    "robotarena",
+    "robolab",
+    "pandaomron",
+    "arx5",
+    "widowx",
+    "agibot",
+    "maniskill",
+    "robosuite",
+    "_check_success",
+)
 
 # Core packages checked strictly for ALL intra-package cycles (including function-local imports)
 STRICT_INTRA_DAG_PACKAGES: frozenset[str] = frozenset(
@@ -98,6 +115,12 @@ def main(argv: list[str] | None = None) -> int:
         edges.setdefault(src_pkg, set())
 
         src_text = path.read_text(encoding="utf-8")
+        lower_text = src_text.lower()
+        for tok in FORBIDDEN_BENCHMARK_AND_SIM_TOKENS:
+            if tok.lower() in lower_text:
+                errors.append(
+                    f"[anti-cheat-purity] {rel} contains forbidden benchmark/embodiment/oracle token `{tok}`"
+                )
         line_count = len(src_text.splitlines())
         pkg_sizes.setdefault(src_pkg, []).append((line_count, str(rel)))
 

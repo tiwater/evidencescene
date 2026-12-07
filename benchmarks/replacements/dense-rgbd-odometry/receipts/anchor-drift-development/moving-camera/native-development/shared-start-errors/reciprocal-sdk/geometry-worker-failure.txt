@@ -1,7 +1,0 @@
-  File "/home/hugh/tc/evidencescene-reciprocal-foreground-pose/benchmarks/replacements/dense-rgbd-odometry/ycbm_validation.py", line 518, in <module>
-  File "/home/hugh/tc/evidencescene-reciprocal-foreground-pose/benchmarks/replacements/dense-rgbd-odometry/ycbm_validation.py", line 196, in run
-  File "/home/hugh/tc/evidencescene-reciprocal-foreground-pose/evidencescene/tracking/multiview_rgbd.py", line 284, in track_registered
-  File "/home/hugh/tc/evidencescene-reciprocal-foreground-pose/evidencescene/tracking/multiview_rgbd.py", line 460, in _recover_occluded_shape
-  File "/home/hugh/tc/evidencescene-reciprocal-foreground-pose/evidencescene/tracking/multiview_rgbd.py", line 358, in track_registered
-    self._motion_hypotheses.get_flow_model, self._awaits_measured_link)
-AttributeError: 'NoneType' object has no attribute 'get_flow_model'

@@ -1,3 +1,0 @@
-CPU(s):                                  12
-Model name:                              Intel(R) Xeon(R) CPU @ 2.20GHz
-NVIDIA L4, 23034 MiB, 580.82.07

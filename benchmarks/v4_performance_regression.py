@@ -12,7 +12,7 @@ Covers all 6 v4-performance Beads acceptance criteria on fixed hardware & determ
 Run:
     /home/hugh/tc/evidencescene/.venv/bin/python benchmarks/v4_performance_regression.py \
         --out-json benchmarks/receipts/v4/performance-regression.json \
-        --out-md docs/benchmarks/v4-performance-regression.md
+        --out-md benchmarks/receipts/v4/v4-performance-regression.md
 """
 
 from __future__ import annotations

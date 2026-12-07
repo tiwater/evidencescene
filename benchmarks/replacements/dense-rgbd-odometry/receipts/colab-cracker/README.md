@@ -1,7 +1,0 @@
-# Same-host cracker-box reorientation replay
-
-The sequence was selected because the archived BundleTrack trajectory scored higher on it. The three workers ran sequentially on one dedicated Tesla T4. All 375 decoded RGB, depth and reference-mask frames and the calibration matched the registered local scoring copy. Each worker hashed the inputs before timing the corresponding registered update. The boot digest is identical across the three resource receipts. Only the independent local scorer opened the pose annotations and object model. The SDK archive comes from the revision in `sdk-commit.txt`. Native library digests and Python package versions are included.
-
-`paired-score.json` reports failure-inclusive ADD AUC, coverage, published rotation errors above 90 degrees, wall-time quantiles, process RSS and sampled per-process GPU allocation. Each compressed pose file contains all 375 timestamped rows, including initialization. The worker hashes apply to the decompressed bytes. The fresh BundleTrack result can differ from the archived same-host RTX 5090 result.
-
-The project Drive notebook can retain SDK and native results between sessions. On this headless T4 the Drive mount was unavailable. The sensor-only data restored directly from the publisher produced both the local decoded observation digest and identical transfer packet checksums. [Dataset source](https://github.com/wenbowen123/iros20-6d-pose-tracking#data-download)
