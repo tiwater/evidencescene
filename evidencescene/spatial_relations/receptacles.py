@@ -461,6 +461,8 @@ class ReceptacleRegistryMixin:
         baseline_cursor: SceneCursor | None = None,
         source_entity_id: str | None = None,
         views: Sequence[CalibratedCameraObservation] = (),
+        preserve_floor_z: bool = False,
+        preserve_rim_z: bool = False,
     ) -> ReceptacleModel3D:
         rec_mode, _ = _normalize_receptacle_modes(mode_override if mode_override is not None else region.mode)
         ox0, ox1, oy0, oy1 = (float(v) for v in region.outer_bounds_xy_m)
@@ -482,11 +484,12 @@ class ReceptacleRegistryMixin:
                 # Auto-peel outer container walls from calibrated RGB-D heightfield when caller provided outer bounds only
                 if views:
                     pitch = 0.005
+                    z_min_auto = min(sup_z, floor_z) - 0.05 if preserve_floor_z else min(sup_z - 0.65, floor_z - 0.05)
                     zmax, obs = build_world_heightfield(
                         views,
                         bounds_xy_m=(ox0, ox1, oy0, oy1),
-                        z_min_m=min(sup_z, floor_z) - 0.05,
-                        z_max_m=max(rim_z, floor_z) + 0.16,
+                        z_min_m=z_min_auto,
+                        z_max_m=max(rim_z, floor_z, sup_z) + 0.16,
                         pitch_m=pitch,
                     )
                     if obs.any():
@@ -494,14 +497,16 @@ class ReceptacleRegistryMixin:
                         cx0_i, cx1_i = max(1, nx // 4), max(2, (3 * nx) // 4)
                         cy0_i, cy1_i = max(1, ny // 4), max(2, (3 * ny) // 4)
                         core_obs = obs[cx0_i:cx1_i, cy0_i:cy1_i]
-                        if core_obs.any():
+                        if core_obs.any() and not preserve_floor_z:
                             floor_z = float(np.percentile(zmax[cx0_i:cx1_i, cy0_i:cy1_i][core_obs], 15))
                         perim_mask = obs.copy()
                         perim_mask[cx0_i:cx1_i, cy0_i:cy1_i] = False
-                        if perim_mask.any():
+                        if perim_mask.any() and not preserve_rim_z:
                             rim_est = float(np.percentile(zmax[perim_mask], 90))
                             if rim_est > floor_z + 0.012:
                                 rim_z = max(rim_z, rim_est)
+                        if not preserve_rim_z and floor_z < sup_z - 0.005:
+                            rim_z = max(rim_z, sup_z)
                         wall_thr = floor_z + max(0.015, 0.35 * max(0.0, rim_z - floor_z))
                         wall_mask = obs & (zmax >= wall_thr)
                         insets: list[float] = []
@@ -582,6 +587,8 @@ class ReceptacleRegistryMixin:
         mode: str | None = None,
         wall_peel_m: float | None = None,
         cursor: SceneCursor | None = None,
+        preserve_floor_z: bool = False,
+        preserve_rim_z: bool = False,
     ) -> ReceptacleModel3D:
         """Register or update an explicit 3D region, sync its first-class ReceptacleModel3D, and capture baseline heightfield."""
         rec = self._resolve_record(cursor)
@@ -593,6 +600,8 @@ class ReceptacleRegistryMixin:
             wall_peel_m=wall_peel_m,
             baseline_cursor=rec.cursor if rec is not None else self.store.snapshot().cursor,
             views=views_list,
+            preserve_floor_z=preserve_floor_z,
+            preserve_rim_z=preserve_rim_z,
         )
         synced_region = WorkspaceRegion3D(
             region_id=str(region.region_id),
@@ -694,6 +703,13 @@ class ReceptacleRegistryMixin:
         holes_filled_pixels = 0
         bounds_unioned = False
         footprint_expanded = False
+        partial_3d_coverage = False
+        mask_projection_fused = False
+        mask_3d_depth_coverage: float | None = None
+        mask_3d_hull_coverage: float | None = None
+        mask_projection_z_m: float | None = None
+        interior_depth_unobserved = False
+        receptacle_reobs_hint: dict[str, Any] | None = None
 
         # Parse optional explicit bounds/center independently so polygon/mask inputs never silently discard them
         explicit_box_xy: tuple[float, float, float, float] | None = None
@@ -722,7 +738,7 @@ class ReceptacleRegistryMixin:
         if has_mask_inputs:
             if rec is None or not rec.views:
                 raise ValueError("register_receptacle with mask_bool_hw/mask_hints requires ingested calibrated views")
-            resolved_masks: list[tuple[str, np.ndarray]] = []
+            resolved_masks: list[tuple[str, np.ndarray, bool]] = []
             if mask_bool_hw is not None:
                 if camera_id is not None and str(camera_id).strip():
                     cid_m = str(camera_id).strip()
@@ -738,7 +754,7 @@ class ReceptacleRegistryMixin:
                     raise ValueError(
                         f"mask_bool_hw shape {m_arr.shape} mismatches camera {cid_m!r} depth shape {v_m.depth_m.shape}"
                     )
-                resolved_masks.append((cid_m, m_arr))
+                resolved_masks.append((cid_m, m_arr, False))
 
             for mh in mask_hints or ():
                 if isinstance(mh, Mapping):
@@ -765,7 +781,7 @@ class ReceptacleRegistryMixin:
                         raise ValueError(
                             f"mask_hints mask shape {m_h.shape} mismatches camera {mh_cid!r} depth shape {v_h.depth_m.shape}"
                         )
-                    resolved_masks.append((mh_cid, m_h))
+                    resolved_masks.append((mh_cid, m_h, False))
                 elif mh_bbox is not None and len(mh_bbox) == 4:
                     h_d, w_d = v_h.depth_m.shape
                     x0_b = max(0, min(w_d - 1, int(round(float(mh_bbox[0])))))
@@ -774,16 +790,22 @@ class ReceptacleRegistryMixin:
                     y1_b = max(y0_b + 1, min(h_d, int(round(float(mh_bbox[3])))))
                     m_b = np.zeros((h_d, w_d), dtype=bool)
                     m_b[y0_b:y1_b, x0_b:x1_b] = True
-                    resolved_masks.append((mh_cid, m_b))
+                    resolved_masks.append((mh_cid, m_b, True))
 
             mask_pts_chunks: list[np.ndarray] = []
-            for cid_k, m_k in resolved_masks:
+            closed_masks: list[tuple[str, np.ndarray, bool]] = []
+            total_mask_px = 0
+            valid_mask_depth_px = 0
+            for cid_k, m_k, is_bbox_k in resolved_masks:
                 if not np.any(m_k):
                     continue
                 # Morphological hole-closing so foreground items sitting on a plate/towel/bin
                 # never carve holes out of the frame-0 receptacle mask footprint!
                 m_closed = ndimage.binary_fill_holes(m_k)
                 holes_filled_pixels += int(np.count_nonzero(m_closed & (~m_k)))
+                closed_masks.append((cid_k, m_closed, is_bbox_k))
+                total_mask_px += int(np.count_nonzero(m_closed))
+                valid_mask_depth_px += int(np.count_nonzero(m_closed & rec.views[cid_k].effective_valid_mask()))
                 ys_k, xs_k = np.nonzero(m_closed)
                 if len(ys_k) == 0:
                     continue
@@ -799,93 +821,175 @@ class ReceptacleRegistryMixin:
                 )
                 if len(pts_k) > 0:
                     mask_pts_chunks.append(pts_k)
-            if not mask_pts_chunks:
-                raise ValueError(
-                    f"Insufficient valid calibrated 3D depth points (0) inside receptacle mask for {receptacle_id!r}"
-                )
-            mask_pts = np.vstack(mask_pts_chunks)
+            mask_3d_depth_coverage = valid_mask_depth_px / float(max(1, total_mask_px))
+            all_bbox_only = bool(closed_masks) and all(b for _, _, b in closed_masks)
+
+            def _project_closed_masks_hull(z_plane_m: float) -> tuple[tuple[float, float], ...] | None:
+                proj_chunks: list[np.ndarray] = []
+                for cid_p, m_cl_p, _ in closed_masks:
+                    er = ndimage.binary_erosion(m_cl_p)
+                    bndry = m_cl_p & (~er)
+                    vs_p, us_p = np.nonzero(bndry if np.any(bndry) else m_cl_p)
+                    if len(vs_p) > 600:
+                        step_p = max(1, len(vs_p) // 600)
+                        vs_p = vs_p[::step_p]
+                        us_p = us_p[::step_p]
+                    xy_p = rec.views[cid_p].project_pixels_to_z_plane_xy(vs_p, us_p, float(z_plane_m))
+                    if len(xy_p) >= 3:
+                        proj_chunks.append(xy_p)
+                if not proj_chunks:
+                    return None
+                all_xy_p = np.vstack(proj_chunks)
+                if float(np.ptp(all_xy_p[:, 0])) > 1.25 or float(np.ptp(all_xy_p[:, 1])) > 1.25:
+                    return None
+                return _convex_hull_2d_ccw(all_xy_p)
+
+            mask_pts = np.vstack(mask_pts_chunks) if mask_pts_chunks else np.empty((0, 3), dtype=np.float64)
+            clean_pts = np.empty((0, 3), dtype=np.float64)
+            mask_hull_xy: tuple[tuple[float, float], ...] | None = None
             if len(mask_pts) < 12:
-                raise ValueError(
-                    f"Insufficient valid calibrated 3D depth points ({len(mask_pts)}) inside receptacle mask for {receptacle_id!r}"
+                z_fallback = (
+                    float(rim_z_m)
+                    if rim_z_m is not None
+                    else (
+                        float(floor_z_m)
+                        if floor_z_m is not None
+                        else (float(support_plane_z_m) if support_plane_z_m is not None else None)
+                    )
                 )
-            # Reject extreme Z spikes & detached mask-edge outlier speckles via 1 cm 2D connected component
-            z_q02, z_q98 = np.percentile(mask_pts[:, 2], (2.0, 98.0))
-            in_z_m = (mask_pts[:, 2] >= z_q02 - 0.15) & (mask_pts[:, 2] <= z_q98 + 0.15)
-            clean_pts = mask_pts[in_z_m] if int(np.sum(in_z_m)) >= 12 else mask_pts
-            cc_cell = 0.010
-            cx0_m = float(clean_pts[:, 0].min())
-            cy0_m = float(clean_pts[:, 1].min())
-            cix = np.floor((clean_pts[:, 0] - cx0_m) / cc_cell).astype(int)
-            ciy = np.floor((clean_pts[:, 1] - cy0_m) / cc_cell).astype(int)
-            nx_m = int(cix.max()) + 1
-            ny_m = int(ciy.max()) + 1
-            if nx_m <= 400 and ny_m <= 400:
-                occ_m = np.zeros((nx_m, ny_m), dtype=bool)
-                occ_m[cix, ciy] = True
-                grp_m = ndimage.binary_dilation(occ_m, iterations=1)
-                lbl_m, n_lbl_m = ndimage.label(grp_m)
-                if n_lbl_m >= 1:
-                    pt_lbl = lbl_m[cix, ciy]
-                    counts_m = np.bincount(pt_lbl)
-                    counts_m[0] = 0
-                    best_lbl = int(np.argmax(counts_m))
-                    if counts_m[best_lbl] >= 12:
-                        clean_pts = clean_pts[pt_lbl == best_lbl]
-            if len(clean_pts) < 12:
-                raise ValueError(
-                    f"Insufficient coherent 3D points ({len(clean_pts)}) inside receptacle mask for {receptacle_id!r}"
-                )
-            full_hull_xy = _convex_hull_2d_ccw(clean_pts[:, :2])
-            if full_hull_xy is None:
-                raise ValueError(f"Could not fit non-degenerate 2D hull from receptacle mask for {receptacle_id!r}")
-            mask_hull_xy = full_hull_xy
-            # For containers, snap loose masks/bboxes tightly onto the raised 3D rim/wall points so
-            # surrounding tabletop bleed pixels are stripped automatically without hurting tight masks.
-            if rec_mode == "container":
-                z_base_ref = (
-                    float(support_plane_z_m)
-                    if support_plane_z_m is not None
-                    else float(np.percentile(clean_pts[:, 2], 10.0))
-                )
-                raised_mask = clean_pts[:, 2] >= (z_base_ref + 0.014)
-                if int(np.sum(raised_mask)) >= 12:
-                    raised_hull_xy = _convex_hull_2d_ccw(clean_pts[raised_mask, :2])
-                    if raised_hull_xy is not None:
-                        a_full = abs(_polygon_signed_area_xy(full_hull_xy))
-                        a_raised = abs(_polygon_signed_area_xy(raised_hull_xy))
-                        if a_full > 1e-6 and a_raised >= 0.25 * a_full:
-                            mask_hull_xy = raised_hull_xy
-                            in_r_hull, _ = _points_in_polygon_and_edge_dist(clean_pts[:, :2], mask_hull_xy)
-                            if int(np.sum(in_r_hull)) >= 12:
-                                clean_pts = clean_pts[in_r_hull]
+                proj_fb = _project_closed_masks_hull(z_fallback) if (z_fallback is not None and not all_bbox_only) else None
+                if proj_fb is None:
+                    raise ValueError(
+                        f"Insufficient valid calibrated 3D depth points ({len(mask_pts)}) inside receptacle mask for {receptacle_id!r}"
+                    )
+                mask_hull_xy = proj_fb
+                partial_3d_coverage = True
+                mask_projection_fused = True
+                mask_3d_hull_coverage = 0.0
+                mask_projection_z_m = z_fallback
+                interior_depth_unobserved = rec_mode == "container"
+            else:
+                # Reject extreme Z spikes & detached mask-edge outlier speckles via 1 cm 2D connected component
+                z_q02, z_q98 = np.percentile(mask_pts[:, 2], (2.0, 98.0))
+                in_z_m = (mask_pts[:, 2] >= z_q02 - 0.15) & (mask_pts[:, 2] <= z_q98 + 0.15)
+                clean_pts = mask_pts[in_z_m] if int(np.sum(in_z_m)) >= 12 else mask_pts
+                cc_cell = 0.010
+                cx0_m = float(clean_pts[:, 0].min())
+                cy0_m = float(clean_pts[:, 1].min())
+                cix = np.floor((clean_pts[:, 0] - cx0_m) / cc_cell).astype(int)
+                ciy = np.floor((clean_pts[:, 1] - cy0_m) / cc_cell).astype(int)
+                nx_m = int(cix.max()) + 1
+                ny_m = int(ciy.max()) + 1
+                if nx_m <= 400 and ny_m <= 400:
+                    occ_m = np.zeros((nx_m, ny_m), dtype=bool)
+                    occ_m[cix, ciy] = True
+                    grp_m = ndimage.binary_dilation(occ_m, iterations=1)
+                    lbl_m, n_lbl_m = ndimage.label(grp_m)
+                    if n_lbl_m >= 1:
+                        pt_lbl = lbl_m[cix, ciy]
+                        counts_m = np.bincount(pt_lbl)
+                        counts_m[0] = 0
+                        best_lbl = int(np.argmax(counts_m))
+                        if counts_m[best_lbl] >= 12:
+                            clean_pts = clean_pts[pt_lbl == best_lbl]
+                if len(clean_pts) < 12:
+                    raise ValueError(
+                        f"Insufficient coherent 3D points ({len(clean_pts)}) inside receptacle mask for {receptacle_id!r}"
+                    )
+                full_hull_xy = _convex_hull_2d_ccw(clean_pts[:, :2])
+                if full_hull_xy is None:
+                    raise ValueError(f"Could not fit non-degenerate 2D hull from receptacle mask for {receptacle_id!r}")
+                mask_hull_xy = full_hull_xy
+                # For dense-depth containers, snap loose masks/bboxes tightly onto raised 3D rim/wall points so
+                # surrounding tabletop bleed pixels are stripped automatically without collapsing sparse-stereo walls.
+                if rec_mode == "container" and (mask_3d_depth_coverage >= 0.55 or all_bbox_only):
+                    z_base_ref = (
+                        float(support_plane_z_m)
+                        if support_plane_z_m is not None
+                        else float(np.percentile(clean_pts[:, 2], 10.0))
+                    )
+                    raised_mask = clean_pts[:, 2] >= (z_base_ref + 0.014)
+                    if int(np.sum(raised_mask)) >= 12:
+                        raised_hull_xy = _convex_hull_2d_ccw(clean_pts[raised_mask, :2])
+                        if raised_hull_xy is not None:
+                            a_full = abs(_polygon_signed_area_xy(full_hull_xy))
+                            a_raised = abs(_polygon_signed_area_xy(raised_hull_xy))
+                            if a_full > 1e-6 and a_raised >= 0.25 * a_full:
+                                mask_hull_xy = raised_hull_xy
+                                in_r_hull, _ = _points_in_polygon_and_edge_dist(clean_pts[:, :2], mask_hull_xy)
+                                if int(np.sum(in_r_hull)) >= 12:
+                                    clean_pts = clean_pts[in_r_hull]
+
+                # Sparse-stereo coverage audit against calibrated 2D mask ray-plane projection (es-4b8)
+                if rec_mode == "container":
+                    z_proj_ref = (
+                        float(rim_z_m)
+                        if rim_z_m is not None
+                        else float(np.percentile(clean_pts[:, 2], 88.0))
+                    )
+                else:
+                    z_proj_ref = (
+                        float(floor_z_m)
+                        if floor_z_m is not None
+                        else (
+                            float(support_plane_z_m)
+                            if support_plane_z_m is not None
+                            else float(np.median(clean_pts[:, 2]))
+                        )
+                    )
+                proj_hull_xy = _project_closed_masks_hull(z_proj_ref)
+                if proj_hull_xy is not None:
+                    a_3d = abs(_polygon_signed_area_xy(mask_hull_xy))
+                    a_proj = abs(_polygon_signed_area_xy(proj_hull_xy))
+                    mask_3d_hull_coverage = (a_3d / a_proj) if a_proj > 1e-6 else 1.0
+                    used_3d_cov = len(clean_pts) / float(max(1, total_mask_px))
+                    if (
+                        mask_3d_hull_coverage < 0.50
+                        and min(mask_3d_depth_coverage, used_3d_cov) < 0.65
+                        and not all_bbox_only
+                    ):
+                        partial_3d_coverage = True
+                        fused_hull = _convex_hull_2d_ccw(
+                            np.vstack([np.asarray(mask_hull_xy, dtype=np.float64), np.asarray(proj_hull_xy, dtype=np.float64)])
+                        )
+                        if fused_hull is not None:
+                            mask_hull_xy = fused_hull
+                            mask_projection_fused = True
+                            mask_projection_z_m = z_proj_ref
+            assert mask_hull_xy is not None
             if poly_from_arg is not None:
                 merged_pm = _convex_hull_2d_ccw(np.vstack([np.asarray(poly_from_arg, dtype=np.float64), np.asarray(mask_hull_xy, dtype=np.float64)]))
                 outer_poly_xy = merged_pm if merged_pm is not None else poly_from_arg
                 fit_source = "polygon+mask_rgbd"
             else:
                 outer_poly_xy = mask_hull_xy
-                fit_source = "mask_rgbd"
+                fit_source = "mask_rgbd+calibrated_projection" if mask_projection_fused else "mask_rgbd"
             xs_p = [p[0] for p in outer_poly_xy]
             ys_p = [p[1] for p in outer_poly_xy]
             outer_xy = (float(min(xs_p)), float(max(xs_p)), float(min(ys_p)), float(max(ys_p)))
 
-            # Infer support, floor, and rim elevations from the masked 3D points
-            _, pt_edge_d = _points_in_polygon_and_edge_dist(clean_pts[:, :2], outer_poly_xy)
-            span_min_m = max(1e-3, min(outer_xy[1] - outer_xy[0], outer_xy[3] - outer_xy[2]))
-            perim_sel = pt_edge_d <= min(0.035, 0.25 * span_min_m)
-            core_sel = pt_edge_d > min(0.030, 0.20 * span_min_m)
-            if inferred_sup is None:
-                inferred_sup = float(np.percentile(clean_pts[:, 2], 5.0))
-            if inferred_floor is None:
-                if int(np.sum(core_sel)) >= 8:
-                    inferred_floor = float(np.percentile(clean_pts[core_sel, 2], 12.0))
-                else:
-                    inferred_floor = float(np.percentile(clean_pts[:, 2], 10.0))
-            if inferred_rim is None:
-                if int(np.sum(perim_sel)) >= 8:
-                    inferred_rim = float(np.percentile(clean_pts[perim_sel, 2], 92.0))
-                else:
-                    inferred_rim = float(np.percentile(clean_pts[:, 2], 92.0))
+            if len(clean_pts) >= 12:
+                _, pt_edge_d = _points_in_polygon_and_edge_dist(clean_pts[:, :2], outer_poly_xy)
+                span_min_m = max(1e-3, min(outer_xy[1] - outer_xy[0], outer_xy[3] - outer_xy[2]))
+                perim_sel = pt_edge_d <= min(0.035, 0.25 * span_min_m)
+                core_sel = pt_edge_d > min(0.030, 0.20 * span_min_m)
+                if inferred_sup is None:
+                    inferred_sup = float(np.percentile(clean_pts[:, 2], 5.0))
+                if inferred_floor is None:
+                    if int(np.sum(core_sel)) >= 8:
+                        inferred_floor = float(np.percentile(clean_pts[core_sel, 2], 12.0))
+                    elif rec_mode == "container" and support_plane_z_m is not None:
+                        inferred_floor = min(float(support_plane_z_m), float(np.percentile(clean_pts[:, 2], 10.0)))
+                        interior_depth_unobserved = True
+                    else:
+                        inferred_floor = float(np.percentile(clean_pts[:, 2], 10.0))
+                        if rec_mode == "container":
+                            interior_depth_unobserved = True
+                if inferred_rim is None:
+                    if int(np.sum(perim_sel)) >= 8:
+                        inferred_rim = float(np.percentile(clean_pts[perim_sel, 2], 92.0))
+                    else:
+                        inferred_rim = float(np.percentile(clean_pts[:, 2], 92.0))
 
         # Union polygon/mask footprint with explicitly declared bounds/center+half_extents when requested
         if explicit_box_xy is not None:
@@ -1024,10 +1128,11 @@ class ReceptacleRegistryMixin:
             z_lo_p = min(
                 float(inferred_sup) if inferred_sup is not None else -0.5,
                 float(inferred_floor) if inferred_floor is not None else -0.5,
-            ) - 0.05
+            ) - (0.65 if (rec_mode == "container" and floor_z_m is None) else 0.05)
             z_hi_p = max(
                 float(inferred_rim) if inferred_rim is not None else 0.6,
                 float(inferred_floor) if inferred_floor is not None else 0.6,
+                float(inferred_sup) if inferred_sup is not None else 0.6,
             ) + 0.16
             if inferred_sup is None and inferred_floor is None and inferred_rim is None:
                 z_lo_p, z_hi_p = -0.5, 1.5
@@ -1084,7 +1189,29 @@ class ReceptacleRegistryMixin:
 
         sup_z = float(inferred_sup if inferred_sup is not None else (inferred_floor if inferred_floor is not None else 0.0))
         fl_z = float(inferred_floor if inferred_floor is not None else sup_z)
-        rm_z = float(inferred_rim if inferred_rim is not None else (fl_z + 0.06 if rec_mode == "container" else fl_z))
+        if inferred_rim is not None:
+            rm_z = float(inferred_rim)
+        elif rec_mode == "container":
+            rm_z = max(fl_z + 0.06, sup_z) if fl_z < sup_z - 0.005 else (fl_z + 0.06)
+        else:
+            rm_z = fl_z
+        # Preserve non-zero cavity opening height for recessed containers (floor_z_m < support_plane_z_m)
+        if rec_mode == "container" and fl_z < sup_z - 0.005 and rim_z_m is None:
+            rm_z = max(rm_z, sup_z)
+        if rec_mode == "container" and (rm_z - fl_z) < 0.010 and interior_depth_unobserved:
+            partial_3d_coverage = True
+        if partial_3d_coverage and rec is not None:
+            ctr_x = 0.5 * (outer_xy[0] + outer_xy[1])
+            ctr_y = 0.5 * (outer_xy[2] + outer_xy[3])
+            receptacle_reobs_hint = {
+                "missing_evidence": [f"receptacle_3d_depth:{receptacle_id}"],
+                "target_entity_id": str(entity_id) if entity_id is not None else None,
+                "region_id": str(receptacle_id),
+                "recommended_camera_role": "mobile",
+                "recommended_camera_id": self._select_mobile_camera_id(rec),
+                "recommended_viewpoint_xyz_m": [round(ctr_x, 4), round(ctr_y, 4), round(rm_z + 0.35, 4)],
+                "reason": "Sparse 3D depth covered only part of the receptacle mask; opening bounded using calibrated mask ray-plane projection (no fabricated depth). Re-observe from above for dense cavity depth.",
+            }
         src_obs = (
             next(iter(rec.supporting.values()))
             if (rec is not None and rec.supporting)
@@ -1122,6 +1249,8 @@ class ReceptacleRegistryMixin:
             mode=rec_mode,
             wall_peel_m=eff_peel_arg,
             cursor=cursor,
+            preserve_floor_z=(floor_z_m is not None or fl_z < sup_z - 0.005),
+            preserve_rim_z=(rim_z_m is not None),
         )
 
         interior_poly_xy: tuple[tuple[float, float], ...] | None = None
@@ -1156,6 +1285,14 @@ class ReceptacleRegistryMixin:
                 "holes_filled_pixels": int(holes_filled_pixels),
                 "bounds_unioned": bool(bounds_unioned),
                 "footprint_expanded": bool(footprint_expanded),
+                "partial_3d_coverage": bool(partial_3d_coverage),
+                "mask_projection_fused": bool(mask_projection_fused),
+                "mask_3d_depth_coverage": round(float(mask_3d_depth_coverage), 4) if mask_3d_depth_coverage is not None else None,
+                "mask_3d_hull_coverage": round(float(min(1.0, mask_3d_hull_coverage)), 4) if mask_3d_hull_coverage is not None else None,
+                "mask_projection_z_m": round(float(mask_projection_z_m), 5) if mask_projection_z_m is not None else None,
+                "recessed_container": bool(rec_mode == "container" and fl_z < sup_z - 0.005),
+                "reobservation_hint": receptacle_reobs_hint,
+                "fabricated_depth": False,
             }
             receptacle = ReceptacleModel3D(
                 receptacle_id=receptacle.receptacle_id,
@@ -1187,12 +1324,24 @@ class ReceptacleRegistryMixin:
                 center_xy_m=receptacle.center_xy_m,
                 source_observation=src_obs,
             )
-        elif entity_id is not None or footprint_expanded or bounds_unioned or holes_filled_pixels > 0:
+        elif (
+            entity_id is not None
+            or footprint_expanded
+            or bounds_unioned
+            or holes_filled_pixels > 0
+            or partial_3d_coverage
+            or (rec_mode == "container" and fl_z < sup_z - 0.005)
+        ):
             rec_meta = {
                 **dict(receptacle.metrics),
                 "holes_filled_pixels": int(holes_filled_pixels),
                 "bounds_unioned": bool(bounds_unioned),
                 "footprint_expanded": bool(footprint_expanded),
+                "partial_3d_coverage": bool(partial_3d_coverage),
+                "mask_projection_fused": bool(mask_projection_fused),
+                "recessed_container": bool(rec_mode == "container" and fl_z < sup_z - 0.005),
+                "reobservation_hint": receptacle_reobs_hint,
+                "fabricated_depth": False,
             }
             receptacle = ReceptacleModel3D(
                 receptacle_id=receptacle.receptacle_id,

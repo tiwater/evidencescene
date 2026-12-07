@@ -264,6 +264,8 @@ class VolumetricQueriesMixin:
         support_plane_z_m: float | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         use_merged_region_memory: bool = True,
+        exclude_goal_radius_m: float = 0.0,
+        exclude_target_xyz_m: Sequence[float] | None = None,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
@@ -447,6 +449,8 @@ class VolumetricQueriesMixin:
                 support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
                 robot_link_capsules_world=query_robot_capsules or None,
                 region_free_memories=region_free_memories or None,
+                exclude_goal_radius_m=exclude_goal_radius_m,
+                exclude_target_xyz_m=exclude_target_xyz_m,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
@@ -488,6 +492,8 @@ class VolumetricQueriesMixin:
                 support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
                 robot_link_capsules_world=query_robot_capsules or None,
                 region_free_memories=region_free_memories or None,
+                exclude_goal_radius_m=exclude_goal_radius_m,
+                exclude_target_xyz_m=exclude_target_xyz_m,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(

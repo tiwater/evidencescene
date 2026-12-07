@@ -1191,6 +1191,8 @@ class SceneService:
                 support_plane_z_m=float(sup_z) if sup_z is not None else None,
                 robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
                 use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
+                exclude_goal_radius_m=float(p.get("exclude_goal_radius_m", 0.0)),
+                exclude_target_xyz_m=p.get("exclude_target_xyz_m"),
             )
             return _wrap(res, at_cur)
 
@@ -1525,6 +1527,33 @@ class SceneService:
             cf, cf_ver = rt.resolve_clearance_field_for_cursor(cf_cur) if check_nc else (None, None)
             max_jaw_raw = p.get("max_jaw_width_m")
             reach = ReachCapabilitySpec.from_payload(p)
+            eff_entity_masks: dict[str, np.ndarray] = {}
+            raw_emb = p.get("entity_mask_by_camera")
+            if isinstance(raw_emb, Mapping):
+                for cid_e, m_e in raw_emb.items():
+                    if m_e is not None:
+                        eff_entity_masks[str(cid_e)] = np.asarray(m_e, dtype=bool)
+            raw_mhints = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+            if raw_mhints:
+                rec_m = ev._resolve_record(at_cur)
+                views_m = rec_m.views if rec_m is not None else {}
+                for mh in raw_mhints:
+                    mh_cid = str(mh.get("camera_id") if isinstance(mh, Mapping) else getattr(mh, "camera_id", "")).strip()
+                    mh_mask = mh.get("mask_bool_hw") if isinstance(mh, Mapping) else getattr(mh, "mask_bool_hw", None)
+                    mh_bbox = mh.get("bbox_xyxy") if isinstance(mh, Mapping) else getattr(mh, "bbox_xyxy", None)
+                    if not mh_cid and len(views_m) == 1:
+                        mh_cid = next(iter(views_m.keys()))
+                    if mh_cid and mh_mask is not None:
+                        eff_entity_masks[mh_cid] = np.asarray(mh_mask, dtype=bool)
+                    elif mh_cid and mh_bbox is not None and len(mh_bbox) == 4 and mh_cid in views_m:
+                        h_d, w_d = views_m[mh_cid].depth_m.shape
+                        x0_b = max(0, min(w_d - 1, int(round(float(mh_bbox[0])))))
+                        y0_b = max(0, min(h_d - 1, int(round(float(mh_bbox[1])))))
+                        x1_b = max(x0_b + 1, min(w_d, int(round(float(mh_bbox[2])))))
+                        y1_b = max(y0_b + 1, min(h_d, int(round(float(mh_bbox[3])))))
+                        m_b = np.zeros((h_d, w_d), dtype=bool)
+                        m_b[y0_b:y1_b, x0_b:x1_b] = True
+                        eff_entity_masks[mh_cid] = m_b
             res = aff.query_entity_affordances(
                 str(p["entity_id"]),
                 intent=str(p.get("intent", "grasp")),
@@ -1547,6 +1576,7 @@ class SceneService:
                 clearance_field=cf,
                 clearance_field_version=cf_ver,
                 robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                entity_mask_by_camera=eff_entity_masks or None,
                 entity_obb=_coerce_obb(p.get("entity_obb")),
                 support_plane_z_m=p.get("support_plane_z_m"),
                 publish_anchors=bool(p.get("publish_anchors", False)),

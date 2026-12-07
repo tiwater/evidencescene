@@ -1058,3 +1058,58 @@ def _is_cluster_receptacle_body(rc: Mapping[str, Any], reg: Mapping[str, Any]) -
     z_p90 = float(np.percentile(pts[:, 2], 90.0))
     return z_p90 <= float(reg["floor_z_m"]) + 0.012
 
+
+def _resolve_swept_goal_exclusion(
+    goal_wp_xyz: np.ndarray,
+    *,
+    exclude_goal_radius_m: float = 0.0,
+    exclude_target_xyz_m: Sequence[float] | None = None,
+    entity_states_3d: Mapping[str, Any] | None = None,
+) -> tuple[np.ndarray, float, list[str]]:
+    """Validate and resolve terminal grasp-target exclusion center, radius, and overlapping compact entity IDs (es-7x6)."""
+    ex_r = float(exclude_goal_radius_m)
+    if not math.isfinite(ex_r) or ex_r < 0.0:
+        raise ValueError("exclude_goal_radius_m must be finite and non-negative")
+    if exclude_target_xyz_m is not None:
+        tgt = np.asarray(exclude_target_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(tgt).all():
+            raise ValueError("exclude_target_xyz_m must contain finite 3D coordinates")
+    else:
+        tgt = np.asarray(goal_wp_xyz, dtype=np.float64).reshape(3).copy()
+    goal_eids: list[str] = []
+    if ex_r > 0.0 and entity_states_3d:
+        for eid, st in entity_states_3d.items():
+            if not hasattr(st, "obb") or st.obb is None:
+                continue
+            ext = st.obb.extents_array()
+            if float(np.max(ext)) > max(0.35, 3.0 * ex_r):
+                continue
+            c = st.obb.center_array()
+            if float(np.linalg.norm(c - tgt)) <= ex_r + 0.5 * float(np.linalg.norm(ext)):
+                goal_eids.append(str(eid))
+    return tgt, ex_r, goal_eids
+
+
+def _classify_swept_collision_phase(
+    first_collision_xyz: tuple[float, float, float] | None,
+    first_collision_seg: int | None,
+    first_collision_dist: float | None,
+    *,
+    goal_ref_xyz: np.ndarray,
+    total_length_m: float,
+    num_segments: int,
+    exclude_goal_radius_m: float,
+    max_capsule_radius_m: float,
+) -> tuple[str | None, float | None]:
+    """Classify a swept collision as ``'transit'`` vs ``'terminal_target'`` with exact ``distance_to_goal_m`` (es-7x6)."""
+    if first_collision_seg is None or first_collision_xyz is None:
+        return None, None
+    c_arr = np.asarray(first_collision_xyz, dtype=np.float64).reshape(3)
+    dist_goal = float(np.linalg.norm(c_arr - goal_ref_xyz))
+    rem_path = max(0.0, float(total_length_m) - float(first_collision_dist or 0.0))
+    term_r = max(0.065, float(exclude_goal_radius_m) + 0.025, float(max_capsule_radius_m) + 0.035)
+    is_final_leg = (int(first_collision_seg) == max(0, int(num_segments) - 1)) or (rem_path <= max(0.08, term_r + 0.02))
+    phase = "terminal_target" if (is_final_leg and dist_goal <= term_r) else "transit"
+    return phase, dist_goal
+
+

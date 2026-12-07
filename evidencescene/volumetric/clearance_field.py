@@ -26,7 +26,11 @@ import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation, Slerp
 
-from evidencescene.volumetric.geometry_ops import _backproject_view_points
+from evidencescene.volumetric.geometry_ops import (
+    _backproject_view_points,
+    _classify_swept_collision_phase,
+    _resolve_swept_goal_exclusion,
+)
 from evidencescene.volumetric.graph_types import (
     CalibratedViewAdapter,
     ObjectState3D,
@@ -147,6 +151,8 @@ class SweptCollisionVerdict:
     latency_ms: float
     reason: str
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    collision_phase: str | None = None  # "transit" | "terminal_target" | None
+    distance_to_goal_m: float | None = None
 
     def __post_init__(self) -> None:
         if self.decision not in CLEARANCE_DECISIONS:
@@ -170,6 +176,8 @@ class SweptCollisionVerdict:
             "first_blocking_segment": self.first_blocking_segment,
             "first_blocking_xyz_m": [round(float(v), 5) for v in self.first_blocking_xyz_m] if self.first_blocking_xyz_m is not None else None,
             "blocking_entity_id": self.blocking_entity_id,
+            "collision_phase": self.collision_phase,
+            "distance_to_goal_m": round(float(self.distance_to_goal_m), 5) if self.distance_to_goal_m is not None else None,
             "segments": [seg.to_dict() for seg in self.segments],
             "reobservation_hint": hint_d,
             "latency_ms": round(float(self.latency_ms), 4),
@@ -1123,6 +1131,8 @@ class VolumetricClearanceField:
         support_plane_z_m: float | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         region_free_memories: Sequence[Mapping[str, Any]] | None = None,
+        exclude_goal_radius_m: float = 0.0,
+        exclude_target_xyz_m: Sequence[float] | None = None,
     ) -> SweptCollisionVerdict:
         """Evaluate tri-state 3D swept collision & clearance along ``waypoints``.
 
@@ -1349,6 +1359,13 @@ class VolumetricClearanceField:
         excluded_tool_voxels = 0
         excluded_support_voxels = 0
         excluded_robot_capsule_voxels = 0
+        excluded_goal_voxels = 0
+        goal_ref_xyz, goal_excl_r, goal_excl_ids = _resolve_swept_goal_exclusion(
+            wps[-1][:3, 3],
+            exclude_goal_radius_m=exclude_goal_radius_m,
+            exclude_target_xyz_m=exclude_target_xyz_m,
+            entity_states_3d=entity_states_3d,
+        )
         active_robot_caps = normalize_world_capsules(robot_link_capsules_world)
         if snap is not None and snap.robot_link_capsules_world:
             active_robot_caps = tuple(dict.fromkeys([*active_robot_caps, *snap.robot_link_capsules_world]))
@@ -1360,7 +1377,7 @@ class VolumetricClearanceField:
             eff_support_z = float(support_plane_z_m) if support_plane_z_m is not None else 0.0
             support_z_cutoff = eff_support_z + ex_sup_m
 
-        if (excl_obbs or excl_spheres or excl_tool_capsules or active_robot_caps or support_z_cutoff is not None) and len(occ_xyz) > 0:
+        if (excl_obbs or excl_spheres or excl_tool_capsules or active_robot_caps or support_z_cutoff is not None or goal_excl_r > 0.0) and len(occ_xyz) > 0:
             in_held = _mask_in_held_excluded_volumes(occ_xyz)
             in_tool = _mask_in_tool_excluded_volumes(occ_xyz)
             in_rcap = (
@@ -1377,12 +1394,18 @@ class VolumetricClearanceField:
                 if support_z_cutoff is not None
                 else np.zeros((len(occ_xyz),), dtype=bool)
             )
-            in_ex = in_held | in_tool | in_rcap | in_support
+            in_goal = (
+                (np.sum((occ_xyz - goal_ref_xyz[None, :]) ** 2, axis=1) <= (goal_excl_r * goal_excl_r))
+                if goal_excl_r > 0.0
+                else np.zeros((len(occ_xyz),), dtype=bool)
+            )
+            in_ex = in_held | in_tool | in_rcap | in_support | in_goal
             if np.any(in_ex):
                 excluded_held_voxels = int(np.sum(in_held))
                 excluded_tool_voxels = int(np.sum(in_tool & (~in_held)))
                 excluded_robot_capsule_voxels = int(np.sum(in_rcap & (~in_held) & (~in_tool)))
                 excluded_support_voxels = int(np.sum(in_support & (~in_held) & (~in_tool) & (~in_rcap)))
+                excluded_goal_voxels = int(np.sum(in_goal & (~in_held) & (~in_tool) & (~in_rcap) & (~in_support)))
                 occ_xyz = occ_xyz[~in_ex]
                 tree = cKDTree(occ_xyz, balanced_tree=False, compact_nodes=False, leafsize=24) if len(occ_xyz) > 0 else None
 
@@ -1497,11 +1520,13 @@ class VolumetricClearanceField:
         # when opt-in `exclude_initial_tool_volume=True` actually excluded self-voxels there — never clearing
         # an unobserved blind pocket where 0 self-voxels existed!) are self-cleared so carrying an object or
         # unmasked close-up gripper pixels never trigger a false 0-step `unknown`.
-        if (excl_obbs or excl_spheres or (excl_tool_capsules and excluded_tool_voxels > 0)) and np.any(~free_flat_all):
+        if (excl_obbs or excl_spheres or (excl_tool_capsules and excluded_tool_voxels > 0) or (goal_excl_r > 0.0 and excluded_goal_voxels > 0)) and np.any(~free_flat_all):
             unfree_idx = np.flatnonzero(~free_flat_all)
             self_occ = _mask_in_held_excluded_volumes(probes_flat[unfree_idx])
             if excl_tool_capsules and excluded_tool_voxels > 0:
                 self_occ |= _mask_in_tool_excluded_volumes(probes_flat[unfree_idx])
+            if goal_excl_r > 0.0 and excluded_goal_voxels > 0:
+                self_occ |= np.sum((probes_flat[unfree_idx] - goal_ref_xyz[None, :]) ** 2, axis=1) <= ((goal_excl_r + 0.010) ** 2)
             if np.any(self_occ):
                 free_flat_all[unfree_idx[self_occ]] = True
         # Start-pose robot self-masking: probes strictly inside V_tool(T0) that project onto a localized
@@ -1729,12 +1754,28 @@ class VolumetricClearanceField:
                 "unobserved_centroid_xyz_m": [round(v, 5) for v in u_ctr],
             }
 
+        collision_phase, dist_to_goal_m = _classify_swept_collision_phase(
+            first_block_xyz if overall_decision == "blocked" else None,
+            first_block_seg if overall_decision == "blocked" else None,
+            first_collision_dist if overall_decision == "blocked" else None,
+            goal_ref_xyz=goal_ref_xyz,
+            total_length_m=total_length,
+            num_segments=len(seg_pairs),
+            exclude_goal_radius_m=goal_excl_r,
+            max_capsule_radius_m=max(cap_radii),
+        )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         verdict_metrics: dict[str, Any] = {
             "clearance_field_version": resolved_version,
             "occupied_voxel_count": int(len(occ_xyz)),
             "excluded_held_voxel_count": int(excluded_held_voxels),
             "excluded_tool_voxel_count": int(excluded_tool_voxels),
+            "excluded_goal_voxel_count": int(excluded_goal_voxels),
+            "excluded_goal_entity_ids": sorted(goal_excl_ids),
+            "exclude_goal_radius_m": float(goal_excl_r),
+            "exclude_target_xyz_m": [round(float(v), 5) for v in goal_ref_xyz] if (exclude_target_xyz_m is not None or goal_excl_r > 0.0) else None,
+            "collision_phase": collision_phase,
+            "distance_to_goal_m": round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
             "excluded_robot_capsule_voxel_count": int(
                 excluded_robot_capsule_voxels + (snap.robot_capsule_filtered_points if snap is not None else 0)
             ),
@@ -1777,6 +1818,8 @@ class VolumetricClearanceField:
             latency_ms=elapsed_ms,
             reason=overall_reason,
             metrics=verdict_metrics,
+            collision_phase=collision_phase,
+            distance_to_goal_m=dist_to_goal_m,
         )
 
     def get_occupied_points_world(

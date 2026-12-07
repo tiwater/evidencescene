@@ -555,6 +555,53 @@ class CalibratedCameraObservation:
         v = float(opt[1] * fy / z + cy)
         return (u, v, z)
 
+    def pixel_rays_world(
+        self,
+        vs: np.ndarray,
+        us: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return ``(origin_w (3,), unit_dirs_w (N, 3))`` for calibrated pixel coordinates ``(vs, us)``."""
+        origin_w = np.asarray(self.camera_position_m, dtype=np.float64)
+        vs_arr = np.asarray(vs, dtype=np.float64).ravel()
+        us_arr = np.asarray(us, dtype=np.float64).ravel()
+        if len(vs_arr) == 0:
+            return origin_w, np.empty((0, 3), dtype=np.float64)
+        fx, fy, cx, cy = self.intrinsics_tuple
+        xc = (us_arr - cx) / fx
+        yc = (vs_arr - cy) / fy
+        if self.camera_convention == "opengl":
+            dirs_c = np.column_stack([xc, -yc, -np.ones_like(xc)])
+        else:
+            dirs_c = np.column_stack([xc, yc, np.ones_like(xc)])
+        dirs_c /= np.maximum(np.linalg.norm(dirs_c, axis=1, keepdims=True), 1e-12)
+        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        dirs_w = dirs_c @ rot.T
+        return origin_w, dirs_w
+
+    def project_pixels_to_z_plane_xy(
+        self,
+        vs: np.ndarray,
+        us: np.ndarray,
+        z_plane_m: float,
+        *,
+        min_abs_dz: float = 0.14,
+        max_range_m: float = 3.5,
+    ) -> np.ndarray:
+        """Intersect calibrated camera rays for pixels ``(vs, us)`` with horizontal plane ``z = z_plane_m``."""
+        origin_w, dirs_w = self.pixel_rays_world(vs, us)
+        if len(dirs_w) == 0:
+            return np.empty((0, 2), dtype=np.float64)
+        dz = dirs_w[:, 2]
+        delta_z = float(z_plane_m) - float(origin_w[2])
+        ok = (dz * delta_z > 0.0) & (np.abs(dz) >= float(min_abs_dz))
+        if not np.any(ok):
+            return np.empty((0, 2), dtype=np.float64)
+        t = delta_z / dz[ok]
+        in_rng = (t >= 0.04) & (t <= float(max_range_m))
+        if not np.any(in_rng):
+            return np.empty((0, 2), dtype=np.float64)
+        return origin_w[:2][None, :] + t[in_rng, None] * dirs_w[ok][in_rng, :2]
+
     def effective_valid_mask(self) -> np.ndarray:
         """Boolean mask of valid depth pixels respecting sensor range, valid_mask, and robot/exclude mask."""
         d = self.depth_m

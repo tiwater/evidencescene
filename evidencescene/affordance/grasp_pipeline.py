@@ -183,6 +183,126 @@ def canonicalize_affordance_intent(intent: str | None) -> str:
     return "grasp"
 
 
+def _estimate_mask_base_contact(
+    views: Sequence[Any],
+    entity_mask_by_camera: Mapping[str, np.ndarray] | None,
+    support_z: float,
+) -> list[dict[str, Any]]:
+    """Project each masked camera's bottom-contact band onto the support plane for parallax cone validation (es-q56)."""
+    if not entity_mask_by_camera or not views:
+        return []
+    views_by_id = {str(getattr(v, "camera_id", "")): v for v in views}
+    estimates: list[dict[str, Any]] = []
+    for cid, raw_m in entity_mask_by_camera.items():
+        view = views_by_id.get(str(cid))
+        if view is None or not hasattr(view, "project_pixels_to_z_plane_xy"):
+            continue
+        m_arr = np.asarray(raw_m, dtype=bool)
+        if m_arr.shape != view.depth_m.shape:
+            continue
+        vs_all, us_all = np.nonzero(m_arr)
+        if len(vs_all) < 12:
+            continue
+        v_min, v_max = int(vs_all.min()), int(vs_all.max())
+        bot_band = max(2, int(round(0.10 * max(1, v_max - v_min))))
+        bot_sel = vs_all >= (v_max - bot_band)
+        vs_b, us_b = vs_all[bot_sel], us_all[bot_sel]
+        # Respect elevated shelves/stacked objects when bottom mask pixels carry valid elevated depth
+        z_contact = float(support_z)
+        valid_m = view.effective_valid_mask()
+        bot_valid = valid_m[vs_b, us_b]
+        if int(np.count_nonzero(bot_valid)) >= 6:
+            pts_bv = view.backproject_pixels(vs_b[bot_valid], us_b[bot_valid])
+            if len(pts_bv) >= 6:
+                z_b_med = float(np.percentile(pts_bv[:, 2], 25.0))
+                if z_b_med > float(support_z) + 0.035:
+                    z_contact = z_b_med
+        bot_xy = view.project_pixels_to_z_plane_xy(vs_b, us_b, z_contact)
+        if len(bot_xy) < 2:
+            continue
+        base_xy = np.median(bot_xy, axis=0)
+        base_width = float(math.hypot(float(np.ptp(bot_xy[:, 0])), float(np.ptp(bot_xy[:, 1]))))
+        # Estimate implied vertical height above base_xy from the top 5% silhouette pixels
+        top_band = max(1, int(round(0.05 * max(1, v_max - v_min))))
+        top_sel = vs_all <= (v_min + top_band)
+        u_top = float(np.median(us_all[top_sel]))
+        v_top = float(np.median(vs_all[top_sel]))
+        o_w, d_top_arr = view.pixel_rays_world(np.array([v_top]), np.array([u_top]))
+        h_implied = 0.0
+        if len(d_top_arr) == 1:
+            d_top = d_top_arr[0]
+            h_sq = float(d_top[0] * d_top[0] + d_top[1] * d_top[1])
+            if h_sq > 1e-6:
+                t_h = float(((base_xy[0] - o_w[0]) * d_top[0] + (base_xy[1] - o_w[1]) * d_top[1]) / h_sq)
+                if t_h > 0.04:
+                    h_implied = max(0.0, float(o_w[2] + t_h * d_top[2]) - z_contact)
+        cam_vec = base_xy - o_w[:2]
+        cam_dist_xy = float(np.linalg.norm(cam_vec))
+        view_dir_xy = (cam_vec / cam_dist_xy) if cam_dist_xy > 1e-4 else np.array([0.0, 0.0], dtype=np.float64)
+        estimates.append(
+            {
+                "camera_id": str(cid),
+                "base_xy": base_xy,
+                "base_width_m": base_width,
+                "z_contact_m": z_contact,
+                "h_implied_m": h_implied,
+                "view_dir_xy": view_dir_xy,
+                "cam_dist_xy_m": cam_dist_xy,
+            }
+        )
+    return estimates
+
+
+def _validate_standing_mask_base_cone(
+    estimates: Sequence[Mapping[str, Any]],
+    geom: EntityGeometry3D,
+) -> dict[str, Any] | None:
+    """Return mismatch details if reconstructed 3D cluster sits outside the calibrated mask base-to-top cone."""
+    if not estimates:
+        return None
+    bx0, bx1, by0, by1 = (float(v) for v in geom.bounds_xyz_m[:4])
+    ctr_xy = (
+        np.array([float(geom.base_contact_xy_m[0]), float(geom.base_contact_xy_m[1])], dtype=np.float64)
+        if geom.base_contact_xy_m is not None
+        else np.array([float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])], dtype=np.float64)
+    )
+    any_consistent = False
+    worst_mismatch: dict[str, Any] | None = None
+    for est in estimates:
+        base_xy = est["base_xy"]
+        base_w = float(est["base_width_m"])
+        view_dir = est["view_dir_xy"]
+        dx_gap = max(0.0, bx0 - float(base_xy[0]), float(base_xy[0]) - bx1)
+        dy_gap = max(0.0, by0 - float(base_xy[1]), float(base_xy[1]) - by1)
+        min_gap = float(math.hypot(dx_gap, dy_gap))
+        delta_xy = ctr_xy - base_xy
+        ctr_dist = float(np.linalg.norm(delta_xy))
+        along_ray = float(np.dot(delta_xy, view_dir))
+        r_base = max(0.035, 0.5 * base_w)
+        behind_mismatch = (
+            float(est["cam_dist_xy_m"]) >= 0.08
+            and along_ray > max(0.045, r_base + 0.025)
+            and min_gap > max(0.035, 0.5 * base_w + 0.015)
+        )
+        far_cone_mismatch = min_gap > max(0.065, r_base + 0.035) and ctr_dist > max(0.075, r_base + 0.045)
+        if behind_mismatch or far_cone_mismatch:
+            if worst_mismatch is None or min_gap > float(worst_mismatch["min_gap_m"]):
+                worst_mismatch = {
+                    "camera_id": est["camera_id"],
+                    "base_xy": base_xy,
+                    "z_contact_m": float(est["z_contact_m"]),
+                    "h_implied_m": float(est["h_implied_m"]),
+                    "min_gap_m": min_gap,
+                    "ctr_dist_m": ctr_dist,
+                    "along_ray_m": along_ray,
+                }
+        else:
+            any_consistent = True
+    if worst_mismatch is not None and not any_consistent:
+        return worst_mismatch
+    return None
+
+
 def run_entity_affordance_query(
     self,
     entity_id: str,
@@ -451,7 +571,17 @@ def run_entity_affordance_query(
         )
         if w_geom is not None:
             geom, (zmax, obs, entity_mask, gx0, gy0) = w_geom, w_grid
+    mask_base_estimates = _estimate_mask_base_contact(recon_views, entity_mask_by_camera, support_z)
     if geom is None:
+        if mask_base_estimates:
+            b0 = mask_base_estimates[0]["base_xy"]
+            hint_xyz = (
+                float(b0[0]),
+                float(b0[1]),
+                float(mask_base_estimates[0]["z_contact_m"]) + max(0.28, float(mask_base_estimates[0]["h_implied_m"]) + 0.16),
+            )
+        else:
+            hint_xyz = (float(raw_seed[0]), float(raw_seed[1]), float(raw_seed[2]) + 0.25)
         return AffordanceQueryVerdict(
             decision="unknown",
             entity_id=entity_id,
@@ -468,8 +598,69 @@ def run_entity_affordance_query(
             freshness_status=fresh_status,
             reason="entity_3d_geometry_not_reconstructible",
             missing_evidence=(f"entity_3d_depth:{entity_id}",),
-            metrics={**fresh_metrics, **intent_metrics},
+            reobservation_hint=ReobservationHint(
+                missing_evidence=(f"entity_3d_depth:{entity_id}",),
+                target_entity_id=entity_id,
+                region_id=None,
+                recommended_camera_role="mobile",
+                recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                recommended_viewpoint_xyz_m=hint_xyz,
+                reason="Sparse or missing 3D depth prevented entity geometry reconstruction; move a mobile/wrist camera closer to observe the target object.",
+            ),
+            metrics={**fresh_metrics, **isolation_metrics, **intent_metrics},
         )
+
+    # Standing-object sparse-stereo parallax cone validation (es-q56):
+    # Never certify decision="ready" in empty air outside the calibrated 2D mask base-to-top cone!
+    if parallax_correction and mask_base_estimates:
+        cone_mismatch = _validate_standing_mask_base_cone(mask_base_estimates, geom)
+        if cone_mismatch is not None:
+            b_xy = cone_mismatch["base_xy"]
+            z_ct = float(cone_mismatch["z_contact_m"])
+            h_imp = float(cone_mismatch["h_implied_m"])
+            return AffordanceQueryVerdict(
+                decision="unknown",
+                entity_id=entity_id,
+                intent=intent,
+                entity_geometry=geom,
+                hollow_rim=None,
+                prior_consistency=empty_prior,
+                proposals=(),
+                approach_clearance=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="standing_object_parallax_mask_base_mismatch",
+                missing_evidence=(f"entity_3d_base_depth:{entity_id}",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"entity_3d_base_depth:{entity_id}",),
+                    target_entity_id=entity_id,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        float(b_xy[0]),
+                        float(b_xy[1]),
+                        float(z_ct + max(0.28, h_imp + 0.16)),
+                    ),
+                    reason="Reconstructed 3D cluster is displaced outside the calibrated 2D mask base-to-top cone (sparse-stereo parallax mismatch); re-observe from a closer or more overhead viewpoint.",
+                ),
+                metrics={
+                    **fresh_metrics,
+                    **isolation_metrics,
+                    **intent_metrics,
+                    "parallax_mask_cone_consistent": False,
+                    "mask_base_contact_xy_m": [round(float(b_xy[0]), 5), round(float(b_xy[1]), 5)],
+                    "mask_base_to_cluster_gap_m": round(float(cone_mismatch["min_gap_m"]), 5),
+                    "mask_base_to_centroid_dist_m": round(float(cone_mismatch["ctr_dist_m"]), 5),
+                    "mask_implied_height_m": round(h_imp, 5),
+                },
+            )
+        b0 = mask_base_estimates[0]["base_xy"]
+        isolation_metrics["parallax_mask_cone_consistent"] = True
+        isolation_metrics["mask_base_contact_xy_m"] = [round(float(b0[0]), 5), round(float(b0[1]), 5)]
 
     hollow = detect_hollow_rim_geometry(
         zmax, entity_mask, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=support_z

@@ -847,6 +847,8 @@ class SceneQueries:
         support_plane_z_m: float | None = None,
         robot_link_capsules_world: Sequence[Any] | None = None,
         use_merged_region_memory: bool = True,
+        exclude_goal_radius_m: float = 0.0,
+        exclude_target_xyz_m: Sequence[float] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         return self._call(
@@ -861,6 +863,8 @@ class SceneQueries:
                 "support_plane_z_m": support_plane_z_m,
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
                 "use_merged_region_memory": bool(use_merged_region_memory),
+                "exclude_goal_radius_m": float(exclude_goal_radius_m),
+                "exclude_target_xyz_m": [float(v) for v in exclude_target_xyz_m] if exclude_target_xyz_m is not None else None,
                 **kwargs,
             },
         )
@@ -1332,6 +1336,8 @@ class SceneQueries:
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,
         wrist_to_tcp_m: float = 0.125,
+        entity_mask_by_camera: Mapping[str, Any] | None = None,
+        mask_hints: Sequence[Any] = (),
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
@@ -1344,6 +1350,18 @@ class SceneQueries:
             finger_pad_length_m=float(finger_pad_length_m),
             wrist_to_tcp_m=float(wrist_to_tcp_m),
         )
+        eff_masks: list[Any] = list(mask_hints or ())
+        if entity_mask_by_camera:
+            for cid_e, m_e in entity_mask_by_camera.items():
+                if m_e is not None:
+                    eff_masks.append(
+                        {
+                            "camera_id": str(cid_e),
+                            "mask_bool_hw": m_e,
+                            "hint_id": f"aff:{entity_id}:{cid_e}",
+                            "source_id": "entity_affordances",
+                        }
+                    )
         return self._call(
             "entity_affordances",
             {
@@ -1361,6 +1379,7 @@ class SceneQueries:
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,
             },
+            mask_hints=eff_masks,
         )
 
     def discover_prior_candidates(
