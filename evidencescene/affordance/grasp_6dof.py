@@ -387,6 +387,15 @@ def _synthesize_reach_aware_6dof_proposals(
         else float(min(eff_max_jaw_m, max(geom.minor_width_m + 0.024, 0.045)))
     )
     ent_r_ctr = math.hypot(float(geom.centroid_xyz_m[0]) - bx_r, float(geom.centroid_xyz_m[1]) - by_r)
+    top_r_ctr = math.hypot(float(geom.top_centroid_xyz_m[0]) - bx_r, float(geom.top_centroid_xyz_m[1]) - by_r)
+    shaft_r_ctr = top_r_ctr
+    if parallax_correction and geom.parallax_corrected:
+        sh_chk = _shaft_xy_at_z(
+            geom,
+            max(float(geom.top_z_m) - max(eff_min_depth_m, 0.018), support_z + float(min_support_clearance_m)),
+        )
+        if sh_chk is not None:
+            shaft_r_ctr = math.hypot(float(sh_chk[0]) - bx_r, float(sh_chk[1]) - by_r)
     reach_metrics: dict[str, Any] = {
         "reach_constrained": True,
         "base_xy_m": [round(bx_r, 5), round(by_r, 5)],
@@ -409,8 +418,22 @@ def _synthesize_reach_aware_6dof_proposals(
             reach_filtered_count += 1
     proposals = in_reach_std
 
-    # If entity center (or all standard proposals) exceeds vertical wrist reach, run Stage A + Stage B
-    if (not proposals or ent_r_ctr > r_vmax) and "body" not in blocked_parts and intent_norm in ("grasp", "transport", "use"):
+    # Only run Stage A (vertical_proximal) + Stage B (tilted_approach) when the entity or a standard
+    # proposal is actually reach-limited relative to r_vertical_max_m; never drag a compact,
+    # non-reach-limited object off-center with parallax_corrected=False when Step 4 rejected for
+    # non-reach reasons (es-niz).
+    is_reach_limited = bool(
+        reach_filtered_count > 0
+        or ent_r_ctr > r_vmax - 1e-4
+        or top_r_ctr > r_vmax - 1e-4
+        or shaft_r_ctr > r_vmax - 1e-4
+    )
+    if (
+        is_reach_limited
+        and (not proposals or ent_r_ctr > r_vmax)
+        and "body" not in blocked_parts
+        and intent_norm in ("grasp", "transport", "use")
+    ):
         e_ix, e_iy = np.where(entity_mask)
         if len(e_ix) > 0:
             ewx = gx0 + (e_ix + 0.5) * pitch

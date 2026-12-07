@@ -1071,8 +1071,52 @@ def reconstruct_entity_geometry_from_rgbd(
                 # All masked cells belong to the entity even if seed is slightly offset from sparse depth
                 ixs_m, iys_m = np.where(occ_ent)
                 picked_m = (occ_ent, ixs_m, iys_m)
-            comp_mask, ixs, iys = picked_m
-            zmax_for_entity = np.where(comp_mask & obs_ent, zmax_ent, zmax)
+            core_comp = picked_m[0]
+            # Absorb directly 8-connected same-height continuation cells in a tight self-silhouette
+            # collar (<= 1-2 cells / <= 6 mm around core_comp, excluding taller walls and exclude_obbs)
+            # so a 1-2 px mask-vs-depth offset or unmasked multi-camera backside cells never leak the
+            # object's own rim into non_entity_obs (es-niz, matching Path 2 L1131-1134).
+            nx_m, ny_m = zmax.shape
+            ent_top_z = float(np.percentile(zmax_ent[core_comp], 95))
+            excluded_bg_m = np.zeros((nx_m, ny_m), dtype=bool)
+            if exclude_obbs:
+                gx_1d_m = x0 + (np.arange(nx_m, dtype=np.float64) + 0.5) * pitch_m
+                gy_1d_m = y0 + (np.arange(ny_m, dtype=np.float64) + 0.5) * pitch_m
+                gx_grid_m, gy_grid_m = np.meshgrid(gx_1d_m, gy_1d_m, indexing="ij")
+                for ex_raw in exclude_obbs:
+                    ex_spec = _normalize_obb_spec(ex_raw)
+                    if ex_spec is None:
+                        continue
+                    ex_xy = _obb_xy_mask_on_grid(ex_spec, gx_grid_m, gy_grid_m, margin_xy_m=-0.002)
+                    excluded_bg_m |= ex_xy & (~core_comp)
+            wall_z_lo_m = ent_top_z + max(0.015, float(obb_margin_z_m))
+            wall_z_hi_m = ent_top_z + 0.14
+            _, tall_wall_obs_m = build_world_heightfield(
+                views,
+                bounds_xy_m=(x0, x1, y0, y1),
+                z_min_m=wall_z_lo_m,
+                z_max_m=wall_z_hi_m,
+                pitch_m=pitch_m,
+            )
+            excluded_bg_m |= tall_wall_obs_m & (~core_comp)
+            collar_iters = max(1, min(2, int(np.floor(0.006 / max(float(pitch_m), 1e-4) + 1e-9))))
+            collar_region = ndimage.binary_dilation(
+                core_comp,
+                structure=np.ones((3, 3), dtype=bool),
+                iterations=collar_iters,
+            )
+            occ_collar = core_comp | (
+                occ & collar_region & (~excluded_bg_m) & (zmax <= wall_z_lo_m)
+            )
+            lbl_col, _ = ndimage.label(occ_collar, structure=np.ones((3, 3), dtype=int))
+            touching_labels_m = set(np.unique(lbl_col[core_comp]).tolist()) - {0}
+            if touching_labels_m:
+                grown_m = core_comp | np.isin(lbl_col, list(touching_labels_m))
+            else:
+                grown_m = core_comp
+            comp_mask = grown_m
+            ixs, iys = np.where(comp_mask)
+            zmax_for_entity = np.where(core_comp & obs_ent, zmax_ent, zmax)
 
     # Path 2: Pillar 1 oriented 3D bounding box constraint (with neighbor & vertical-wall exclusion)
     if comp_mask is None and obb_spec is not None and obb_z_min is not None and obb_z_max is not None:

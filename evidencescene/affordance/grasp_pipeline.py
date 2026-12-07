@@ -1294,7 +1294,7 @@ def run_entity_affordance_query(
                             parallax_corrected=bool(g_verdict.parallax_corrected),
                         )
                     )
-            elif strict_jaw_gate and g_verdict is not None and "jaw" in str(g_verdict.reason).lower():
+            elif strict_jaw_gate and g_verdict is not None and "jaw_width" in str(g_verdict.reason).lower():
                 saw_jaw_width_overflow = True
 
     # 4b. Reach-aware 6-DoF grasp synthesis (es-2j2)
