@@ -57,6 +57,36 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
     snapshot = store.publish_semantics(snapshot.cursor, replace(observation, registered_depth=binding))
     if not indices:
         return snapshot
+
+
+def ground_precomputed_masks(store, snapshot, observation, image, *, camera_path, depth_npz, camera_frame,
+                             masks_by_index, model_tag):
+    """Ground already-segmented per-candidate masks (e.g. from SAM 3) onto registered depth."""
+    calibration = camera_path.read_bytes()
+    camera = json.loads(calibration)
+    if (camera["width"], camera["height"]) != image.size or any(camera.get("distortion", [])):
+        raise ValueError("Expected rectified calibration matching the RGB image")
+    intrinsics = np.array([[camera["focalX"], 0, camera["centerX"]],
+                           [0, camera["focalY"], camera["centerY"]], [0, 0, 1]])
+    with np.load(depth_npz, allow_pickle=False) as data:
+        depth_mm = data["depth_mm"]
+    if depth_mm.shape != (image.height, image.width) or depth_mm.dtype != np.uint16:
+        raise ValueError("Expected registered uint16 depth_mm in the RGB grid")
+    depth_id = hashlib.sha256(depth_mm.tobytes()).hexdigest()
+    calibration_id = hashlib.sha256(calibration).hexdigest()
+    binding = RegisteredDepth(camera_frame, calibration_id, depth_id,
+                              (camera["focalX"], camera["focalY"], camera["centerX"], camera["centerY"]))
+    snapshot = store.publish_semantics(snapshot.cursor, replace(observation, registered_depth=binding))
+    for index in sorted(masks_by_index):
+        mask = np.asarray(masks_by_index[index], dtype=bool)
+        mask_hash = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
+        mask_id = f"{model_tag}/{observation.observation_id}/{index}/{mask_hash}/depth/{depth_id}"
+        snapshot = store.ground_candidate(
+            snapshot.cursor, observation.source_id, observation.observation_id, index,
+            mask_id=mask_id, mask=mask, depth_mm=depth_mm, camera_matrix=intrinsics,
+            camera_frame=camera_frame, calibration_id=calibration_id,
+        )
+    return snapshot
     with torch.inference_mode():
         predictor.set_image(np.array(image))
         for index in indices:
@@ -70,6 +100,36 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
                 mask_id=mask_id, mask=mask, depth_mm=depth_mm, camera_matrix=intrinsics,
                 camera_frame=camera_frame, calibration_id=calibration_id,
             )
+    return snapshot
+
+
+def ground_precomputed_masks(store, snapshot, observation, image, *, camera_path, depth_npz, camera_frame,
+                             masks_by_index, model_tag):
+    """Ground already-segmented per-candidate masks (e.g. from SAM 3) onto registered depth."""
+    calibration = camera_path.read_bytes()
+    camera = json.loads(calibration)
+    if (camera["width"], camera["height"]) != image.size or any(camera.get("distortion", [])):
+        raise ValueError("Expected rectified calibration matching the RGB image")
+    intrinsics = np.array([[camera["focalX"], 0, camera["centerX"]],
+                           [0, camera["focalY"], camera["centerY"]], [0, 0, 1]])
+    with np.load(depth_npz, allow_pickle=False) as data:
+        depth_mm = data["depth_mm"]
+    if depth_mm.shape != (image.height, image.width) or depth_mm.dtype != np.uint16:
+        raise ValueError("Expected registered uint16 depth_mm in the RGB grid")
+    depth_id = hashlib.sha256(depth_mm.tobytes()).hexdigest()
+    calibration_id = hashlib.sha256(calibration).hexdigest()
+    binding = RegisteredDepth(camera_frame, calibration_id, depth_id,
+                              (camera["focalX"], camera["focalY"], camera["centerX"], camera["centerY"]))
+    snapshot = store.publish_semantics(snapshot.cursor, replace(observation, registered_depth=binding))
+    for index in sorted(masks_by_index):
+        mask = np.asarray(masks_by_index[index], dtype=bool)
+        mask_hash = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
+        mask_id = f"{model_tag}/{observation.observation_id}/{index}/{mask_hash}/depth/{depth_id}"
+        snapshot = store.ground_candidate(
+            snapshot.cursor, observation.source_id, observation.observation_id, index,
+            mask_id=mask_id, mask=mask, depth_mm=depth_mm, camera_matrix=intrinsics,
+            camera_frame=camera_frame, calibration_id=calibration_id,
+        )
     return snapshot
 
 
@@ -191,6 +251,10 @@ def detect_view(model, processor, image, content, *, source_id, category=None, d
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
+    parser.add_argument("--backend", choices=("florence2", "sam3"), default="florence2",
+                        help="Detection/segmentation backend (`florence2` + SAM2.1 default, or single-pass `sam3`)")
+    parser.add_argument("--sam3-threshold", type=float, default=0.35,
+                        help="Score threshold for `--backend sam3` concept segmentation")
     parser.add_argument("--cpu-precision", choices=("float32", "bfloat16"), default="float32",
                         help="CPU precision for Florence inference")
     parser.add_argument("--category", help="Filter detections by exact case-insensitive label")
@@ -219,22 +283,51 @@ def main():
         parser.error("--depth-npz and --camera must be supplied together")
     content = args.image.read_bytes()
     image = Image.open(io.BytesIO(content)).convert("RGB")
-    model, processor = load_florence()
-    observation = detect_view(model, processor, image, content, source_id="rgb", category=args.category,
-                              describe=args.describe or bool(args.mentions), sensor_clock=args.sensor_clock,
-                              observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz, scene_caption=args.scene_caption,
-                              locate=args.locate, cpu_precision=args.cpu_precision)
+    sam3_masks_by_index: dict[int, np.ndarray] | None = None
+    model = None
+    if args.backend == "sam3":
+        prompt = args.locate or args.category
+        if not prompt:
+            parser.error("--backend sam3 requires --locate or --category to specify a concept prompt")
+        from evidencescene.perception.sam3_segmenter import SAM3ConceptSegmenter
+
+        seg = SAM3ConceptSegmenter(local_files_only=True)
+        seg_res = seg.segment_text(image, prompt, threshold=args.sam3_threshold)
+        observation = seg_res.to_semantic_observation(
+            source_id="rgb",
+            image_bytes_sha256=hashlib.sha256(content).hexdigest(),
+            sensor_clock=args.sensor_clock,
+            observation_ns=args.observation_ns,
+            inference_precision=f"{seg.device}_sam3",
+        )
+        sam3_masks_by_index = {i: det.mask_bool_hw for i, det in enumerate(seg_res.detections)}
+    else:
+        model, processor = load_florence()
+        observation = detect_view(model, processor, image, content, source_id="rgb", category=args.category,
+                                  describe=args.describe or bool(args.mentions), sensor_clock=args.sensor_clock,
+                                  observation_ns=args.observation_ns, owner_mask_npz=args.owner_mask_npz, scene_caption=args.scene_caption,
+                                  locate=args.locate, cpu_precision=args.cpu_precision)
     if args.compare_depth and any(not 0 <= i < len(observation.candidates) for i in args.compare_depth):
         parser.error("--compare-depth index outside the detected candidate list")
     store = SceneStore("scene")
     snapshot = store.publish_semantics(store.snapshot().cursor, observation)
     if args.depth_npz:
-        del model
-        indices = {i for _, i, _ in snapshot.iter_candidates(args.category, query_phrase=args.locate)}
-        indices.update(args.compare_depth or ())
-        snapshot = ground_matches(store, snapshot, observation, image, camera_path=args.camera,
-                                  depth_npz=args.depth_npz, camera_frame="rgb_optical",
-                                  predictor=load_sam_predictor() if indices else None, indices=sorted(indices))
+        if sam3_masks_by_index is not None:
+            indices = {i for _, i, _ in snapshot.iter_candidates(args.category, query_phrase=args.locate)}
+            indices.update(args.compare_depth or ())
+            selected_masks = {i: sam3_masks_by_index[i] for i in sorted(indices) if i in sam3_masks_by_index}
+            snapshot = ground_precomputed_masks(
+                store, snapshot, observation, image, camera_path=args.camera,
+                depth_npz=args.depth_npz, camera_frame="rgb_optical",
+                masks_by_index=selected_masks, model_tag=observation.model_id,
+            )
+        else:
+            del model
+            indices = {i for _, i, _ in snapshot.iter_candidates(args.category, query_phrase=args.locate)}
+            indices.update(args.compare_depth or ())
+            snapshot = ground_matches(store, snapshot, observation, image, camera_path=args.camera,
+                                      depth_npz=args.depth_npz, camera_frame="rgb_optical",
+                                      predictor=load_sam_predictor() if indices else None, indices=sorted(indices))
         observation = snapshot.semantic_views[observation.source_id]
     matches = [{"candidate_index": index, **asdict(candidate)}
                for _, index, candidate in snapshot.iter_candidates(args.category, mentions=args.mentions, query_phrase=args.locate)]

@@ -1,0 +1,206 @@
+{
+  "schema": "evidencescene.sam3-fast-stereo-ab.v1",
+  "device": "NVIDIA GeForce RTX 4090 D",
+  "peak_torch_vram_mib": 3139.9,
+  "stereo_ab": {
+    "c_fast_foundation_stereo_lr": {
+      "latency_ms_b2_lr": 243.732,
+      "latency_ms_b1_single": 218.509,
+      "provider": "CUDAExecutionProvider",
+      "metrics": {
+        "all_visible": {
+          "valid_coverage": 0.9959,
+          "mae_mm": 0.96,
+          "p90_mm": 2.13
+        },
+        "cardboard_box": {
+          "valid_coverage": 0.9698,
+          "mae_mm": 2.92,
+          "p90_mm": 5.71
+        },
+        "black_bottle": {
+          "valid_coverage": 0.9852,
+          "mae_mm": 3.15,
+          "p90_mm": 7.49
+        },
+        "occluded_rejection_rate": 0.984
+      }
+    },
+    "opencv_sgbm_baseline": {
+      "latency_ms": 28.54,
+      "metrics": {
+        "all_visible": {
+          "valid_coverage": 0.7145,
+          "mae_mm": 21.17,
+          "p90_mm": 37.82
+        },
+        "cardboard_box": {
+          "valid_coverage": 0.8863,
+          "mae_mm": 26.13,
+          "p90_mm": 91.7
+        },
+        "black_bottle": {
+          "valid_coverage": 0.9917,
+          "mae_mm": 15.14,
+          "p90_mm": 24.9
+        },
+        "occluded_rejection_rate": 1.0
+      }
+    }
+  },
+  "combined_e2e_in_es": {
+    "sam3_zero_shot_masks": {
+      "cardboard_box_iou": 0.9723,
+      "cardboard_box_latency_ms": 283.677,
+      "black_bottle_iou": 0.9786,
+      "black_bottle_latency_ms": 131.117
+    },
+    "sgbm_plus_gt_mask_es": {
+      "receptacle_span_xy_m": [
+        0.183,
+        0.152
+      ],
+      "receptacle_span_err_mm": [
+        3.0,
+        12.0
+      ],
+      "receptacle_rim_z_m": 0.0845,
+      "affordance_decision": "unknown",
+      "affordance_reason": "vertical_approach_corridor_unobserved",
+      "affordance_parallax_corrected": null,
+      "affordance_grasp_xy_err_mm": null,
+      "swept_clear_above": "clear",
+      "swept_blocked_through_bottle": "blocked"
+    },
+    "c_fast_stereo_plus_sam3_es": {
+      "receptacle_span_xy_m": [
+        0.181,
+        0.146
+      ],
+      "receptacle_span_err_mm": [
+        1.0,
+        6.0
+      ],
+      "receptacle_rim_z_m": 0.0871,
+      "affordance_decision": "ready",
+      "affordance_reason": "3d_grasp_geometry_and_approach_corridor_certified",
+      "affordance_parallax_corrected": true,
+      "affordance_grasp_xy_err_mm": 8.37,
+      "swept_clear_above": "clear",
+      "swept_blocked_through_bottle": "blocked"
+    }
+  },
+  "sam3_video_to_es_ycb": {
+    "bleach0": {
+      "prompt": "white bleach bottle",
+      "frames": 120,
+      "init_iou": 0.9048,
+      "mean_mask_iou": 0.6924,
+      "sam3_track_p50_ms": 108.5,
+      "vram_allocated_mib_samples": [
+        [
+          10,
+          2710.0
+        ],
+        [
+          40,
+          2736.6
+        ],
+        [
+          80,
+          2736.5
+        ],
+        [
+          119,
+          2738.1
+        ]
+      ],
+      "sam3_to_es": {
+        "add_auc": 0.9762,
+        "adds_auc": 0.9793,
+        "mean_add_mm": 2.38,
+        "coverage": "119/119"
+      },
+      "gt_oracle_to_es": {
+        "add_auc": 0.9741,
+        "adds_auc": 0.9778,
+        "mean_add_mm": 2.59,
+        "coverage": "119/119"
+      }
+    },
+    "cracker_box_reorient": {
+      "prompt": "red cracker box",
+      "frames": 120,
+      "init_iou": 0.8586,
+      "mean_mask_iou": 0.8604,
+      "sam3_track_p50_ms": 111.92,
+      "vram_allocated_mib_samples": [
+        [
+          10,
+          2710.4
+        ],
+        [
+          40,
+          2737.2
+        ],
+        [
+          80,
+          2736.1
+        ],
+        [
+          119,
+          2736.4
+        ]
+      ],
+      "sam3_to_es": {
+        "add_auc": 0.9429,
+        "adds_auc": 0.9597,
+        "mean_add_mm": 5.71,
+        "coverage": "119/119"
+      },
+      "gt_oracle_to_es": {
+        "add_auc": 0.9428,
+        "adds_auc": 0.9598,
+        "mean_add_mm": 5.72,
+        "coverage": "119/119"
+      }
+    },
+    "mustard0": {
+      "prompt": "yellow mustard bottle",
+      "frames": 120,
+      "init_iou": 0.737,
+      "mean_mask_iou": 0.5816,
+      "sam3_track_p50_ms": 108.95,
+      "vram_allocated_mib_samples": [
+        [
+          10,
+          2710.4
+        ],
+        [
+          40,
+          2737.2
+        ],
+        [
+          80,
+          2736.1
+        ],
+        [
+          119,
+          2736.4
+        ]
+      ],
+      "sam3_to_es": {
+        "add_auc": 0.6156,
+        "adds_auc": 0.6297,
+        "mean_add_mm": 56.43,
+        "coverage": "97/119"
+      },
+      "gt_oracle_to_es": {
+        "add_auc": 0.6158,
+        "adds_auc": 0.6295,
+        "mean_add_mm": 55.76,
+        "coverage": "96/119"
+      }
+    }
+  }
+}
