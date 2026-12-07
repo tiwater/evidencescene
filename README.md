@@ -76,7 +76,7 @@ delta = scene.queries.scene_delta(before["cursor"], after["cursor"])
 ## Citation
 
 ```bibtex
-@techreport{tiwater2026evidencescene,
+@techreport{evidencescene2026,
   title       = {{EvidenceScene}: The Spatial Engine for Robot Agents},
   author      = {{Tiwater}},
   institution = {{Tiwater}},
