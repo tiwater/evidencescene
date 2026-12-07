@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks/replacements/dense-rgbd-odometry"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "benchmarks/replacements/dense-rgbd-odometry"))
 from frozen_pose_workers import freeze, identity_digest, verify_raw, verify_row
 
 
 def test_freeze_pure_sensor_worker_rejects_neural_weights():
-    repo = Path(__file__).resolve().parents[1]
+    repo = Path(__file__).resolve().parents[4]
     measured = {
         "gpu": {"name": "NVIDIA L4", "driver": "550.54.15"},
         "workers": {

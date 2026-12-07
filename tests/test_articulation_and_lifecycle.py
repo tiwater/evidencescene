@@ -1,26 +1,10 @@
-"""Unit and failure-mode tests for EvidenceScene v3.6.0 spatial capabilities.
-
-Covers:
-1. Multi-station entity lifecycle (`in_fov_verified`, `remembered_out_of_fov`,
-   `held_by_effector`, `relocated_verified`, `missing_after_revisit`, `unknown`)
-   including revisit occlusion vs clear-ray penetration and SceneStore publication.
-2. Pure-geometry 2D projection (`project_active_entities`) for active/remembered
-   entities, measured affordances, and external 3D trajectory preview points
-   across OpenGL and OpenCV cameras (zero rendering).
-3. Large-travel prismatic articulation (`max_travel_m=0.45`, 0.38 m travel),
-   strict robot `exclude_mask` / `valid_mask` enforcement, and cross-base
-   multi-view dual-door revolute articulation without resetting epoch.
-4. Small 3D-ROI micro-change verification (`assess_local_roi_change`) for 3-8 cm
-   features (depth, appearance, normal tilt, moving camera) with mandatory ray
-   visibility gate (occluded / masked / out-of-FOV -> `decision="unknown"`).
-"""
+"""Multi-station entity lifecycles, 2D projection, local 3D ROI micro-change, and prismatic/revolute articulation."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 import scipy.spatial.transform as st
-
 import evidencescene
 from evidencescene.affordance import AffordanceAnalyzer
 from evidencescene.spatial_relations import (
@@ -31,7 +15,37 @@ from evidencescene.spatial_relations import (
     quat_wxyz_to_rotation_matrix,
 )
 from evidencescene.spatial_state import RevisionConflict, SceneStore
+import math
+import time
+from evidencescene.client import SceneClient
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.service import SceneHTTPServer, SceneService
+from evidencescene.spatial_runtime import PlaneHint
+from evidencescene.volumetric.clearance_field import Capsule3D, mask_points_in_world_capsules
+from evidencescene.volumetric.entity_graph import CalibratedViewAdapter, build_volumetric_entity_graph
+from evidencescene.spatial_runtime import Capsule3D, OrientedBox3D, PlaneHint
+from evidencescene.spatial_state import EntityLifecycleRecord, SceneCapacityError, SceneStore
+import os
+from evidencescene.service import SceneService
+from evidencescene.spatial_relations import (
+    CalibratedCameraObservation,
+    SpatialRelationEvaluator,
+    SupportingObservation,
+    quat_wxyz_to_rotation_matrix,
+    reconstruct_region_from_rgbd,
+)
+from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
+from dataclasses import replace
+from scipy import ndimage
+from evidencescene.spatial_relations.geometry import _inward_inset_polygon_xy
+from evidencescene.spatial_runtime import EntityMaskHint2D, PlaneHint
+from evidencescene.volumetric import Capsule3D
+from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
+from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 
+
+# --- Consolidated from test_v36_spatial_capabilities.py ---
 
 def _look_at_quat_opengl(
     cam_pos: tuple[float, float, float],
@@ -830,22 +844,6 @@ def test_local_roi_change_micro_features_and_mandatory_visibility_gate() -> None
     assert ver_oof.after_visibility == "out_of_fov"
 
 
-def test_v36_version_and_lifecycle_constants() -> None:
-    major, minor = (int(p) for p in evidencescene.__version__.split(".")[:2])
-    assert (major, minor) >= (3, 6)
-    assert ENTITY_LIFECYCLE_STATES >= frozenset(
-        {
-            "in_fov_verified",
-            "remembered_out_of_fov",
-            "held_by_effector",
-            "relocated_verified",
-            "missing_after_revisit",
-            "unknown",
-        }
-    )
-    assert "post_release_settling" in ENTITY_LIFECYCLE_STATES
-
-
 def test_scenestore_lifecycle_sync_and_changes_since() -> None:
     """Adversarial (a): SceneStore.snapshot().entity_lifecycles and changes_since() stay 100% synced (no split-brain)."""
     k = np.array([[150.0, 0.0, 64.0], [0.0, 150.0, 64.0], [0.0, 0.0, 1.0]])
@@ -1154,3 +1152,957 @@ def test_multiview_lifecycle_conflict_downgrades_to_unknown_and_runtime_wiring()
     assert rt.get_entity_lifecycles()["lifecycles"] == {}
     with pytest.raises(RevisionConflict):
         rt.assess_local_roi_change((0.30, 0.00, 0.045), 0.030, before_cursor=s0["cursor"])
+
+
+
+# --- Consolidated from test_v45_rim_pinch_vo_fixtures_and_capsules.py ---
+
+def _look_at(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
+    c = np.asarray(cam_pos, dtype=np.float64)
+    t = np.asarray(target, dtype=np.float64)
+    z = t - c
+    z /= max(1e-9, float(np.linalg.norm(z)))
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if abs(float(np.dot(z, up))) > 0.99:
+        up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    x = np.cross(z, up)
+    x /= max(1e-9, float(np.linalg.norm(x)))
+    y = np.cross(z, x)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = x, y, z, c
+    return T
+
+
+def _se3_from_xyyaw(dx: float, dy: float, dz: float, yaw_deg: float) -> np.ndarray:
+    rad = math.radians(yaw_deg)
+    c, s = math.cos(rad), math.sin(rad)
+    T = np.eye(4, dtype=np.float64)
+    T[0, 0], T[0, 1] = c, -s
+    T[1, 0], T[1, 1] = s, c
+    T[0, 3], T[1, 3], T[2, 3] = dx, dy, dz
+    return T
+
+
+def _render_textured_door_room(
+    camera_id: str,
+    *,
+    T_wc_true: np.ndarray,
+    T_wc_reported: np.ndarray | None = None,
+    hinge_w: tuple[float, float, float],
+    door_len: float = 0.28,
+    door_h: float = 0.38,
+    door_open_deg: float = 0.0,
+    pose_source: str = "calibrated_known",
+    blank_room: bool = False,
+    width: int = 240,
+    height: int = 180,
+    fx: float = 220.0,
+    fy: float = 220.0,
+    observation_ns: int = 1_000_000,
+) -> tuple[CalibratedRGBDFrame, tuple[int, int] | None]:
+    """Raytrace a textured 3D static room (high SIFT + 6-DoF Schur observability) plus a rotating hinged door panel."""
+    cx_p, cy_p = 0.5 * (width - 1), 0.5 * (height - 1)
+    K = np.array([[fx, 0.0, cx_p], [0.0, fy, cy_p], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T = np.asarray(T_wc_true, dtype=np.float64).reshape(4, 4)
+    uu, vv = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    dirs_c = np.stack([(uu - cx_p) / fx, (vv - cy_p) / fy, np.ones_like(uu)], axis=-1).reshape(-1, 3)
+    dirs_w = dirs_c @ T[:3, :3].T
+    ori = T[:3, 3]
+
+    if blank_room:
+        # Pure featureless plane (Schur rank < 6, zero SIFT texture -> guaranteed VO abstention!)
+        depth = np.full((height, width), 1.5, dtype=np.float32)
+        rgb = np.full((height, width, 3), 180, dtype=np.uint8)
+        return (
+            CalibratedRGBDFrame(
+                camera_id=camera_id,
+                rgb_u8=rgb,
+                depth_m=depth,
+                intrinsics_3x3=K,
+                world_from_camera_4x4=T if T_wc_reported is None else T_wc_reported,
+                pose_source=pose_source,
+                observation_ns=observation_ns,
+            ),
+            None,
+        )
+
+    # Richly textured non-planar static 3D blocks + floor + back/side walls -> full 6-DoF Schur rank = 6!
+    dz = dirs_w[:, 2]
+    t_best = np.where(dz < -1e-5, (0.0 - ori[2]) / np.where(dz < -1e-5, dz, -1.0), np.inf)
+    hit_x = ori[0] + t_best * dirs_w[:, 0]
+    hit_y = ori[1] + t_best * dirs_w[:, 1]
+    hit_z = np.zeros_like(hit_x)
+    base_col = np.full((len(dirs_w), 3), (150, 155, 160), dtype=np.float64)
+
+    static_boxes = [
+        # Left back wall + right angled cabinet + overhead beam + 4 textured floor/table landmarks
+        ((-0.65, -0.35, 0.55, 0.95, 0.0, 0.72), (165, 115, 80)),
+        ((-0.25, 0.15, 0.75, 1.05, 0.0, 0.65), (95, 145, 175)),
+        ((0.75, 1.15, 0.45, 0.95, 0.0, 0.70), (145, 165, 95)),
+        ((-0.55, -0.25, 0.05, 0.35, 0.0, 0.34), (195, 90, 95)),
+        ((0.80, 1.05, -0.15, 0.18, 0.0, 0.36), (110, 120, 195)),
+        ((-0.15, 0.25, 0.25, 0.55, 0.0, 0.26), (185, 155, 70)),
+        # Door jamb pillar right at hinge
+        ((hinge_w[0] - 0.06, hinge_w[0], hinge_w[1] - 0.04, hinge_w[1] + 0.04, 0.0, door_h + 0.06), (120, 95, 75)),
+    ]
+    for (x0, x1, y0, y1, z0, z1), col in static_boxes:
+        inv_d = np.where(np.abs(dirs_w) > 1e-9, 1.0 / np.where(np.abs(dirs_w) > 1e-9, dirs_w, 1.0), np.inf)
+        bmin = np.array([x0, y0, z0], dtype=np.float64)
+        bmax = np.array([x1, y1, z1], dtype=np.float64)
+        t1 = (bmin - ori) * inv_d
+        t2 = (bmax - ori) * inv_d
+        tmin = np.max(np.minimum(t1, t2), axis=1)
+        tmax = np.min(np.maximum(t1, t2), axis=1)
+        hit = (tmax >= np.maximum(tmin, 0.05)) & (tmin < t_best)
+        t_best = np.where(hit, tmin, t_best)
+        px = ori[0] + tmin * dirs_w[:, 0]
+        py = ori[1] + tmin * dirs_w[:, 1]
+        pz = ori[2] + tmin * dirs_w[:, 2]
+        hit_x = np.where(hit, px, hit_x)
+        hit_y = np.where(hit, py, hit_y)
+        hit_z = np.where(hit, pz, hit_z)
+        base_col[hit] = col
+
+    # Add deterministic multi-frequency 3D world-locked texture pattern so SIFT finds abundant high-contrast keypoints!
+    fin_hit = np.isfinite(hit_x) & np.isfinite(hit_y) & np.isfinite(hit_z)
+    hx_s = np.where(fin_hit, hit_x, 0.0)
+    hy_s = np.where(fin_hit, hit_y, 0.0)
+    hz_s = np.where(fin_hit, hit_z, 0.0)
+    tex = np.where(
+        fin_hit,
+        42.0 * np.sin(38.0 * hx_s + 21.0 * hy_s) * np.cos(33.0 * hy_s - 29.0 * hz_s)
+        + 28.0 * np.cos(67.0 * hx_s - 53.0 * hz_s) * np.sin(59.0 * hy_s + 41.0 * hx_s)
+        + 18.0 * np.sign(np.sin(24.0 * hx_s) * np.sin(24.0 * hy_s) * np.cos(24.0 * hz_s + 0.4)),
+        0.0,
+    )
+    rgb = np.clip(base_col + tex[:, None] * np.array([1.0, 0.85, 0.70]), 15, 245).astype(np.uint8)
+
+    # Intersect rotating door panel (thickness 2.4 cm, hinged at `hinge_w`, rotated by `-door_open_deg` toward front -Y)
+    ang = math.radians(-door_open_deg)  # closed along +X; swings toward camera (-Y)
+    ux, uy = math.cos(ang), math.sin(ang)
+    nx, ny = -uy, ux
+    h0 = np.asarray(hinge_w, dtype=np.float64)
+    # Transform rays into door-local frame (x along panel, y normal to panel, z vertical)
+    R_d = np.array([[ux, nx, 0.0], [uy, ny, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    ori_l = (ori - h0) @ R_d
+    dirs_l = dirs_w @ R_d
+    inv_dl = np.where(np.abs(dirs_l) > 1e-9, 1.0 / np.where(np.abs(dirs_l) > 1e-9, dirs_l, 1.0), np.inf)
+    dmin = np.array([0.0, -0.012, 0.01], dtype=np.float64)
+    dmax = np.array([door_len, 0.012, door_h], dtype=np.float64)
+    t1d = (dmin - ori_l) * inv_dl
+    t2d = (dmax - ori_l) * inv_dl
+    tmind = np.max(np.minimum(t1d, t2d), axis=1)
+    tmaxd = np.min(np.maximum(t1d, t2d), axis=1)
+    hit_door = (tmaxd >= np.maximum(tmind, 0.05)) & (tmind < t_best)
+    t_best = np.where(hit_door, tmind, t_best)
+    rgb[hit_door] = (205, 165, 115)
+
+    # Compute pixel UV of the door panel center point for registration
+    mid_w = h0 + np.array([0.55 * door_len * ux, 0.55 * door_len * uy, 0.50 * door_h], dtype=np.float64)
+    T_inv = np.linalg.inv(T)
+    mid_c = T_inv[:3, :3] @ mid_w + T_inv[:3, 3]
+    panel_uv: tuple[int, int] | None = None
+    if mid_c[2] > 0.05:
+        u_m = int(round(fx * mid_c[0] / mid_c[2] + cx_p))
+        v_m = int(round(fy * mid_c[1] / mid_c[2] + cy_p))
+        if 3 <= u_m < width - 3 and 3 <= v_m < height - 3:
+            panel_uv = (u_m, v_m)
+
+    depth_m = np.where(np.isfinite(t_best) & (t_best <= 4.5), t_best, 0.0).reshape(height, width).astype(np.float32)
+    return (
+        CalibratedRGBDFrame(
+            camera_id=camera_id,
+            rgb_u8=rgb.reshape(height, width, 3),
+            depth_m=depth_m,
+            intrinsics_3x3=K,
+            world_from_camera_4x4=T if T_wc_reported is None else np.asarray(T_wc_reported, dtype=np.float64).reshape(4, 4),
+            pose_source=pose_source,
+            observation_ns=observation_ns,
+        ),
+        panel_uv,
+    )
+
+
+def test_v45_es_pnh_revolute_fixture_persists_across_vo_epoch_advance_and_abstain_reanchor() -> None:
+    """es-pnh: SE(3) fixture transform across VO-admitted epoch advance (< 2 deg error) + explicit vo_abstained & fast re-anchor."""
+    hinge_0 = (0.32, 0.28, 0.02)
+    T_cam0 = _look_at((0.28, -0.58, 0.42), (0.35, 0.35, 0.22))
+
+    # Epoch 0: closed door (0 deg)
+    f0, uv0 = _render_textured_door_room("head", T_wc_true=T_cam0, hinge_w=hinge_0, door_open_deg=0.0, observation_ns=1_000_000)
+    assert uv0 is not None
+
+    # Base moves rigidly by (+0.14 m X, +0.06 m Y, +8 deg yaw) -> local epoch-1 coordinate frame shifts by inv(T_base)!
+    T_base_motion = _se3_from_xyyaw(0.14, 0.06, 0.0, 8.0)
+    T_new_from_old = np.linalg.inv(T_base_motion)
+    T_cam1_true_in_old = T_base_motion @ T_cam0
+    # In epoch-1 base-centric frame, camera is again at nominal `T_cam0`!
+    T_cam1_nominal_in_new = T_cam0.copy()
+    # VO query carries noisy prior near T_cam1_true_in_old (with slight 3 cm / 2 deg drift) OR nominal pose:
+    # Here we test realistic base-centric VO alignment: frame arrives with `T_cam1_nominal_in_new`, VO aligns to `T_cam1_true_in_old`!
+    f1_vo, _ = _render_textured_door_room(
+        "head",
+        T_wc_true=T_cam1_true_in_old,
+        T_wc_reported=T_cam1_nominal_in_new,
+        hinge_w=hinge_0,
+        door_open_deg=38.0,
+        pose_source="noisy_odometry",
+        observation_ns=2_000_000,
+    )
+    f1_ingest, _ = _render_textured_door_room(
+        "head",
+        T_wc_true=T_cam1_true_in_old,
+        T_wc_reported=T_cam1_nominal_in_new,
+        hinge_w=hinge_0,
+        door_open_deg=38.0,
+        pose_source="calibrated_known",
+        observation_ns=2_100_000,
+    )
+
+    # Expected hinge in epoch-1 base-centric frame
+    h1_expected = T_new_from_old[:3, :3] @ np.asarray(hinge_0) + T_new_from_old[:3, 3]
+
+    # Epoch 2: featureless blank frame triggers VO abstention; then ingest open 45 deg door and re-anchor!
+    f2_blank, _ = _render_textured_door_room(
+        "head",
+        T_wc_true=T_cam1_true_in_old,
+        T_wc_reported=T_cam1_nominal_in_new,
+        hinge_w=hinge_0,
+        pose_source="noisy_odometry",
+        blank_room=True,
+        observation_ns=3_000_000,
+    )
+    f2_ingest, _ = _render_textured_door_room(
+        "head",
+        T_wc_true=T_cam1_true_in_old,
+        T_wc_reported=T_cam1_nominal_in_new,
+        hinge_w=hinge_0,
+        door_open_deg=45.0,
+        pose_source="calibrated_known",
+        observation_ns=3_100_000,
+    )
+
+    client = SceneClient.in_process(SceneService())
+    try:
+        scene = client.open_scene("es_pnh_door_vo")
+        scene.writer.ingest_frames([f0], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
+        reg = scene.writer.register_revolute_fixture(
+            "room_door",
+            camera_id="head",
+            panel_pixel_uv=uv0,
+            hinge_xyz_m=hinge_0,
+            hinge_axis="z",
+            baseline_state="closed",
+        )
+        assert reg["registered"] is True
+        q0 = scene.queries.revolute_articulation("room_door")
+        assert q0["decision"] == "closed" and abs(q0["opening_angle_rad"]) <= math.radians(2.0)
+
+        # 1. VO admitted across move_base epoch advance (epoch 0 -> epoch 1)
+        al1 = scene.queries.align_vo_frame(f1_vo)
+        assert al1["method"] == "rgbd_icp_sift", al1
+        rst1 = scene.reset(reason="move_base")
+        assert rst1["cursor"]["epoch"] == 1
+        assert rst1["fixture_bridge_status"] == "transformed_vo_admitted", rst1
+        assert "room_door" in rst1["preserved_fixtures"]
+
+        scene.writer.ingest_frames([f1_ingest], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
+        q1 = scene.queries.revolute_articulation("room_door")
+        assert q1["decision"] in ("partially_open", "open"), q1
+        assert q1["metrics"]["vo_transformed"] is True
+        assert q1["hinge_xyz_m"] is not None
+        hinge_err = float(np.linalg.norm(np.asarray(q1["hinge_xyz_m"]) - h1_expected))
+        assert hinge_err <= 0.030, f"Transformed hinge error {hinge_err:.4f} m too large: {q1['hinge_xyz_m']} vs {h1_expected}"
+        ang_err_deg = abs(math.degrees(abs(q1["opening_angle_rad"])) - 38.0)
+        assert ang_err_deg <= 2.0, f"Expected < 2 deg opening angle error after VO transform, got {ang_err_deg:.2f} deg ({q1})"
+
+        # 2. VO abstains on epoch reset (epoch 1 -> epoch 2) -> explicit reason='epoch_reset_vo_abstained' + fast re-anchor!
+        al2 = scene.queries.align_vo_frame(f2_blank)
+        assert al2["method"] == "abstained", al2
+        rst2 = scene.reset(reason="move_base")
+        assert rst2["cursor"]["epoch"] == 2
+        assert rst2["fixture_bridge_status"] == "epoch_reset_vo_abstained", rst2
+
+        scene.writer.ingest_frames([f2_ingest], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
+        q2_ab = scene.queries.revolute_articulation("room_door")
+        assert q2_ab["decision"] == "unknown", q2_ab
+        assert q2_ab["reason"] == "epoch_reset_vo_abstained", q2_ab
+
+        # Fast seed-based re-anchoring (preserving fixture_id & closed baseline state)
+        p_closed_ep1 = T_new_from_old[:3, :3] @ np.array([hinge_0[0] + 0.16, hinge_0[1], hinge_0[2] + 0.18]) + T_new_from_old[:3, 3]
+        n_closed_ep1 = T_new_from_old[:3, :3] @ np.array([0.0, -1.0, 0.0])
+        ra = scene.writer.reanchor_revolute_fixture(
+            "room_door",
+            hinge_xyz_m=h1_expected.tolist(),
+            panel_xyz_m=p_closed_ep1.tolist(),
+            closed_panel_normal_xyz=n_closed_ep1.tolist(),
+        )
+        assert ra["reanchored"] is True and ra["baseline_state"] == "closed", ra
+        q2_ok = scene.queries.revolute_articulation("room_door")
+        assert q2_ok["decision"] == "open", q2_ok
+        assert q2_ok["metrics"]["reanchored"] is True
+        ang2_err = abs(math.degrees(abs(q2_ok["opening_angle_rad"])) - 45.0)
+        assert ang2_err <= 2.0, f"Expected < 2 deg error after fast re-anchor, got {ang2_err:.2f} deg ({q2_ok})"
+    finally:
+        client.close()
+
+
+
+# --- Consolidated from test_v47_lru_eviction_revolute_and_swept_clearance.py ---
+
+def _v47_lru_eviction_look_at(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
+    c = np.asarray(cam_pos, dtype=np.float64)
+    t = np.asarray(target, dtype=np.float64)
+    z = t - c
+    z /= max(1e-9, float(np.linalg.norm(z)))
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if abs(float(np.dot(z, up))) > 0.99:
+        up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    x = np.cross(z, up)
+    x /= max(1e-9, float(np.linalg.norm(x)))
+    y = np.cross(z, x)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = x, y, z, c
+    return T
+
+
+def _render_boxes_and_rot_boxes(
+    camera_id: str,
+    *,
+    cam_pos: tuple[float, float, float],
+    target: tuple[float, float, float],
+    boxes: list[tuple[tuple[float, float, float, float, float, float], tuple[int, int, int], str]] = (),
+    rot_boxes: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float], float, tuple[int, int, int], str]] = (),
+    width: int = 200,
+    height: int = 160,
+    fx: float = 240.0,
+    fy: float = 240.0,
+    plane_z: float | None = 0.0,
+    mount: str = "head",
+    max_depth_m: float = 4.0,
+    observation_ns: int = 1_000_000,
+) -> tuple[CalibratedRGBDFrame, dict[str, np.ndarray]]:
+    """Analytical calibrated pinhole raytracer supporting AABBs and yaw-rotated OBBs."""
+    cx, cy = 0.5 * (width - 1), 0.5 * (height - 1)
+    K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T = _v47_lru_eviction_look_at(cam_pos, target)
+    uu, vv = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    dirs_c = np.stack([(uu - cx) / fx, (vv - cy) / fy, np.ones_like(uu)], axis=-1).reshape(-1, 3)
+    dirs_w = dirs_c @ T[:3, :3].T
+    ori = T[:3, 3]
+
+    if plane_z is not None:
+        dz = dirs_w[:, 2]
+        t_best = np.where(dz < -1e-5, (plane_z - ori[2]) / np.where(dz < -1e-5, dz, -1.0), np.inf)
+    else:
+        t_best = np.full(len(dirs_w), np.inf, dtype=np.float64)
+    rgb = np.full((len(dirs_w), 3), (176, 178, 182), dtype=np.uint8)
+    tag_ids = np.full(len(dirs_w), -1, dtype=np.int32)
+    tag_names: list[str] = []
+    tag_to_id: dict[str, int] = {}
+
+    def _tid(tag: str) -> int:
+        if tag not in tag_to_id:
+            tag_to_id[tag] = len(tag_names)
+            tag_names.append(tag)
+        return tag_to_id[tag]
+
+    for (x0, x1, y0, y1, z0, z1), col, tag in boxes:
+        inv_d = np.where(np.abs(dirs_w) > 1e-9, 1.0 / np.where(np.abs(dirs_w) > 1e-9, dirs_w, 1.0), np.inf)
+        bmin = np.array([x0, y0, z0], dtype=np.float64)
+        bmax = np.array([x1, y1, z1], dtype=np.float64)
+        t1 = (bmin - ori) * inv_d
+        t2 = (bmax - ori) * inv_d
+        tmin = np.max(np.minimum(t1, t2), axis=1)
+        tmax = np.min(np.maximum(t1, t2), axis=1)
+        hit = (tmax >= np.maximum(tmin, 0.03)) & (tmin < t_best) & (tmin <= max_depth_m)
+        t_best = np.where(hit, tmin, t_best)
+        rgb[hit] = col
+        tag_ids[hit] = _tid(tag)
+
+    for (bcx, bcy), (hx, hy), (z0, z1), yaw_rad, col, tag in rot_boxes:
+        ca, sa = math.cos(yaw_rad), math.sin(yaw_rad)
+        rel_o = ori - np.array([bcx, bcy, 0.0], dtype=np.float64)
+        ori_l = np.array([ca * rel_o[0] + sa * rel_o[1], -sa * rel_o[0] + ca * rel_o[1], rel_o[2]], dtype=np.float64)
+        dirs_l = np.column_stack(
+            [
+                ca * dirs_w[:, 0] + sa * dirs_w[:, 1],
+                -sa * dirs_w[:, 0] + ca * dirs_w[:, 1],
+                dirs_w[:, 2],
+            ]
+        )
+        inv_dl = np.where(np.abs(dirs_l) > 1e-9, 1.0 / np.where(np.abs(dirs_l) > 1e-9, dirs_l, 1.0), np.inf)
+        bmin_l = np.array([-hx, -hy, z0], dtype=np.float64)
+        bmax_l = np.array([hx, hy, z1], dtype=np.float64)
+        t1 = (bmin_l - ori_l) * inv_dl
+        t2 = (bmax_l - ori_l) * inv_dl
+        tmin = np.max(np.minimum(t1, t2), axis=1)
+        tmax = np.min(np.maximum(t1, t2), axis=1)
+        hit = (tmax >= np.maximum(tmin, 0.03)) & (tmin < t_best) & (tmin <= max_depth_m)
+        t_best = np.where(hit, tmin, t_best)
+        rgb[hit] = col
+        tag_ids[hit] = _tid(tag)
+
+    depth_m = np.where(np.isfinite(t_best) & (t_best <= max_depth_m), t_best, 0.0).reshape(height, width).astype(np.float32)
+    masks = {name: (tag_ids == idx).reshape(height, width) for name, idx in tag_to_id.items()}
+    frame = CalibratedRGBDFrame(
+        camera_id=camera_id,
+        rgb_u8=rgb.reshape(height, width, 3),
+        depth_m=depth_m,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T,
+        min_depth_m=0.03,
+        max_depth_m=max_depth_m,
+        mount=mount,
+        observation_ns=observation_ns,
+    )
+    return frame, masks
+
+
+def _door_rot_box(
+    hinge_xy: tuple[float, float],
+    length_m: float,
+    thickness_m: float,
+    z_range: tuple[float, float],
+    angle_rad: float,
+    rgb: tuple[int, int, int],
+    tag: str,
+) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float], float, tuple[int, int, int], str]:
+    """Create a yaw-rotated door panel box radiating from ``hinge_xy`` along ``angle_rad``."""
+    cx = hinge_xy[0] + 0.5 * length_m * math.cos(angle_rad)
+    cy = hinge_xy[1] + 0.5 * length_m * math.sin(angle_rad)
+    return ((cx, cy), (0.5 * length_m, 0.5 * thickness_m), z_range, angle_rad, rgb, tag)
+
+
+def test_v47_es_ojb_viewpoint_invariant_revolute_static_subtraction_radial_continuity_and_bimodal() -> None:
+    """es-ojb (P1): static side-wall subtraction, <5 deg viewpoint invariance, robot capsule filter, radial continuity & bimodal fail-closed."""
+    hinge = (0.30, 0.20, 0.20)
+    door_len = 0.22
+    door_t = 0.022
+    z_rng = (0.04, 0.36)
+
+    # Static outer cabinet side wall sitting near hinge at ~105 deg (front-left) + rear cabinet side wall (-90 deg)
+    # Without baseline static subtraction, shifting camera toward the side wall caused false-positive open (>100 deg)!
+    front_side_wall = _door_rot_box(
+        hinge[:2], 0.24, 0.024, z_rng, math.radians(-105.0), (135, 130, 125), "static_side_wall"
+    )
+    rear_side_wall = _door_rot_box(
+        hinge[:2], 0.24, 0.024, z_rng, math.radians(90.0), (130, 125, 120), "rear_cabinet_wall"
+    )
+    closed_door = _door_rot_box(hinge[:2], door_len, door_t, z_rng, 0.0, (195, 155, 105), "door")
+    # Open door swung 52 deg outward toward -Y (`angle = -52 deg`, toward camera!)
+    open_door_52 = _door_rot_box(hinge[:2], door_len, door_t, z_rng, math.radians(-52.0), (195, 155, 105), "door")
+
+    # Viewpoints simulating large lateral base translations (+/- 30 cm in X)
+    vp_center = ((0.38, -0.52, 0.24), (0.38, 0.18, 0.20))
+    vp_left = ((0.06, -0.48, 0.24), (0.36, 0.16, 0.20))
+    vp_right = ((0.68, -0.48, 0.24), (0.36, 0.16, 0.20))
+
+    client = SceneClient.in_process(SceneService())
+    try:
+        # (a) Untouched closed door adjacent to static side walls across 3 widely separated viewpoints
+        sc = client.open_scene("v47_ojb_cabinet")
+        f_base, m_base = _render_boxes_and_rot_boxes(
+            "head",
+            cam_pos=vp_center[0],
+            target=vp_center[1],
+            rot_boxes=[closed_door, front_side_wall, rear_side_wall],
+            width=240,
+            height=190,
+            fx=270.0,
+            fy=270.0,
+            observation_ns=1_000_000,
+        )
+        sc.writer.ingest_frames([f_base], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
+        ys_d, xs_d = np.nonzero(m_base["door"])
+        reg = sc.writer.register_revolute_fixture(
+            "right_door",
+            camera_id="head",
+            panel_pixel_uv=(int(np.median(xs_d)), int(np.median(ys_d))),
+            hinge_xyz_m=hinge,
+            hinge_axis="z",
+            baseline_state="closed",
+        )
+        assert reg["registered"] is True
+
+        closed_angles_deg: list[float] = []
+        for idx_v, (cp, tgt) in enumerate((vp_center, vp_left, vp_right), start=1):
+            f_v, _ = _render_boxes_and_rot_boxes(
+                "head",
+                cam_pos=cp,
+                target=tgt,
+                rot_boxes=[closed_door, front_side_wall, rear_side_wall],
+                width=240,
+                height=190,
+                fx=270.0,
+                fy=270.0,
+                observation_ns=(idx_v + 1) * 1_000_000,
+            )
+            sc.writer.ingest_frames([f_v], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
+            q_cl = sc.queries.revolute_articulation("right_door")
+            assert q_cl["decision"] == "closed", f"Closed door false-reported open at vp {idx_v}: {q_cl}"
+            ang_deg = math.degrees(abs(float(q_cl["opening_angle_rad"])))
+            assert ang_deg <= 5.0, f"Closed door angle {ang_deg:.2f} deg exceeded 5 deg: {q_cl}"
+            closed_angles_deg.append(ang_deg)
+        assert (max(closed_angles_deg) - min(closed_angles_deg)) <= 5.0
+
+        # (b) Door swung open 52 deg across 3 camera translations + robot arm inside the arc at -90 deg (masked by capsule!)
+        arm_box = ((0.285, 0.315, 0.015, 0.045, 0.14, 0.26), (50, 90, 210), "robot_arm")
+        arm_cap = Capsule3D((0.30, 0.015, 0.20), (0.30, 0.045, 0.20), 0.024)
+        open_angles_deg: list[float] = []
+        for idx_v, (cp, tgt) in enumerate((vp_center, vp_left, vp_right), start=1):
+            f_op, _ = _render_boxes_and_rot_boxes(
+                "head",
+                cam_pos=cp,
+                target=tgt,
+                boxes=[arm_box],
+                rot_boxes=[open_door_52, front_side_wall, rear_side_wall],
+                width=240,
+                height=190,
+                fx=270.0,
+                fy=270.0,
+                observation_ns=(idx_v + 10) * 1_000_000,
+            )
+            sc.writer.ingest_frames(
+                [f_op],
+                plane_hint=PlaneHint.horizontal(0.0),
+                robot_link_capsules_world=[arm_cap],
+                enable_entity_graph=False,
+            )
+            q_op = sc.queries.revolute_articulation("right_door", robot_link_capsules_world=[arm_cap])
+            assert q_op["decision"] == "open", f"Open 52 deg door failed at vp {idx_v}: {q_op}"
+            ang_deg = math.degrees(abs(float(q_op["opening_angle_rad"])))
+            assert abs(ang_deg - 52.0) <= 5.0, f"Expected ~52 deg at vp {idx_v}, got {ang_deg:.2f} deg: {q_op}"
+            assert q_op["metrics"]["robot_capsule_filtered_points"] > 0
+            open_angles_deg.append(ang_deg)
+        assert (max(open_angles_deg) - min(open_angles_deg)) <= 5.0, open_angles_deg
+
+        # (c) Disconnected small wall patch ONLY at r_lever (no radial continuity from hinge) -> fail closed `unknown`!
+        # Register clean baseline with only closed door, then replace door with a tiny detached post at r_lever & 60 deg!
+        sc_disc = client.open_scene("v47_ojb_disconnected")
+        f_c0, m_c0 = _render_boxes_and_rot_boxes(
+            "head",
+            cam_pos=vp_center[0],
+            target=vp_center[1],
+            rot_boxes=[closed_door],
+            width=240,
+            height=190,
+            fx=270.0,
+            fy=270.0,
+            observation_ns=1_000_000,
+        )
+        sc_disc.writer.ingest_frames([f_c0], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
+        ys_c0, xs_c0 = np.nonzero(m_c0["door"])
+        assert sc_disc.writer.register_revolute_fixture(
+            "door_disc",
+            camera_id="head",
+            panel_pixel_uv=(int(np.median(xs_c0)), int(np.median(ys_c0))),
+            hinge_xyz_m=hinge,
+            hinge_axis="z",
+            baseline_state="closed",
+        )["registered"]
+        # Tiny detached post strictly at r_lever=0.11 m, angle=-60 deg (zero continuity from hinge!)
+        px_d = hinge[0] + 0.11 * math.cos(math.radians(-60.0))
+        py_d = hinge[1] + 0.11 * math.sin(math.radians(-60.0))
+        detached_post = ((px_d - 0.015, px_d + 0.015, py_d - 0.015, py_d + 0.015, 0.04, 0.36), (140, 140, 140), "post")
+        f_disc, _ = _render_boxes_and_rot_boxes(
+            "head",
+            cam_pos=vp_center[0],
+            target=vp_center[1],
+            boxes=[detached_post],
+            width=240,
+            height=190,
+            fx=270.0,
+            fy=270.0,
+            observation_ns=2_000_000,
+        )
+        sc_disc.writer.ingest_frames([f_disc], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
+        q_disc = sc_disc.queries.revolute_articulation("door_disc")
+        assert q_disc["decision"] == "unknown", q_disc
+        assert q_disc["reobservation_hint"] is not None
+
+        # (d) Genuinely bimodal ambiguous continuous panels (two equal blades at -30 deg and -85 deg, neither at baseline) -> unknown!
+        blade_a = _door_rot_box(hinge[:2], door_len, door_t, z_rng, math.radians(-30.0), (195, 155, 105), "b1")
+        blade_b = _door_rot_box(hinge[:2], door_len, door_t, z_rng, math.radians(-85.0), (195, 155, 105), "b2")
+        f_bimodal, _ = _render_boxes_and_rot_boxes(
+            "head",
+            cam_pos=(0.56, -0.46, 0.24),
+            target=(0.35, 0.08, 0.20),
+            rot_boxes=[blade_a, blade_b],
+            width=240,
+            height=190,
+            fx=270.0,
+            fy=270.0,
+            observation_ns=3_000_000,
+        )
+        sc_disc.writer.ingest_frames([f_bimodal], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
+        q_bi = sc_disc.queries.revolute_articulation("door_disc")
+        assert q_bi["decision"] == "unknown", q_bi
+        assert q_bi["reason"] == "revolute_panel_ambiguous_bimodal_clusters", q_bi
+        assert q_bi["reobservation_hint"] is not None
+    finally:
+        client.close()
+
+
+
+# --- Consolidated from test_v4_phase2_quality.py ---
+
+def _look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
+    c = np.asarray(cam_pos, dtype=np.float64)
+    t = np.asarray(target, dtype=np.float64)
+    z = t - c
+    z /= max(1e-9, float(np.linalg.norm(z)))
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if abs(float(np.dot(z, up))) > 0.99:
+        up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    x = np.cross(z, up)
+    x /= max(1e-9, float(np.linalg.norm(x)))
+    y = np.cross(z, x)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0] = x
+    T[:3, 1] = y
+    T[:3, 2] = z
+    T[:3, 3] = c
+    return T
+
+
+def _rot_mat_to_quat_wxyz(R: np.ndarray) -> tuple[float, float, float, float]:
+    tr = float(R[0, 0] + R[1, 1] + R[2, 2])
+    if tr > 0.0:
+        s = math.sqrt(tr + 1.0) * 2.0
+        w = 0.25 * s
+        x = (R[2, 1] - R[1, 2]) / s
+        y = (R[0, 2] - R[2, 0]) / s
+        z = (R[1, 0] - R[0, 1]) / s
+    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+        s = math.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2.0
+        w = (R[2, 1] - R[1, 2]) / s
+        x = 0.25 * s
+        y = (R[0, 1] + R[1, 0]) / s
+        z = (R[0, 2] + R[2, 0]) / s
+    elif R[1, 1] > R[2, 2]:
+        s = math.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2.0
+        w = (R[0, 2] - R[2, 0]) / s
+        x = (R[0, 1] + R[1, 0]) / s
+        y = 0.25 * s
+        z = (R[1, 2] + R[2, 1]) / s
+    else:
+        s = math.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2.0
+        w = (R[1, 0] - R[0, 1]) / s
+        x = (R[0, 2] + R[2, 0]) / s
+        y = (R[1, 2] + R[2, 1]) / s
+        z = 0.25 * s
+    n = math.sqrt(w * w + x * x + y * y + z * z)
+    return (w / n, x / n, y / n, z / n)
+
+
+def _render_opencv(
+    camera_id: str,
+    *,
+    cam_pos: tuple[float, float, float],
+    target: tuple[float, float, float],
+    boxes: list[tuple[tuple[float, float, float, float, float, float], tuple[int, int, int]]] = (),
+    obbs: list[tuple[tuple[float, float, float], tuple[float, float, float], np.ndarray, tuple[int, int, int]]] = (),
+    hollow_rims: list[tuple[tuple[float, float, float], float, float, float, tuple[int, int, int]]] = (),
+    width: int = 240,
+    height: int = 180,
+    fx: float = 210.0,
+    fy: float = 210.0,
+    plane_z: float | None = 0.0,
+    plane_rgb: tuple[int, int, int] = (160, 160, 165),
+    exclude_mask: np.ndarray | None = None,
+) -> tuple[RGBDFrameInput, list[np.ndarray]]:
+    cx, cy = 0.5 * (width - 1), 0.5 * (height - 1)
+    K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T = _look_at_opencv(cam_pos, target)
+    uu, vv = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    dirs_c = np.stack([(uu - cx) / fx, (vv - cy) / fy, np.ones_like(uu)], axis=-1).reshape(-1, 3)
+    dirs_w = dirs_c @ T[:3, :3].T
+    o_w = T[:3, 3]
+    n_rays = len(dirs_w)
+
+    best_t = np.full((n_rays,), np.inf, dtype=np.float64)
+    best_rgb = np.full((n_rays, 3), plane_rgb, dtype=np.uint8)
+    best_owner = np.full((n_rays,), -1, dtype=np.int32)
+
+    def _update(t_hit: np.ndarray, valid: np.ndarray, col: tuple[int, int, int], owner: int) -> None:
+        better = valid & (t_hit > 0.03) & (t_hit < best_t) & (t_hit < 5.0)
+        if np.any(better):
+            best_t[better] = t_hit[better]
+            best_rgb[better] = np.asarray(col, dtype=np.uint8)
+            best_owner[better] = owner
+
+    if plane_z is not None:
+        dz = dirs_w[:, 2]
+        ok = np.abs(dz) > 1e-8
+        t_p = np.where(ok, (float(plane_z) - o_w[2]) / np.where(ok, dz, 1.0), np.inf)
+        _update(t_p, ok & (t_p > 0.03), plane_rgb, -1)
+
+    def _box_hits(o_l: np.ndarray, d_l: np.ndarray, bmin: np.ndarray, bmax: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        inv_d = np.where(np.abs(d_l) > 1e-12, 1.0 / np.where(np.abs(d_l) > 1e-12, d_l, 1.0), np.inf)
+        t0 = (bmin[None, :] - o_l[None, :]) * inv_d
+        t1 = (bmax[None, :] - o_l[None, :]) * inv_d
+        tmin = np.minimum(t0, t1)
+        tmax = np.maximum(t0, t1)
+        par = np.abs(d_l) <= 1e-12
+        out_p = par & ((o_l[None, :] < bmin[None, :]) | (o_l[None, :] > bmax[None, :]))
+        tmin = np.where(par, -np.inf, tmin)
+        tmax = np.where(par, np.inf, tmax)
+        t_enter = np.max(tmin, axis=1)
+        t_exit = np.min(tmax, axis=1)
+        hit = (~np.any(out_p, axis=1)) & (t_exit >= np.maximum(t_enter, 0.03))
+        t_hit = np.where(t_enter > 0.03, t_enter, t_exit)
+        return t_hit, hit
+
+    for idx, ((x0, x1, y0, y1, z0, z1), col) in enumerate(boxes):
+        th, h = _box_hits(o_w, dirs_w, np.array([x0, y0, z0], dtype=np.float64), np.array([x1, y1, z1], dtype=np.float64))
+        _update(th, h, col, idx)
+
+    for idx, (c_xyz, h_xyz, R_o, col) in enumerate(obbs):
+        c = np.asarray(c_xyz, dtype=np.float64)
+        hh = np.asarray(h_xyz, dtype=np.float64)
+        R = np.asarray(R_o, dtype=np.float64)
+        th, h = _box_hits(R.T @ (o_w - c), dirs_w @ R, -hh, hh)
+        _update(th, h, col, len(boxes) + idx)
+
+    for idx, (bc_t, r_out, r_in, h_m, col) in enumerate(hollow_rims):
+        bc = np.asarray(bc_t, dtype=np.float64)
+        z_top = bc[2] + float(h_m)
+        z_bot = bc[2]
+        oid = len(boxes) + len(obbs) + idx
+        dz = dirs_w[:, 2]
+        ok_top = np.abs(dz) > 1e-9
+        t_top = np.where(ok_top, (z_top - o_w[2]) / np.where(ok_top, dz, 1.0), np.inf)
+        pt_top = o_w[None, :] + t_top[:, None] * dirs_w
+        r_top = np.hypot(pt_top[:, 0] - bc[0], pt_top[:, 1] - bc[1])
+        _update(t_top, ok_top & (t_top > 0.03) & (r_top >= r_in) & (r_top <= r_out), col, oid)
+        oc_xy = o_w[:2] - bc[:2]
+        d_xy = dirs_w[:, :2]
+        A = d_xy[:, 0] ** 2 + d_xy[:, 1] ** 2
+        B = 2.0 * (d_xy[:, 0] * oc_xy[0] + d_xy[:, 1] * oc_xy[1])
+        for rr in (r_out, r_in):
+            C = float(oc_xy[0] ** 2 + oc_xy[1] ** 2) - float(rr) ** 2
+            disc = B * B - 4.0 * A * C
+            ok = (disc >= 0.0) & (A > 1e-12)
+            sq = np.sqrt(np.maximum(disc, 0.0))
+            for sgn in (-1.0, 1.0):
+                tc = np.where(ok, (-B + sgn * sq) / np.where(ok, 2.0 * A, 1.0), np.inf)
+                zh = o_w[2] + tc * dirs_w[:, 2]
+                _update(tc, ok & (tc > 0.03) & (zh >= z_bot) & (zh <= z_top), col, oid)
+
+    depth_hw = np.where(np.isfinite(best_t), best_t, 0.0).reshape(height, width).astype(np.float32)
+    rgb_hw = best_rgb.reshape(height, width, 3)
+    owner_hw = best_owner.reshape(height, width)
+    n_objs = len(boxes) + len(obbs) + len(hollow_rims)
+    masks = [(owner_hw == i) for i in range(n_objs)]
+    frame = RGBDFrameInput(
+        camera_id=camera_id,
+        rgb_u8=rgb_hw,
+        depth_m=depth_hw,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T,
+        exclude_mask=exclude_mask,
+    )
+    return frame, masks
+
+
+def _frame_to_obs(
+    frame: RGBDFrameInput,
+    *,
+    observation_id: str,
+    observation_ns: int = 100,
+    camera_role: str = "static",
+    clock_id: str = "rig",
+) -> CalibratedCameraObservation:
+    T = np.asarray(frame.world_from_camera_4x4, dtype=np.float64)
+    q = _rot_mat_to_quat_wxyz(T[:3, :3])
+    return CalibratedCameraObservation(
+        camera_id=frame.camera_id,
+        observation_id=observation_id,
+        rgb=frame.rgb_u8,
+        depth_m=frame.depth_m,
+        intrinsics_matrix=frame.intrinsics_3x3,
+        camera_position_m=(float(T[0, 3]), float(T[1, 3]), float(T[2, 3])),
+        camera_quaternion_wxyz=q,
+        sensor_clock_id=clock_id,
+        observation_ns=observation_ns,
+        camera_role=camera_role,
+        camera_convention="opencv",
+        exclude_mask=frame.exclude_mask,
+    )
+
+
+def test_wave2_revolute_plane_normal_cross_view_invariance() -> None:
+    """Wave 2-1: 3D plane-normal fit eliminates front/back thickness angular drift across cameras (<= 1.0 deg)."""
+    hinge = (0.0, -0.20, 0.16)
+    width_m = 0.28
+    half_thick = 0.014  # 2.8 cm thick door -> front vs back ray angle differs by ~5 deg without plane fit!
+
+    def _door_obb(delta_rad: float):
+        ang = 0.5 * math.pi + delta_rad  # closed extends along +Y
+        cx = hinge[0] + 0.5 * width_m * math.cos(ang)
+        cy = hinge[1] + 0.5 * width_m * math.sin(ang)
+        R = np.array(
+            [[math.cos(ang), -math.sin(ang), 0.0], [math.sin(ang), math.cos(ang), 0.0], [0.0, 0.0, 1.0]],
+            dtype=np.float64,
+        )
+        return ((cx, cy, 0.16), (0.5 * width_m, half_thick, 0.12), R, (175, 135, 95))
+
+    # Closed baseline observed from front camera (+X side)
+    f0, m0 = _render_opencv(
+        "cam_front",
+        cam_pos=(0.70, -0.05, 0.24),
+        target=(0.0, -0.06, 0.16),
+        obbs=[_door_obb(0.0)],
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+    )
+    vs0, us0 = np.nonzero(m0[0])
+    uv0 = (int(np.median(us0)), int(np.median(vs0)))
+    ev = SpatialRelationEvaluator("rev_plane_ws")
+    r0 = ev.register_baseline({"cam_front": _frame_to_obs(f0, observation_id="r0", observation_ns=100)})
+    az = AffordanceAnalyzer(ev)
+    assert az.register_revolute_fixture("door", camera_id="cam_front", panel_pixel_uv=uv0, hinge_xyz_m=hinge, cursor=r0)
+
+    # Door swung open -82 deg (-1.4312 rad) toward +X, viewed from TWO opposite sides (left sees +Y face, right sees -Y face)!
+    true_rad = math.radians(-82.0)
+    f_side_a, _ = _render_opencv(
+        "cam_a",
+        cam_pos=(0.25, +0.42, 0.22),
+        target=(0.14, -0.18, 0.16),
+        obbs=[_door_obb(true_rad)],
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+    )
+    f_side_b, _ = _render_opencv(
+        "cam_b",
+        cam_pos=(0.25, -0.78, 0.22),
+        target=(0.14, -0.18, 0.16),
+        obbs=[_door_obb(true_rad)],
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+    )
+    r1 = ev.ingest_observations(
+        {
+            "cam_a": _frame_to_obs(f_side_a, observation_id="r1a", observation_ns=200),
+            "cam_b": _frame_to_obs(f_side_b, observation_id="r1b", observation_ns=200),
+        }
+    )
+    va = az.assess_revolute_articulation("door", cursor=r1, camera_ids=["cam_a"], publish_anchors=False)
+    vb = az.assess_revolute_articulation("door", cursor=r1, camera_ids=["cam_b"], publish_anchors=False)
+    assert va.decision == "open" and vb.decision == "open"
+    assert va.metrics["angle_estimation_mode"] == "panel_plane_normal_3d", va.metrics
+    assert vb.metrics["angle_estimation_mode"] == "panel_plane_normal_3d", vb.metrics
+    drift_deg = abs(math.degrees(va.opening_angle_rad - vb.opening_angle_rad))
+    assert drift_deg <= 1.0, f"Cross-camera thick-door drift {drift_deg:.2f} deg > 1.0 deg!"
+    assert abs(math.degrees(va.opening_angle_rad) - (-82.0)) <= 1.5
+
+
+
+# --- Consolidated from test_cap_physics_contracts.py ---
+
+def test_es_017_edge_on_85deg_revolute_door_and_bimodal_fail_closed():
+    """es-017: 85 deg edge-on vertical door resolves cleanly via Z-band slab; bimodal clutter stays unknown."""
+    _, _, scene = open_in_process_scene("es_017_door")
+    hinge = (0.0, 0.0, 0.20)
+    r_lever = 0.18
+    # Closed door extends along +X from hinge (x in [0.0, 0.22], y in [-0.012, 0.012], z in [0.04, 0.36])
+    closed_boxes = [
+        {"id": "door", "bounds": (0.0, 0.22, -0.012, 0.012, 0.04, 0.36), "rgb": (150, 110, 80)},
+        {"id": "cabinet_side", "bounds": (-0.03, 0.0, 0.0, 0.26, 0.04, 0.36), "rgb": (120, 120, 120)},
+    ]
+    # Front-ish camera looking roughly along +Y so an 85-deg open door swings nearly edge-on toward camera
+    cam_pos = (0.04, -0.68, 0.26)
+    target = (0.08, 0.0, 0.20)
+    f_closed, _ = render_box_scene_rgbd(
+        camera_id="cam_front",
+        cam_pos=cam_pos,
+        target=target,
+        boxes=closed_boxes,
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+        observation_ns=1_000_000_000,
+    )
+    scene.writer.ingest_frames([f_closed], plane_hint=PlaneHint.horizontal(0.0), stride=1)
+    proj_panel = f_closed.project_world_to_pixel((r_lever, 0.0, 0.20))
+    assert proj_panel is not None
+    scene.writer.register_revolute_fixture(
+        "door_right",
+        camera_id="cam_front",
+        panel_pixel_uv=(int(round(proj_panel[0])), int(round(proj_panel[1]))),
+        hinge_xyz_m=hinge,
+        hinge_axis="z",
+        baseline_state="closed",
+    )
+
+    # Open door to -85 deg (swinging outward toward -Y, nearly edge-on to cam_front at y=-0.68!)
+    ang_open = -math.radians(85.0)
+    c_a, s_a = math.cos(ang_open), math.sin(ang_open)
+    panel_ctr = (0.11 * c_a, 0.11 * s_a, 0.20)
+    open_boxes = [
+        {
+            "id": "door",
+            "center": panel_ctr,
+            "extents": (0.22, 0.020, 0.32),
+            "yaw_rad": ang_open,
+            "rgb": (150, 110, 80),
+        },
+        {"id": "cabinet_side", "bounds": (-0.03, 0.0, 0.0, 0.26, 0.04, 0.36), "rgb": (120, 120, 120)},
+    ]
+    f_open, _ = render_box_scene_rgbd(
+        camera_id="cam_front",
+        cam_pos=cam_pos,
+        target=target,
+        boxes=open_boxes,
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+        observation_ns=2_000_000_000,
+    )
+    # Blank a horizontal stripe right around z=0.20 (the old 6 cm ribbon!) to verify Z-band slab recovery!
+    # Middle rows of the 160px image cover z ~ 0.20 m.
+    d_mod = f_open.depth_m.copy()
+    d_mod[70:92, :] = 0.0
+    f_open_sparse = replace(f_open, depth_m=d_mod)
+    scene.writer.ingest_frames([f_open_sparse], plane_hint=PlaneHint.horizontal(0.0), stride=1)
+    verdict = scene.queries.revolute_articulation("door_right")
+    assert verdict["decision"] == "open", verdict
+    assert abs(float(verdict["opening_angle_rad"]) - ang_open) < math.radians(8.0), verdict
+
+    # Bimodal ambiguity control: two competing blades at -30 deg and -85 deg MUST still fail closed!
+    ang_b = -math.radians(30.0)
+    bimodal_boxes = [
+        *open_boxes,
+        {
+            "id": "phantom_blade",
+            "center": (0.11 * math.cos(ang_b), 0.11 * math.sin(ang_b), 0.20),
+            "extents": (0.22, 0.020, 0.32),
+            "yaw_rad": ang_b,
+            "rgb": (150, 110, 80),
+        },
+    ]
+    f_bi, _ = render_box_scene_rgbd(
+        camera_id="cam_front",
+        cam_pos=(0.30, -0.70, 0.35),
+        target=(0.06, -0.06, 0.20),
+        boxes=bimodal_boxes,
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+        observation_ns=3_000_000_000,
+    )
+    scene.writer.ingest_frames([f_bi], plane_hint=PlaneHint.horizontal(0.0), stride=1)
+    v_bi = scene.queries.revolute_articulation("door_right")
+    assert v_bi["decision"] == "unknown", v_bi
+    assert v_bi["reason"] == "revolute_panel_ambiguous_bimodal_clusters"
+

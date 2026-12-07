@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "benchmarks/replacements/dense-rgbd-odometry"))
 
 from render_v31_paper_tables import evaluate_receipts, render_latex_tables

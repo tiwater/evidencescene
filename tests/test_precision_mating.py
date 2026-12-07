@@ -1,30 +1,4 @@
-"""Adversarial & latency tests for EvidenceScene v4 M3 (v4.0.0b1) — Pillars 2 & 3.
-
-Covers EVERY M3 Exit Gate and Hard Red Line:
-- Pillar 2 (Multi-Frame 3D Swept Collision & Tri-State Clearance Field):
-  1. Clear 3D swept path positively carved free vs hinged flap/lid overhang,
-     curved obstacle, cavity alcove, and rotating SE(3) SLERP ``held_obb``.
-  2. ``exclude_entity_ids``, robot ``exclude_mask``, and dynamic multi-frame
-     free-space carving when an obstacle is removed.
-  3. HARD RED LINE: Unobserved / occluded blind pockets (empty OR containing
-     hidden obstacles), out-of-FOV paths, and masked blind zones MUST cap
-     ``safe_travel_distance_m`` and return ``decision="unknown"`` +
-     ``reobservation_hint`` under ``unknown_policy="conservative"`` — NEVER
-     silently returning ``"clear"``.
-- Pillar 3 (Sub-Centimeter 1-15 mm Bimodal Foreground & Precision Mating):
-  4. HARD RED LINE: 4 mm thin rod and 3 mm thin circular bowl rim under
-     ±50 mm background depth shifts AND drastic RGB color flips MUST maintain
-     center drift <= 1.5 mm AND 0% false change in ``assess_local_roi_change``.
-     Continuous 45-deg sloped ramps must NOT falsely trigger bimodality.
-  5. Sub-cm primitive fitting for ``thin_wall``, ``bore_hole`` (with interior
-     cavity verification rejecting flat dark paint decoys), and ``slot_groove``.
-  6. HARD RED LINE: ``assess_mating_alignment`` coaxiality, tilt, insertion
-     depth, cross-modal ``contact_verification.v1`` (``seated`` vs premature
-     rim-jammed ``blocked``), slot alignment, AND mandatory occluded-seam
-     gate (occluded/masked mating seam MUST return ``decision="unknown"``,
-     NEVER ``"seated"`` even with preload contact receipt).
-  7. CPU latency benchmarks enforcing all RFC p50/p95 budgets.
-"""
+"""Pillar 3 bimodal 3-4 mm foreground isolation, precision primitives, and coaxial/ring-on-rod mating alignment."""
 
 from __future__ import annotations
 
@@ -33,20 +7,8 @@ import math
 import os
 import time
 from typing import Sequence
-
 import numpy as np
-
-
-def _latency_budget_scale() -> float:
-    raw = os.environ.get("EVIDENCESCENE_BUDGET_SCALE")
-    if raw:
-        return max(1.0, float(raw))
-    in_ci = os.environ.get("CI", "").lower() in ("1", "true", "yes") or os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
-    if not in_ci:
-        return 1.0
-    return 4.5 if os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1" else 3.5
 import pytest
-
 from evidencescene.contact_verification import ContactObservationInput
 from evidencescene.spatial_relations import (
     CalibratedCameraObservation,
@@ -61,12 +23,30 @@ from evidencescene.volumetric import (
     OrientedBox3D,
     PrecisionFeature3D,
 )
+from evidencescene.affordance import AffordanceAnalyzer
+from evidencescene.client import SceneClient
+from evidencescene.service import SceneService
+from evidencescene.spatial_relations import (
+    CalibratedCameraObservation,
+    SpatialRelationEvaluator,
+    SupportingObservation,
+    quat_wxyz_to_rotation_matrix,
+    reconstruct_region_from_rgbd,
+)
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
 
-# ---------------------------------------------------------------------------
-# Calibrated OpenCV Ray-Casting RGB-D Synthesizer (Boxes, OBBs, Cylinders,
-# Bore Plates, Slotted Blocks, Hollow Rims, Tilted Ramps)
-# ---------------------------------------------------------------------------
+# --- Consolidated from test_v4_m3_clearance_and_precision.py ---
+
+def _latency_budget_scale() -> float:
+    raw = os.environ.get("EVIDENCESCENE_BUDGET_SCALE")
+    if raw:
+        return max(1.0, float(raw))
+    in_ci = os.environ.get("CI", "").lower() in ("1", "true", "yes") or os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+    if not in_ci:
+        return 1.0
+    return 4.5 if os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1" else 3.5
 
 
 def _look_at_opencv(cam_pos: Sequence[float], target: Sequence[float], up: Sequence[float] = (0.0, 0.0, 1.0)) -> np.ndarray:
@@ -94,12 +74,6 @@ def _rot_z(deg: float) -> np.ndarray:
     r = math.radians(deg)
     c, s = math.cos(r), math.sin(r)
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
-
-
-def _rot_y(deg: float) -> np.ndarray:
-    r = math.radians(deg)
-    c, s = math.cos(r), math.sin(r)
-    return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]], dtype=np.float64)
 
 
 def _render_raycast_frame(
@@ -339,310 +313,6 @@ def _se3(xyz: Sequence[float], rot: np.ndarray | None = None) -> np.ndarray:
         T[:3, :3] = rot
     T[:3, 3] = np.asarray(xyz, dtype=np.float64)
     return T
-
-
-# ---------------------------------------------------------------------------
-# Pillar 2 Tests: 3D Swept Collision & Tri-State Clearance Field
-# ---------------------------------------------------------------------------
-
-
-def test_swept_clearance_clear_hinged_flap_overhead_cabinet_curved_pipe_and_cavity() -> None:
-    """Pillar 2: Clear corridor vs hinged flap, overhead cabinet, curved obstacle, cavity, rotating held_obb, and dynamic carving."""
-    rt = EvidenceSceneRuntime(frame_id="world")
-    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
-
-    cam_l = _look_at_opencv((-0.45, -0.55, 0.72), (0.0, 0.0, 0.08))
-    cam_r = _look_at_opencv((0.45, -0.55, 0.72), (0.0, 0.0, 0.08))
-    cam_top = _look_at_opencv((0.0, 0.25, 0.85), (0.0, 0.0, 0.08))
-
-    # Scene geometry:
-    # 1. Target block at (-0.18, 0.0, 0.04) — will be excluded when grasped (`exclude_entity_ids`)
-    # 2. Tilted hinged lid/flap hanging overhead at (0.0, 0.0, 0.23) tilted 32 deg about Y
-    # 3. Curved obstacle (3-segment arc) at y = +0.16
-    # 4. Side post at (0.14, -0.09, 0.12) that collides ONLY when held_obb rotates mid-SLERP!
-    target_box = ((-0.21, -0.15, -0.03, 0.03, 0.0, 0.08), (210, 50, 50))
-    flap_obb = ((0.0, 0.0, 0.235), (0.07, 0.08, 0.008), _rot_y(32.0), (140, 110, 80))
-    post_box = ((0.12, 0.16, -0.11, -0.07, 0.0, 0.18), (50, 140, 210))
-    curved_cyls = [
-        ((-0.08, 0.16, 0.10), (0.00, 0.13, 0.12), 0.016, (60, 180, 90)),
-        ((0.00, 0.13, 0.12), (0.08, 0.16, 0.10), 0.016, (60, 180, 90)),
-    ]
-
-    frames = [
-        _render_raycast_frame(
-            camera_id=cid,
-            width=160,
-            height=120,
-            fx=145.0,
-            fy=145.0,
-            world_from_camera=T_wc,
-            boxes=[target_box, post_box],
-            obbs=[flap_obb],
-            cylinders=curved_cyls,
-        )
-        for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
-    ]
-    snap = rt.ingest_frames(
-        frames,
-        clock_id="sim-clk",
-        observation_ns=10_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-    )
-    assert snap["schema_version"] == 2
-    assert snap["cursor"]["revision"] == 1
-    assert snap["clearance_field_ref"] is not None
-    assert rt.clearance_field.occupied_voxel_count > 100
-
-    tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.11), radius_m=0.018)
-
-    # (a) Clear 3D swept path safely underneath flap & away from post/curve -> MUST be `clear`!
-    wp_clear = [
-        (-0.14, -0.18, 0.09),
-        (0.00, -0.18, 0.09),
-        (0.04, -0.18, 0.09),
-    ]
-    ver_clear = rt.check_swept_clearance(wp_clear, tool_cap, cursor=snap["cursor"])
-    assert ver_clear.decision == "clear", ver_clear
-    assert ver_clear.safe_travel_fraction == pytest.approx(1.0, abs=1e-4)
-    assert ver_clear.safe_travel_distance_m == pytest.approx(ver_clear.total_path_length_m, abs=1e-4)
-    assert ver_clear.observed_free_ratio >= 0.85
-    assert ver_clear.first_blocking_segment is None
-    assert ver_clear.reobservation_hint is None
-
-    # (b) Overhead hinged flap collision: upper capsule end (+11 cm) clips the tilted flap at z=0.235!
-    wp_flap = [
-        (-0.18, 0.0, 0.15),
-        (-0.11, 0.0, 0.15),  # segment 0 clear (> 4 cm from tilted flap edge at x=-0.063)
-        (0.10, 0.0, 0.15),   # segment 1 sweeps right under tilted flap -> upper capsule hits flap!
-    ]
-    ver_flap = rt.check_swept_clearance(wp_flap, tool_cap)
-    assert ver_flap.decision == "blocked", ver_flap
-    assert ver_flap.first_blocking_segment == 1
-    assert ver_flap.first_blocking_xyz_m is not None
-    assert abs(ver_flap.first_blocking_xyz_m[0]) <= 0.10
-    assert 0.18 <= ver_flap.first_blocking_xyz_m[2] <= 0.28
-    assert 0.0 < ver_flap.safe_travel_distance_m < ver_flap.total_path_length_m
-
-    # (c) Curved cylinder obstacle collision along lateral sweep
-    wp_curve = [
-        (-0.14, 0.14, 0.09),
-        (0.14, 0.14, 0.09),
-    ]
-    ver_curve = rt.check_swept_clearance(wp_curve, tool_cap)
-    assert ver_curve.decision == "blocked", ver_curve
-    assert ver_curve.first_blocking_xyz_m is not None
-    assert 0.09 <= ver_curve.first_blocking_xyz_m[1] <= 0.20
-
-    # (d) Rotating long held_obb via SE(3) SLERP!
-    # Tool pivots in place at (0.04, -0.02, 0.11) from yaw=0 (+X bar points to (0.19, -0.02), clears post at y in [-0.11,-0.07])
-    # to yaw=-90 deg (+X bar points along -Y to (0.04, -0.17), ALSO clears post at x in [0.12, 0.16]!).
-    # At mid-SLERP yaw=-45 deg, bar sweeps right through the post at (0.14, -0.09, 0.11)!
-    held_bar = OrientedBox3D(
-        center_xyz_m=(0.075, 0.0, 0.0),
-        extents_xyz_m=(0.15, 0.020, 0.020),
-        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-        principal_axis_xyz=(1.0, 0.0, 0.0),
-        up_alignment_cos=0.0,
-    )
-    compact_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.04), radius_m=0.012)
-    T_start = _se3((0.04, -0.02, 0.11), _rot_z(0.0))
-    T_end = _se3((0.04, -0.02, 0.11), _rot_z(-90.0))
-    # Verify BOTH endpoints individually are clear:
-    assert rt.check_swept_clearance([T_start], compact_cap, held_bar).decision == "clear"
-    assert rt.check_swept_clearance([T_end], compact_cap, held_bar).decision == "clear"
-    # Sweeping T_start -> T_end MUST catch mid-SLERP collision with post!
-    ver_slerp = rt.check_swept_clearance([T_start, T_end], compact_cap, held_bar, step_m=0.008)
-    assert ver_slerp.decision == "blocked", ver_slerp
-    assert ver_slerp.first_blocking_xyz_m is not None
-    assert 0.10 <= ver_slerp.first_blocking_xyz_m[0] <= 0.18
-    assert -0.13 <= ver_slerp.first_blocking_xyz_m[1] <= -0.05
-
-    # (e) `exclude_entity_ids`: identify entity near target_box (-0.18, 0.0, 0.04) and ignore it!
-    states = rt.get_entity_states()["entity_states_3d"]
-    target_eid = min(
-        states.keys(),
-        key=lambda k: math.hypot(states[k]["obb"]["center_xyz_m"][0] + 0.18, states[k]["obb"]["center_xyz_m"][1]),
-    )
-    wp_to_target = [(-0.18, -0.14, 0.06), (-0.18, 0.0, 0.06)]
-    assert rt.check_swept_clearance(wp_to_target, compact_cap).decision == "blocked"
-    ver_ex = rt.check_swept_clearance(wp_to_target, compact_cap, exclude_entity_ids=[target_eid])
-    assert ver_ex.decision in ("clear", "unknown"), ver_ex
-    assert ver_ex.decision != "blocked"
-
-    # (f) Dynamic free-space carving: remove post & flap & curve in revision 2 -> corridor flips blocked -> clear!
-    frames_empty = [
-        _render_raycast_frame(
-            camera_id=cid,
-            width=160,
-            height=120,
-            fx=145.0,
-            fy=145.0,
-            world_from_camera=T_wc,
-            boxes=[],
-        )
-        for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
-    ]
-    rt.ingest_frames(
-        frames_empty,
-        clock_id="sim-clk",
-        observation_ns=20_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-    )
-    ver_carved = rt.check_swept_clearance(wp_flap, tool_cap)
-    assert ver_carved.decision == "clear", ver_carved
-    assert ver_carved.safe_travel_fraction == pytest.approx(1.0, abs=1e-4)
-
-    # (g) U-shaped cavity / alcove: centerline insertion is clear, lateral sidewall contact is blocked!
-    cav_left = ((-0.08, -0.055, -0.06, 0.08, 0.0, 0.14), (160, 120, 100))
-    cav_right = ((0.055, 0.08, -0.06, 0.08, 0.0, 0.14), (160, 120, 100))
-    cav_back = ((-0.08, 0.08, 0.055, 0.08, 0.0, 0.14), (160, 120, 100))
-    rt_cav = EvidenceSceneRuntime(frame_id="world")
-    snap_cav = rt_cav.ingest_frames(
-        [
-            _render_raycast_frame(
-                camera_id=cid,
-                width=160,
-                height=120,
-                fx=145.0,
-                fy=145.0,
-                world_from_camera=T_wc,
-                boxes=[cav_left, cav_right, cav_back],
-            )
-            for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
-        ],
-        clock_id="sim-clk",
-        observation_ns=30_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-    )
-    slim_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.05), radius_m=0.012)
-    ver_cav_ok = rt_cav.check_swept_clearance([(0.0, -0.14, 0.07), (0.0, 0.01, 0.07)], slim_cap)
-    assert ver_cav_ok.decision == "clear", ver_cav_ok
-    ver_cav_hit = rt_cav.check_swept_clearance([(0.0, 0.0, 0.07), (0.05, 0.0, 0.07)], slim_cap)
-    assert ver_cav_hit.decision == "blocked", ver_cav_hit
-    assert ver_cav_hit.blocking_entity_id is not None
-    # Verify JSON-clean serialization and stale-cursor rejection (`RevisionConflict`)
-    d_ver = ver_cav_hit.to_dict()
-    assert d_ver["decision"] == "blocked" and d_ver["cursor"]["revision"] == 1
-    stale = dict(snap_cav["cursor"])
-    stale["revision"] = 999
-    with pytest.raises(RevisionConflict):
-        rt_cav.check_swept_clearance([(0.0, 0.0, 0.07)], slim_cap, expected_cursor=stale)
-
-
-def test_swept_clearance_mandatory_conservative_unknown_on_occluded_blind_pocket() -> None:
-    """HARD RED LINE (Pillar 2): Occluded blind pocket behind screen MUST return `unknown` (NEVER `clear`) and cap safe travel."""
-    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
-    # Single front-oblique camera looking in +X/+Y toward a tall opaque screen at x in [-0.01, +0.01], y in [-0.14, +0.14], z in [0.0, 0.30]
-    cam_front = _look_at_opencv((-0.45, 0.0, 0.36), (0.05, 0.0, 0.10))
-    cam_back = _look_at_opencv((0.55, 0.0, 0.36), (0.05, 0.0, 0.10))
-    screen = ((-0.01, 0.01, -0.14, 0.14, 0.0, 0.30), (120, 120, 130))
-    hidden_block = ((0.12, 0.18, -0.04, 0.04, 0.0, 0.15), (220, 40, 40))
-
-    tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.05), radius_m=0.015)
-
-    # Path starts in fully observed free space in front of screen (-0.18 -> -0.08 at y=0.22, clear!),
-    # then goes around the side (x=+0.15, y=0.22 -> clear!), then sweeps INTO the blind shadow behind screen (x=+0.15, y=0.0)!
-    waypoints = [
-        (-0.18, 0.22, 0.09),
-        (0.15, 0.22, 0.09),   # seg 0: passes beside the screen in clearly observed free space
-        (0.15, 0.00, 0.09),   # seg 1: enters deep geometric shadow behind the screen!
-    ]
-
-    for scenario_name, extra_boxes in (("empty_blind_pocket", []), ("hidden_obstacle_in_blind_pocket", [hidden_block])):
-        rt = EvidenceSceneRuntime(frame_id="world")
-        f_front = _render_raycast_frame(
-            camera_id="cam_front",
-            width=160,
-            height=120,
-            fx=150.0,
-            fy=150.0,
-            world_from_camera=cam_front,
-            boxes=[screen, *extra_boxes],
-        )
-        rt.ingest_frames(
-            [f_front],
-            clock_id="sim-clk",
-            observation_ns=10_000_000,
-            plane_hint=plane,
-            enable_entity_graph=False,
-            enable_clearance_field=True,
-        )
-        ver = rt.check_swept_clearance(waypoints, tool_cap, unknown_policy="conservative")
-        assert ver.decision == "unknown", f"{scenario_name} MUST return unknown, never clear! Got: {ver}"
-        assert ver.safe_travel_distance_m < ver.total_path_length_m, ver
-        assert ver.safe_travel_fraction < 0.90, ver
-        assert ver.first_blocking_segment is not None
-        assert ver.reobservation_hint is not None
-        assert "unobserved_swept_corridor_volume" in ver.reobservation_hint["missing_evidence"]
-
-        # Out-of-FOV endpoint MUST also return `unknown` (never `clear`)!
-        ver_oof = rt.check_swept_clearance([(-0.18, 0.22, 0.09), (0.85, 0.95, 0.12)], tool_cap)
-        assert ver_oof.decision == "unknown", ver_oof
-        assert ver_oof.reobservation_hint is not None
-
-        # Now add the rear camera that resolves the blind pocket!
-        f_back = _render_raycast_frame(
-            camera_id="cam_back",
-            width=160,
-            height=120,
-            fx=150.0,
-            fy=150.0,
-            world_from_camera=cam_back,
-            boxes=[screen, *extra_boxes],
-        )
-        rt.ingest_frames(
-            [f_front, f_back],
-            clock_id="sim-clk",
-            observation_ns=20_000_000,
-            plane_hint=plane,
-            enable_entity_graph=False,
-            enable_clearance_field=True,
-        )
-        ver_after = rt.check_swept_clearance(waypoints, tool_cap, unknown_policy="conservative")
-        if scenario_name == "empty_blind_pocket":
-            assert ver_after.decision == "clear", ver_after
-            assert ver_after.safe_travel_fraction == pytest.approx(1.0, abs=1e-4)
-        else:
-            assert ver_after.decision == "blocked", ver_after
-            assert ver_after.first_blocking_segment == 1
-
-    # Also verify `exclude_mask` masking a corridor region does NOT create phantom obstacles OR fake free space -> `unknown`!
-    rt_mask = EvidenceSceneRuntime(frame_id="world")
-    cam_top = _look_at_opencv((0.0, 0.0, 0.65), (0.0, 0.0, 0.0))
-    ex_mask = np.zeros((120, 160), dtype=bool)
-    ex_mask[35:85, 65:125] = True  # Robot arm masking the right half of corridor
-    f_masked = _render_raycast_frame(
-        camera_id="top",
-        width=160,
-        height=120,
-        fx=150.0,
-        fy=150.0,
-        world_from_camera=cam_top,
-        boxes=[],
-        exclude_mask=ex_mask,
-    )
-    rt_mask.ingest_frames(
-        [f_masked],
-        clock_id="sim-clk",
-        observation_ns=10_000_000,
-        plane_hint=plane,
-        enable_entity_graph=False,
-        enable_clearance_field=True,
-    )
-    ver_m = rt_mask.check_swept_clearance([(-0.14, 0.0, 0.10), (0.12, 0.0, 0.10)], tool_cap)
-    assert ver_m.decision == "unknown", ver_m
-    assert ver_m.reobservation_hint is not None
-
-
-# ---------------------------------------------------------------------------
-# Pillar 3 Tests: Sub-cm Bimodal Foreground & Precision Mating Geometry
-# ---------------------------------------------------------------------------
 
 
 def test_bimodal_foreground_4mm_rod_and_3mm_rim_background_shift_immunity() -> None:
@@ -1397,11 +1067,6 @@ def test_mating_cross_revision_preobserved_stationary_feature_reuse_and_shift_re
     assert vr_moved.decision == "unknown", vr_moved
 
 
-# ---------------------------------------------------------------------------
-# Latency Benchmark Test (All Pillar 2 & Pillar 3 CPU Latency Targets)
-# ---------------------------------------------------------------------------
-
-
 def test_m3_clearance_and_precision_latency_budget() -> None:
     """Enforce RFC CPU latency budgets for Pillars 2 & 3 over 30 iterations."""
     plane_hint = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
@@ -1538,551 +1203,6 @@ def test_m3_clearance_and_precision_latency_budget() -> None:
     assert p50_mate <= 3.5 * scale and p95_mate <= 8.0 * scale, f"mating_align budget exceeded: p50={p50_mate:.3f}, p95={p95_mate:.3f} (scale={scale}x)"
 
 
-# ---------------------------------------------------------------------------
-# Live RoboCasa365 Field Bug Regression Tests (M3 Field Hardening)
-# ---------------------------------------------------------------------------
-
-
-def _frame_to_cal_obs(
-    fr: RGBDFrameInput,
-    *,
-    observation_id: str,
-    observation_ns: int,
-    camera_role: str = "static",
-    calibration_id: str | None = None,
-) -> CalibratedCameraObservation:
-    """Convert an OpenCV ``RGBDFrameInput`` into ``CalibratedCameraObservation``."""
-    T = np.asarray(fr.world_from_camera_4x4, dtype=np.float64)
-    qx, qy, qz, qw = _Rot.from_matrix(T[:3, :3]).as_quat()
-    q_wxyz = (float(qw), float(qx), float(qy), float(qz))
-    return CalibratedCameraObservation(
-        camera_id=fr.camera_id,
-        observation_id=observation_id,
-        camera_role=camera_role,
-        rgb=np.asarray(fr.rgb_u8, dtype=np.uint8),
-        depth_m=np.asarray(fr.depth_m, dtype=np.float64),
-        intrinsics_matrix=np.asarray(fr.intrinsics_3x3, dtype=np.float64),
-        camera_position_m=tuple(float(v) for v in T[:3, 3]),
-        camera_quaternion_wxyz=q_wxyz,
-        camera_convention="opencv",
-        observation_ns=int(observation_ns),
-        sensor_clock_id="sim-clk",
-        valid_mask=fr.valid_mask,
-        exclude_mask=fr.exclude_mask,
-    )
-
-
-def test_field_bug1_relocated_verified_region_containment_and_pillar1_edges() -> None:
-    """Field Bug #1 (RoboCasa365 WeighIngredients T35): `mark_entity_relocated(..., verify=True)` must
-    propagate cleanly to `assess_region_containment` AND Pillar 1 `contained_in` edges without fabricating
-    under occlusion or unverified relocations."""
-    cam_ov = _look_at_opencv((0.0, -0.52, 0.62), (0.0, 0.0, 0.04))
-    cam_wr = _look_at_opencv((0.17, 0.0, 0.45), (0.17, 0.0, 0.04))
-
-    # Scale platform (`support_surface`) at x in [0.10, 0.24], y in [-0.07, 0.07], z in [0.0, 0.025]
-    scale_box = ((0.10, 0.24, -0.07, 0.07, 0.0, 0.025), (180, 185, 190))
-    # Red food box initially OUTSIDE scale at x in [-0.21, -0.15], y in [-0.03, 0.03], z in [0.0, 0.06]
-    food_outside = ((-0.21, -0.15, -0.03, 0.03, 0.0, 0.060), (215, 45, 40))
-    # Same red food box relocated ONTO scale platform: x in [0.14, 0.20], y in [-0.03, 0.03], z in [0.025, 0.085]
-    food_on_scale = ((0.14, 0.20, -0.03, 0.03, 0.025, 0.085), (215, 45, 40))
-
-    def _obs_bundle(boxes_list, *, obs_ns: int, tag: str) -> dict[str, CalibratedCameraObservation]:
-        f_ov = _render_raycast_frame(
-            camera_id="overview",
-            width=160,
-            height=120,
-            fx=145.0,
-            fy=145.0,
-            world_from_camera=cam_ov,
-            boxes=boxes_list,
-        )
-        f_wr = _render_raycast_frame(
-            camera_id="wrist",
-            width=160,
-            height=120,
-            fx=145.0,
-            fy=145.0,
-            world_from_camera=cam_wr,
-            boxes=boxes_list,
-        )
-        return {
-            "overview": _frame_to_cal_obs(f_ov, observation_id=f"ov_{tag}", observation_ns=obs_ns, camera_role="static"),
-            "wrist": _frame_to_cal_obs(f_wr, observation_id=f"wr_{tag}", observation_ns=obs_ns, camera_role="wrist"),
-        }
-
-    ev = SpatialRelationEvaluator("robocasa_weigh_t35", workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25))
-    b0 = _obs_bundle([scale_box, food_outside], obs_ns=100_000_000, tag="t0")
-    r0 = ev.register_baseline(b0)
-    reg = reconstruct_region_from_rgbd(
-        b0["overview"],
-        ev._latest_record.supporting["overview"],
-        region_id="scale_platform",
-        mode="support_surface",
-        seed_world_xyz=(0.17, 0.0, 0.025),
-        workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25),
-    )
-    assert reg is not None
-    ev.register_region(reg, cursor=r0)
-
-    # Bind `food_box` at its baseline outside location
-    proj_out = b0["overview"].project_world_to_pixel(np.array([-0.18, 0.0, 0.060]))
-    assert proj_out is not None
-    bound0 = ev.bind_entity("food_box", "overview", (int(round(proj_out[0])), int(round(proj_out[1]))), cursor=r0)
-    assert bound0 is not None
-
-    # Frame 1 (still outside): must report `no` (`requested_entity_confirmed_stationary_outside_region`)
-    b1 = _obs_bundle([scale_box, food_outside], obs_ns=200_000_000, tag="t1")
-    r1 = ev.ingest_observations(b1)
-    ver_out = ev.assess_region_containment("food_box", region_id="scale_platform", cursor=r1)
-    assert ver_out.decision == "no", ver_out
-    assert ver_out.reason == "requested_entity_confirmed_stationary_outside_region"
-
-    # Frame 2 (placed ON scale): call `mark_entity_relocated(..., verify=True)` -> `relocated_verified`,
-    # then IMMEDIATELY call `assess_region_containment` -> MUST return `yes` (NOT false `no`!)
-    b2 = _obs_bundle([scale_box, food_on_scale], obs_ns=300_000_000, tag="t2")
-    r2 = ev.ingest_observations(b2)
-    lc_reloc = ev.mark_entity_relocated("food_box", (0.17, 0.0, 0.085), cursor=r2, verify=True)
-    assert lc_reloc.state == "relocated_verified", lc_reloc
-
-    ver_in = ev.assess_region_containment("food_box", region_id="scale_platform")
-    assert ver_in.decision == "yes", f"Relocated-verified entity on scale MUST return yes! Got: {ver_in}"
-    assert "relocated_verified" in ver_in.reason
-
-    # Anti-fabrication guard (a): If scale is now OCCLUDED from BOTH overview and wrist cameras -> MUST NOT return `yes`!
-    occluder = ((0.02, 0.30, -0.32, 0.12, 0.26, 0.34), (60, 60, 65))
-    b3_occ = _obs_bundle([scale_box, food_on_scale, occluder], obs_ns=400_000_000, tag="t3_occ")
-    ev.ingest_observations(b3_occ)
-    ver_occ = ev.assess_region_containment("food_box", region_id="scale_platform")
-    assert ver_occ.decision == "unknown", f"Occluded relocated entity must NEVER fabricate yes! Got: {ver_occ}"
-
-    # Anti-fabrication guard (b): Entity moved back OUTSIDE scale + `mark_entity_relocated(verify=False)` with fake scale xyz -> MUST return `no`!
-    b4_gone = _obs_bundle([scale_box, food_outside], obs_ns=500_000_000, tag="t4_gone")
-    r4 = ev.ingest_observations(b4_gone)
-    lc_unver = ev.mark_entity_relocated("food_box", (0.17, 0.0, 0.085), cursor=r4, verify=False)
-    assert lc_unver.state == "unknown", lc_unver
-    ver_gone = ev.assess_region_containment("food_box", region_id="scale_platform")
-    assert ver_gone.decision == "no", f"Removed entity with unverified fake relocation MUST return no! Got: {ver_gone}"
-
-    # Anti-fabrication guard (c): Concave container (`bowl`) — inside bowl -> `yes`, hovering above rim -> `no`!
-    cam_bowl_ov = _look_at_opencv((0.0, -0.48, 0.62), (0.0, 0.0, 0.05))
-    cam_bowl_wr = _look_at_opencv((0.18, 0.0, 0.48), (0.18, 0.0, 0.05))
-    bowl_rim = ((0.18, 0.0, 0.0), 0.095, 0.068, 0.075, (200, 200, 210))
-    cube_out = ((-0.20, -0.15, -0.025, 0.025, 0.0, 0.045), (220, 50, 45))
-    cube_in = ((0.155, 0.205, -0.025, 0.025, 0.0, 0.045), (220, 50, 45))
-    cube_hover = ((0.155, 0.205, -0.025, 0.025, 0.145, 0.190), (220, 50, 45))
-
-    def _bowl_bundle(cube_boxes, *, obs_ns: int, tag: str) -> dict[str, CalibratedCameraObservation]:
-        f0 = _render_raycast_frame(
-            camera_id="ov", width=160, height=120, fx=145.0, fy=145.0,
-            world_from_camera=cam_bowl_ov, boxes=cube_boxes, hollow_rims=[bowl_rim],
-        )
-        f1 = _render_raycast_frame(
-            camera_id="wr", width=160, height=120, fx=145.0, fy=145.0,
-            world_from_camera=cam_bowl_wr, boxes=cube_boxes, hollow_rims=[bowl_rim],
-        )
-        return {
-            "ov": _frame_to_cal_obs(f0, observation_id=f"bov_{tag}", observation_ns=obs_ns, camera_role="static"),
-            "wr": _frame_to_cal_obs(f1, observation_id=f"bwr_{tag}", observation_ns=obs_ns, camera_role="wrist"),
-        }
-
-    ev_b = SpatialRelationEvaluator("robocasa_bowl", workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25))
-    bb0 = _bowl_bundle([cube_out], obs_ns=100_000_000, tag="b0")
-    rb0 = ev_b.register_baseline(bb0)
-    bowl_reg = reconstruct_region_from_rgbd(
-        bb0["wr"],
-        ev_b._latest_record.supporting["wr"],
-        region_id="bowl",
-        mode="concave_container",
-        seed_world_xyz=(0.18, 0.0, 0.06),
-        workspace_bounds_xy_m=(-0.35, 0.35, -0.25, 0.25),
-    )
-    assert bowl_reg is not None
-    ev_b.register_region(bowl_reg, cursor=rb0)
-    p_co = bb0["ov"].project_world_to_pixel(np.array([-0.175, 0.0, 0.045]))
-    assert p_co is not None
-    assert ev_b.bind_entity("cube", "ov", (int(round(p_co[0])), int(round(p_co[1]))), cursor=rb0) is not None
-
-    # Relocate into bowl + verify -> `yes`
-    rb1 = ev_b.ingest_observations(_bowl_bundle([cube_in], obs_ns=200_000_000, tag="b1"))
-    assert ev_b.mark_entity_relocated("cube", (0.18, 0.0, 0.045), cursor=rb1, verify=True).state == "relocated_verified"
-    assert ev_b.assess_region_containment("cube", region_id="bowl").decision == "yes"
-
-    # Relocate hovering 10 cm ABOVE bowl rim -> `no` (never passes `in_z`!)
-    rb2 = ev_b.ingest_observations(_bowl_bundle([cube_hover], obs_ns=300_000_000, tag="b2"))
-    assert ev_b.mark_entity_relocated("cube", (0.18, 0.0, 0.190), cursor=rb2, verify=True).state == "relocated_verified"
-    assert ev_b.assess_region_containment("cube", region_id="bowl").decision == "no"
-
-    # Part B: Pillar 1 `contained_in` edge preserves relocated-verified semantic ID across a 38 cm jump!
-    rt_p1 = EvidenceSceneRuntime(frame_id="world")
-    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
-    cam_l = _look_at_opencv((-0.38, -0.45, 0.65), (0.0, 0.0, 0.04))
-    cam_r = _look_at_opencv((0.38, -0.45, 0.65), (0.0, 0.0, 0.04))
-    cam_t = _look_at_opencv((0.0, 0.15, 0.72), (0.0, 0.0, 0.04))
-    # Frame 1: cube outside at x=-0.175, bowl at x=+0.18
-    rt_p1.ingest_frames(
-        [
-            _render_raycast_frame(
-                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
-                world_from_camera=T_wc, boxes=[cube_out], hollow_rims=[bowl_rim],
-            )
-            for cid, T_wc in (("cl", cam_l), ("cr", cam_r), ("ct", cam_t))
-        ],
-        clock_id="sim-clk",
-        observation_ns=10_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=False,
-    )
-    # Commit `relocated_verified` lifecycle at (0.18, 0.0, 0.045) inside the bowl (35.5 cm jump!)
-    cur_p1 = rt_p1.snapshot().cursor
-    rt_p1.store.commit_bundle(
-        cur_p1,
-        entity_lifecycles={
-            "food_box": EntityLifecycleRecord(
-                entity_id="food_box",
-                state="relocated_verified",
-                world_xyz_m=(0.18, 0.0, 0.045),
-                last_verified_cursor=cur_p1,
-                age_revisions=0,
-                fov_status="in_fov",
-                observing_camera_id="ct",
-                reason="relocated_surface_verified_in_fov",
-            )
-        },
-        cause="physical_motion",
-    )
-    # Frame 2: cube physically inside bowl -> Pillar 1 binds cluster to `food_box` and emits `contained_in` edge!
-    rt_p1.ingest_frames(
-        [
-            _render_raycast_frame(
-                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
-                world_from_camera=T_wc, boxes=[cube_in], hollow_rims=[bowl_rim],
-            )
-            for cid, T_wc in (("cl", cam_l), ("cr", cam_r), ("ct", cam_t))
-        ],
-        clock_id="sim-clk",
-        observation_ns=20_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=False,
-    )
-    est = rt_p1.get_entity_states()
-    assert "food_box" in est["entity_states_3d"], est["entity_states_3d"].keys()
-    con_edges = [e for e in est["relation_edges"] if e["relation"] == "contained_in" and e["subject_id"] == "food_box"]
-    assert len(con_edges) >= 1, f"Expected Pillar 1 contained_in edge for relocated food_box! Got: {est['relation_edges']}"
-
-    # Anti-fabrication for Pillar 1: if cube is REMOVED (empty bowl!), verified anchor at empty center MUST NOT hijack the bowl!
-    rt_p1.ingest_frames(
-        [
-            _render_raycast_frame(
-                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
-                world_from_camera=T_wc, boxes=[], hollow_rims=[bowl_rim],
-            )
-            for cid, T_wc in (("cl", cam_l), ("cr", cam_r), ("ct", cam_t))
-        ],
-        clock_id="sim-clk",
-        observation_ns=30_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=False,
-    )
-    est_empty = rt_p1.get_entity_states()
-    assert not any(
-        e["relation"] == "contained_in" and e["subject_id"] == "food_box" for e in est_empty["relation_edges"]
-    ), est_empty["relation_edges"]
-
-
-def test_field_bug2_held_object_self_obstruction_clearance_and_narrow_shelf() -> None:
-    """Field Bug #2 (RoboCasa365 held spice bottle / narrow shelf 0-step hesitations):
-    Both `check_swept_clearance` AND `assess_approach_clearance` must exclude carried held-object
-    self-voxels from external obstacles while strictly checking swept collision against external
-    narrow shelf walls and keeping blind pockets honestly `unknown`."""
-    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
-    cam_l = _look_at_opencv((-0.42, -0.52, 0.68), (0.0, 0.0, 0.14))
-    cam_r = _look_at_opencv((0.42, -0.52, 0.68), (0.0, 0.0, 0.14))
-    cam_top = _look_at_opencv((0.0, 0.35, 0.78), (0.0, 0.0, 0.14))
-
-    # Held spice bottle physically sitting right at gripper start pose (-0.18, 0.0, 0.14)
-    # Dimensions: 4.8 cm x 4.8 cm x 10 cm (x in [-0.204, -0.156], y in [-0.024, +0.024], z in [0.09, 0.19])
-    held_bottle_box = ((-0.204, -0.156, -0.024, 0.024, 0.090, 0.190), (205, 90, 35))
-    held_obb = OrientedBox3D(
-        center_xyz_m=(0.0, 0.0, 0.0),
-        extents_xyz_m=(0.050, 0.050, 0.102),
-        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-        principal_axis_xyz=(0.0, 0.0, 1.0),
-        up_alignment_cos=1.0,
-    )
-    tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.04), p1_local_m=(0.0, 0.0, 0.10), radius_m=0.015)
-
-    # Shelf walls:
-    # (1) Wide-enough shelf: walls at y = +/- 0.095 (19 cm clear width vs 5 cm bottle -> CLEAR!)
-    wide_walls = [
-        ((-0.02, 0.16, -0.13, -0.095, 0.0, 0.26), (130, 115, 95)),
-        ((-0.02, 0.16, 0.095, 0.13, 0.0, 0.26), (130, 115, 95)),
-    ]
-    # (2) Too-narrow shelf: walls at y = +/- 0.030 (6 cm gap vs 5 cm bottle + 8 mm margin -> BLOCKED at shelf!)
-    narrow_walls = [
-        ((-0.02, 0.16, -0.09, -0.030, 0.0, 0.26), (130, 115, 95)),
-        ((-0.02, 0.16, 0.030, 0.09, 0.0, 0.26), (130, 115, 95)),
-    ]
-    wps_into_shelf = [(-0.18, 0.0, 0.14), (0.08, 0.0, 0.14)]
-
-    # --- Part A: `check_swept_clearance` ---
-    rt_wide = EvidenceSceneRuntime(frame_id="world")
-    rt_wide.ingest_frames(
-        [
-            _render_raycast_frame(
-                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
-                world_from_camera=T_wc, boxes=[held_bottle_box, *wide_walls],
-            )
-            for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
-        ],
-        clock_id="sim-clk",
-        observation_ns=10_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-    )
-    # Without held exclusion, the bottle's own voxels at (-0.18, 0, 0.14) self-block at step 0!
-    ver_self_hit = rt_wide.check_swept_clearance(
-        wps_into_shelf, tool_cap, held_obb, exclude_initial_held_volume=False
-    )
-    assert ver_self_hit.decision == "blocked" and ver_self_hit.safe_travel_distance_m <= 0.02, ver_self_hit
-
-    # With default initial held-volume / `held_entity_ids` exclusion: ZERO 0-step self-block -> CLEAR!
-    ver_wide_clear = rt_wide.check_swept_clearance(
-        wps_into_shelf, tool_cap, held_obb, held_entity_ids=["spice_bottle"]
-    )
-    assert ver_wide_clear.decision == "clear", ver_wide_clear
-    assert ver_wide_clear.safe_travel_fraction == pytest.approx(1.0, abs=1e-4)
-    assert ver_wide_clear.metrics["excluded_held_voxel_count"] > 0
-
-    # Narrow shelf: carried `held_obb` MUST STILL collide with external narrow shelf walls (NOT at step 0!)
-    rt_narrow = EvidenceSceneRuntime(frame_id="world")
-    rt_narrow.ingest_frames(
-        [
-            _render_raycast_frame(
-                camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
-                world_from_camera=T_wc, boxes=[held_bottle_box, *narrow_walls],
-            )
-            for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
-        ],
-        clock_id="sim-clk",
-        observation_ns=10_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-    )
-    ver_narrow = rt_narrow.check_swept_clearance(
-        wps_into_shelf, tool_cap, held_obb, held_entity_ids=["spice_bottle"]
-    )
-    assert ver_narrow.decision == "blocked", ver_narrow
-    assert ver_narrow.safe_travel_distance_m >= 0.08, f"Should travel up to narrow shelf entrance, not 0-step! Got: {ver_narrow}"
-    assert ver_narrow.first_blocking_xyz_m is not None and ver_narrow.first_blocking_xyz_m[0] >= -0.05
-
-    # Blind pocket behind opaque screen while carrying bottle -> MUST STILL return `unknown` (never `clear`!)
-    cam_single = _look_at_opencv((-0.45, 0.0, 0.36), (0.05, 0.0, 0.14))
-    screen = ((-0.04, -0.02, -0.14, 0.14, 0.0, 0.30), (110, 110, 120))
-    rt_blind = EvidenceSceneRuntime(frame_id="world")
-    rt_blind.ingest_frames(
-        [
-            _render_raycast_frame(
-                camera_id="front", width=160, height=120, fx=145.0, fy=145.0,
-                world_from_camera=cam_single, boxes=[held_bottle_box, screen],
-            )
-        ],
-        clock_id="sim-clk",
-        observation_ns=10_000_000,
-        plane_hint=plane,
-        enable_entity_graph=False,
-        enable_clearance_field=True,
-    )
-    # Path detours around screen into occluded shadow behind it while carrying bottle
-    ver_blind = rt_blind.check_swept_clearance(
-        [(-0.18, 0.0, 0.14), (-0.18, 0.22, 0.14), (0.12, 0.22, 0.14), (0.12, 0.0, 0.14)],
-        tool_cap,
-        held_obb,
-        held_entity_ids=["spice_bottle"],
-    )
-    assert ver_blind.decision == "unknown", ver_blind
-    assert ver_blind.reobservation_hint is not None
-
-    # --- Part B: `SpatialRelationEvaluator.assess_approach_clearance` ---
-    def _eval_views(boxes_list, *, obs_ns: int, tag: str) -> dict[str, CalibratedCameraObservation]:
-        return {
-            cid: _frame_to_cal_obs(
-                _render_raycast_frame(
-                    camera_id=cid, width=160, height=120, fx=145.0, fy=145.0,
-                    world_from_camera=T_wc, boxes=boxes_list,
-                ),
-                observation_id=f"{cid}_{tag}",
-                observation_ns=obs_ns,
-                camera_role="static",
-            )
-            for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r), ("cam_top", cam_top))
-        }
-
-    ev = SpatialRelationEvaluator("robocasa_held_approach")
-    ev.register_baseline(_eval_views([held_bottle_box, *wide_walls], obs_ns=100_000_000, tag="open"))
-
-    # Without held exclusion: bottle sitting right at start (-0.18, 0, 0.14) falsely blocks at 0 steps!
-    ver_app_raw = ev.assess_approach_clearance(
-        (-0.18, 0.0, 0.14),
-        (0.08, 0.0, 0.14),
-        corridor_radius_m=0.025,
-        auto_exclude_held_lifecycle=False,
-    )
-    assert ver_app_raw.decision == "blocked" and ver_app_raw.max_safe_distance_m <= 0.02, ver_app_raw
-
-    # With explicit `held_obb` OR `held_entity_ids`: bottle self-points ignored -> `clear`!
-    ver_app_obb = ev.assess_approach_clearance(
-        (-0.18, 0.0, 0.14),
-        (0.08, 0.0, 0.14),
-        corridor_radius_m=0.025,
-        held_obb=held_obb,
-        held_entity_ids=["spice_bottle"],
-    )
-    assert ver_app_obb.decision == "clear", ver_app_obb
-    assert ver_app_obb.metrics["excluded_held_hit_count"] > 0
-
-    # With automatic `mark_entity_held("spice_bottle")` lifecycle (zero caller arg changes!) -> `clear`!
-    ev.mark_entity_held("spice_bottle", effector_id="right_hand")
-    ver_app_auto = ev.assess_approach_clearance(
-        (-0.18, 0.0, 0.14),
-        (0.08, 0.0, 0.14),
-        corridor_radius_m=0.025,
-    )
-    assert ver_app_auto.decision == "clear", ver_app_auto
-    assert "spice_bottle" in ver_app_auto.metrics["excluded_held_entity_ids"]
-
-    # External blocking wall ahead in the corridor -> STILL returns `blocked` at the real wall (not 0-step!)
-    wall_ahead = ((0.00, 0.04, -0.10, 0.10, 0.0, 0.25), (150, 90, 90))
-    ev.ingest_observations(_eval_views([held_bottle_box, wall_ahead], obs_ns=200_000_000, tag="wall"))
-    ver_app_wall = ev.assess_approach_clearance(
-        (-0.18, 0.0, 0.14),
-        (0.08, 0.0, 0.14),
-        corridor_radius_m=0.025,
-        held_obb=held_obb,
-        held_entity_ids=["spice_bottle"],
-    )
-    assert ver_app_wall.decision == "blocked", ver_app_wall
-    assert ver_app_wall.max_safe_distance_m >= 0.08, ver_app_wall
-    assert ver_app_wall.first_obstacle_xyz_m is not None and ver_app_wall.first_obstacle_xyz_m[0] >= -0.06
-
-
-def test_swept_clearance_blocked_dominates_exclude_mask_unknown_prefix() -> None:
-    """Pillar 2 regression (RoboColiseum v3.5): head-camera `exclude_mask` over `waypoints[0]`
-    makes seg 0 start `unknown` at alpha=0.0, which MUST NOT mask measured physical collisions
-    later in the same segment or subsequent segments (`blocked > unknown > clear`), while keeping
-    `safe_travel_distance_m` conservatively capped at `min(first_unknown_dist, first_collision_dist)`."""
-    cam_head = _look_at_opencv((0.0, -0.55, 0.72), (0.0, 0.0, 0.08))
-    plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
-    # Front face at y = -0.02 is directly visible to `cam_head` and intersects the swept capsule at y = 0.0
-    wall_box = ((0.06, 0.14, -0.02, 0.06, 0.0, 0.22), (200, 60, 50))
-    tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.05), radius_m=0.018)
-
-    def _build_exclude_mask_over_point(frame: RGBDFrameInput, world_pt: tuple[float, float, float], pad_px: int = 18) -> np.ndarray:
-        h, w = frame.depth_m.shape
-        T_inv = np.linalg.inv(frame.world_from_camera_4x4)
-        p_cam = T_inv[:3, :3] @ np.asarray(world_pt, dtype=np.float64) + T_inv[:3, 3]
-        K = frame.intrinsics_3x3
-        uc = int(round(p_cam[0] * K[0, 0] / p_cam[2] + K[0, 2]))
-        vc = int(round(p_cam[1] * K[1, 1] / p_cam[2] + K[1, 2]))
-        mask = np.zeros((h, w), dtype=bool)
-        mask[max(0, vc - pad_px) : min(h, vc + pad_px + 1), max(0, uc - pad_px) : min(w, uc + pad_px + 1)] = True
-        return mask
-
-    wp0 = (-0.18, 0.0, 0.10)
-    wp_mid = (-0.06, 0.0, 0.10)
-    wp_hit = (0.12, 0.0, 0.10)
-
-    # Scene 1: head camera with robot-arm `exclude_mask` covering `waypoints[0]` + physical obstacle ahead!
-    raw_obs = _render_raycast_frame(
-        camera_id="head",
-        width=200,
-        height=150,
-        fx=180.0,
-        fy=180.0,
-        world_from_camera=cam_head,
-        boxes=[wall_box],
-    )
-    excl = _build_exclude_mask_over_point(raw_obs, wp0, pad_px=20)
-    masked_obs = RGBDFrameInput(
-        camera_id=raw_obs.camera_id,
-        rgb_u8=raw_obs.rgb_u8,
-        depth_m=raw_obs.depth_m,
-        intrinsics_3x3=raw_obs.intrinsics_3x3,
-        world_from_camera_4x4=raw_obs.world_from_camera_4x4,
-        mount=raw_obs.mount,
-        exclude_mask=excl,
-    )
-    rt = EvidenceSceneRuntime(frame_id="world")
-    rt.ingest_frames(
-        [masked_obs],
-        clock_id="clk",
-        observation_ns=100_000_000,
-        plane_hint=plane,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-    )
-
-    # Case A: multi-segment (seg 0 starts in exclude_mask -> unknown; seg 1 collides with wall_box!)
-    ver_multi = rt.check_swept_clearance([wp0, wp_mid, wp_hit], tool_cap, step_m=0.010)
-    assert ver_multi.decision == "blocked", ver_multi
-    assert ver_multi.first_blocking_segment == 1, ver_multi
-    assert ver_multi.first_blocking_xyz_m is not None, ver_multi
-    assert 0.04 <= ver_multi.first_blocking_xyz_m[0] <= 0.16, ver_multi.first_blocking_xyz_m
-    assert ver_multi.blocking_entity_id is not None, ver_multi
-    assert ver_multi.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6), ver_multi
-    assert ver_multi.safe_travel_fraction == pytest.approx(0.0, abs=1e-6), ver_multi
-    assert ver_multi.reobservation_hint is None, ver_multi
-    assert ver_multi.segments[0].status == "unknown"
-    assert ver_multi.segments[1].status == "blocked" and ver_multi.segments[1].occupied_voxel_count > 0
-
-    # Case B: single-segment (seg 0 starts in exclude_mask at alpha=0.0 AND hits wall_box later in seg 0!)
-    ver_single = rt.check_swept_clearance([wp0, wp_hit], tool_cap, step_m=0.010)
-    assert ver_single.decision == "blocked", ver_single
-    assert ver_single.first_blocking_segment == 0, ver_single
-    assert ver_single.first_blocking_xyz_m is not None, ver_single
-    assert ver_single.blocking_entity_id is not None, ver_single
-    assert ver_single.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6), ver_single
-    assert ver_single.safe_travel_fraction == pytest.approx(0.0, abs=1e-6), ver_single
-    assert ver_single.reobservation_hint is None, ver_single
-
-    # Case C (Control): no physical obstacle ahead -> exclude_mask over wp0 MUST still stay `unknown` (never `clear`!)
-    raw_clear = _render_raycast_frame(
-        camera_id="head",
-        width=200,
-        height=150,
-        fx=180.0,
-        fy=180.0,
-        world_from_camera=cam_head,
-        boxes=[],
-    )
-    masked_clear = RGBDFrameInput(
-        camera_id=raw_clear.camera_id,
-        rgb_u8=raw_clear.rgb_u8,
-        depth_m=raw_clear.depth_m,
-        intrinsics_3x3=raw_clear.intrinsics_3x3,
-        world_from_camera_4x4=raw_clear.world_from_camera_4x4,
-        mount=raw_clear.mount,
-        exclude_mask=_build_exclude_mask_over_point(raw_clear, wp0, pad_px=20),
-    )
-    rt_clear = EvidenceSceneRuntime(frame_id="world")
-    rt_clear.ingest_frames(
-        [masked_clear],
-        clock_id="clk",
-        observation_ns=100_000_000,
-        plane_hint=plane,
-        enable_entity_graph=False,
-        enable_clearance_field=True,
-    )
-    ver_ctrl = rt_clear.check_swept_clearance([wp0, wp_mid, wp_hit], tool_cap, step_m=0.010)
-    assert ver_ctrl.decision == "unknown", ver_ctrl
-    assert ver_ctrl.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6), ver_ctrl
-    assert ver_ctrl.reobservation_hint is not None, ver_ctrl
-
-
 def test_es_qq8_two_solid_rods_rejected_as_incompatible_mating_roles() -> None:
     """es-qq8: Two measured solid rods MUST NEVER be treated as ring-on-rod with positive clearance or aligned/seated."""
     rt = EvidenceSceneRuntime(frame_id="world")
@@ -2133,54 +1253,460 @@ def test_es_qq8_two_solid_rods_rejected_as_incompatible_mating_roles() -> None:
     assert ver_ring_ok.estimated_clearance_m is not None and ver_ring_ok.estimated_clearance_m > 0.003
 
 
-def test_es_rv0_historical_swept_clearance_never_leaks_newer_field() -> None:
-    """es-rv0: Historical check_swept_clearance at a revision committed without a clearance field
-    MUST evaluate strictly from that revision's retained RGB-D views (never leaking a newer field)
-    and raise RevisionConflict if those historical views have been evicted.
-    """
-    cam_top = np.array(
-        [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, -1.0, 0.0, 0.0],
-            [0.0, 0.0, -1.0, 0.60],
-            [0.0, 0.0, 0.0, 1.0],
-        ],
-        dtype=np.float64,
+
+# --- Consolidated from test_v4_phase2_quality.py ---
+
+def _v4_phase2_quality_look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
+    c = np.asarray(cam_pos, dtype=np.float64)
+    t = np.asarray(target, dtype=np.float64)
+    z = t - c
+    z /= max(1e-9, float(np.linalg.norm(z)))
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if abs(float(np.dot(z, up))) > 0.99:
+        up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    x = np.cross(z, up)
+    x /= max(1e-9, float(np.linalg.norm(x)))
+    y = np.cross(z, x)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0] = x
+    T[:3, 1] = y
+    T[:3, 2] = z
+    T[:3, 3] = c
+    return T
+
+
+def _rot_mat_to_quat_wxyz(R: np.ndarray) -> tuple[float, float, float, float]:
+    tr = float(R[0, 0] + R[1, 1] + R[2, 2])
+    if tr > 0.0:
+        s = math.sqrt(tr + 1.0) * 2.0
+        w = 0.25 * s
+        x = (R[2, 1] - R[1, 2]) / s
+        y = (R[0, 2] - R[2, 0]) / s
+        z = (R[1, 0] - R[0, 1]) / s
+    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+        s = math.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2.0
+        w = (R[2, 1] - R[1, 2]) / s
+        x = 0.25 * s
+        y = (R[0, 1] + R[1, 0]) / s
+        z = (R[0, 2] + R[2, 0]) / s
+    elif R[1, 1] > R[2, 2]:
+        s = math.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2.0
+        w = (R[0, 2] - R[2, 0]) / s
+        x = (R[0, 1] + R[1, 0]) / s
+        y = 0.25 * s
+        z = (R[1, 2] + R[2, 1]) / s
+    else:
+        s = math.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2.0
+        w = (R[1, 0] - R[0, 1]) / s
+        x = (R[0, 2] + R[2, 0]) / s
+        y = (R[1, 2] + R[2, 1]) / s
+        z = 0.25 * s
+    n = math.sqrt(w * w + x * x + y * y + z * z)
+    return (w / n, x / n, y / n, z / n)
+
+
+def _render_opencv(
+    camera_id: str,
+    *,
+    cam_pos: tuple[float, float, float],
+    target: tuple[float, float, float],
+    boxes: list[tuple[tuple[float, float, float, float, float, float], tuple[int, int, int]]] = (),
+    obbs: list[tuple[tuple[float, float, float], tuple[float, float, float], np.ndarray, tuple[int, int, int]]] = (),
+    hollow_rims: list[tuple[tuple[float, float, float], float, float, float, tuple[int, int, int]]] = (),
+    width: int = 240,
+    height: int = 180,
+    fx: float = 210.0,
+    fy: float = 210.0,
+    plane_z: float | None = 0.0,
+    plane_rgb: tuple[int, int, int] = (160, 160, 165),
+    exclude_mask: np.ndarray | None = None,
+) -> tuple[RGBDFrameInput, list[np.ndarray]]:
+    cx, cy = 0.5 * (width - 1), 0.5 * (height - 1)
+    K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T = _v4_phase2_quality_look_at_opencv(cam_pos, target)
+    uu, vv = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    dirs_c = np.stack([(uu - cx) / fx, (vv - cy) / fy, np.ones_like(uu)], axis=-1).reshape(-1, 3)
+    dirs_w = dirs_c @ T[:3, :3].T
+    o_w = T[:3, 3]
+    n_rays = len(dirs_w)
+
+    best_t = np.full((n_rays,), np.inf, dtype=np.float64)
+    best_rgb = np.full((n_rays, 3), plane_rgb, dtype=np.uint8)
+    best_owner = np.full((n_rays,), -1, dtype=np.int32)
+
+    def _update(t_hit: np.ndarray, valid: np.ndarray, col: tuple[int, int, int], owner: int) -> None:
+        better = valid & (t_hit > 0.03) & (t_hit < best_t) & (t_hit < 5.0)
+        if np.any(better):
+            best_t[better] = t_hit[better]
+            best_rgb[better] = np.asarray(col, dtype=np.uint8)
+            best_owner[better] = owner
+
+    if plane_z is not None:
+        dz = dirs_w[:, 2]
+        ok = np.abs(dz) > 1e-8
+        t_p = np.where(ok, (float(plane_z) - o_w[2]) / np.where(ok, dz, 1.0), np.inf)
+        _update(t_p, ok & (t_p > 0.03), plane_rgb, -1)
+
+    def _box_hits(o_l: np.ndarray, d_l: np.ndarray, bmin: np.ndarray, bmax: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        inv_d = np.where(np.abs(d_l) > 1e-12, 1.0 / np.where(np.abs(d_l) > 1e-12, d_l, 1.0), np.inf)
+        t0 = (bmin[None, :] - o_l[None, :]) * inv_d
+        t1 = (bmax[None, :] - o_l[None, :]) * inv_d
+        tmin = np.minimum(t0, t1)
+        tmax = np.maximum(t0, t1)
+        par = np.abs(d_l) <= 1e-12
+        out_p = par & ((o_l[None, :] < bmin[None, :]) | (o_l[None, :] > bmax[None, :]))
+        tmin = np.where(par, -np.inf, tmin)
+        tmax = np.where(par, np.inf, tmax)
+        t_enter = np.max(tmin, axis=1)
+        t_exit = np.min(tmax, axis=1)
+        hit = (~np.any(out_p, axis=1)) & (t_exit >= np.maximum(t_enter, 0.03))
+        t_hit = np.where(t_enter > 0.03, t_enter, t_exit)
+        return t_hit, hit
+
+    for idx, ((x0, x1, y0, y1, z0, z1), col) in enumerate(boxes):
+        th, h = _box_hits(o_w, dirs_w, np.array([x0, y0, z0], dtype=np.float64), np.array([x1, y1, z1], dtype=np.float64))
+        _update(th, h, col, idx)
+
+    for idx, (c_xyz, h_xyz, R_o, col) in enumerate(obbs):
+        c = np.asarray(c_xyz, dtype=np.float64)
+        hh = np.asarray(h_xyz, dtype=np.float64)
+        R = np.asarray(R_o, dtype=np.float64)
+        th, h = _box_hits(R.T @ (o_w - c), dirs_w @ R, -hh, hh)
+        _update(th, h, col, len(boxes) + idx)
+
+    for idx, (bc_t, r_out, r_in, h_m, col) in enumerate(hollow_rims):
+        bc = np.asarray(bc_t, dtype=np.float64)
+        z_top = bc[2] + float(h_m)
+        z_bot = bc[2]
+        oid = len(boxes) + len(obbs) + idx
+        dz = dirs_w[:, 2]
+        ok_top = np.abs(dz) > 1e-9
+        t_top = np.where(ok_top, (z_top - o_w[2]) / np.where(ok_top, dz, 1.0), np.inf)
+        pt_top = o_w[None, :] + t_top[:, None] * dirs_w
+        r_top = np.hypot(pt_top[:, 0] - bc[0], pt_top[:, 1] - bc[1])
+        _update(t_top, ok_top & (t_top > 0.03) & (r_top >= r_in) & (r_top <= r_out), col, oid)
+        oc_xy = o_w[:2] - bc[:2]
+        d_xy = dirs_w[:, :2]
+        A = d_xy[:, 0] ** 2 + d_xy[:, 1] ** 2
+        B = 2.0 * (d_xy[:, 0] * oc_xy[0] + d_xy[:, 1] * oc_xy[1])
+        for rr in (r_out, r_in):
+            C = float(oc_xy[0] ** 2 + oc_xy[1] ** 2) - float(rr) ** 2
+            disc = B * B - 4.0 * A * C
+            ok = (disc >= 0.0) & (A > 1e-12)
+            sq = np.sqrt(np.maximum(disc, 0.0))
+            for sgn in (-1.0, 1.0):
+                tc = np.where(ok, (-B + sgn * sq) / np.where(ok, 2.0 * A, 1.0), np.inf)
+                zh = o_w[2] + tc * dirs_w[:, 2]
+                _update(tc, ok & (tc > 0.03) & (zh >= z_bot) & (zh <= z_top), col, oid)
+
+    depth_hw = np.where(np.isfinite(best_t), best_t, 0.0).reshape(height, width).astype(np.float32)
+    rgb_hw = best_rgb.reshape(height, width, 3)
+    owner_hw = best_owner.reshape(height, width)
+    n_objs = len(boxes) + len(obbs) + len(hollow_rims)
+    masks = [(owner_hw == i) for i in range(n_objs)]
+    frame = RGBDFrameInput(
+        camera_id=camera_id,
+        rgb_u8=rgb_hw,
+        depth_m=depth_hw,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T,
+        exclude_mask=exclude_mask,
     )
-    box_40 = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.040), (200, 70, 50))
-    f_box = _render_raycast_frame(camera_id="overhead", width=96, height=96, fx=120.0, fy=120.0, world_from_camera=cam_top, plane_z=0.0, boxes=[box_40])
-    f_empty = _render_raycast_frame(camera_id="overhead", width=96, height=96, fx=120.0, fy=120.0, world_from_camera=cam_top, plane_z=0.0, boxes=[])
-    wps = [(-0.01, 0.0, 0.041), (0.01, 0.0, 0.041)]
-    cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.001), 0.008)
+    return frame, masks
 
-    # Case 1: Box at R1 (enable_clearance_field=False) -> Empty at R2 (enable_clearance_field=True)
-    rt1 = EvidenceSceneRuntime(frame_id="world")
-    r1 = rt1.ingest_frames([f_box], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
-    r2 = rt1.ingest_frames([f_empty], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
-    v_r1_hist = rt1.check_swept_clearance(wps, cap, cursor=r1)
-    v_r2_now = rt1.check_swept_clearance(wps, cap, cursor=r2)
-    assert v_r1_hist.decision == "blocked", f"R1 historical had box, must stay blocked: {v_r1_hist}"
-    assert v_r2_now.decision == "clear", f"R2 head is empty, must be clear: {v_r2_now}"
 
-    # Case 2: Reverse — Empty at R1 (enable_clearance_field=False) -> Box at R2 (enable_clearance_field=True)
-    rt2 = EvidenceSceneRuntime(frame_id="world")
-    r1_b = rt2.ingest_frames([f_empty], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
-    r2_b = rt2.ingest_frames([f_box], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
-    assert rt2.check_swept_clearance(wps, cap, cursor=r1_b).decision == "clear"
-    assert rt2.check_swept_clearance(wps, cap, cursor=r2_b).decision == "blocked"
+def _frame_to_obs(
+    frame: RGBDFrameInput,
+    *,
+    observation_id: str,
+    observation_ns: int = 100,
+    camera_role: str = "static",
+    clock_id: str = "rig",
+) -> CalibratedCameraObservation:
+    T = np.asarray(frame.world_from_camera_4x4, dtype=np.float64)
+    q = _rot_mat_to_quat_wxyz(T[:3, :3])
+    return CalibratedCameraObservation(
+        camera_id=frame.camera_id,
+        observation_id=observation_id,
+        rgb=frame.rgb_u8,
+        depth_m=frame.depth_m,
+        intrinsics_matrix=frame.intrinsics_3x3,
+        camera_position_m=(float(T[0, 3]), float(T[1, 3]), float(T[2, 3])),
+        camera_quaternion_wxyz=q,
+        sensor_clock_id=clock_id,
+        observation_ns=observation_ns,
+        camera_role=camera_role,
+        camera_convention="opencv",
+        exclude_mask=frame.exclude_mask,
+    )
 
-    # Case 3: Control — Box at R1 with explicit clearance field -> Empty at R2 with explicit clearance field
-    rt3 = EvidenceSceneRuntime(frame_id="world")
-    r1_c = rt3.ingest_frames([f_box], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
-    r2_c = rt3.ingest_frames([f_empty], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)["cursor"]
-    assert rt3.check_swept_clearance(wps, cap, cursor=r1_c).decision == "blocked"
-    assert rt3.check_swept_clearance(wps, cap, cursor=r2_c).decision == "clear"
 
-    # Case 4: Evicted R1 RGB-D views without clearance field -> RevisionConflict (fail-closed!)
-    rt4 = EvidenceSceneRuntime(frame_id="world", max_retained_rgbd_revisions=1)
-    r1_d = rt4.ingest_frames([f_box], clock_id="cam", observation_ns=0, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
-    rt4.ingest_frames([f_empty], clock_id="cam", observation_ns=1_000_000, enable_entity_graph=False, enable_clearance_field=True)
-    with pytest.raises(RevisionConflict):
-        rt4.check_swept_clearance(wps, cap, cursor=r1_d)
+def test_wave1c_bimodal_centroid_dict_mating_signed_roi_and_side_grasp_retention() -> None:
+    """Wave 1C: Bimodal to_dict fields, dict-ROI mating_alignment, signed local_roi_change, side-grasp retention."""
+    # 1. BimodalForegroundProfile.to_dict() + SceneClient dict ROI mating_alignment
+    rod_box = ((-0.03, 0.03, -0.004, 0.004, 0.116, 0.124), (200, 200, 205))
+    f_p, _ = _render_opencv(
+        "wrist",
+        cam_pos=(0.0, -0.05, 0.45),
+        target=(0.0, 0.0, 0.12),
+        boxes=[rod_box],
+        width=200,
+        height=200,
+        fx=320.0,
+        fy=320.0,
+        plane_z=0.04,
+    )
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("wave1c_prec")
+    sc.writer.ingest_frames(
+        [f_p],
+        clock_id="clk",
+        observation_ns=10_000_000,
+        plane_hint=PlaneHint.horizontal(0.04),
+        enable_entity_graph=False,
+        enable_clearance_field=False,
+    )
+    prof = sc.queries.bimodal_foreground((0.0, 0.0, 0.12), 0.035)
+    assert prof["foreground_centroid_xyz_m"] is not None
+    assert prof["foreground_top_z_m"] is not None
+    assert abs(prof["foreground_top_z_m"] - 0.124) <= 0.004
+    # Dict ROI mating_alignment acceptance (no TypeError / ValueError)
+    male_feat = sc.queries.precision_feature((0.0, 0.0, 0.12), 0.035, expected_kind="thin_rod")
+    assert male_feat is not None
+    mat = sc.queries.mating_alignment(
+        male_feat,
+        {"roi_center_xyz_m": [0.0, 0.0, 0.12], "radius_m": 0.035},
+    )
+    assert mat["decision"] in ("aligned", "misaligned", "seated", "blocked", "unknown")
 
+    # 2. Signed local_roi_change: added object vs shadow jitter vs removed object
+    f_empty, _ = _render_opencv(
+        "top",
+        cam_pos=(0.0, -0.10, 0.55),
+        target=(0.0, 0.0, 0.02),
+        boxes=[],
+        width=160,
+        height=160,
+        fx=220.0,
+        fy=220.0,
+        plane_z=0.0,
+        plane_rgb=(180, 180, 180),
+    )
+    f_shadow, _ = _render_opencv(
+        "top",
+        cam_pos=(0.0, -0.10, 0.55),
+        target=(0.0, 0.0, 0.02),
+        boxes=[],
+        width=160,
+        height=160,
+        fx=220.0,
+        fy=220.0,
+        plane_z=0.0,
+        plane_rgb=(75, 75, 80),  # Shadow darkening ONLY, zero geometry change
+    )
+    f_drop, _ = _render_opencv(
+        "top",
+        cam_pos=(0.0, -0.10, 0.55),
+        target=(0.0, 0.0, 0.02),
+        boxes=[((-0.025, 0.025, -0.025, 0.025, 0.0, 0.045), (210, 60, 50))],
+        width=160,
+        height=160,
+        fx=220.0,
+        fy=220.0,
+        plane_z=0.0,
+        plane_rgb=(180, 180, 180),
+    )
+    rt_roi = EvidenceSceneRuntime(frame_id="world")
+    c0 = rt_roi.ingest_frames([f_empty], clock_id="clk", observation_ns=10, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
+    c1 = rt_roi.ingest_frames([f_shadow], clock_id="clk", observation_ns=20, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
+    c2 = rt_roi.ingest_frames([f_drop], clock_id="clk", observation_ns=30, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
+
+    v_shad = rt_roi.assess_local_roi_change((0.0, 0.0, 0.015), 0.055, before_cursor=c0, after_cursor=c1)
+    assert v_shad["decision"] == "changed", v_shad
+    assert v_shad["metrics"]["volume_change_direction"] == "appearance_only_jitter", v_shad
+    assert v_shad["metrics"]["geometric_change_confirmed"] is False
+
+    v_add = rt_roi.assess_local_roi_change((0.0, 0.0, 0.025), 0.055, before_cursor=c0, after_cursor=c2)
+    assert v_add["decision"] == "changed", v_add
+    assert v_add["metrics"]["volume_change_direction"] == "added_or_raised", v_add
+    assert v_add["metrics"]["signed_height_delta_m"] >= 0.030
+    assert v_add["metrics"]["geometric_change_confirmed"] is True
+
+    v_rem = rt_roi.assess_local_roi_change((0.0, 0.0, 0.025), 0.055, before_cursor=c2, after_cursor=c0)
+    assert v_rem["decision"] == "changed", v_rem
+    assert v_rem["metrics"]["volume_change_direction"] == "removed_or_lowered", v_rem
+    assert v_rem["metrics"]["signed_height_delta_m"] <= -0.030
+
+    # 3. Side-grasp / elevated-shelf grasp_retention with robot exclude_mask carving under TCP
+    shelf = ((-0.25, 0.25, -0.15, 0.15, 0.40, 0.42), (140, 130, 120))
+    bottle_init = ((-0.025, 0.025, -0.025, 0.025, 0.42, 0.50), (200, 60, 50))
+    # Lifted +4 cm & side-grasped around its vertical center z = 0.50 m (object spans [0.46, 0.54]!)
+    bottle_held = ((-0.025, 0.025, -0.025, 0.025, 0.46, 0.54), (200, 60, 50))
+    # Robot arm masking directly BELOW TCP (0.0, 0.0, 0.50) at z in [0.43, 0.48]!
+    robot_arm_below = ((-0.035, 0.035, -0.055, -0.026, 0.43, 0.485), (70, 70, 80))
+
+    f_base, _ = _render_opencv(
+        "side",
+        cam_pos=(0.0, -0.65, 0.62),
+        target=(0.0, 0.0, 0.48),
+        boxes=[shelf, bottle_init],
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+        plane_z=0.0,
+    )
+    f_lifted_raw, masks_l = _render_opencv(
+        "side",
+        cam_pos=(0.0, -0.65, 0.62),
+        target=(0.0, 0.0, 0.48),
+        boxes=[shelf, bottle_held, robot_arm_below],
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+        plane_z=0.0,
+    )
+    f_lifted = RGBDFrameInput(
+        camera_id="side",
+        rgb_u8=f_lifted_raw.rgb_u8,
+        depth_m=f_lifted_raw.depth_m,
+        intrinsics_3x3=f_lifted_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_lifted_raw.world_from_camera_4x4,
+        exclude_mask=masks_l[2],
+    )
+    f_empty_grasp_raw, masks_e = _render_opencv(
+        "side",
+        cam_pos=(0.0, -0.65, 0.62),
+        target=(0.0, 0.0, 0.48),
+        boxes=[shelf],  # Bottle dropped away!
+        width=200,
+        height=160,
+        fx=200.0,
+        fy=200.0,
+        plane_z=0.0,
+    )
+    f_empty_grasp = RGBDFrameInput(
+        camera_id="side",
+        rgb_u8=f_empty_grasp_raw.rgb_u8,
+        depth_m=f_empty_grasp_raw.depth_m,
+        intrinsics_3x3=f_empty_grasp_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_empty_grasp_raw.world_from_camera_4x4,
+        exclude_mask=np.zeros((160, 200), dtype=bool),
+    )
+
+    ev = SpatialRelationEvaluator("side_grasp_ws")
+    r0 = ev.register_baseline({"side": _frame_to_obs(f_base, observation_id="b0", observation_ns=100)})
+    r1 = ev.ingest_observations(
+        {"side": _frame_to_obs(f_lifted, observation_id="b1", observation_ns=200)},
+        reference_poses_xyz_m={"ee_tcp": (0.0, 0.0, 0.50)},
+    )
+    ret_held = ev.assess_grasp_retention("bottle", reference_id="ee_tcp", cursor=r1)
+    assert ret_held.decision == "yes", ret_held
+
+    r2 = ev.ingest_observations(
+        {"side": _frame_to_obs(f_empty_grasp, observation_id="b2", observation_ns=300)},
+        reference_poses_xyz_m={"ee_tcp": (0.0, 0.0, 0.55)},
+    )
+    ret_empty = ev.assess_grasp_retention("bottle", reference_id="ee_tcp", cursor=r2)
+    assert ret_empty.decision == "no", ret_empty
+
+
+def test_wave2_precision_flat_top_cube_not_thin_wall() -> None:
+    """Wave 2-2: 6.8x6.8x4 cm flat-top cube classifies as `planar_ledge` (never `thin_wall` 0.001 m)."""
+    cube = ((-0.034, 0.034, -0.034, 0.034, 0.0, 0.040), (190, 120, 70))
+    f0, _ = _render_opencv(
+        "top",
+        cam_pos=(0.0, -0.04, 0.48),
+        target=(0.0, 0.0, 0.04),
+        boxes=[cube],
+        width=240,
+        height=240,
+        fx=360.0,
+        fy=360.0,
+        plane_z=0.0,
+    )
+    rt = EvidenceSceneRuntime(frame_id="world")
+    rt.ingest_frames(
+        [f0],
+        clock_id="clk",
+        observation_ns=10_000_000,
+        plane_hint=PlaneHint.horizontal(0.0),
+        enable_entity_graph=False,
+        enable_clearance_field=False,
+    )
+    feat_auto = rt.measure_precision_feature((0.0, 0.0, 0.040), 0.045, expected_kind=None)
+    assert feat_auto is not None
+    assert feat_auto.kind == "planar_ledge", feat_auto
+    assert feat_auto.primary_size_m >= 0.040, feat_auto
+
+    # Explicit expected_kind="thin_wall" on single-sided horizontal cube top MUST reject honestly (None)
+    feat_wall = rt.measure_precision_feature((0.0, 0.0, 0.040), 0.045, expected_kind="thin_wall")
+    assert feat_wall is None, feat_wall
+
+
+def test_precision_unknown_kind_and_high_wrist_mask_ratio() -> None:
+    """Part 2 P1: unknown expected_kind auto-falls back cleanly; wrist-jaw outer masking preserves visible coin core."""
+    coin = ((-0.015, 0.015, -0.015, 0.015, 0.0, 0.008), (210, 185, 70))
+    f_raw, _ = _render_opencv(
+        "wrist",
+        cam_pos=(0.0, -0.04, 0.28),
+        target=(0.0, 0.0, 0.004),
+        boxes=[coin],
+        width=240,
+        height=240,
+        fx=320.0,
+        fy=320.0,
+        plane_z=0.0,
+    )
+    h, w = f_raw.depth_m.shape
+    # Outer wrist jaws mask 75% of the outer ROI disk while leaving central coin core cleanly unmasked!
+    yy, xx = np.ogrid[:h, :w]
+    dist_c = np.hypot(xx - 120.0, yy - 120.0)
+    jaw_mask = dist_c > 24.0  # inner 24px radius clear, outer ROI masked (>70% masked for radius=0.045m!)
+    f_jaw = CalibratedRGBDFrame(
+        camera_id="wrist",
+        rgb_u8=f_raw.rgb_u8,
+        depth_m=f_raw.depth_m,
+        intrinsics_3x3=f_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_raw.world_from_camera_4x4,
+        exclude_mask=jaw_mask,
+        mount="wrist",
+        sensor_clock_id="clk",
+        observation_ns=10_000_000,
+    )
+
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("precision_p1")
+    sc.writer.ingest_frames([f_jaw], enable_entity_graph=False, enable_clearance_field=False)
+
+    # 1. Bimodal foreground with >70% outer wrist-jaw masking + clear coin core succeeds!
+    fg = sc.queries.bimodal_foreground([0.0, 0.0, 0.004], 0.045)
+    assert fg["observability"] == "sufficient", fg
+    assert fg["foreground_top_z_m"] is not None and abs(fg["foreground_top_z_m"] - 0.008) <= 0.004, fg
+
+    # 2. Unknown expected_kind="coin" auto-falls back cleanly instead of raising ValueError!
+    pf = sc.queries.precision_feature([0.0, 0.0, 0.004], 0.045, expected_kind="coin")
+    assert pf is not None, "Expected auto-fallback precision feature instead of None/ValueError"
+    assert pf["metrics"].get("expected_kind_fallback") is True, pf
+    assert pf["metrics"].get("requested_expected_kind") == "coin", pf
+
+    # 3. Anti-spoof: masking the central seam core MUST still return occluded/unknown!
+    core_mask = dist_c <= 42.0
+    f_masked_core = CalibratedRGBDFrame(
+        camera_id="wrist",
+        rgb_u8=f_raw.rgb_u8,
+        depth_m=f_raw.depth_m,
+        intrinsics_3x3=f_raw.intrinsics_3x3,
+        world_from_camera_4x4=f_raw.world_from_camera_4x4,
+        exclude_mask=core_mask,
+        mount="wrist",
+        sensor_clock_id="clk",
+        observation_ns=20_000_000,
+    )
+    sc.writer.ingest_frames([f_masked_core], enable_entity_graph=False, enable_clearance_field=False)
+    fg_masked = sc.queries.bimodal_foreground([0.0, 0.0, 0.004], 0.045)
+    assert fg_masked["observability"] in ("occluded", "unknown"), fg_masked
 

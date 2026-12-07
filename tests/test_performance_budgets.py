@@ -1,13 +1,4 @@
-"""Comprehensive tests for EvidenceScene v4 performance budgets & concurrency invariants.
-
-Covers all 6 `v4-performance` Beads issues:
-  - es-7xd: M1 RGB-D byte budget, deduplicated buffer sharing, time-window eviction & slow-reader consistency
-  - es-ba2: M2 16-object volumetric entity graph & SceneStateDiff tail latency budgets
-  - es-6kc: M3 Selective clearance-field cache invalidation, calibration invalidation & historical version reads
-  - es-bmu: M3 Immutable VerifiedDepthBuffer per-observation reuse, tamper/conflict preservation & 20-wp swept budgets
-  - es-do2: M4 Concurrent mapping + VO + fast track_step (with intruder detection, rebase, stale drop & tail latency)
-  - es-jfd: M3/v3.6.1 bimodal <= 5 cm vs > 5 cm ROI boundary parity & asymmetric foreground appearance isolation
-"""
+"""CPU/memory latency & tail-latency regression budgets across Pillars 1-4 and wide-room surfel ingestion."""
 
 from __future__ import annotations
 
@@ -17,20 +8,8 @@ import os
 import threading
 import time
 from typing import Any
-
 import numpy as np
-
-
-def _latency_budget_scale() -> float:
-    raw = os.environ.get("EVIDENCESCENE_BUDGET_SCALE")
-    if raw:
-        return max(1.0, float(raw))
-    in_ci = os.environ.get("CI", "").lower() in ("1", "true", "yes") or os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
-    if not in_ci:
-        return 1.0
-    return 4.5 if os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1" else 3.5
 import pytest
-
 from evidencescene.spatial_relations import CalibratedCameraObservation, SpatialRelationEvaluator
 from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
 from evidencescene.spatial_state import (
@@ -43,6 +22,30 @@ from evidencescene.spatial_state import (
     reset_depth_verification_count,
 )
 from evidencescene.volumetric import CalibratedViewAdapter, Capsule3D, VolumetricClearanceField
+from evidencescene.affordance import AffordanceAnalyzer
+from evidencescene.client import SceneClient
+from evidencescene.service import SceneService
+from evidencescene.spatial_relations import (
+    CalibratedCameraObservation,
+    SpatialRelationEvaluator,
+    SupportingObservation,
+    quat_wxyz_to_rotation_matrix,
+    reconstruct_region_from_rgbd,
+)
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
+
+
+# --- Consolidated from test_v4_performance_budgets.py ---
+
+def _latency_budget_scale() -> float:
+    raw = os.environ.get("EVIDENCESCENE_BUDGET_SCALE")
+    if raw:
+        return max(1.0, float(raw))
+    in_ci = os.environ.get("CI", "").lower() in ("1", "true", "yes") or os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+    if not in_ci:
+        return 1.0
+    return 4.5 if os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1" else 3.5
 
 
 def _look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
@@ -541,3 +544,352 @@ def test_es_jfd_roi_5cm_bimodal_boundary_and_asymmetric_appearance_parity() -> N
     # Outside > 5 cm boundary (r=0.080): legacy non-bimodal full-sphere comparison detects tabletop change!
     ver_large = rt.assess_local_roi_change((0.14, 0.0, 0.05), 0.080, before_cursor=sb["cursor"], after_cursor=sbg["cursor"])
     assert ver_large["decision"] == "changed", ver_large
+
+
+
+# --- Consolidated from test_v4_phase2_quality.py ---
+
+def _v4_phase2_quality_latency_budget_scale() -> float:
+    raw = os.environ.get("EVIDENCESCENE_BUDGET_SCALE")
+    if raw:
+        return max(1.0, float(raw))
+    in_ci = os.environ.get("CI", "").lower() in ("1", "true", "yes") or os.environ.get("GITHUB_ACTIONS", "").lower() == "true"
+    if not in_ci:
+        return 1.0
+    return 4.5 if os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1" else 3.5
+
+
+def _v4_phase2_quality_look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
+    c = np.asarray(cam_pos, dtype=np.float64)
+    t = np.asarray(target, dtype=np.float64)
+    z = t - c
+    z /= max(1e-9, float(np.linalg.norm(z)))
+    up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if abs(float(np.dot(z, up))) > 0.99:
+        up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    x = np.cross(z, up)
+    x /= max(1e-9, float(np.linalg.norm(x)))
+    y = np.cross(z, x)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0] = x
+    T[:3, 1] = y
+    T[:3, 2] = z
+    T[:3, 3] = c
+    return T
+
+
+def _rot_mat_to_quat_wxyz(R: np.ndarray) -> tuple[float, float, float, float]:
+    tr = float(R[0, 0] + R[1, 1] + R[2, 2])
+    if tr > 0.0:
+        s = math.sqrt(tr + 1.0) * 2.0
+        w = 0.25 * s
+        x = (R[2, 1] - R[1, 2]) / s
+        y = (R[0, 2] - R[2, 0]) / s
+        z = (R[1, 0] - R[0, 1]) / s
+    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+        s = math.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2.0
+        w = (R[2, 1] - R[1, 2]) / s
+        x = 0.25 * s
+        y = (R[0, 1] + R[1, 0]) / s
+        z = (R[0, 2] + R[2, 0]) / s
+    elif R[1, 1] > R[2, 2]:
+        s = math.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2.0
+        w = (R[0, 2] - R[2, 0]) / s
+        x = (R[0, 1] + R[1, 0]) / s
+        y = 0.25 * s
+        z = (R[1, 2] + R[2, 1]) / s
+    else:
+        s = math.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2.0
+        w = (R[1, 0] - R[0, 1]) / s
+        x = (R[0, 2] + R[2, 0]) / s
+        y = (R[1, 2] + R[2, 1]) / s
+        z = 0.25 * s
+    n = math.sqrt(w * w + x * x + y * y + z * z)
+    return (w / n, x / n, y / n, z / n)
+
+
+def _render_opencv(
+    camera_id: str,
+    *,
+    cam_pos: tuple[float, float, float],
+    target: tuple[float, float, float],
+    boxes: list[tuple[tuple[float, float, float, float, float, float], tuple[int, int, int]]] = (),
+    obbs: list[tuple[tuple[float, float, float], tuple[float, float, float], np.ndarray, tuple[int, int, int]]] = (),
+    hollow_rims: list[tuple[tuple[float, float, float], float, float, float, tuple[int, int, int]]] = (),
+    width: int = 240,
+    height: int = 180,
+    fx: float = 210.0,
+    fy: float = 210.0,
+    plane_z: float | None = 0.0,
+    plane_rgb: tuple[int, int, int] = (160, 160, 165),
+    exclude_mask: np.ndarray | None = None,
+) -> tuple[RGBDFrameInput, list[np.ndarray]]:
+    cx, cy = 0.5 * (width - 1), 0.5 * (height - 1)
+    K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T = _v4_phase2_quality_look_at_opencv(cam_pos, target)
+    uu, vv = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    dirs_c = np.stack([(uu - cx) / fx, (vv - cy) / fy, np.ones_like(uu)], axis=-1).reshape(-1, 3)
+    dirs_w = dirs_c @ T[:3, :3].T
+    o_w = T[:3, 3]
+    n_rays = len(dirs_w)
+
+    best_t = np.full((n_rays,), np.inf, dtype=np.float64)
+    best_rgb = np.full((n_rays, 3), plane_rgb, dtype=np.uint8)
+    best_owner = np.full((n_rays,), -1, dtype=np.int32)
+
+    def _update(t_hit: np.ndarray, valid: np.ndarray, col: tuple[int, int, int], owner: int) -> None:
+        better = valid & (t_hit > 0.03) & (t_hit < best_t) & (t_hit < 5.0)
+        if np.any(better):
+            best_t[better] = t_hit[better]
+            best_rgb[better] = np.asarray(col, dtype=np.uint8)
+            best_owner[better] = owner
+
+    if plane_z is not None:
+        dz = dirs_w[:, 2]
+        ok = np.abs(dz) > 1e-8
+        t_p = np.where(ok, (float(plane_z) - o_w[2]) / np.where(ok, dz, 1.0), np.inf)
+        _update(t_p, ok & (t_p > 0.03), plane_rgb, -1)
+
+    def _box_hits(o_l: np.ndarray, d_l: np.ndarray, bmin: np.ndarray, bmax: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        inv_d = np.where(np.abs(d_l) > 1e-12, 1.0 / np.where(np.abs(d_l) > 1e-12, d_l, 1.0), np.inf)
+        t0 = (bmin[None, :] - o_l[None, :]) * inv_d
+        t1 = (bmax[None, :] - o_l[None, :]) * inv_d
+        tmin = np.minimum(t0, t1)
+        tmax = np.maximum(t0, t1)
+        par = np.abs(d_l) <= 1e-12
+        out_p = par & ((o_l[None, :] < bmin[None, :]) | (o_l[None, :] > bmax[None, :]))
+        tmin = np.where(par, -np.inf, tmin)
+        tmax = np.where(par, np.inf, tmax)
+        t_enter = np.max(tmin, axis=1)
+        t_exit = np.min(tmax, axis=1)
+        hit = (~np.any(out_p, axis=1)) & (t_exit >= np.maximum(t_enter, 0.03))
+        t_hit = np.where(t_enter > 0.03, t_enter, t_exit)
+        return t_hit, hit
+
+    for idx, ((x0, x1, y0, y1, z0, z1), col) in enumerate(boxes):
+        th, h = _box_hits(o_w, dirs_w, np.array([x0, y0, z0], dtype=np.float64), np.array([x1, y1, z1], dtype=np.float64))
+        _update(th, h, col, idx)
+
+    for idx, (c_xyz, h_xyz, R_o, col) in enumerate(obbs):
+        c = np.asarray(c_xyz, dtype=np.float64)
+        hh = np.asarray(h_xyz, dtype=np.float64)
+        R = np.asarray(R_o, dtype=np.float64)
+        th, h = _box_hits(R.T @ (o_w - c), dirs_w @ R, -hh, hh)
+        _update(th, h, col, len(boxes) + idx)
+
+    for idx, (bc_t, r_out, r_in, h_m, col) in enumerate(hollow_rims):
+        bc = np.asarray(bc_t, dtype=np.float64)
+        z_top = bc[2] + float(h_m)
+        z_bot = bc[2]
+        oid = len(boxes) + len(obbs) + idx
+        dz = dirs_w[:, 2]
+        ok_top = np.abs(dz) > 1e-9
+        t_top = np.where(ok_top, (z_top - o_w[2]) / np.where(ok_top, dz, 1.0), np.inf)
+        pt_top = o_w[None, :] + t_top[:, None] * dirs_w
+        r_top = np.hypot(pt_top[:, 0] - bc[0], pt_top[:, 1] - bc[1])
+        _update(t_top, ok_top & (t_top > 0.03) & (r_top >= r_in) & (r_top <= r_out), col, oid)
+        oc_xy = o_w[:2] - bc[:2]
+        d_xy = dirs_w[:, :2]
+        A = d_xy[:, 0] ** 2 + d_xy[:, 1] ** 2
+        B = 2.0 * (d_xy[:, 0] * oc_xy[0] + d_xy[:, 1] * oc_xy[1])
+        for rr in (r_out, r_in):
+            C = float(oc_xy[0] ** 2 + oc_xy[1] ** 2) - float(rr) ** 2
+            disc = B * B - 4.0 * A * C
+            ok = (disc >= 0.0) & (A > 1e-12)
+            sq = np.sqrt(np.maximum(disc, 0.0))
+            for sgn in (-1.0, 1.0):
+                tc = np.where(ok, (-B + sgn * sq) / np.where(ok, 2.0 * A, 1.0), np.inf)
+                zh = o_w[2] + tc * dirs_w[:, 2]
+                _update(tc, ok & (tc > 0.03) & (zh >= z_bot) & (zh <= z_top), col, oid)
+
+    depth_hw = np.where(np.isfinite(best_t), best_t, 0.0).reshape(height, width).astype(np.float32)
+    rgb_hw = best_rgb.reshape(height, width, 3)
+    owner_hw = best_owner.reshape(height, width)
+    n_objs = len(boxes) + len(obbs) + len(hollow_rims)
+    masks = [(owner_hw == i) for i in range(n_objs)]
+    frame = RGBDFrameInput(
+        camera_id=camera_id,
+        rgb_u8=rgb_hw,
+        depth_m=depth_hw,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T,
+        exclude_mask=exclude_mask,
+    )
+    return frame, masks
+
+
+def _frame_to_obs(
+    frame: RGBDFrameInput,
+    *,
+    observation_id: str,
+    observation_ns: int = 100,
+    camera_role: str = "static",
+    clock_id: str = "rig",
+) -> CalibratedCameraObservation:
+    T = np.asarray(frame.world_from_camera_4x4, dtype=np.float64)
+    q = _rot_mat_to_quat_wxyz(T[:3, :3])
+    return CalibratedCameraObservation(
+        camera_id=frame.camera_id,
+        observation_id=observation_id,
+        rgb=frame.rgb_u8,
+        depth_m=frame.depth_m,
+        intrinsics_matrix=frame.intrinsics_3x3,
+        camera_position_m=(float(T[0, 3]), float(T[1, 3]), float(T[2, 3])),
+        camera_quaternion_wxyz=q,
+        sensor_clock_id=clock_id,
+        observation_ns=observation_ns,
+        camera_role=camera_role,
+        camera_convention="opencv",
+        exclude_mask=frame.exclude_mask,
+    )
+
+
+def test_wave3_hot_query_latency_and_correctness_3x512() -> None:
+    """Wave 3: 3x512x512 ROI-projected hot queries stay fast while preserving exact decisions."""
+    w, h = 512, 512
+    fx = fy = 440.0
+    bin_walls = [
+        ((-0.10, 0.10, 0.16, 0.18, 0.0, 0.10), (130, 120, 110)),
+        ((-0.10, 0.10, 0.34, 0.36, 0.0, 0.10), (130, 120, 110)),
+        ((-0.10, -0.08, 0.16, 0.36, 0.0, 0.10), (130, 120, 110)),
+        ((0.08, 0.10, 0.16, 0.36, 0.0, 0.10), (130, 120, 110)),
+    ]
+    mug_init = ((-0.16, -0.10, -0.03, 0.03, 0.0, 0.09), (210, 60, 50))
+    mug_in = ((-0.03, 0.03, 0.23, 0.29, 0.0, 0.09), (210, 60, 50))
+    hinge = (0.18, -0.18, 0.14)
+
+    def _door(delta: float):
+        ang = 0.5 * math.pi + delta
+        cx = hinge[0] + 0.12 * math.cos(ang)
+        cy = hinge[1] + 0.12 * math.sin(ang)
+        R = np.array([[math.cos(ang), -math.sin(ang), 0.0], [math.sin(ang), math.cos(ang), 0.0], [0.0, 0.0, 1.0]])
+        return ((cx, cy, 0.14), (0.12, 0.012, 0.11), R, (165, 130, 95))
+
+    cams = [
+        ("cam_l", (-0.52, -0.58, 0.68), (0.0, 0.06, 0.08), "static"),
+        ("cam_r", (0.52, -0.58, 0.68), (0.0, 0.06, 0.08), "static"),
+        ("wrist", (0.0, 0.26, 0.42), (0.0, 0.26, 0.04), "wrist"),
+    ]
+
+    def _mk(boxes, obbs, t_ns, tag):
+        out, mm = {}, {}
+        for cid, cp, tgt, role in cams:
+            fr, ms = _render_opencv(cid, cam_pos=cp, target=tgt, boxes=boxes, obbs=obbs, width=w, height=h, fx=fx, fy=fy)
+            out[cid] = _frame_to_obs(fr, observation_id=f"{tag}_{cid}", observation_ns=t_ns, camera_role=role)
+            mm[cid] = ms
+        return out, mm
+
+    obs0, m0 = _mk(bin_walls + [mug_init], [_door(0.0)], 100, "r0")
+    obs1, _ = _mk(bin_walls + [mug_in], [_door(1.15)], 200, "r1")
+    vs_m, us_m = np.nonzero(m0["cam_l"][4])
+    vs_d, us_d = np.nonzero(m0["cam_l"][5])
+    ev = SpatialRelationEvaluator("w3_512", workspace_bounds_xy_m=(-0.45, 0.45, -0.40, 0.45))
+    r0 = ev.register_baseline(obs0, entity_bindings={"mug": ("cam_l", (int(np.median(us_m)), int(np.median(vs_m))))})
+    sup = SupportingObservation(
+        camera_id="cam_l", observation_id="r0_cam_l", sensor_clock_id="rig", observation_ns=100, publication_ns=100, revision=r0.revision, epoch=r0.epoch
+    )
+    reg = reconstruct_region_from_rgbd(obs0["cam_l"], sup, region_id="bin_0", mode="concave_container", seed_world_xyz=(0.0, 0.26, 0.05))
+    assert reg is not None
+    ev.register_region(reg, cursor=r0)
+    az = AffordanceAnalyzer(ev)
+    assert az.register_revolute_fixture("door", camera_id="cam_l", panel_pixel_uv=(int(np.median(us_d)), int(np.median(vs_d))), hinge_xyz_m=hinge, cursor=r0)
+    r1 = ev.ingest_observations(obs1, reference_poses_xyz_m={"ee_tcp": (0.0, 0.26, 0.24)})
+
+    checks = [
+        ("region_containment", lambda: ev.assess_region_containment("mug", region_id="bin_0", cursor=r1), "yes", 60.0),
+        ("revolute_articulation", lambda: az.assess_revolute_articulation("door", cursor=r1, publish_anchors=False), "open", 25.0),
+        ("entity_affordances", lambda: az.query_entity_affordances("mug", cursor=r0, publish_anchors=False), "ready", 50.0),
+        ("grasp_retention", lambda: ev.assess_grasp_retention("mug", reference_id="ee_tcp", region_id="bin_0", cursor=r1), "no", 35.0),
+    ]
+    for name, fn, expected_dec, budget_ms in checks:
+        ts = []
+        res = None
+        for _ in range(5):
+            t0 = time.perf_counter()
+            res = fn()
+            ts.append((time.perf_counter() - t0) * 1000.0)
+        assert res is not None and res.decision == expected_dec, (name, res)
+        scale = _v4_phase2_quality_latency_budget_scale()
+        assert float(np.median(ts)) <= budget_ms * scale, f"{name} p50={np.median(ts):.2f} ms > {budget_ms * scale:.1f} ms"
+
+
+def test_wide_room_adaptive_surfel_no_crash_and_timing() -> None:
+    """Part 2 P0: G2 3-camera wide-room (640x400 + 2x1280x1056) ingests without 36k voxel crash & reports timing."""
+    rng = np.random.default_rng(7)
+
+    def _wide_room_frame(cam_id: str, w: int, h: int, cam_pos: tuple[float, float, float], target: tuple[float, float, float], mount: str):
+        fx = fy = float(w) * 0.72
+        cx, cy = w * 0.5, h * 0.5
+        K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+        T = _v4_phase2_quality_look_at_opencv(cam_pos, target)
+        # Synthesize dense metric wide-room floor + back wall + 2 cartons in vectorized NumPy
+        uu = (np.arange(w, dtype=np.float64) - cx) / fx
+        vv = (np.arange(h, dtype=np.float64) - cy) / fy
+        ug, vg = np.meshgrid(uu, vv)
+        dirs_c = np.stack([ug, vg, np.ones_like(ug)], axis=-1)
+        dirs_w = dirs_c @ T[:3, :3].T
+        ori = T[:3, 3]
+        # Floor z = 0.0
+        dz = dirs_w[..., 2]
+        t_floor = np.where(dz < -1e-4, -ori[2] / np.where(dz < -1e-4, dz, -1.0), np.inf)
+        # Back wall y = 1.6
+        dy = dirs_w[..., 1]
+        t_wall = np.where(dy > 1e-4, (1.6 - ori[1]) / np.where(dy > 1e-4, dy, 1.0), np.inf)
+        t_hit = np.minimum(t_floor, t_wall)
+        # Clamp valid room depth inside [0.25, 2.35] so surfels see full wide-room footprint
+        depth = np.where(np.isfinite(t_hit) & (t_hit > 0.20) & (t_hit < 2.35), t_hit, np.nan).astype(np.float32)
+        rgb = np.full((h, w, 3), 155, dtype=np.uint8)
+        rgb[t_wall < t_floor] = (180, 175, 165)
+        # Add two carton patches on floor
+        rgb[h // 3 : h // 2, w // 3 : w // 2] = (195, 145, 95)
+        depth[h // 3 : h // 2, w // 3 : w // 2] = np.minimum(
+            np.nan_to_num(depth[h // 3 : h // 2, w // 3 : w // 2], nan=1.2), 1.05
+        ).astype(np.float32)
+        noise = rng.normal(0.0, 0.002, size=depth.shape).astype(np.float32)
+        depth = np.where(np.isfinite(depth), depth + noise, np.nan)
+        return CalibratedRGBDFrame(
+            camera_id=cam_id,
+            rgb_u8=rgb,
+            depth_m=depth,
+            intrinsics_3x3=K,
+            world_from_camera_4x4=T,
+            mount=mount,
+            sensor_clock_id="g2_clk",
+            observation_ns=10_000_000,
+        )
+
+    frames = [
+        _wide_room_frame("head", 640, 400, (0.0, -0.8, 1.35), (0.0, 0.8, 0.4), "head"),
+        _wide_room_frame("left_wrist", 1280, 1056, (-0.35, -0.4, 0.95), (-0.1, 0.7, 0.3), "wrist"),
+        _wide_room_frame("right_wrist", 1280, 1056, (0.35, -0.4, 0.95), (0.1, 0.7, 0.3), "wrist"),
+    ]
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("g2_wide_room")
+    res = sc.writer.ingest_frames(
+        frames,
+        stride=3,
+        plane_hint=PlaneHint.horizontal(0.0),
+        enable_entity_graph=True,
+        enable_clearance_field=True,
+        enable_tracking=True,
+    )
+    assert res["cursor"]["revision"] == 1
+    timing = res.get("ingest_timing_ms")
+    assert isinstance(timing, dict), res
+    for key in (
+        "backproject_ms",
+        "surfel_ms",
+        "planar_ms",
+        "volumetric_graph_ms",
+        "clearance_field_ms",
+        "tracking_ms",
+        "hash_and_commit_ms",
+        "total_ms",
+        "surfel_voxel_size_m",
+        "surfel_voxel_budget",
+        "surfel_input_points",
+    ):
+        assert key in timing and timing[key] >= 0, (key, timing)
+    assert timing["surfel_voxel_budget"] >= 65_536
+
