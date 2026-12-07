@@ -43,19 +43,19 @@ from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 client = SceneClient.in_process(SceneService())
 scene = client.open_scene("cell_01", frame_id="world", if_exists="attach")
 
-# 1. Ingest calibrated RGB-D + optional 2D mask (exact 3D dedup retires shadow obj_N ghosts)
+# 1. Ingest calibrated RGB-D + optional 2D mask (`auto` -> `hybrid`, exact 3D dedup retires shadow obj_N ghosts)
 ing = scene.writer.ingest_frames(
-    [CalibratedRGBDFrame(camera_id="cam0", rgb_u8=rgb, depth_m=depth_m, intrinsics_3x3=K, world_from_camera_4x4=T_wc)],
+    [CalibratedRGBDFrame(camera_id="cam0", rgb_u8=rgb, depth_m=depth_m, intrinsics_3x3=K, world_from_camera_4x4=T_wc, sensor_clock_id="sim_clock", observation_ns=1_000_000_000)],
     plane_hint=PlaneHint.horizontal(0.0),
     mask_hints=[EntityMaskHint2D("cam0", mask_bool_hw=item_mask, entity_id_hint="mug")],
-    entity_graph_mode="hybrid", enable_entity_graph=True, enable_clearance_field=True,
+    enable_entity_graph=True, enable_clearance_field=True,
 )
 cur = ing["cursor"]
 
-# 2. Query 3D surface XYZ + PCA normal for any VLM pixel, 6-DoF grasp, Minkowski drop slot, and swept clearance
-px    = scene.queries.query_pixels([{"camera_id": "cam0", "u": 160, "v": 120, "patch_radius_px": 2}], cursor=cur)
+# 2. Query 3D surface XYZ + PCA normal + entity_id, 6-DoF grasp, stateless Minkowski drop slot, and swept clearance
+px    = scene.queries.query_pixels([{"camera_id": "cam0", "u": 160, "v": 120, "patch_radius_px": 2}], at_cursor=cur)
 grasp = scene.queries.entity_affordances("mug", intent="pick", max_jaw_width_m=0.08, expected_cursor=cur)
-slots = scene.queries.propose_drop_slots("tray", item_footprint_xy_m=(0.14, 0.05), allow_tight_fallback=True)
+slots = scene.queries.propose_drop_slots("tray", item_footprint_xy_m=(0.14, 0.05), packing_mode="auto")
 clear = scene.queries.swept_clearance([start_xyz, via_xyz, goal_xyz], Capsule3D((0,0,0), (0,0,0.08), 0.02), held_obb="auto")
 ```
 
