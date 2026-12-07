@@ -11,6 +11,7 @@ from scipy import ndimage
 from evidencescene.spatial_relations.camera import CalibratedCameraObservation
 from evidencescene.spatial_relations.geometry import (
     _convex_hull_2d_ccw,
+    _infer_entity_surface_z_m,
     _inward_inset_polygon_xy,
     _is_convex_ccw_polygon,
     _normalize_polygon_xy,
@@ -980,7 +981,12 @@ class ReceptacleRegistryMixin:
                 if inferred_sup is None:
                     inferred_sup = float(np.percentile(clean_pts[:, 2], 5.0))
                 if inferred_floor is None:
-                    if int(np.sum(core_sel)) >= 8:
+                    if rec_mode == "surface" and not auto_rim_mode:
+                        if int(np.sum(core_sel)) >= 8:
+                            inferred_floor = float(np.percentile(clean_pts[core_sel, 2], 35.0))
+                        else:
+                            inferred_floor = float(np.percentile(clean_pts[:, 2], 50.0))
+                    elif int(np.sum(core_sel)) >= 8:
                         inferred_floor = float(np.percentile(clean_pts[core_sel, 2], 12.0))
                     elif rec_mode == "container" and support_plane_z_m is not None:
                         inferred_floor = min(float(support_plane_z_m), float(np.percentile(clean_pts[:, 2], 10.0)))
@@ -990,7 +996,9 @@ class ReceptacleRegistryMixin:
                         if rec_mode == "container":
                             interior_depth_unobserved = True
                 if inferred_rim is None:
-                    if int(np.sum(perim_sel)) >= 8:
+                    if rec_mode == "surface" and not auto_rim_mode:
+                        inferred_rim = float(inferred_floor)
+                    elif int(np.sum(perim_sel)) >= 8:
                         inferred_rim = float(np.percentile(clean_pts[perim_sel, 2], 92.0))
                     else:
                         inferred_rim = float(np.percentile(clean_pts[:, 2], 92.0))
@@ -1033,21 +1041,44 @@ class ReceptacleRegistryMixin:
                     float(np.min(corners[:, 1])),
                     float(np.max(corners[:, 1])),
                 )
-                if inferred_floor is None:
-                    inferred_floor = float(np.min(corners[:, 2]))
-                if inferred_rim is None:
-                    inferred_rim = float(np.max(corners[:, 2]))
+                z_bot_ent = float(np.min(corners[:, 2]))
+                z_top_ent = float(np.max(corners[:, 2]))
+                st_h = getattr(st, "height", None)
+                st_sup_z = (
+                    float(st_h.support_plane_z_m)
+                    if st_h is not None and getattr(st_h, "support_plane_z_m", None) is not None
+                    else z_bot_ent
+                )
                 if inferred_sup is None:
-                    inferred_sup = float(np.min(corners[:, 2]))
+                    inferred_sup = st_sup_z
+                if rec_mode == "surface" and not auto_rim_mode:
+                    surf_z = _infer_entity_surface_z_m(st, z_top_ent)
+                    if inferred_floor is None:
+                        inferred_floor = surf_z
+                    if inferred_rim is None:
+                        inferred_rim = float(inferred_floor)
+                else:
+                    if inferred_floor is None:
+                        inferred_floor = z_bot_ent
+                    if inferred_rim is None:
+                        inferred_rim = z_top_ent
             elif str(entity_id) in self._bound_entities:
                 bnd = self._bound_entities[str(entity_id)]
                 if bnd.cluster is not None:
                     wb = bnd.cluster.world_bounds_m
                     outer_xy = (float(wb[0]), float(wb[1]), float(wb[2]), float(wb[3]))
-                    if inferred_floor is None:
-                        inferred_floor = float(wb[4])
-                    if inferred_rim is None:
-                        inferred_rim = float(wb[5])
+                    if inferred_sup is None:
+                        inferred_sup = float(wb[4])
+                    if rec_mode == "surface" and not auto_rim_mode:
+                        if inferred_floor is None:
+                            inferred_floor = float(wb[5])
+                        if inferred_rim is None:
+                            inferred_rim = float(inferred_floor)
+                    else:
+                        if inferred_floor is None:
+                            inferred_floor = float(wb[4])
+                        if inferred_rim is None:
+                            inferred_rim = float(wb[5])
                 else:
                     bx, by, bz = bnd.world_xyz_m
                     outer_xy = (bx - 0.08, bx + 0.08, by - 0.08, by + 0.08)
@@ -1169,14 +1200,20 @@ class ReceptacleRegistryMixin:
                     core_p = eds_p > min(0.030, 0.20 * span_min_p)
                     perim_p = eds_p <= min(0.035, 0.25 * span_min_p)
                     if floor_z_m is None and int(np.sum(core_p)) >= 8:
-                        inferred_floor = float(np.percentile(zs_p[core_p], 15.0))
+                        fl_pct = 35.0 if (rec_mode == "surface" and not auto_rim_mode) else 15.0
+                        inferred_floor = float(np.percentile(zs_p[core_p], fl_pct))
                     elif inferred_floor is None:
-                        inferred_floor = float(np.percentile(zs_p, 12.0))
+                        fl_pct = 50.0 if (rec_mode == "surface" and not auto_rim_mode) else 12.0
+                        inferred_floor = float(np.percentile(zs_p, fl_pct))
                     if support_plane_z_m is None and inferred_sup is None:
                         inferred_sup = float(np.percentile(zs_p, 5.0))
-                    if rim_z_m is None and int(np.sum(perim_p)) >= 8:
+                    if rim_z_m is None and rec_mode == "surface" and not auto_rim_mode:
+                        inferred_rim = float(inferred_floor if inferred_floor is not None else 0.0)
+                    elif rim_z_m is None and int(np.sum(perim_p)) >= 8:
                         rim_cand = float(np.percentile(zs_p[perim_p], 90.0))
-                        if inferred_rim is None or rim_cand > float(inferred_floor or 0.0) + 0.012:
+                        if fit_source == "entity_id":
+                            inferred_rim = rim_cand
+                        elif inferred_rim is None or rim_cand > float(inferred_floor or 0.0) + 0.012:
                             inferred_rim = max(float(inferred_rim) if inferred_rim is not None else rim_cand, rim_cand)
                     if auto_rim_mode:
                         fl_chk = float(inferred_floor if inferred_floor is not None else 0.0)
@@ -1185,8 +1222,10 @@ class ReceptacleRegistryMixin:
                             rec_mode, ws_mode = ("container", "concave_container")
                         else:
                             rec_mode, ws_mode = ("surface", "support_surface")
+                            if floor_z_m is None and int(np.sum(core_p)) >= 8:
+                                inferred_floor = float(np.percentile(zs_p[core_p], 35.0))
                             if rim_z_m is None:
-                                inferred_rim = fl_chk
+                                inferred_rim = float(inferred_floor if inferred_floor is not None else fl_chk)
                     if rec_mode == "container" and wall_peel_m is None and outer_poly_xy is not None:
                         fl_tmp = float(inferred_floor if inferred_floor is not None else 0.0)
                         rm_tmp = float(inferred_rim if inferred_rim is not None else fl_tmp + 0.05)
@@ -1428,8 +1467,8 @@ class ReceptacleRegistryMixin:
             if getattr(st, "height", None) is not None and getattr(st.height, "support_plane_z_m", None) is not None
             else z_bot
         )
-        fl_z = z_bot
-        rm_z = z_top
+        fl_z = _infer_entity_surface_z_m(st, z_top)
+        rm_z = fl_z
         mode = "surface"
         wall_t = 0.0
         views_list = list(rec.views.values())

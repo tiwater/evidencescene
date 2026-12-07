@@ -3175,3 +3175,147 @@ def test_stateless_propose_drop_slots_tray_rim_inference_auto_packing_and_non_nu
         svc.shutdown()
 
 
+def test_thick_surface_receptacle_uses_top_surface_floor_z_not_obb_bottom() -> None:
+    """mode='surface' (and non-concave mode='auto') registered by entity_id anchors floor_z_m to top surface, not OBB bottom."""
+    from dataclasses import replace as _dc_replace
+    from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+
+    # Case 1 & 2 & 3: Solid 3 cm thick folded cloth (open-backdrop NaN table!) + blue bowl beside it.
+    # Registering by entity_id with mode="surface" or mode="auto" must anchor floor_z_m to ~0.030 m
+    # so propose_drop_slots sees an empty surface (NOT decision="full" from the cloth's own top!).
+    cloth_boxes = [
+        {"id": "purple_cloth", "bounds": (-0.22, -0.02, -0.09, 0.09, 0.002, 0.032), "rgb": (135, 85, 170)},
+        {"id": "blue_bowl", "bounds": (0.06, 0.14, -0.04, 0.04, 0.002, 0.034), "rgb": (55, 115, 210)},
+    ]
+    f0_full, m0 = render_box_scene_rgbd(
+        camera_id="cam_open",
+        cam_pos=(0.0, -0.45, 0.56),
+        target=(0.0, 0.0, 0.03),
+        boxes=cloth_boxes,
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=1_000_000_000,
+    )
+    fg0 = m0["purple_cloth"] | m0["blue_bowl"]
+    f0 = _dc_replace(f0_full, depth_m=np.where(fg0, f0_full.depth_m, np.nan).astype(np.float32), far_plane_is_free_space=True)
+
+    svc, _, sc = open_in_process_scene("thick_surface_cloth")
+    try:
+        sc.writer.ingest_frames(
+            [f0],
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m0["purple_cloth"], entity_id_hint="purple_cloth"),
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m0["blue_bowl"], entity_id_hint="blue_bowl"),
+            ],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        reg_surf = sc.writer.register_receptacle("cloth_surface", entity_id="purple_cloth", mode="surface")["receptacle"]
+        assert reg_surf["mode"] == "surface"
+        assert 0.024 <= float(reg_surf["floor_z_m"]) <= 0.036, reg_surf
+        assert abs(float(reg_surf["rim_z_m"]) - float(reg_surf["floor_z_m"])) <= 1e-4, reg_surf
+        assert float(reg_surf["support_plane_z_m"]) <= 0.010, reg_surf
+
+        ds0 = sc.queries.propose_drop_slots("cloth_surface", item_entity_id="blue_bowl")
+        assert ds0["decision"] == "ok" and len(ds0["slots"]) >= 1, ds0
+        assert all(float(sl["support_surface_z_m"]) >= 0.024 for sl in ds0["slots"]), ds0["slots"]
+
+        # mode="auto" on thick solid cloth also infers mode="surface" with top floor_z_m (NOT container!)
+        reg_auto = sc.writer.register_receptacle("cloth_auto", entity_id="purple_cloth", mode="auto")["receptacle"]
+        assert reg_auto["mode"] == "surface", reg_auto
+        assert 0.024 <= float(reg_auto["floor_z_m"]) <= 0.036, reg_auto
+        ds_auto = sc.queries.propose_drop_slots("cloth_auto", item_entity_id="blue_bowl")
+        assert ds_auto["decision"] == "ok" and len(ds_auto["slots"]) >= 1, ds_auto
+
+        # Case 2: Place a tall mug ON TOP of the right half of the cloth -> obstacle is detected and slot shifts left!
+        cloth_occ_boxes = cloth_boxes + [
+            {"id": "mug", "bounds": (-0.11, -0.03, -0.04, 0.04, 0.032, 0.110), "rgb": (205, 75, 55)},
+        ]
+        f1_full, m1 = render_box_scene_rgbd(
+            camera_id="cam_open",
+            cam_pos=(0.0, -0.45, 0.56),
+            target=(0.0, 0.0, 0.03),
+            boxes=cloth_occ_boxes,
+            width=220,
+            height=180,
+            fx=250.0,
+            fy=250.0,
+            observation_ns=2_000_000_000,
+        )
+        fg1 = m1["purple_cloth"] | m1["blue_bowl"] | m1["mug"]
+        f1 = _dc_replace(f1_full, depth_m=np.where(fg1, f1_full.depth_m, np.nan).astype(np.float32), far_plane_is_free_space=True)
+        sc.writer.ingest_frames(
+            [f1],
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m1["purple_cloth"], entity_id_hint="purple_cloth"),
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m1["blue_bowl"], entity_id_hint="blue_bowl"),
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m1["mug"], entity_id_hint="mug"),
+            ],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        ds1 = sc.queries.propose_drop_slots("cloth_surface", item_footprint_xy_m=(0.05, 0.05))
+        assert ds1["decision"] == "ok" and len(ds1["slots"]) >= 1, ds1
+        # Top slot must stay clear of the mug at x in [-0.11, -0.03] (shifts onto open left half x < -0.11)
+        assert float(ds1["slots"][0]["drop_xyz_m"][0]) <= -0.11, ds1["slots"][0]
+    finally:
+        svc.shutdown()
+
+    # Case 4 & 5: Oblique 10 cm tall solid pedestal (surface -> floor_z ~0.10 m) AND hollow 7.5 cm bin (container -> floor_z ~0.005 m)
+    ped_bin_boxes = [
+        {"id": "pedestal", "bounds": (-0.24, -0.08, -0.08, 0.08, 0.000, 0.100), "rgb": (175, 145, 100)},
+        {"id": "bin_w1", "bounds": (0.06, 0.08, -0.09, 0.09, 0.000, 0.075), "rgb": (80, 125, 185)},
+        {"id": "bin_w2", "bounds": (0.22, 0.24, -0.09, 0.09, 0.000, 0.075), "rgb": (80, 125, 185)},
+        {"id": "bin_w3", "bounds": (0.06, 0.24, -0.09, -0.07, 0.000, 0.075), "rgb": (80, 125, 185)},
+        {"id": "bin_w4", "bounds": (0.06, 0.24, 0.07, 0.09, 0.000, 0.075), "rgb": (80, 125, 185)},
+        {"id": "bin_fl", "bounds": (0.08, 0.22, -0.07, 0.07, 0.000, 0.006), "rgb": (70, 115, 175)},
+    ]
+    f_pb, m_pb = render_box_scene_rgbd(
+        camera_id="cam_obl",
+        cam_pos=(0.0, -0.45, 0.50),
+        target=(0.0, 0.0, 0.05),
+        boxes=ped_bin_boxes,
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=3_000_000_000,
+    )
+    m_bin = m_pb["bin_w1"] | m_pb["bin_w2"] | m_pb["bin_w3"] | m_pb["bin_w4"] | m_pb["bin_fl"]
+    svc2, _, sc2 = open_in_process_scene("pedestal_and_bin_entity_receptacles")
+    try:
+        sc2.writer.ingest_frames(
+            [f_pb],
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_obl", mask_bool_hw=m_pb["pedestal"], entity_id_hint="pedestal"),
+                EntityMaskHint2D(camera_id="cam_obl", mask_bool_hw=m_bin, entity_id_hint="bin"),
+            ],
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        reg_ped = sc2.writer.register_receptacle("ped_surf", entity_id="pedestal", mode="surface")["receptacle"]
+        assert reg_ped["mode"] == "surface"
+        assert 0.090 <= float(reg_ped["floor_z_m"]) <= 0.106, reg_ped
+        ds_ped = sc2.queries.propose_drop_slots("ped_surf", item_footprint_xy_m=(0.05, 0.05))
+        assert ds_ped["decision"] == "ok" and len(ds_ped["slots"]) >= 1, ds_ped
+        assert float(ds_ped["slots"][0]["support_surface_z_m"]) >= 0.090, ds_ped["slots"][0]
+
+        # Hollow container keeps interior bottom floor_z_m (~0.006 m) under both mode="container" and mode="auto"!
+        for m_req in ("container", "auto"):
+            reg_bin = sc2.writer.register_receptacle(f"bin_{m_req}", entity_id="bin", mode=m_req)["receptacle"]
+            assert reg_bin["mode"] == "container", reg_bin
+            assert float(reg_bin["floor_z_m"]) <= 0.020, reg_bin
+            assert float(reg_bin["rim_z_m"]) >= 0.060, reg_bin
+            ds_bin = sc2.queries.propose_drop_slots(f"bin_{m_req}", item_footprint_xy_m=(0.05, 0.05))
+            assert ds_bin["decision"] == "ok" and len(ds_bin["slots"]) >= 1, ds_bin
+    finally:
+        svc2.shutdown()
+
+
+

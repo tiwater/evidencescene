@@ -1450,3 +1450,27 @@ def _stations_close(
     dyaw = float(np.arctan2(np.sin(a[2] - b[2]), np.cos(a[2] - b[2])))
     return abs(dyaw) <= yaw_tol_rad
 
+
+def _infer_entity_surface_z_m(st: Any, fallback_z: float) -> float:
+    """Infer the top supporting surface Z of a solid entity from its measured height quantiles."""
+    h = getattr(st, "height", None)
+    if h is None:
+        return float(fallback_z)
+    z_p50 = getattr(h, "z_p50_m", None)
+    z_p90 = getattr(h, "z_p90_m", None)
+    if z_p50 is None or not math.isfinite(float(z_p50)):
+        return float(z_p90) if (z_p90 is not None and math.isfinite(float(z_p90))) else float(fallback_z)
+    z50 = float(z_p50)
+    if z_p90 is None or not math.isfinite(float(z_p90)):
+        return z50
+    z90 = float(z_p90)
+    z_p10 = getattr(h, "z_p10_m", None)
+    z_max = getattr(h, "z_max_m", None)
+    z10 = float(z_p10) if (z_p10 is not None and math.isfinite(float(z_p10))) else z50
+    zmx = float(z_max) if (z_max is not None and math.isfinite(float(z_max))) else z90
+    # Tall solid blocks/pedestals viewed obliquely have vertical side walls pulling z_p50 below
+    # the flat top plateau; use z_p90 when both a tall lower wall and a flat top plateau exist.
+    if (z90 - z50) > 0.012 and (z50 - z10) > 0.020 and (zmx - z90) <= 0.012:
+        return z90
+    return z50
+
