@@ -22,8 +22,8 @@ from evidencescene.tracking.object_centric_observation_session import (
 
 
 def test_package_exports_and_version() -> None:
-    assert evidencescene.__version__ == "4.0.0"
-    assert tuple(int(p) for p in evidencescene.__version__.split(".")[:2]) == (4, 0)
+    assert evidencescene.__version__ == "4.12.0"
+    assert tuple(int(p) for p in evidencescene.__version__.split(".")[:2]) == (4, 12)
     assert evidencescene.volumetric is not None
     assert evidencescene.spatial_relations is not None
     assert evidencescene.affordance is not None

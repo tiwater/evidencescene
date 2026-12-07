@@ -74,10 +74,10 @@ if "assessment_id" in plan:
             target_m = check["scene_point_m"]
     finally:
         runtime.release_assessment(plan["assessment_id"])</pre>
-      <p>If the selection cursor is already stale, handle <code>RevisionConflict</code> by refreshing the view. If the selection changes after assessment, discard the cached target and assess the current selection again. To try arbitrary vertices locally, install v3.2.0rc3 and run <code>evidencescene scene-handoff --interactive</code> on the SDK’s synthetic tabletop.</p>
+      <p>If the selection cursor is already stale, handle <code>RevisionConflict</code> by refreshing the view. If the selection changes after assessment, discard the cached target and assess the current selection again. To try arbitrary vertices locally, install EvidenceScene and run <code>evidencescene scene-handoff --interactive</code> on the SDK’s synthetic tabletop.</p>
     </details>
     <p>This browser demo replays decisions and measured endpoints from paired SIRA simulator runs.
-      <a href="../benchmarks/sira-retarget.json">Recorded inputs and responses</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/sira_retarget.py">Experiment code</a> · <a href="https://github.com/tiwater/evidencescene/releases/tag/v3.2.0rc3">SDK release</a></p>
+      <a href="../benchmarks/sira-retarget.json">Recorded inputs and responses</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/examples/sira_retarget.py">Experiment code</a> · <a href="https://github.com/tiwater/evidencescene/releases">SDK releases</a></p>
   </footer>
 </main>
 <script type="module" src="handoff.js"></script>

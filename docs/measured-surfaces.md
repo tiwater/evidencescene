@@ -1,6 +1,6 @@
 # Measured and persistent surface meshes
 
-This guide documents the reconstruction surface APIs. The proposed shared-state runtime and its shared-state integration are described in [the architecture plan](architecture/evidencescene-v3.md). These library contracts remain valid during migration.
+This guide documents the reconstruction surface APIs (`evidencescene.surface`). For the stateful multi-client spatial state service architecture and CaP APIs, see [the service architecture specification](architecture/evidencescene-service-architecture.md) and [the CaP guide](cap-guide.md).
 
 EvidenceScene reconstructs local triangle topology from measured surface
 samples. This is a library capability, independent of host applications, robot models,

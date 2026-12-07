@@ -1,34 +1,75 @@
 <div align="center">
 
-# EvidenceScene: The Spatial Engine for Robot Agents
+# EvidenceScene: The Spatial State Engine for Code-as-Policies Robot Agents
 
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Project Page & Live 3D Twin**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Releases**](https://github.com/tiwater/evidencescene/releases) • [**License (AGPL-3.0 / Commercial)**](LICENSING.md)
+[**CaP Quick-Reference & Recipes**](docs/cap-guide.md) • [**Project Page & Live 3D Twin**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**License (AGPL-3.0 / Commercial)**](LICENSING.md)
 
 </div>
 
 ---
 
-**EvidenceScene** is a **stateful 4D spatial state engine** that gives robot-use agents and human operators a single, revision-pinned source of truth for measured 3D geometry, physical relations, swept clearance, and tracking history. Multiple producers (calibrated RGB-D cameras, 4D trackers, robot controllers, human reviewers) write into one MVCC `SceneStore`, while 3D viewers, planning agents, and reactive watchers read and subscribe concurrently—embedded zero-copy in-process (`SceneClient.in_process`) or over a standalone local daemon (`evidencescene serve`).
+**EvidenceScene (`v4.12.0`)** is a **pure-physics, stateful 4D spatial state engine** built to give **Code-as-Policies (CaP)** robot agents and human operators a single, revision-pinned source of truth for calibrated 3D geometry, 6-DoF grasp affordances, exact 2D Minkowski placement slots, tri-state 3D swept clearance, articulated fixture tracking, and cross-time physical verification.
 
-> **Epistemic honesty:** EvidenceScene never hallucinates unobserved geometry. Occluded, masked, out-of-FOV, or stale queries explicitly return `unknown` or `RevisionConflict` rather than fabricating `clear` or `verified`.
+- **Zero Core Neural Dependencies:** Core `evidencescene` runs deterministically on CPU using only NumPy, SciPy, OpenCV, Pillow, and portable C11/SIMD kernels (`AVX-512` / `AVX2`). Optional decoupled front-end adapters in `evidencescene.perception` lazy-load **SAM 3** and **C-Fast-FoundationStereo**.
+- **Strict Epistemic Honesty (Fail-Closed):** Unobserved, occluded, masked, out-of-FOV, or evicted space explicitly returns `unknown` (with an actionable `reobservation_hint`) or `RevisionConflict`—never fabricated `clear` or `verified`.
+- **Zero Benchmark / Embodiment Coupling:** Pure calibrated physics and geometry only, statically guarded by `tools/check_arch.py` (strict inter+intra DAG, module line ceilings, and forbidden-token purity checks).
 
 <div align="center">
-  <img src="docs/assets/figures/fig_v4_spatial_engine_arch.svg" alt="EvidenceScene Modular 5-Layer Spatial Engine Architecture" width="96%"/>
+  <img src="docs/assets/figures/fig_v4_spatial_engine_arch.svg" alt="EvidenceScene Modular 5-Layer Spatial State Engine Architecture" width="96%"/>
 </div>
+
+## Verified Single-Process CPU Performance (`v4.12.0`, Ryzen 9 9950X)
+
+| CaP Operation | API Call | p50 (ms) | p95 (ms) |
+| :--- | :--- | ---: | ---: |
+| **3D Swept Clearance** (capsule + carried OBB) | `scene.queries.swept_clearance(...)` | **0.20** | **0.27** |
+| **Calibrated Pixel → 3D + PCA Normal** (8 pts) | `scene.queries.query_pixels(...)` | **0.40** | **0.57** |
+| **Receptacle Stability Verification** | `scene.queries.verify_receptacle_stability(...)` | **4.21** | **4.88** |
+| **2D Minkowski Drop Slots** (40×28 cm + stack) | `scene.queries.propose_drop_slots(...)` | **11.38** | **11.94** |
+| **6-DoF Reach-Aware Grasp Affordances** | `scene.queries.entity_affordances(...)` | **12.13** | **13.76** |
+| **Full 2-Cam 320×240 4D Ingest** (P1 + P2 + P4) | `scene.writer.ingest_frames(...)` | **20.71** | **22.06** |
+
+## 12-Line Code-as-Policies (CaP) End-to-End Example
+
+The same thin client API (`evidencescene.client.SceneClient`) runs zero-copy in-process (`SceneClient.in_process`) or against a local multi-process daemon (`evidencescene serve` + `SceneClient.connect`):
+
+```python
+from evidencescene import CalibratedRGBDFrame, PlaneHint, SceneClient, SceneService
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
+
+client = SceneClient.in_process(SceneService())
+scene = client.open_scene("cell_01", frame_id="world", if_exists="attach")
+
+# 1. Ingest calibrated RGB-D + optional 2D mask (exact 3D dedup retires shadow obj_N ghosts)
+ing = scene.writer.ingest_frames(
+    [CalibratedRGBDFrame(camera_id="cam0", rgb_u8=rgb, depth_m=depth_m, intrinsics_3x3=K, world_from_camera_4x4=T_wc)],
+    plane_hint=PlaneHint.horizontal(0.0),
+    mask_hints=[EntityMaskHint2D("cam0", mask_bool_hw=item_mask, entity_id_hint="mug")],
+    entity_graph_mode="hybrid", enable_entity_graph=True, enable_clearance_field=True,
+)
+cur = ing["cursor"]
+
+# 2. Query 3D surface XYZ + PCA normal for any VLM pixel, 6-DoF grasp, Minkowski drop slot, and swept clearance
+px    = scene.queries.query_pixels([{"camera_id": "cam0", "u": 160, "v": 120, "patch_radius_px": 2}], cursor=cur)
+grasp = scene.queries.entity_affordances("mug", intent="pick", max_jaw_width_m=0.08, expected_cursor=cur)
+slots = scene.queries.propose_drop_slots("tray", item_footprint_xy_m=(0.14, 0.05), allow_tight_fallback=True)
+clear = scene.queries.swept_clearance([start_xyz, via_xyz, goal_xyz], Capsule3D((0,0,0), (0,0,0.08), 0.02), held_obb="auto")
+```
+
+See [**`docs/cap-guide.md`**](docs/cap-guide.md) for all 7 copy-pasteable CaP recipes and parameter checklists.
 
 ## Core Capabilities
 
-- **Stateful 4-Plane Service (`evidencescene.service`, `evidencescene.client`):** Single-owner MVCC `SceneStore` exposing four orthogonal planes (`writer`, `queries`, `viewer`, `watcher`) with optimistic concurrency (`SceneCursor`), zero-copy in-process embedding, and HTTP / Unix-socket / POSIX-SHM / SSE daemon transport.
-- **4D Volumetric Scene Graph & Affordances (`evidencescene.volumetric`, `evidencescene.affordance`, `evidencescene.spatial_relations`):** Calibrated multi-view 3D entity states with bounded LRU retention, persistent receptacle cavities (with sparse-stereo mask ray-plane fusion & archived 5 mm eviction baselines), class-agnostic 3D structural affordances & reach-aware 6-DoF grasp synthesis (standing parallax cone validation, self-rim collar isolation, canonicalized intents), automatic `SceneStateDiff` (`disappeared_observed_free` vs. `occluded_unknown`), and 4D cross-time tracking with Schur-gated visual odometry.
-- **Tri-State Swept Clearance, Precision Mating & Contact Verification (`evidencescene.volumetric`, `evidencescene.contact_verification`):** Continuous 3D capsule + held-object swept clearance (`clear` / `blocked` / `unknown`, with terminal goal-radius exclusion, `collision_phase` reporting, and merged region memory), sub-centimeter bimodal foreground & coaxial mating verification with seam-visibility gating, and cross-modal contact receipt verification.
-- **Pure-Sensor 6-DoF Tracking, Revisable Surfaces & Optional Perception Adapters (`evidencescene.tracking`, `evidencescene.surface`, `evidencescene.perception`, `evidencescene._native`):** Deterministic CPU/CUDA multiview RGB-D pose tracking with Schur observability gating, lineage-indexed revisable surfels, portable C11/SIMD kernels (`AVX-512` / `AVX2`), plus lazy-loaded optional front-end adapters for **SAM 3** (`SAM3ConceptSegmenter`, O(1)-VRAM `SAM3VideoMaskTracker`) and **C-Fast-FoundationStereo** (commercial ONNX + fail-closed L-R `valid_mask` gating) with zero core neural dependencies.
+- **Stateful 4-Plane Service (`evidencescene.service`, `evidencescene.client`):** Single-owner MVCC `SceneStore` exposing four orthogonal planes (`writer`, read-only `queries`, `viewer`, reactive `watcher`) with two-level observation/substep `SceneCursor`s, zero-copy in-process embedding, and HTTP / Unix-socket / POSIX-SHM / SSE daemon transport.
+- **Pillar 1 — 4D Volumetric Entity Graph (`evidencescene.volumetric`):** Calibrated multi-view 3D entity OBBs & support/containment edges, mask-hint vs. unhinted 3D deduplication, deterministic crowded-pile unmerging, zone-tagged residuals, `anti_split_3d` seam annotation, bounded LRU eviction, and occlusion-honest `SceneStateDiff`.
+- **Pillar 2 — Tri-State Swept Clearance & Contact Verification (`evidencescene.volumetric`, `evidencescene.contact_verification`):** Continuous 3D capsule + carried-object swept clearance (`clear` / `blocked` / `unknown`, bounded `mark_entity_held` OBB offsets, `R_eff` preservation on position-only waypoints, terminal goal-radius exclusion, unified robot-link capsule self-exclusion, and cross-modal contact verification).
+- **Pillar 3 — Manipulation Grounding, Affordances & Precision Mating (`evidencescene.spatial_relations`, `evidencescene.affordance`):** Calibrated `query_pixels` (3D XYZ + camera-oriented PCA normal + honest validity), 6-DoF grasp synthesis (`rim_pinch`, standing parallax cone, reach-limited Stage A/B, self-rim collar), exact 2D Minkowski drop-slot synthesis with optimal placement yaw, edge-on Z-band slab revolute & prismatic articulation, and millimeter-scale bimodal mating alignment.
+- **Pillar 4 — 4D Tracking, Revisable Surfaces & Optional Perception Adapters (`evidencescene.tracking`, `evidencescene.surface`, `evidencescene.perception`):** Fast 30 Hz 4D ROI tracking + Schur-gated RGB-D visual odometry, lineage-indexed revisable surfels, portable C11/SIMD kernels, and optional lazy-loaded **SAM 3** & **C-Fast-FoundationStereo** adapters.
 
-For interactive 4-camera 3D twin replays, operator–agent handoff demos, head-to-head tracking comparisons (BundleTrack, FoundationPose, Open3D), and SIRA closed-loop evaluations, see the [**Project Page**](https://tiwater.github.io/evidencescene/), [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/), and [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf).
-
-## Installation & Quick Start
+## Installation & Verification
 
 Requires Python >= 3.10, NumPy >= 1.26, SciPy >= 1.11, OpenCV >= 4.8, and Pillow >= 10.
 
@@ -40,10 +81,11 @@ pip install -e ".[dev]"          # core spatial engine (zero neural deps)
 #   pip install -e ".[cuda12]"   # CUDA 12 multiview tracking acceleration
 #   pip install -e ".[sam3]"     # optional SAM 3 concept segmentation & O(1) video tracking
 #   pip install -e ".[stereo]"   # optional NVIDIA C-Fast-FoundationStereo ONNX + L-R valid_mask
-pytest
+python tools/check_arch.py --report-sizes
+pytest -q
 ```
 
-Run the multi-client service demo, start a daemon, or try the interactive operator–agent handoff:
+Start a standalone daemon or run the multi-client example:
 
 ```bash
 python examples/v4_stateful_service.py
@@ -51,37 +93,23 @@ evidencescene serve --host 127.0.0.1 --port 8765 --scene-id cell_01
 evidencescene scene-handoff --interactive
 ```
 
-Embed directly in Python using the same frozen client API as the standalone daemon:
-
-```python
-from evidencescene import CalibratedRGBDFrame, SceneClient, SceneService
-
-client = SceneClient.in_process(SceneService())
-scene = client.open_scene("cell_01", frame_id="world", if_exists="attach")
-
-before = scene.writer.ingest_frames([frame_t0])
-after = scene.writer.ingest_frames([frame_t1])
-
-entities = scene.queries.entity_states(expected_cursor=after["cursor"])
-delta = scene.queries.scene_delta(before["cursor"], after["cursor"])
-```
-
 ## Documentation & Reproducibility
 
-- [Developer Guide](docs/v4-developer-guide.md) — API contracts, epistemic verdicts, coordinate frames, and common recipes
-- [Service Architecture](docs/architecture/evidencescene-service-architecture.md) — 5-layer DAG, MVCC `SceneStore`, and 4-plane transport specification
-- [Measured Surfaces Guide](docs/measured-surfaces.md) — persistent static surface reconstruction contracts
-- [Examples](examples/) & [Verified Benchmark Receipts](benchmarks/receipts/) — runnable scripts and SHA-256 archived measurements (`make perf`, `make tables`, `make paper`)
+- [**CaP Quick-Reference & Recipes**](docs/cap-guide.md) — copy-pasteable recipes, return schemas, and gotcha checklist for Code-as-Policies agents
+- [**Developer Guide**](docs/v4-developer-guide.md) — 4-plane client API, epistemic guarantees, and optional perception adapters
+- [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) — 5-layer strict DAG, MVCC `SceneStore`, and binary/SHM/SSE wire specification
+- [**Measured Surfaces Guide**](docs/measured-surfaces.md) — persistent static surface reconstruction contracts
+- [**Examples**](examples/) & [**Verified Benchmark Receipts**](benchmarks/receipts/) — runnable scripts and archived measurements (`make perf`, `make tables`, `make paper`)
 
 ## Citation
 
 ```bibtex
 @techreport{evidencescene2026,
-  title       = {{EvidenceScene}: The Spatial Engine for Robot Agents},
+  title       = {{EvidenceScene}: The Spatial State Engine for Code-as-Policies Robot Agents},
   author      = {{Tiwater}},
   institution = {{Tiwater}},
   type        = {Technical Report},
-  number      = {v4.10.1},
+  number      = {v4.12.0},
   year        = {2026},
   url         = {https://tiwater.github.io/evidencescene/}
 }

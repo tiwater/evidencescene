@@ -1,4 +1,6 @@
-# Getting Started & Developer Guide (EvidenceScene v4.10.1)
+# Getting Started & Developer Guide (EvidenceScene v4.12.0)
+
+> Looking for copy-pasteable Code-as-Policies (CaP) recipes and return schemas? Start with the [**CaP Quick-Reference Guide (`docs/cap-guide.md`)**](cap-guide.md).
 
 EvidenceScene is a **stateful spatial state service** (**One Spatial State, Two Interfaces**).
 
@@ -9,7 +11,7 @@ Instead of wrapping a camera feed in a stateless frame-diff helper, EvidenceScen
 - **Reactive subscribers** watch committed revisions and 4D physical events (`scene.watcher`).
 
 One thin client SDK (`evidencescene.client.SceneClient`) works identically in **both deployment modes**:
-1. **Embedded mode (`SceneClient.in_process(service)`)**: zero-copy, sub-millisecond in-process execution for simulators (SIRA / RoboCasa) and unit tests.
+1. **Embedded mode (`SceneClient.in_process(service)`)**: zero-copy, sub-millisecond in-process execution for simulators, CaP runtimes, and unit tests.
 2. **Service daemon mode (`evidencescene serve` + `SceneClient.connect(...)`)**: long-lived HTTP/1.1 + Unix-Socket + SSE service with POSIX shared-memory (`shm`) or raw binary RGB-D transport for multi-process robots.
 
 ---
@@ -107,17 +109,18 @@ All Query-plane methods are **strictly read-only and lock-free** (they never mut
 
 | Spatial Question | Method on `scene.queries` |
 | --- | --- |
-| Current/historical 3D entities, support & containment | `entity_states(at_cursor=... \| expected_cursor=...)` |
+| Calibrated 2D pixel → 3D world point + PCA surface normal | `query_pixels(queries=[{"camera_id", "u", "v", "patch_radius_px"}], cursor=...)` (exact calibrated ray + depth-inlier PCA normal + honest `validity`: `valid` / `invalid_depth` / `out_of_bounds` / `excluded_mask` / `camera_not_found`) |
+| Current/historical 3D entities, support & containment | `entity_states(at_cursor=... \| expected_cursor=...)` (exact 3D mask-hint vs. unhinted cluster deduplication retires shadow `obj_N` / `res_XXXX` ghosts) |
 | Ground-truth-free Schur-gated RGB-D visual odometry alignment | `align_vo_frame(frame, at_cursor=... \| expected_cursor=...)` (auto-refreshes static reference on cursor advance for mobile wide-baseline moves; strict rank-6 abstention on blank walls) |
 | What physically changed across an action (`before -> after`)? | `scene_delta(before_cursor, after_cursor)` |
 | Did a millimeter-scale 3D ROI change (background-immune + signed height/direction)? | `local_roi_change(center, radius_m, before_cursor=..., after_cursor=...)` (`metrics.signed_height_delta_m`, `metrics.volume_change_direction`) |
-| Is a 3D swept tool + held-object trajectory clear, blocked, or unknown? | `swept_clearance(waypoints, tool_capsule, held_obb="auto" \| obb, exclude_support_plane_m=..., robot_link_capsules_world=..., use_merged_region_memory=True, exclude_goal_radius_m=0.0, exclude_target_xyz_m=...)` (excludes held-OBB spatial cluster, reports `collision_phase` `"transit"` vs `"terminal_target"` + `distance_to_goal_m`, and denoises isolated stereo spikes) |
+| Is a 3D swept tool + held-object trajectory clear, blocked, or unknown? | `swept_clearance(waypoints, tool_capsule, held_obb="auto" \| obb, exclude_support_plane_m=..., robot_link_capsules_world=..., use_merged_region_memory=True, exclude_goal_radius_m=0.0, exclude_target_xyz_m=...)` (bounds stale `mark_entity_held` OBB offsets, preserves `R_eff` on 3D position-only waypoints, reports `collision_phase` `"transit"` vs `"terminal_target"` + `distance_to_goal_m`, and denoises isolated stereo spikes) |
 | Is the pre-grasp tool tip free or occupied / did a lift evacuate the site? | `tool_tip_clearance(...)` and `lift_evacuation(...)` |
 | Measure thin 1–15 mm rod/rim/bore/slot/ledge & verify mating alignment | `bimodal_foreground(...)` (`foreground_centroid_xyz_m`, `foreground_top_z_m`, core-aware outer wrist-mask tolerance), `precision_feature(...)` (auto-fallback on unknown `expected_kind`), `mating_alignment(..., female_feature_or_roi=feature \| [center, r] \| {"roi_center_xyz_m", "radius_m"})` |
 | Cross-check a robot contact receipt against measured geometry | `verify_contact(contact, surface_tol_m=0.022, free_margin_m=0.028, ...)` |
 | 3D structural affordances (`best_proposal`), 6-DoF `rim_pinch` & reach-aware grasps | `entity_affordances(..., entity_mask_by_camera=..., mask_hints=...)` (canonicalized intents, standing-object 2D mask parallax cone validation, `<=6 mm` Path 1 self-rim collar isolation, 16-sector hollow `rim_pinch`, reach-limited Stage A `vertical_proximal` + Stage B `tilted_approach` 3D finger-pad checks, deterministic `GraspRejectionTracker` lattice, actionable `ReobservationHint` on missing geometry) |
-| Tiered drop slots, relocation, receptacle stability & RGB XY refinement | `propose_drop_slots(...)` (`slot_tier` + reach circles/bounds), `verify_relocation(...)` (uses archived 5 mm baselines or fails closed `before_cursor_evicted`), `verify_receptacle_stability(...)`, `refine_entity_xy_from_overhead_rgb(...)` |
-| Containment, grasp retention & articulation | `region_containment(...)`, `grasp_retention(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` (viewpoint-invariant 3D plane-normal fit + VO SE(3) persistence) |
+| Tiered drop slots, relocation, receptacle stability & RGB XY refinement | `propose_drop_slots(...)` (exact 2D Minkowski oriented footprint wall & obstacle SDF, `item_yaw_rad` / `recommended_yaw_rad`, `slot_tier` + reach circles/bounds), `verify_relocation(...)` (uses archived 5 mm baselines or fails closed `before_cursor_evicted`), `verify_receptacle_stability(...)`, `refine_entity_xy_from_overhead_rgb(...)` |
+| Containment, grasp retention & articulation | `region_containment(...)`, `grasp_retention(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` (hinge-aligned Z-band slab for 75–100° edge-on doors + 3D plane-normal SVD + VO SE(3) persistence) |
 | Task-conditioned observability & revision-aware plan revalidation | `assess_spatial_requirements(...)`, `revalidate_spatial_requirements(...)`, `evaluate_viewpoints(...)` |
 
 ### Plane 3: View (`scene.viewer`) — Human 3D Visualization & Picking
@@ -219,8 +222,8 @@ See the RTX 4090 D A/B receipt in [`benchmarks/receipts/v4/sam3-fast-stereo-ab.j
 
 ## 6. Architecture & Reference Links
 
+- [CaP Quick-Reference & Recipes](cap-guide.md)
 - [Stateful Service Architecture Specification](architecture/evidencescene-service-architecture.md)
-- [v4 4D Volumetric Spatial State Engine RFC](architecture/evidencescene-v4-rfc.md)
-- [v3 Core Architecture & Schema Semantics](architecture/evidencescene-v3.md)
+- [Measured Surfaces Guide](measured-surfaces.md)
 - [Multi-Client Stateful Service Example](../examples/v4_stateful_service.py)
-- [Stateful Service Verification Suite](../tests/test_v4_stateful_service.py)
+- [Stateful Service & Wire Protocol Test Suite](../tests/test_service_and_protocol.py)

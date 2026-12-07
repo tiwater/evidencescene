@@ -4,6 +4,13 @@
 
 EvidenceScene reconstructs a workspace through time. An operator inspects measured geometry and selects a point in 3D. A planning agent can query the same point at the same revision, follow the object across observations and check what changed after an edit. The main text evaluates agreement between these interfaces, the cost of sharing reconstruction and the effect on planning. The appendices document the tracking algorithms, implementation and component benchmarks.
 
+## Version 4.12.0
+
+V4.11–v4.12.0 polish EvidenceScene into a pure-physics, zero-heuristic spatial state engine for Code-as-Policies (CaP) robot agents:
+- **Pure-physics CaP perception & manipulation hardening:** Mask-hint vs. unhinted 3D cluster deduplication (retiring prior anonymous `obj_N`/`res_XXXX` shadow ghosts cleanly while preserving concave-container containment), calibrated `query_pixels` (3D world XYZ + camera-oriented PCA surface normals + honest validity tags), exact 2D Minkowski oriented rigid-body footprint wall & obstacle SDF with optimal placement yaw (`item_yaw_rad` / `recommended_yaw_rad` / `footprint_wall_clearance_m`), bounded `mark_entity_held` OBB offsets + `R_eff` preservation on 3D position-only swept-clearance waypoints (`es-2r7`), hinge-aligned Z-band slab aggregation + edge-on continuity for 75–100° doors (`es-017`), pure-geometry `anti_split_3d` annotation + honest `SAM3ConceptSegmenter.segment_concepts`, and `preferred_reach_range_m` reach-comfort scoring.
+- **Hot-path performance & architectural purity:** 49× faster Minkowski `propose_drop_slots` (`555.9 -> 11.4 ms` p50 via rotated-frame X-sorted float32 SDF & `scipy.ndimage` Tier-3 stacking), 2× faster `entity_affordances` (`23.7 -> 12.1 ms` p50 via single-pass ROI backprojection & cached geometry reuse), deterministic crowded-pile unmerging, lazy surfel serialization, extracted leaf `volumetric/clearance_primitives.py`, and static anti-cheat benchmark/simulator token guards in `tools/check_arch.py`.
+- **Verification:** **408 consolidated domain tests passed** (3 skipped without GPU) in core zero-ML `.venv` (zero version-stamped `test_v*` files; 7 legacy harness tests relocated under `benchmarks/replacements/dense-rgbd-odometry/tests/`), full pure-Python parity (`EVIDENCESCENE_DISABLE_NATIVE=1`), live RTX 4090 D perception tests in `.venv-perception`, and strict inter+intra-package DAG checks. [Current PDF](evidencescene.pdf) · [CaP Guide](../../docs/cap-guide.md) · [Developer Guide](../../docs/v4-developer-guide.md)
+
 ## Version 4.10.1
 
 V4.6–v4.10.1 harden manipulation grounding under sparse stereo, occlusion, and long-horizon eviction while introducing optional decoupled front-end perception adapters (`evidencescene/perception/`, zero core ML dependencies):
