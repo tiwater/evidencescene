@@ -5,7 +5,7 @@
 **Tiwater · v4.5.0**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide (v4.5)**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (Apache 2.0)**](LICENSE)
+[**Interactive 3D Project Page & Videos**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide (v4.5)**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Quick Start**](#-installation--quick-start) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**Release history**](https://github.com/tiwater/evidencescene/releases) • [**License (AGPL-3.0 / Commercial)**](LICENSING.md)
 
 </div>
 
@@ -189,7 +189,7 @@ No host-application, simulation, or browser dependency is required. See
 
 The runtime can publish estimates from the following RGB-D tracking, observability and surface components.
 
-1. **Pure-Sensor Multiview RGB-D Pose Tracking (`evidencescene.tracking`):** Apache-2.0 CPU/CUDA tracker (`MultiviewRgbdBackend`) combining coupled 3D surface-normal ICP, sparse optical-flow landmarks, edge refinement, bounded 72³ Lab+TSDF volumetric anchoring, sparse Frame-0 initialization bridging, background scene-motion linking, grasp reacquisition, and optional revision-aware measured gap recovery with zero external neural checkpoints required in the default path.
+1. **Pure-Sensor Multiview RGB-D Pose Tracking (`evidencescene.tracking`):** CPU/CUDA tracker (`MultiviewRgbdBackend`) combining coupled 3D surface-normal ICP, sparse optical-flow landmarks, edge refinement, bounded 72³ Lab+TSDF volumetric anchoring, sparse Frame-0 initialization bridging, background scene-motion linking, grasp reacquisition, and optional revision-aware measured gap recovery with zero external neural checkpoints required in the default path.
 2. **Schur-Complement Factor-Graph Observability (`evidencescene.observability`):** Causal admission gates ($F + G + R + M$) evaluate marginal pose conditioning via the Schur complement before committing keyframes, paired with subspace-projected Schur observability regularization (`project_schur_observable_subspace`) to clamp unobservable DoFs on symmetric or partially observed objects to the prior while updating observable DoFs cleanly.
 3. **Lineage-Indexed Revisable Surfel Map & 2D Grid Primitives (`evidencescene.surface`):** Binds every fused 3D surfel to its originating keyframe lineage (`RevisableSurfelMap`, with native multi-view per-voxel RGB fusion), executing atomic surface-history rebuilds ($S$) when historical poses are revised, applying a two-stage `support10/coarse12mm` selector that raises 10-view surface corroboration ($C_{10}$) from `40.57%` to **`85.10%`** (`+44.53 pp`), and providing C11/AVX-512 primitives for 2D air-gap height-grid clustering (`cluster_height_grid_2d`), bounded incremental streaming (`BoundedVoxelSlotGrid`), and persistent single/multi-plane surface reconstruction (`PersistentPlanarSurfaceReconstructor`, `PersistentMultiPlaneSurfaceReconstructor`, `ESTM` binary mesh codec).
 4. **Portable C11/SIMD Acceleration & $O(\text{runs})$ RLE Algebra (`evidencescene._native`, `evidencescene.runtime`):** Portable runtime x86_64 SIMD dispatch (`AVX-512` / `AVX2` / scalar via `simd_isa()`) delivers a **`171.59x` geometric-mean speed-up** across the `kernel-v1` microbenchmark suite over baseline `04a1b6b`, overlaps CPU registration and hash preparation inside the SAM 2 GPU propagation window, and computes mask geometry directly on run-length intervals in $O(R)$ time, cutting exclusive host wrapper overhead by **`72.9%`** with deterministic parity.
@@ -206,7 +206,7 @@ The runtime can publish estimates from the following RGB-D tracking, observabili
 
 The [benchmark page](https://tiwater.github.io/evidencescene/benchmark/) reports the v3.2.0rc3 texture tracker, the rc2 handoff, the stable release, same-T4 comparisons against tracking-only BundleTrack, and the SIRA simulator handoff. The rc2 candidate has two measured YCBInEOAT recordings. In v3.2.0rc3, the optional textured-object tracker uses up to four retained views and matches the direction of printed edges. Select it with `MultiviewRgbdBackend(edge_refinement="oriented_texture", volumetric_anchor=False)`. [Current same-T4 comparison](benchmarks/receipts/rc3-paired-t4/) · [Edge and anchor ablation](benchmarks/receipts/oriented-texture-ycb/)
 
-### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Apache-2.0, Zero Neural Checkpoints)
+### v3.1 Pure-Sensor Release Verification (NVIDIA L4, Zero Neural Checkpoints)
 
 Verified on Google Colab NVIDIA L4 against frozen commit `ac9b4fee` (`MultiviewRgbdBackend(edge_refinement=True, volumetric_anchor=True, device="cuda")`, with non-commercial `native/bundletrack` removed). See [v3.1 Colab L4 receipts](benchmarks/receipts/v3.1-colab-l4/README.md) for full provenance, per-sequence breakdowns, and `Vol. Off` ablations.
 
@@ -697,3 +697,16 @@ the simulator only. It verifies a 15 mm end-effector tolerance from robot
 state and checks that a stale selection produces no motion command.
 The tabletop/world transform is a known fixed fixture prior. The vertex
 inputs are scripted. This experiment covers simulated reaching.
+
+---
+
+## 📄 Licensing
+
+**EvidenceScene** is dual-licensed by **Tiwater** (see [`LICENSING.md`](LICENSING.md)):
+
+| License | Intended Use | Terms |
+| :--- | :--- | :--- |
+| **[GNU AGPL-3.0](LICENSE)** | Universities, research institutions, personal study, and AGPL-3.0 open-source projects | Free to use, modify, and distribute under the copyleft terms of GNU AGPL-3.0 |
+| **[Tiwater Commercial License](LICENSING.md)** | Closed-source commercial robots, hardware shipping, proprietary production deployments, OEM/SDK integration, and hosted services | Commercial agreement without AGPL-3.0 source-disclosure obligations — contact [research@tiwater.com](mailto:research@tiwater.com) |
+
+Copyright © 2026 Tiwater.
