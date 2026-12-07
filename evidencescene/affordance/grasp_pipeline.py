@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -40,6 +41,146 @@ from evidencescene.spatial_relations import (
     reconstruct_entity_geometry_from_rgbd,
 )
 from evidencescene.spatial_state import SceneCursor
+
+
+_CANONICAL_INTENTS = frozenset({
+    "grasp",
+    "grasp_rim",
+    "grasp_handle",
+    "pour",
+    "transport",
+    "transport_liquid",
+    "use",
+    "rotate_control",
+    "press_control",
+})
+
+_EXACT_INTENT_ALIASES: dict[str, str] = {
+    "turn": "rotate_control",
+    "rotate": "rotate_control",
+    "twist": "rotate_control",
+    "dial": "rotate_control",
+    "knob": "rotate_control",
+    "turn_knob": "rotate_control",
+    "rotate_knob": "rotate_control",
+    "rotate_dial": "rotate_control",
+    "turn_dial": "rotate_control",
+    "press": "press_control",
+    "push": "press_control",
+    "click": "press_control",
+    "tap": "press_control",
+    "toggle": "press_control",
+    "press_button": "press_control",
+    "push_button": "press_control",
+    "toggle_switch": "press_control",
+    "rim": "grasp_rim",
+    "rim_pinch": "grasp_rim",
+    "pinch_rim": "grasp_rim",
+    "grab_rim": "grasp_rim",
+    "hold_rim": "grasp_rim",
+    "lip": "grasp_rim",
+    "grasp_lip": "grasp_rim",
+    "handle": "grasp_handle",
+    "handle_radial": "grasp_handle",
+    "handle_grasp": "grasp_handle",
+    "pinch_handle": "grasp_handle",
+    "grab_handle": "grasp_handle",
+    "hold_handle": "grasp_handle",
+    "mug_handle": "grasp_handle",
+    "cup_handle": "grasp_handle",
+    "pick": "grasp",
+    "pick_up": "grasp",
+    "pickup": "grasp",
+    "pinch": "grasp",
+    "grab": "grasp",
+    "hold": "grasp",
+    "lift": "grasp",
+    "carry": "transport",
+    "move": "grasp",
+    "relocate": "grasp",
+    "fetch": "grasp",
+    "take": "grasp",
+    "grip": "grasp",
+    "thin_edge_pinch": "grasp",
+    "edge_pinch": "grasp",
+    "pinch_edge": "grasp",
+    "spherical_deep_wrap": "grasp",
+    "body_grasp": "grasp",
+    "grasp_body": "grasp",
+    "grasp_neck": "grasp",
+    "neck_pinch": "grasp",
+}
+
+
+def canonicalize_affordance_intent(intent: str | None) -> str:
+    """Deterministically canonicalize alias and natural-language affordance intents (es-e1p).
+
+    Preserves all canonical intent tokens (``grasp``, ``grasp_rim``, ``grasp_handle``,
+    ``pour``, ``transport``, ``transport_liquid``, ``use``, ``rotate_control``, ``press_control``)
+    while normalizing common aliases and free-text grasp/control phrases into canonical tokens.
+    """
+    raw_norm = str(intent if intent is not None else "").strip().lower()
+    if not raw_norm:
+        return "grasp"
+    if raw_norm in _CANONICAL_INTENTS:
+        return raw_norm
+    alias = _EXACT_INTENT_ALIASES.get(raw_norm)
+    if alias is not None:
+        return alias
+    tokens = tuple(re.findall(r"[a-z0-9]+", raw_norm))
+    if not tokens:
+        return "grasp"
+    tok_set = set(tokens)
+    has_handle = bool(tok_set & {"handle", "handles"})
+    has_rim = bool(tok_set & {"rim", "rims", "lip", "brim"})
+    has_grasp_verb = bool(
+        tok_set
+        & {
+            "grasp",
+            "pick",
+            "pickup",
+            "pinch",
+            "grab",
+            "hold",
+            "lift",
+            "take",
+            "fetch",
+            "grip",
+            "seize",
+            "catch",
+            "wrap",
+            "straddle",
+            "scoop",
+            "retrieve",
+            "relocate",
+            "carry",
+            "nest",
+            "stack",
+            "hang",
+            "insert",
+        }
+    )
+    if "liquid" in tok_set and bool(tok_set & {"transport", "carry", "move"}):
+        return "transport_liquid"
+    if tok_set & {"pour", "pouring"}:
+        return "pour"
+    if has_handle and not has_rim:
+        return "grasp_handle"
+    if has_rim and not has_handle:
+        return "grasp_rim"
+    if has_handle and has_rim:
+        return "grasp"
+    if (tok_set & {"knob", "dial", "knobs", "dials"}) or (
+        bool(tok_set & {"turn", "rotate", "twist", "unscrew"}) and not has_grasp_verb
+    ):
+        return "rotate_control"
+    if (tok_set & {"button", "switch", "buttons", "switches"}) or (
+        bool(tok_set & {"press", "push", "click", "tap", "toggle"}) and not has_grasp_verb
+    ):
+        return "press_control"
+    if tok_set & {"transport", "carry"}:
+        return "transport"
+    return "grasp"
 
 
 def run_entity_affordance_query(
@@ -95,6 +236,11 @@ def run_entity_affordance_query(
        ``grasp_handle``) or supply external 3D part point clouds while preserving
        identical table-clearance & approach-corridor safety guarantees.
     """
+    canonical_intent = canonicalize_affordance_intent(intent)
+    intent_metrics: dict[str, Any] = {
+        "intent": str(intent),
+        "canonical_intent": canonical_intent,
+    }
     rec, ephemeral_fallback_metrics = self.evaluator._resolve_depth_aligned_record(cursor)
     empty_prior = PriorConsistencyVerdict(status="no_prior", spec_id=None, inferred_pose_state="unknown")
     if rec is None:
@@ -115,6 +261,7 @@ def run_entity_affordance_query(
             freshness_status="unknown",
             reason="no_published_scene_revision",
             missing_evidence=("scene_observation",),
+            metrics=dict(intent_metrics),
         )
 
     active_cams = list(rec.views.keys())
@@ -139,7 +286,7 @@ def run_entity_affordance_query(
             freshness_status=fresh_status,
             reason="observation_not_fresh_for_affordance_query",
             missing_evidence=tuple(fresh_missing),
-            metrics=fresh_metrics,
+            metrics={**fresh_metrics, **intent_metrics},
         )
 
     self.evaluator._verify_registered_depths(rec, active_cams)
@@ -190,7 +337,7 @@ def run_entity_affordance_query(
                     freshness_status=fresh_status,
                     reason="entity_not_bound_and_no_seed_provided",
                     missing_evidence=(f"entity_binding:{entity_id}",),
-                    metrics=fresh_metrics,
+                    metrics={**fresh_metrics, **intent_metrics},
                 )
         else:
             b_status, b_reason, _, _, b_xyz, _ = self.evaluator._evaluate_bound_entity(rec, entity_id)
@@ -233,7 +380,7 @@ def run_entity_affordance_query(
                             recommended_viewpoint_xyz_m=(bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22),
                             reason="Re-observe target entity surface before synthesizing affordances.",
                         ),
-                        metrics=fresh_metrics,
+                        metrics={**fresh_metrics, **intent_metrics},
                     )
             else:
                 raw_seed = b_xyz
@@ -321,7 +468,7 @@ def run_entity_affordance_query(
             freshness_status=fresh_status,
             reason="entity_3d_geometry_not_reconstructible",
             missing_evidence=(f"entity_3d_depth:{entity_id}",),
-            metrics=fresh_metrics,
+            metrics={**fresh_metrics, **intent_metrics},
         )
 
     hollow = detect_hollow_rim_geometry(
@@ -367,7 +514,7 @@ def run_entity_affordance_query(
                 ),
                 reason="Measured 3D dimensions contradict claimed object category; inspect close-up to re-verify identity before grasping.",
             ),
-            metrics={**fresh_metrics, **prior_verdict.metrics, **isolation_metrics},
+            metrics={**fresh_metrics, **prior_verdict.metrics, **isolation_metrics, **intent_metrics},
             protruding_handle=handle,
             tapered_neck=neck,
         )
@@ -410,11 +557,11 @@ def run_entity_affordance_query(
 
     proposals: list[AffordanceProposal] = []
     best_approach: ApproachClearanceVerdict | None = None
-    intent_norm = str(intent).strip().lower()
+    intent_norm = canonical_intent
 
     # 0. Precision functional controls from Route-B part_regions_3d (knobs/dials & buttons/switches)
     knob_key = next((k for k in ("knob", "dial") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
-    if knob_key is not None and intent_norm in ("turn", "rotate", "use", "grasp", "rotate_control"):
+    if knob_key is not None and intent_norm in ("rotate_control", "use", "grasp"):
         k_pts = ext_regions[knob_key].reshape(-1, 3)
         kx, ky, kz = float(np.median(k_pts[:, 0])), float(np.median(k_pts[:, 1])), float(np.percentile(k_pts[:, 2], 80))
         if not _near_forbidden((kx, ky, kz)):
@@ -460,7 +607,7 @@ def run_entity_affordance_query(
                 )
 
     btn_key = next((k for k in ("button", "switch") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
-    if btn_key is not None and intent_norm in ("press", "push", "use", "press_control"):
+    if btn_key is not None and intent_norm in ("press_control", "use"):
         b_pts = ext_regions[btn_key].reshape(-1, 3)
         bx, by, bz = float(np.median(b_pts[:, 0])), float(np.median(b_pts[:, 1])), float(np.median(b_pts[:, 2]))
         if not _near_forbidden((bx, by, bz)):
@@ -1072,6 +1219,7 @@ def run_entity_affordance_query(
                 **fresh_metrics,
                 **prior_verdict.metrics,
                 **(g_verdict.metrics if g_verdict is not None else {}),
+                **intent_metrics,
                 "rim_radius_m": hollow.rim_radius_m if hollow is not None else None,
                 "handle_detected": bool(handle is not None and handle.is_detected),
                 "tapered_neck_detected": bool(neck is not None and neck.is_tapered),
@@ -1130,4 +1278,5 @@ def run_entity_affordance_query(
         r_vmax=r_vmax if reach_constrained else float("inf"),
         clearance_checked=clearance_checked,
         rejections=rejections,
+        intent_metrics=intent_metrics,
     )

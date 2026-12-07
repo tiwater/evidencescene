@@ -1306,8 +1306,9 @@ class LifecycleRoiMixin:
             )
         if before_rec is None or after_rec is None:
             cur = self.store.snapshot().cursor
+            b_evicted = bool(before_rec is None and after_rec is not None and int(before_cursor.revision) <= int(cur.revision))
             return LocalROIChangeVerdict(
-                decision="unavailable",
+                decision="unknown" if b_evicted else "unavailable",
                 roi_center_xyz_m=center_t,
                 radius_m=rad,
                 before_cursor=before_cursor,
@@ -1322,8 +1323,13 @@ class LifecycleRoiMixin:
                 decision_ns=decision_ns,
                 decision_clock_id=decision_clock_id,
                 freshness_status="unknown",
-                reason="missing_before_or_after_revision_record",
-                missing_evidence=("before_or_after_cursor_record",),
+                reason="before_cursor_evicted" if b_evicted else "missing_before_or_after_revision_record",
+                missing_evidence=("before_cursor_rgbd",) if b_evicted else ("before_or_after_cursor_record",),
+                metrics={
+                    "before_cursor_evicted": b_evicted,
+                    "after_cursor_evicted": bool(after_rec is None),
+                    "before_cursor_revision": int(before_cursor.revision),
+                },
             )
 
         before_cams = self._active_camera_ids_for_record(before_rec, camera_ids=camera_ids, prefer_current_station=True)

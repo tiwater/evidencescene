@@ -200,6 +200,73 @@ class RgbdPoolMixin:
         return obs, bid, vbuf
 
 
+    def _archive_region_baselines_before_eviction_locked(self, rev_key: tuple[int, int]) -> None:
+        """Archive lightweight 5 mm cavity heightfields before evicting heavy RGB-D buffers (es-wk8)."""
+        receptacles = getattr(self._store, "_aux_receptacles", None)
+        if not receptacles:
+            return
+        views = self._rgbd_views_by_cursor.get(rev_key)
+        if not views:
+            return
+        ep, rev = int(rev_key[0]), int(rev_key[1])
+        head = self._store.snapshot()
+        if ep != int(head.cursor.epoch):
+            return
+        archive = self._store._aux_region_cursor_baselines
+        from evidencescene.spatial_relations.geometry import build_world_heightfield
+
+        views_list = list(views.values())
+        obs_ids = {str(cid): str(getattr(v, "observation_id", "")) for cid, v in views.items()}
+        rev_cur = SceneCursor(head.cursor.scene_id, ep, rev)
+        snap_old = self._store.snapshot_at(rev_cur)
+        old_states = snap_old.entity_states_3d if snap_old is not None else {}
+        for rid, rec_model in list(receptacles.items()):
+            akey = (str(rid), ep, rev)
+            if akey in archive:
+                continue
+            ob = getattr(rec_model, "outer_bounds_xy_m", None)
+            if ob is None or len(ob) < 4:
+                continue
+            fl_z = float(getattr(rec_model, "floor_z_m", 0.0))
+            rm_z = float(getattr(rec_model, "rim_z_m", fl_z + 0.08))
+            pitch = 0.005
+            bz, bo = build_world_heightfield(
+                views_list,
+                bounds_xy_m=(float(ob[0]), float(ob[1]), float(ob[2]), float(ob[3])),
+                z_min_m=fl_z - 0.025,
+                z_max_m=max(rm_z + 0.14, fl_z + 0.22),
+                pitch_m=pitch,
+            )
+            in_b = getattr(rec_model, "interior_bounds_xy_m", ob)
+            in_x0, in_x1, in_y0, in_y1 = float(in_b[0]), float(in_b[1]), float(in_b[2]), float(in_b[3])
+            eids_in_cav: list[str] = []
+            for b_eid, b_st in old_states.items():
+                if hasattr(b_st, "obb") and b_st.obb is not None:
+                    bc = b_st.obb.center_xyz_m
+                    if (
+                        (in_x0 - 0.015) <= float(bc[0]) <= (in_x1 + 0.015)
+                        and (in_y0 - 0.015) <= float(bc[1]) <= (in_y1 + 0.015)
+                    ):
+                        eids_in_cav.append(str(b_eid))
+            bz_f32 = np.asarray(bz, dtype=np.float32)
+            bo_b = np.asarray(bo, dtype=bool)
+            bz_f32.setflags(write=False)
+            bo_b.setflags(write=False)
+            archive[akey] = {
+                "z_m": bz_f32,
+                "obs": bo_b,
+                "outer_bounds_xy_m": (float(ob[0]), float(ob[1]), float(ob[2]), float(ob[3])),
+                "pitch_m": pitch,
+                "entity_ids_in_cavity": tuple(eids_in_cav),
+                "observation_ids": obs_ids,
+                "cursor": rev_cur,
+            }
+        max_arch = 256
+        if len(archive) > max_arch:
+            for drop_k in sorted(archive.keys(), key=lambda k: (k[1], k[2], k[0]))[: len(archive) - max_arch]:
+                archive.pop(drop_k, None)
+
+
     def _release_rgbd_revision_locked(self, rev_key: tuple[int, int]) -> None:
         self._rgbd_views_by_cursor.pop(rev_key, None)
         self._rgbd_record_meta_by_cursor.pop(rev_key, None)
@@ -300,6 +367,7 @@ class RgbdPoolMixin:
             if evict_reason is None:
                 break
             del self._rgbd_view_order[evict_idx]
+            self._archive_region_baselines_before_eviction_locked(oldest)
             self._release_rgbd_revision_locked(oldest)
             self._rgbd_evicted_revisions += 1
             self._rgbd_evicted_any = True
@@ -507,14 +575,16 @@ class RgbdPoolMixin:
     def _lookup_rgbd_views_locked(self, cursor: SceneCursor) -> dict[str, Any] | None:
         epoch = int(cursor.epoch)
         rev = int(cursor.revision)
-        best_rev: int | None = None
-        for ep, cap_rev in self._rgbd_views_by_cursor.keys():
-            if ep == epoch and cap_rev <= rev:
-                if best_rev is None or cap_rev > best_rev:
-                    best_rev = cap_rev
-        if best_rev is None:
-            return None
-        return self._rgbd_views_by_cursor[(epoch, best_rev)]
+        direct = self._rgbd_views_by_cursor.get((epoch, rev))
+        if direct is not None:
+            return direct
+        snap = self._store.snapshot_at(cursor)
+        if snap is not None and snap.semantic_views:
+            rgbd_key = self._find_rgbd_key_for_snapshot_locked(snap)
+            if rgbd_key is None:
+                return None
+            return self._rgbd_views_by_cursor.get(rgbd_key)
+        return None
 
 
     def rgbd_retention_stats(self) -> dict[str, Any]:
@@ -538,6 +608,7 @@ class RgbdPoolMixin:
                 "evicted_for_window": int(self._rgbd_evicted_for_window),
                 "shared_observation_hits": int(self._rgbd_shared_hits),
                 "total_stored_observations": int(self._rgbd_total_stored_obs),
+                "archived_region_baselines": len(getattr(self._store, "_aux_region_cursor_baselines", ())),
             }
 
 

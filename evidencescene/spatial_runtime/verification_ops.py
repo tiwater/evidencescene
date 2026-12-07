@@ -585,6 +585,8 @@ class VerificationLifecycleMixin:
             a_views = self._lookup_rgbd_views_locked(a_cur)
             if not b_views or not a_views:
                 evicted_hint = bool(self._rgbd_evicted_any and (not b_views or not a_views))
+                b_evicted = bool(evicted_hint and not b_views)
+                a_evicted = bool(evicted_hint and not a_views)
                 return {
                     "decision": "unavailable",
                     "roi_center_xyz_m": [float(v) for v in np.asarray(roi_center_xyz_m, dtype=np.float64).reshape(3)],
@@ -594,7 +596,12 @@ class VerificationLifecycleMixin:
                     "before_visibility": "unknown",
                     "after_visibility": "unknown",
                     "reason": "evicted_rgbd_views_for_cursor" if evicted_hint else "missing_ingested_rgbd_views_for_cursor",
-                    "metrics": {"evicted": evicted_hint},
+                    "missing_evidence": ["before_cursor_rgbd"] if b_evicted else ["retained_rgbd_frames_for_cursor"],
+                    "metrics": {
+                        "evicted": evicted_hint,
+                        "before_cursor_evicted": b_evicted,
+                        "after_cursor_evicted": a_evicted,
+                    },
                 }
             b_views_copy = dict(b_views)
             a_views_copy = dict(a_views)

@@ -31,6 +31,92 @@ from evidencescene.spatial_state import RevisionConflict, SceneCursor
 class RelocationStabilityMixin:
     """Mixin for pick-and-place relocation checks and settling/stability verification."""
 
+    def _lookup_archived_region_baseline(
+        self,
+        region_id: str | None,
+        target_cursor: SceneCursor | None,
+        receptacle: ReceptacleModel3D | None,
+    ) -> dict[str, Any] | None:
+        """Resolve an observation-matched lightweight archived heightfield baseline for an evicted cursor (es-wk8)."""
+        if region_id is None or target_cursor is None:
+            return None
+        rid = str(region_id)
+        ep = int(target_cursor.epoch)
+        rev = int(target_cursor.revision)
+        archive = self._region_cursor_baselines
+        exact = archive.get((rid, ep, rev))
+        if exact is not None:
+            return exact
+        # Handle metadata-only cursors (e.g., bind_entity / register_receptacle) sharing an earlier RGB-D observation
+        b_snap = self.store.snapshot_at(target_cursor)
+        if b_snap is not None and b_snap.semantic_views:
+            cand_keys = sorted(
+                (k for k in archive.keys() if k[0] == rid and k[1] == ep and k[2] <= rev),
+                key=lambda k: k[2],
+                reverse=True,
+            )
+            for ck in cand_keys:
+                entry = archive[ck]
+                obs_ids = entry.get("observation_ids") or {}
+                if obs_ids and all(
+                    obs_ids.get(str(cid)) == str(sem.observation_id)
+                    for cid, sem in b_snap.semantic_views.items()
+                ):
+                    return entry
+        if (
+            receptacle is not None
+            and receptacle.baseline_cursor is not None
+            and int(receptacle.baseline_cursor.epoch) == ep
+            and int(receptacle.baseline_cursor.revision) == rev
+            and rid in self._region_baseline_heightfields
+        ):
+            bz_full, bo_full = self._region_baseline_heightfields[rid]
+            return {
+                "z_m": np.asarray(bz_full, dtype=np.float32),
+                "obs": np.asarray(bo_full, dtype=bool),
+                "outer_bounds_xy_m": tuple(float(v) for v in receptacle.outer_bounds_xy_m),
+                "pitch_m": 0.005,
+                "entity_ids_in_cavity": (),
+                "observation_ids": {},
+                "cursor": receptacle.baseline_cursor,
+            }
+        return None
+
+    @staticmethod
+    def _sample_archived_heightfield(
+        arch: Mapping[str, Any],
+        *,
+        hf_x0: float,
+        hf_y0: float,
+        nx: int,
+        ny: int,
+        pitch: float,
+        floor_z: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Resample a lightweight archived 5 mm baseline heightfield onto the target cavity grid."""
+        before_z = np.full((nx, ny), floor_z, dtype=np.float64)
+        before_obs = np.zeros((nx, ny), dtype=bool)
+        bz_full = np.asarray(arch["z_m"], dtype=np.float64)
+        bo_full = np.asarray(arch["obs"], dtype=bool)
+        ox0_b, _, oy0_b, _ = arch["outer_bounds_xy_m"]
+        p_b = float(arch.get("pitch_m", 0.005))
+        if p_b <= 0.0 or bz_full.size == 0:
+            return before_z, before_obs
+        xs_q = hf_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
+        ys_q = hf_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
+        bi = np.floor((xs_q - float(ox0_b)) / p_b).astype(np.int64)
+        bj = np.floor((ys_q - float(oy0_b)) / p_b).astype(np.int64)
+        vi = (bi >= 0) & (bi < bz_full.shape[0])
+        vj = (bj >= 0) & (bj < bz_full.shape[1])
+        if np.any(vi) and np.any(vj):
+            ii = np.flatnonzero(vi)
+            jj = np.flatnonzero(vj)
+            sub_z = bz_full[np.ix_(bi[ii], bj[jj])]
+            sub_o = bo_full[np.ix_(bi[ii], bj[jj])]
+            before_z[np.ix_(ii, jj)] = np.where(sub_o, sub_z, floor_z)
+            before_obs[np.ix_(ii, jj)] = sub_o
+        return before_z, before_obs
+
     def verify_relocation(
         self,
         entity_id: str,
@@ -46,8 +132,9 @@ class RelocationStabilityMixin:
     ) -> RelocationVerificationVerdict:
         """Verify entity relocation via whole-cavity 3D volumetric delta + cross-ID association.
 
-        Supports pinned ``before_cursor`` comparison (failing closed with ``RevisionConflict``
-        if evicted), strips ``robot_link_capsules_world`` from before/after depth heightfields,
+        Supports pinned ``before_cursor`` comparison (evaluating against lightweight archived
+        region baselines or failing closed with ``decision="unknown"`` if raw RGB-D was evicted),
+        strips ``robot_link_capsules_world`` from before/after depth heightfields,
         and fails closed with ``decision="occluded_unknown"`` + ``reobservation_hint`` whenever
         the cavity interior is occluded without positive added volume.
         """
@@ -160,23 +247,73 @@ class RelocationStabilityMixin:
                 missing_evidence=("region_id_or_target_xyz_m",),
             )
 
-        # Resolve pinned/explicit before_cursor (fails closed with RevisionConflict if evicted!)
+        # Resolve pinned/explicit before_cursor:
+        # 1. Retained RGB-D record -> direct full-view comparison.
+        # 2. Byte/count-evicted same-epoch cursor with archived lightweight baseline -> evaluate cleanly without crash.
+        # 3. Byte/count-evicted same-epoch cursor with no archived baseline -> fail closed (`decision="unknown"`).
         resolved_before_cur: SceneCursor | None = None
         before_rec: _PublishedRevisionRecord | None = None
+        archived_baseline: dict[str, Any] | None = None
+        before_cursor_rgbd_evicted = False
+        before_baseline_source = "floor_plane"
         if before_cursor is not None:
             b_cur = self._coerce_cursor(before_cursor)
             before_rec = self._resolve_record(b_cur)
-            if before_rec is None:
-                raise RevisionConflict(
-                    f"Requested before_cursor revision {b_cur.revision} is unavailable or evicted",
-                    cursor=self.store.snapshot().cursor,
-                )
-            resolved_before_cur = before_rec.cursor
+            if before_rec is not None:
+                resolved_before_cur = before_rec.cursor
+                before_baseline_source = "retained_rgbd"
+            else:
+                before_cursor_rgbd_evicted = True
+                archived_baseline = self._lookup_archived_region_baseline(region_id, b_cur, receptacle)
+                if archived_baseline is not None:
+                    resolved_before_cur = b_cur
+                    before_baseline_source = "archived_region_heightfield"
+                else:
+                    return RelocationVerificationVerdict(
+                        decision="unknown",
+                        entity_id=eid,
+                        region_id=region_id,
+                        added_volume_cm3=0.0,
+                        visible_cavity_fraction=0.0,
+                        matched_entity_id=None,
+                        matched_centroid_xyz_m=None,
+                        cross_id_associated=False,
+                        before_cursor=b_cur,
+                        scene_cursor=after_rec.cursor,
+                        supporting_observations=supporting,
+                        reason="before_cursor_evicted",
+                        missing_evidence=("before_cursor_rgbd",),
+                        reobservation_hint=ReobservationHint(
+                            missing_evidence=("before_cursor_rgbd",),
+                            target_entity_id=eid,
+                            region_id=region_id,
+                            recommended_camera_role="mobile",
+                            recommended_camera_id=self._select_mobile_camera_id(after_rec),
+                            recommended_viewpoint_xyz_m=(cav_cx, cav_cy, rim_z + 0.32),
+                            reason="Requested before_cursor RGB-D views were evicted from retention budget; register receptacle before action or pin milestone cursor.",
+                        ),
+                        metrics={
+                            "before_cursor_evicted": True,
+                            "before_cursor_rgbd_evicted": True,
+                            "before_cursor_baseline_source": "none",
+                            "before_cursor_revision": int(b_cur.revision),
+                            "current_revision": int(after_rec.cursor.revision),
+                        },
+                    )
         elif receptacle is not None and receptacle.baseline_cursor is not None:
             try:
                 before_rec = self._resolve_record(receptacle.baseline_cursor)
                 if before_rec is not None:
                     resolved_before_cur = before_rec.cursor
+                    before_baseline_source = "retained_rgbd"
+                else:
+                    before_cursor_rgbd_evicted = True
+                    archived_baseline = self._lookup_archived_region_baseline(
+                        region_id, receptacle.baseline_cursor, receptacle
+                    )
+                    if archived_baseline is not None:
+                        resolved_before_cur = receptacle.baseline_cursor
+                        before_baseline_source = "archived_region_heightfield"
             except RevisionConflict:
                 before_rec = None
 
@@ -228,23 +365,37 @@ class RelocationStabilityMixin:
                 pitch_m=pitch,
                 robot_link_capsules_world=robot_link_capsules_world,
             )
+        elif archived_baseline is not None:
+            before_z, before_obs = self._sample_archived_heightfield(
+                archived_baseline,
+                hf_x0=hf_x0,
+                hf_y0=hf_y0,
+                nx=nx,
+                ny=ny,
+                pitch=pitch,
+                floor_z=floor_z,
+            )
         else:
             before_z = np.full((nx, ny), floor_z, dtype=np.float64)
             before_obs = np.zeros((nx, ny), dtype=bool)
             # Reuse cached baseline region heightfield when before_cursor views were evicted
             if region_id is not None and str(region_id) in self._region_baseline_heightfields and receptacle is not None:
                 bz_full, bo_full = self._region_baseline_heightfields[str(region_id)]
-                ox0_b, _, oy0_b, _ = receptacle.outer_bounds_xy_m
-                ix_off = int(round((hf_x0 - ox0_b) / 0.005))
-                iy_off = int(round((hf_y0 - oy0_b) / 0.005))
-                for i_c in range(nx):
-                    bi = ix_off + i_c
-                    if 0 <= bi < bz_full.shape[0]:
-                        for j_c in range(ny):
-                            bj = iy_off + j_c
-                            if 0 <= bj < bz_full.shape[1] and bo_full[bi, bj]:
-                                before_z[i_c, j_c] = float(bz_full[bi, bj])
-                                before_obs[i_c, j_c] = True
+                before_z, before_obs = self._sample_archived_heightfield(
+                    {
+                        "z_m": bz_full,
+                        "obs": bo_full,
+                        "outer_bounds_xy_m": receptacle.outer_bounds_xy_m,
+                        "pitch_m": 0.005,
+                    },
+                    hf_x0=hf_x0,
+                    hf_y0=hf_y0,
+                    nx=nx,
+                    ny=ny,
+                    pitch=pitch,
+                    floor_z=floor_z,
+                )
+                before_baseline_source = "cached_region_baseline_heightfield"
 
         gx_coords = hf_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
         gy_coords = hf_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
@@ -262,9 +413,9 @@ class RelocationStabilityMixin:
             # Never backfill pre-action (<= before_cursor) region memory into a post-action `after` cavity
             # that has lost live visibility / valid stereo depth; only newer post-before memory counts!
             allow_after_mem = True
-            if before_rec is not None and after_rec.cursor.revision > before_rec.cursor.revision:
+            if resolved_before_cur is not None and after_rec.cursor.revision > resolved_before_cur.revision:
                 cand_after_mem = self.get_region_interior_memory(receptacle.receptacle_id, target_cursor=after_rec.cursor)
-                if cand_after_mem is not None and cand_after_mem.observation_cursor.revision <= before_rec.cursor.revision:
+                if cand_after_mem is not None and cand_after_mem.observation_cursor.revision <= resolved_before_cur.revision:
                     allow_after_mem = False
             if allow_after_mem:
                 after_z, after_obs, vis_mask, cert_after, used_after_mem = self._merge_cavity_heightfield_with_memory(
@@ -374,6 +525,9 @@ class RelocationStabilityMixin:
                     pitch_m=pitch,
                     robot_link_capsules_world=robot_link_capsules_world,
                 )
+            elif archived_baseline is not None:
+                in_before_obs = before_obs & (before_z <= z_hi_inner)
+                in_before_z = np.where(in_before_obs, before_z, floor_z)
             else:
                 in_before_z = np.full((nx, ny), floor_z, dtype=np.float64)
                 in_before_obs = np.zeros((nx, ny), dtype=bool)
@@ -432,6 +586,8 @@ class RelocationStabilityMixin:
                     bc = b_st.obb.center_xyz_m
                     if _xy_inside_cavity(bc[0], bc[1]):
                         before_eids_in_cav.add(str(b_eid))
+        elif archived_baseline is not None:
+            before_eids_in_cav.update(str(e) for e in archived_baseline.get("entity_ids_in_cavity", ()))
 
         after_states = after_rec.snapshot.entity_states_3d
         if eid in after_states and hasattr(after_states[eid], "obb") and after_states[eid].obb is not None:
@@ -548,6 +704,8 @@ class RelocationStabilityMixin:
                 "observed_interior_fraction": round(float(after_obs_frac), 4),
                 "robot_capsules_excluded": bool(robot_link_capsules_world),
                 "has_interior_polygon": bool(has_interior_poly_v),
+                "before_cursor_rgbd_evicted": bool(before_cursor_rgbd_evicted),
+                "before_cursor_baseline_source": before_baseline_source,
             },
         )
 

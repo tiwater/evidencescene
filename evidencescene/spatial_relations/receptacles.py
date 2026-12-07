@@ -332,6 +332,7 @@ class ReceptacleRegistryMixin:
         self._regions.clear()
         self._receptacles.clear()
         self._region_baseline_heightfields.clear()
+        self._region_cursor_baselines.clear()
         self._bound_entities.clear()
 
         if self._explicit_workspace_bounds is not None:
@@ -377,13 +378,29 @@ class ReceptacleRegistryMixin:
                         geom,
                         baseline_cursor=next_cur,
                     )
-                    self._region_baseline_heightfields[str(region_id)] = build_world_heightfield(
+                    bz_reg, bo_reg = build_world_heightfield(
                         list(prep_views.values()),
                         bounds_xy_m=geom.outer_bounds_xy_m,
                         z_min_m=geom.support_plane_z_m - 0.05,
-                        z_max_m=geom.rim_z_m + 0.06,
+                        z_max_m=max(geom.rim_z_m + 0.14, geom.floor_z_m + 0.22),
                         pitch_m=0.005,
                     )
+                    self._region_baseline_heightfields[str(region_id)] = (bz_reg, bo_reg)
+                    bz_f32 = np.asarray(bz_reg, dtype=np.float32)
+                    bo_b = np.asarray(bo_reg, dtype=bool)
+                    bz_f32.setflags(write=False)
+                    bo_b.setflags(write=False)
+                    self._region_cursor_baselines[(str(region_id), int(next_cur.epoch), int(next_cur.revision))] = {
+                        "z_m": bz_f32,
+                        "obs": bo_b,
+                        "outer_bounds_xy_m": tuple(float(v) for v in geom.outer_bounds_xy_m),
+                        "pitch_m": 0.005,
+                        "entity_ids_in_cavity": (),
+                        "observation_ids": {
+                            str(cid): str(getattr(v, "observation_id", "")) for cid, v in prep_views.items()
+                        },
+                        "cursor": next_cur,
+                    }
 
         first_region = next(iter(self._regions.values()), None)
         support_z = (
@@ -591,13 +608,42 @@ class ReceptacleRegistryMixin:
         self._regions[synced_region.region_id] = synced_region
         self._receptacles[synced_region.region_id] = receptacle
         if rec is not None:
-            self._region_baseline_heightfields[synced_region.region_id] = build_world_heightfield(
+            bz_reg, bo_reg = build_world_heightfield(
                 views_list,
                 bounds_xy_m=synced_region.outer_bounds_xy_m,
                 z_min_m=synced_region.support_plane_z_m - 0.05,
-                z_max_m=synced_region.rim_z_m + 0.06,
+                z_max_m=max(synced_region.rim_z_m + 0.14, synced_region.floor_z_m + 0.22),
                 pitch_m=0.005,
             )
+            self._region_baseline_heightfields[synced_region.region_id] = (bz_reg, bo_reg)
+            in_x0, in_x1, in_y0, in_y1 = synced_region.interior_bounds_xy_m
+            eids_in_cav: list[str] = []
+            for b_eid, b_st in rec.snapshot.entity_states_3d.items():
+                if hasattr(b_st, "obb") and b_st.obb is not None:
+                    bc = b_st.obb.center_xyz_m
+                    if (
+                        (in_x0 - 0.015) <= float(bc[0]) <= (in_x1 + 0.015)
+                        and (in_y0 - 0.015) <= float(bc[1]) <= (in_y1 + 0.015)
+                    ):
+                        eids_in_cav.append(str(b_eid))
+            bz_f32 = np.asarray(bz_reg, dtype=np.float32)
+            bo_b = np.asarray(bo_reg, dtype=bool)
+            bz_f32.setflags(write=False)
+            bo_b.setflags(write=False)
+            self._region_cursor_baselines[(synced_region.region_id, int(rec.cursor.epoch), int(rec.cursor.revision))] = {
+                "z_m": bz_f32,
+                "obs": bo_b,
+                "outer_bounds_xy_m": tuple(float(v) for v in synced_region.outer_bounds_xy_m),
+                "pitch_m": 0.005,
+                "entity_ids_in_cavity": tuple(eids_in_cav),
+                "observation_ids": {str(cid): str(getattr(v, "observation_id", "")) for cid, v in rec.views.items()},
+                "cursor": rec.cursor,
+            }
+            if len(self._region_cursor_baselines) > 256:
+                for drop_k in sorted(self._region_cursor_baselines.keys(), key=lambda k: (k[1], k[2], k[0]))[
+                    : len(self._region_cursor_baselines) - 256
+                ]:
+                    self._region_cursor_baselines.pop(drop_k, None)
         return receptacle
 
 

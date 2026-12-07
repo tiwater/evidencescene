@@ -342,7 +342,7 @@ class DropSlotProposalVerdict:
 class RelocationVerificationVerdict:
     """Whole-cavity volumetric relocation verification verdict with fail-closed occlusion handling."""
 
-    decision: str  # "verified" | "not_present" | "occluded_unknown" | "unavailable"
+    decision: str  # "verified" | "not_present" | "occluded_unknown" | "unknown" | "unavailable"
     entity_id: str
     region_id: str | None
     added_volume_cm3: float

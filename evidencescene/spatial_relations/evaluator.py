@@ -111,6 +111,11 @@ class SpatialRelationEvaluator(
 
 
     @property
+    def _region_cursor_baselines(self) -> dict[tuple[str, int, int], dict[str, Any]]:
+        return self.store._aux_region_cursor_baselines
+
+
+    @property
     def _region_interiors(self) -> dict[str, list[RegionInteriorMemory3D]]:
         return self.store._aux_region_interiors
 

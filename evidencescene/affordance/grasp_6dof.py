@@ -929,9 +929,11 @@ def _resolve_empty_grasp_verdict(
     r_vmax: float,
     clearance_checked: bool,
     rejections: GraspRejectionTracker,
+    intent_metrics: Mapping[str, Any] | None = None,
 ) -> AffordanceQueryVerdict:
     """Deterministic rejection-lattice resolver when zero grasp proposals survive all physical gates."""
     rej_m = rejections.to_metrics()
+    int_m = dict(intent_metrics) if intent_metrics else {}
 
     # 1. Reach-envelope unreachability takes precedence over incidental jaw-width flags when target fits jaw
     if (
@@ -961,6 +963,7 @@ def _resolve_empty_grasp_verdict(
             metrics={
                 **fresh_metrics,
                 **prior_verdict.metrics,
+                **int_m,
                 "grasp_frame_convention": GRASP_FRAME_CONVENTION,
                 "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
                 "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
@@ -995,6 +998,7 @@ def _resolve_empty_grasp_verdict(
             metrics={
                 **fresh_metrics,
                 **prior_verdict.metrics,
+                **int_m,
                 "max_jaw_width_m": float(eff_max_jaw_m),
                 "measured_minor_width_m": round(float(geom.minor_width_m), 5),
                 "measured_height_m": round(float(geom.height_m), 5),
@@ -1029,6 +1033,7 @@ def _resolve_empty_grasp_verdict(
             metrics={
                 **fresh_metrics,
                 **prior_verdict.metrics,
+                **int_m,
                 "neighbor_clearance_checked": clearance_checked,
                 "neighbor_blocked_count": int(rejections.neighbor_collision),
                 "grasp_frame_convention": GRASP_FRAME_CONVENTION,
@@ -1065,6 +1070,7 @@ def _resolve_empty_grasp_verdict(
             metrics={
                 **fresh_metrics,
                 **prior_verdict.metrics,
+                **int_m,
                 "grasp_frame_convention": GRASP_FRAME_CONVENTION,
                 "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
                 "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
@@ -1109,7 +1115,7 @@ def _resolve_empty_grasp_verdict(
                 ),
                 reason="No allowed functional part (e.g., handle) is observable from current views; inspect around the object before grasping.",
             ),
-            metrics={**fresh_metrics, **prior_verdict.metrics, "avoid_parts": sorted(blocked_parts), **rej_m},
+            metrics={**fresh_metrics, **prior_verdict.metrics, **int_m, "avoid_parts": sorted(blocked_parts), **rej_m},
             protruding_handle=handle,
             tapered_neck=neck,
         )
@@ -1132,7 +1138,7 @@ def _resolve_empty_grasp_verdict(
         reason=g_verdict.reason if g_verdict is not None else "no_feasible_affordance_proposal",
         missing_evidence=g_verdict.missing_evidence if g_verdict is not None else (),
         reobservation_hint=g_verdict.reobservation_hint if g_verdict is not None else None,
-        metrics={**fresh_metrics, **prior_verdict.metrics, **(g_verdict.metrics if g_verdict is not None else {}), **rej_m},
+        metrics={**fresh_metrics, **prior_verdict.metrics, **int_m, **(g_verdict.metrics if g_verdict is not None else {}), **rej_m},
         protruding_handle=handle,
         tapered_neck=neck,
     )
