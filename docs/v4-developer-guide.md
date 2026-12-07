@@ -1,4 +1,4 @@
-# Getting Started & Developer Guide (EvidenceScene v4.5)
+# Getting Started & Developer Guide (EvidenceScene v4.10.1)
 
 EvidenceScene is a **stateful spatial state service** (**One Spatial State, Two Interfaces**).
 
@@ -92,11 +92,11 @@ before = scene.writer.ingest_frames(
 ```
 
 Other Write-plane operations on the same shared scene:
-- `scene.writer.ingest_frames(frames, ...)` — atomic multi-view ingestion updating wide-room adaptive surfels (with per-stage `ingest_timing_ms` telemetry), volumetric entity graph (`entity_graph_mode="auto"|"mask_free"|"mask_assisted"|"hybrid"`, zone-tagged unmasked residuals, vectorized 48-capsule `robot_link_capsules_world` self-exclusion in ~0.7 ms, oblique scanline bridging, and honest `monocular_2d_table_contacts` fallback), and 3D clearance field (with $O(N)$ isolated-voxel stereo denoising).
+- `scene.writer.ingest_frames(frames, ...)` — atomic multi-view ingestion updating wide-room adaptive surfels (with per-stage `ingest_timing_ms` telemetry), volumetric entity graph (`entity_graph_mode="auto"|"mask_free"|"mask_assisted"|"hybrid"`, bounded auto-entity LRU eviction across `ingest_frames` / `track_step` / `track_step_fast`, zone-tagged unmasked residuals, vectorized 48-capsule `robot_link_capsules_world` self-exclusion in ~0.7 ms, oblique scanline bridging, and honest `monocular_2d_table_contacts` fallback), and 3D clearance field (with $O(N)$ isolated-voxel stereo denoising).
 - `scene.writer.track_step(...)` / `scene.writer.track_step_fast(...)` — 30 Hz 4D ROI tracking + intruder / mid-flight-drop / post-release-roll events (`track_step_fast` commits `cursor_kind="ephemeral_substep"` with an O(1) `last_full_observation_cursor` back-pointer so depth/clearance queries stay aligned with zero skew).
-- `scene.writer.merge_region_observation(region_id, frames, ...)` — fuses close-up wrist RGB-D or overhead RGB-only observations into persistent multi-station receptacle interior memory (`clear_region_observation` resets).
+- `scene.writer.merge_region_observation(region_id, frames, ...)` — fuses close-up wrist RGB-D or overhead RGB-only observations into persistent multi-station receptacle interior memory (`clear_region_observation` resets). Before sliding-window RGB-D byte eviction, lightweight 5 mm region baselines are archived automatically so long-horizon relocation/ROI comparisons remain available (or fail closed with `decision="unknown"` / `reason="before_cursor_evicted"`).
 - `scene.writer.select_surface_target(...)` — provenance-tagged human operator 3D target selection.
-- `scene.writer.bind_entity(...)` — binds a semantic entity ID using depth-consistent foreground patch colors and atomically promotes any matching anonymous Pillar 1 `obj_*` cluster to the same ID; `register_region(...)` / `register_receptacle(...)` / `register_prismatic_fixture(...)` / `register_revolute_fixture(...)` / `reanchor_revolute_fixture(...)` persist regions & articulation baselines in `SceneStore` (bare `reset()` clears them; base-move / VO epoch resets transform fixtures rigidly via SE(3)).
+- `scene.writer.bind_entity(...)` — binds a semantic entity ID using depth-consistent foreground patch colors and atomically promotes any matching anonymous Pillar 1 `obj_*` cluster to the same ID; `register_region(...)` / `register_receptacle(..., mask_bool_hw=..., union_with_bounds=False)` (with sparse-stereo calibrated mask ray-plane fusion, circular footprint preservation without square-corner inflation, and recessed cavity height support) / `register_prismatic_fixture(...)` / `register_revolute_fixture(...)` / `reanchor_revolute_fixture(...)` persist regions & articulation baselines in `SceneStore` (bare `reset()` clears them; base-move / VO epoch resets transform fixtures rigidly via SE(3)).
 - `scene.writer.mark_entity_held(..., effector_pose_se3=...)` — records held state and persists the tool-local OBB for automatic `swept_clearance(..., held_obb="auto")` lever-arm protection; plus `mark_entity_released(...)`, `mark_entity_relocated(..., verify=True)`, `publish_entity_lifecycle(...)`, `register_affordance_anchor(...)`.
 - `scene.pin_cursor(cursor, label=...)` / `scene.unpin_cursor(cursor)` — pins up to `max_pinned_cursors` milestone revisions (default `8`) against snapshot, RGB-D, and clearance-field sliding-window eviction for long-horizon tasks.
 - Use `PlaneHint.horizontal(height_z_m)` (or `{"height_z_m": z}`) to specify a horizontal tabletop without manual sign negation; `CalibratedRGBDFrame` enforces keyword-only `depth_m` / `rgb_u8` / `intrinsics_3x3` / `world_from_camera_4x4` so argument swaps fail fast.
@@ -111,13 +111,13 @@ All Query-plane methods are **strictly read-only and lock-free** (they never mut
 | Ground-truth-free Schur-gated RGB-D visual odometry alignment | `align_vo_frame(frame, at_cursor=... \| expected_cursor=...)` (auto-refreshes static reference on cursor advance for mobile wide-baseline moves; strict rank-6 abstention on blank walls) |
 | What physically changed across an action (`before -> after`)? | `scene_delta(before_cursor, after_cursor)` |
 | Did a millimeter-scale 3D ROI change (background-immune + signed height/direction)? | `local_roi_change(center, radius_m, before_cursor=..., after_cursor=...)` (`metrics.signed_height_delta_m`, `metrics.volume_change_direction`) |
-| Is a 3D swept tool + held-object trajectory clear, blocked, or unknown? | `swept_clearance(waypoints, tool_capsule, held_obb="auto" \| obb, exclude_support_plane_m=..., robot_link_capsules_world=...)` (handles localized start-pose robot `exclude_mask`/capsules & denoises isolated stereo spikes) |
+| Is a 3D swept tool + held-object trajectory clear, blocked, or unknown? | `swept_clearance(waypoints, tool_capsule, held_obb="auto" \| obb, exclude_support_plane_m=..., robot_link_capsules_world=..., use_merged_region_memory=True, exclude_goal_radius_m=0.0, exclude_target_xyz_m=...)` (excludes held-OBB spatial cluster, reports `collision_phase` `"transit"` vs `"terminal_target"` + `distance_to_goal_m`, and denoises isolated stereo spikes) |
 | Is the pre-grasp tool tip free or occupied / did a lift evacuate the site? | `tool_tip_clearance(...)` and `lift_evacuation(...)` |
 | Measure thin 1–15 mm rod/rim/bore/slot/ledge & verify mating alignment | `bimodal_foreground(...)` (`foreground_centroid_xyz_m`, `foreground_top_z_m`, core-aware outer wrist-mask tolerance), `precision_feature(...)` (auto-fallback on unknown `expected_kind`), `mating_alignment(..., female_feature_or_roi=feature \| [center, r] \| {"roi_center_xyz_m", "radius_m"})` |
 | Cross-check a robot contact receipt against measured geometry | `verify_contact(contact, surface_tol_m=0.022, free_margin_m=0.028, ...)` |
-| 3D structural affordances (`best_proposal`), 6-DoF `rim_pinch` & reach-aware grasps | `entity_affordances(...)` (tall-object standing-shaft parallax, 16-sector hollow `rim_pinch`, Stage A `vertical_proximal` + Stage B `tilted_approach` 3D finger-pad checks, deterministic `GraspRejectionTracker` lattice) |
-| Tiered drop slots, relocation, receptacle stability & RGB XY refinement | `propose_drop_slots(...)` (`slot_tier` + reach circles/bounds), `verify_relocation(...)`, `verify_receptacle_stability(...)`, `refine_entity_xy_from_overhead_rgb(...)` |
-| Containment, grasp retention & articulation | `region_containment(...)`, `grasp_retention(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` (3D plane-normal fit + VO SE(3) persistence) |
+| 3D structural affordances (`best_proposal`), 6-DoF `rim_pinch` & reach-aware grasps | `entity_affordances(..., entity_mask_by_camera=..., mask_hints=...)` (canonicalized intents, standing-object 2D mask parallax cone validation, `<=6 mm` Path 1 self-rim collar isolation, 16-sector hollow `rim_pinch`, reach-limited Stage A `vertical_proximal` + Stage B `tilted_approach` 3D finger-pad checks, deterministic `GraspRejectionTracker` lattice, actionable `ReobservationHint` on missing geometry) |
+| Tiered drop slots, relocation, receptacle stability & RGB XY refinement | `propose_drop_slots(...)` (`slot_tier` + reach circles/bounds), `verify_relocation(...)` (uses archived 5 mm baselines or fails closed `before_cursor_evicted`), `verify_receptacle_stability(...)`, `refine_entity_xy_from_overhead_rgb(...)` |
+| Containment, grasp retention & articulation | `region_containment(...)`, `grasp_retention(...)`, `prismatic_articulation(...)`, `revolute_articulation(...)` (viewpoint-invariant 3D plane-normal fit + VO SE(3) persistence) |
 | Task-conditioned observability & revision-aware plan revalidation | `assess_spatial_requirements(...)`, `revalidate_spatial_requirements(...)`, `evaluate_viewpoints(...)` |
 
 ### Plane 3: View (`scene.viewer`) — Human 3D Visualization & Picking
@@ -160,7 +160,64 @@ Over HTTP/Unix sockets, `watch(...)` streams Server-Sent Events (`GET /v1/scenes
 
 ---
 
-## 5. Architecture & Reference Links
+## 5. Optional Front-End Perception Adapters (`evidencescene.perception`)
+
+Core `evidencescene` has **zero neural-network dependencies**. When upstream pipelines need denser stereo depth on low-texture surfaces or single-pass open-vocabulary masks without a two-stage `Grounding DINO -> SAM 2` cascade, `evidencescene.perception` provides lazy-loaded optional adapters:
+
+### 5.1 C-Fast-FoundationStereo ONNX + Fail-Closed `valid_mask` (`evidencescene[stereo]`)
+
+Uses NVIDIA's commercially licensed `nvidia/C-Fast-FoundationStereo` dynamic-H×W ONNX export (`onnxruntime-gpu`, zero research-only PyTorch source dependency) with exact ImageNet normalization and fail-closed `valid_mask` gating (`remove_invisible` + batched `B=2` Left-Right consistency + disparity-gradient flying-pixel filtering):
+
+```python
+from evidencescene.perception import FastFoundationStereoEstimator
+
+stereo = FastFoundationStereoEstimator(check_lr_consistency=True)
+frame, depth_res = stereo.to_calibrated_frame(
+    left_rgb_or_ir,
+    right_rgb_or_ir,
+    camera_id="stereo_head",
+    intrinsics_3x3=K,
+    baseline_m=0.06,
+    world_from_camera_4x4=T_world_from_cam,
+    observation_ns=capture_ns,
+)
+# `frame.valid_mask` masks out ~98–99% of binocularly occluded pixels so ES stays fail-closed!
+scene.writer.ingest_frames([frame], enable_entity_graph=True)
+```
+
+### 5.2 SAM 3 Promptable Concept Segmentation & O(1)-VRAM Video Tracking (`evidencescene[sam3]`)
+
+Wraps Hugging Face `transformers >= 5.0` (`facebook/sam3`, gated HF repo under Meta's SAM License):
+
+```python
+from evidencescene.perception import SAM3ConceptSegmenter, SAM3VideoMaskTracker
+from evidencescene.primitives import SAM2ObservationSession
+
+# 1. Single-pass open-vocabulary text -> crisp mask for ES affordances / receptacles
+seg = SAM3ConceptSegmenter(local_files_only=True)
+res = seg.segment_text(rgb_u8, "brown cardboard box", threshold=0.35)
+aff = scene.queries.entity_affordances(
+    "box_0",
+    entity_mask_by_camera=res.to_entity_mask_by_camera("stereo_head"),
+)
+
+# 2. O(1)-VRAM streaming video tracker drop-in compatible with SAM2ObservationSession
+tracker = SAM3VideoMaskTracker(local_files_only=True, keep_non_cond_frames=16)
+sam_session = SAM2ObservationSession(tracker, maximum_frames=None)
+```
+
+Single-image CLI exploration also supports `--backend sam3` directly:
+
+```sh
+evidencescene-explore frame.png --backend sam3 --locate "white bleach bottle" \
+  --depth-npz depth.npz --camera camera.json
+```
+
+See the RTX 4090 D A/B receipt in [`benchmarks/receipts/v4/sam3-fast-stereo-ab.json`](../benchmarks/receipts/v4/sam3-fast-stereo-ab.json) and reproducible runner [`benchmarks/exp_sam3_and_fast_stereo_ab.py`](../benchmarks/exp_sam3_and_fast_stereo_ab.py).
+
+---
+
+## 6. Architecture & Reference Links
 
 - [Stateful Service Architecture Specification](architecture/evidencescene-service-architecture.md)
 - [v4 4D Volumetric Spatial State Engine RFC](architecture/evidencescene-v4-rfc.md)

@@ -230,13 +230,13 @@
         <div class="figure-card" style="text-align:left;">
           <h4>1. Write Plane · <code>scene.writer</code></h4>
           <p class="caption" style="text-align:left;">
-            Atomic multi-camera RGB-D ingestion (wide-room adaptive surfels with <code>ingest_timing_ms</code> telemetry), fast ephemeral 30 Hz <code>track_step_fast</code>, multi-station <code>merge_region_observation</code>, vectorized 48-capsule <code>robot_link_capsules_world</code> self-exclusion (~0.7 ms), VO-epoch SE(3) fixture persistence, optimistic CAS (<code>expected_cursor</code>), bounded <code>transaction_id</code> idempotency, and milestone <code>pin_cursor</code> protection.
+            Atomic multi-camera RGB-D ingestion (wide-room adaptive surfels with <code>ingest_timing_ms</code> telemetry, bounded auto-entity LRU eviction), fast ephemeral 30 Hz <code>track_step_fast</code>, multi-station <code>merge_region_observation</code> with archived 5 mm eviction baselines, sparse-stereo calibrated mask ray-plane <code>register_receptacle</code> (<code>union_with_bounds=False</code> + recessed cavities), vectorized 48-capsule <code>robot_link_capsules_world</code> self-exclusion (~0.7 ms), VO-epoch SE(3) fixture persistence, optimistic CAS (<code>expected_cursor</code>), bounded <code>transaction_id</code> idempotency, and milestone <code>pin_cursor</code> protection.
           </p>
         </div>
         <div class="figure-card" style="text-align:left;">
           <h4>2. Query Plane · <code>scene.queries</code></h4>
           <p class="caption" style="text-align:left;">
-            Strictly read-only, lock-free spatial verdicts pinned to <code>latest</code>, historical <code>at_cursor</code> (fail-closed <code>RevisionConflict</code> on eviction), or strict HEAD <code>expected_cursor</code>: Layer 2A pure volumetric pillars (hybrid 3D entity graph + zone residuals, <code>SceneStateDiff</code>, tri-state <code>swept_clearance</code>, 1–15 mm mating, Schur rank-6 VO) and Layer 2B manipulation grounding (6-DoF <code>rim_pinch</code>, parallax shaft, reach-aware Stage A/B grasps, <code>slot_tier</code> drop slots, and receptacle stability).
+            Strictly read-only, lock-free spatial verdicts pinned to <code>latest</code>, historical <code>at_cursor</code> (fail-closed <code>RevisionConflict</code> / <code>before_cursor_evicted</code> on eviction), or strict HEAD <code>expected_cursor</code>: Layer 2A pure volumetric pillars (hybrid 3D entity graph + zone residuals, <code>SceneStateDiff</code>, tri-state <code>swept_clearance</code> with terminal goal exclusion &amp; <code>collision_phase</code>, 1–15 mm mating, Schur rank-6 VO) and Layer 2B manipulation grounding (standing parallax cone + <code>&le;6 mm</code> Path 1 self-rim collar, canonicalized intents, 6-DoF <code>rim_pinch</code>, reach-limited Stage A/B grasps, <code>slot_tier</code> drop slots, viewpoint-invariant revolute articulation, and receptacle stability).
           </p>
         </div>
         <div class="figure-card" style="text-align:left;">
@@ -256,10 +256,10 @@
       <!-- Modular 5-Layer Architecture & Two-Level MVCC Diagrams -->
       <div class="figures-grid-2" style="margin-bottom:1.4rem;">
         <div class="figure-card">
-          <h4>Modular 5-Layer Inter+Intra Acyclic DAG (v4.5)</h4>
-          <img src="assets/figures/fig_v4_spatial_engine_arch.svg" class="zoomable-fig" loading="lazy" alt="EvidenceScene v4.5 5-layer modular architecture showing Live 4D Twin, pure volumetric leaf pillars, manipulation grounding packages, MVCC SceneStore, and thin SceneClient." style="width:100%;height:auto;border-radius:6px;cursor:zoom-in;" />
+          <h4>Modular 5-Layer Inter+Intra Acyclic DAG (v4.10.1)</h4>
+          <img src="assets/figures/fig_v4_spatial_engine_arch.svg" class="zoomable-fig" loading="lazy" alt="EvidenceScene v4.10.1 5-layer modular architecture showing Live 4D Twin, pure volumetric leaf pillars, manipulation grounding packages, MVCC SceneStore, and thin SceneClient." style="width:100%;height:auto;border-radius:6px;cursor:zoom-in;" />
           <p class="caption" style="text-align:left;margin-top:0.55rem;">
-            <strong>Dual-resolution grounding by design:</strong> Layer 2A (<code>volumetric/ → primitives</code>) maintains workspace-wide OBB graphs and tri-state free space, while Layer 2B (<code>spatial_relations/</code> 13 submodules, <code>affordance/</code> 8 submodules) certifies 3 mm local-ROI grasps, drop slots, and articulation. Click to enlarge.
+            <strong>Dual-resolution grounding + zero-ML core:</strong> Layer 2A (<code>volumetric/ → primitives</code>) maintains workspace-wide OBB graphs and tri-state free space, Layer 2B (<code>spatial_relations/</code> 13 submodules, <code>affordance/</code> 8 submodules) certifies 3 mm local-ROI grasps, drop slots, and articulation, and optional lazy-loaded <code>perception/</code> adapters plug in SAM 3 and C-Fast-FoundationStereo without adding any core ML dependency. Click to enlarge.
           </p>
         </div>
         <div class="figure-card">
@@ -546,7 +546,7 @@ evidencescene scene-handoff --interactive</pre>
       <!-- 3C. Latest Runtime CPU Performance Profile -->
       <section id="v4-evidence" class="object-example" aria-labelledby="cpu-profile-title" style="margin-bottom:1.5rem;">
         <h3 id="cpu-profile-title">4. Latest Build CPU Latency &amp; Scalability Profile</h3>
-        <p>Single-process CPU measurements on one AMD Ryzen 9 9950X (zero GPU required), backed by <strong>414 automated tests</strong>, pure-Python native-fallback parity (<code>EVIDENCESCENE_DISABLE_NATIVE=1</code>), and strict inter+intra-package DAG &amp; module-size guards (<code>tools/check_arch.py</code>).</p>
+        <p>Single-process CPU measurements on one AMD Ryzen 9 9950X (zero GPU required), backed by <strong>449 automated tests</strong> (plus 6 live-GPU optional perception tests), pure-Python native-fallback parity (<code>EVIDENCESCENE_DISABLE_NATIVE=1</code>), and strict inter+intra-package DAG &amp; module-size guards (<code>tools/check_arch.py</code>).</p>
         <div class="table-wrapper">
           <table class="benchmark-table" aria-label="EvidenceScene CPU latency receipts in milliseconds">
             <thead>
@@ -573,6 +573,53 @@ evidencescene scene-handoff --interactive</pre>
         </div>
         <p style="margin-top:0.65rem;font-size:0.86rem;color:var(--text-muted);">
           Serving a 3D viewer and a planning agent from one shared store halves total process CPU time compared to two independent reconstructors (244 ms vs. 496 ms on 37 recorded frames). <a href="benchmarks/v4-synthetic-cpu.json">CPU component JSON</a> · <a href="benchmark/#shared-state">Shared-state receipts</a>.
+        </p>
+      </section>
+
+      <!-- 3C-bis. Optional Decoupled Perception Front-End Adapters (SAM 3 & C-Fast-FoundationStereo) -->
+      <section id="perception-adapters" class="object-example" aria-labelledby="perception-ab-title" style="margin-bottom:1.5rem;">
+        <h3 id="perception-ab-title">5. Optional Front-End Perception Adapters: SAM 3 &amp; C-Fast-FoundationStereo (RTX 4090 D)</h3>
+        <p>While EvidenceScene’s core remains strictly zero-ML and CPU-native, optional lazy-loaded adapters in <code>evidencescene.perception</code> let host pipelines swap classical stereo and <code>Grounding DINO + SAM 2</code> cascades for NVIDIA commercial ONNX <strong>C-Fast-FoundationStereo</strong> (with batched <code>B=2</code> L-R consistency fail-closed <code>valid_mask</code> gating) and <strong>SAM 3</strong> (single-pass concept segmentation + O(1)-VRAM streaming video tracking). All numbers below come from a single reproducible RTX 4090 D receipt (peak <strong>3.14 GiB</strong> PyTorch VRAM with all models co-resident).</p>
+        <div class="table-wrapper">
+          <table class="benchmark-table" aria-label="Optional SAM 3 and C-Fast-FoundationStereo A/B evaluation on RTX 4090 D">
+            <thead>
+              <tr>
+                <th scope="col">Experiment &amp; Workload</th>
+                <th scope="col">Baseline</th>
+                <th scope="col">Optional Adapter (<code>evidencescene.perception</code>)</th>
+                <th scope="col">Measured Gain / Epistemic Guard</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="highlight-row">
+                <td>Low-Texture Stereo Tabletop (640&times;480)<br><small>Beige cardboard box + matte black bottle + occlusion</small></td>
+                <td>OpenCV StereoSGBM<br><small>71.5% valid · <strong>21.17 mm</strong> MAE (box 26.13 mm)</small></td>
+                <td><strong>C-Fast-FoundationStereo ONNX + L-R <code>valid_mask</code></strong><br><small>99.6% valid · <strong>0.96 mm</strong> MAE (box 2.92 mm, black bottle 3.15 mm)</small></td>
+                <td><strong>22&times; lower MAE</strong> · rejects <strong>98.4%</strong> of binocularly occluded pixels</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>Combined Zero-Oracle Manipulation in ES<br><small><code>register_receptacle</code> + <code>entity_affordances</code> + <code>swept_clearance</code></small></td>
+                <td>StereoSGBM + GT Oracle Masks<br><small>Box err [3, 12] mm · bottle <code>unknown</code> (depth holes)</small></td>
+                <td><strong>C-Fast-FoundationStereo + SAM 3 Text Prompts</strong><br><small>Box IoU 0.972 · bottle IoU 0.979 · box err [1, 6] mm</small></td>
+                <td>Bottle certifies <strong><code>ready</code></strong> (<code>parallax_corrected=True</code>, 8.4 mm XY err)</td>
+              </tr>
+              <tr>
+                <td>YCBInEOAT <code>bleach0</code> (120 f)<br><small>Zero-shot <code>"white bleach bottle"</code> &rarr; <code>MultiviewRgbdBackend</code></small></td>
+                <td>Oracle GT Mask &rarr; ES<br><small>0.9741 ADD / 0.9778 ADD-S (2.59 mm, 119/119)</small></td>
+                <td><strong>SAM 3 Text + O(1) Streaming Tracker &rarr; ES</strong><br><small><strong>0.9762 ADD / 0.9793 ADD-S</strong> (2.38 mm, 119/119)</small></td>
+                <td>Matches/beats GT oracle · flat <strong>2.74 GiB</strong> VRAM (108.5 ms/f)</td>
+              </tr>
+              <tr>
+                <td>YCBInEOAT <code>cracker_box</code> &amp; <code>mustard0</code> (2&times;120 f)<br><small>Zero-shot text &rarr; O(1) streaming &rarr; <code>MultiviewRgbdBackend</code></small></td>
+                <td>Oracle GT Mask &rarr; ES<br><small>0.9428 / 0.6158 ADD AUC (119/119, 96/119)</small></td>
+                <td><strong>SAM 3 Text + O(1) Streaming Tracker &rarr; ES</strong><br><small><strong>0.9429 / 0.6156 ADD AUC</strong> (119/119, 97/119)</small></td>
+                <td>Exact parity with GT oracle · zero VRAM drift across 120 f</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top:0.65rem;font-size:0.86rem;color:var(--text-muted);">
+          Reproducible script &amp; JSON receipt: <a href="https://github.com/tiwater/evidencescene/blob/main/benchmarks/exp_sam3_and_fast_stereo_ab.py">exp_sam3_and_fast_stereo_ab.py</a> · <a href="https://github.com/tiwater/evidencescene/blob/main/benchmarks/receipts/v4/sam3-fast-stereo-ab.json">sam3-fast-stereo-ab.json</a>.
         </p>
       </section>
 
@@ -616,7 +663,7 @@ evidencescene scene-handoff --interactive</pre>
       <div class="figure-card" style="margin-bottom:2rem;">
         <h4>EvidenceScene: The Spatial Engine for Robot Agents</h4>
         <p class="caption" style="margin-bottom:0.9rem;">
-          Technical Report (<strong>v4.5.0</strong>) documenting EvidenceScene’s role as stateful 4D spatial grounding infrastructure for robot-use agents (RUA): the strict 5-layer inter+intra-package DAG, single-owner MVCC <code>SceneStore</code> with two-level observation/substep cursors, four orthogonal client planes (<code>writer</code>, <code>queries</code>, <code>viewer</code>, <code>watcher</code>) backed by pure-stdlib <code>protocol/requests.py</code> contracts, dual-resolution volumetric pillars + manipulation-grounding packages (6-DoF <code>rim_pinch</code>, reach-aware grasps, multi-station receptacle memory, VO-epoch fixture persistence), verified CPU latency budgets, and external benchmarks.
+          Technical Report (<strong>v4.10.1</strong>) documenting EvidenceScene’s role as stateful 4D spatial grounding infrastructure for robot-use agents (RUA): the strict 5-layer inter+intra-package DAG, single-owner MVCC <code>SceneStore</code> with two-level observation/substep cursors, four orthogonal client planes (<code>writer</code>, <code>queries</code>, <code>viewer</code>, <code>watcher</code>) backed by pure-stdlib <code>protocol/requests.py</code> contracts, dual-resolution volumetric pillars + manipulation-grounding packages (sparse-stereo mask ray-plane fusion, standing parallax cone + <code>&le;6 mm</code> Path 1 self-rim collar, 6-DoF <code>rim_pinch</code>, reach-limited Stage A/B grasps, terminal goal-radius swept clearance, archived 5 mm region baselines, VO-epoch fixture persistence), optional decoupled SAM 3 &amp; C-Fast-FoundationStereo front-end adapters, verified CPU/GPU benchmarks, and external comparisons.
         </p>
         <div>
           <a href="assets/papers/evidencescene.pdf" class="btn-pill btn-dark" target="_blank" rel="noopener">Download Technical Report (PDF)</a>
@@ -630,7 +677,7 @@ evidencescene scene-handoff --interactive</pre>
   author      = {Tiwater},
   institution = {Tiwater},
   type        = {Technical Report},
-  number      = {v4.5.0},
+  number      = {v4.10.1},
   year        = {2026},
   url         = {https://tiwater.github.io/evidencescene/}
 }</pre>

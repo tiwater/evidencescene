@@ -22,9 +22,9 @@
 ## Core Capabilities
 
 - **Stateful 4-Plane Service (`evidencescene.service`, `evidencescene.client`):** Single-owner MVCC `SceneStore` exposing four orthogonal planes (`writer`, `queries`, `viewer`, `watcher`) with optimistic concurrency (`SceneCursor`), zero-copy in-process embedding, and HTTP / Unix-socket / POSIX-SHM / SSE daemon transport.
-- **4D Volumetric Scene Graph & Affordances (`evidencescene.volumetric`, `evidencescene.affordance`, `evidencescene.spatial_relations`):** Calibrated multi-view 3D entity states, persistent receptacle cavities, class-agnostic 3D structural affordances & reach-aware 6-DoF grasp synthesis, automatic `SceneStateDiff` (`disappeared_observed_free` vs. `occluded_unknown`), and 4D cross-time tracking with Schur-gated visual odometry.
-- **Tri-State Swept Clearance, Precision Mating & Contact Verification (`evidencescene.volumetric`, `evidencescene.contact_verification`):** Continuous 3D capsule + held-object swept clearance (`clear` / `blocked` / `unknown`), sub-centimeter bimodal foreground & coaxial mating verification with seam-visibility gating, and cross-modal contact receipt verification.
-- **Pure-Sensor 6-DoF Tracking & Revisable Surfaces (`evidencescene.tracking`, `evidencescene.observability`, `evidencescene.surface`, `evidencescene._native`):** Deterministic CPU/CUDA multiview RGB-D pose tracking with Schur observability gating, lineage-indexed revisable surfels, persistent multi-plane meshing, and portable C11/SIMD kernels (`AVX-512` / `AVX2`).
+- **4D Volumetric Scene Graph & Affordances (`evidencescene.volumetric`, `evidencescene.affordance`, `evidencescene.spatial_relations`):** Calibrated multi-view 3D entity states with bounded LRU retention, persistent receptacle cavities (with sparse-stereo mask ray-plane fusion & archived 5 mm eviction baselines), class-agnostic 3D structural affordances & reach-aware 6-DoF grasp synthesis (standing parallax cone validation, self-rim collar isolation, canonicalized intents), automatic `SceneStateDiff` (`disappeared_observed_free` vs. `occluded_unknown`), and 4D cross-time tracking with Schur-gated visual odometry.
+- **Tri-State Swept Clearance, Precision Mating & Contact Verification (`evidencescene.volumetric`, `evidencescene.contact_verification`):** Continuous 3D capsule + held-object swept clearance (`clear` / `blocked` / `unknown`, with terminal goal-radius exclusion, `collision_phase` reporting, and merged region memory), sub-centimeter bimodal foreground & coaxial mating verification with seam-visibility gating, and cross-modal contact receipt verification.
+- **Pure-Sensor 6-DoF Tracking, Revisable Surfaces & Optional Perception Adapters (`evidencescene.tracking`, `evidencescene.surface`, `evidencescene.perception`, `evidencescene._native`):** Deterministic CPU/CUDA multiview RGB-D pose tracking with Schur observability gating, lineage-indexed revisable surfels, portable C11/SIMD kernels (`AVX-512` / `AVX2`), plus lazy-loaded optional front-end adapters for **SAM 3** (`SAM3ConceptSegmenter`, O(1)-VRAM `SAM3VideoMaskTracker`) and **C-Fast-FoundationStereo** (commercial ONNX + fail-closed L-R `valid_mask` gating) with zero core neural dependencies.
 
 For interactive 4-camera 3D twin replays, operator–agent handoff demos, head-to-head tracking comparisons (BundleTrack, FoundationPose, Open3D), and SIRA closed-loop evaluations, see the [**Project Page**](https://tiwater.github.io/evidencescene/), [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/), and [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf).
 
@@ -35,7 +35,11 @@ Requires Python >= 3.10, NumPy >= 1.26, SciPy >= 1.11, OpenCV >= 4.8, and Pillow
 ```bash
 git clone https://github.com/tiwater/evidencescene.git
 cd evidencescene
-pip install -e ".[dev]"          # optional CUDA 12 acceleration: pip install -e ".[cuda12]"
+pip install -e ".[dev]"          # core spatial engine (zero neural deps)
+# Optional extras:
+#   pip install -e ".[cuda12]"   # CUDA 12 multiview tracking acceleration
+#   pip install -e ".[sam3]"     # optional SAM 3 concept segmentation & O(1) video tracking
+#   pip install -e ".[stereo]"   # optional NVIDIA C-Fast-FoundationStereo ONNX + L-R valid_mask
 pytest
 ```
 
@@ -77,7 +81,7 @@ delta = scene.queries.scene_delta(before["cursor"], after["cursor"])
   author      = {{Tiwater}},
   institution = {{Tiwater}},
   type        = {Technical Report},
-  number      = {v4.0.0},
+  number      = {v4.10.1},
   year        = {2026},
   url         = {https://tiwater.github.io/evidencescene/}
 }

@@ -1,10 +1,10 @@
 \documentclass{evidencescene}
 
-\esdoctype{TECHNICAL REPORT $\cdot$ v4.5.0}
+\esdoctype{TECHNICAL REPORT $\cdot$ v4.10.1}
 \title{EvidenceScene: The Spatial Engine for Robot Agents}
 \runningtitle{EvidenceScene: The Spatial Engine for Robot Agents}
 \esheaderleft{Tiwater Technical Report}
-\esdate{December 2026 $\cdot$ v4.5.0}
+\esdate{December 2026 $\cdot$ v4.10.1}
 \esauthors{Tiwater}
 \esaffil{\href{mailto:research@tiwater.com}{\texttt{research@tiwater.com}}}
 \eslinks{%
@@ -19,7 +19,7 @@
 \begin{abstract}
 Computer-use agents became reliable when browsers exposed a stateful, inspectable DOM rather than forcing policies to reason over raw screenshots. Robot-use agents (RUA) operating in physical 3D space lack an equivalent infrastructure layer. \textbf{EvidenceScene} is a \emph{stateful 4D spatial engine} that fuses calibrated multi-camera RGB-D streams into a live 4D spatial twin (adaptive surfels, persistent static planes, ray-carved free space, and tracked objects) and exposes a two-tier semantic-free grounding stack---four workspace-wide volumetric pillars (\texttt{volumetric/}) paired with high-resolution local-ROI manipulation-grounding packages (\texttt{spatial\_relations/} and \texttt{affordance/})---over a single-owner MVCC store (\texttt{SceneStore}) with two-level observation/substep cursors. A thin, pure-protocol SDK (\texttt{SceneClient} $\rightarrow$ \texttt{protocol/requests.py}) serves \texttt{writer}, read-only \texttt{queries}, \texttt{viewer}, and \texttt{watcher} planes zero-copy in-process or via a standalone local daemon (\texttt{evidencescene serve}).
 
-Across paired external benchmarks, EvidenceScene reaches $0.8864$ failure-inclusive ADD AUC on YCBInEOAT~9/9 at $34.91$~ms and $120$~MiB VRAM ($6.9\times$ faster and $47\times$ less VRAM than BundleTrack; zero-GPU CPU mode $0.8790$), $0.9063$ ADD AUC with zero $>90^\circ$ flips on Laval Vicon, and $45.96$~FPS on DexYCB Grasped. On a single workstation CPU without any GPU, the engine delivers $0.15$~ms revision deltas, $1.23$~ms 4D tracking steps, $1.34$~ms swept clearance, $\sim 0.7$~ms vectorized 48-capsule robot self-exclusion, $6.95$~ms Schur-gated VO, $4.2\times$--$13.1\times$ ROI-projected hot-query speedups on three $512^2$ views, $171.59\times$ geometric-mean C11/AVX-512 kernel acceleration, and $54{,}057$ committed revisions over a 1-hour 15~Hz endurance soak with zero missed deadlines, backed by $414$ automated tests and strict inter+intra-package DAG and file-size architecture guardrails.
+Across paired external benchmarks, EvidenceScene reaches $0.8864$ failure-inclusive ADD AUC on YCBInEOAT~9/9 at $34.91$~ms and $120$~MiB VRAM ($6.9\times$ faster and $47\times$ less VRAM than BundleTrack; zero-GPU CPU mode $0.8790$), $0.9063$ ADD AUC with zero $>90^\circ$ flips on Laval Vicon, and $45.96$~FPS on DexYCB Grasped. On a single workstation CPU without any GPU, the engine delivers $0.15$~ms revision deltas, $1.23$~ms 4D tracking steps, $1.34$~ms swept clearance, $\sim 0.7$~ms vectorized 48-capsule robot self-exclusion, $6.95$~ms Schur-gated VO, $4.2\times$--$13.1\times$ ROI-projected hot-query speedups on three $512^2$ views, $171.59\times$ geometric-mean C11/AVX-512 kernel acceleration, and $54{,}057$ committed revisions over a 1-hour 15~Hz endurance soak with zero missed deadlines, backed by $449$ core automated tests and strict inter+intra-package DAG and file-size architecture guardrails. Decoupled optional front-end adapters (\texttt{evidencescene/perception/}) further let hosts plug in NVIDIA C-Fast-FoundationStereo ONNX with fail-closed left-right \texttt{valid\_mask} gating ($22\times$ lower stereo MAE, $98.4\%$ occlusion rejection) and SAM~3 promptable concept segmentation / $O(1)$-VRAM streaming tracking (matching or beating oracle GT masks on YCBInEOAT) without adding any neural dependency to the core engine.
 \end{abstract}
 
 \begin{figure}[!ht]
@@ -52,13 +52,13 @@ As foundational spatial infrastructure, EvidenceScene derives engineering reliab
 \begin{table}[htbp]
 \centering
 \small
-\caption{Explicit ownership boundaries and epistemic invariants enforced across EvidenceScene~v4.5.0.}
+\caption{Explicit ownership boundaries and epistemic invariants enforced across EvidenceScene~v4.10.1.}
 \label{tab:ownership}
 \begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.6cm} p{10.6cm} @{}}
 \toprule
 \textbf{Boundary / Invariant} & \textbf{Concrete Engineering Contract} \\
 \midrule
-Zero VLM / LLM ownership & No vision-language or LLM calls execute inside EvidenceScene. Upstream detectors (e.g., SAM~2 or GroundingDINO) may pass optional 2D masks, boxes, or part hints; EvidenceScene validates every hint strictly against calibrated 3D depth. \\
+Zero core VLM / ML deps & No vision-language, LLM, or neural calls execute inside EvidenceScene's core engine. Upstream detectors (or lazy-loaded optional adapters in \texttt{evidencescene/perception/}, e.g., SAM~3 and C-Fast-FoundationStereo ONNX) may pass 2D masks, boxes, or gated depth; EvidenceScene validates every hint strictly against calibrated 3D geometry and explicit \texttt{valid\_mask} contracts. \\
 Zero actuation ownership & All spatial verdicts are strictly read-only (\texttt{hardware\_approval=False}). EvidenceScene never dispatches motor commands or grants hardware approval; host planners and motion controllers own actuation. \\
 Zero simulator coupling & Core engine and client modules carry zero imports of MuJoCo, RoboSuite, RoboCasa, SIRA, Open3D, or benchmark code, enforced automatically via static AST audits (\texttt{tools/check\_arch.py}). \\
 Epistemic honesty & Unobserved pockets, occluded objects, rank-deficient poses, and depth-missing masks never fabricate 3D coordinates or emit false \texttt{"clear"} verdicts; queries fail closed with \texttt{"unknown"}, \texttt{"occluded\_unknown"}, or \texttt{"abstained"} plus structured \texttt{reobservation\_hint} guidance. \\
@@ -79,7 +79,7 @@ EvidenceScene is organized as a multi-scene stateful spatial service (\texttt{Sc
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{../figures/fig_v4_spatial_engine_arch.pdf}
-    \caption{\textbf{EvidenceScene v4.5 Spatial Engine Architecture in the Robot-Agent (RUA) Stack.} Asynchronous calibrated RGB-D cameras, 48-capsule robot kinematics, and optional upstream 2D hints feed one authoritative \texttt{SceneService} organized into Layer~1 (Live 4D Spatial Twin), Layer~2A (pure leaf \texttt{volumetric/} pillars $\rightarrow$ \texttt{primitives}), Layer~2B (modular \texttt{spatial\_relations/} and \texttt{affordance/} manipulation grounding), and Layer~3 (single-owner MVCC \texttt{SceneStore} with two-level cursors + \texttt{spatial\_runtime/}). All consumers interact exclusively through a thin, pure-protocol \texttt{SceneClient} exposing four orthogonal planes across either zero-copy in-process \texttt{LocalTransport} or the standalone \texttt{evidencescene serve} daemon.}
+    \caption{\textbf{EvidenceScene v4.10.1 Spatial Engine Architecture in the Robot-Agent (RUA) Stack.} Asynchronous calibrated RGB-D cameras (or optional \texttt{perception/} stereo/SAM~3 front-end adapters), 48-capsule robot kinematics, and optional upstream 2D hints feed one authoritative \texttt{SceneService} organized into Layer~1 (Live 4D Spatial Twin), Layer~2A (pure leaf \texttt{volumetric/} pillars $\rightarrow$ \texttt{primitives}), Layer~2B (modular \texttt{spatial\_relations/} and \texttt{affordance/} manipulation grounding), and Layer~3 (single-owner MVCC \texttt{SceneStore} with two-level cursors + \texttt{spatial\_runtime/}). All consumers interact exclusively through a thin, pure-protocol \texttt{SceneClient} exposing four orthogonal planes across either zero-copy in-process \texttt{LocalTransport} or the standalone \texttt{evidencescene serve} daemon.}
     \label{fig:arch}
 \end{figure}
 
@@ -88,11 +88,11 @@ Callers never access runtime internals directly. All interactions flow through a
 \paragraph{Strict Inter- and Intra-Package Layering.}
 To keep core modules navigable and prevent cyclic regressions as spatial capabilities grow, EvidenceScene enforces a strict five-layer directed acyclic graph across both top-level packages and sibling submodules inside every modularized core package:
 \begin{itemize}
-    \item \textbf{L0 Wire Contracts (\texttt{protocol/}, 6 modules, max 387~L):} Pure stdlib \texttt{SceneCursor}, typed errors, binary/SHM frame codecs, and declarative \texttt{requests.py} parameter schemas.
+    \item \textbf{L0 Wire Contracts (\texttt{protocol/}, 6 modules, max 390~L):} Pure stdlib \texttt{SceneCursor}, typed errors, binary/SHM frame codecs, and declarative \texttt{requests.py} parameter schemas.
     \item \textbf{L1 Thin Client (\texttt{client/}):} Four role-scoped planes depending strictly on \texttt{protocol}.
     \item \textbf{L2 Pure Geometric \& Volumetric Leaf (\texttt{primitives/}, \texttt{surface/}, \texttt{tracking/}, \texttt{volumetric/}):} Leaf geometric kernels and the four volumetric pillars (\texttt{volumetric/ -> primitives}, decomposed into \texttt{graph\_types}, \texttt{geometry\_ops}, \texttt{standing\_and\_rgb}, \texttt{pile\_clustering}, \texttt{scene\_delta}, \texttt{clearance\_field}, \texttt{precision\_mating}, \texttt{tracking\_4d}, and \texttt{visual\_odometry} with zero intra-package cycles).
-    \item \textbf{L3 Stateful MVCC Core \& Manipulation Grounding (\texttt{spatial\_state}, \texttt{spatial\_relations/} [13 modules, max 1,430~L], \texttt{affordance/} [8 modules, max 1,129~L], \texttt{spatial\_runtime/} [10 modules, max 1,348~L]):} Single-owner MVCC storage, bounded RGB-D retention, and high-resolution manipulation evaluators exposed through zero-breaking same-name package fa\c{c}ades.
-    \item \textbf{L4 Service Host (\texttt{service/}):} Multi-scene registry, idempotency cache, and stdlib HTTP/SHM/SSE server.
+    \item \textbf{L3 Stateful MVCC Core \& Manipulation Grounding (\texttt{spatial\_state}, \texttt{spatial\_relations/} [13 modules, max 1,430~L], \texttt{affordance/} [8 modules, max 1,473~L], \texttt{spatial\_runtime/} [10 modules, max 1,551~L]):} Single-owner MVCC storage, bounded RGB-D retention with archived 5~mm region baselines and auto-entity LRU eviction, and high-resolution manipulation evaluators exposed through zero-breaking same-name package fa\c{c}ades.
+    \item \textbf{L4 Service Host \& Optional Front-End Adapters (\texttt{service/}, optional \texttt{perception/} [3 modules, max 501~L]):} Multi-scene registry, idempotency cache, and stdlib HTTP/SHM/SSE server, plus lazy-loaded optional adapters (\texttt{perception/ -> primitives, spatial\_state}) that never pull ML dependencies into core imports.
 \end{itemize}
 
 \begin{table}[htbp]
@@ -209,11 +209,12 @@ EvidenceScene inspects both the full 6-DoF singular value spectrum $\sigma_1 \ge
 \subsection{Layer 2B: Dual-Resolution Manipulation Grounding, 6-DoF Grasps, and Receptacle Memory}
 Why does EvidenceScene maintain both workspace-wide volumetric graphs (\texttt{volumetric/}, Layer~2A) and high-resolution local-ROI heightfield evaluators (\texttt{spatial\_relations/} and \texttt{affordance/}, Layer~2B)? Manipulation spans two distinct spatial scales: workspace-wide awareness needs fast centimeter-scale 3D OBB graphs and swept free space ($\sim 2.7$~ms tabletop, $\sim 63$~ms wide-room \texttt{volumetric\_graph\_ms}), whereas certifying thin-wall rim pinches, 1~cm utensil clearances, or cavity drop slots demands $3$~mm local geometric precision. Rather than backprojecting all $3\times 512^2 = 786{,}432$ pixels across multi-camera rigs on every hot query, Layer~2B projects the eight 3D corners of each target or region AABB through calibrated cameras to backproject exclusively inside tight 2D pixel ROIs ($4.2\times$--$13.1\times$ faster than full-frame backprojection).
 
-Across v4.1--v4.5, Layer~2B consolidates three manipulation-grounding capabilities directly on the shared MVCC store:
+Across v4.1--v4.10.1, Layer~2B consolidates four manipulation-grounding capabilities directly on the shared MVCC store:
 \begin{itemize}
-    \item \textbf{Unified 6-DoF grasp synthesis and rejection lattice (\texttt{affordance/grasp\_6dof.py}, \texttt{grasp\_pipeline.py}):} Combines tall-object standing-shaft parallax correction (\texttt{base\_contact\_xy\_m}, \texttt{standing\_axis\_xyz}), 16-sector thin-wall \texttt{rim\_pinch} 6-DoF grasps on wide hollow vessels (preserving enclosing rims $>18$~cm diameter while verifying inner-cavity clearance), and reach-aware Stage~A (\texttt{vertical\_proximal}) + Stage~B (\texttt{tilted\_approach}) grasp cones that validate all 8 corners of both open and closed left/right 3D finger-pad boxes against \texttt{support\_plane\_z\_m}, target volume, and \texttt{ClearanceField} neighbors. When zero candidates survive, \texttt{GraspRejectionTracker} resolves empty verdicts along one deterministic physical precedence (\texttt{unreachable} vs.\ \texttt{insufficient\_grasp\_geometry} vs.\ \texttt{blocked} vs.\ \texttt{unknown}).
-    \item \textbf{Multi-station receptacle memory, drop slots, and stability (\texttt{spatial\_relations/receptacles.py}, \texttt{drop\_slots.py}, \texttt{relocation\_stability.py}):} Supports mask- and polygon-defined receptacles, persistent close-up cavity fusion (\texttt{merge\_region\_observation}) plus calibrated overhead RGB-only ray-plane refinement (\texttt{refine\_entity\_xy\_from\_overhead\_rgb}), reach-constrained tiered drop-slot synthesis (\texttt{slot\_tier} $\in \{\texttt{floor}, \texttt{stable\_stack}\}$), and occlusion-honest receptacle stability certification (\texttt{verify\_receptacle\_stability}) distinguishing genuine rigid shift from robot-arm occlusion or one-sided mask clipping.
-    \item \textbf{VO-epoch $\mathrm{SE}(3)$ articulated fixture persistence (\texttt{affordance/articulation.py}, \texttt{spatial\_runtime/tracking\_ops.py}):} Prismatic and revolute fixture baselines survive mobile base moves via rigid $\mathrm{SE}(3)$ transformation across VO epoch resets (\texttt{preserve\_fixtures=True} or verified \texttt{epoch\_transform\_4x4}) and support explicit re-anchoring (\texttt{reanchor\_revolute\_fixture}), while bare \texttt{reset()} calls continue to clear all epoch-scoped baselines cleanly.
+    \item \textbf{Unified 6-DoF grasp synthesis, parallax validation, and rejection lattice (\texttt{affordance/grasp\_6dof.py}, \texttt{grasp\_pipeline.py}, \texttt{spatial\_relations/geometry.py}):} Combines tall-object standing-shaft parallax correction with calibrated 2D-mask base-to-top cone validation (preventing sparse-stereo air-misses), a tight $\le 6$~mm 8-connected Path~1 self-silhouette collar (eliminating 1--2~px mask-vs-depth rim self-collisions while strictly excluding taller walls and \texttt{exclude\_obbs}), canonicalized affordance intents, 16-sector thin-wall \texttt{rim\_pinch} grasps on wide hollow vessels, and reach-limited Stage~A (\texttt{vertical\_proximal}) + Stage~B (\texttt{tilted\_approach}) 3D finger-pad checks. Empty verdicts resolve deterministically via \texttt{GraspRejectionTracker} (\texttt{unreachable} vs.\ \texttt{jaw\_width} vs.\ \texttt{blocked} vs.\ \texttt{unknown} with actionable \texttt{reobservation\_hint}).
+    \item \textbf{Sparse-stereo receptacle fusion, archived baselines, and drop slots (\texttt{spatial\_relations/receptacles.py}, \texttt{drop\_slots.py}, \texttt{relocation\_stability.py}):} Fuses partial sparse-stereo walls with calibrated mask ray-plane hulls (preserving circular footprints via \texttt{union\_with\_bounds=False} and recessed cavity depth), archives lightweight 5~mm region baselines before RGB-D byte eviction (failing closed with \texttt{before\_cursor\_evicted} when unrecoverable), synthesizes reach-constrained tiered drop slots (\texttt{floor} / \texttt{stable\_stack}), and certifies occlusion-honest receptacle stability.
+    \item \textbf{Swept-clearance transit vs.\ terminal-target awareness (\texttt{volumetric/clearance\_field.py}):} Supports held-OBB spatial cluster exclusion, merged region-memory obstacle lookup, and optional terminal grasp-target exclusion (\texttt{exclude\_goal\_radius\_m}, \texttt{exclude\_target\_xyz\_m}) reporting \texttt{collision\_phase} (\texttt{"transit"} vs.\ \texttt{"terminal\_target"}) and \texttt{distance\_to\_goal\_m}.
+    \item \textbf{Viewpoint-invariant articulation and VO-epoch $\mathrm{SE}(3)$ persistence (\texttt{affordance/\allowbreak articulation.py}, \texttt{spatial\_runtime/\allowbreak tracking\_ops.py}):} Prismatic and viewpoint-invariant 3D plane-normal revolute baselines survive mobile base moves via rigid $\mathrm{SE}(3)$ transformation across VO epoch resets (\texttt{preserve\_fixtures=True} or verified \texttt{epoch\_transform\_4x4}) and support explicit re-anchoring via \texttt{reanchor\_revolute\_fixture}, while bounded auto-entity LRU eviction keeps long-horizon memory flat.
 \end{itemize}
 
 % =============================================================================
@@ -352,6 +353,31 @@ LIBERO-Pro Long Zero-Oracle Suite & Zero simulator-oracle access; multi-step tra
 \end{tabular}}
 \end{table}
 
+\subsection{Optional Decoupled Front-End Adapters: SAM~3 and C-Fast-FoundationStereo}
+Field failure analyses across manipulation suites repeatedly exposed two upstream bottlenecks outside the deterministic spatial engine: (i)~sparse classical stereo depth collapses on low-texture cardboard, dark matte plastics, and smooth surfaces, and (ii)~two-stage \texttt{Grounding DINO} $\rightarrow$ \texttt{SAM~2} cascades suffer loose bounding-box spillover and distractor drift under arm occlusion. Because EvidenceScene's wire contracts decouple front-end producers from geometric verification, v4.10.1 introduces lazy-loaded optional adapters in \texttt{evidencescene/perception/} (zero core ML dependencies) for NVIDIA's commercially licensed \textbf{C-Fast-FoundationStereo} ONNX~\cite{fastfoundationstereo} and Meta's \textbf{SAM~3}~\cite{sam3}.
+
+Crucially, naive neural stereo violates epistemic honesty by smoothly hallucinating depth inside binocularly occluded shadows. \texttt{FastFoundationStereoEstimator} therefore runs exact ImageNet normalization paired with batched $B=2$ left-right consistency validation ($[(L,R), (\mathrm{flip}(R),\mathrm{flip}(L))]$), non-overlapping border removal, and disparity-gradient flying-pixel filtering to emit a fail-closed \texttt{CalibratedRGBDFrame.valid\_mask}. Similarly, \texttt{SAM3VideoMaskTracker} enforces explicit monotonic \texttt{frame\_idx} progression and prunes stale raw frames and non-conditioning memory entries to guarantee flat $O(1)$ GPU VRAM inside \texttt{SAM2ObservationSession}. Table~\ref{tab:perception_ab} summarizes our paired RTX~4090~D evaluation receipt (\texttt{benchmarks/receipts/v4/sam3-fast-stereo-ab.json}, peak $3.14$~GiB PyTorch VRAM with all models co-resident).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Paired RTX~4090~D A/B evaluation of optional \texttt{evidencescene/perception/} adapters (C-Fast-FoundationStereo ONNX + L-R \texttt{valid\_mask} and SAM~3 concept segmentation / $O(1)$-VRAM streaming).}
+\label{tab:perception_ab}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{3.4cm} @{}}
+\toprule
+\textbf{Experiment / Workload} & \textbf{Baseline} & \textbf{Optional Adapter} & \textbf{Gain / Epistemic Guard} \\
+\midrule
+\rowcolor{esrow}
+Low-Texture Stereo Tabletop ($640{\times}480$: cardboard + black bottle + occlusion) & OpenCV StereoSGBM: $71.5\%$ valid, $21.17$~mm MAE (box $26.13$~mm, $p_{90}=91.7$~mm) & \textbf{C-Fast-FoundationStereo ONNX + L-R \texttt{valid\_mask}}: $99.6\%$ valid, \textbf{0.96~mm} MAE (box $2.92$~mm, bottle $3.15$~mm) & \textbf{22$\times$ lower MAE}; rejects \textbf{98.4\%} of occluded pixels \\
+\rowcolor{esrow}
+Combined Zero-Oracle ES Pipeline (\texttt{receptacle} + \texttt{affordances} + \texttt{swept\_clearance}) & StereoSGBM + GT Oracle Masks: box err $[3,12]$~mm; black bottle \texttt{unknown} (depth holes) & \textbf{C-Fast-Stereo + SAM~3 Text}: box IoU $0.972$, bottle IoU $0.979$, box err $[1,6]$~mm, \texttt{rim\_z}=$87.1$~mm & Bottle certifies \textbf{\texttt{ready}} (\texttt{parallax\_corrected=True}, $8.4$~mm XY err) \\
+YCBInEOAT \texttt{bleach0} (120~f, zero-shot \texttt{"white bleach bottle"}) & Oracle GT Mask $\rightarrow$ ES: $0.9741$ ADD / $0.9778$ ADD-S ($2.59$~mm, $119/119$) & \textbf{SAM~3 + $O(1)$ Stream $\rightarrow$ ES}: \textbf{0.9762} ADD / \textbf{0.9793} ADD-S ($2.38$~mm, $119/119$) & Beats GT oracle; flat \textbf{2.74~GiB} VRAM ($108.5$~ms/f) \\
+YCBInEOAT \texttt{cracker\_box} \& \texttt{mustard0} ($2{\times}120$~f, zero-shot text) & Oracle GT Mask $\rightarrow$ ES: $0.9428$ / $0.6158$ ADD ($119/119$, $96/119$) & \textbf{SAM~3 + $O(1)$ Stream $\rightarrow$ ES}: \textbf{0.9429} / \textbf{0.6156} ADD ($119/119$, $97/119$) & Exact parity with GT oracle; zero VRAM drift \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
 % =============================================================================
 \newpage
 \section{Verification Discipline, Deployment Boundaries, and Reproducibility}
@@ -361,16 +387,16 @@ LIBERO-Pro Long Zero-Oracle Suite & Zero simulator-oracle access; multi-step tra
 Every commit to EvidenceScene passes three automated structural and functional verification gates:
 \begin{enumerate}
     \item \textbf{Strict inter+intra-package DAG, layer purity, and file-size guardrails (\texttt{tools/check\_arch.py}):} Verifies the directed acyclic dependency graph across top-level packages \emph{and} sibling submodules inside core modular packages (\texttt{protocol}, \texttt{client}, \texttt{primitives}, \texttt{volumetric}, \texttt{affordance}, \texttt{spatial\_relations}, \texttt{spatial\_runtime}, \texttt{service}), enforces \texttt{client -> protocol} and \texttt{volumetric -> primitives} purity plus zero simulator imports, and enforces per-module line-count ceilings ($\le 1{,}600$~L on modularized core packages; $\le 2{,}000$~L on \texttt{volumetric}) to prevent monolith regression.
-    \item \textbf{Full regression suite (\texttt{pytest -q}):} $414$~passed, $1$~skipped across MVCC concurrency, two-level cursor alignment, \texttt{at\_cursor} fail-closed eviction, \texttt{pin\_cursor} preservation, POSIX SHM / Unix socket daemon transport, all four volumetric pillars, 6-DoF \texttt{rim\_pinch} / reach-aware grasps, multi-station receptacle memory, VO-epoch fixture persistence, Layer-0 protocol request round-trips, and SIRA end-to-end integration tests.
-    \item \textbf{Native C11 vs.\ pure-Python parity:} Running with \texttt{EVIDENCESCENE\_DISABLE\_NATIVE=1} passes core parity suites ($34$~passed across native fallback, affordance, stateful service, and protocol checks), guaranteeing deterministic portability across CPU architectures without AVX-512.
+    \item \textbf{Full regression suite (\texttt{pytest -q}):} $449$~passed, $3$~skipped in the core zero-ML environment (plus $6/6$ live-GPU optional perception tests in \texttt{.venv-perception}) across MVCC concurrency, two-level cursor alignment, \texttt{at\_cursor} fail-closed eviction, \texttt{pin\_cursor} preservation, POSIX SHM / Unix socket daemon transport, all four volumetric pillars, 6-DoF \texttt{rim\_pinch} / reach-limited grasps, Path~1 self-rim collar isolation, sparse-stereo receptacle fusion, archived 5~mm eviction baselines, terminal goal-radius swept clearance, VO-epoch fixture persistence, Layer-0 protocol request round-trips, and SIRA end-to-end integration tests.
+    \item \textbf{Native C11 vs.\ pure-Python parity:} Running with \texttt{EVIDENCESCENE\_DISABLE\_NATIVE=1} passes core parity suites (native fallback, affordance, stateful service, and protocol checks), guaranteeing deterministic portability across CPU architectures without AVX-512.
 \end{enumerate}
 
 \subsection{Honest Deployment Boundaries and Architectural Reflections}
 Transparency about system boundaries and remaining structural debt is essential for production robotics engineers:
 \begin{itemize}
-    \item \textbf{CPU spatial engine vs.\ upstream neural maskers:} All latencies in Table~\ref{tab:cpu_perf} measure EvidenceScene's deterministic CPU spatial engine. When deployments pair EvidenceScene with upstream open-vocabulary 2D detectors or video segmenters (e.g., GroundingDINO~\cite{liu2023grounding} or SAM~2~\cite{ravi2024sam2}), end-to-end perception latency includes those external GPU providers unless operating in EvidenceScene's \texttt{mask\_free} volumetric mode.
-    \item \textbf{Calibrated RGB-D and open-backdrop sensor assumptions:} Metric 3D guarantees assume calibrated camera intrinsics and extrinsics. When depth is unavailable, Pillar~1 explicitly downgrades to \texttt{monocular\_2d\_table\_contact}; when scene geometry lacks 6-DoF constraints, Pillar~4 explicitly emits \texttt{abstained}. Similarly, raw \texttt{NaN}/\texttt{+inf} pixels fail closed as \texttt{unknown} by default unless a sensor explicitly opts into open-backdrop far-plane free-space semantics.
-    \item \textbf{Remaining modularization targets:} While v4.5 modularized the four largest historical monoliths (\texttt{affordance}, \texttt{spatial\_relations}, \texttt{spatial\_runtime}, and \texttt{volumetric/entity\_graph}), \texttt{spatial\_state.py} ($2{,}619$~L) and \texttt{surface/persistent\_static\_surface.py} ($2{,}534$~L) remain cohesive single-file modules scheduled for future decomposition when their schemas evolve, and legacy function-local lazy cycles inside \texttt{tracking/} remain isolated from the strict core DAG.
+    \item \textbf{CPU spatial engine vs.\ optional GPU front-end adapters:} All latencies in Table~\ref{tab:cpu_perf} measure EvidenceScene's deterministic zero-ML CPU spatial engine. When deployments enable \texttt{evidencescene[stereo]} or \texttt{evidencescene[sam3]}, FP32 ONNX Runtime execution of C-Fast-FoundationStereo takes $\sim 110$--$218$~ms single-pass ($\sim 244$~ms batched $B=2$ L-R check at $640{\times}480$, $\sim 52$~ms single-pass at $320{\times}480$; TensorRT FP16 compilation is recommended for $>30$~Hz loops), while SAM~3 runs at $\sim 108$~ms/frame in \texttt{bfloat16} under Meta's SAM License and benefits from concise generic noun prompts (with box fallback on ambiguous occluded sides).
+    \item \textbf{Calibrated RGB-D and open-backdrop sensor assumptions:} Metric 3D guarantees assume calibrated camera intrinsics and extrinsics. When depth is unavailable, Pillar~1 explicitly downgrades to \texttt{monocular\_2d\_table\_contact}; when scene geometry lacks 6-DoF constraints, Pillar~4 explicitly emits \texttt{abstained}. Similarly, raw \texttt{NaN}/\texttt{+inf} pixels and neural-stereo L-R mismatches fail closed as \texttt{unknown} by default unless a sensor explicitly opts into open-backdrop far-plane free-space semantics.
+    \item \textbf{Remaining modularization targets:} While v4.5--v4.10 modularized the largest historical monoliths (\texttt{affordance}, \texttt{spatial\_relations}, \texttt{spatial\_runtime}, and \texttt{volumetric/entity\_graph}), \texttt{spatial\_state.py} ($2{,}625$~L) and \texttt{surface/persistent\_static\_surface.py} ($2{,}534$~L) remain cohesive single-file modules scheduled for future decomposition when their schemas evolve, and legacy function-local lazy cycles inside \texttt{tracking/} remain isolated from the strict core DAG.
     \item \textbf{Deliberate non-goals:} EvidenceScene is not a motion planner, an inverse-kinematics solver, a physics simulator, or a vision-language policy. Keeping those layers strictly outside the spatial engine guarantees composable, auditable robot-agent architectures.
 \end{itemize}
 
@@ -382,7 +408,7 @@ evidencescene serve --host 127.0.0.1 --port 8765
 # Or Unix domain socket for local low-latency IPC:
 evidencescene serve --unix-socket /tmp/evidencescene.sock
 
-# 2. Run architectural inter+intra DAG & size audit + full 414-test verification suite
+# 2. Run architectural inter+intra DAG & size audit + full 449-test verification suite
 python tools/check_arch.py --report-sizes && pytest -q
 \end{verbatim}
 All five vector figures in this technical report (including live execution of Pillars~1--4 in Figure~\ref{fig:pillars}) are reproducibly regenerated via \texttt{python papers/evidencescene/generate\_report\_figures.py}.
@@ -404,6 +430,8 @@ All five vector figures in this technical report (including live execution of Pi
 \bibitem{zhang2016degeneracy} J.~Zhang, M.~Kaess, and S.~Singh, ``On degeneracy of optimization-based state estimation problems,'' in \emph{Proc. IEEE ICRA}, 2016, pp.~809--816.
 \bibitem{xicp} T.~Tuna, J.~Nubert, Y.~Nava, S.~Khattak, and M.~Hutter, ``X-ICP: Localizability-aware LiDAR registration for robust localization in extreme environments,'' \emph{IEEE Trans. Robot.}, vol.~40, pp.~452--471, 2024.
 \bibitem{ravi2024sam2} N.~Ravi \emph{et al.}, ``SAM~2: Segment anything in images and videos,'' in \emph{Proc. ICLR}, 2025. \url{https://arxiv.org/abs/2408.00714}
+\bibitem{sam3} Meta AI, ``SAM~3: Segment anything with concepts,'' 2025. \url{https://huggingface.co/facebook/sam3}
+\bibitem{fastfoundationstereo} B.~Wen \emph{et al.}, ``Fast-FoundationStereo: Real-time zero-shot stereo matching,'' \emph{arXiv:2512.11130}, 2025. \url{https://arxiv.org/abs/2512.11130}
 \bibitem{liu2023grounding} S.~Liu \emph{et al.}, ``Grounding DINO: Marrying DINO with grounded pre-training for open-set object detection,'' in \emph{Proc. ECCV}, 2024.
 \end{thebibliography}
 
