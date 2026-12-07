@@ -410,6 +410,7 @@ class ReceptacleRegistryMixin:
             else estimate_support_plane_z(
                 prep_views[primary_cam].depth_to_world()[prep_views[primary_cam].effective_valid_mask()],
                 workspace_xy=self._workspace_bounds_xy_m,
+                open_backdrop=bool(getattr(prep_views[primary_cam], "far_plane_is_free_space", False)),
             )
         )
         self._baseline_clusters = extract_surface_clusters(

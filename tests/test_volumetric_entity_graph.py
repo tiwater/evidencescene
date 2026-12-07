@@ -3072,3 +3072,141 @@ def test_anti_split_3d_uses_robust_z_quantiles_for_item_on_flat_plate_with_bound
         svc_c.shutdown()
 
 
+def test_open_backdrop_support_plane_fallback_preserves_flat_objects_and_full_depth_tables() -> None:
+    """Open-backdrop (NaN table) scenes anchor support_plane_z_m at the bottom contact envelope instead of object-top mode."""
+    from dataclasses import replace as _dc_replace
+
+    # Case 1: Foreground-only open-backdrop scene (tabletop pixels are NaN, no PlaneHint):
+    # - wide flat cloth/tray top at z=0.028 m (dominates histogram mode!)
+    # - tall pot at z=0.002..0.110 m
+    # - flat spoon at z=0.002..0.029 m
+    # - low robot pedestal link at z=-0.12..-0.01 m (must be excluded by robot_link_capsules_world)
+    from evidencescene.volumetric import Capsule3D
+
+    fg_boxes = [
+        {"id": "cloth", "bounds": (-0.22, -0.04, -0.08, 0.08, 0.002, 0.028), "rgb": (170, 145, 110)},
+        {"id": "pot", "bounds": (0.04, 0.14, -0.05, 0.05, 0.002, 0.110), "rgb": (70, 110, 185)},
+        {"id": "spoon", "bounds": (-0.06, 0.06, 0.08, 0.106, 0.002, 0.029), "rgb": (205, 180, 95)},
+        {"id": "robot_base", "bounds": (-0.26, -0.22, 0.08, 0.12, -0.120, -0.010), "rgb": (60, 60, 60)},
+    ]
+    f_full, m_fg = render_box_scene_rgbd(
+        camera_id="cam_open",
+        cam_pos=(0.0, -0.45, 0.52),
+        target=(0.0, 0.02, 0.03),
+        boxes=fg_boxes,
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=1_000_000_000,
+    )
+    fg_union = m_fg["cloth"] | m_fg["pot"] | m_fg["spoon"] | m_fg["robot_base"]
+    depth_open = np.where(fg_union, f_full.depth_m, np.nan).astype(np.float32)
+    f_open = _dc_replace(f_full, depth_m=depth_open, far_plane_is_free_space=True)
+    robot_base_cap = Capsule3D((-0.24, 0.10, -0.12), (-0.24, 0.10, -0.01), 0.035)
+
+    svc1, _, sc1 = open_in_process_scene("open_backdrop_fg_only")
+    try:
+        r1 = sc1.writer.ingest_frames(
+            [f_open],
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["cloth"], entity_id_hint="cloth"),
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["pot"], entity_id_hint="pot"),
+                EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["spoon"], entity_id_hint="spoon"),
+            ],
+            robot_link_capsules_world=[robot_base_cap],
+            enable_entity_graph=True,
+            stride=1,
+        )
+        sup_z = float(r1["support_plane_z_m"])
+        assert -0.002 <= sup_z <= 0.008, f"Expected bottom contact envelope ~0.002 m, got {sup_z:.5f} m"
+        assert r1["volumetric_graph"]["open_backdrop_support_fallback"] is True
+
+        ents = sc1.queries.entity_states()["entity_states_3d"]
+        assert {"cloth", "pot", "spoon"}.issubset(ents.keys()), ents.keys()
+        assert ents["spoon"]["height"]["clearance_above_support_m"] >= -0.002, ents["spoon"]["height"]
+        # Pot bottom must NOT be clipped by 2.8 cm!
+        assert ents["pot"]["height"]["z_min_m"] <= 0.010, ents["pot"]["height"]
+        assert ents["pot"]["height"]["z_max_m"] >= 0.100, ents["pot"]["height"]
+    finally:
+        svc1.shutdown()
+
+    # Case 2: Open-backdrop scene with a wide 24x16 cm flat mat at z=0.028 m (large enough to form
+    # a planar sheet) PLUS pot & spoon resting down at z=0.002 m -> still anchors at z~0.002 m!
+    wide_mat_boxes = [
+        {"id": "wide_mat", "bounds": (-0.24, 0.00, -0.08, 0.08, 0.022, 0.028), "rgb": (170, 145, 110)},
+        {"id": "pot", "bounds": (0.04, 0.16, -0.06, 0.06, 0.002, 0.110), "rgb": (70, 110, 185)},
+        {"id": "spoon", "bounds": (-0.06, 0.06, 0.11, 0.14, 0.002, 0.029), "rgb": (205, 180, 95)},
+    ]
+    f_wm_full, m_wm = render_box_scene_rgbd(
+        camera_id="cam_open",
+        cam_pos=(0.0, -0.45, 0.52),
+        target=(0.0, 0.02, 0.03),
+        boxes=wide_mat_boxes,
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=2_000_000_000,
+    )
+    wm_union = m_wm["wide_mat"] | m_wm["pot"] | m_wm["spoon"]
+    depth_wm = np.where(wm_union, f_wm_full.depth_m, np.nan).astype(np.float32)
+    f_wm_open = _dc_replace(f_wm_full, depth_m=depth_wm, far_plane_is_free_space=True)
+
+    svc2, _, sc2 = open_in_process_scene("open_backdrop_wide_mat")
+    try:
+        r2 = sc2.writer.ingest_frames([f_wm_open], enable_entity_graph=True, stride=1)
+        assert float(r2["support_plane_z_m"]) <= 0.012, r2["support_plane_z_m"]
+        assert r2["volumetric_graph"]["open_backdrop_support_fallback"] is True
+        assert len(sc2.queries.entity_states()["entity_states_3d"]) >= 3
+    finally:
+        svc2.shutdown()
+
+    # Case 3: Full-depth rendered tabletop at z=0.050 m (both far_plane_is_free_space=False and True)
+    # MUST keep exact rendered tabletop detection (open_backdrop_support_fallback=False)!
+    table_boxes = [
+        {"id": "mug", "bounds": (-0.04, 0.04, -0.04, 0.04, 0.050, 0.130), "rgb": (70, 120, 210)},
+    ]
+    f_tbl, _ = render_box_scene_rgbd(
+        camera_id="cam_tbl",
+        cam_pos=(0.0, -0.50, 0.62),
+        target=(0.0, 0.0, 0.07),
+        boxes=table_boxes,
+        table_z=0.050,
+        width=200,
+        height=160,
+        fx=230.0,
+        fy=230.0,
+        observation_ns=3_000_000_000,
+    )
+    for fp_flag in (False, True):
+        svc_t, _, sc_t = open_in_process_scene(f"full_depth_tbl_{fp_flag}")
+        try:
+            f_use = _dc_replace(f_tbl, far_plane_is_free_space=fp_flag)
+            rt_tbl = sc_t.writer.ingest_frames([f_use], enable_entity_graph=True, stride=1)
+            assert abs(float(rt_tbl["support_plane_z_m"]) - 0.050) <= 0.008, rt_tbl["support_plane_z_m"]
+            assert rt_tbl["volumetric_graph"]["open_backdrop_support_fallback"] is False
+        finally:
+            svc_t.shutdown()
+
+    # Case 4: Stray negative depth outliers (<=1% at -0.08 m) must not drag the open-backdrop
+    # bottom contact envelope negative, and estimate_support_plane_z(..., open_backdrop=True)
+    # stays consistent with _detect_support_planes.
+    from evidencescene.spatial_relations.geometry import estimate_support_plane_z
+
+    rng = np.random.default_rng(7)
+    fg_pts = np.column_stack(
+        [
+            rng.uniform(-0.12, 0.12, 1000),
+            rng.uniform(-0.10, 0.10, 1000),
+            np.concatenate([np.full(500, 0.028), rng.uniform(0.002, 0.090, 500)]),
+        ]
+    )
+    stray = np.column_stack([rng.uniform(-0.05, 0.05, 5), rng.uniform(-0.05, 0.05, 5), np.full(5, -0.080)])
+    pts_noisy = np.vstack([fg_pts, stray])
+    z_est_open = estimate_support_plane_z(pts_noisy, open_backdrop=True)
+    z_est_closed = estimate_support_plane_z(pts_noisy, open_backdrop=False)
+    assert -0.002 <= z_est_open <= 0.010, f"Outliers dragged open_backdrop support_z to {z_est_open:.5f}"
+    assert z_est_closed >= 0.020, f"Closed-scene mode should remain on dominant flat peak, got {z_est_closed:.5f}"
+
+

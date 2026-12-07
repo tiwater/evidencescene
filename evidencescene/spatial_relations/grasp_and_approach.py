@@ -668,6 +668,7 @@ class GraspApproachMixin:
                 support_z = estimate_support_plane_z(
                     v_p.depth_to_world()[v_p.effective_valid_mask()],
                     workspace_xy=self._workspace_bounds_xy_m,
+                    open_backdrop=bool(getattr(v_p, "far_plane_is_free_space", False)),
                 )
                 support_z_source = "global_plane"
 

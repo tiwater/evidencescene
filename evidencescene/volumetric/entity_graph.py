@@ -196,7 +196,13 @@ def build_volumetric_entity_graph(
                 all_rc = all_rc[keep_nr]
 
     input_point_count = int(len(all_pts))
-    z_plane, support_planes = _detect_support_planes(all_pts, explicit_support_z_m=support_plane_z_m)
+    has_open_backdrop = any(bool(getattr(v, "far_plane_is_free_space", False)) for v in views)
+    z_plane, support_planes = _detect_support_planes(
+        all_pts,
+        explicit_support_z_m=support_plane_z_m,
+        open_backdrop=has_open_backdrop,
+    )
+    unrendered_open_backdrop = bool(support_planes and support_planes[0].get("unrendered_open_backdrop", False))
 
     # Normalize optional registered receptacles for zone-tagged residual surfacing (es-2zy)
     norm_recs: list[dict[str, Any]] = []
@@ -343,6 +349,7 @@ def build_volumetric_entity_graph(
                 min_cluster_points=min(min_cluster_points, 10),
                 voxel_size_m=voxel_size_m,
                 anti_split_3d=anti_split_mode_norm,
+                unrendered_open_backdrop=unrendered_open_backdrop,
             )
             if roi_bounds_m is not None and raw_clusters:
                 (x0, x1), (y0, y1), (z0, z1) = roi_bounds_m
@@ -1237,6 +1244,7 @@ def build_volumetric_entity_graph(
             "monocular_2d_table_contacts": monocular_contacts,
             "roi_clipped": roi_bounds_m is not None,
             "support_planes_z_m": [round(float(pl["z_m"]), 5) for pl in support_planes],
+            "open_backdrop_support_fallback": bool(unrendered_open_backdrop),
             "next_entity_seq": int(next_seq),
         },
     )

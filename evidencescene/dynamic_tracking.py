@@ -446,6 +446,7 @@ class DynamicEntityTracker:
                 estimate_support_plane_z(
                     rec.views[primary_cam].depth_to_world()[rec.views[primary_cam].effective_valid_mask()],
                     workspace_xy=evaluator._workspace_bounds_xy_m,
+                    open_backdrop=bool(getattr(rec.views[primary_cam], "far_plane_is_free_space", False)),
                 )
             )
         )

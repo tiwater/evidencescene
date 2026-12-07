@@ -339,6 +339,7 @@ class AffordanceAnalyzer(ArticulationMixin):
             else estimate_support_plane_z(
                 primary_view.depth_to_world()[primary_view.effective_valid_mask()],
                 workspace_xy=self.evaluator._workspace_bounds_xy_m,
+                open_backdrop=bool(getattr(primary_view, "far_plane_is_free_space", False)),
             )
         )
 

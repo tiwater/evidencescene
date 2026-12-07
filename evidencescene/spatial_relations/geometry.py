@@ -439,6 +439,7 @@ def estimate_support_plane_z(
     world_pts: np.ndarray,
     *,
     workspace_xy: tuple[float, float, float, float] | None = None,
+    open_backdrop: bool = False,
 ) -> float:
     """Estimate the dominant horizontal supporting plane height in world Z."""
     pts = world_pts.reshape(-1, 3)
@@ -449,6 +450,11 @@ def estimate_support_plane_z(
     if not m.any():
         valid = np.isfinite(pts[:, 2])
         return float(np.median(pts[valid, 2])) if valid.any() else 0.0
+    if open_backdrop:
+        from evidencescene.volumetric.geometry_ops import _detect_support_planes
+
+        z_ob, _ = _detect_support_planes(pts[m], open_backdrop=True)
+        return float(z_ob)
     zs = pts[m, 2]
     lo, hi = float(np.percentile(zs, 2)), float(np.percentile(zs, 95))
     if hi - lo < 0.01:
@@ -609,7 +615,11 @@ def reconstruct_region_from_rgbd(
     if not valid.any():
         return None
     ws_xy = workspace_bounds_xy_m if workspace_bounds_xy_m is not None else infer_workspace_bounds_xy({view.camera_id: view})
-    support_z = estimate_support_plane_z(pw[valid], workspace_xy=ws_xy)
+    support_z = estimate_support_plane_z(
+        pw[valid],
+        workspace_xy=ws_xy,
+        open_backdrop=bool(getattr(view, "far_plane_is_free_space", False)),
+    )
 
     seed_xy: tuple[float, float] | None = None
     seed_z: float | None = None

@@ -138,10 +138,30 @@ def _estimate_support_plane_z(pts_w: np.ndarray) -> float:
 
 
 
+def _estimate_open_backdrop_support_z(pts_w: np.ndarray) -> float:
+    """Estimate unrendered support-plane Z from the bottom contact envelope of foreground-only points."""
+    if len(pts_w) == 0:
+        return 0.0
+    z = pts_w[:, 2]
+    if len(z) < 16:
+        return float(np.min(z))
+    z_p05, z_p1, z_p2 = _fast_quantiles_1d(z, (0.005, 0.01, 0.02))
+    if not (math.isfinite(z_p05) and math.isfinite(z_p1) and math.isfinite(z_p2)):
+        fin = z[np.isfinite(z)]
+        return float(np.min(fin)) if len(fin) else 0.0
+    # Guard against sparse negative flying-pixel outliers while preserving real low flat objects.
+    if (z_p2 - z_p1) > 0.040:
+        return float(z_p2)
+    if (z_p1 - z_p05) > 0.015:
+        return float(z_p1)
+    return float(z_p05)
+
+
 def _detect_support_planes(
     pts_w: np.ndarray,
     *,
     explicit_support_z_m: float | None = None,
+    open_backdrop: bool = False,
     min_plane_area_m2: float = 0.035,
     min_plane_major_span_m: float = 0.20,
     min_plane_minor_span_m: float = 0.12,
@@ -282,10 +302,54 @@ def _detect_support_planes(
         return exp_z, planes
 
     if not detected:
+        if open_backdrop:
+            z0 = _estimate_open_backdrop_support_z(pts_w)
+            return z0, [
+                {
+                    "plane_id": "plane:0",
+                    "z_m": z0,
+                    "mask_2d": None,
+                    "origin_xy": (0.0, 0.0),
+                    "cell_m": sheet_cell_m,
+                    "area_m2": 0.0,
+                    "unrendered_open_backdrop": True,
+                }
+            ]
         z0 = _estimate_support_plane_z(pts_w)
         return z0, [{"plane_id": "plane:0", "z_m": z0, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
 
     detected.sort(key=lambda pl: pl["z_m"])
+    if open_backdrop:
+        z_bot = _estimate_open_backdrop_support_z(pts_w)
+        z_first = float(detected[0]["z_m"])
+        below_mask = z < (z_first - 0.012)
+        below_cnt = int(np.count_nonzero(below_mask))
+        min_below_pts = max(32, int(0.015 * len(pts_w)))
+        is_shallow_below = (z_first - z_bot) < min_plane_separation_m and below_cnt >= min_below_pts
+        outside_below_cnt = (
+            int(np.count_nonzero(~_point_in_plane_xy(pts_w[below_mask, :2], detected[0])))
+            if (below_cnt >= min_below_pts and not is_shallow_below)
+            else 0
+        )
+        if (z_first - z_bot) >= 0.015 and (is_shallow_below or outside_below_cnt >= min_below_pts):
+            # A wide flat foreground object (e.g., cloth/box top) was detected above substantial
+            # foreground points resting on an unrendered base plane: anchor plane:0 at the bottom
+            # contact envelope and keep only genuinely elevated shelves.
+            base_ob = {
+                "plane_id": "plane:0",
+                "z_m": z_bot,
+                "mask_2d": None,
+                "origin_xy": (0.0, 0.0),
+                "cell_m": sheet_cell_m,
+                "area_m2": 0.0,
+                "unrendered_open_backdrop": True,
+            }
+            elevated = [pl for pl in detected if float(pl["z_m"]) >= z_bot + min_plane_separation_m]
+            planes_ob = [base_ob]
+            for k, pl in enumerate(elevated, start=1):
+                pl["plane_id"] = f"plane:{k}"
+                planes_ob.append(pl)
+            return float(z_bot), planes_ob
     for k, pl in enumerate(detected):
         pl["plane_id"] = f"plane:{k}"
     return float(detected[0]["z_m"]), detected
@@ -317,14 +381,22 @@ def _filter_multi_plane_foreground(
     if len(pts_w) == 0:
         return np.zeros((0,), dtype=bool)
     if len(planes) <= 1:
+        if planes and bool(planes[0].get("unrendered_open_backdrop", False)):
+            return pts_w[:, 2] >= (float(primary_z) - 0.002)
         return pts_w[:, 2] >= (float(primary_z) + 0.010)
     z = pts_w[:, 2]
     xy = pts_w[:, :2]
     min_z = min(float(pl["z_m"]) for pl in planes)
-    fg = z >= (min_z + 0.010)
+    base_unrendered = any(
+        bool(pl.get("unrendered_open_backdrop", False)) and abs(float(pl["z_m"]) - min_z) < 1e-6
+        for pl in planes
+    )
+    fg = z >= (min_z - 0.002 if base_unrendered else min_z + 0.010)
     for pl in planes:
         pz = float(pl["z_m"])
         is_base_global = pl["mask_2d"] is None and abs(pz - min_z) < 1e-6
+        if is_base_global and bool(pl.get("unrendered_open_backdrop", False)):
+            continue
         if is_base_global:
             in_z = z <= (pz + 0.012)
         elif pz > min_z + 0.05:

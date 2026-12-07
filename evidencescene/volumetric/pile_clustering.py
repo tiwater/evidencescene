@@ -1254,6 +1254,7 @@ def _extract_mask_proposals_3d(
     min_cluster_points: int = 12,
     voxel_size_m: float = 0.008,
     anti_split_3d: str | bool = "annotate",
+    unrendered_open_backdrop: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Back-project external 2D masks/boxes with MAD denoising, multi-view merge, and 3D anti-split guard."""
     raw_props: list[dict[str, Any]] = []
@@ -1282,11 +1283,12 @@ def _extract_mask_proposals_3d(
         if len(pts_w) < min_cluster_points:
             continue
 
-        # Remove tabletop pixels inside loose bounding boxes if object rises above support plane
-        fg_sel = pts_w[:, 2] >= (support_plane_z_m + 0.006)
-        if int(np.sum(fg_sel)) >= min_cluster_points:
-            pts_w = pts_w[fg_sel]
-            rgb = rgb[fg_sel]
+        # Remove tabletop pixels inside loose bounding boxes if a rendered support plane exists
+        if not unrendered_open_backdrop:
+            fg_sel = pts_w[:, 2] >= (support_plane_z_m + 0.006)
+            if int(np.sum(fg_sel)) >= min_cluster_points:
+                pts_w = pts_w[fg_sel]
+                rgb = rgb[fg_sel]
 
         # 3D MAD spatial outlier rejection strips flying boundary / background pixels
         med = np.median(pts_w, axis=0)
