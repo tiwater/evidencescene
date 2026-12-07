@@ -1,0 +1,652 @@
+"""Multi-slot receptacle drop-pose synthesis and cavity visibility scoring mixin."""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Mapping, Sequence
+
+import numpy as np
+from scipy import ndimage
+
+from evidencescene.spatial_relations.camera import CalibratedCameraObservation
+from evidencescene.spatial_relations.geometry import (
+    _points_in_polygon_and_edge_dist,
+    build_world_heightfield,
+    estimate_support_plane_z,
+)
+from evidencescene.spatial_relations.types import (
+    DropSlot3D,
+    DropSlotProposalVerdict,
+    ReceptacleModel3D,
+    ReobservationHint,
+    WorkspaceRegion3D,
+)
+from evidencescene.spatial_state import SceneCursor
+
+
+class DropSlotsMixin:
+    """Mixin for cavity visibility evaluation and ranked 3D drop-slot synthesis."""
+
+    def _compute_cavity_visibility(
+        self,
+        views: Mapping[str, CalibratedCameraObservation],
+        grid_xy: np.ndarray,
+        obs_cavity_flat: np.ndarray,
+        *,
+        floor_z_m: float,
+        occluder_margin_m: float = 0.025,
+    ) -> tuple[np.ndarray, list[str | None]]:
+        """Return ``(visible_mask, certifying_cam_per_point)`` over interior cavity XY points.
+
+        A cavity cell is visible iff either a valid non-robot surface sample landed inside the
+        cavity height range (``obs_cavity_flat``) OR an active camera ray reaches down to
+        ``floor_z_m + 0.01`` unobstructed by any closer external occluder.
+        """
+        n_pts = len(grid_xy)
+        visible = np.asarray(obs_cavity_flat, dtype=bool).copy()
+        cert_cam: list[str | None] = [None] * n_pts
+        if n_pts == 0 or not views:
+            return visible, cert_cam
+
+        probes = np.column_stack([grid_xy[:, 0], grid_xy[:, 1], np.full(n_pts, float(floor_z_m) + 0.010, dtype=np.float64)])
+        ordered_cams = sorted(views.keys(), key=lambda c: 0 if views[c].camera_role in ("wrist", "mobile") else 1)
+        for cid in ordered_cams:
+            view = views[cid]
+            opt = view.world_to_optical(probes)
+            zp = opt[:, 2]
+            fx, fy, cx, cy = view.intrinsics_tuple
+            in_front = np.isfinite(zp) & (zp > view.min_depth_m) & (zp < view.max_depth_m)
+            if not np.any(in_front):
+                continue
+            idx = np.flatnonzero(in_front)
+            u = np.rint(opt[idx, 0] * fx / zp[idx] + cx).astype(np.intp)
+            v = np.rint(opt[idx, 1] * fy / zp[idx] + cy).astype(np.intp)
+            h_img, w_img = view.depth_m.shape
+            in_img = (u >= 0) & (u < w_img) & (v >= 0) & (v < h_img)
+            if not np.any(in_img):
+                continue
+            idx = idx[in_img]
+            u = u[in_img]
+            v = v[in_img]
+            z_meas = view.depth_m[v, u].astype(np.float64)
+            valid = np.isfinite(z_meas) & (z_meas >= view.min_depth_m) & (z_meas <= view.max_depth_m)
+            if view.valid_mask is not None:
+                valid &= view.valid_mask[v, u]
+            if view.exclude_mask is not None:
+                valid &= ~view.exclude_mask[v, u]
+            # Ray reaches cavity floor unobstructed (not blocked by a closer external occluder)
+            ray_clear = valid & (z_meas >= (zp[idx] - float(occluder_margin_m)))
+            # Mark certifying camera for both directly observed cavity cells and clear rays
+            for k_i in idx[ray_clear]:
+                visible[k_i] = True
+                if cert_cam[k_i] is None:
+                    cert_cam[k_i] = cid
+            for k_i in idx[valid]:
+                if visible[k_i] and cert_cam[k_i] is None:
+                    cert_cam[k_i] = cid
+        return visible, cert_cam
+
+
+    def propose_drop_slots(
+        self,
+        region_id: str,
+        *,
+        item_footprint_xy_m: Sequence[float] | None = None,
+        item_entity_id: str | None = None,
+        max_slots: int = 4,
+        min_wall_margin_m: float = 0.015,
+        min_clearance_m: float = 0.020,
+        allow_stable_stacking: bool = False,
+        max_stack_height_m: float | None = None,
+        packing_mode: str = "balanced",
+        cursor: SceneCursor | None = None,
+        clearance_field: Any | None = None,
+        clearance_field_version: int | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        use_merged_region_memory: bool = True,
+        reachable_xy_bounds_m: Sequence[float] | None = None,
+        reachable_circles_xy_m: Sequence[Mapping[str, Any]] | None = None,
+    ) -> DropSlotProposalVerdict:
+        """Propose ranked, collision-free interior drop slots inside a registered receptacle or region.
+
+        Supports ``packing_mode="balanced"`` (default v4.1 centered safety margins) and
+        ``packing_mode="tight"`` (dense-pile corner/perimeter packing with tighter safe clearances),
+        plus optional ``allow_stable_stacking=True`` flat-top second-layer placement capped at
+        ``max_stack_height_m`` above the receptacle floor.
+        """
+        pack_mode = str(packing_mode or "balanced").strip().lower()
+        if pack_mode not in ("balanced", "tight"):
+            raise ValueError(f"Unsupported packing_mode {packing_mode!r}; expected 'balanced' or 'tight'")
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        rid = str(region_id)
+        receptacle = self.get_receptacle(rid)
+        if receptacle is None:
+            return DropSlotProposalVerdict(
+                decision="unknown_region",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=0.0,
+                receptacle=None,
+                scene_cursor=cur,
+                supporting_observations=tuple(rec.supporting.values()) if rec is not None else (),
+                reason=f"region_or_receptacle_not_registered:{rid}",
+                missing_evidence=(f"registered_region:{rid}",),
+            )
+        if rec is None or not rec.views:
+            return DropSlotProposalVerdict(
+                decision="occluded_unknown",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=0.0,
+                receptacle=receptacle,
+                scene_cursor=cur,
+                supporting_observations=(),
+                reason="no_calibrated_views_available",
+                missing_evidence=("calibrated_rgbd_views",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                    target_entity_id=None,
+                    region_id=rid,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=None,
+                    recommended_viewpoint_xyz_m=(
+                        receptacle.center_xy_m[0],
+                        receptacle.center_xy_m[1],
+                        receptacle.rim_z_m + 0.32,
+                    ),
+                    reason=f"Observe interior cavity of '{rid}' before proposing drop slots.",
+                ),
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        self._verify_registered_depths(rec, active_cams)
+
+        in_x0, in_x1, in_y0, in_y1 = receptacle.interior_bounds_xy_m
+        floor_z = float(receptacle.floor_z_m)
+        rim_z = float(receptacle.rim_z_m)
+
+        # Infer item planar footprint & radius for wall margin & inter-slot spacing
+        item_dx, item_dy = 0.044, 0.044
+        if item_footprint_xy_m is not None and len(item_footprint_xy_m) >= 2:
+            item_dx = max(0.014, abs(float(item_footprint_xy_m[0])))
+            item_dy = max(0.014, abs(float(item_footprint_xy_m[1])))
+        elif item_entity_id is not None:
+            st = rec.snapshot.entity_states_3d.get(str(item_entity_id))
+            if st is not None and hasattr(st, "obb") and st.obb is not None:
+                ext = st.obb.extents_array()
+                item_dx = max(0.014, float(ext[0]))
+                item_dy = max(0.014, float(ext[1]))
+        item_r = max(0.008, 0.5 * max(item_dx, item_dy))
+        item_min_half = max(0.006, 0.5 * min(item_dx, item_dy))
+
+        pitch = 0.006 if (pack_mode == "tight" or bool(allow_stable_stacking)) else 0.008
+        default_stack_h = max(float(receptacle.cavity_height_m) + 0.04, 0.16) if receptacle.mode == "container" else 0.16
+        eff_stack_h = max(0.0, float(max_stack_height_m)) if max_stack_height_m is not None else default_stack_h
+        stack_z_cap = floor_z + eff_stack_h
+        z_hi_cav = max(rim_z + 0.05, floor_z + 0.14)
+        if bool(allow_stable_stacking):
+            z_hi_cav = max(z_hi_cav, stack_z_cap + 0.05)
+
+        zmax_cav, obs_cav = build_world_heightfield(
+            list(rec.views.values()),
+            bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
+            z_min_m=floor_z - 0.03,
+            z_max_m=z_hi_cav,
+            pitch_m=pitch,
+            robot_link_capsules_world=robot_link_capsules_world,
+        )
+        nx, ny = zmax_cav.shape
+        gx_coords = in_x0 + (np.arange(nx, dtype=np.float64) + 0.5) * pitch
+        gy_coords = in_y0 + (np.arange(ny, dtype=np.float64) + 0.5) * pitch
+        gx, gy = np.meshgrid(gx_coords, gy_coords, indexing="ij")
+        grid_xy = np.column_stack([gx.ravel(), gy.ravel()])
+        obs_flat = obs_cav.ravel()
+        zmax_flat = zmax_cav.ravel()
+
+        vis_mask, cert_cams = self._compute_cavity_visibility(
+            rec.views,
+            grid_xy,
+            obs_flat,
+            floor_z_m=floor_z,
+        )
+        zmax_cav, obs_cav, vis_mask, cert_cams, used_region_mem = self._merge_cavity_heightfield_with_memory(
+            rid,
+            rec.cursor,
+            grid_xy,
+            zmax_cav,
+            obs_cav,
+            vis_mask,
+            cert_cams,
+            use_merged_region_memory=use_merged_region_memory,
+        )
+        obs_flat = obs_cav.ravel()
+        zmax_flat = zmax_cav.ravel()
+
+        # Exact interior polygon mask & edge distance when registered with mask/polygon geometry
+        has_interior_poly = bool(
+            receptacle.interior_polygon_xy_m is not None and len(receptacle.interior_polygon_xy_m) >= 3
+        )
+        if has_interior_poly:
+            in_poly_mask, poly_wall_margins = _points_in_polygon_and_edge_dist(
+                grid_xy,
+                receptacle.interior_polygon_xy_m,  # type: ignore[arg-type]
+            )
+            vis_frac = float(np.mean(vis_mask[in_poly_mask])) if np.any(in_poly_mask) else 0.0
+        else:
+            in_poly_mask = np.ones(len(grid_xy), dtype=bool)
+            poly_wall_margins = None
+            vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
+
+        # Build optional workspace-reach constraint mask (bounds intersected with union of reach circles)
+        reach_mask = np.ones(len(grid_xy), dtype=bool)
+        reach_filter_applied = False
+        if reachable_xy_bounds_m is not None:
+            rb = [float(v) for v in reachable_xy_bounds_m]
+            if len(rb) != 4 or not all(math.isfinite(v) for v in rb):
+                raise ValueError("reachable_xy_bounds_m must be 4 finite floats (x_min, x_max, y_min, y_max)")
+            rx0, rx1 = min(rb[0], rb[1]), max(rb[0], rb[1])
+            ry0, ry1 = min(rb[2], rb[3]), max(rb[2], rb[3])
+            reach_mask &= (
+                (grid_xy[:, 0] >= rx0 - 1e-9)
+                & (grid_xy[:, 0] <= rx1 + 1e-9)
+                & (grid_xy[:, 1] >= ry0 - 1e-9)
+                & (grid_xy[:, 1] <= ry1 + 1e-9)
+            )
+            reach_filter_applied = True
+        if reachable_circles_xy_m is not None:
+            circles_list = list(reachable_circles_xy_m)
+            if circles_list:
+                circ_union = np.zeros(len(grid_xy), dtype=bool)
+                for c_spec in circles_list:
+                    if not isinstance(c_spec, Mapping) or "center_xy_m" not in c_spec or "max_radius_m" not in c_spec:
+                        raise ValueError("Each reachable_circles_xy_m entry requires center_xy_m and max_radius_m")
+                    c_xy = c_spec["center_xy_m"]
+                    if len(c_xy) < 2:
+                        raise ValueError("reachable_circles_xy_m center_xy_m requires (x, y)")
+                    bx_r, by_r = float(c_xy[0]), float(c_xy[1])
+                    r_max = float(c_spec["max_radius_m"])
+                    r_min = float(c_spec.get("min_radius_m", 0.0) or 0.0)
+                    if not (math.isfinite(bx_r) and math.isfinite(by_r) and math.isfinite(r_max) and math.isfinite(r_min)):
+                        raise ValueError("reachable_circles_xy_m parameters must be finite")
+                    if r_max <= 0.0 or r_min < 0.0 or r_min > r_max:
+                        raise ValueError("reachable_circles_xy_m requires 0 <= min_radius_m <= max_radius_m and max_radius_m > 0")
+                    d_c = np.hypot(grid_xy[:, 0] - bx_r, grid_xy[:, 1] - by_r)
+                    circ_union |= (d_c >= r_min - 1e-9) & (d_c <= r_max + 1e-9)
+                reach_mask &= circ_union
+                reach_filter_applied = True
+        reachable_cell_count = int(np.sum(in_poly_mask & reach_mask))
+
+        # Collect occupied interior obstacle XY points (above floor + 15 mm, excluding robot capsules)
+        occ_z_thr = floor_z + 0.015
+        occ_cell_mask = in_poly_mask & obs_flat & (zmax_flat > occ_z_thr)
+        # Subtract baseline static interior heightfield if available so container bottom ribs/liners aren't obstacles
+        base_hf = self._region_baseline_heightfields.get(rid)
+        if base_hf is not None and np.any(occ_cell_mask):
+            bz_g, bo_g = base_hf
+            ox0_b, _, oy0_b, _ = receptacle.outer_bounds_xy_m
+            cand_idx = np.flatnonzero(occ_cell_mask)
+            bix = np.floor((grid_xy[cand_idx, 0] - ox0_b) / 0.005).astype(int)
+            biy = np.floor((grid_xy[cand_idx, 1] - oy0_b) / 0.005).astype(int)
+            in_b = (bix >= 0) & (bix < bz_g.shape[0]) & (biy >= 0) & (biy < bz_g.shape[1])
+            still_occ = np.ones(len(cand_idx), dtype=bool)
+            if np.any(in_b):
+                ib_i = np.flatnonzero(in_b)
+                b_obs = bo_g[bix[ib_i], biy[ib_i]]
+                b_z = bz_g[bix[ib_i], biy[ib_i]]
+                # Keep if raised >= 14mm above empty baseline OR above floor + 15mm where baseline wasn't observed
+                raised = (~b_obs) | ((zmax_flat[cand_idx[ib_i]] - b_z) >= 0.014)
+                still_occ[ib_i] = raised
+            occ_cell_mask[cand_idx[~still_occ]] = False
+
+        occ_xy_list: list[np.ndarray] = []
+        if np.any(occ_cell_mask):
+            occ_xy_list.append(grid_xy[occ_cell_mask])
+
+        # Also incorporate MVCC VolumetricClearanceField interior obstacles when available
+        if clearance_field is not None and hasattr(clearance_field, "get_occupied_points_world"):
+            try:
+                cf_pts = clearance_field.get_occupied_points_world(
+                    field_version=clearance_field_version,
+                    exclude_support_z_m=occ_z_thr,
+                    robot_link_capsules_world=robot_link_capsules_world,
+                )
+            except KeyError:
+                cf_pts = np.empty((0, 3), dtype=np.float64)
+            if len(cf_pts) > 0:
+                in_cav = (
+                    (cf_pts[:, 0] >= in_x0 + 0.004)
+                    & (cf_pts[:, 0] <= in_x1 - 0.004)
+                    & (cf_pts[:, 1] >= in_y0 + 0.004)
+                    & (cf_pts[:, 1] <= in_y1 - 0.004)
+                    & (cf_pts[:, 2] <= z_hi_cav)
+                )
+                if np.any(in_cav):
+                    cf_cav_xy = cf_pts[in_cav, :2]
+                    if has_interior_poly:
+                        cf_in_p, _ = _points_in_polygon_and_edge_dist(
+                            cf_cav_xy,
+                            receptacle.interior_polygon_xy_m,  # type: ignore[arg-type]
+                        )
+                        cf_cav_xy = cf_cav_xy[cf_in_p]
+                    if len(cf_cav_xy) > 0:
+                        occ_xy_list.append(cf_cav_xy)
+
+        occ_xy = np.vstack(occ_xy_list) if occ_xy_list else np.empty((0, 2), dtype=np.float64)
+
+        # Evaluate every interior candidate cell
+        if has_interior_poly and poly_wall_margins is not None:
+            wall_margins = np.where(in_poly_mask, poly_wall_margins, -1.0)
+        else:
+            wall_margins = np.minimum(
+                np.minimum(grid_xy[:, 0] - in_x0, in_x1 - grid_xy[:, 0]),
+                np.minimum(grid_xy[:, 1] - in_y0, in_y1 - grid_xy[:, 1]),
+            )
+        max_possible_wall = float(np.max(wall_margins[in_poly_mask])) if np.any(in_poly_mask) else 0.0
+        if pack_mode == "tight":
+            eff_wall_req = min(
+                float(min_wall_margin_m),
+                max(0.005, 0.45 * item_min_half),
+                max(0.0, max_possible_wall - 1e-4),
+            )
+            req_clr = max(0.008, min(float(min_clearance_m), max(0.008, 0.55 * item_min_half)))
+            min_slot_sep = max(min(item_dx, item_dy) + 0.006, 0.022)
+        else:
+            req_wall_m = float(min_wall_margin_m)
+            # If receptacle is narrower than 2 * min_wall_margin_m, relax to half-width so center remains feasible
+            eff_wall_req = min(req_wall_m, max(0.0, max_possible_wall - 1e-4))
+            req_clr = max(float(min_clearance_m), 0.5 * item_r)
+            min_slot_sep = max(2.0 * item_r, 0.035)
+
+        if len(occ_xy) > 0:
+            diff = grid_xy[:, None, :] - occ_xy[None, :, :]
+            dists = np.sqrt(np.min(np.sum(diff * diff, axis=2), axis=1))
+        else:
+            dists = np.full(len(grid_xy), 0.25, dtype=np.float64)
+
+        eff_clearance = np.minimum(dists, wall_margins + 0.025)
+        unconstrained_floor_feasible = in_poly_mask & vis_mask & (wall_margins >= eff_wall_req) & (dists >= req_clr)
+        feasible = unconstrained_floor_feasible & reach_mask
+        floor_filtered_by_reach = int(np.sum(unconstrained_floor_feasible & (~reach_mask)))
+
+        # Fail closed when cavity is occluded before proposing any floor or stacked slots
+        if not np.any(feasible) and vis_frac < 0.25:
+            return DropSlotProposalVerdict(
+                decision="occluded_unknown",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=round(vis_frac, 4),
+                receptacle=receptacle,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason="receptacle_cavity_occluded_cannot_certify_drop_slots",
+                missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                    target_entity_id=None,
+                    region_id=rid,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        receptacle.center_xy_m[0],
+                        receptacle.center_xy_m[1],
+                        rim_z + 0.32,
+                    ),
+                    reason=f"Inspect interior of '{rid}' from above to find collision-free drop slots.",
+                ),
+                metrics={
+                    "occupied_interior_cells": int(len(occ_xy)),
+                    "visible_cavity_fraction": round(vis_frac, 4),
+                    "packing_mode": pack_mode,
+                    "allow_stable_stacking": bool(allow_stable_stacking),
+                    "reach_filter_applied": bool(reach_filter_applied),
+                    "reachable_cell_count": int(reachable_cell_count),
+                    "filtered_out_by_reach_count": int(floor_filtered_by_reach),
+                    "has_interior_polygon": bool(has_interior_poly),
+                },
+            )
+
+        cx_r, cy_r = receptacle.center_xy_m
+        dist_center = np.hypot(grid_xy[:, 0] - cx_r, grid_xy[:, 1] - cy_r)
+        if pack_mode == "tight":
+            scores = 0.30 * np.minimum(dists, 0.06) + 0.25 * dist_center + 0.15 * np.minimum(wall_margins, 0.04)
+        else:
+            scores = eff_clearance + 0.45 * wall_margins - 0.12 * dist_center
+
+        max_slots_i = max(1, int(max_slots))
+        release_z = (rim_z + 0.035) if receptacle.mode == "container" else (floor_z + 0.045)
+        chosen: list[DropSlot3D] = []
+        chosen_xy: list[np.ndarray] = []
+        cand_indices = np.flatnonzero(feasible)
+        if len(cand_indices) > 0:
+            order = cand_indices[np.argsort(scores[cand_indices])[::-1]]
+            for idx_c in order:
+                if len(chosen) >= max_slots_i:
+                    break
+                xy_c = grid_xy[idx_c]
+                if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
+                    continue
+                local_z = float(zmax_flat[idx_c]) if obs_flat[idx_c] and np.isfinite(zmax_flat[idx_c]) else floor_z
+                drop_z = max(floor_z + 0.020, min(rim_z + 0.015, local_z + 0.015))
+                chosen_xy.append(xy_c)
+                chosen.append(
+                    DropSlot3D(
+                        slot_index=len(chosen),
+                        drop_xyz_m=(round(float(xy_c[0]), 5), round(float(xy_c[1]), 5), round(float(drop_z), 5)),
+                        release_z_m=round(float(release_z), 5),
+                        wall_margin_m=round(float(wall_margins[idx_c]), 5),
+                        clearance_m=round(float(dists[idx_c]), 5),
+                        visibility="visible",
+                        score=round(float(scores[idx_c]), 5),
+                        certifying_camera_id=cert_cams[idx_c],
+                        is_stacked=False,
+                        placement_mode="floor",
+                        support_surface_z_m=round(float(local_z), 5),
+                        slot_tier="bare_surface",
+                    )
+                )
+
+        # Optional flat-top stable second-layer stacking when floor slots are exhausted or below max_slots
+        stacked_candidates_checked = 0
+        stacked_filtered_by_reach = 0
+        if bool(allow_stable_stacking) and len(chosen) < max_slots_i and vis_frac >= 0.25:
+            vis_grid = vis_mask.reshape(nx, ny)
+            stab_r = max(0.014, min(0.024, 0.50 * item_min_half))
+            r_cells = max(1, int(round(stab_r / pitch)))
+            dr_vals = np.arange(-r_cells, r_cells + 1)
+            dgx, dgy = np.meshgrid(dr_vals, dr_vals, indexing="ij")
+            disk_rel = (dgx * pitch) ** 2 + (dgy * pitch) ** 2 <= (stab_r * stab_r + 1e-9)
+            disk_dx = dgx[disk_rel]
+            disk_dy = dgy[disk_rel]
+            disk_total = max(1, int(len(disk_dx)))
+
+            stack_cands: list[tuple[float, int, float, float]] = []  # (score, flat_idx, support_z, stack_clr)
+            min_floor_score = min((s.score for s in chosen), default=None)
+
+            for ix_c in range(nx):
+                for iy_c in range(ny):
+                    if not (obs_cav[ix_c, iy_c] and vis_grid[ix_c, iy_c]):
+                        continue
+                    idx_f = ix_c * ny + iy_c
+                    if not in_poly_mask[idx_f]:
+                        continue
+                    z_c = float(zmax_cav[ix_c, iy_c])
+                    if not np.isfinite(z_c) or z_c <= occ_z_thr or z_c > stack_z_cap:
+                        continue
+                    w_m = float(wall_margins[idx_f])
+                    if w_m < eff_wall_req:
+                        continue
+                    stacked_candidates_checked += 1
+
+                    # Inspect local support disk for flatness and absence of edge drop-offs / taller spikes
+                    px_i = ix_c + disk_dx
+                    py_i = iy_c + disk_dy
+                    in_g = (px_i >= 0) & (px_i < nx) & (py_i >= 0) & (py_i < ny)
+                    if not np.any(in_g):
+                        continue
+                    px_v = px_i[in_g]
+                    py_v = py_i[in_g]
+                    obs_d = obs_cav[px_v, py_v]
+                    obs_cnt = int(np.sum(obs_d))
+                    if (float(obs_cnt) / float(disk_total)) < 0.70 or obs_cnt < 4:
+                        continue
+                    zs_d = zmax_cav[px_v[obs_d], py_v[obs_d]]
+                    z_d_max = float(np.max(zs_d))
+                    z_d_min = float(np.min(zs_d))
+                    z_d_std = float(np.std(zs_d))
+                    if (z_d_max - z_c) > 0.010 or (z_c - z_d_min) > 0.012:
+                        continue
+                    if (z_d_max - z_d_min) > 0.014 or z_d_std > 0.006:
+                        continue
+
+                    # Check horizontal clearance against even-taller neighboring obstacles above this support surface
+                    higher_mask = in_poly_mask & obs_flat & (zmax_flat > (z_c + 0.012))
+                    if np.any(higher_mask):
+                        h_xy = grid_xy[higher_mask]
+                        h_clr = float(np.min(np.hypot(h_xy[:, 0] - grid_xy[idx_f, 0], h_xy[:, 1] - grid_xy[idx_f, 1])))
+                        if h_clr < req_clr:
+                            continue
+                    else:
+                        h_clr = min(w_m + 0.025, 0.25)
+
+                    if not reach_mask[idx_f]:
+                        stacked_filtered_by_reach += 1
+                        continue
+
+                    # Rank flatter, lower, wall-cleared support surfaces higher (strictly below floor slots)
+                    flatness_bonus = max(0.0, 1.0 - (z_d_std / 0.006))
+                    h_above_floor = max(0.0, z_c - floor_z)
+                    raw_s = 0.05 * flatness_bonus + 0.25 * min(w_m, 0.06) + 0.15 * min(h_clr, 0.06) - 0.15 * h_above_floor - 0.04 * float(dist_center[idx_f])
+                    if min_floor_score is not None:
+                        raw_s = min(raw_s, float(min_floor_score) - 0.05)
+                    stack_cands.append((float(raw_s), idx_f, z_c, float(h_clr)))
+
+            stack_cands.sort(key=lambda item: item[0], reverse=True)
+            for s_score, idx_f, sup_z_c, h_clr in stack_cands:
+                if len(chosen) >= max_slots_i:
+                    break
+                xy_c = grid_xy[idx_f]
+                if any(float(np.linalg.norm(xy_c - prev_xy)) < min_slot_sep for prev_xy in chosen_xy):
+                    continue
+                drop_z_s = sup_z_c + 0.015
+                rel_z_s = max(release_z, sup_z_c + 0.045)
+                chosen_xy.append(xy_c)
+                chosen.append(
+                    DropSlot3D(
+                        slot_index=len(chosen),
+                        drop_xyz_m=(round(float(xy_c[0]), 5), round(float(xy_c[1]), 5), round(float(drop_z_s), 5)),
+                        release_z_m=round(float(rel_z_s), 5),
+                        wall_margin_m=round(float(wall_margins[idx_f]), 5),
+                        clearance_m=round(float(h_clr), 5),
+                        visibility="visible",
+                        score=round(float(s_score), 5),
+                        certifying_camera_id=cert_cams[idx_f],
+                        is_stacked=True,
+                        placement_mode="stable_stack",
+                        support_surface_z_m=round(float(sup_z_c), 5),
+                        slot_tier="stacked_fallback",
+                    )
+                )
+
+        # Strictly order all bare_surface slots ahead of any stacked_fallback slots and re-index
+        if chosen:
+            chosen.sort(key=lambda s: (0 if s.slot_tier == "bare_surface" else 1, -float(s.score)))
+            chosen = [
+                DropSlot3D(
+                    slot_index=i_s,
+                    drop_xyz_m=s.drop_xyz_m,
+                    release_z_m=s.release_z_m,
+                    wall_margin_m=s.wall_margin_m,
+                    clearance_m=s.clearance_m,
+                    visibility=s.visibility,
+                    score=s.score,
+                    certifying_camera_id=s.certifying_camera_id,
+                    is_stacked=s.is_stacked,
+                    placement_mode=s.placement_mode,
+                    support_surface_z_m=s.support_surface_z_m,
+                    slot_tier=s.slot_tier,
+                )
+                for i_s, s in enumerate(chosen)
+            ]
+
+        filtered_out_by_reach_count = int(floor_filtered_by_reach + stacked_filtered_by_reach)
+        if not chosen:
+            is_unreachable = bool(
+                reach_filter_applied and (filtered_out_by_reach_count > 0 or reachable_cell_count == 0)
+            )
+            return DropSlotProposalVerdict(
+                decision="unreachable" if is_unreachable else "full",
+                region_id=rid,
+                slots=(),
+                visible_cavity_fraction=round(vis_frac, 4),
+                receptacle=receptacle,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason=(
+                    "no_reachable_interior_drop_slot_available"
+                    if is_unreachable
+                    else (
+                        "no_collision_free_or_stable_stack_drop_slot_available"
+                        if bool(allow_stable_stacking)
+                        else "no_collision_free_interior_drop_slot_available"
+                    )
+                ),
+                metrics={
+                    "occupied_interior_cells": int(len(occ_xy)),
+                    "visible_cavity_fraction": round(vis_frac, 4),
+                    "required_clearance_m": round(req_clr, 5),
+                    "required_wall_margin_m": round(eff_wall_req, 5),
+                    "packing_mode": pack_mode,
+                    "allow_stable_stacking": bool(allow_stable_stacking),
+                    "max_stack_height_m": round(float(eff_stack_h), 5) if bool(allow_stable_stacking) else None,
+                    "stacked_candidates_checked": int(stacked_candidates_checked),
+                    "reach_filter_applied": bool(reach_filter_applied),
+                    "reachable_cell_count": int(reachable_cell_count),
+                    "filtered_out_by_reach_count": int(filtered_out_by_reach_count),
+                    "has_interior_polygon": bool(has_interior_poly),
+                },
+            )
+
+        floor_cnt = sum(1 for s in chosen if not s.is_stacked)
+        stacked_cnt = sum(1 for s in chosen if s.is_stacked)
+        if stacked_cnt == 0:
+            ok_reason = "collision_free_drop_slots_certified"
+        elif floor_cnt == 0:
+            ok_reason = "stable_stack_drop_slots_certified"
+        else:
+            ok_reason = "collision_free_and_stacked_drop_slots_certified"
+
+        return DropSlotProposalVerdict(
+            decision="ok",
+            region_id=rid,
+            slots=tuple(chosen),
+            visible_cavity_fraction=round(vis_frac, 4),
+            receptacle=receptacle,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            reason=ok_reason,
+            metrics={
+                "occupied_interior_cells": int(len(occ_xy)),
+                "feasible_cell_count": int(len(cand_indices)),
+                "item_radius_m": round(float(item_r), 5),
+                "visible_cavity_fraction": round(vis_frac, 4),
+                "packing_mode": pack_mode,
+                "allow_stable_stacking": bool(allow_stable_stacking),
+                "floor_slot_count": int(floor_cnt),
+                "stacked_slot_count": int(stacked_cnt),
+                "bare_surface_slot_count": int(floor_cnt),
+                "stacked_fallback_slot_count": int(stacked_cnt),
+                "required_clearance_m": round(req_clr, 5),
+                "required_wall_margin_m": round(eff_wall_req, 5),
+                "used_merged_region_memory": used_region_mem is not None,
+                "merged_region_observation_revision": (
+                    int(used_region_mem.observation_cursor.revision) if used_region_mem is not None else None
+                ),
+                "reach_filter_applied": bool(reach_filter_applied),
+                "reachable_cell_count": int(reachable_cell_count),
+                "filtered_out_by_reach_count": int(filtered_out_by_reach_count),
+                "has_interior_polygon": bool(has_interior_poly),
+            },
+        )
+
