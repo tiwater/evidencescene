@@ -90,8 +90,7 @@ def _fast_lab_signature(rgb_u8: np.ndarray, *, max_samples: int = 256, bins: int
         return (0.0, 128.0, 128.0), tuple(0.0 for _ in range(3 * bins))
     flat = arr.reshape(-1, 3)
     if len(flat) > max_samples:
-        step = max(1, len(flat) // max_samples)
-        flat = flat[::step][:max_samples]
+        flat = flat[np.linspace(0, len(flat) - 1, max_samples, dtype=np.intp)]
     flat_u8 = np.ascontiguousarray(flat, dtype=np.uint8).reshape(1, -1, 3)
     lab_u8 = cv2.cvtColor(flat_u8, cv2.COLOR_RGB2LAB).reshape(-1, 3)
     mean_arr = lab_u8.mean(axis=0, dtype=np.float64)

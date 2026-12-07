@@ -14,7 +14,6 @@ Implements ``VolumetricClearanceField`` and ``check_swept_clearance``:
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
 import hashlib
 import math
 import threading
@@ -24,8 +23,33 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 from scipy.spatial import cKDTree
-from scipy.spatial.transform import Rotation, Slerp
 
+from evidencescene.volumetric.clearance_primitives import (
+    CLEARANCE_DECISIONS,
+    HELD_OBB_FRAMES,
+    UNKNOWN_POLICIES,
+    Capsule3D,
+    SweptCollisionVerdict,
+    SweptSegmentResult,
+    _OFFSETS_27,
+    _ClearanceFieldSnapshot,
+    _box_sdf_points,
+    _capsule_sdf_points,
+    _classify_probes_in_localized_exclude_mask,
+    _classify_probes_observed_free,
+    _classify_probes_observed_free_detailed,
+    _freeze_view_adapter,
+    _interpolate_se3_segment,
+    _normalize_waypoint_se3,
+    _obb_local_probes,
+    _obb_local_probes_from_parts,
+    _pack_voxel_keys,
+    _view_calibration_sig,
+    _view_content_sig,
+    mask_points_in_world_capsules,
+    normalize_world_capsules,
+    robot_capsule_pad_m,
+)
 from evidencescene.volumetric.geometry_ops import (
     _backproject_view_points,
     _classify_swept_collision_phase,
@@ -37,643 +61,6 @@ from evidencescene.volumetric.graph_types import (
     OrientedBox3D,
     _cursor_to_dict,
 )
-
-CLEARANCE_DECISIONS = frozenset({"clear", "blocked", "unknown"})
-UNKNOWN_POLICIES = frozenset({"conservative", "allow_unknown_with_ratio"})
-HELD_OBB_FRAMES = frozenset({"tool", "world"})
-
-
-@dataclass(frozen=True)
-class Capsule3D:
-    """Rigid capsule expressed in the tool/effector local frame."""
-
-    p0_local_m: tuple[float, float, float]
-    p1_local_m: tuple[float, float, float]
-    radius_m: float
-
-    def __post_init__(self) -> None:
-        p0 = np.asarray(self.p0_local_m, dtype=np.float64).reshape(3)
-        p1 = np.asarray(self.p1_local_m, dtype=np.float64).reshape(3)
-        if not (np.isfinite(p0).all() and np.isfinite(p1).all()):
-            raise ValueError("Capsule3D endpoints must contain finite 3D coordinates")
-        rad = float(self.radius_m)
-        if not math.isfinite(rad) or rad < 0.0:
-            raise ValueError("Capsule3D radius_m must be finite and non-negative")
-        object.__setattr__(self, "p0_local_m", (float(p0[0]), float(p0[1]), float(p0[2])))
-        object.__setattr__(self, "p1_local_m", (float(p1[0]), float(p1[1]), float(p1[2])))
-        object.__setattr__(self, "radius_m", rad)
-
-    def spine_samples_local(self, step_m: float = 0.015) -> np.ndarray:
-        """Return ``(K, 3)`` points spaced along the capsule spine in local frame."""
-        p0 = np.asarray(self.p0_local_m, dtype=np.float64)
-        p1 = np.asarray(self.p1_local_m, dtype=np.float64)
-        length = float(np.linalg.norm(p1 - p0))
-        if length <= 1e-6:
-            return p0.reshape(1, 3)
-        n = max(2, int(math.ceil(length / max(float(step_m), 0.005))) + 1)
-        ts = np.linspace(0.0, 1.0, n)[:, None]
-        return (1.0 - ts) * p0[None, :] + ts * p1[None, :]
-
-    def shell_probes_local(self, step_m: float = 0.025) -> np.ndarray:
-        """Return compact local points covering spine + radial perimeter for free-space checks."""
-        spine = self.spine_samples_local(step_m=step_m)
-        if self.radius_m <= 0.004:
-            return spine
-        r = 0.72 * self.radius_m
-        offsets = np.array(
-            [
-                [r, 0.0, 0.0],
-                [-r, 0.0, 0.0],
-                [0.0, r, 0.0],
-                [0.0, -r, 0.0],
-                [0.0, 0.0, r],
-                [0.0, 0.0, -r],
-            ],
-            dtype=np.float64,
-        )
-        # Attach radial shell probes at endpoints and midpoint
-        key_idx = sorted({0, len(spine) // 2, len(spine) - 1})
-        shells = [spine]
-        for idx in key_idx:
-            shells.append(spine[idx][None, :] + offsets)
-        return np.vstack(shells)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "p0_local_m": [round(float(v), 5) for v in self.p0_local_m],
-            "p1_local_m": [round(float(v), 5) for v in self.p1_local_m],
-            "radius_m": round(float(self.radius_m), 5),
-        }
-
-
-@dataclass(frozen=True)
-class SweptSegmentResult:
-    """Clearance receipt for one swept segment ``[waypoints[i] -> waypoints[i+1]]``."""
-
-    segment_index: int
-    status: str  # "clear" | "blocked" | "unknown"
-    min_clearance_m: float | None
-    observed_free_ratio: float
-    occupied_voxel_count: int
-    unobserved_voxel_count: int
-    first_contact_xyz_m: tuple[float, float, float] | None
-    blocking_entity_id: str | None
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "segment_index": int(self.segment_index),
-            "status": self.status,
-            "min_clearance_m": round(float(self.min_clearance_m), 5) if self.min_clearance_m is not None else None,
-            "observed_free_ratio": round(float(self.observed_free_ratio), 4),
-            "occupied_voxel_count": int(self.occupied_voxel_count),
-            "unobserved_voxel_count": int(self.unobserved_voxel_count),
-            "first_contact_xyz_m": [round(float(v), 5) for v in self.first_contact_xyz_m] if self.first_contact_xyz_m is not None else None,
-            "blocking_entity_id": self.blocking_entity_id,
-        }
-
-
-@dataclass(frozen=True)
-class SweptCollisionVerdict:
-    """Evidence-aware 3D swept collision & tri-state clearance verdict."""
-
-    decision: str  # "clear" | "blocked" | "unknown"
-    cursor: Any
-    safe_travel_fraction: float
-    safe_travel_distance_m: float
-    total_path_length_m: float
-    min_clearance_m: float | None
-    observed_free_ratio: float
-    first_blocking_segment: int | None
-    first_blocking_xyz_m: tuple[float, float, float] | None
-    blocking_entity_id: str | None
-    segments: tuple[SweptSegmentResult, ...]
-    reobservation_hint: Any | None
-    latency_ms: float
-    reason: str
-    metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
-    collision_phase: str | None = None  # "transit" | "terminal_target" | None
-    distance_to_goal_m: float | None = None
-
-    def __post_init__(self) -> None:
-        if self.decision not in CLEARANCE_DECISIONS:
-            raise ValueError(f"Invalid clearance decision {self.decision!r}")
-        object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
-
-    def to_dict(self) -> dict[str, Any]:
-        hint_d = (
-            self.reobservation_hint.to_dict()
-            if hasattr(self.reobservation_hint, "to_dict")
-            else (dict(self.reobservation_hint) if isinstance(self.reobservation_hint, Mapping) else None)
-        )
-        return {
-            "decision": self.decision,
-            "cursor": _cursor_to_dict(self.cursor),
-            "safe_travel_fraction": round(float(self.safe_travel_fraction), 5),
-            "safe_travel_distance_m": round(float(self.safe_travel_distance_m), 5),
-            "total_path_length_m": round(float(self.total_path_length_m), 5),
-            "min_clearance_m": round(float(self.min_clearance_m), 5) if self.min_clearance_m is not None else None,
-            "observed_free_ratio": round(float(self.observed_free_ratio), 4),
-            "first_blocking_segment": self.first_blocking_segment,
-            "first_blocking_xyz_m": [round(float(v), 5) for v in self.first_blocking_xyz_m] if self.first_blocking_xyz_m is not None else None,
-            "blocking_entity_id": self.blocking_entity_id,
-            "collision_phase": self.collision_phase,
-            "distance_to_goal_m": round(float(self.distance_to_goal_m), 5) if self.distance_to_goal_m is not None else None,
-            "segments": [seg.to_dict() for seg in self.segments],
-            "reobservation_hint": hint_d,
-            "latency_ms": round(float(self.latency_ms), 4),
-            "reason": self.reason,
-            "metrics": dict(self.metrics),
-        }
-
-
-def _pack_voxel_keys(ijk: np.ndarray) -> np.ndarray:
-    """Pack int32 ``(N, 3)`` voxel coordinates (in ``[-500000, +500000]``) into unique int64 keys."""
-    arr = np.asarray(ijk, dtype=np.int64)
-    off = 1 << 20
-    return ((arr[:, 0] + off) << 42) | ((arr[:, 1] + off) << 21) | (arr[:, 2] + off)
-
-
-_OFFSETS_27 = np.array(
-    [[dx, dy, dz] for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)],
-    dtype=np.int32,
-)
-
-
-def _normalize_waypoint_se3(wp: np.ndarray | Sequence[float]) -> np.ndarray:
-    arr = np.asarray(wp, dtype=np.float64)
-    if arr.shape == (3,):
-        if not np.isfinite(arr).all():
-            raise ValueError("Waypoint 3D position must be finite")
-        T = np.eye(4, dtype=np.float64)
-        T[:3, 3] = arr
-        return T
-    if arr.shape == (4, 4):
-        if not np.isfinite(arr).all():
-            raise ValueError("Waypoint 4x4 SE(3) transform must be finite")
-        R_in = arr[:3, :3]
-        # Fast path: skip SVD when R_in is already a valid orthonormal rotation matrix
-        if float(np.max(np.abs(R_in.T @ R_in - np.eye(3)))) < 1e-5 and float(np.linalg.det(R_in)) > 0.0:
-            rot = R_in
-        else:
-            u, _, vt = np.linalg.svd(R_in)
-            rot = u @ vt
-            if float(np.linalg.det(rot)) < 0.0:
-                u[:, -1] *= -1.0
-                rot = u @ vt
-        T = np.eye(4, dtype=np.float64)
-        T[:3, :3] = rot
-        T[:3, 3] = arr[:3, 3]
-        return T
-    raise ValueError(f"Waypoint must have shape (3,) or (4, 4), got {arr.shape}")
-
-
-def _interpolate_se3_segment(
-    T0: np.ndarray,
-    T1: np.ndarray,
-    *,
-    step_m: float,
-    rot_step_rad: float = 0.12,
-    held_radius_m: float = 0.0,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """Interpolate SE(3) poses along ``[T0 -> T1]`` using linear translation + exact SO(3) geodesic (SLERP).
-
-    Returns ``(rots (P, 3, 3), trans (P, 3), alphas (P,), seg_len_m)``.
-    """
-    p0 = T0[:3, 3]
-    p1 = T1[:3, 3]
-    seg_len = float(np.linalg.norm(p1 - p0))
-    R0 = T0[:3, :3]
-    R1 = T1[:3, :3]
-    dR = R0.T @ R1
-    tr = float(np.clip(0.5 * (dR[0, 0] + dR[1, 1] + dR[2, 2] - 1.0), -1.0, 1.0))
-    ang = float(math.acos(tr))
-
-    eff_arc = ang * max(0.0, float(held_radius_m))
-    n_trans = int(math.ceil(max(seg_len, eff_arc) / max(float(step_m), 0.003)))
-    n_rot = int(math.ceil(ang / max(float(rot_step_rad), 0.02))) if ang > 1e-4 else 0
-    n_steps = max(1, n_trans, n_rot)
-    ts = np.linspace(0.0, 1.0, n_steps + 1)
-
-    if ang <= 1e-5:
-        rots = np.repeat(R0[None, :, :], len(ts), axis=0)
-    elif ang < (math.pi - 1e-3):
-        # Exact SO(3) geodesic Rodrigues formula R0 @ exp(t * log(R0.T @ R1)) == quaternion SLERP, 40x faster!
-        s_ang = math.sin(ang)
-        ax = np.array([dR[2, 1] - dR[1, 2], dR[0, 2] - dR[2, 0], dR[1, 0] - dR[0, 1]], dtype=np.float64) / (2.0 * s_ang)
-        K = np.array([[0.0, -ax[2], ax[1]], [ax[2], 0.0, -ax[0]], [-ax[1], ax[0], 0.0]], dtype=np.float64)
-        K2 = K @ K
-        thetas = ts * ang
-        sin_t = np.sin(thetas)[:, None, None]
-        one_minus_cos = (1.0 - np.cos(thetas))[:, None, None]
-        eye3 = np.eye(3, dtype=np.float64)[None, :, :]
-        d_rots = eye3 + sin_t * K[None, :, :] + one_minus_cos * K2[None, :, :]
-        rots = R0[None, :, :] @ d_rots
-    else:
-        slerp = Slerp([0.0, 1.0], Rotation.from_matrix(np.stack([R0, R1], axis=0)))
-        rots = np.asarray(slerp(ts).as_matrix(), dtype=np.float64)
-
-    trans = (1.0 - ts[:, None]) * p0[None, :] + ts[:, None] * p1[None, :]
-    return rots, trans, ts, seg_len
-
-
-def _obb_local_probes_from_parts(
-    center_local: np.ndarray,
-    rot_local: np.ndarray,
-    half_ext: np.ndarray,
-) -> np.ndarray:
-    """Return 15 representative points (center + 8 corners + 6 face centers) in tool local frame."""
-    hx, hy, hz = float(half_ext[0]), float(half_ext[1]), float(half_ext[2])
-    local_box = np.array(
-        [
-            [0.0, 0.0, 0.0],
-            [hx, hy, hz],
-            [hx, hy, -hz],
-            [hx, -hy, hz],
-            [hx, -hy, -hz],
-            [-hx, hy, hz],
-            [-hx, hy, -hz],
-            [-hx, -hy, hz],
-            [-hx, -hy, -hz],
-            [hx, 0.0, 0.0],
-            [-hx, 0.0, 0.0],
-            [0.0, hy, 0.0],
-            [0.0, -hy, 0.0],
-            [0.0, 0.0, hz],
-            [0.0, 0.0, -hz],
-        ],
-        dtype=np.float64,
-    )
-    return local_box @ rot_local.T + center_local[None, :]
-
-
-def _obb_local_probes(obb: OrientedBox3D) -> np.ndarray:
-    """Return 15 representative points (center + 8 corners + 6 face centers) in tool local frame."""
-    return _obb_local_probes_from_parts(
-        obb.center_array(),
-        obb.rotation_matrix(),
-        0.5 * obb.extents_array(),
-    )
-
-
-def _capsule_sdf_points(pts_world: np.ndarray, a_w: np.ndarray, b_w: np.ndarray, radius_m: float) -> np.ndarray:
-    """Signed distance from ``(N, 3)`` world points to a rigid capsule ``(a_w, b_w, radius_m)`` (<=0 inside)."""
-    ab = b_w - a_w
-    ab_sq = float(np.dot(ab, ab))
-    if ab_sq <= 1e-12:
-        return np.linalg.norm(pts_world - a_w[None, :], axis=1) - float(radius_m)
-    t = np.clip(((pts_world - a_w[None, :]) @ ab) / ab_sq, 0.0, 1.0)
-    proj = a_w[None, :] + t[:, None] * ab[None, :]
-    return np.linalg.norm(pts_world - proj, axis=1) - float(radius_m)
-
-
-def normalize_world_capsules(
-    capsules: Sequence[Capsule3D | Mapping[str, Any]] | None,
-) -> tuple[Capsule3D, ...]:
-    """Normalize a sequence of world-frame ``Capsule3D`` or dict specs into immutable ``Capsule3D`` tuples.
-
-    Dict specs may use either ``(p0_xyz_m, p1_xyz_m, radius_m)`` or ``(p0_local_m, p1_local_m, radius_m)``.
-    """
-    if not capsules:
-        return ()
-    out: list[Capsule3D] = []
-    for item in capsules:
-        if isinstance(item, Capsule3D):
-            out.append(item)
-        elif isinstance(item, Mapping):
-            p0 = item.get("p0_xyz_m", item.get("p0_local_m"))
-            p1 = item.get("p1_xyz_m", item.get("p1_local_m"))
-            if p0 is None or p1 is None or "radius_m" not in item:
-                raise ValueError("World capsule mapping requires p0_xyz_m/p1_xyz_m (or p0_local_m/p1_local_m) and radius_m")
-            out.append(
-                Capsule3D(
-                    p0_local_m=(float(p0[0]), float(p0[1]), float(p0[2])),
-                    p1_local_m=(float(p1[0]), float(p1[1]), float(p1[2])),
-                    radius_m=float(item["radius_m"]),
-                )
-            )
-        else:
-            raise TypeError(f"Expected Capsule3D or mapping for robot_link_capsules_world, got {type(item).__name__}")
-    return tuple(out)
-
-
-def mask_points_in_world_capsules(
-    pts_world: np.ndarray,
-    capsules: Sequence[Capsule3D],
-    *,
-    pad_m: float = 0.008,
-) -> np.ndarray:
-    """Return boolean mask ``(N,)`` where True iff world point lies within ``radius_m + pad_m`` of any capsule.
-
-    Uses a single global union-AABB prefilter followed by vectorized batched segment SDF so
-    articulated multi-finger hand arrays (>= 40–80 capsules) over wide-room point clouds (~180k pts)
-    execute in < 2 ms with zero truncation.
-    """
-    n = len(pts_world)
-    m = len(capsules)
-    if n == 0 or m == 0:
-        return np.zeros((n,), dtype=bool)
-    hit = np.zeros((n,), dtype=bool)
-    pad = max(0.0, float(pad_m))
-
-    a_arr = np.empty((m, 3), dtype=np.float64)
-    b_arr = np.empty((m, 3), dtype=np.float64)
-    r_arr = np.empty((m,), dtype=np.float64)
-    for i, cap in enumerate(capsules):
-        a_arr[i] = cap.p0_local_m
-        b_arr[i] = cap.p1_local_m
-        r_arr[i] = float(cap.radius_m) + pad
-
-    lo_all = np.minimum(a_arr, b_arr) - r_arr[:, None]
-    hi_all = np.maximum(a_arr, b_arr) + r_arr[:, None]
-    u_lo = lo_all.min(axis=0)
-    u_hi = hi_all.max(axis=0)
-
-    in_union = (
-        (pts_world[:, 0] >= u_lo[0]) & (pts_world[:, 0] <= u_hi[0])
-        & (pts_world[:, 1] >= u_lo[1]) & (pts_world[:, 1] <= u_hi[1])
-        & (pts_world[:, 2] >= u_lo[2]) & (pts_world[:, 2] <= u_hi[2])
-    )
-    if not np.any(in_union):
-        return hit
-
-    cand_idx = np.flatnonzero(in_union)
-    sub = pts_world[cand_idx]
-    k = len(sub)
-    if k * m <= 260_000:
-        # Single vectorized (K, M, 3) segment-distance check (zero Python loop over capsules!)
-        ab = b_arr - a_arr  # (M, 3)
-        ab_len2 = np.sum(ab * ab, axis=1)  # (M,)
-        safe_len2 = np.where(ab_len2 > 1e-12, ab_len2, 1.0)
-        ap = sub[:, None, :] - a_arr[None, :, :]  # (K, M, 3)
-        t = np.sum(ap * ab[None, :, :], axis=2) / safe_len2[None, :]
-        t = np.where(ab_len2[None, :] > 1e-12, np.clip(t, 0.0, 1.0), 0.0)
-        closest = a_arr[None, :, :] + t[:, :, None] * ab[None, :, :]
-        diff = sub[:, None, :] - closest
-        d2 = np.sum(diff * diff, axis=2)
-        r_thr2 = (r_arr + 1e-6) ** 2
-        sub_hit = np.any(d2 <= r_thr2[None, :], axis=1)
-        if np.any(sub_hit):
-            hit[cand_idx[sub_hit]] = True
-        return hit
-
-    sub_hit = np.zeros((k,), dtype=bool)
-    for i in range(m):
-        lo = lo_all[i]
-        hi = hi_all[i]
-        c_i = (
-            (~sub_hit)
-            & (sub[:, 0] >= lo[0]) & (sub[:, 0] <= hi[0])
-            & (sub[:, 1] >= lo[1]) & (sub[:, 1] <= hi[1])
-            & (sub[:, 2] >= lo[2]) & (sub[:, 2] <= hi[2])
-        )
-        if np.any(c_i):
-            idx_i = np.flatnonzero(c_i)
-            inside = _capsule_sdf_points(sub[idx_i], a_arr[i], b_arr[i], float(r_arr[i])) <= 1e-6
-            if np.any(inside):
-                sub_hit[idx_i[inside]] = True
-    if np.any(sub_hit):
-        hit[cand_idx[sub_hit]] = True
-    return hit
-
-
-def _box_sdf_points(pts_world: np.ndarray, obb_center_w: np.ndarray, obb_rot_w: np.ndarray, half_ext: np.ndarray) -> np.ndarray:
-    """Exact unsigned distance from ``(N, 3)`` world points to a rotated 3D box (0 inside)."""
-    rel = pts_world - obb_center_w[None, :]
-    local = rel @ obb_rot_w
-    excess = np.maximum(np.abs(local) - half_ext[None, :], 0.0)
-    return np.linalg.norm(excess, axis=1)
-
-
-def _classify_probes_observed_free_detailed(
-    probes_w: np.ndarray,
-    views: Sequence[CalibratedViewAdapter],
-    *,
-    ray_free_margin_m: float = 0.012,
-) -> tuple[np.ndarray, int]:
-    """Return ``(free_mask, far_plane_free_count)`` where ``free_mask[i]`` is True iff >=1 calibrated view
-    positively certifies probe ``i`` as free space via either:
-      1. Finite measured depth endpoint strictly behind probe (``z_obs > z_exp + ray_free_margin_m``); or
-      2. Explicit open-backdrop far-plane air (``view.far_plane_is_free_space=True``, verified finite
-         foreground present in frame, raw pixel is ``NaN``/``+inf``, and not in ``exclude_mask``).
-
-    A point behind an occluding surface, on ``0.0`` dropout, inside an ``exclude_mask``, or outside
-    all camera frustums returns ``False`` (unobserved — NEVER assumed free!).
-    """
-    n = len(probes_w)
-    if n == 0 or not views:
-        return np.zeros((n,), dtype=bool), 0
-    free_mask = np.zeros((n,), dtype=bool)
-    far_plane_free_count = 0
-    for view in views:
-        # Only test points not already positively verified free
-        rem_idx = np.flatnonzero(~free_mask)
-        if len(rem_idx) == 0:
-            break
-        u, v, z_exp = view.project_world_points(probes_w[rem_idx])
-        h, w = view.height, view.width
-        in_fov = (
-            (z_exp >= view.min_depth_m)
-            & (z_exp <= view.max_depth_m)
-            & (u >= 0.0)
-            & (u < float(w))
-            & (v >= 0.0)
-            & (v < float(h))
-        )
-        if not np.any(in_fov):
-            continue
-        sub_idx = rem_idx[in_fov]
-        ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
-        vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
-        val, z_sampled = view.effective_valid_at(vi, ui)
-        if np.any(val):
-            z_obs = z_sampled[val]
-            z_e = z_exp[in_fov][val]
-            # Positive free-space carving: measured depth endpoint lies strictly BEHIND probe!
-            carved = z_obs > (z_e + float(ray_free_margin_m))
-            if np.any(carved):
-                free_mask[sub_idx[val][carved]] = True
-        if view.far_plane_is_free_space:
-            unval = ~val
-            if np.any(unval):
-                fp_free = view.far_plane_free_at(vi[unval], ui[unval])
-                if np.any(fp_free):
-                    newly_free = sub_idx[unval][fp_free]
-                    free_mask[newly_free] = True
-                    far_plane_free_count += int(len(newly_free))
-    return free_mask, far_plane_free_count
-
-
-def _classify_probes_observed_free(
-    probes_w: np.ndarray,
-    views: Sequence[CalibratedViewAdapter],
-    *,
-    ray_free_margin_m: float = 0.012,
-) -> np.ndarray:
-    """Return boolean mask ``(M,)`` where True iff >=1 calibrated view certifies the probe free."""
-    free_mask, _ = _classify_probes_observed_free_detailed(
-        probes_w,
-        views,
-        ray_free_margin_m=ray_free_margin_m,
-    )
-    return free_mask
-
-
-def _classify_probes_in_localized_exclude_mask(
-    probes_w: np.ndarray,
-    views: Sequence[CalibratedViewAdapter],
-    *,
-    max_depth_behind_m: float = 0.05,
-    ray_free_margin_m: float = 0.012,
-    max_view_mask_fraction: float = 0.85,
-) -> np.ndarray:
-    """Identify probes inside the start-pose tool volume ``V_tool(T0)`` that project onto a
-    localized robot ``exclude_mask`` where measured depth confirms a physical robot body at ``T0``.
-
-    Epistemic safety invariants:
-    - Skips views with no ``exclude_mask`` or blanket-masked/blind views
-      (``mean(exclude_mask) >= max_view_mask_fraction``).
-    - NEVER clears pixels where ``exclude_mask`` is False (real walls, obstacles, out-of-FOV).
-    - Requires positive confirmation in the view that at least one masked probe inside
-      ``V_tool(T0)`` hits a robot surface at/in front of the probe (``z_raw <= z_exp + max_depth_behind_m``)
-      or has blanked/invalid depth under the localized mask — rejecting synthetic empty-air masks
-      where every masked pixel sees a distant background plane behind ``T0``.
-    - Once a physical robot body at ``T0`` is confirmed in that view, dilated mask-border pixels
-      around ``V_tool(T0)`` whose raw depth reaches strictly behind the probe
-      (``z_raw > z_exp + ray_free_margin_m``) are also recognized as start-pose self-masked border.
-    """
-    n = len(probes_w)
-    if n == 0 or not views:
-        return np.zeros((n,), dtype=bool)
-    self_masked = np.zeros((n,), dtype=bool)
-    for view in views:
-        em = view.exclude_mask
-        if em is None:
-            continue
-        if float(np.mean(em)) >= float(max_view_mask_fraction):
-            continue
-        rem_idx = np.flatnonzero(~self_masked)
-        if len(rem_idx) == 0:
-            break
-        u, v, z_exp = view.project_world_points(probes_w[rem_idx])
-        h, w = view.height, view.width
-        in_fov = (
-            (z_exp >= view.min_depth_m)
-            & (z_exp <= view.max_depth_m)
-            & (u >= 0.0)
-            & (u < float(w))
-            & (v >= 0.0)
-            & (v < float(h))
-        )
-        if not np.any(in_fov):
-            continue
-        sub_idx = rem_idx[in_fov]
-        ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
-        vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
-        in_em = np.asarray(em[vi, ui], dtype=np.bool_)
-        if not np.any(in_em):
-            continue
-        em_idx = sub_idx[in_em]
-        z_raw = view.depth_m[vi[in_em], ui[in_em]].astype(np.float64)
-        z_e = z_exp[in_fov][in_em]
-        valid_raw = np.isfinite(z_raw) & (z_raw >= view.min_depth_m) & (z_raw <= view.max_depth_m)
-        if view.valid_mask is not None:
-            valid_raw &= np.asarray(view.valid_mask[vi[in_em], ui[in_em]], dtype=np.bool_)
-        # Core robot body: raw depth hits robot surface at/in front of probe, or depth was blanked under mask
-        core_robot = (~valid_raw) | (z_raw <= (z_e + float(max_depth_behind_m)))
-        if not np.any(core_robot):
-            continue
-        # Dilated silhouette border around confirmed robot body where raw depth reaches strictly behind probe
-        border_bg = valid_raw & (z_raw > (z_e + float(ray_free_margin_m)))
-        confirmed = core_robot | border_bg
-        if np.any(confirmed):
-            self_masked[em_idx[confirmed]] = True
-    return self_masked
-
-
-def _view_calibration_sig(view: CalibratedViewAdapter) -> bytes:
-    """Fast 16-byte fingerprint of camera intrinsics, pose, resolution, and valid depth range."""
-    h = hashlib.blake2b(digest_size=16)
-    h.update(
-        f"{view.camera_id}:{view.height}x{view.width}:{view.min_depth_m:.6f}:{view.max_depth_m:.6f}:fp={int(bool(view.far_plane_is_free_space))}".encode("utf-8")
-    )
-    k = np.ascontiguousarray(view.intrinsics_3x3, dtype=np.float64)
-    t = np.ascontiguousarray(view.world_from_camera_4x4, dtype=np.float64)
-    h.update(k.data)
-    h.update(t.data)
-    return h.digest()
-
-
-def _view_content_sig(view: CalibratedViewAdapter) -> bytes:
-    """Fast 16-byte fingerprint of depth + validity/exclusion masks (BLAKE2b, <0.2 ms at 640x480)."""
-    h = hashlib.blake2b(digest_size=16)
-    d = view.depth_m if view.depth_m.flags["C_CONTIGUOUS"] else np.ascontiguousarray(view.depth_m)
-    h.update(str(d.dtype).encode("ascii"))
-    h.update(d.data)
-    if view.valid_mask is not None:
-        vm = view.valid_mask if view.valid_mask.flags["C_CONTIGUOUS"] else np.ascontiguousarray(view.valid_mask, dtype=np.bool_)
-        h.update(b"V1")
-        h.update(vm.data)
-    else:
-        h.update(b"V0")
-    if view.exclude_mask is not None:
-        em = view.exclude_mask if view.exclude_mask.flags["C_CONTIGUOUS"] else np.ascontiguousarray(view.exclude_mask, dtype=np.bool_)
-        h.update(b"E1")
-        h.update(em.data)
-    else:
-        h.update(b"E0")
-    return h.digest()
-
-
-def _freeze_view_adapter(view: CalibratedViewAdapter) -> CalibratedViewAdapter:
-    """Return an immutable view adapter whose depth/mask buffers cannot be mutated under historical snapshots."""
-    depth = view.depth_m
-    if depth.flags.writeable:
-        depth = np.array(depth, dtype=np.float32, copy=True)
-        depth.setflags(write=False)
-    vm = view.valid_mask
-    if vm is not None and vm.flags.writeable:
-        vm = np.array(vm, dtype=np.bool_, copy=True)
-        vm.setflags(write=False)
-    em = view.exclude_mask
-    if em is not None and em.flags.writeable:
-        em = np.array(em, dtype=np.bool_, copy=True)
-        em.setflags(write=False)
-    k = view.intrinsics_3x3
-    if k.flags.writeable:
-        k = np.array(k, dtype=np.float64, copy=True)
-        k.setflags(write=False)
-    t = view.world_from_camera_4x4
-    if t.flags.writeable:
-        t = np.array(t, dtype=np.float64, copy=True)
-        t.setflags(write=False)
-    if depth is view.depth_m and vm is view.valid_mask and em is view.exclude_mask and k is view.intrinsics_3x3 and t is view.world_from_camera_4x4:
-        return view
-    return CalibratedViewAdapter(
-        camera_id=view.camera_id,
-        rgb_u8=view.rgb_u8,
-        depth_m=depth,
-        intrinsics_3x3=k,
-        world_from_camera_4x4=t,
-        min_depth_m=view.min_depth_m,
-        max_depth_m=view.max_depth_m,
-        valid_mask=vm,
-        exclude_mask=em,
-        camera_role=view.camera_role,
-        far_plane_is_free_space=bool(view.far_plane_is_free_space),
-    )
-
-
-@dataclass(frozen=True)
-class _ClearanceFieldSnapshot:
-    """Immutable versioned clearance-field snapshot supporting historical cursor queries."""
-
-    version: int
-    voxel_keys: np.ndarray
-    voxel_xyz: np.ndarray
-    views_by_cam: Mapping[str, CalibratedViewAdapter]
-    denoised_isolated_voxel_count: int = 0
-    robot_link_capsules_world: tuple[Capsule3D, ...] = ()
-    robot_capsule_filtered_points: int = 0
 
 
 class VolumetricClearanceField:
@@ -712,6 +99,7 @@ class VolumetricClearanceField:
         self._trees_by_version: dict[int, cKDTree] = {}
         self._pinned_versions: dict[int, int] = {}
         self._last_capsules_sig: bytes = b""
+        self._last_robot_link_capsules: tuple[Capsule3D, ...] = ()
         self._rebuild_count = 0
         self._cache_reuse_count = 0
         self._calibration_invalidations = 0
@@ -775,6 +163,7 @@ class VolumetricClearanceField:
             self._trees_by_version.clear()
             self._pinned_versions.clear()
             self._last_capsules_sig = b""
+            self._last_robot_link_capsules = ()
             self._rebuild_count = 0
             self._cache_reuse_count = 0
             self._calibration_invalidations = 0
@@ -866,7 +255,7 @@ class VolumetricClearanceField:
             eff_st = max(int(stride), int(math.ceil(math.sqrt((view.height * view.width) / 26000.0))))
             pw, _ = _backproject_view_points(view, stride=eff_st)
             if norm_robot_caps and len(pw) > 0:
-                rcap_pad = min(0.022, self.voxel_size_m + 0.012) if len(norm_robot_caps) >= 12 else (self.voxel_size_m + 0.008)
+                rcap_pad = robot_capsule_pad_m(self.voxel_size_m)
                 in_rcap = mask_points_in_world_capsules(pw, norm_robot_caps, pad_m=rcap_pad)
                 if np.any(in_rcap):
                     robot_cap_filtered += int(np.sum(in_rcap))
@@ -918,8 +307,10 @@ class VolumetricClearanceField:
                 dtype=np.float64,
             )
             caps_sig = hashlib.blake2b(cap_arr.tobytes(), digest_size=16).digest()
+            eff_robot_caps = norm_robot_caps
         else:
             caps_sig = self._last_capsules_sig
+            eff_robot_caps = self._last_robot_link_capsules
 
         robot_cap_filtered = 0
         if replace:
@@ -934,8 +325,8 @@ class VolumetricClearanceField:
                     self._cam_voxels[rkey] = (ckeys[keep], cxyz[keep])
 
         pw = np.asarray(pts_world, dtype=np.float64).reshape(-1, 3) if len(pts_world) else np.empty((0, 3), dtype=np.float64)
-        if norm_robot_caps and len(pw) > 0:
-            in_rcap = mask_points_in_world_capsules(pw, norm_robot_caps, pad_m=self.voxel_size_m + 0.008)
+        if eff_robot_caps and len(pw) > 0:
+            in_rcap = mask_points_in_world_capsules(pw, eff_robot_caps, pad_m=robot_capsule_pad_m(self.voxel_size_m))
             if np.any(in_rcap):
                 robot_cap_filtered += int(np.sum(in_rcap))
                 pw = pw[~in_rcap]
@@ -959,7 +350,7 @@ class VolumetricClearanceField:
 
         reg_cnt = int(len(self._cam_voxels[rkey][0]))
         ver = self._commit_merged_snapshot(
-            norm_robot_caps=norm_robot_caps,
+            norm_robot_caps=eff_robot_caps,
             caps_sig=caps_sig,
             robot_cap_filtered=robot_cap_filtered,
         )
@@ -972,7 +363,7 @@ class VolumetricClearanceField:
             return self._version
         self._cam_voxels.pop(rkey, None)
         return self._commit_merged_snapshot(
-            norm_robot_caps=(),
+            norm_robot_caps=self._last_robot_link_capsules,
             caps_sig=self._last_capsules_sig,
             robot_cap_filtered=0,
         )
@@ -1003,7 +394,9 @@ class VolumetricClearanceField:
             merged_xyz = merged_xyz[pick]
 
         if norm_robot_caps and len(merged_xyz) > 0:
-            in_rcap_m = mask_points_in_world_capsules(merged_xyz, norm_robot_caps, pad_m=self.voxel_size_m + 0.008)
+            in_rcap_m = mask_points_in_world_capsules(
+                merged_xyz, norm_robot_caps, pad_m=robot_capsule_pad_m(self.voxel_size_m)
+            )
             if np.any(in_rcap_m):
                 robot_cap_filtered += int(np.sum(in_rcap_m))
                 merged_keys = merged_keys[~in_rcap_m]
@@ -1051,6 +444,7 @@ class VolumetricClearanceField:
             self._voxel_xyz = merged_xyz
             self._tree = None
             self._last_capsules_sig = caps_sig
+            self._last_robot_link_capsules = norm_robot_caps
             self._version += 1
             self._rebuild_count += 1
             ver = self._version
@@ -1367,8 +761,13 @@ class VolumetricClearanceField:
             entity_states_3d=entity_states_3d,
         )
         active_robot_caps = normalize_world_capsules(robot_link_capsules_world)
-        if snap is not None and snap.robot_link_capsules_world:
-            active_robot_caps = tuple(dict.fromkeys([*active_robot_caps, *snap.robot_link_capsules_world]))
+        snap_robot_caps = snap.robot_link_capsules_world if snap is not None else ()
+        if snap_robot_caps:
+            active_robot_caps = tuple(dict.fromkeys([*active_robot_caps, *snap_robot_caps]))
+        # Capsules already filtered at snapshot commit time with identical `robot_capsule_pad_m`
+        # need not be re-evaluated (avoids redundant KD-tree rebuilds on steady queries).
+        snap_caps_set = set(snap_robot_caps)
+        extra_robot_caps = tuple(c for c in active_robot_caps if c not in snap_caps_set)
         support_z_cutoff: float | None = None
         if exclude_support_plane_m is not None:
             ex_sup_m = float(exclude_support_plane_m)
@@ -1377,16 +776,16 @@ class VolumetricClearanceField:
             eff_support_z = float(support_plane_z_m) if support_plane_z_m is not None else 0.0
             support_z_cutoff = eff_support_z + ex_sup_m
 
-        if (excl_obbs or excl_spheres or excl_tool_capsules or active_robot_caps or support_z_cutoff is not None or goal_excl_r > 0.0) and len(occ_xyz) > 0:
+        if (excl_obbs or excl_spheres or excl_tool_capsules or extra_robot_caps or support_z_cutoff is not None or goal_excl_r > 0.0) and len(occ_xyz) > 0:
             in_held = _mask_in_held_excluded_volumes(occ_xyz)
             in_tool = _mask_in_tool_excluded_volumes(occ_xyz)
             in_rcap = (
                 mask_points_in_world_capsules(
                     occ_xyz,
-                    active_robot_caps,
-                    pad_m=min(0.022, self.voxel_size_m + 0.012) if len(active_robot_caps) >= 12 else (self.voxel_size_m + 0.008),
+                    extra_robot_caps,
+                    pad_m=robot_capsule_pad_m(self.voxel_size_m),
                 )
-                if active_robot_caps
+                if extra_robot_caps
                 else np.zeros((len(occ_xyz),), dtype=bool)
             )
             in_support = (
@@ -1500,12 +899,14 @@ class VolumetricClearanceField:
                         d_box = _box_sdf_points(cand_pts, obb_centers_w[pi], obb_R_w, held_half_ext) - half_vox
                         min_j = int(np.argmin(d_box))
                         c_min = float(d_box[min_j])
-                        if c_min < pose_min_clear[pi]:
+                        prev_min_c = float(pose_min_clear[pi])
+                        if c_min < prev_min_c:
                             pose_min_clear[pi] = c_min
                         hit_b = d_box < float(safety_margin_m)
                         if np.any(hit_b):
                             pose_occ_hits[pi] += int(np.sum(hit_b))
-                            pose_contact_idx[pi] = int(cand_idxs[min_j])
+                            if pose_contact_idx[pi] < 0 or c_min < prev_min_c:
+                                pose_contact_idx[pi] = int(cand_idxs[min_j])
 
         # 3. Single-shot vectorized tri-state positive free-space verification across ALL poses
         probes_all = np.einsum("pij,kj->pki", rots_all, all_probes_local) + trans_all[:, None, :]  # (P_tot, Q, 3)
@@ -1937,9 +1338,15 @@ class VolumetricClearanceField:
                     keep[idx[in_target]] = False
             neighbor_xyz = neighbor_xyz[keep]
 
-        tree = cKDTree(neighbor_xyz) if len(neighbor_xyz) > 0 else None
-        results: list[tuple[str, float | None]] = []
-        for prop in proposals:
+        tree = (
+            cKDTree(neighbor_xyz, balanced_tree=False, compact_nodes=False, leafsize=24)
+            if len(neighbor_xyz) > 0
+            else None
+        )
+        n_prop = len(proposals)
+        probes_all = np.empty((n_prop, 8, 3), dtype=np.float64)
+        f_rads = np.empty((n_prop,), dtype=np.float64)
+        for pi, prop in enumerate(proposals):
             g_xyz = np.asarray(prop["grasp_xyz_m"], dtype=np.float64).reshape(3)
             p_xyz = np.asarray(prop["pregrasp_xyz_m"], dtype=np.float64).reshape(3)
             jaw_ax = np.asarray(prop.get("jaw_axis_xyz", (1.0, 0.0, 0.0)), dtype=np.float64).reshape(3)
@@ -1951,43 +1358,46 @@ class VolumetricClearanceField:
             req_w = max(0.006, float(prop.get("required_jaw_width_m", 0.04)))
             f_thick = max(0.004, float(prop.get("finger_thickness_m", 0.015)))
             f_rad = 0.5 * f_thick
+            f_rads[pi] = f_rad
             half_span = 0.5 * req_w + f_rad
-
-            # Probe both finger pads at grasp, mid-shank (2 cm back along -approach), and pregrasp approach corridor
             back_2cm = -0.020 * app_ax
             back_4cm = -0.040 * app_ax
             mid_app = 0.5 * (g_xyz + p_xyz)
-            probes = np.vstack(
-                [
-                    g_xyz + half_span * jaw_ax,
-                    g_xyz - half_span * jaw_ax,
-                    g_xyz + half_span * jaw_ax + back_2cm,
-                    g_xyz - half_span * jaw_ax + back_2cm,
-                    g_xyz + half_span * jaw_ax + back_4cm,
-                    g_xyz - half_span * jaw_ax + back_4cm,
-                    mid_app,
-                    p_xyz,
-                ]
-            )
-            if tree is not None:
-                dists, _ = tree.query(probes, k=1)
-                min_clr = float(np.min(dists)) - f_rad
+            j_off = half_span * jaw_ax
+            probes_all[pi, 0] = g_xyz + j_off
+            probes_all[pi, 1] = g_xyz - j_off
+            probes_all[pi, 2] = g_xyz + j_off + back_2cm
+            probes_all[pi, 3] = g_xyz - j_off + back_2cm
+            probes_all[pi, 4] = g_xyz + j_off + back_4cm
+            probes_all[pi, 5] = g_xyz - j_off + back_4cm
+            probes_all[pi, 6] = mid_app
+            probes_all[pi, 7] = p_xyz
+
+        if tree is not None:
+            all_dists, _ = tree.query(probes_all.reshape(-1, 3), k=1)
+            min_clrs = all_dists.reshape(n_prop, 8).min(axis=1) - f_rads
+        else:
+            min_clrs = np.full((n_prop,), 0.25, dtype=np.float64)
+
+        free_ratios = np.ones((n_prop,), dtype=np.float64)
+        unblocked = np.flatnonzero(min_clrs >= float(safety_margin_m))
+        if active_views and len(unblocked) > 0:
+            sub_probes = probes_all[unblocked].reshape(-1, 3)
+            free_mask_all = _classify_probes_observed_free(
+                sub_probes,
+                active_views,
+                ray_free_margin_m=float(ray_free_margin_m),
+            ).reshape(len(unblocked), 8)
+            free_ratios[unblocked] = np.mean(free_mask_all, axis=1)
+
+        results: list[tuple[str, float | None]] = []
+        s_margin = float(safety_margin_m)
+        for pi in range(n_prop):
+            min_clr = float(min_clrs[pi])
+            if min_clr < s_margin:
+                results.append(("blocked", max(0.0, min_clr)))
+            elif active_views and float(free_ratios[pi]) < 0.45:
+                results.append(("unknown", min_clr))
             else:
-                min_clr = 0.25
-
-            if min_clr < float(safety_margin_m):
-                results.append(("blocked", max(0.0, float(min_clr))))
-                continue
-
-            if active_views:
-                free_mask = _classify_probes_observed_free(
-                    probes,
-                    active_views,
-                    ray_free_margin_m=float(ray_free_margin_m),
-                )
-                free_ratio = float(np.mean(free_mask))
-                if free_ratio < 0.45:
-                    results.append(("unknown", float(min_clr)))
-                    continue
-            results.append(("clear", float(min_clr)))
+                results.append(("clear", min_clr))
         return results

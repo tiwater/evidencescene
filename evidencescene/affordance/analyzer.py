@@ -412,7 +412,10 @@ class AffordanceAnalyzer(ArticulationMixin):
                     int(np.clip(int(ov[best_idx]), self.evaluator.patch_radius, primary_view.image_height - self.evaluator.patch_radius - 1)),
                 )
             else:
-                u, v, _ = primary_view.project_world_to_pixel(geom.top_centroid_xyz_m)
+                proj_top = primary_view.project_world_to_pixel(geom.top_centroid_xyz_m)
+                if proj_top is None:
+                    continue
+                u, v, _ = proj_top
                 uv = (
                     int(np.clip(round(u), self.evaluator.patch_radius, primary_view.image_width - self.evaluator.patch_radius - 1)),
                     int(np.clip(round(v), self.evaluator.patch_radius, primary_view.image_height - self.evaluator.patch_radius - 1)),

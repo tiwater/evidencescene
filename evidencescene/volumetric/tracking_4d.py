@@ -689,7 +689,7 @@ def _scan_workspace_clusters(
     all_is_fixed = np.concatenate(is_fixed_list)
     all_in_int = np.concatenate(in_int_list)
     if robot_link_capsules_world and len(all_pts) > 0:
-        from evidencescene.volumetric.clearance_field import mask_points_in_world_capsules
+        from evidencescene.volumetric.clearance_primitives import mask_points_in_world_capsules
 
         in_rcap = mask_points_in_world_capsules(all_pts, robot_link_capsules_world, pad_m=0.014)
         if np.any(in_rcap):
@@ -702,14 +702,36 @@ def _scan_workspace_clusters(
     if len(all_pts) < 8:
         return []
 
-    # Fast 2D XY grid connected components (1.5 cm cell)
+    # Fast 2D XY grid connected components (1.5 cm cell; guard against distant room-wall outliers)
     cell = 0.015
     x0, y0 = float(all_pts[:, 0].min()) - cell, float(all_pts[:, 1].min()) - cell
     ix = np.floor((all_pts[:, 0] - x0) / cell).astype(np.int32)
     iy = np.floor((all_pts[:, 1] - y0) / cell).astype(np.int32)
     nx, ny = int(ix.max()) + 2, int(iy.max()) + 2
     if nx * ny > 120000:
-        return []
+        # Drop extreme XY outliers far from foreground cluster median before resizing grid
+        med_xy = np.median(all_pts[:, :2], axis=0)
+        in_ws = np.hypot(all_pts[:, 0] - med_xy[0], all_pts[:, 1] - med_xy[1]) <= 2.5
+        if int(np.sum(in_ws)) >= 8:
+            all_pts = all_pts[in_ws]
+            all_rgb = all_rgb[in_ws]
+            all_cidx = all_cidx[in_ws]
+            all_is_fixed = all_is_fixed[in_ws]
+            all_in_int = all_in_int[in_ws]
+            x0, y0 = float(all_pts[:, 0].min()) - cell, float(all_pts[:, 1].min()) - cell
+            ix = np.floor((all_pts[:, 0] - x0) / cell).astype(np.int32)
+            iy = np.floor((all_pts[:, 1] - y0) / cell).astype(np.int32)
+            nx, ny = int(ix.max()) + 2, int(iy.max()) + 2
+        if nx * ny > 120000:
+            span_x = max(0.1, float(all_pts[:, 0].max() - all_pts[:, 0].min()))
+            span_y = max(0.1, float(all_pts[:, 1].max() - all_pts[:, 1].min()))
+            cell = max(cell, math.sqrt((span_x * span_y) / 90000.0))
+            x0, y0 = float(all_pts[:, 0].min()) - cell, float(all_pts[:, 1].min()) - cell
+            ix = np.floor((all_pts[:, 0] - x0) / cell).astype(np.int32)
+            iy = np.floor((all_pts[:, 1] - y0) / cell).astype(np.int32)
+            nx, ny = int(ix.max()) + 2, int(iy.max()) + 2
+            if nx * ny > 160000:
+                return []
     grid = np.zeros((nx, ny), dtype=bool)
     grid[ix, iy] = True
     lbl, n_comp = ndimage.label(grid, structure=np.ones((3, 3), dtype=bool))

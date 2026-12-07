@@ -46,7 +46,7 @@ def _fit_revolute_panel_tangent_xy(
     dz = np.abs(pts_w[:, 2] - float(panel_z_m))
     r_lo = max(0.03, 0.25 * float(r_lever))
     r_hi = min(max(0.20, 1.8 * float(r_lever)), float(r_lever) + 0.12)
-    sel = (dz <= 0.085) & (along >= r_lo) & (along <= r_hi) & (perp <= 0.036)
+    sel = (dz <= 0.120) & (along >= r_lo) & (along <= r_hi) & (perp <= 0.036)
     panel = pts_w[sel]
     if len(panel) < min_points:
         return None
@@ -142,8 +142,8 @@ def _extract_baseline_static_voxels_z(
         float(h_arr[0] + r_hi_band),
         float(h_arr[1] - r_hi_band),
         float(h_arr[1] + r_hi_band),
-        float(panel_xyz[2] - 0.10),
-        float(panel_xyz[2] + 0.10),
+        float(panel_xyz[2] - 0.130),
+        float(panel_xyz[2] + 0.130),
     )
     chunks: list[np.ndarray] = []
     for vw in views:
@@ -157,7 +157,7 @@ def _extract_baseline_static_voxels_z(
         dz = np.abs(pts[:, 2] - float(panel_xyz[2]))
         dxy = pts[:, :2] - h_arr[:2]
         rs = np.hypot(dxy[:, 0], dxy[:, 1])
-        in_band = (dz <= 0.095) & (rs >= r_lo_band) & (rs <= r_hi_band)
+        in_band = (dz <= 0.125) & (rs >= r_lo_band) & (rs <= r_hi_band)
         if not np.any(in_band):
             continue
         pb = pts[in_band]
@@ -962,8 +962,8 @@ class ArticulationMixin:
                 float(h_arr[0] + r_hi_band),
                 float(h_arr[1] - r_hi_band),
                 float(h_arr[1] + r_hi_band),
-                float(base_panel_xyz[2] - 0.095),
-                float(base_panel_xyz[2] + 0.095),
+                float(base_panel_xyz[2] - 0.130),
+                float(base_panel_xyz[2] + 0.130),
             )
             f_arr = np.asarray(door_front_xy, dtype=np.float64) if door_front_xy is not None else None
             for cam in active_cams:
@@ -985,7 +985,7 @@ class ArticulationMixin:
                 dz = np.abs(pts[:, 2] - base_panel_xyz[2])
                 dxy = pts[:, :2] - h_arr[:2]
                 rs = np.hypot(dxy[:, 0], dxy[:, 1])
-                panel_band = (dz <= 0.085) & (rs >= r_lo_band) & (rs <= r_hi_band)
+                panel_band = (dz <= 0.120) & (rs >= r_lo_band) & (rs <= r_hi_band)
                 if f_arr is not None:
                     panel_band &= (dxy @ f_arr) >= -0.045
                 if panel_band.any():
@@ -1055,7 +1055,7 @@ class ArticulationMixin:
             dxy_p = all_panel_cand[:, :2] - h_arr[:2]
             rs_p = np.hypot(dxy_p[:, 0], dxy_p[:, 1])
             dz_p = np.abs(all_panel_cand[:, 2] - base_panel_xyz[2])
-            arc_sel = (dz_p <= 0.030) & (np.abs(rs_p - r_lever) <= 0.025)
+            arc_sel = (dz_p <= 0.035) & (np.abs(rs_p - r_lever) <= 0.028)
             if f_arr is not None:
                 arc_sel &= (dxy_p @ f_arr) >= -0.035
             if np.any(arc_sel):
@@ -1065,36 +1065,97 @@ class ArticulationMixin:
             else:
                 angles_arr = np.empty((0,), dtype=np.float64)
 
+            # Edge-on slab aggregation fallback (es-017): when a vertical door open at 75-100 deg is
+            # viewed nearly edge-on, a thin 6 cm ribbon at r_lever can be sparse while the full
+            # hinge-aligned ±12 cm Z-band slab still carries strong vertical + radial blade returns.
+            used_z_slab_fallback = False
+            if len(angles_arr) < 12:
+                slab_sel = (
+                    (dz_p <= 0.120)
+                    & (rs_p >= max(0.035, 0.35 * r_lever))
+                    & (rs_p <= r_lever + 0.035)
+                )
+                if f_arr is not None:
+                    slab_sel &= (dxy_p @ f_arr) >= -0.035
+                if np.any(slab_sel):
+                    cur_ang_s = np.arctan2(dxy_p[slab_sel, 1], dxy_p[slab_sel, 0])
+                    delta_s = np.arctan2(np.sin(cur_ang_s - ang0), np.cos(cur_ang_s - ang0))
+                    slab_angles = delta_s[np.abs(delta_s) <= max_ang]
+                    if len(slab_angles) > len(angles_arr):
+                        angles_arr = slab_angles
+                        used_z_slab_fallback = True
+
             if len(angles_arr) < 8:
                 return _unknown_rev("revolute_panel_occluded_or_missing_depth")
 
-            # Discover distinct angular candidate modes and validate radial continuity from hinge_xyz out to r_lever
+            # Discover distinct angular candidate modes and validate radial + vertical slab continuity
             raw_modes = _extract_angular_modes(angles_arr, half_width_rad=0.15, min_count=6, max_modes=4)
             r_lo_chk = max(0.03, 0.25 * r_lever)
             r_hi_chk = max(r_lo_chk + 0.03, r_lever - 0.005)
             n_rad_bins = 5
             bin_edges = np.linspace(r_lo_chk, r_hi_chk, n_rad_bins + 1)
 
-            valid_modes: list[tuple[float, float, int, float]] = []  # (score, delta_rad, arc_cnt, cont_ratio)
-            for delta_m, cnt_m in raw_modes:
-                th_m = ang0 + delta_m
-                u_m = np.array([math.cos(th_m), math.sin(th_m)], dtype=np.float64)
-                n_m = np.array([-u_m[1], u_m[0]], dtype=np.float64)
-                along_m = dxy_p @ u_m
-                perp_m = np.abs(dxy_p @ n_m)
-                blade_sel = (perp_m <= 0.036) & (along_m >= max(0.025, 0.18 * r_lever)) & (along_m <= r_lever + 0.04)
-                if int(np.sum(blade_sel)) < 8:
-                    continue
-                al_b = along_m[blade_sel]
-                hist_b, _ = np.histogram(al_b, bins=bin_edges)
-                min_bin_pts = 2 if len(al_b) >= 25 else 1
-                bin_cov = float(np.mean(hist_b >= min_bin_pts))
-                span_b = float(np.percentile(al_b, 95) - np.percentile(al_b, 5))
-                span_ratio = span_b / max(0.03, r_hi_chk - r_lo_chk)
-                near_hinge = float(np.min(al_b)) <= max(0.055, 0.65 * r_lever)
-                if bin_cov >= 0.60 and span_ratio >= 0.40 and near_hinge:
-                    score_m = float(cnt_m) * (0.5 + 0.5 * bin_cov)
-                    valid_modes.append((score_m, float(delta_m), int(cnt_m), float(bin_cov)))
+            def _validate_modes(modes_in: Sequence[tuple[float, int]]) -> list[tuple[float, float, int, float]]:
+                out_m: list[tuple[float, float, int, float]] = []
+                for delta_m, cnt_m in modes_in:
+                    th_m = ang0 + delta_m
+                    u_m = np.array([math.cos(th_m), math.sin(th_m)], dtype=np.float64)
+                    n_m = np.array([-u_m[1], u_m[0]], dtype=np.float64)
+                    along_m = dxy_p @ u_m
+                    perp_m = np.abs(dxy_p @ n_m)
+                    blade_sel = (perp_m <= 0.036) & (along_m >= max(0.025, 0.18 * r_lever)) & (along_m <= r_lever + 0.04)
+                    if int(np.sum(blade_sel)) < 8:
+                        continue
+                    al_b = along_m[blade_sel]
+                    perp_b = perp_m[blade_sel]
+                    z_b = all_panel_cand[blade_sel, 2]
+                    hist_b, _ = np.histogram(al_b, bins=bin_edges)
+                    min_bin_pts = 2 if len(al_b) >= 25 else 1
+                    bin_cov = float(np.mean(hist_b >= min_bin_pts))
+                    span_b = float(np.percentile(al_b, 95) - np.percentile(al_b, 5))
+                    span_ratio = span_b / max(0.03, r_hi_chk - r_lo_chk)
+                    near_hinge = float(np.min(al_b)) <= max(0.055, 0.65 * r_lever)
+                    standard_ok = bin_cov >= 0.60 and span_ratio >= 0.40 and near_hinge
+                    # Edge-on vertical slab continuity: a thin door viewed edge-on spans Z cleanly
+                    # with tight planar RMSE even when grazing-angle mid-blade bins are partially sparse.
+                    z_span_b = float(np.percentile(z_b, 95) - np.percentile(z_b, 5)) if len(z_b) >= 10 else 0.0
+                    perp_rmse_b = float(np.sqrt(np.mean(perp_b ** 2)))
+                    edge_on_slab_ok = (
+                        len(al_b) >= 12
+                        and z_span_b >= 0.075
+                        and perp_rmse_b <= 0.016
+                        and bin_cov >= 0.40
+                        and span_ratio >= 0.30
+                        and float(np.min(al_b)) <= max(0.065, 0.70 * r_lever)
+                    )
+                    if standard_ok or edge_on_slab_ok:
+                        score_m = float(cnt_m) * (0.5 + 0.5 * bin_cov)
+                        out_m.append((score_m, float(delta_m), int(cnt_m), float(bin_cov)))
+                return out_m
+
+            valid_modes = _validate_modes(raw_modes)
+            # If the narrow ribbon failed (e.g., grazing edge-on view saw only sparse points at r_lever)
+            # and we haven't yet aggregated across the full ±12 cm Z-slab, retry mode discovery on the slab.
+            if not valid_modes and not used_z_slab_fallback:
+                slab_sel = (
+                    (dz_p <= 0.120)
+                    & (rs_p >= max(0.035, 0.35 * r_lever))
+                    & (rs_p <= r_lever + 0.035)
+                )
+                if f_arr is not None:
+                    slab_sel &= (dxy_p @ f_arr) >= -0.035
+                if np.any(slab_sel):
+                    cur_ang_s = np.arctan2(dxy_p[slab_sel, 1], dxy_p[slab_sel, 0])
+                    delta_s = np.arctan2(np.sin(cur_ang_s - ang0), np.cos(cur_ang_s - ang0))
+                    slab_angles = delta_s[np.abs(delta_s) <= max_ang]
+                    if len(slab_angles) >= 8:
+                        raw_modes_s = _extract_angular_modes(slab_angles, half_width_rad=0.15, min_count=6, max_modes=4)
+                        valid_modes = _validate_modes(raw_modes_s)
+                        if valid_modes:
+                            angles_arr = slab_angles
+                            raw_modes = raw_modes_s
+                            used_z_slab_fallback = True
+                            angle_estimation_mode = "hinge_z_slab_median"
 
             candidate_mode_count = len(valid_modes)
             if not valid_modes:

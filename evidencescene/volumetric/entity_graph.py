@@ -10,6 +10,7 @@ Layered submodules inside ``evidencescene.volumetric`` (strictly pure leaf ``vol
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import time
 from types import MappingProxyType
@@ -17,6 +18,13 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 from scipy.spatial import cKDTree
+
+from evidencescene.volumetric.clearance_primitives import (
+    _box_sdf_points,
+    mask_points_in_world_capsules,
+    normalize_world_capsules,
+    robot_capsule_pad_m,
+)
 
 from evidencescene.volumetric.geometry_ops import (
     _backproject_view_points,
@@ -176,11 +184,9 @@ def build_volumetric_entity_graph(
         all_rc = all_rc[in_roi]
 
     if robot_link_capsules_world and len(all_pts) > 0:
-        from evidencescene.volumetric.clearance_field import mask_points_in_world_capsules, normalize_world_capsules
-
         norm_rcaps = normalize_world_capsules(robot_link_capsules_world)
         if norm_rcaps:
-            rcap_pad_eg = min(0.022, float(voxel_size_m) + 0.012) if len(norm_rcaps) >= 12 else (float(voxel_size_m) + 0.008)
+            rcap_pad_eg = robot_capsule_pad_m(voxel_size_m)
             in_rcap = mask_points_in_world_capsules(all_pts, norm_rcaps, pad_m=rcap_pad_eg)
             if np.any(in_rcap):
                 keep_nr = ~in_rcap
@@ -225,7 +231,80 @@ def build_volumetric_entity_graph(
     residual_entity_count = 0
     residual_table_count = 0
     residual_receptacle_count = 0
+    dedup_residual_suppressed = 0
     monocular_contacts: list[dict[str, Any]] = []
+
+    def _masked_refs_for_dedup(exclude_reg: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+        refs: list[dict[str, Any]] = []
+        for mc in raw_clusters:
+            if "external_mask_2d" not in mc.get("provenance", ()):
+                continue
+            if exclude_reg is not None and _is_cluster_receptacle_body(mc, exclude_reg):
+                continue
+            pm = mc["pts_w"]
+            if len(pm) < 4:
+                continue
+            lo = pm.min(axis=0)
+            hi = pm.max(axis=0)
+            span = np.maximum(hi - lo, 0.004)
+            refs.append(
+                {
+                    "pts_w": pm,
+                    "lo": lo,
+                    "hi": hi,
+                    "vol": float(span[0] * span[1] * span[2]),
+                    "xy_area": float(span[0] * span[1]),
+                    "z_p90": float(np.percentile(pm[:, 2], 90.0)),
+                    "is_concave": bool(mc.get("cavity", {}).get("is_concave_container", False)),
+                    "tree": None,
+                }
+            )
+        return refs
+
+    def _is_residual_duplicate_of_masked(
+        rc_pts: np.ndarray,
+        masked_refs: list[dict[str, Any]],
+    ) -> bool:
+        if len(rc_pts) < 4 or not masked_refs:
+            return False
+        r_lo = rc_pts.min(axis=0)
+        r_hi = rc_pts.max(axis=0)
+        r_span = np.maximum(r_hi - r_lo, 0.004)
+        r_vol = float(r_span[0] * r_span[1] * r_span[2])
+        r_xy = float(r_span[0] * r_span[1])
+        r_ctr = np.mean(rc_pts, axis=0)
+        r_z_p10 = float(np.percentile(rc_pts[:, 2], 10.0))
+        r_dup = max(0.014, 1.8 * float(voxel_size_m))
+        for mref in masked_refs:
+            m_lo = mref["lo"]
+            m_hi = mref["hi"]
+            if (
+                r_hi[0] + r_dup < m_lo[0] or r_lo[0] - r_dup > m_hi[0]
+                or r_hi[1] + r_dup < m_lo[1] or r_lo[1] - r_dup > m_hi[1]
+                or r_hi[2] + r_dup < m_lo[2] or r_lo[2] - r_dup > m_hi[2]
+            ):
+                continue
+            # Never suppress an object stacked strictly on top of a masked surface/box
+            if r_z_p10 >= mref["z_p90"] - 0.006:
+                continue
+            # Never suppress a genuinely smaller interior object inside a concave container
+            if mref["is_concave"] and mref["xy_area"] > 1.6 * r_xy:
+                continue
+            inter = np.maximum(0.0, np.minimum(r_hi, m_hi) - np.maximum(r_lo, m_lo))
+            inter_vol = float(inter[0] * inter[1] * inter[2])
+            vol_iomin = inter_vol / max(min(r_vol, mref["vol"]), 1e-9)
+            ctr_in_m = bool(
+                np.all(r_ctr >= (m_lo - r_dup)) and np.all(r_ctr <= (m_hi + r_dup))
+            )
+            if mref["tree"] is None:
+                mref["tree"] = cKDTree(
+                    mref["pts_w"], balanced_tree=False, compact_nodes=False, leafsize=24
+                )
+            d_m, _ = mref["tree"].query(rc_pts, k=1, distance_upper_bound=r_dup)
+            near_frac = float(np.mean(np.isfinite(d_m)))
+            if near_frac >= 0.45 or (near_frac >= 0.25 and vol_iomin >= 0.40 and ctr_in_m):
+                return True
+        return False
     anti_split_summary: dict[str, Any] = {
         "anti_split_3d": anti_split_mode_norm,
         "anti_split_merges": 0,
@@ -343,9 +422,13 @@ def build_volumetric_entity_graph(
                             unmerge_crowded_clusters=unmerge_mode_norm,
                             receptacle_bounds_xy=receptacle_bounds_xy,
                         )
-                        residual_table_count += len(res_c)
-                        residual_entity_count += len(res_c)
+                        masked_refs_a = _masked_refs_for_dedup(exclude_reg=None)
                         for rc in res_c:
+                            if _is_residual_duplicate_of_masked(rc["pts_w"], masked_refs_a):
+                                dedup_residual_suppressed += 1
+                                continue
+                            residual_table_count += 1
+                            residual_entity_count += 1
                             raw_clusters.append(
                                 {
                                     "pts_w": rc["pts_w"],
@@ -440,8 +523,12 @@ def build_volumetric_entity_graph(
                         unmerge_crowded_clusters=unmerge_mode_norm,
                         receptacle_bounds_xy=(ib,),
                     )
+                    masked_refs_b = _masked_refs_for_dedup(exclude_reg=reg)
                     for rc in res_int:
                         if float(np.percentile(rc["pts_w"][:, 2], 85.0)) < elev_z_thr:
+                            continue
+                        if _is_residual_duplicate_of_masked(rc["pts_w"], masked_refs_b):
+                            dedup_residual_suppressed += 1
                             continue
                         residual_receptacle_count += 1
                         residual_entity_count += 1
@@ -711,6 +798,7 @@ def build_volumetric_entity_graph(
         xy_bounds[eid] = (obb_e.center_xyz_m[0], obb_e.center_xyz_m[1], r_xy)
 
     # 5a. Containment (`contained_in`) & Object-on-Object Support (`supported_by`)
+    seated_obb_overrides: dict[str, OrientedBox3D] = {}
     for i, a_id in enumerate(eids_list):
         a_cand = visible_meta_by_id[a_id]
         a_obb: OrientedBox3D = a_cand["obb"]
@@ -771,7 +859,7 @@ def build_volumetric_entity_graph(
                     if not directly_seated and a_h.z_min_m > b_floor_z:
                         full_dz = max(a_obb.extents_xyz_m[2], a_h.z_max_m - b_floor_z)
                         full_cz = b_floor_z + 0.5 * full_dz
-                        visible_meta_by_id[a_id]["obb"] = OrientedBox3D(
+                        seated_obb_overrides[a_id] = OrientedBox3D(
                             center_xyz_m=(a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], full_cz),
                             extents_xyz_m=(a_obb.extents_xyz_m[0], a_obb.extents_xyz_m[1], full_dz),
                             rotation_3x3=a_obb.rotation_3x3,
@@ -820,6 +908,9 @@ def build_volumetric_entity_graph(
                         observability=obs_flag,
                     )
                 )
+
+    for ov_eid, ov_obb in seated_obb_overrides.items():
+        visible_meta_by_id[ov_eid]["obb"] = ov_obb
 
     # 5b. Grounded static-plane support (`plane:0`, `plane:1`, ...):
     # Under steep/overhead views, a solid grounded object self-occludes its own base at its local support plane;
@@ -976,14 +1067,86 @@ def build_volumetric_entity_graph(
 
     # Step 6: Mandatory ray-visibility & occlusion honesty for unmatched prior entities!
     # An entity absent from current clustering is preserved as `occluded` / `out_of_fov` / `unknown`
-    # whenever depth rays are blocked/masked/out-of-FOV; ONLY positively observed-free rays retire it.
+    # whenever depth rays are blocked/masked/out-of-FOV; ONLY positively observed-free rays retire it —
+    # EXCEPT when an unmatched anonymous prior cluster (`obj_N` / `res_XXXX`) shares the same physical
+    # 3D volume as a currently visible explicit-mask / named entity (pure-physics 3D deduplication,
+    # retiring the shadow duplicate and recording `promoted_from_residual_id`).
+    dedup_retired_ids: list[str] = []
     if prev_states:
+        def _obb_world_aabb(obb_obj: OrientedBox3D) -> tuple[np.ndarray, np.ndarray, float, float]:
+            c = obb_obj.center_array()
+            h_loc = 0.5 * obb_obj.extents_array()
+            h_w = np.abs(obb_obj.rotation_matrix()) @ h_loc
+            h_w = np.maximum(h_w, 0.002)
+            lo = c - h_w
+            hi = c + h_w
+            span = hi - lo
+            return lo, hi, float(span[0] * span[1] * span[2]), float(span[0] * span[1])
+
+        explicit_visible_cache: list[tuple[str, ObjectState3D, np.ndarray, np.ndarray, float, float, bool]] = []
+        for veid, vst in states_3d.items():
+            if vst.visibility not in ("verified", "partial"):
+                continue
+            if _is_anonymous_entity_id(veid) and ("external_mask_2d" not in vst.provenance_sources):
+                continue
+            v_lo, v_hi, v_vol, v_xy = _obb_world_aabb(vst.obb)
+            v_is_cav = bool(visible_meta_by_id.get(veid, {}).get("cavity", {}).get("is_concave_container", False))
+            explicit_visible_cache.append((veid, vst, v_lo, v_hi, v_vol, v_xy, v_is_cav))
+
         for peid, pstate in prev_states.items():
             if peid in states_3d:
                 continue
             if pstate.visibility == "held":
                 states_3d[peid] = pstate
                 continue
+            # Pure-physics 3D deduplication: retire anonymous prior cluster shadowed by an explicit masked entity
+            if _is_anonymous_entity_id(peid) and explicit_visible_cache:
+                p_lo, p_hi, p_vol, p_xy = _obb_world_aabb(pstate.obb)
+                p_c = pstate.obb.center_array()
+                p_ext = pstate.obb.extents_array()
+                p_R = pstate.obb.rotation_matrix()
+                p_half_pad = 0.5 * p_ext + max(0.012, 1.5 * float(voxel_size_m))
+                best_shadow_eid: str | None = None
+                best_shadow_score = 0.0
+                for veid, vst, v_lo, v_hi, v_vol, v_xy, v_is_cav in explicit_visible_cache:
+                    # Never suppress a smaller item genuinely inside a concave container
+                    if v_is_cav and v_xy > 1.8 * p_xy:
+                        continue
+                    inter = np.maximum(0.0, np.minimum(p_hi, v_hi) - np.maximum(p_lo, v_lo))
+                    inter_xy = float(inter[0] * inter[1])
+                    inter_z = float(inter[2])
+                    inter_vol = inter_xy * inter_z
+                    if inter_vol <= 0.0:
+                        continue
+                    vol_iomin = inter_vol / max(min(p_vol, v_vol), 1e-9)
+                    vol_iou = inter_vol / max(p_vol + v_vol - inter_vol, 1e-9)
+                    xy_iomin = inter_xy / max(min(p_xy, v_xy), 1e-9)
+                    z_iomin = inter_z / max(min(float(p_hi[2] - p_lo[2]), float(v_hi[2] - v_lo[2])), 1e-6)
+                    area_ratio = p_xy / max(v_xy, 1e-9)
+                    c_dist = float(np.linalg.norm(p_c - vst.obb.center_array()))
+                    min_max_ext = min(float(np.max(p_ext)), float(np.max(vst.obb.extents_array())))
+                    pts_in_frac = 0.0
+                    v_pts = visible_pts_by_id.get(veid)
+                    if v_pts is not None and len(v_pts) > 0 and (0.15 <= area_ratio <= 6.5):
+                        sdfs_p = _box_sdf_points(v_pts, p_c, p_R, p_half_pad)
+                        pts_in_frac = float(np.mean(sdfs_p <= 1e-6))
+                    is_shadow = (
+                        vol_iou >= 0.22
+                        or (vol_iomin >= 0.45 and (0.15 <= area_ratio <= 6.5))
+                        or (xy_iomin >= 0.50 and z_iomin >= 0.45 and c_dist <= max(0.025, 0.55 * min_max_ext))
+                        or (pts_in_frac >= 0.40 and (0.15 <= area_ratio <= 6.5))
+                    )
+                    if is_shadow:
+                        sc = max(vol_iou, vol_iomin, pts_in_frac)
+                        if sc > best_shadow_score:
+                            best_shadow_score = sc
+                            best_shadow_eid = veid
+                if best_shadow_eid is not None:
+                    dedup_retired_ids.append(peid)
+                    cur_v = states_3d[best_shadow_eid]
+                    if cur_v.promoted_from_residual_id is None:
+                        states_3d[best_shadow_eid] = replace(cur_v, promoted_from_residual_id=peid)
+                    continue
             ray_status, ray_info = _evaluate_obb_ray_visibility(pstate.obb, views)
             if ray_status == "observed_free":
                 # Positively verified gone -> omit from active entity_states_3d so SceneStateDiff emits `disappeared_observed_free`
@@ -1038,6 +1201,8 @@ def build_volumetric_entity_graph(
             "residual_unmasked_entity_count": int(residual_entity_count),
             "residual_table_entity_count": int(residual_table_count),
             "residual_receptacle_entity_count": int(residual_receptacle_count),
+            "dedup_residual_suppressed_count": int(dedup_residual_suppressed),
+            "dedup_retired_ids": tuple(dedup_retired_ids),
             "pile_unmerged_entity_count": int(pile_unmerged_count),
             "unmerge_crowded_clusters": unmerge_mode_norm,
             "anti_split_3d": anti_split_mode_norm,

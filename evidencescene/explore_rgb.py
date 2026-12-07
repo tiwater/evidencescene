@@ -57,36 +57,6 @@ def ground_matches(store, snapshot, observation, image, *, camera_path, depth_np
     snapshot = store.publish_semantics(snapshot.cursor, replace(observation, registered_depth=binding))
     if not indices:
         return snapshot
-
-
-def ground_precomputed_masks(store, snapshot, observation, image, *, camera_path, depth_npz, camera_frame,
-                             masks_by_index, model_tag):
-    """Ground already-segmented per-candidate masks (e.g. from SAM 3) onto registered depth."""
-    calibration = camera_path.read_bytes()
-    camera = json.loads(calibration)
-    if (camera["width"], camera["height"]) != image.size or any(camera.get("distortion", [])):
-        raise ValueError("Expected rectified calibration matching the RGB image")
-    intrinsics = np.array([[camera["focalX"], 0, camera["centerX"]],
-                           [0, camera["focalY"], camera["centerY"]], [0, 0, 1]])
-    with np.load(depth_npz, allow_pickle=False) as data:
-        depth_mm = data["depth_mm"]
-    if depth_mm.shape != (image.height, image.width) or depth_mm.dtype != np.uint16:
-        raise ValueError("Expected registered uint16 depth_mm in the RGB grid")
-    depth_id = hashlib.sha256(depth_mm.tobytes()).hexdigest()
-    calibration_id = hashlib.sha256(calibration).hexdigest()
-    binding = RegisteredDepth(camera_frame, calibration_id, depth_id,
-                              (camera["focalX"], camera["focalY"], camera["centerX"], camera["centerY"]))
-    snapshot = store.publish_semantics(snapshot.cursor, replace(observation, registered_depth=binding))
-    for index in sorted(masks_by_index):
-        mask = np.asarray(masks_by_index[index], dtype=bool)
-        mask_hash = hashlib.sha256(np.packbits(mask).tobytes()).hexdigest()
-        mask_id = f"{model_tag}/{observation.observation_id}/{index}/{mask_hash}/depth/{depth_id}"
-        snapshot = store.ground_candidate(
-            snapshot.cursor, observation.source_id, observation.observation_id, index,
-            mask_id=mask_id, mask=mask, depth_mm=depth_mm, camera_matrix=intrinsics,
-            camera_frame=camera_frame, calibration_id=calibration_id,
-        )
-    return snapshot
     with torch.inference_mode():
         predictor.set_image(np.array(image))
         for index in indices:

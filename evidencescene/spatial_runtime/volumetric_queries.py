@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace as _dc_replace
+import math
 import time
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
@@ -345,6 +346,7 @@ class VolumetricQueriesMixin:
             resolved_held_obb: OrientedBox3D | None = None if isinstance(held_obb, str) else held_obb
             resolved_held_obb_frame = str(held_obb_frame)
             auto_held_obb_entity: str | None = None
+            waypoints_pos_only = bool(waypoints) and all(np.asarray(wp).shape == (3,) for wp in waypoints)
             if isinstance(held_obb, str):
                 if held_obb.strip().lower() != "auto":
                     raise ValueError(f"Unsupported held_obb string mode {held_obb!r}; expected 'auto', OrientedBox3D, or None")
@@ -354,16 +356,33 @@ class VolumetricQueriesMixin:
                         continue
                     raw_local = (lc.metrics or {}).get("held_obb_tool_local")
                     if isinstance(raw_local, Mapping):
-                        c_l = raw_local["center_xyz_m"]
+                        c_vec = np.asarray(raw_local["center_xyz_m"], dtype=np.float64).reshape(3)
                         e_l = raw_local["extents_xyz_m"]
-                        rot_l = raw_local.get("rotation_3x3", ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
-                        pa_l = raw_local.get("principal_axis_xyz", (0.0, 0.0, 1.0))
+                        rot_mat = np.asarray(
+                            raw_local.get("rotation_3x3", ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))),
+                            dtype=np.float64,
+                        ).reshape(3, 3)
+                        pa_vec = np.asarray(raw_local.get("principal_axis_xyz", (0.0, 0.0, 1.0)), dtype=np.float64).reshape(3)
+                        # Preserve the held effector world orientation R_eff when caller supplies 3D
+                        # position-only waypoints (which default to identity rotation R_wp = I) (es-2r7).
+                        if waypoints_pos_only:
+                            raw_eff_se3 = (lc.metrics or {}).get("effector_pose_se3")
+                            if raw_eff_se3 is not None:
+                                eff_arr = np.asarray(raw_eff_se3, dtype=np.float64)
+                                if eff_arr.shape == (4, 4) and np.isfinite(eff_arr).all():
+                                    R_eff = eff_arr[:3, :3]
+                                    c_vec = R_eff @ c_vec
+                                    rot_mat = R_eff @ rot_mat
+                                    pa_vec = R_eff @ pa_vec
+                                    pa_n = float(np.linalg.norm(pa_vec))
+                                    if pa_n > 1e-9:
+                                        pa_vec = pa_vec / pa_n
                         resolved_held_obb = OrientedBox3D(
-                            center_xyz_m=(float(c_l[0]), float(c_l[1]), float(c_l[2])),
+                            center_xyz_m=(float(c_vec[0]), float(c_vec[1]), float(c_vec[2])),
                             extents_xyz_m=(float(e_l[0]), float(e_l[1]), float(e_l[2])),
-                            rotation_3x3=tuple(tuple(float(v) for v in row) for row in rot_l),
-                            principal_axis_xyz=(float(pa_l[0]), float(pa_l[1]), float(pa_l[2])),
-                            up_alignment_cos=float(raw_local.get("up_alignment_cos", 1.0)),
+                            rotation_3x3=tuple(tuple(float(v) for v in row) for row in rot_mat),
+                            principal_axis_xyz=(float(pa_vec[0]), float(pa_vec[1]), float(pa_vec[2])),
+                            up_alignment_cos=float(abs(pa_vec[2])),
                         )
                         resolved_held_obb_frame = "tool"
                         auto_held_obb_entity = cand_eid
@@ -614,4 +633,206 @@ class VolumetricQueriesMixin:
             occluder_margin_m=occluder_margin_m,
             stationary_anchor_shift_tol_m=stationary_anchor_shift_tol_m,
         )
+
+    def query_pixels(
+        self,
+        queries: Sequence[Mapping[str, Any]],
+        *,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Backproject calibrated 2D pixels ``(camera_id, u, v, patch_radius_px)`` into 3D world coordinates & PCA normals.
+
+        Zero fabrication: pixels that are out of bounds, inside ``exclude_mask``, or have invalid/missing
+        depth return ``world_xyz_m=None``, ``normal_xyz=None``, ``depth_m=None`` with an explicit honest
+        ``validity`` tag (``"valid" | "invalid_depth" | "out_of_bounds" | "excluded_mask" | "camera_not_found"``).
+        """
+        t0 = time.perf_counter()
+        target_cur = at_cursor if at_cursor is not None else cursor
+        with self._lock:
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if target_cur is not None:
+                q_cur = (
+                    target_cur
+                    if isinstance(target_cur, SceneCursor)
+                    else SceneCursor(str(target_cur["scene_id"]), int(target_cur["epoch"]), int(target_cur["revision"]))
+                )
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Queried cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+                hist_snap = self._store.snapshot_at(q_cur)
+                if hist_snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+                snap = hist_snap
+            else:
+                snap = head
+            if snap.cursor == head.cursor:
+                views_map = dict(self._last_camera_views)
+            else:
+                hist_views = self._lookup_rgbd_views_locked(snap.cursor)
+                if not hist_views:
+                    raise RevisionConflict(
+                        "Requested historical cursor has no retained calibrated RGB-D views for query_pixels",
+                        cursor=head.cursor,
+                    )
+                views_map = dict(hist_views)
+
+        results: list[dict[str, Any]] = []
+        valid_count = 0
+        for raw_q in queries:
+            if hasattr(raw_q, "to_payload"):
+                q = raw_q.to_payload()
+            else:
+                q = raw_q
+            cid = str(q["camera_id"])
+            u_f = float(q["u"])
+            v_f = float(q["v"])
+            patch_r = max(0, min(16, int(q.get("patch_radius_px", 2))))
+            view = views_map.get(cid)
+            if view is None:
+                results.append(
+                    {
+                        "camera_id": cid,
+                        "u": u_f,
+                        "v": v_f,
+                        "patch_radius_px": patch_r,
+                        "validity": "camera_not_found",
+                        "world_xyz_m": None,
+                        "normal_xyz": None,
+                        "depth_m": None,
+                        "valid_patch_points": 0,
+                    }
+                )
+                continue
+
+            h = int(view.image_height)
+            w = int(view.image_width)
+            ui = int(round(u_f))
+            vi = int(round(v_f))
+            if not (math.isfinite(u_f) and math.isfinite(v_f)) or ui < 0 or ui >= w or vi < 0 or vi >= h:
+                results.append(
+                    {
+                        "camera_id": cid,
+                        "u": u_f,
+                        "v": v_f,
+                        "patch_radius_px": patch_r,
+                        "validity": "out_of_bounds",
+                        "world_xyz_m": None,
+                        "normal_xyz": None,
+                        "depth_m": None,
+                        "valid_patch_points": 0,
+                    }
+                )
+                continue
+
+            if view.exclude_mask is not None and bool(view.exclude_mask[vi, ui]):
+                results.append(
+                    {
+                        "camera_id": cid,
+                        "u": u_f,
+                        "v": v_f,
+                        "patch_radius_px": patch_r,
+                        "validity": "excluded_mask",
+                        "world_xyz_m": None,
+                        "normal_xyz": None,
+                        "depth_m": None,
+                        "valid_patch_points": 0,
+                    }
+                )
+                continue
+
+            z_center = float(view.depth_m[vi, ui])
+            center_valid = (
+                math.isfinite(z_center)
+                and z_center >= float(view.min_depth_m)
+                and z_center <= float(view.max_depth_m)
+                and (view.valid_mask is None or bool(view.valid_mask[vi, ui]))
+            )
+            if not center_valid:
+                results.append(
+                    {
+                        "camera_id": cid,
+                        "u": u_f,
+                        "v": v_f,
+                        "patch_radius_px": patch_r,
+                        "validity": "invalid_depth",
+                        "world_xyz_m": None,
+                        "normal_xyz": None,
+                        "depth_m": None,
+                        "valid_patch_points": 0,
+                    }
+                )
+                continue
+
+            v0 = max(0, vi - patch_r)
+            v1 = min(h, vi + patch_r + 1)
+            u0 = max(0, ui - patch_r)
+            u1 = min(w, ui + patch_r + 1)
+            pts_patch, _, _ = view.backproject_roi(v0, v1, u0, u1)
+            from evidencescene.spatial_relations import quat_wxyz_to_rotation_matrix
+
+            cam_pos = np.asarray(view.camera_position_m, dtype=np.float64)
+            rot_wc = quat_wxyz_to_rotation_matrix(view.camera_quaternion_wxyz)
+
+            # Compute optical-frame Z of patch points to reject across-edge background discontinuities
+            if len(pts_patch) > 0:
+                opt_patch = view.world_to_optical(pts_patch)
+                cam_z_patch = opt_patch[:, 2]
+                z_band = max(0.025, 0.04 * z_center)
+                inlier_mask = np.abs(cam_z_patch - z_center) <= z_band
+                pts_in = pts_patch[inlier_mask]
+                z_in = cam_z_patch[inlier_mask]
+            else:
+                pts_in = np.empty((0, 3), dtype=np.float64)
+                z_in = np.empty((0,), dtype=np.float64)
+
+            z_est = float(np.median(z_in)) if len(z_in) > 0 else z_center
+            # Exact calibrated pinhole ray through (u_f, v_f) at depth z_est (supports opencv & opengl)
+            fx, fy, cx, cy = view.intrinsics_tuple
+            xc = (u_f - cx) * z_est / fx
+            yc = (v_f - cy) * z_est / fy
+            if str(getattr(view, "camera_convention", "opencv")).lower() == "opengl":
+                p_cam = np.array([xc, -yc, -z_est], dtype=np.float64)
+            else:
+                p_cam = np.array([xc, yc, z_est], dtype=np.float64)
+            p_world = rot_wc @ p_cam + cam_pos
+
+            normal_out: list[float] | None = None
+            if len(pts_in) >= 3 and patch_r >= 1:
+                c_pts = pts_in - pts_in.mean(axis=0, keepdims=True)
+                cov = (c_pts.T @ c_pts) / float(len(c_pts))
+                evals, evecs = np.linalg.eigh(cov)
+                if float(evals[1]) > 1e-10:
+                    n_vec = evecs[:, 0].astype(np.float64)
+                    if float(np.dot(n_vec, cam_pos - p_world)) < 0.0:
+                        n_vec = -n_vec
+                    n_norm = float(np.linalg.norm(n_vec))
+                    if n_norm > 1e-9:
+                        n_vec = n_vec / n_norm
+                        normal_out = [round(float(n_vec[0]), 6), round(float(n_vec[1]), 6), round(float(n_vec[2]), 6)]
+
+            valid_count += 1
+            results.append(
+                {
+                    "camera_id": cid,
+                    "u": u_f,
+                    "v": v_f,
+                    "patch_radius_px": patch_r,
+                    "validity": "valid",
+                    "world_xyz_m": [round(float(p_world[0]), 6), round(float(p_world[1]), 6), round(float(p_world[2]), 6)],
+                    "normal_xyz": normal_out,
+                    "depth_m": round(float(z_est), 6),
+                    "valid_patch_points": int(len(pts_in)),
+                }
+            )
+
+        return {
+            "cursor": snap.cursor.to_dict(),
+            "results": results,
+            "valid_count": int(valid_count),
+            "query_count": int(len(results)),
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 4),
+        }
+
 

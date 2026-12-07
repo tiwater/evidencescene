@@ -1682,6 +1682,15 @@ class SceneService:
             )
             return _wrap(res)
 
+        if query_name == "query_pixels":
+            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            res = rt.query_pixels(
+                p.get("queries") or (),
+                at_cursor=at_cur,
+                expected_cursor=exp_cur,
+            )
+            return _wrap(res, at_cur)
+
         if query_name == "release_assessment":
             rt.release_assessment(str(p["assessment_id"]))
             return _wrap({"released": True, "assessment_id": str(p["assessment_id"])})

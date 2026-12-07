@@ -216,8 +216,9 @@ def _inward_inset_polygon_xy(
         bn = math.hypot(bx, by)
         if bn > 1e-6:
             denom = max(0.4, 1.0 + n1x * n2x + n1y * n2y)
-            scale = min(2.2, 1.0 / denom)
-            out_nc.append((round(p_curr[0] + d * scale * (bx / bn), 5), round(p_curr[1] + d * scale * (by / bn), 5)))
+            # Exact inward miter offset: v = d * b / (1 + n1·n2), clamped so |v| <= 2.2 * d
+            step_b = min(d / denom, (2.2 * d) / bn)
+            out_nc.append((round(p_curr[0] + step_b * bx, 5), round(p_curr[1] + step_b * by, 5)))
         else:
             vx, vy = cx - p_curr[0], cy - p_curr[1]
             vn = max(1e-6, math.hypot(vx, vy))
@@ -1268,6 +1269,7 @@ def reconstruct_entity_geometry_from_rgbd(
         minor_wid = float(twy.max() - twy.min()) + pitch_m
     if minor_wid > major_len:
         minor_wid, major_len = major_len, minor_wid
+        yaw = float(math.atan2(math.sin(yaw + 0.5 * math.pi), math.cos(yaw + 0.5 * math.pi)))
 
     # Estimate support-plane base contact and 3D standing shaft axis (parallax compensation for tall standing objects).
     # For tall objects (>= 6.5 cm), gather full 3D surface points inside `comp_mask` from observing views so

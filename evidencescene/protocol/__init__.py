@@ -24,6 +24,7 @@ from evidencescene.protocol.frame_wire import (
 )
 from evidencescene.protocol.requests import (
     DropSlotQueryParams,
+    PixelQueryItem,
     ReachCapabilitySpec,
     ReanchorRevoluteParams,
     ReceptacleStabilityParams,
@@ -47,6 +48,7 @@ __all__ = [
     "InvalidRequestError",
     "LocalServiceDispatch",
     "PROTOCOL_VERSION",
+    "PixelQueryItem",
     "ReachCapabilitySpec",
     "ReanchorRevoluteParams",
     "ReceptacleStabilityParams",

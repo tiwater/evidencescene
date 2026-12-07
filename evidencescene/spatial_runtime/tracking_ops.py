@@ -248,14 +248,69 @@ class TrackingVoMixin:
                         prev_st = cand_st
 
             rec_metrics: dict[str, Any] = {}
+            eff_world_xyz = prev_xyz
             if effector_pose_se3 is not None:
                 T_eff = _normalize_se3(effector_pose_se3)
                 rec_metrics["effector_pose_se3"] = T_eff.tolist()
+                R_eff = T_eff[:3, :3]
+                t_eff = T_eff[:3, 3]
+                # Fallback: if prev_st is missing, try nearest compact verified entity within 9 cm of TCP
+                if prev_st is None and head.entity_states_3d:
+                    best_d_tcp = 0.09
+                    for cand_eid, cand_st in head.entity_states_3d.items():
+                        if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
+                            continue
+                        if not hasattr(cand_st, "obb") or float(np.max(cand_st.obb.extents_xyz_m)) > 0.35:
+                            continue
+                        c_w = np.asarray(cand_st.obb.center_xyz_m, dtype=np.float64)
+                        d_c = float(np.linalg.norm(t_eff - c_w))
+                        if d_c <= best_d_tcp:
+                            best_d_tcp = d_c
+                            prev_st = cand_st
+                            rec_metrics["held_obb_rematched_entity_id"] = str(cand_eid)
+
                 if prev_st is not None and hasattr(prev_st, "obb"):
                     obb_w = prev_st.obb
-                    R_eff = T_eff[:3, :3]
-                    t_eff = T_eff[:3, 3]
-                    c_local = R_eff.T @ (np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff)
+                    raw_offset = float(np.linalg.norm(np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff))
+                    max_reasonable_offset = max(0.14, 0.75 * max(float(e) for e in obb_w.extents_xyz_m))
+                    offset_clamped = False
+                    if raw_offset > max_reasonable_offset:
+                        # Stale/drifted entity OBB far from gripper TCP: first try rematching a compact verified
+                        # entity right at t_eff; otherwise zero c_local so no phantom lever arm is persisted (es-2r7).
+                        rematched = None
+                        rematched_eid: str | None = None
+                        best_d_rematch = 0.09
+                        for cand_eid, cand_st in head.entity_states_3d.items():
+                            if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
+                                continue
+                            if not hasattr(cand_st, "obb") or float(np.max(cand_st.obb.extents_xyz_m)) > 0.35:
+                                continue
+                            c_w = np.asarray(cand_st.obb.center_xyz_m, dtype=np.float64)
+                            d_c = float(np.linalg.norm(t_eff - c_w))
+                            if d_c <= best_d_rematch:
+                                best_d_rematch = d_c
+                                rematched = cand_st.obb
+                                rematched_eid = str(cand_eid)
+                        if rematched is not None:
+                            obb_w = rematched
+                            rec_metrics["held_obb_rematched_entity_id"] = rematched_eid
+                            rec_metrics["held_obb_stale_offset_m"] = round(raw_offset, 5)
+                            eff_world_xyz = tuple(float(v) for v in obb_w.center_xyz_m)
+                        else:
+                            offset_clamped = True
+                            rec_metrics["held_obb_offset_clamped"] = True
+                            rec_metrics["held_obb_raw_offset_m"] = round(raw_offset, 5)
+                            eff_world_xyz = (float(t_eff[0]), float(t_eff[1]), float(t_eff[2]))
+                    c_local = (
+                        np.zeros((3,), dtype=np.float64)
+                        if offset_clamped
+                        else (R_eff.T @ (np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff))
+                    )
+                    ext_eff = (
+                        tuple(min(0.30, float(v)) for v in obb_w.extents_xyz_m)
+                        if offset_clamped
+                        else tuple(float(v) for v in obb_w.extents_xyz_m)
+                    )
                     R_local = R_eff.T @ np.asarray(obb_w.rotation_3x3, dtype=np.float64).reshape(3, 3)
                     pa_local = R_eff.T @ np.asarray(obb_w.principal_axis_xyz, dtype=np.float64).reshape(3)
                     pa_norm = float(np.linalg.norm(pa_local))
@@ -263,7 +318,7 @@ class TrackingVoMixin:
                         pa_local = pa_local / pa_norm
                     rec_metrics["held_obb_tool_local"] = {
                         "center_xyz_m": [float(v) for v in c_local],
-                        "extents_xyz_m": [float(v) for v in obb_w.extents_xyz_m],
+                        "extents_xyz_m": [float(v) for v in ext_eff],
                         "rotation_3x3": [[float(v) for v in row] for row in R_local],
                         "principal_axis_xyz": [float(v) for v in pa_local],
                         "up_alignment_cos": float(abs(pa_local[2])),
@@ -272,7 +327,7 @@ class TrackingVoMixin:
             rec = EntityLifecycleRecord(
                 entity_id=eid,
                 state="held_by_effector",
-                world_xyz_m=prev_xyz,
+                world_xyz_m=eff_world_xyz,
                 last_verified_cursor=prev.last_verified_cursor if prev is not None else head.cursor,
                 last_station_xyyaw=head.station_xyyaw,
                 age_revisions=0,

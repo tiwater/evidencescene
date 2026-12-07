@@ -381,7 +381,7 @@ class ReceptacleRegistryMixin:
                     bz_reg, bo_reg = build_world_heightfield(
                         list(prep_views.values()),
                         bounds_xy_m=geom.outer_bounds_xy_m,
-                        z_min_m=geom.support_plane_z_m - 0.05,
+                        z_min_m=min(geom.support_plane_z_m, geom.floor_z_m) - 0.05,
                         z_max_m=max(geom.rim_z_m + 0.14, geom.floor_z_m + 0.22),
                         pitch_m=0.005,
                     )
@@ -620,7 +620,7 @@ class ReceptacleRegistryMixin:
             bz_reg, bo_reg = build_world_heightfield(
                 views_list,
                 bounds_xy_m=synced_region.outer_bounds_xy_m,
-                z_min_m=synced_region.support_plane_z_m - 0.05,
+                z_min_m=min(synced_region.support_plane_z_m, synced_region.floor_z_m) - 0.05,
                 z_max_m=max(synced_region.rim_z_m + 0.14, synced_region.floor_z_m + 0.22),
                 pitch_m=0.005,
             )

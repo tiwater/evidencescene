@@ -837,6 +837,29 @@ class SceneQueries:
             },
         )
 
+    def query_pixels(
+        self,
+        queries: Sequence[Mapping[str, Any]],
+        *,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Backproject calibrated 2D pixels ``(camera_id, u, v, patch_radius_px)`` to 3D world coords & surface normals."""
+        eff_at = at_cursor if at_cursor is not None else cursor
+        norm_q = [
+            item.to_payload() if hasattr(item, "to_payload") else dict(item)
+            for item in queries
+        ]
+        return self._call(
+            "query_pixels",
+            {
+                "queries": norm_q,
+                "at_cursor": _cursor_opt(eff_at),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+        )
+
     def swept_clearance(
         self,
         waypoints: Sequence[Any],

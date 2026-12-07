@@ -1108,6 +1108,14 @@ class IngestPipelineMixin:
                             track_prov_next_cur = next_cur
                             if has_prior_tracked:
                                 prev_states_for_track = dict(base_head.entity_states_3d)
+                                if vol_states is not None:
+                                    retired_ids = set(vol_metrics.get("dedup_retired_ids", ()) if vol_metrics else ())
+                                    for vst in vol_states.values():
+                                        pr_id = getattr(vst, "promoted_from_residual_id", None)
+                                        if pr_id:
+                                            retired_ids.add(str(pr_id))
+                                    for rid_dedup in retired_ids:
+                                        prev_states_for_track.pop(rid_dedup, None)
                                 if vol_states is not None and mask_hints:
                                     for h in mask_hints:
                                         hid = getattr(h, "entity_id_hint", None)
@@ -1139,8 +1147,13 @@ class IngestPipelineMixin:
                                 # `missing_after_revisit`.
                                 lc_updates = track_step_res.get("lifecycle_updates") or {}
                                 merged_st = dict(vol_states)
+                                retired_shadow_ids = set(vol_metrics.get("dedup_retired_ids", ()) if vol_metrics else ())
+                                for vst in vol_states.values():
+                                    pr_id = getattr(vst, "promoted_from_residual_id", None)
+                                    if pr_id:
+                                        retired_shadow_ids.add(str(pr_id))
                                 for teid, tst in track_step_res["states_3d"].items():
-                                    if teid in merged_st:
+                                    if teid in merged_st or teid in retired_shadow_ids:
                                         continue
                                     lc_u = lc_updates.get(teid)
                                     lc_st = lc_u.get("state") if isinstance(lc_u, Mapping) else None
@@ -1438,6 +1451,7 @@ class IngestPipelineMixin:
 
                 self._ingest_seq = next_ingest_seq
                 self._geom_version = geom_version_cursor
+                prev_clock_id = self._last_clock_id
                 self._last_clock_id = eff_clock_id
                 self._last_mapping_obs_ns_by_clock[eff_clock_id] = safe_obs_ns
                 if track_step_res is not None:
@@ -1458,7 +1472,7 @@ class IngestPipelineMixin:
                         },
                     )
                     tracking_receipt_dict = tr_receipt.to_dict()
-                self._last_obs_ns = max(self._last_obs_ns, safe_obs_ns) if eff_clock_id == self._last_clock_id else safe_obs_ns
+                self._last_obs_ns = max(self._last_obs_ns, safe_obs_ns) if eff_clock_id == prev_clock_id else safe_obs_ns
                 self._evidence_source = str(evidence_source)
                 self._last_ray_views = ray_views_bundle
                 if new_support_z is not None:

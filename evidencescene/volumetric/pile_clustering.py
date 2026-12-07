@@ -1088,7 +1088,7 @@ def detect_and_merge_3d_split_masks(
                     q_pts, t_pts = sb, sa
                 else:
                     q_pts, t_pts = sa, sb
-                tree = cKDTree(t_pts)
+                tree = cKDTree(t_pts, balanced_tree=False, compact_nodes=False, leafsize=24)
                 dists, nn_idx = tree.query(q_pts, k=1, distance_upper_bound=gap_m)
                 hits = np.isfinite(dists)
                 n_hits = int(np.sum(hits))

@@ -294,8 +294,36 @@ class ReanchorRevoluteParams:
         )
 
 
+@dataclass(frozen=True)
+class PixelQueryItem:
+    """Single calibrated 2D pixel backprojection query item."""
+
+    camera_id: str
+    u: float
+    v: float
+    patch_radius_px: int = 2
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "camera_id": str(self.camera_id),
+            "u": float(self.u),
+            "v": float(self.v),
+            "patch_radius_px": int(self.patch_radius_px),
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> PixelQueryItem:
+        return cls(
+            camera_id=str(payload["camera_id"]),
+            u=float(payload["u"]),
+            v=float(payload["v"]),
+            patch_radius_px=int(payload.get("patch_radius_px", 2)),
+        )
+
+
 __all__ = [
     "DropSlotQueryParams",
+    "PixelQueryItem",
     "ReachCapabilitySpec",
     "ReanchorRevoluteParams",
     "ReceptacleStabilityParams",

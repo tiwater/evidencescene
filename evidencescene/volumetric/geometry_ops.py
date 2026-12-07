@@ -51,8 +51,7 @@ def fit_oriented_box_3d(
     # Subsample XY for ultra-fast C++ minAreaRect (< 0.03 ms)
     xy = pts[:, :2]
     if len(xy) > 256:
-        step = max(1, len(xy) // 256)
-        xy_sub = xy[::step][:256]
+        xy_sub = xy[np.linspace(0, len(xy) - 1, 256, dtype=np.intp)]
     else:
         xy_sub = xy
 
@@ -532,7 +531,8 @@ def _detect_cavity_and_interior_split(
         # Ensure dilated component doesn't merge smoothly into the rim at the same height across >25% of its perimeter
         dil = ndimage.binary_dilation(comp) & (~comp)
         if np.any(dil & ring & rim_band):
-            if float(np.mean(dil & moat_cells)) < 0.15:
+            dil_cnt = max(1, int(np.sum(dil)))
+            if (float(np.sum(dil & moat_cells)) / float(dil_cnt)) < 0.15:
                 continue
         sel = comp[iy, ix] & (z >= (floor_z + 0.004))
         if int(sel.sum()) >= 8:
@@ -863,8 +863,8 @@ def _is_underside_gap_observed_free(
 def _min_surface_distance_m(pts_a: np.ndarray, pts_b: np.ndarray) -> float:
     if len(pts_a) == 0 or len(pts_b) == 0:
         return float("inf")
-    sa = pts_a[:: max(1, len(pts_a) // 48)][:48]
-    sb = pts_b[:: max(1, len(pts_b) // 48)][:48]
+    sa = pts_a[np.linspace(0, len(pts_a) - 1, 48, dtype=np.intp)] if len(pts_a) > 48 else pts_a
+    sb = pts_b[np.linspace(0, len(pts_b) - 1, 48, dtype=np.intp)] if len(pts_b) > 48 else pts_b
     d = np.linalg.norm(sa[:, None, :] - sb[None, :, :], axis=-1)
     return float(d.min())
 
@@ -926,7 +926,7 @@ def _project_obb_bboxes_by_cam(
         front = np.isfinite(z) & (z > 1e-3) & np.isfinite(u) & np.isfinite(v)
         if int(np.sum(front)) < 2:
             if pts_w is not None and len(pts_w) >= 2:
-                sub = pts_w[:: max(1, len(pts_w) // 32)][:32]
+                sub = pts_w[np.linspace(0, len(pts_w) - 1, 32, dtype=np.intp)] if len(pts_w) > 32 else pts_w
                 u, v, z = view.project_world_points(sub)
                 front = np.isfinite(z) & (z > 1e-3) & np.isfinite(u) & np.isfinite(v)
             if int(np.sum(front)) < 2:
