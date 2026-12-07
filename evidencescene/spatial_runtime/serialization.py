@@ -292,6 +292,18 @@ class SerializationObservabilityMixin:
         with self._lock:
             snap = self._store.snapshot()
             self._require_cursor(snap, expected_cursor)
+            if self._last_surfels is None:
+                raw = getattr(self, "_last_surfels_raw", None)
+                if raw is not None:
+                    pts_s, rgb_s, cnt_s = raw
+                    pts_r = np.round(pts_s, 4)
+                    rgb_r = np.round(rgb_s, 3)
+                    self._last_surfels = [
+                        [x, y, z, r, g, b, count]
+                        for (x, y, z), (r, g, b), count in zip(pts_r.tolist(), rgb_r.tolist(), cnt_s.tolist())
+                    ]
+                else:
+                    self._last_surfels = []
             return {
                 "cursor": self._cursor_dict(snap.cursor),
                 "voxel_size_m": self._voxel_size_m,

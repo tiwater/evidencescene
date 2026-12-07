@@ -661,6 +661,7 @@ class GraspApproachMixin:
         open_jaw_span_m: float | None = None,
         finger_pad_length_m: float = 0.045,
         wrist_to_tcp_m: float = 0.125,
+        _precomputed_geom: tuple[Any, tuple[np.ndarray, np.ndarray, np.ndarray, float, float]] | None = None,
     ) -> GraspGeometryVerdict:
         """Synthesize and certify a collision-free, table-cleared 3D grasp geometry for ``entity_id``.
 
@@ -853,17 +854,20 @@ class GraspApproachMixin:
             use_merged_region_memory=use_merged_region_memory,
         )
         pitch = 0.003
-        geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
-            recon_views,
-            entity_id=entity_id,
-            seed_world_xyz_m=raw_seed,
-            support_plane_z_m=support_z,
-            search_radius_m=0.14,
-            pitch_m=pitch,
-            entity_mask_by_camera=entity_mask_by_camera,
-            entity_obb=ctx["entity_obb"],
-            exclude_obbs=ctx["exclude_obbs"],
-        )
+        if _precomputed_geom is not None:
+            geom, (zmax, obs, entity_mask, gx0, gy0) = _precomputed_geom
+        else:
+            geom, (zmax, obs, entity_mask, gx0, gy0) = reconstruct_entity_geometry_from_rgbd(
+                recon_views,
+                entity_id=entity_id,
+                seed_world_xyz_m=raw_seed,
+                support_plane_z_m=support_z,
+                search_radius_m=0.14,
+                pitch_m=pitch,
+                entity_mask_by_camera=entity_mask_by_camera,
+                entity_obb=ctx["entity_obb"],
+                exclude_obbs=ctx["exclude_obbs"],
+            )
         if geom is None:
             return GraspGeometryVerdict(
                 decision="unknown",

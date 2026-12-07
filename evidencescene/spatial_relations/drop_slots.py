@@ -7,6 +7,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from evidencescene.spatial_relations.camera import CalibratedCameraObservation
 from evidencescene.spatial_relations.geometry import (
@@ -66,6 +67,18 @@ def _candidate_placement_yaws(
     return unique_yaws
 
 
+def _dedup_occ_xy_2d(occ_xy: np.ndarray, *, cell_m: float = 0.005) -> np.ndarray:
+    """Deduplicate 2D obstacle XY points onto a 5 mm grid (collapses stacked 3D clearance voxels)."""
+    if len(occ_xy) <= 64:
+        return occ_xy
+    inv = 1.0 / max(1e-4, float(cell_m))
+    q = np.floor(occ_xy * inv).astype(np.int64)
+    off = 1 << 24
+    keys = ((q[:, 0] + off) << 28) | (q[:, 1] + off)
+    _, first_idx = np.unique(keys, return_index=True)
+    return occ_xy[first_idx]
+
+
 def _oriented_box_sdf_2d(
     xy_centers: np.ndarray,
     occ_xy: np.ndarray,
@@ -73,23 +86,95 @@ def _oriented_box_sdf_2d(
     hx: float,
     hy: float,
     yaw_rad: float,
+    occ_tree: cKDTree | None = None,
+    c_dists_pre: np.ndarray | None = None,
+    eval_mask: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Exact 2D signed distance from oriented rectangle ``[-hx, hx] x [-hy, hy]`` to obstacle points."""
+    """Exact 2D signed distance from oriented rectangle ``[-hx, hx] x [-hy, hy]`` to obstacle points.
+
+    Uses a KD-tree bound filter + chunked row evaluation so peak memory stays < 2 MB and
+    far cells bypass redundant pairwise broadcasting without losing accuracy.
+    """
     k = len(xy_centers)
     if k == 0:
         return np.empty((0,), dtype=np.float64), np.empty((0,), dtype=np.float64)
     if len(occ_xy) == 0:
         return np.full(k, 0.25, dtype=np.float64), np.full(k, 0.25, dtype=np.float64)
+
+    if c_dists_pre is not None:
+        c_dists = c_dists_pre
+    else:
+        tree = occ_tree if occ_tree is not None else cKDTree(
+            occ_xy, balanced_tree=False, compact_nodes=False, leafsize=24
+        )
+        c_dists, _ = tree.query(xy_centers, k=1)
+
+    r_bound = math.hypot(hx, hy)
+    # Cells farther than r_bound + 0.14 m from the nearest obstacle have exact SDF >= c_dists - r_bound > 0.14 m
+    # (strictly above both feasibility margins and the 0.12 m ranking saturation cap).
+    sdf_out = c_dists - r_bound
+    near_mask = c_dists <= (r_bound + 0.14)
+    if eval_mask is not None:
+        near_mask &= eval_mask
+    near_idx = np.flatnonzero(near_mask)
+    if len(near_idx) == 0:
+        return sdf_out, c_dists
+
     c, s = math.cos(yaw_rad), math.sin(yaw_rad)
-    dx = occ_xy[None, :, 0] - xy_centers[:, None, 0]
-    dy = occ_xy[None, :, 1] - xy_centers[:, None, 1]
-    c_dists = np.min(np.hypot(dx, dy), axis=1)
-    lx = dx * c + dy * s
-    ly = -dx * s + dy * c
-    qx = np.abs(lx) - hx
-    qy = np.abs(ly) - hy
-    sdf = np.hypot(np.maximum(qx, 0.0), np.maximum(qy, 0.0)) + np.minimum(np.maximum(qx, qy), 0.0)
-    return np.min(sdf, axis=1), c_dists
+    # Transform obstacle points & near candidate centers ONCE into box-aligned coordinates so
+    # lx = ox_r - cx_r and ly = oy_r - cy_r (axis-aligned!), then sort by X and eliminate np.hypot
+    # from the inner (chunk, M) kernel via exact interior/exterior split in float32!
+    ox_r = (occ_xy[:, 0] * c + occ_xy[:, 1] * s).astype(np.float32)
+    oy_r = (-occ_xy[:, 0] * s + occ_xy[:, 1] * c).astype(np.float32)
+    o_ord = np.argsort(ox_r)
+    ox_s = ox_r[o_ord]
+    oy_s = oy_r[o_ord]
+
+    near_pts = xy_centers[near_idx]
+    cx_r = (near_pts[:, 0] * c + near_pts[:, 1] * s).astype(np.float32)
+    cy_r = (-near_pts[:, 0] * s + near_pts[:, 1] * c).astype(np.float32)
+    c_ord = np.argsort(cx_r)
+    cx_s = cx_r[c_ord]
+    cy_s = cy_r[c_ord]
+
+    hx32 = np.float32(hx)
+    hy32 = np.float32(hy)
+    pad_x = np.float32(hx + 0.145)
+    pad_y = np.float32(hy + 0.145)
+    zero32 = np.float32(0.0)
+    sdf_sorted = np.empty((len(near_idx),), dtype=np.float64)
+    chunk_sz = 128
+    for start in range(0, len(near_idx), chunk_sz):
+        end = min(len(near_idx), start + chunk_sz)
+        cx_c = cx_s[start:end]
+        cy_c = cy_s[start:end]
+        lo_i = int(np.searchsorted(ox_s, float(cx_c[0]) - float(pad_x), side="left"))
+        hi_i = int(np.searchsorted(ox_s, float(cx_c[-1]) + float(pad_x), side="right"))
+        if lo_i >= hi_i:
+            sdf_sorted[start:end] = c_dists[near_idx[c_ord[start:end]]] - r_bound
+            continue
+        oy_slice = oy_s[lo_i:hi_i]
+        cy_lo = float(cy_c.min()) - float(pad_y)
+        cy_hi = float(cy_c.max()) + float(pad_y)
+        y_ok = (oy_slice >= cy_lo) & (oy_slice <= cy_hi)
+        if not np.any(y_ok):
+            sdf_sorted[start:end] = c_dists[near_idx[c_ord[start:end]]] - r_bound
+            continue
+        ox_sub = ox_s[lo_i:hi_i][y_ok]
+        oy_sub = oy_slice[y_ok]
+        qx = np.abs(ox_sub[None, :] - cx_c[:, None]) - hx32
+        qy = np.abs(oy_sub[None, :] - cy_c[:, None]) - hy32
+        in_val = np.maximum(qx, qy).min(axis=1)
+        res_c = in_val.astype(np.float64)
+        ext_rows = in_val > zero32
+        if np.any(ext_rows):
+            qx_e = np.maximum(qx[ext_rows], zero32)
+            qy_e = np.maximum(qy[ext_rows], zero32)
+            ext_d2 = (qx_e * qx_e + qy_e * qy_e).min(axis=1)
+            res_c[ext_rows] = np.sqrt(ext_d2).astype(np.float64)
+        sdf_sorted[start:end] = res_c
+    sdf_out[near_idx[c_ord]] = sdf_sorted
+    return sdf_out, c_dists
 
 
 def _polygon_footprint_wall_clearance(
@@ -171,6 +256,17 @@ def _evaluate_minkowski_footprint_grid(
         return best_xy, best_yaw, best_fp_wall, best_fp_obs, best_wall_m, best_center_dist, best_reach
 
     act_xy_base = grid_xy[active_idx]
+    occ_xy_dedup = _dedup_occ_xy_2d(occ_xy, cell_m=max(0.005, float(pitch)))
+    occ_tree = (
+        cKDTree(occ_xy_dedup, balanced_tree=False, compact_nodes=False, leafsize=24)
+        if len(occ_xy_dedup) > 0
+        else None
+    )
+    c_dist_base = (
+        occ_tree.query(act_xy_base, k=1)[0]
+        if occ_tree is not None
+        else np.full(len(active_idx), 0.25, dtype=np.float64)
+    )
     for yaw in yaws:
         c, s = math.cos(yaw), math.sin(yaw)
         if not has_poly:
@@ -230,7 +326,30 @@ def _evaluate_minkowski_footprint_grid(
             _, wall_m_y = _points_in_polygon_and_edge_dist(xy_eff, poly)
             reach_eff = np.asarray(eval_reach_fn(xy_eff), dtype=bool) if reach_filter_applied else np.ones(len(active_idx), dtype=bool)
 
-        fp_obs_y, c_dist_y = _oriented_box_sdf_2d(xy_eff, occ_xy, hx=hx, hy=hy, yaw_rad=yaw)
+        if occ_tree is not None:
+            moved = np.any(xy_eff != act_xy_base, axis=1)
+            if np.any(moved):
+                c_dist_pre = c_dist_base.copy()
+                c_dist_pre[moved] = occ_tree.query(xy_eff[moved], k=1)[0]
+            else:
+                c_dist_pre = c_dist_base
+        else:
+            c_dist_pre = c_dist_base
+        # Only compute exact multi-point oriented-box SDF for cells that are plausibly wall-feasible
+        # (unless no cells fit this yaw's walls, in which case evaluate all cells for best-effort fallback)
+        wall_eval_mask = fp_wall_y >= -0.025
+        if not np.any(wall_eval_mask):
+            wall_eval_mask = None
+        fp_obs_y, c_dist_y = _oriented_box_sdf_2d(
+            xy_eff,
+            occ_xy_dedup,
+            hx=hx,
+            hy=hy,
+            yaw_rad=yaw,
+            occ_tree=occ_tree,
+            c_dists_pre=c_dist_pre,
+            eval_mask=wall_eval_mask,
+        )
 
         bottleneck = np.minimum(fp_wall_y, fp_obs_y)
         rank_y = (
@@ -307,14 +426,19 @@ class DropSlotsMixin:
                 valid &= ~view.exclude_mask[v, u]
             # Ray reaches cavity floor unobstructed (not blocked by a closer external occluder)
             ray_clear = valid & (z_meas >= (zp[idx] - float(occluder_margin_m)))
-            # Mark certifying camera for both directly observed cavity cells and clear rays
-            for k_i in idx[ray_clear]:
-                visible[k_i] = True
-                if cert_cam[k_i] is None:
-                    cert_cam[k_i] = cid
-            for k_i in idx[valid]:
-                if visible[k_i] and cert_cam[k_i] is None:
-                    cert_cam[k_i] = cid
+            # Mark certifying camera for both directly observed cavity cells and clear rays (vectorized)
+            clear_idx = idx[ray_clear]
+            if len(clear_idx):
+                visible[clear_idx] = True
+                for k_i in clear_idx:
+                    if cert_cam[k_i] is None:
+                        cert_cam[k_i] = cid
+            val_idx = idx[valid]
+            if len(val_idx):
+                need_cert = val_idx[visible[val_idx]]
+                for k_i in need_cert:
+                    if cert_cam[k_i] is None:
+                        cert_cam[k_i] = cid
         return visible, cert_cam
 
 
@@ -672,7 +796,7 @@ class DropSlotsMixin:
                 & vis_mask
                 & wall_fp_ok
                 & (wall_margins >= tight_wall_req)
-                & (dists >= tight_req_clr)
+                & ((dists >= tight_req_clr) | (best_fp_obs >= 0.0))
                 & (best_fp_obs >= -tight_obs_pen_cap)
             )
         else:
@@ -685,7 +809,7 @@ class DropSlotsMixin:
                 & wall_fp_ok
                 & (best_fp_wall >= bal_fp_wall_req - 1e-6)
                 & (wall_margins >= bal_wall_req)
-                & (dists >= bal_req_clr)
+                & ((dists >= bal_req_clr) | (best_fp_obs >= float(min_clearance_m) - 1e-6))
                 & (best_fp_obs >= -1e-6)
             )
 
@@ -697,7 +821,7 @@ class DropSlotsMixin:
             & vis_mask
             & wall_fp_ok
             & (wall_margins >= tight_wall_req)
-            & (dists >= tight_req_clr)
+            & ((dists >= tight_req_clr) | (best_fp_obs >= 0.0))
             & (best_fp_obs >= -tight_obs_pen_cap)
             if use_progressive_tight
             else np.zeros_like(feasible)
@@ -781,7 +905,8 @@ class DropSlotsMixin:
                 if len(chosen) >= max_slots_i:
                     break
                 xy_c = best_xy[idx_c]
-                if any(float(np.linalg.norm(xy_c - prev_xy)) < sep_m for prev_xy in chosen_xy):
+                x_c, y_c = float(xy_c[0]), float(xy_c[1])
+                if any(math.hypot(x_c - float(p[0]), y_c - float(p[1])) < sep_m for p in chosen_xy):
                     continue
                 local_z = float(zmax_flat[idx_c]) if obs_flat[idx_c] and np.isfinite(zmax_flat[idx_c]) else floor_z
                 drop_z = max(floor_z + 0.020, min(rim_z + 0.015, local_z + 0.015))
@@ -837,70 +962,99 @@ class DropSlotsMixin:
             dr_vals = np.arange(-r_cells, r_cells + 1)
             dgx, dgy = np.meshgrid(dr_vals, dr_vals, indexing="ij")
             disk_rel = (dgx * pitch) ** 2 + (dgy * pitch) ** 2 <= (stab_r * stab_r + 1e-9)
-            disk_dx = dgx[disk_rel]
-            disk_dy = dgy[disk_rel]
-            disk_total = max(1, int(len(disk_dx)))
+            disk_total = max(1, int(np.sum(disk_rel)))
 
             stack_cands: list[tuple[float, int, float, float]] = []  # (score, flat_idx, support_z, stack_clr)
             min_floor_score = min((s.score for s in chosen), default=None)
 
-            for ix_c in range(nx):
-                for iy_c in range(ny):
-                    if not (obs_cav[ix_c, iy_c] and vis_grid[ix_c, iy_c]):
-                        continue
-                    idx_f = ix_c * ny + iy_c
-                    if not in_poly_mask[idx_f]:
-                        continue
-                    z_c = float(zmax_cav[ix_c, iy_c])
-                    if not np.isfinite(z_c) or z_c <= occ_z_thr or z_c > stack_z_cap:
-                        continue
-                    w_m = float(wall_margins[idx_f])
-                    if not bool(wall_fp_ok[idx_f]) or w_m < stack_wall_req:
-                        continue
-                    stacked_candidates_checked += 1
+            # Vectorized O(nx*ny) disk flatness & drop-off filter via scipy.ndimage
+            in_poly_2d = in_poly_mask.reshape(nx, ny)
+            wall_fp_2d = wall_fp_ok.reshape(nx, ny)
+            wall_m_2d = wall_margins.reshape(nx, ny)
+            valid_z_2d = obs_cav & np.isfinite(zmax_cav)
+            cand_2d = (
+                valid_z_2d
+                & vis_grid
+                & in_poly_2d
+                & wall_fp_2d
+                & (wall_m_2d >= stack_wall_req)
+                & (zmax_cav > occ_z_thr)
+                & (zmax_cav <= stack_z_cap)
+            )
+            stacked_candidates_checked = int(np.sum(cand_2d))
+            if stacked_candidates_checked > 0:
+                fp_f64 = disk_rel.astype(np.float64)
+                obs_f64 = valid_z_2d.astype(np.float64)
+                z_clean = np.where(valid_z_2d, zmax_cav, 0.0)
+                disk_cnt = ndimage.convolve(obs_f64, fp_f64, mode="constant", cval=0.0)
+                disk_sum = ndimage.convolve(z_clean, fp_f64, mode="constant", cval=0.0)
+                disk_sum2 = ndimage.convolve(z_clean * z_clean, fp_f64, mode="constant", cval=0.0)
+                safe_cnt = np.maximum(disk_cnt, 1.0)
+                disk_mean = disk_sum / safe_cnt
+                disk_var = np.maximum(0.0, disk_sum2 / safe_cnt - disk_mean * disk_mean)
+                disk_std = np.sqrt(disk_var)
+                disk_max = ndimage.maximum_filter(
+                    np.where(valid_z_2d, zmax_cav, -1e9), footprint=disk_rel, mode="constant", cval=-1e9
+                )
+                disk_min = ndimage.minimum_filter(
+                    np.where(valid_z_2d, zmax_cav, 1e9), footprint=disk_rel, mode="constant", cval=1e9
+                )
+                flat_2d = (
+                    cand_2d
+                    & (disk_cnt >= max(4.0, 0.70 * float(disk_total) - 1e-9))
+                    & ((disk_max - zmax_cav) <= 0.010)
+                    & ((zmax_cav - disk_min) <= 0.012)
+                    & ((disk_max - disk_min) <= 0.014)
+                    & (disk_std <= 0.006)
+                )
+                flat_ix, flat_iy = np.nonzero(flat_2d)
+                if len(flat_ix) > 0:
+                    flat_idx = flat_ix * ny + flat_iy
+                    flat_z = zmax_cav[flat_ix, flat_iy]
+                    flat_std = disk_std[flat_ix, flat_iy]
+                    # Pre-filter all cells taller than min(flat_z) + 0.012 ONCE (sorted by Z desc)
+                    min_fz = float(np.min(flat_z))
+                    tall_mask = in_poly_mask & obs_flat & (zmax_flat > (min_fz + 0.012))
+                    tall_xy = grid_xy[tall_mask]
+                    tall_z = zmax_flat[tall_mask]
+                    # Group flat survivors by 2 mm Z bins so we build at most a few tiny 2D cKDTrees!
+                    z_bins = np.round(flat_z * 500.0).astype(np.int64)
+                    h_clr_arr = np.minimum(wall_margins[flat_idx] + 0.025, 0.25)
+                    if len(tall_xy) > 0:
+                        for zb in np.unique(z_bins):
+                            sel_b = z_bins == zb
+                            z_rep = float(np.min(flat_z[sel_b]))
+                            higher_t = tall_z > (z_rep + 0.012)
+                            if not np.any(higher_t):
+                                continue
+                            h_tree = cKDTree(
+                                tall_xy[higher_t], balanced_tree=False, compact_nodes=False, leafsize=24
+                            )
+                            h_clr_arr[sel_b] = h_tree.query(grid_xy[flat_idx[sel_b]], k=1)[0]
 
-                    # Inspect local support disk for flatness and absence of edge drop-offs / taller spikes
-                    px_i = ix_c + disk_dx
-                    py_i = iy_c + disk_dy
-                    in_g = (px_i >= 0) & (px_i < nx) & (py_i >= 0) & (py_i < ny)
-                    if not np.any(in_g):
-                        continue
-                    px_v = px_i[in_g]
-                    py_v = py_i[in_g]
-                    obs_d = obs_cav[px_v, py_v]
-                    obs_cnt = int(np.sum(obs_d))
-                    if (float(obs_cnt) / float(disk_total)) < 0.70 or obs_cnt < 4:
-                        continue
-                    zs_d = zmax_cav[px_v[obs_d], py_v[obs_d]]
-                    z_d_max = float(np.max(zs_d))
-                    z_d_min = float(np.min(zs_d))
-                    z_d_std = float(np.std(zs_d))
-                    if (z_d_max - z_c) > 0.010 or (z_c - z_d_min) > 0.012:
-                        continue
-                    if (z_d_max - z_d_min) > 0.014 or z_d_std > 0.006:
-                        continue
-
-                    # Check horizontal clearance against even-taller neighboring obstacles above this support surface
-                    higher_mask = in_poly_mask & obs_flat & (zmax_flat > (z_c + 0.012))
-                    if np.any(higher_mask):
-                        h_xy = grid_xy[higher_mask]
-                        h_clr = float(np.min(np.hypot(h_xy[:, 0] - grid_xy[idx_f, 0], h_xy[:, 1] - grid_xy[idx_f, 1])))
+                    for loc_k in range(len(flat_idx)):
+                        h_clr = float(h_clr_arr[loc_k])
                         if h_clr < stack_req_clr:
                             continue
-                    else:
-                        h_clr = min(w_m + 0.025, 0.25)
-
-                    if not reach_mask[idx_f]:
-                        stacked_filtered_by_reach += 1
-                        continue
-
-                    # Rank flatter, lower, wall-cleared support surfaces higher (strictly below floor slots)
-                    flatness_bonus = max(0.0, 1.0 - (z_d_std / 0.006))
-                    h_above_floor = max(0.0, z_c - floor_z)
-                    raw_s = 0.05 * flatness_bonus + 0.25 * min(w_m, 0.06) + 0.15 * min(h_clr, 0.06) - 0.15 * h_above_floor - 0.04 * float(dist_center[idx_f])
-                    if min_floor_score is not None:
-                        raw_s = min(raw_s, float(min_floor_score) - 0.05)
-                    stack_cands.append((float(raw_s), idx_f, z_c, float(h_clr)))
+                        idx_f = int(flat_idx[loc_k])
+                        if not reach_mask[idx_f]:
+                            stacked_filtered_by_reach += 1
+                            continue
+                        z_c = float(flat_z[loc_k])
+                        w_m = float(wall_margins[idx_f])
+                        z_d_std = float(flat_std[loc_k])
+                        flatness_bonus = max(0.0, 1.0 - (z_d_std / 0.006))
+                        h_above_floor = max(0.0, z_c - floor_z)
+                        raw_s = (
+                            0.05 * flatness_bonus
+                            + 0.25 * min(w_m, 0.06)
+                            + 0.15 * min(h_clr, 0.06)
+                            - 0.15 * h_above_floor
+                            - 0.04 * float(dist_center[idx_f])
+                        )
+                        if min_floor_score is not None:
+                            raw_s = min(raw_s, float(min_floor_score) - 0.05)
+                        stack_cands.append((float(raw_s), idx_f, z_c, float(h_clr)))
 
             stack_cands.sort(key=lambda item: item[0], reverse=True)
             for s_score, idx_f, sup_z_c, h_clr in stack_cands:

@@ -641,12 +641,7 @@ class IngestPipelineMixin:
 
         inv_surfel_voxel = 1.0 / surfel_voxel_m
         surfel_rgb_arr, visible_voxels = _voxel_colors_and_visibility(cam_world_points, vkeys, inv_surfel_voxel)
-        pts_r = np.round(pts, 4)
-        rgb_r = np.round(surfel_rgb_arr, 3)
-        surfels_out = [
-            [x, y, z, r, g, b, count]
-            for (x, y, z), (r, g, b), count in zip(pts_r.tolist(), rgb_r.tolist(), cam_counts.tolist())
-        ]
+        surfels_raw = (pts, surfel_rgb_arr, cam_counts)
         surfel_ms = (time.perf_counter() - t_smap0) * 1000.0
 
         # 2. Multi-camera rig 6-DoF Schur observability across corroborated landmarks (lock-free!)
@@ -838,7 +833,10 @@ class IngestPipelineMixin:
                 if len(table_pts)
                 else None
             )
-            prior_gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+            prior_gate = getattr(self, "_cached_identity_prior_gate", None)
+            if prior_gate is None:
+                prior_gate = evaluate_schur_observability_gate(pose_jacobian_ax=np.eye(6), candidate_pose_index=0)
+                self._cached_identity_prior_gate = prior_gate
             pose_items.append(
                 PoseBundleItem(
                     entity_id="fixed_tabletop",
@@ -894,28 +892,33 @@ class IngestPipelineMixin:
                     continue
 
                 ent_pts_local = (ent_pts_w - pos[None, :]) @ rot
-                rows_jac: list[np.ndarray] = []
                 inv_sigma = 1.0 / 0.004
-                for p_loc, sup_val in zip(ent_pts_local, ent_sup.tolist()):
-                    w_obs = math.sqrt(float(sup_val)) * inv_sigma
-                    if shape == "cylinder":
-                        if p_loc[2] >= 0.022:
-                            n_loc = np.array([0.0, 0.0, 1.0], dtype=np.float64)
-                        else:
-                            nr = math.hypot(float(p_loc[0]), float(p_loc[1]))
-                            if nr < 1e-4:
-                                continue
-                            n_loc = np.array([float(p_loc[0]) / nr, float(p_loc[1]) / nr, 0.0], dtype=np.float64)
-                    else:
-                        ax_idx = int(np.argmax(np.abs(p_loc)))
-                        n_loc = np.zeros(3, dtype=np.float64)
-                        n_loc[ax_idx] = 1.0 if p_loc[ax_idx] >= 0.0 else -1.0
-                    rot_row = np.cross(p_loc, n_loc)
-                    rows_jac.append((w_obs * np.concatenate([rot_row, n_loc])).astype(np.float64))
-
-                if len(rows_jac) < 5:
-                    continue
-                A_ent = np.vstack(rows_jac)
+                w_obs_v = np.sqrt(ent_sup.astype(np.float64)) * inv_sigma
+                if shape == "cylinder":
+                    top_m = ent_pts_local[:, 2] >= 0.022
+                    nr = np.hypot(ent_pts_local[:, 0], ent_pts_local[:, 1])
+                    keep_j = top_m | (nr >= 1e-4)
+                    if int(np.sum(keep_j)) < 5:
+                        continue
+                    pl = ent_pts_local[keep_j]
+                    wo = w_obs_v[keep_j]
+                    tm = top_m[keep_j]
+                    nr_k = np.where(tm, 1.0, nr[keep_j])
+                    n_loc = np.zeros_like(pl)
+                    n_loc[tm, 2] = 1.0
+                    n_loc[~tm, 0] = pl[~tm, 0] / nr_k[~tm]
+                    n_loc[~tm, 1] = pl[~tm, 1] / nr_k[~tm]
+                else:
+                    if len(ent_pts_local) < 5:
+                        continue
+                    pl = ent_pts_local
+                    wo = w_obs_v
+                    ax_idx = np.argmax(np.abs(pl), axis=1)
+                    n_loc = np.zeros_like(pl)
+                    row_arange = np.arange(len(pl))
+                    n_loc[row_arange, ax_idx] = np.where(pl[row_arange, ax_idx] >= 0.0, 1.0, -1.0)
+                rot_rows = np.cross(pl, n_loc)
+                A_ent = np.hstack([rot_rows, n_loc]) * wo[:, None]
                 req_rank = 5 if shape == "cylinder" else 6
                 gate = evaluate_schur_observability_gate(
                     pose_jacobian_ax=A_ent,
@@ -1521,7 +1524,8 @@ class IngestPipelineMixin:
                         "evidence_source": str(evidence_source),
                     },
                 )
-                self._last_surfels = surfels_out
+                self._last_surfels_raw = surfels_raw
+                self._last_surfels = None
                 self._last_corroborated = corroborated_count
                 self._last_total_surfels = total_surfels
                 self._last_rig_observability = rig_obs

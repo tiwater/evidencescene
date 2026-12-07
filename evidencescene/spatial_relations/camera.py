@@ -32,9 +32,11 @@ def quat_wxyz_to_rotation_matrix(quat_wxyz: tuple[float, float, float, float] | 
 
 def depth_m_to_uint16_mm(depth_m: np.ndarray) -> np.ndarray:
     """Quantize metric depth image (meters) to uint16 millimeters, zeroing invalid depths."""
-    d = np.asarray(depth_m, dtype=np.float64)
+    d = np.asarray(depth_m)
     if d.ndim != 2:
         raise ValueError("Expected 2D metric depth array")
+    if d.dtype not in (np.float32, np.float64):
+        d = d.astype(np.float32)
     valid = np.isfinite(d) & (d > 0.0) & (d <= 65.535)
     mm = np.zeros(d.shape, dtype=np.uint16)
     mm[valid] = np.rint(1000.0 * d[valid]).astype(np.uint16)
@@ -65,6 +67,7 @@ class CalibratedCameraObservation:
     already_rectified: bool = False
     far_plane_is_free_space: bool = False
     _finite_fg_count_cache: int | None = field(default=None, init=False, repr=False, compare=False)
+    _rot_wc_cache: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         rgb = np.asarray(self.rgb, dtype=np.uint8)
@@ -269,7 +272,16 @@ class CalibratedCameraObservation:
         object.__setattr__(obj, "already_rectified", True)
         object.__setattr__(obj, "far_plane_is_free_space", bool(far_plane_is_free_space))
         object.__setattr__(obj, "_finite_fg_count_cache", None)
+        object.__setattr__(obj, "_rot_wc_cache", None)
         return obj
+
+    def _rot_wc(self) -> np.ndarray:
+        rot = self._rot_wc_cache
+        if rot is None:
+            rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+            rot.setflags(write=False)
+            object.__setattr__(self, "_rot_wc_cache", rot)
+        return rot
 
     @property
     def payload_bytes(self) -> int:
@@ -365,7 +377,7 @@ class CalibratedCameraObservation:
             zc = -z
         else:
             zc = z
-        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        rot = self._rot_wc()
         trans = np.asarray(self.camera_position_m, dtype=np.float64)
         out = np.empty((h, w, 3), dtype=np.float64)
         out[..., 0] = xc * rot[0, 0] + yc * rot[0, 1] + zc * rot[0, 2] + trans[0]
@@ -383,7 +395,7 @@ class CalibratedCameraObservation:
             p_cam = np.array([xc, -yc, -z], dtype=np.float64)
         else:
             p_cam = np.array([xc, yc, z], dtype=np.float64)
-        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        rot = self._rot_wc()
         trans = np.asarray(self.camera_position_m, dtype=np.float64)
         return rot @ p_cam + trans
 
@@ -400,7 +412,7 @@ class CalibratedCameraObservation:
             zc = -zs
         else:
             zc = zs
-        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        rot = self._rot_wc()
         trans = np.asarray(self.camera_position_m, dtype=np.float64)
         out = np.empty((len(vs), 3), dtype=np.float64)
         out[:, 0] = xc * rot[0, 0] + yc * rot[0, 1] + zc * rot[0, 2] + trans[0]
@@ -537,7 +549,7 @@ class CalibratedCameraObservation:
     def world_to_optical(self, world_points_m: np.ndarray) -> np.ndarray:
         """Transform Nx3 world points into OpenCV optical frame ``(+X right, +Y down, +Z forward)``."""
         pts = np.asarray(world_points_m, dtype=np.float64).reshape(-1, 3)
-        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        rot = self._rot_wc()
         trans = np.asarray(self.camera_position_m, dtype=np.float64)
         pts_cam = (pts - trans) @ rot
         if self.camera_convention == "opengl":
@@ -574,7 +586,7 @@ class CalibratedCameraObservation:
         else:
             dirs_c = np.column_stack([xc, yc, np.ones_like(xc)])
         dirs_c /= np.maximum(np.linalg.norm(dirs_c, axis=1, keepdims=True), 1e-12)
-        rot = quat_wxyz_to_rotation_matrix(self.camera_quaternion_wxyz)
+        rot = self._rot_wc()
         dirs_w = dirs_c @ rot.T
         return origin_w, dirs_w
 

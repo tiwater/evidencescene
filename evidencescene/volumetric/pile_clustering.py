@@ -326,15 +326,9 @@ def _unmerge_crowded_pile_cluster(
             new_grid[occ] = 1
         else:
             unassigned = occ & (new_grid == 0)
-            if np.any(unassigned):
-                urs, ucs = np.nonzero(unassigned)
-                assigned_rs, assigned_cs = np.nonzero(new_grid > 0)
-                if len(assigned_rs) > 0:
-                    a_rc = np.column_stack([assigned_rs, assigned_cs]).astype(np.float64)
-                    u_rc = np.column_stack([urs, ucs]).astype(np.float64)
-                    d2 = np.sum((u_rc[:, None, :] - a_rc[None, :, :]) ** 2, axis=2)
-                    nearest_a = np.argmin(d2, axis=1)
-                    new_grid[urs, ucs] = new_grid[assigned_rs[nearest_a], assigned_cs[nearest_a]]
+            if np.any(unassigned) and np.any(new_grid > 0):
+                _, (nr, nc) = ndimage.distance_transform_edt(new_grid == 0, return_indices=True)
+                new_grid[unassigned] = new_grid[nr[unassigned], nc[unassigned]]
         reg_grid = new_grid
     else:
         reg_grid[occ] = 1
@@ -603,8 +597,6 @@ def _cluster_mask_free_3d(
         # "auto": tight threshold inside receptacles/cavities, conservative tabletop span cap (skip giant room walls!)
         return (0.062, 0.70) if in_rec else (0.075, 0.45)
 
-    unmerge_t0 = time.perf_counter()
-    unmerge_auto_budget_s = 0.022
     unmerge_calls_done = 0
 
     def _run_unmerge_guarded(
@@ -619,10 +611,10 @@ def _cluster_mask_free_3d(
         bounds = _maybe_unmerge_span_bounds(sub_pts, inside_cavity=inside_cavity)
         if bounds is None:
             return None
+        # Deterministic call cap (CPU-speed-independent reproducibility; replaces wall-clock cutoff)
         if unmerge_mode == "auto":
-            elapsed_u = time.perf_counter() - unmerge_t0
-            budget_u = unmerge_auto_budget_s * (1.5 if inside_cavity else 1.0)
-            if unmerge_calls_done >= 1 and elapsed_u >= budget_u:
+            max_auto_calls = 12 if inside_cavity else 8
+            if unmerge_calls_done >= max_auto_calls:
                 return None
         unmerge_calls_done += 1
         min_sp, max_sp = bounds

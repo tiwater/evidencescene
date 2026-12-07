@@ -1224,6 +1224,7 @@ def run_entity_affordance_query(
                 support_plane_z_m=support_z,
                 use_merged_region_memory=use_merged_region_memory,
                 parallax_correction=parallax_correction,
+                _precomputed_geom=(geom, (zmax, obs, entity_mask, gx0, gy0)),
             )
             if (
                 g_verdict.decision == "ready"

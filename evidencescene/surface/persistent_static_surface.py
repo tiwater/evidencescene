@@ -612,6 +612,12 @@ class PersistentPlanarSurfaceReconstructor:
         self._ht_dirty = False
 
     def _mark_cell_tile_dirty(self, iu: int, iv: int) -> None:
+        if (
+            NATIVE is not None
+            and hasattr(NATIVE, "planar_mesh_snapshot_ht_fast")
+            and not self._tile_cache
+        ):
+            return
         tu = iu >> _TILE_SHIFT
         tv = iv >> _TILE_SHIFT
         self._dirty_tiles.add((tu, tv))

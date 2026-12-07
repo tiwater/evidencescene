@@ -244,28 +244,31 @@ def _points_in_polygon_and_edge_dist(
         return np.zeros((n_pts,), dtype=bool), np.zeros((n_pts,), dtype=np.float64)
     a = poly
     b = np.roll(poly, -1, axis=0)
-    px = pts[:, 0:1]
-    py = pts[:, 1:2]
     ax = a[None, :, 0]
     ay = a[None, :, 1]
     bx = b[None, :, 0]
     by = b[None, :, 1]
-
-    # Exact point-to-segment distance across all edges
     ab_x = bx - ax
     ab_y = by - ay
     ab_len2 = np.maximum(ab_x * ab_x + ab_y * ab_y, 1e-18)
-    t = np.clip(((px - ax) * ab_x + (py - ay) * ab_y) / ab_len2, 0.0, 1.0)
-    dx = px - (ax + t * ab_x)
-    dy = py - (ay + t * ab_y)
-    min_edge_dist = np.sqrt(np.min(dx * dx + dy * dy, axis=1))
-
-    # Vectorized ray-casting (even-odd) + boundary inclusion
-    cond = (ay > py) != (by > py)
     dy_e = by - ay
     safe_dy = np.where(np.abs(dy_e) > 1e-12, dy_e, 1e-12)
-    x_int = ax + (py - ay) * (bx - ax) / safe_dy
-    inside = ((np.sum(cond & (px < x_int), axis=1) % 2) == 1) | (min_edge_dist <= 1e-7)
+
+    inside = np.empty((n_pts,), dtype=bool)
+    min_edge_dist = np.empty((n_pts,), dtype=np.float64)
+    chunk_sz = 2048
+    for s_i in range(0, n_pts, chunk_sz):
+        e_i = min(n_pts, s_i + chunk_sz)
+        px = pts[s_i:e_i, 0:1]
+        py = pts[s_i:e_i, 1:2]
+        t = np.clip(((px - ax) * ab_x + (py - ay) * ab_y) / ab_len2, 0.0, 1.0)
+        dx = px - (ax + t * ab_x)
+        dy = py - (ay + t * ab_y)
+        d_min = np.sqrt(np.min(dx * dx + dy * dy, axis=1))
+        cond = (ay > py) != (by > py)
+        x_int = ax + (py - ay) * (bx - ax) / safe_dy
+        min_edge_dist[s_i:e_i] = d_min
+        inside[s_i:e_i] = ((np.sum(cond & (px < x_int), axis=1) % 2) == 1) | (d_min <= 1e-7)
     return inside, min_edge_dist
 
 
@@ -523,7 +526,7 @@ def build_world_heightfield(
     box_3d = (float(x0), float(x_hi), float(y0), float(y_hi), float(z_min_m), float(z_max_m))
     norm_caps = None
     if robot_link_capsules_world:
-        from evidencescene.volumetric.clearance_field import (
+        from evidencescene.volumetric.clearance_primitives import (
             mask_points_in_world_capsules,
             normalize_world_capsules,
         )
@@ -993,13 +996,74 @@ def reconstruct_entity_geometry_from_rgbd(
         obb_z_max = None
         z_cap = min(support_plane_z_m + 0.28, max(support_plane_z_m + 0.10, sz + 0.09))
 
-    zmax, obs = build_world_heightfield(
-        views,
-        bounds_xy_m=(x0, x1, y0, y1),
-        z_min_m=support_plane_z_m - 0.02,
-        z_max_m=z_cap,
-        pitch_m=pitch_m,
+    # Backproject each view's ROI ONCE across the full Z envelope [z_lo_all, z_hi_all], caching
+    # both unmasked world points and per-camera mask membership so main heightfield, masked/OBB
+    # heightfield, tall-wall exclusion, and standing-shaft 3D points share a single backprojection!
+    nx_g_all = max(4, int(np.ceil((x1 - x0) / pitch_m)))
+    ny_g_all = max(4, int(np.ceil((y1 - y0) / pitch_m)))
+    x_hi_all = x0 + nx_g_all * pitch_m
+    y_hi_all = y0 + ny_g_all * pitch_m
+    z_lo_all = float(support_plane_z_m) - 0.02
+    z_hi_all = max(
+        float(z_cap),
+        (float(obb_z_max) + 0.14) if obb_z_max is not None else (float(z_cap) + 0.14),
     )
+    roi_box_all = (float(x0), float(x_hi_all), float(y0), float(y_hi_all), z_lo_all, z_hi_all)
+    cached_roi_views: list[tuple[CalibratedCameraObservation, np.ndarray, np.ndarray | None, np.ndarray, np.ndarray]] = []
+    for view in views:
+        mask_full_v: np.ndarray | None = None
+        if entity_mask_by_camera is not None:
+            cm_v = entity_mask_by_camera.get(view.camera_id)
+            if cm_v is not None:
+                m_bool_v = np.asarray(cm_v, dtype=bool)
+                if m_bool_v.shape != view.depth_m.shape:
+                    raise ValueError(
+                        f"entity_mask_by_camera[{view.camera_id!r}] shape {m_bool_v.shape} mismatches depth shape {view.depth_m.shape}"
+                    )
+                mask_full_v = m_bool_v
+        roi_v = view.project_aabb_to_pixel_roi(roi_box_all, pad_px=3)
+        if roi_v is None:
+            continue
+        v0_v, v1_v, u0_v, u1_v = roi_v
+        pts_v, vs_v, us_v = view.backproject_roi(v0_v, v1_v, u0_v, u1_v, stride=1)
+        if len(pts_v) == 0:
+            continue
+        in_xy_z = (
+            (pts_v[:, 0] >= x0) & (pts_v[:, 0] < x_hi_all)
+            & (pts_v[:, 1] >= y0) & (pts_v[:, 1] < y_hi_all)
+            & (pts_v[:, 2] >= z_lo_all) & (pts_v[:, 2] <= z_hi_all)
+        )
+        if not np.any(in_xy_z):
+            continue
+        pts_f = pts_v[in_xy_z]
+        ix_f = np.clip(((pts_f[:, 0] - x0) / pitch_m).astype(int), 0, nx_g_all - 1)
+        iy_f = np.clip(((pts_f[:, 1] - y0) / pitch_m).astype(int), 0, ny_g_all - 1)
+        in_mask_f = mask_full_v[vs_v[in_xy_z], us_v[in_xy_z]] if mask_full_v is not None else None
+        cached_roi_views.append((view, pts_f, in_mask_f, ix_f, iy_f))
+
+    def _bin_cached_hf(
+        z_lo: float,
+        z_hi: float,
+        *,
+        masked_only: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        zm = np.full((nx_g_all, ny_g_all), -np.inf, dtype=np.float64)
+        ob = np.zeros((nx_g_all, ny_g_all), dtype=bool)
+        for _, p_v, m_v, ix_v, iy_v in cached_roi_views:
+            if masked_only and m_v is None:
+                continue
+            sel = (p_v[:, 2] >= z_lo) & (p_v[:, 2] <= z_hi)
+            if masked_only:
+                sel &= m_v  # type: ignore[operator]
+            if not np.any(sel):
+                continue
+            ix_s = ix_v[sel]
+            iy_s = iy_v[sel]
+            np.maximum.at(zm, (ix_s, iy_s), p_v[sel, 2])
+            ob[ix_s, iy_s] = True
+        return zm, ob
+
+    zmax, obs = _bin_cached_hf(z_lo_all, float(z_cap), masked_only=False)
     empty_aux = (zmax, obs, np.zeros_like(obs, dtype=bool), x0, y0)
     occ = obs & (zmax > support_plane_z_m + 0.008)
 
@@ -1057,14 +1121,7 @@ def reconstruct_entity_geometry_from_rgbd(
 
     # Path 1: Per-camera entity pixel mask (strictest wall/background isolation; zero spillover!)
     if entity_mask_by_camera:
-        zmax_ent, obs_ent = build_world_heightfield(
-            views,
-            bounds_xy_m=(x0, x1, y0, y1),
-            z_min_m=support_plane_z_m - 0.02,
-            z_max_m=z_cap,
-            pitch_m=pitch_m,
-            pixel_masks_by_camera=entity_mask_by_camera,
-        )
+        zmax_ent, obs_ent = _bin_cached_hf(z_lo_all, float(z_cap), masked_only=True)
         occ_ent = obs_ent & (zmax_ent > support_plane_z_m + 0.008)
         if int(np.sum(occ_ent)) >= 8:
             picked_m = _pick_component(occ_ent, group_dilate=dilate_iters, max_anchor_dist=max(0.08, eff_radius))
@@ -1092,13 +1149,16 @@ def reconstruct_entity_geometry_from_rgbd(
                     excluded_bg_m |= ex_xy & (~core_comp)
             wall_z_lo_m = ent_top_z + max(0.015, float(obb_margin_z_m))
             wall_z_hi_m = ent_top_z + 0.14
-            _, tall_wall_obs_m = build_world_heightfield(
-                views,
-                bounds_xy_m=(x0, x1, y0, y1),
-                z_min_m=wall_z_lo_m,
-                z_max_m=wall_z_hi_m,
-                pitch_m=pitch_m,
-            )
+            if wall_z_hi_m <= z_hi_all + 1e-6:
+                _, tall_wall_obs_m = _bin_cached_hf(wall_z_lo_m, wall_z_hi_m, masked_only=False)
+            else:
+                _, tall_wall_obs_m = build_world_heightfield(
+                    views,
+                    bounds_xy_m=(x0, x1, y0, y1),
+                    z_min_m=wall_z_lo_m,
+                    z_max_m=wall_z_hi_m,
+                    pitch_m=pitch_m,
+                )
             excluded_bg_m |= tall_wall_obs_m & (~core_comp)
             collar_iters = max(1, min(2, int(np.floor(0.006 / max(float(pitch_m), 1e-4) + 1e-9))))
             collar_region = ndimage.binary_dilation(
@@ -1141,21 +1201,13 @@ def reconstruct_entity_geometry_from_rgbd(
         # outside the core OBB (while ignoring overhead ceilings > 14 cm above the entity).
         wall_z_lo = obb_z_max + float(obb_margin_z_m)
         wall_z_hi = obb_z_max + 0.14
-        _, tall_wall_obs = build_world_heightfield(
-            views,
-            bounds_xy_m=(x0, x1, y0, y1),
-            z_min_m=wall_z_lo,
-            z_max_m=wall_z_hi,
-            pitch_m=pitch_m,
-        )
+        _, tall_wall_obs = _bin_cached_hf(wall_z_lo, wall_z_hi, masked_only=False)
         excluded_bg |= tall_wall_obs & (~core_obb_mask)
 
-        zmax_obb, obs_obb = build_world_heightfield(
-            views,
-            bounds_xy_m=(x0, x1, y0, y1),
-            z_min_m=max(support_plane_z_m - 0.02, obb_z_min - 0.02),
-            z_max_m=obb_z_max + float(obb_margin_z_m),
-            pitch_m=pitch_m,
+        zmax_obb, obs_obb = _bin_cached_hf(
+            max(z_lo_all, obb_z_min - 0.02),
+            obb_z_max + float(obb_margin_z_m),
+            masked_only=False,
         )
         occ_core = obs_obb & (zmax_obb > support_plane_z_m + 0.008) & core_obb_mask & (~excluded_bg)
         occ_padded = obs_obb & (zmax_obb > support_plane_z_m + 0.008) & padded_obb_mask & (~excluded_bg)
@@ -1279,46 +1331,17 @@ def reconstruct_entity_geometry_from_rgbd(
     shaft_pts: np.ndarray
     obs_cam_positions: list[Any] = []
     if height_m >= 0.065 and comp_mask is not None:
-        nx_g, ny_g = comp_mask.shape
-        ent_box_3d = (
-            float(wx.min() - pitch_m),
-            float(wx.max() + pitch_m),
-            float(wy.min() - pitch_m),
-            float(wy.max() + pitch_m),
-            float(support_plane_z_m + 0.008),
-            float(top_z + 0.015),
-        )
+        z_sh_lo = float(support_plane_z_m + 0.008)
+        z_sh_hi = float(top_z + 0.015)
         shaft_chunks: list[np.ndarray] = []
-        for view in views:
-            m_full = None
+        for view, p_v, m_v, ix_v, iy_v in cached_roi_views:
+            if entity_mask_by_camera is not None and m_v is None:
+                continue
+            sel_s = (p_v[:, 2] >= z_sh_lo) & (p_v[:, 2] <= z_sh_hi) & comp_mask[ix_v, iy_v]
             if entity_mask_by_camera is not None:
-                cm = entity_mask_by_camera.get(view.camera_id)
-                if cm is None:
-                    continue
-                m_full = np.asarray(cm, dtype=bool)
-            roi = view.project_aabb_to_pixel_roi(ent_box_3d, pad_px=2)
-            if roi is None:
-                continue
-            v0, v1, u0, u1 = roi
-            m_roi = m_full[v0:v1, u0:u1] if m_full is not None else None
-            pts_v, _, _ = view.backproject_roi(v0, v1, u0, u1, mask_roi=m_roi, stride=1)
-            if len(pts_v) == 0:
-                continue
-            in_z = (pts_v[:, 2] >= ent_box_3d[4]) & (pts_v[:, 2] <= ent_box_3d[5])
-            if not in_z.any():
-                continue
-            pv = pts_v[in_z]
-            ix_v = np.floor((pv[:, 0] - x0) / pitch_m).astype(int)
-            iy_v = np.floor((pv[:, 1] - y0) / pitch_m).astype(int)
-            in_g = (ix_v >= 0) & (ix_v < nx_g) & (iy_v >= 0) & (iy_v < ny_g)
-            if not in_g.any():
-                continue
-            pv = pv[in_g]
-            ix_v = ix_v[in_g]
-            iy_v = iy_v[in_g]
-            on_ent = comp_mask[ix_v, iy_v]
-            if int(on_ent.sum()) >= 8:
-                shaft_chunks.append(pv[on_ent])
+                sel_s &= m_v  # type: ignore[operator]
+            if int(np.sum(sel_s)) >= 8:
+                shaft_chunks.append(p_v[sel_s])
                 obs_cam_positions.append(view.camera_position_m)
         if shaft_chunks:
             shaft_pts = np.vstack(shaft_chunks)

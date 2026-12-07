@@ -130,7 +130,8 @@ class EvidenceSceneRuntime(
         self._last_wall_ms = 0.0
         self._last_cameras: list[dict[str, Any]] = []
         self._last_cameras_used: list[str] = []
-        self._last_surfels: list[list[float]] = []
+        self._last_surfels: list[list[float]] | None = []
+        self._last_surfels_raw: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
         self._last_corroborated = 0
         self._last_total_surfels = 0
         self._last_rig_observability: dict[str, Any] = {

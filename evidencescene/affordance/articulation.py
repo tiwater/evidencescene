@@ -273,12 +273,9 @@ class ArticulationMixin:
         h, w = view.depth_m.shape
         if not (2 <= u < w - 2 and 2 <= v < h - 2):
             return False
-        pw = view.depth_to_world()
-        val = view.effective_valid_mask()
-        patch_v = val[v - 2 : v + 3, u - 2 : u + 3]
-        if not patch_v.any():
+        pts, _, _ = view.backproject_roi(v - 2, v + 3, u - 2, u + 3)
+        if len(pts) == 0:
             return False
-        pts = pw[v - 2 : v + 3, u - 2 : u + 3][patch_v]
         face_xyz = (float(np.median(pts[:, 0])), float(np.median(pts[:, 1])), float(np.median(pts[:, 2])))
 
         if pull_normal_xy is not None:

@@ -26,15 +26,26 @@ def estimate_local_surface_normal_3d(
     """Fit a local 3D surface normal via SVD on valid depth neighbors oriented toward observer."""
     c = np.asarray(center_xyz_m, dtype=np.float64).reshape(3)
     cam = np.asarray(observer_camera_pos_m, dtype=np.float64).reshape(3)
+    r_m = float(radius_m)
+    aabb = (
+        float(c[0] - r_m),
+        float(c[0] + r_m),
+        float(c[1] - r_m),
+        float(c[1] + r_m),
+        float(c[2] - r_m),
+        float(c[2] + r_m),
+    )
     pts_list: list[np.ndarray] = []
     for view in views:
-        pw = view.depth_to_world()
-        val = view.effective_valid_mask()
-        if not val.any():
+        roi = view.project_aabb_to_pixel_roi(aabb, pad_px=2)
+        if roi is None:
             continue
-        pts = pw[val]
+        v0, v1, u0, u1 = roi
+        pts, _, _ = view.backproject_roi(v0, v1, u0, u1)
+        if len(pts) == 0:
+            continue
         d = np.linalg.norm(pts - c, axis=1)
-        sel = d <= radius_m
+        sel = d <= r_m
         if sel.any():
             pts_list.append(pts[sel])
     if not pts_list:
