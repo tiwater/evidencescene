@@ -746,7 +746,7 @@ def _shaft_xy_at_z(geom: EntityGeometry3D, z_m: float) -> tuple[float, float] | 
 class GraspGeometryVerdict:
     """Revisioned, collision- and clearance-checked 3D grasp geometry verdict."""
 
-    decision: str  # "ready" | "blocked" | "unknown" | "unavailable"
+    decision: str  # "ready" | "blocked" | "unknown" | "unavailable" | "unreachable"
     entity_id: str
     entity_geometry: EntityGeometry3D | None
     grasp_xyz_m: tuple[float, float, float] | None
@@ -773,6 +773,8 @@ class GraspGeometryVerdict:
     base_contact_xy_m: tuple[float, float] | None = None
     standing_axis_xyz: tuple[float, float, float] | None = None
     parallax_corrected: bool = False
+    reach_mode: str = "vertical_center"
+    support_clearance_m: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -1104,6 +1106,7 @@ class DropSlot3D:
     is_stacked: bool = False
     placement_mode: str = "floor"  # "floor" | "stable_stack"
     support_surface_z_m: float | None = None
+    slot_tier: str = "bare_surface"  # "bare_surface" | "stacked_fallback"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -1159,6 +1162,95 @@ class RelocationVerificationVerdict:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class ReceptacleStabilityVerdict:
+    """Pre-release receptacle/entity occlusion vs genuine rigid-displacement verification verdict."""
+
+    decision: str  # "stable" | "displaced" | "occluded" | "unavailable"
+    region_id: str | None
+    entity_id: str | None
+    displacement_xyz_m: tuple[float, float, float] | None
+    displacement_norm_m: float | None
+    visible_envelope_fraction: float
+    robot_occluded_fraction: float
+    extent_consistency_xy: tuple[float, float] | None
+    scene_cursor: SceneCursor
+    supporting_observations: tuple[SupportingObservation, ...]
+    reason: str
+    missing_evidence: tuple[str, ...] = ()
+    reobservation_hint: ReobservationHint | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+    hardware_approval: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _ray_segments_min_dist_to_capsule(
+    cam_origin_w: np.ndarray,
+    target_pts_w: np.ndarray,
+    cap_a: np.ndarray,
+    cap_b: np.ndarray,
+) -> np.ndarray:
+    """Vectorized exact 3D minimum distance from rays ``[cam_origin_w, target_pts_w[i]]`` to segment ``[cap_a, cap_b]``."""
+    o = np.asarray(cam_origin_w, dtype=np.float64).reshape(3)
+    q = np.asarray(target_pts_w, dtype=np.float64).reshape(-1, 3)
+    pa = np.asarray(cap_a, dtype=np.float64).reshape(3)
+    pb = np.asarray(cap_b, dtype=np.float64).reshape(3)
+    n = len(q)
+    if n == 0:
+        return np.zeros((0,), dtype=np.float64)
+    u = q - o[None, :]  # (N, 3)
+    v = pb - pa  # (3,)
+    w = o - pa  # (3,)
+    a = np.sum(u * u, axis=1)  # (N,)
+    b = u @ v  # (N,)
+    c = float(np.dot(v, v))
+    d = u @ w  # (N,)
+    e = float(np.dot(v, w))
+    if c <= 1e-12:
+        s = np.clip(-d / np.maximum(a, 1e-12), 0.0, 1.0)
+        diff = w[None, :] + s[:, None] * u
+        return np.linalg.norm(diff, axis=1)
+
+    denom = a * c - b * b
+    parallel = denom < 1e-12
+    s_n = np.where(parallel, 0.0, b * e - c * d)
+    s_d = np.where(parallel, 1.0, denom)
+    t_n = np.where(parallel, e, a * e - b * d)
+    t_d = np.where(parallel, c, denom)
+
+    # Clamp s to [0, 1]
+    s_neg = s_n < 0.0
+    s_n = np.where(s_neg, 0.0, s_n)
+    t_n = np.where(s_neg, e, t_n)
+    t_d = np.where(s_neg, c, t_d)
+
+    s_gt = s_n > s_d
+    s_n = np.where(s_gt, s_d, s_n)
+    t_n = np.where(s_gt, e + b, t_n)
+    t_d = np.where(s_gt, c, t_d)
+
+    # Clamp t to [0, 1] and recompute s on clamped edge
+    t_neg = t_n < 0.0
+    t_n = np.where(t_neg, 0.0, t_n)
+    s_n = np.where(t_neg, np.where(-d < 0.0, 0.0, np.where(-d > a, s_d, -d)), s_n)
+    s_d = np.where(t_neg, np.where((-d >= 0.0) & (-d <= a), a, s_d), s_d)
+
+    t_gt = t_n > t_d
+    t_n = np.where(t_gt, t_d, t_n)
+    nd_b = -d + b
+    s_n = np.where(t_gt, np.where(nd_b < 0.0, 0.0, np.where(nd_b > a, s_d, nd_b)), s_n)
+    s_d = np.where(t_gt, np.where((nd_b >= 0.0) & (nd_b <= a), a, s_d), s_d)
+
+    sc = np.where(np.abs(s_n) < 1e-12, 0.0, s_n / np.maximum(s_d, 1e-12))
+    tc = np.where(np.abs(t_n) < 1e-12, 0.0, t_n / np.maximum(t_d, 1e-12))
+    sc = np.clip(sc, 0.0, 1.0)
+    tc = np.clip(tc, 0.0, 1.0)
+    diff = w[None, :] + sc[:, None] * u - tc[:, None] * v[None, :]
+    return np.linalg.norm(diff, axis=1)
 
 
 @dataclass(frozen=True)
@@ -6489,6 +6581,7 @@ class SpatialRelationEvaluator:
                         is_stacked=False,
                         placement_mode="floor",
                         support_surface_z_m=round(float(local_z), 5),
+                        slot_tier="bare_surface",
                     )
                 )
 
@@ -6590,8 +6683,30 @@ class SpatialRelationEvaluator:
                         is_stacked=True,
                         placement_mode="stable_stack",
                         support_surface_z_m=round(float(sup_z_c), 5),
+                        slot_tier="stacked_fallback",
                     )
                 )
+
+        # Strictly order all bare_surface slots ahead of any stacked_fallback slots and re-index
+        if chosen:
+            chosen.sort(key=lambda s: (0 if s.slot_tier == "bare_surface" else 1, -float(s.score)))
+            chosen = [
+                DropSlot3D(
+                    slot_index=i_s,
+                    drop_xyz_m=s.drop_xyz_m,
+                    release_z_m=s.release_z_m,
+                    wall_margin_m=s.wall_margin_m,
+                    clearance_m=s.clearance_m,
+                    visibility=s.visibility,
+                    score=s.score,
+                    certifying_camera_id=s.certifying_camera_id,
+                    is_stacked=s.is_stacked,
+                    placement_mode=s.placement_mode,
+                    support_surface_z_m=s.support_surface_z_m,
+                    slot_tier=s.slot_tier,
+                )
+                for i_s, s in enumerate(chosen)
+            ]
 
         filtered_out_by_reach_count = int(floor_filtered_by_reach + stacked_filtered_by_reach)
         if not chosen:
@@ -6658,6 +6773,8 @@ class SpatialRelationEvaluator:
                 "allow_stable_stacking": bool(allow_stable_stacking),
                 "floor_slot_count": int(floor_cnt),
                 "stacked_slot_count": int(stacked_cnt),
+                "bare_surface_slot_count": int(floor_cnt),
+                "stacked_fallback_slot_count": int(stacked_cnt),
                 "required_clearance_m": round(req_clr, 5),
                 "required_wall_margin_m": round(eff_wall_req, 5),
                 "used_merged_region_memory": used_region_mem is not None,
@@ -6694,6 +6811,42 @@ class SpatialRelationEvaluator:
         after_rec = self._resolve_record(cursor)
         cur = after_rec.cursor if after_rec is not None else self.store.snapshot().cursor
         eid = str(entity_id)
+
+        # Fail closed when passed a non-retained ephemeral substep cursor (e.g. track_step_fast(retain_frames=False))
+        rt_ref = self._runtime
+        b_ephem = bool(
+            before_cursor is not None
+            and rt_ref is not None
+            and hasattr(rt_ref, "is_ephemeral_cursor")
+            and rt_ref.is_ephemeral_cursor(before_cursor)
+        )
+        a_ephem = bool(
+            rt_ref is not None
+            and hasattr(rt_ref, "is_ephemeral_cursor")
+            and rt_ref.is_ephemeral_cursor(cursor if cursor is not None else cur)
+        )
+        if b_ephem or a_ephem:
+            b_cur_out = self._coerce_cursor(before_cursor) if before_cursor is not None else None
+            return RelocationVerificationVerdict(
+                decision="unavailable",
+                entity_id=eid,
+                region_id=region_id,
+                added_volume_cm3=0.0,
+                visible_cavity_fraction=0.0,
+                matched_entity_id=None,
+                matched_centroid_xyz_m=None,
+                cross_id_associated=False,
+                before_cursor=b_cur_out,
+                scene_cursor=cur,
+                supporting_observations=(),
+                reason="ephemeral_substep_cursor_frames_not_retained",
+                missing_evidence=("retained_rgbd_frames_for_cursor",),
+                metrics={
+                    "ephemeral_cursor_used": True,
+                    "before_cursor_ephemeral": bool(b_ephem),
+                    "after_cursor_ephemeral": bool(a_ephem),
+                },
+            )
         if after_rec is None or not after_rec.views:
             return RelocationVerificationVerdict(
                 decision="unavailable",
@@ -7124,6 +7277,484 @@ class SpatialRelationEvaluator:
                 "robot_capsules_excluded": bool(robot_link_capsules_world),
                 "has_interior_polygon": bool(has_interior_poly_v),
             },
+        )
+
+    def verify_receptacle_stability(
+        self,
+        region_id: str | None = None,
+        *,
+        entity_id: str | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        mask_bool_hw: Any | None = None,
+        camera_id: str | None = None,
+        mask_hints: Sequence[Any] = (),
+        displacement_threshold_m: float = 0.020,
+        min_visible_envelope_fraction: float = 0.65,
+        min_extent_consistency_ratio: float = 0.72,
+        cursor: SceneCursor | None = None,
+    ) -> ReceptacleStabilityVerdict:
+        """Distinguish genuine rigid receptacle/entity displacement from robot-link occlusion or one-sided mask clipping.
+
+        Combines:
+        1. 3D camera-ray vs ``robot_link_capsules_world`` occlusion testing across the registered rigid 3D envelope;
+        2. Foreground-depth occlusion testing against closer unmodeled occluders;
+        3. Rigid-body XY extent-consistency and subset-truncation invariants (rejecting one-sided 2D mask clipping).
+
+        Fails closed with ``decision="occluded"`` and ``displacement_xyz_m=None`` whenever robot links or one-sided
+        clipping invalidate rigid-envelope displacement estimation (never emitting a spurious centroid shift).
+        """
+        from evidencescene.volumetric.clearance_field import (
+            mask_points_in_world_capsules,
+            normalize_world_capsules,
+        )
+
+        rec = self._resolve_record(cursor)
+        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        rid_str = str(region_id) if region_id is not None else None
+        eid_str = str(entity_id) if entity_id is not None else None
+
+        if rec is None or not rec.views:
+            return ReceptacleStabilityVerdict(
+                decision="unavailable",
+                region_id=rid_str,
+                entity_id=eid_str,
+                displacement_xyz_m=None,
+                displacement_norm_m=None,
+                visible_envelope_fraction=0.0,
+                robot_occluded_fraction=0.0,
+                extent_consistency_xy=None,
+                scene_cursor=cur,
+                supporting_observations=(),
+                reason="no_calibrated_views_for_stability_verification",
+                missing_evidence=("calibrated_rgbd_views",),
+            )
+
+        active_cams = list(rec.views.keys())
+        supporting = tuple(rec.supporting[c] for c in active_cams)
+        self._verify_registered_depths(rec, active_cams)
+
+        # 1. Resolve registered rigid reference envelope (ReceptacleModel3D or ObjectState3D/BoundEntity)
+        ref_bounds: tuple[float, float, float, float] | None = None
+        ref_poly: tuple[tuple[float, float], ...] | None = None
+        ref_cx, ref_cy = 0.0, 0.0
+        ref_z_lo, ref_z_hi = 0.0, 0.05
+        ref_is_container = False
+
+        if rid_str is not None:
+            rec_model = self.get_receptacle(rid_str)
+            if rec_model is None:
+                return ReceptacleStabilityVerdict(
+                    decision="unavailable",
+                    region_id=rid_str,
+                    entity_id=eid_str,
+                    displacement_xyz_m=None,
+                    displacement_norm_m=None,
+                    visible_envelope_fraction=0.0,
+                    robot_occluded_fraction=0.0,
+                    extent_consistency_xy=None,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    reason=f"region_or_receptacle_not_registered:{rid_str}",
+                    missing_evidence=(f"registered_region:{rid_str}",),
+                )
+            ref_bounds = rec_model.outer_bounds_xy_m
+            ref_poly = rec_model.outer_polygon_xy_m
+            ref_cx, ref_cy = float(rec_model.center_xy_m[0]), float(rec_model.center_xy_m[1])
+            ref_z_lo = float(rec_model.floor_z_m)
+            ref_z_hi = float(rec_model.rim_z_m)
+            ref_is_container = rec_model.mode == "container"
+        elif eid_str is not None:
+            st_e = rec.snapshot.entity_states_3d.get(eid_str)
+            if st_e is not None and hasattr(st_e, "obb") and st_e.obb is not None:
+                c_arr = st_e.obb.center_array()
+                R_mat = st_e.obb.rotation_matrix()
+                hx, hy, hz = 0.5 * st_e.obb.extents_array()
+                corners = (
+                    np.array(
+                        [[sx * hx, sy * hy, sz * hz] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)],
+                        dtype=np.float64,
+                    )
+                    @ R_mat.T
+                    + c_arr[None, :]
+                )
+                ref_bounds = (
+                    float(np.min(corners[:, 0])),
+                    float(np.max(corners[:, 0])),
+                    float(np.min(corners[:, 1])),
+                    float(np.max(corners[:, 1])),
+                )
+                ref_cx, ref_cy = float(c_arr[0]), float(c_arr[1])
+                ref_z_lo = float(np.min(corners[:, 2]))
+                ref_z_hi = float(np.max(corners[:, 2]))
+            elif eid_str in self._bound_entities:
+                bnd = self._bound_entities[eid_str]
+                if bnd.cluster is not None:
+                    wb = bnd.cluster.world_bounds_m
+                    ref_bounds = (float(wb[0]), float(wb[1]), float(wb[2]), float(wb[3]))
+                    ref_cx = 0.5 * (ref_bounds[0] + ref_bounds[1])
+                    ref_cy = 0.5 * (ref_bounds[2] + ref_bounds[3])
+                    ref_z_lo, ref_z_hi = float(wb[4]), float(wb[5])
+
+        if ref_bounds is None:
+            return ReceptacleStabilityVerdict(
+                decision="unavailable",
+                region_id=rid_str,
+                entity_id=eid_str,
+                displacement_xyz_m=None,
+                displacement_norm_m=None,
+                visible_envelope_fraction=0.0,
+                robot_occluded_fraction=0.0,
+                extent_consistency_xy=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason="target_receptacle_or_entity_not_registered",
+                missing_evidence=(f"registered_target:{rid_str or eid_str or 'none'}",),
+            )
+
+        ox0, ox1, oy0, oy1 = ref_bounds
+        ref_dx = max(0.012, float(ox1 - ox0))
+        ref_dy = max(0.012, float(oy1 - oy0))
+        norm_caps = normalize_world_capsules(robot_link_capsules_world) if robot_link_capsules_world else ()
+
+        # Resolve optional 2D mask inputs (and identify target mask camera(s))
+        resolved_masks: list[tuple[str, np.ndarray]] = []
+        if mask_bool_hw is not None:
+            if camera_id is not None and str(camera_id).strip():
+                cid_m = str(camera_id).strip()
+            elif len(rec.views) == 1:
+                cid_m = next(iter(rec.views.keys()))
+            else:
+                raise ValueError("camera_id is required with mask_bool_hw when multiple views exist")
+            if cid_m not in rec.views:
+                raise ValueError(f"Unknown camera_id {cid_m!r} for verify_receptacle_stability")
+            m_arr = np.asarray(mask_bool_hw, dtype=bool)
+            if m_arr.shape != rec.views[cid_m].depth_m.shape:
+                raise ValueError(
+                    f"mask_bool_hw shape {m_arr.shape} mismatches camera {cid_m!r} depth shape {rec.views[cid_m].depth_m.shape}"
+                )
+            resolved_masks.append((cid_m, m_arr))
+        for mh in mask_hints or ():
+            mh_cid = str(mh.get("camera_id") if isinstance(mh, Mapping) else getattr(mh, "camera_id", "")).strip()
+            mh_mask = mh.get("mask_bool_hw") if isinstance(mh, Mapping) else getattr(mh, "mask_bool_hw", None)
+            mh_bbox = mh.get("bbox_xyxy") if isinstance(mh, Mapping) else getattr(mh, "bbox_xyxy", None)
+            if not mh_cid:
+                if camera_id is not None and str(camera_id).strip():
+                    mh_cid = str(camera_id).strip()
+                elif len(rec.views) == 1:
+                    mh_cid = next(iter(rec.views.keys()))
+                else:
+                    raise ValueError("mask_hints entries require camera_id when multiple views exist")
+            if mh_cid not in rec.views:
+                raise ValueError(f"Unknown camera_id {mh_cid!r} in verify_receptacle_stability mask_hints")
+            v_h = rec.views[mh_cid]
+            if mh_mask is not None:
+                m_h = np.asarray(mh_mask, dtype=bool)
+                if m_h.shape != v_h.depth_m.shape:
+                    raise ValueError(
+                        f"mask_hints mask shape {m_h.shape} mismatches camera {mh_cid!r} depth shape {v_h.depth_m.shape}"
+                    )
+                resolved_masks.append((mh_cid, m_h))
+            elif mh_bbox is not None and len(mh_bbox) == 4:
+                h_d, w_d = v_h.depth_m.shape
+                x0_b = max(0, min(w_d - 1, int(round(float(mh_bbox[0])))))
+                y0_b = max(0, min(h_d - 1, int(round(float(mh_bbox[1])))))
+                x1_b = max(x0_b + 1, min(w_d, int(round(float(mh_bbox[2])))))
+                y1_b = max(y0_b + 1, min(h_d, int(round(float(mh_bbox[3])))))
+                m_b = np.zeros((h_d, w_d), dtype=bool)
+                m_b[y0_b:y1_b, x0_b:x1_b] = True
+                resolved_masks.append((mh_cid, m_b))
+
+        # 2. 3D ray-vs-robot-capsule & foreground-depth occlusion audit across registered envelope
+        xs_s = np.linspace(ox0 + 0.05 * ref_dx, ox1 - 0.05 * ref_dx, 11)
+        ys_s = np.linspace(oy0 + 0.05 * ref_dy, oy1 - 0.05 * ref_dy, 11)
+        gx_s, gy_s = np.meshgrid(xs_s, ys_s, indexing="ij")
+        sample_xy = np.column_stack([gx_s.ravel(), gy_s.ravel()])
+        if ref_poly is not None and len(ref_poly) >= 3:
+            in_rp, _ = _points_in_polygon_and_edge_dist(sample_xy, ref_poly)
+            if np.any(in_rp):
+                sample_xy = sample_xy[in_rp]
+        sample_pts_w = np.column_stack(
+            [sample_xy[:, 0], sample_xy[:, 1], np.full(len(sample_xy), ref_z_hi, dtype=np.float64)]
+        )
+        n_ref = len(sample_pts_w)
+
+        eval_cam_ids = (
+            list(dict.fromkeys(cid_k for cid_k, _ in resolved_masks))
+            if resolved_masks
+            else ([str(camera_id)] if (camera_id is not None and str(camera_id) in rec.views) else active_cams)
+        )
+        any_cam_visible = np.zeros(n_ref, dtype=bool)
+        all_cams_robot_blocked = np.ones(n_ref, dtype=bool)
+        any_cam_robot_blocked = np.zeros(n_ref, dtype=bool)
+        any_cam_in_fov = np.zeros(n_ref, dtype=bool)
+        fg_blocked_all = np.ones(n_ref, dtype=bool)
+
+        for cid_v in eval_cam_ids:
+            view = rec.views[cid_v]
+            opt = view.world_to_optical(sample_pts_w)
+            zp = opt[:, 2]
+            fx, fy, cx_k, cy_k = view.intrinsics_tuple
+            in_front = np.isfinite(zp) & (zp > view.min_depth_m) & (zp < view.max_depth_m)
+            u_p = np.rint(opt[:, 0] * fx / np.where(in_front, zp, 1.0) + cx_k).astype(np.intp)
+            v_p = np.rint(opt[:, 1] * fy / np.where(in_front, zp, 1.0) + cy_k).astype(np.intp)
+            h_i, w_i = view.depth_m.shape
+            in_img = in_front & (u_p >= 0) & (u_p < w_i) & (v_p >= 0) & (v_p < h_i)
+            any_cam_in_fov |= in_img
+
+            rob_blk = np.zeros(n_ref, dtype=bool)
+            if norm_caps:
+                cam_o = np.asarray(view.camera_position_m, dtype=np.float64).reshape(3)
+                for cap in norm_caps:
+                    d_cap = _ray_segments_min_dist_to_capsule(
+                        cam_o,
+                        sample_pts_w,
+                        np.asarray(cap.p0_local_m, dtype=np.float64),
+                        np.asarray(cap.p1_local_m, dtype=np.float64),
+                    )
+                    rob_blk |= d_cap <= (float(cap.radius_m) + 0.012)
+            any_cam_robot_blocked |= (in_img & rob_blk)
+            all_cams_robot_blocked &= (~in_img) | rob_blk
+
+            fg_blk = np.zeros(n_ref, dtype=bool)
+            if np.any(in_img):
+                idx_v = np.flatnonzero(in_img)
+                d_meas = view.depth_m[v_p[idx_v], u_p[idx_v]].astype(np.float64)
+                valid_d = np.isfinite(d_meas) & (d_meas >= view.min_depth_m) & (d_meas <= view.max_depth_m)
+                closer = valid_d & (d_meas < (zp[idx_v] - 0.030))
+                fg_blk[idx_v] = closer
+            fg_blocked_all &= (~in_img) | fg_blk
+
+            vis_c = in_img & (~rob_blk) & (~fg_blk)
+            any_cam_visible |= vis_c
+
+        robot_occ_frac = (
+            float(np.mean(any_cam_robot_blocked))
+            if resolved_masks
+            else float(np.mean(any_cam_in_fov & all_cams_robot_blocked))
+        )
+        fg_occ_frac = float(np.mean(any_cam_in_fov & fg_blocked_all))
+        vis_env_frac = float(np.mean(any_cam_visible))
+
+        def _occluded_verdict(reason_str: str, ext_xy: tuple[float, float] | None, extra: dict[str, Any]) -> ReceptacleStabilityVerdict:
+            return ReceptacleStabilityVerdict(
+                decision="occluded",
+                region_id=rid_str,
+                entity_id=eid_str,
+                displacement_xyz_m=None,
+                displacement_norm_m=None,
+                visible_envelope_fraction=round(vis_env_frac, 4),
+                robot_occluded_fraction=round(robot_occ_frac, 4),
+                extent_consistency_xy=ext_xy,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason=reason_str,
+                missing_evidence=(f"unoccluded_target_envelope:{rid_str or eid_str}",),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=(f"unoccluded_target_envelope:{rid_str or eid_str}",),
+                    target_entity_id=eid_str,
+                    region_id=rid_str,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(ref_cx, ref_cy, ref_z_hi + 0.35),
+                    reason="Clear robot arm or re-observe unobstructed target envelope before certifying displacement.",
+                ),
+                metrics={
+                    "robot_occluded_fraction": round(robot_occ_frac, 4),
+                    "foreground_occluded_fraction": round(fg_occ_frac, 4),
+                    "visible_envelope_fraction": round(vis_env_frac, 4),
+                    "used_mask_observation": bool(resolved_masks),
+                    **extra,
+                },
+            )
+
+        # 3. Extract observed 3D envelope (mask path or pure RGB-D heightfield path, robot capsules stripped)
+        obs_bounds: tuple[float, float, float, float] | None = None
+        obs_z_top = ref_z_hi
+        if resolved_masks:
+            pts_chunks: list[np.ndarray] = []
+            for cid_k, m_k in resolved_masks:
+                ys_k, xs_k = np.nonzero(m_k)
+                if len(ys_k) == 0:
+                    continue
+                v0_k, v1_k = int(ys_k.min()), int(ys_k.max()) + 1
+                u0_k, u1_k = int(xs_k.min()), int(xs_k.max()) + 1
+                p_k, _, _ = rec.views[cid_k].backproject_roi(
+                    v0_k,
+                    v1_k,
+                    u0_k,
+                    u1_k,
+                    mask_roi=m_k[v0_k:v1_k, u0_k:u1_k],
+                    stride=1,
+                )
+                if len(p_k) > 0:
+                    pts_chunks.append(p_k)
+            if not pts_chunks:
+                return _occluded_verdict("target_mask_fully_occluded_or_no_valid_depth", None, {"observed_point_count": 0})
+            obs_pts = np.vstack(pts_chunks)
+            if norm_caps:
+                in_rob = mask_points_in_world_capsules(obs_pts, norm_caps, pad_m=0.015)
+                if np.any(in_rob):
+                    obs_pts = obs_pts[~in_rob]
+            if len(obs_pts) < 12:
+                return _occluded_verdict(
+                    "target_mask_fully_occluded_by_robot_links",
+                    None,
+                    {"observed_point_count": int(len(obs_pts))},
+                )
+            if ref_is_container:
+                raised_m = obs_pts[:, 2] >= (ref_z_lo + 0.012)
+                if int(np.sum(raised_m)) >= 12:
+                    obs_pts = obs_pts[raised_m]
+            obs_x0, obs_x1 = float(np.percentile(obs_pts[:, 0], 2.0)), float(np.percentile(obs_pts[:, 0], 98.0))
+            obs_y0, obs_y1 = float(np.percentile(obs_pts[:, 1], 2.0)), float(np.percentile(obs_pts[:, 1], 98.0))
+            obs_z_top = float(np.percentile(obs_pts[:, 2], 90.0))
+            obs_bounds = (obs_x0, obs_x1, obs_y0, obs_y1)
+        else:
+            pad_s = 0.14
+            pitch_s = 0.006
+            sx0, sx1, sy0, sy1 = ox0 - pad_s, ox1 + pad_s, oy0 - pad_s, oy1 + pad_s
+            zm_s, ob_s = build_world_heightfield(
+                [rec.views[c] for c in eval_cam_ids],
+                bounds_xy_m=(sx0, sx1, sy0, sy1),
+                z_min_m=ref_z_lo - 0.03,
+                z_max_m=ref_z_hi + 0.10,
+                pitch_m=pitch_s,
+                robot_link_capsules_world=norm_caps or None,
+            )
+            fg_thr = ref_z_lo + max(0.014, 0.30 * max(0.0, ref_z_hi - ref_z_lo))
+            fg_m = ob_s & (zm_s >= fg_thr)
+            if not np.any(fg_m):
+                return _occluded_verdict("target_envelope_not_observed_in_depth", None, {"observed_cell_count": 0})
+            grp_s = ndimage.binary_dilation(fg_m, iterations=1)
+            lbl_s, n_s = ndimage.label(grp_s)
+            best_comp_score = -1e9
+            best_bounds: tuple[float, float, float, float] | None = None
+            best_z_top = ref_z_hi
+            for k_s in range(1, int(n_s) + 1):
+                cm = (lbl_s == k_s) & fg_m
+                ix_c, iy_c = np.where(cm)
+                if len(ix_c) < 8:
+                    continue
+                wx_c = sx0 + (ix_c + 0.5) * pitch_s
+                wy_c = sy0 + (iy_c + 0.5) * pitch_s
+                cx0_k, cx1_k = float(wx_c.min()), float(wx_c.max())
+                cy0_k, cy1_k = float(wy_c.min()), float(wy_c.max())
+                # Must lie within plausible displacement neighborhood of registered target
+                if cx1_k < ox0 - 0.12 or cx0_k > ox1 + 0.12 or cy1_k < oy0 - 0.12 or cy0_k > oy1 + 0.12:
+                    continue
+                cdx = max(pitch_s, cx1_k - cx0_k)
+                cdy = max(pitch_s, cy1_k - cy0_k)
+                size_sim = -abs(cdx - ref_dx) - abs(cdy - ref_dy)
+                dist_c = math.hypot(0.5 * (cx0_k + cx1_k) - ref_cx, 0.5 * (cy0_k + cy1_k) - ref_cy)
+                sc_k = size_sim - 0.5 * dist_c + 0.001 * min(len(ix_c), 200)
+                if sc_k > best_comp_score:
+                    best_comp_score = sc_k
+                    best_bounds = (cx0_k, cx1_k, cy0_k, cy1_k)
+                    best_z_top = float(np.percentile(zm_s[cm], 90.0))
+            if best_bounds is None:
+                return _occluded_verdict("target_envelope_not_observed_in_depth", None, {"observed_cell_count": 0})
+            obs_bounds = best_bounds
+            obs_z_top = best_z_top
+
+        # 4. Rigid-body consistency & occlusion vs displacement verdict
+        obs_x0, obs_x1, obs_y0, obs_y1 = obs_bounds
+        obs_dx = max(0.004, obs_x1 - obs_x0)
+        obs_dy = max(0.004, obs_y1 - obs_y0)
+        obs_cx = 0.5 * (obs_x0 + obs_x1)
+        obs_cy = 0.5 * (obs_y0 + obs_y1)
+        x_ratio = obs_dx / ref_dx
+        y_ratio = obs_dy / ref_dy
+        area_ratio = (obs_dx * obs_dy) / max(ref_dx * ref_dy, 1e-6)
+        ext_pair = (round(float(x_ratio), 4), round(float(y_ratio), 4))
+
+        dx_c = obs_cx - ref_cx
+        dy_c = obs_cy - ref_cy
+        dz_c = obs_z_top - ref_z_hi
+        disp_xy = math.hypot(dx_c, dy_c)
+        disp_3d = math.sqrt(dx_c * dx_c + dy_c * dy_c + dz_c * dz_c)
+
+        ov_x = max(0.0, min(obs_x1, ox1) - max(obs_x0, ox0))
+        ov_y = max(0.0, min(obs_y1, oy1) - max(obs_y0, oy0))
+        obs_inside_ref_frac = (ov_x * ov_y) / max(obs_dx * obs_dy, 1e-6)
+
+        min_ext_req = float(min_extent_consistency_ratio)
+        span_truncated = (min(x_ratio, y_ratio) < min_ext_req) or (area_ratio < max(0.55, min_ext_req - 0.07))
+        one_sided_subset_clip = span_truncated and (obs_inside_ref_frac >= 0.72)
+        robot_blocking_target = (robot_occ_frac >= 0.12) or (vis_env_frac < float(min_visible_envelope_fraction))
+
+        common_metrics = {
+            "robot_occluded_fraction": round(robot_occ_frac, 4),
+            "foreground_occluded_fraction": round(fg_occ_frac, 4),
+            "visible_envelope_fraction": round(vis_env_frac, 4),
+            "extent_consistency_xy": list(ext_pair),
+            "area_consistency_ratio": round(float(area_ratio), 4),
+            "obs_inside_reference_fraction": round(float(obs_inside_ref_frac), 4),
+            "raw_centroid_shift_xy_m": round(float(disp_xy), 5),
+            "observed_bounds_xy_m": [round(obs_x0, 5), round(obs_x1, 5), round(obs_y0, 5), round(obs_y1, 5)],
+            "reference_bounds_xy_m": [round(ox0, 5), round(ox1, 5), round(oy0, 5), round(oy1, 5)],
+            "used_mask_observation": bool(resolved_masks),
+        }
+
+        if robot_blocking_target and (
+            span_truncated
+            or disp_xy >= float(displacement_threshold_m)
+            or vis_env_frac < float(min_visible_envelope_fraction)
+        ):
+            return _occluded_verdict(
+                "robot_link_occlusion_prevents_rigid_displacement_certification",
+                ext_pair,
+                common_metrics,
+            )
+
+        if one_sided_subset_clip:
+            return _occluded_verdict(
+                "one_sided_mask_clipping_inconsistent_with_rigid_envelope",
+                ext_pair,
+                common_metrics,
+            )
+
+        if disp_xy >= float(displacement_threshold_m) and not span_truncated:
+            if max(x_ratio, y_ratio) > 1.45:
+                return _occluded_verdict(
+                    "observed_envelope_merged_with_foreign_occluder",
+                    ext_pair,
+                    common_metrics,
+                )
+            return ReceptacleStabilityVerdict(
+                decision="displaced",
+                region_id=rid_str,
+                entity_id=eid_str,
+                displacement_xyz_m=(round(float(dx_c), 5), round(float(dy_c), 5), round(float(dz_c), 5)),
+                displacement_norm_m=round(float(disp_3d), 5),
+                visible_envelope_fraction=round(vis_env_frac, 4),
+                robot_occluded_fraction=round(robot_occ_frac, 4),
+                extent_consistency_xy=ext_pair,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                reason="rigid_envelope_displacement_verified",
+                metrics=common_metrics,
+            )
+
+        if span_truncated:
+            return _occluded_verdict(
+                "partial_envelope_observation_below_consistency_ratio",
+                ext_pair,
+                common_metrics,
+            )
+
+        return ReceptacleStabilityVerdict(
+            decision="stable",
+            region_id=rid_str,
+            entity_id=eid_str,
+            displacement_xyz_m=(round(float(dx_c), 5), round(float(dy_c), 5), round(float(dz_c), 5)),
+            displacement_norm_m=round(float(disp_3d), 5),
+            visible_envelope_fraction=round(vis_env_frac, 4),
+            robot_occluded_fraction=round(robot_occ_frac, 4),
+            extent_consistency_xy=ext_pair,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            reason="registered_envelope_verified_stationary",
+            metrics=common_metrics,
         )
 
     def assess_approach_clearance(
@@ -7702,6 +8333,12 @@ class SpatialRelationEvaluator:
         support_plane_z_m: float | None = None,
         use_merged_region_memory: bool = True,
         parallax_correction: bool = True,
+        base_xy_m: Sequence[float] | None = None,
+        r_vertical_max_m: float | None = None,
+        max_approach_tilt_rad: float = 0.0,
+        open_jaw_span_m: float | None = None,
+        finger_pad_length_m: float = 0.045,
+        wrist_to_tcp_m: float = 0.125,
     ) -> GraspGeometryVerdict:
         """Synthesize and certify a collision-free, table-cleared 3D grasp geometry for ``entity_id``.
 
@@ -7958,6 +8595,51 @@ class SpatialRelationEvaluator:
             "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
         }
 
+        # Optional reach-capability envelope check (es-2j2)
+        reach_mode_val = "vertical_center"
+        reach_info_metrics: dict[str, Any] = {}
+        if base_xy_m is not None and r_vertical_max_m is not None:
+            bx_g, by_g = float(base_xy_m[0]), float(base_xy_m[1])
+            r_vmax_g = max(0.05, float(r_vertical_max_m))
+            max_tilt_g = max(0.0, min(math.radians(60.0), float(max_approach_tilt_rad)))
+            eff_wrist_g = max(float(finger_pad_length_m) + 0.055, float(wrist_to_tcp_m))
+            r_target_g = float(math.hypot(grasp_cx - bx_g, grasp_cy - by_g))
+            reach_info_metrics = {
+                "base_xy_m": [round(bx_g, 5), round(by_g, 5)],
+                "r_vertical_max_m": round(r_vmax_g, 5),
+                "max_approach_tilt_rad": round(max_tilt_g, 5),
+                "entity_radial_distance_m": round(r_target_g, 5),
+            }
+            if r_target_g > r_vmax_g + 1e-4:
+                extra_reach_g = eff_wrist_g * math.sin(max_tilt_g)
+                if max_tilt_g <= 0.01 or (r_target_g - r_vmax_g) > extra_reach_g + 1e-4:
+                    return GraspGeometryVerdict(
+                        decision="unreachable",
+                        entity_id=entity_id,
+                        entity_geometry=geom,
+                        grasp_xyz_m=grasp_xyz,
+                        safe_top_reference_xyz_m=safe_top_ref_xyz,
+                        pregrasp_xyz_m=pregrasp_xyz,
+                        grasp_yaw_rad=None,
+                        table_clearance_m=float(table_clearance_m),
+                        jaw_clearance_m=None,
+                        refinement_shift_m=refinement_shift_m,
+                        approach_clearance=None,
+                        scene_cursor=rec.cursor,
+                        supporting_observations=supporting,
+                        decision_ns=decision_ns,
+                        decision_clock_id=decision_clock_id,
+                        freshness_status=fresh_status,
+                        reason="grasp_target_exceeds_workspace_reach",
+                        metrics={**fresh_metrics, **shaft_metrics, **reach_info_metrics},
+                        base_contact_xy_m=geom.base_contact_xy_m,
+                        standing_axis_xyz=geom.standing_axis_xyz,
+                        parallax_corrected=bool(parallax_applied),
+                        reach_mode="unreachable",
+                        support_clearance_m=round(float(table_clearance_m), 5),
+                    )
+                reach_mode_val = "tilted_approach"
+
         # Check physical jaw-width feasibility
         if geom.minor_width_m > max_jaw_width_m - jaw_margin_m:
             return GraspGeometryVerdict(
@@ -8132,12 +8814,15 @@ class SpatialRelationEvaluator:
             metrics={
                 **fresh_metrics,
                 **shaft_metrics,
+                **reach_info_metrics,
                 "height_m": geom.height_m,
                 "minor_width_m": geom.minor_width_m,
                 "major_length_m": geom.major_length_m,
                 "table_clearance_m": float(table_clearance_m),
                 "jaw_clearance_m": float(best_jaw_clr),
                 "refinement_shift_m": refinement_shift_m,
+                "reach_mode": reach_mode_val,
+                "support_clearance_m": round(float(table_clearance_m), 5),
             },
             top_surface_z_m=max(round(float(top_z), 6), float(safe_grasp_z)),
             pinch_z_m=float(safe_grasp_z),
@@ -8148,6 +8833,8 @@ class SpatialRelationEvaluator:
             base_contact_xy_m=geom.base_contact_xy_m,
             standing_axis_xyz=geom.standing_axis_xyz,
             parallax_corrected=bool(parallax_applied),
+            reach_mode=reach_mode_val,
+            support_clearance_m=round(float(table_clearance_m), 5),
         )
 
     # ------------------------------------------------------------------
@@ -9362,6 +10049,43 @@ class SpatialRelationEvaluator:
 
         before_rec = self._resolve_record(before_cursor)
         after_rec = self._resolve_record(after_cursor)
+        rt_ref_roi = self._runtime
+        b_roi_ephem = bool(
+            rt_ref_roi is not None
+            and hasattr(rt_ref_roi, "is_ephemeral_cursor")
+            and rt_ref_roi.is_ephemeral_cursor(before_cursor)
+        )
+        a_roi_ephem = bool(
+            rt_ref_roi is not None
+            and hasattr(rt_ref_roi, "is_ephemeral_cursor")
+            and rt_ref_roi.is_ephemeral_cursor(after_cursor if after_cursor is not None else (after_rec.cursor if after_rec is not None else self.store.snapshot().cursor))
+        )
+        if b_roi_ephem or a_roi_ephem:
+            cur_now = after_rec.cursor if after_rec is not None else self.store.snapshot().cursor
+            return LocalROIChangeVerdict(
+                decision="unknown",
+                roi_center_xyz_m=center_t,
+                radius_m=rad,
+                before_cursor=before_cursor,
+                after_cursor=after_cursor if after_cursor is not None else cur_now,
+                before_visibility="unknown",
+                after_visibility="unknown",
+                depth_delta_m=None,
+                appearance_delta=None,
+                normal_delta_deg=None,
+                corroborating_cameras=(),
+                supporting_observations=(),
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status="unknown",
+                reason="ephemeral_substep_cursor_frames_not_retained",
+                missing_evidence=("retained_rgbd_frames_for_cursor",),
+                metrics={
+                    "ephemeral_cursor_used": True,
+                    "before_cursor_ephemeral": bool(b_roi_ephem),
+                    "after_cursor_ephemeral": bool(a_roi_ephem),
+                },
+            )
         if before_rec is None or after_rec is None:
             cur = self.store.snapshot().cursor
             return LocalROIChangeVerdict(

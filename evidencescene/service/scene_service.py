@@ -98,11 +98,18 @@ def _coerce_frame(raw: Any) -> CalibratedRGBDFrame:
             max_depth_m=raw.max_depth_m,
         )
     if isinstance(raw, Mapping):
+        rgb_arr = np.asarray(raw["rgb_u8"], dtype=np.uint8) if raw.get("rgb_u8") is not None else None
+        if raw.get("depth_m") is not None:
+            depth_arr = np.asarray(raw["depth_m"], dtype=np.float32)
+        elif rgb_arr is not None:
+            depth_arr = np.zeros(rgb_arr.shape[:2], dtype=np.float32)
+        else:
+            raise ValueError(f"Frame {raw.get('camera_id')!r} requires depth_m or rgb_u8")
         if raw.get("world_from_camera_4x4") is not None:
             return CalibratedRGBDFrame(
                 camera_id=str(raw["camera_id"]),
-                rgb_u8=np.asarray(raw["rgb_u8"], dtype=np.uint8) if raw.get("rgb_u8") is not None else None,
-                depth_m=np.asarray(raw["depth_m"], dtype=np.float32),
+                rgb_u8=rgb_arr,
+                depth_m=depth_arr,
                 intrinsics_3x3=np.asarray(raw["intrinsics_3x3"], dtype=np.float64).reshape(3, 3),
                 world_from_camera_4x4=np.asarray(raw["world_from_camera_4x4"], dtype=np.float64).reshape(4, 4),
                 distortion_coeffs=tuple(float(v) for v in raw.get("distortion_coeffs", ())),
@@ -820,6 +827,8 @@ class SceneService:
                     update_entity_graph=bool(p.get("update_entity_graph", True)),
                     update_clearance_field=bool(p.get("update_clearance_field", True)),
                     unmerge_crowded_clusters=bool(p.get("unmerge_crowded_clusters", True)),
+                    plane_z_m=float(p["plane_z_m"]) if p.get("plane_z_m") is not None else None,
+                    dedup_radius_m=float(p.get("dedup_radius_m", 0.045)),
                     clock_id=p.get("clock_id"),
                     observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
@@ -1017,6 +1026,7 @@ class SceneService:
         payload: Mapping[str, Any] | None = None,
         *,
         frames: Sequence[Any] | None = None,
+        mask_hints: Sequence[Any] = (),
     ) -> Any:
         scene = self._get_scene(scene_id)
         p = dict(payload or {})
@@ -1352,6 +1362,41 @@ class SceneService:
             )
             return _wrap(res, at_cur)
 
+        if query_name == "refine_entity_xy_from_overhead_rgb":
+            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            raw_frames = frames if frames is not None else p.get("frames", ())
+            coerced_frames = [_coerce_frame(f) for f in raw_frames]
+            raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+            res = rt.refine_entity_xy_from_overhead_rgb(
+                coerced_frames,
+                mask_hints=raw_masks,
+                plane_z_m=float(p["plane_z_m"]) if p.get("plane_z_m") is not None else None,
+                region_id=p.get("region_id"),
+                entity_id=p.get("entity_id"),
+                dedup_radius_m=float(p.get("dedup_radius_m", 0.045)),
+                evaluator=ev,
+                cursor=at_cur,
+                expected_cursor=exp_cur,
+            )
+            return _wrap(res, at_cur)
+
+        if query_name == "verify_receptacle_stability":
+            at_cur, _ = self._resolve_read_cursors(scene, p)
+            raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+            res = ev.verify_receptacle_stability(
+                region_id=p.get("region_id"),
+                entity_id=p.get("entity_id"),
+                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
+                mask_bool_hw=p.get("mask_bool_hw"),
+                camera_id=p.get("camera_id"),
+                mask_hints=raw_masks,
+                displacement_threshold_m=float(p.get("displacement_threshold_m", 0.020)),
+                min_visible_envelope_fraction=float(p.get("min_visible_envelope_fraction", 0.65)),
+                min_extent_consistency_ratio=float(p.get("min_extent_consistency_ratio", 0.72)),
+                cursor=at_cur,
+            )
+            return _wrap(res, at_cur)
+
         if query_name == "free_space_in_region":
             at_cur, _ = self._resolve_read_cursors(scene, p)
             res = ev.find_free_space_in_region(
@@ -1403,6 +1448,9 @@ class SceneService:
 
         if query_name == "grasp_geometry":
             at_cur, _ = self._resolve_read_cursors(scene, p)
+            b_xy_g = p.get("base_xy_m")
+            r_vm_g = p.get("r_vertical_max_m")
+            oj_g = p.get("open_jaw_span_m")
             res = ev.assess_grasp_geometry(
                 str(p["entity_id"]),
                 cursor=at_cur,
@@ -1421,6 +1469,12 @@ class SceneService:
                 support_plane_z_m=p.get("support_plane_z_m"),
                 use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
                 parallax_correction=bool(p.get("parallax_correction", True)),
+                base_xy_m=(float(b_xy_g[0]), float(b_xy_g[1])) if b_xy_g is not None else None,
+                r_vertical_max_m=float(r_vm_g) if r_vm_g is not None else None,
+                max_approach_tilt_rad=float(p.get("max_approach_tilt_rad", 0.0)),
+                open_jaw_span_m=float(oj_g) if oj_g is not None else None,
+                finger_pad_length_m=float(p.get("finger_pad_length_m", 0.045)),
+                wrist_to_tcp_m=float(p.get("wrist_to_tcp_m", 0.125)),
             )
             return _wrap(res, at_cur)
 
@@ -1429,6 +1483,9 @@ class SceneService:
             check_nc = bool(p.get("check_neighbor_clearance", True))
             cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur) if check_nc else (None, None)
             max_jaw_raw = p.get("max_jaw_width_m")
+            b_xy_a = p.get("base_xy_m")
+            r_vm_a = p.get("r_vertical_max_m")
+            oj_a = p.get("open_jaw_span_m")
             res = aff.query_entity_affordances(
                 str(p["entity_id"]),
                 intent=str(p.get("intent", "grasp")),
@@ -1456,6 +1513,12 @@ class SceneService:
                 publish_anchors=bool(p.get("publish_anchors", False)),
                 use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
                 parallax_correction=bool(p.get("parallax_correction", True)),
+                base_xy_m=(float(b_xy_a[0]), float(b_xy_a[1])) if b_xy_a is not None else None,
+                r_vertical_max_m=float(r_vm_a) if r_vm_a is not None else None,
+                max_approach_tilt_rad=float(p.get("max_approach_tilt_rad", 0.0)),
+                open_jaw_span_m=float(oj_a) if oj_a is not None else None,
+                finger_pad_length_m=float(p.get("finger_pad_length_m", 0.045)),
+                wrist_to_tcp_m=float(p.get("wrist_to_tcp_m", 0.125)),
             )
             return _wrap(res, at_cur)
 

@@ -596,9 +596,15 @@ class SceneStateDiff:
     containment_edges_added: tuple[VolumetricRelationEdge, ...]
     containment_edges_removed: tuple[VolumetricRelationEdge, ...]
     latency_ms: float
+    warnings: tuple[str, ...] = ()
+    ephemeral_cursor_used: bool = False
+    reason: str = "ok"
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "entity_deltas", MappingProxyType(dict(self.entity_deltas)))
+        object.__setattr__(self, "warnings", tuple(str(w) for w in self.warnings))
+        object.__setattr__(self, "ephemeral_cursor_used", bool(self.ephemeral_cursor_used))
+        object.__setattr__(self, "reason", str(self.reason or "ok"))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -612,6 +618,9 @@ class SceneStateDiff:
             "containment_edges_added": [e.to_dict() for e in self.containment_edges_added],
             "containment_edges_removed": [e.to_dict() for e in self.containment_edges_removed],
             "latency_ms": round(float(self.latency_ms), 4),
+            "warnings": list(self.warnings),
+            "ephemeral_cursor_used": bool(self.ephemeral_cursor_used),
+            "reason": self.reason,
         }
 
 
@@ -1590,6 +1599,305 @@ def estimate_standing_shaft_3d(
         "slope_xy_per_z": (float(mx), float(my)),
         "is_tall_standing": True,
     }
+
+
+def project_rgb_mask_to_plane(
+    intrinsics_3x3: np.ndarray,
+    world_from_camera_4x4: np.ndarray,
+    plane_z_m: float,
+    *,
+    mask_bool_hw: np.ndarray | None = None,
+    bbox_xyxy: Sequence[float] | None = None,
+    pixel_uv: Sequence[float] | None = None,
+    rgb_u8: np.ndarray | None = None,
+    min_downward_cos: float = 0.20,
+    max_range_m: float = 8.0,
+) -> dict[str, Any]:
+    """Intersect calibrated camera rays for a 2D mask/bbox/pixel with horizontal plane ``z = plane_z_m``.
+
+    Strictly zero-depth-fabrication primitive for RGB-only calibrated overhead/wrist cameras:
+    computes exact XY footprint and centroid on the known plane and labels provenance explicitly as
+    ``depth_source="calibrated_rgb_ray_plane"`` with ``fabricated_depth=False``. Fails closed when
+    rays are parallel to or pointing away from the plane.
+    """
+    K = np.asarray(intrinsics_3x3, dtype=np.float64).reshape(3, 3)
+    T = np.asarray(world_from_camera_4x4, dtype=np.float64).reshape(4, 4)
+    fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+    if not (math.isfinite(fx) and math.isfinite(fy) and abs(fx) > 1e-6 and abs(fy) > 1e-6):
+        return {
+            "valid": False,
+            "reason": "invalid_camera_intrinsics",
+            "depth_source": "calibrated_rgb_ray_plane",
+            "fabricated_depth": False,
+        }
+    pz = float(plane_z_m)
+    if not math.isfinite(pz):
+        return {
+            "valid": False,
+            "reason": "non_finite_plane_z",
+            "depth_source": "calibrated_rgb_ray_plane",
+            "fabricated_depth": False,
+        }
+
+    rgb_samples: np.ndarray | None = None
+    if mask_bool_hw is not None:
+        m_arr = np.asarray(mask_bool_hw, dtype=bool)
+        if m_arr.ndim != 2:
+            return {
+                "valid": False,
+                "reason": "mask_must_be_2d",
+                "depth_source": "calibrated_rgb_ray_plane",
+                "fabricated_depth": False,
+            }
+        vs_i, us_i = np.nonzero(m_arr)
+        if len(us_i) == 0:
+            return {
+                "valid": False,
+                "reason": "empty_mask",
+                "depth_source": "calibrated_rgb_ray_plane",
+                "fabricated_depth": False,
+            }
+        if len(us_i) > 4096:
+            step = max(1, len(us_i) // 4096)
+            us_i = us_i[::step]
+            vs_i = vs_i[::step]
+        us = us_i.astype(np.float64)
+        vs = vs_i.astype(np.float64)
+        if rgb_u8 is not None:
+            rgb_arr = np.asarray(rgb_u8, dtype=np.uint8)
+            if rgb_arr.ndim == 3 and rgb_arr.shape[:2] == m_arr.shape:
+                rgb_samples = rgb_arr[vs_i, us_i]
+    elif pixel_uv is not None and len(pixel_uv) >= 2:
+        us = np.array([float(pixel_uv[0])], dtype=np.float64)
+        vs = np.array([float(pixel_uv[1])], dtype=np.float64)
+        if rgb_u8 is not None:
+            rgb_arr = np.asarray(rgb_u8, dtype=np.uint8)
+            if rgb_arr.ndim == 3:
+                vi = int(np.clip(round(vs[0]), 0, rgb_arr.shape[0] - 1))
+                ui = int(np.clip(round(us[0]), 0, rgb_arr.shape[1] - 1))
+                rgb_samples = rgb_arr[vi : vi + 1, ui : ui + 1].reshape(-1, 3)
+    elif bbox_xyxy is not None and len(bbox_xyxy) == 4:
+        x0, y0, x1, y1 = (float(v) for v in bbox_xyxy)
+        if x1 <= x0 or y1 <= y0:
+            return {
+                "valid": False,
+                "reason": "degenerate_bbox",
+                "depth_source": "calibrated_rgb_ray_plane",
+                "fabricated_depth": False,
+            }
+        nx_b = max(4, min(32, int(round(x1 - x0)) + 1))
+        ny_b = max(4, min(32, int(round(y1 - y0)) + 1))
+        ug, vg = np.meshgrid(np.linspace(x0, x1, nx_b), np.linspace(y0, y1, ny_b))
+        us = ug.ravel()
+        vs = vg.ravel()
+        if rgb_u8 is not None:
+            rgb_arr = np.asarray(rgb_u8, dtype=np.uint8)
+            if rgb_arr.ndim == 3:
+                ui_b = np.clip(np.round(us).astype(int), 0, rgb_arr.shape[1] - 1)
+                vi_b = np.clip(np.round(vs).astype(int), 0, rgb_arr.shape[0] - 1)
+                rgb_samples = rgb_arr[vi_b, ui_b]
+    else:
+        return {
+            "valid": False,
+            "reason": "no_mask_bbox_or_pixel_input",
+            "depth_source": "calibrated_rgb_ray_plane",
+            "fabricated_depth": False,
+        }
+
+    R_wc = T[:3, :3]
+    o_w = T[:3, 3]
+    d_c = np.column_stack([(us - cx) / fx, (vs - cy) / fy, np.ones(len(us), dtype=np.float64)])
+    d_w = d_c @ R_wc.T
+    d_norm = np.linalg.norm(d_w, axis=1)
+    dz = d_w[:, 2]
+    delta_z = pz - float(o_w[2])
+    safe_dz = np.where(np.abs(dz) > 1e-8, dz, 1.0)
+    t_vals = np.where(np.abs(dz) > 1e-8, delta_z / safe_dz, -1.0)
+    cos_inc = np.abs(dz) / np.maximum(d_norm, 1e-9)
+    valid = (np.abs(dz) > 1e-8) & (t_vals >= 0.02) & (t_vals <= float(max_range_m)) & (cos_inc >= float(min_downward_cos))
+    n_val = int(np.sum(valid))
+    if n_val == 0 or (len(us) > 1 and n_val < int(math.ceil(0.5 * len(us)))):
+        return {
+            "valid": False,
+            "reason": "ray_plane_grazing_or_behind_camera",
+            "depth_source": "calibrated_rgb_ray_plane",
+            "fabricated_depth": False,
+            "assumed_plane_z_m": round(pz, 5),
+        }
+
+    pts_w = o_w[None, :] + t_vals[valid, None] * d_w[valid]
+    if n_val >= 12:
+        qx_lo, qx_hi = _fast_quantiles_1d(pts_w[:, 0], (0.02, 0.98))
+        qy_lo, qy_hi = _fast_quantiles_1d(pts_w[:, 1], (0.02, 0.98))
+        cx_w = 0.5 * (qx_lo + qx_hi)
+        cy_w = 0.5 * (qy_lo + qy_hi)
+        dx_w = max(0.012, qx_hi - qx_lo)
+        dy_w = max(0.012, qy_hi - qy_lo)
+    else:
+        qx_lo, qx_hi = float(pts_w[:, 0].min()), float(pts_w[:, 0].max())
+        qy_lo, qy_hi = float(pts_w[:, 1].min()), float(pts_w[:, 1].max())
+        cx_w = float(np.mean(pts_w[:, 0]))
+        cy_w = float(np.mean(pts_w[:, 1]))
+        dx_w = max(0.016, qx_hi - qx_lo)
+        dy_w = max(0.016, qy_hi - qy_lo)
+
+    yaw_rad = 0.0
+    if n_val >= 4:
+        centered = pts_w[:, :2] - np.array([cx_w, cy_w], dtype=np.float64)
+        cov = np.cov(centered.T)
+        if np.isfinite(cov).all():
+            _, evecs = np.linalg.eigh(cov)
+            maj = evecs[:, 1]
+            yaw_rad = float(math.atan2(float(maj[1]), float(maj[0])))
+
+    if rgb_samples is not None and len(rgb_samples) > 0:
+        valid_rgb = rgb_samples[valid] if len(rgb_samples) == len(valid) else rgb_samples
+        mean_lab, lab_hist = _fast_lab_signature(valid_rgb)
+    else:
+        mean_lab = (128.0, 128.0, 128.0)
+        lab_hist = tuple(0.0 for _ in range(24))
+
+    return {
+        "valid": True,
+        "center_xyz_m": (round(cx_w, 5), round(cy_w, 5), round(pz, 5)),
+        "center_xy_m": (round(cx_w, 5), round(cy_w, 5)),
+        "extents_xy_m": (round(dx_w, 5), round(dy_w, 5)),
+        "yaw_rad": round(yaw_rad, 6),
+        "bounds_xy_m": (round(qx_lo, 5), round(qx_hi, 5), round(qy_lo, 5), round(qy_hi, 5)),
+        "assumed_plane_z_m": round(pz, 5),
+        "pixel_count": int(n_val),
+        "mean_lab": mean_lab,
+        "lab_hist": lab_hist,
+        "depth_source": "calibrated_rgb_ray_plane",
+        "fabricated_depth": False,
+        "reason": "calibrated_rgb_ray_plane_projected",
+    }
+
+
+def deduplicate_cavity_entities_3d(
+    entities: Mapping[str, ObjectState3D],
+    *,
+    dedup_radius_m: float = 0.045,
+    max_z_gap_m: float = 0.14,
+) -> tuple[dict[str, ObjectState3D], list[dict[str, Any]]]:
+    """Label-agnostic cross-camera 3D spatial deduplication inside a registered receptacle cavity.
+
+    Merges duplicate detections/entities within ``dedup_radius_m`` (default 4.5 cm) regardless of
+    label or source camera, strictly preserving full RGB-D 3D height/Z over RGB-only ray-plane
+    projections (zero depth fabrication) while fusing camera provenance and refined overhead XY.
+    """
+    from dataclasses import replace as _dc_replace
+
+    if len(entities) <= 1:
+        return dict(entities), []
+
+    rad = max(0.0, float(dedup_radius_m))
+    z_gap = max(0.02, float(max_z_gap_m))
+
+    def _is_rgb_plane(st: ObjectState3D) -> bool:
+        return str(st.metrics.get("depth_source", "")) == "calibrated_rgb_ray_plane" or (
+            "calibrated_rgb_ray_plane" in st.provenance_sources and int(st.voxel_count) == 0
+        )
+
+    def _priority(item: tuple[str, ObjectState3D]) -> tuple[int, int, int, int, str]:
+        eid, st = item
+        has_real_3d = 0 if not _is_rgb_plane(st) else 1
+        vis_rank = 0 if st.visibility == "verified" else 1
+        named_rank = 0 if not _is_anonymous_entity_id(eid) else 1
+        ev_score = -(int(st.voxel_count) * 10 + int(st.metrics.get("point_count", 0)) + int(st.metrics.get("ray_plane_pixel_count", 0)))
+        return (has_real_3d, vis_rank, named_rank, ev_score, str(eid))
+
+    ordered = sorted(entities.items(), key=_priority)
+    kept: list[tuple[str, ObjectState3D]] = []
+    merges: list[dict[str, Any]] = []
+
+    for eid, st in ordered:
+        c_b = st.obb.center_xyz_m
+        b_rgb = _is_rgb_plane(st)
+        matched_idx: int | None = None
+        best_d = rad + 1e-9
+        for idx_k, (kid, kst) in enumerate(kept):
+            c_a = kst.obb.center_xyz_m
+            d_xy = math.hypot(float(c_a[0]) - float(c_b[0]), float(c_a[1]) - float(c_b[1]))
+            if d_xy > rad:
+                continue
+            a_rgb = _is_rgb_plane(kst)
+            if not (a_rgb or b_rgb):
+                # Two full 3D RGB-D clusters that share an observing camera are already disjoint 3D point clouds
+                # (e.g., touching 4 cm cubes unmerged by crowded-pile segmentation) — only deduplicate across
+                # disjoint camera sets or when at least one detection is a calibrated RGB ray-plane projection!
+                a_cams = set(kst.observing_camera_ids)
+                b_cams = set(st.observing_camera_ids)
+                if a_cams and b_cams and (a_cams & b_cams):
+                    continue
+                if abs(float(c_a[2]) - float(c_b[2])) > z_gap:
+                    continue
+            if d_xy < best_d:
+                best_d = d_xy
+                matched_idx = idx_k
+
+        if matched_idx is None:
+            kept.append((str(eid), st))
+            continue
+
+        kid, kst = kept[matched_idx]
+        a_rgb = _is_rgb_plane(kst)
+        merged_cams = tuple(dict.fromkeys((*kst.observing_camera_ids, *st.observing_camera_ids)))
+        merged_prov = tuple(dict.fromkeys((*kst.provenance_sources, *st.provenance_sources, "cavity_deduplicated")))
+        merged_cont = tuple(sorted(set((*kst.contained_in, *st.contained_in))))
+        prev_dedup = list(kst.metrics.get("deduplicated_entity_ids", []))
+        if str(eid) not in prev_dedup and str(eid) != str(kid):
+            prev_dedup.append(str(eid))
+        new_metrics = {
+            **dict(kst.metrics),
+            "deduplicated_entity_ids": prev_dedup,
+            "deduplicated_count": len(prev_dedup),
+        }
+        new_obb = kst.obb
+        if a_rgb and b_rgb:
+            # Weighted XY average of two calibrated RGB ray-plane detections
+            wa = float(max(1, int(kst.metrics.get("ray_plane_pixel_count", 1))))
+            wb = float(max(1, int(st.metrics.get("ray_plane_pixel_count", 1))))
+            mx = (wa * kst.obb.center_xyz_m[0] + wb * st.obb.center_xyz_m[0]) / (wa + wb)
+            my = (wa * kst.obb.center_xyz_m[1] + wb * st.obb.center_xyz_m[1]) / (wa + wb)
+            new_obb = OrientedBox3D(
+                center_xyz_m=(round(mx, 5), round(my, 5), kst.obb.center_xyz_m[2]),
+                extents_xyz_m=kst.obb.extents_xyz_m,
+                rotation_3x3=kst.obb.rotation_3x3,
+                principal_axis_xyz=kst.obb.principal_axis_xyz,
+                up_alignment_cos=kst.obb.up_alignment_cos,
+            )
+            new_metrics["ray_plane_pixel_count"] = int(wa + wb)
+        elif (not a_rgb) and b_rgb:
+            # Full RGB-D entity keeps real 3D Z & extents; records refined overhead RGB XY
+            new_metrics["overhead_rgb_refined_xy_m"] = [
+                round(float(st.obb.center_xyz_m[0]), 5),
+                round(float(st.obb.center_xyz_m[1]), 5),
+            ]
+            new_metrics["overhead_rgb_camera_ids"] = list(st.observing_camera_ids)
+
+        kept[matched_idx] = (
+            kid,
+            _dc_replace(
+                kst,
+                obb=new_obb,
+                observing_camera_ids=merged_cams,
+                provenance_sources=merged_prov,
+                contained_in=merged_cont,
+                metrics=new_metrics,
+            ),
+        )
+        merges.append(
+            {
+                "kept_entity_id": str(kid),
+                "dropped_entity_id": str(eid),
+                "distance_xy_m": round(float(best_d), 5),
+                "kept_cameras": list(kst.observing_camera_ids),
+                "dropped_cameras": list(st.observing_camera_ids),
+            }
+        )
+
+    return {kid: kst for kid, kst in kept}, merges
 
 
 def _unmerge_crowded_pile_cluster(

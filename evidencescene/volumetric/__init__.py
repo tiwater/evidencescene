@@ -36,8 +36,10 @@ from evidencescene.volumetric.entity_graph import (
     VolumetricRelationEdge,
     build_volumetric_entity_graph,
     compute_scene_delta,
+    deduplicate_cavity_entities_3d,
     estimate_standing_shaft_3d,
     fit_oriented_box_3d,
+    project_rgb_mask_to_plane,
 )
 from evidencescene.volumetric.precision_mating import (
     MATING_DECISIONS,
@@ -108,6 +110,7 @@ __all__ = [
     "assess_mating_alignment",
     "build_volumetric_entity_graph",
     "compute_scene_delta",
+    "deduplicate_cavity_entities_3d",
     "estimate_standing_shaft_3d",
     "extract_bimodal_foreground",
     "fit_oriented_box_3d",
@@ -115,4 +118,5 @@ __all__ = [
     "measure_precision_feature",
     "normalize_world_capsules",
     "obb_geometry_similarity",
+    "project_rgb_mask_to_plane",
 ]

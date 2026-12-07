@@ -96,12 +96,18 @@ def _extract_frame_fields(frame: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     rgb_raw = _get(frame, "rgb_u8", "rgb")
     depth_raw = _get(frame, "depth_m")
     if depth_raw is None:
-        raise ValueError(f"Frame {camera_id!r} is missing depth_m")
-    depth_arr = np.ascontiguousarray(np.asarray(depth_raw, dtype=np.float32))
-    if rgb_raw is None:
-        rgb_arr = np.zeros((*depth_arr.shape[:2], 3), dtype=np.uint8)
-    else:
+        if rgb_raw is None:
+            raise ValueError(f"Frame {camera_id!r} is missing depth_m")
         rgb_arr = np.ascontiguousarray(np.asarray(rgb_raw, dtype=np.uint8))
+        if rgb_arr.ndim < 2:
+            raise ValueError(f"Frame {camera_id!r} rgb_u8 must have shape (H, W, 3)")
+        depth_arr = np.zeros(rgb_arr.shape[:2], dtype=np.float32)
+    else:
+        depth_arr = np.ascontiguousarray(np.asarray(depth_raw, dtype=np.float32))
+        if rgb_raw is None:
+            rgb_arr = np.zeros((*depth_arr.shape[:2], 3), dtype=np.uint8)
+        else:
+            rgb_arr = np.ascontiguousarray(np.asarray(rgb_raw, dtype=np.uint8))
 
     intr_raw = _get(frame, "intrinsics_3x3", "intrinsics_matrix")
     if intr_raw is None:

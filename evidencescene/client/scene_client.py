@@ -322,12 +322,14 @@ class SceneWriter:
         update_entity_graph: bool = True,
         update_clearance_field: bool = True,
         unmerge_crowded_clusters: bool = True,
+        plane_z_m: float | None = None,
+        dedup_radius_m: float = 0.045,
         clock_id: str | None = None,
         observation_ns: int | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
-        """Fuse close-up/wrist calibrated frames into persistent interior memory for a registered receptacle."""
+        """Fuse close-up/wrist calibrated RGB-D or RGB-only frames into persistent interior memory for a registered receptacle."""
         payload: dict[str, Any] = {
             "region_id": str(region_id),
             "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
@@ -336,6 +338,8 @@ class SceneWriter:
             "update_entity_graph": bool(update_entity_graph),
             "update_clearance_field": bool(update_clearance_field),
             "unmerge_crowded_clusters": bool(unmerge_crowded_clusters),
+            "plane_z_m": float(plane_z_m) if plane_z_m is not None else None,
+            "dedup_radius_m": float(dedup_radius_m),
             "clock_id": clock_id,
             "observation_ns": observation_ns,
             "expected_cursor": _cursor_opt(expected_cursor),
@@ -633,8 +637,15 @@ class SceneQueries:
         payload: Mapping[str, Any],
         *,
         frames: Sequence[Any] | None = None,
+        mask_hints: Sequence[Any] = (),
     ) -> Any:
-        return self._transport.query(self._scene_id, query_name, payload, frames=frames)
+        return self._transport.query(
+            self._scene_id,
+            query_name,
+            payload,
+            frames=frames,
+            mask_hints=mask_hints,
+        )
 
     def align_vo_frame(
         self,
@@ -1079,6 +1090,76 @@ class SceneQueries:
             },
         )
 
+    def refine_entity_xy_from_overhead_rgb(
+        self,
+        frames: Sequence[Any],
+        *,
+        mask_hints: Sequence[Any] = (),
+        plane_z_m: float | None = None,
+        region_id: str | None = None,
+        entity_id: str | None = None,
+        dedup_radius_m: float = 0.045,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Read-only calibrated RGB-only overhead ray-plane XY refinement with label-agnostic 3D cavity deduplication."""
+        return self._call(
+            "refine_entity_xy_from_overhead_rgb",
+            {
+                "plane_z_m": float(plane_z_m) if plane_z_m is not None else None,
+                "region_id": str(region_id) if region_id is not None else None,
+                "entity_id": str(entity_id) if entity_id is not None else None,
+                "dedup_radius_m": float(dedup_radius_m),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+            frames=frames,
+            mask_hints=mask_hints,
+        )
+
+    def verify_receptacle_stability(
+        self,
+        region_id: str | None = None,
+        *,
+        entity_id: str | None = None,
+        robot_link_capsules_world: Sequence[Any] | None = None,
+        mask_bool_hw: Any | None = None,
+        camera_id: str | None = None,
+        mask_hints: Sequence[Any] = (),
+        displacement_threshold_m: float = 0.020,
+        min_visible_envelope_fraction: float = 0.65,
+        min_extent_consistency_ratio: float = 0.72,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Pre-release verification distinguishing genuine rigid displacement from robot occlusion / one-sided mask clipping."""
+        eff_masks: list[Any] = list(mask_hints or ())
+        if mask_bool_hw is not None:
+            eff_masks.insert(
+                0,
+                {
+                    "camera_id": str(camera_id or ""),
+                    "mask_bool_hw": mask_bool_hw,
+                    "hint_id": f"stability:{region_id or entity_id or 'target'}",
+                    "source_id": "verify_receptacle_stability",
+                },
+            )
+        return self._call(
+            "verify_receptacle_stability",
+            {
+                "region_id": str(region_id) if region_id is not None else None,
+                "entity_id": str(entity_id) if entity_id is not None else None,
+                "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "camera_id": str(camera_id) if camera_id is not None else None,
+                "displacement_threshold_m": float(displacement_threshold_m),
+                "min_visible_envelope_fraction": float(min_visible_envelope_fraction),
+                "min_extent_consistency_ratio": float(min_extent_consistency_ratio),
+                "at_cursor": _cursor_opt(at_cursor),
+                "expected_cursor": _cursor_opt(expected_cursor),
+            },
+            mask_hints=eff_masks,
+        )
+
     def free_space_in_region(
         self,
         region_id: str,
@@ -1142,6 +1223,12 @@ class SceneQueries:
         entity_id: str,
         *,
         parallax_correction: bool = True,
+        base_xy_m: Sequence[float] | None = None,
+        r_vertical_max_m: float | None = None,
+        max_approach_tilt_rad: float = 0.0,
+        open_jaw_span_m: float | None = None,
+        finger_pad_length_m: float = 0.045,
+        wrist_to_tcp_m: float = 0.125,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
@@ -1151,6 +1238,12 @@ class SceneQueries:
             {
                 "entity_id": entity_id,
                 "parallax_correction": bool(parallax_correction),
+                "base_xy_m": [float(base_xy_m[0]), float(base_xy_m[1])] if base_xy_m is not None else None,
+                "r_vertical_max_m": float(r_vertical_max_m) if r_vertical_max_m is not None else None,
+                "max_approach_tilt_rad": float(max_approach_tilt_rad),
+                "open_jaw_span_m": float(open_jaw_span_m) if open_jaw_span_m is not None else None,
+                "finger_pad_length_m": float(finger_pad_length_m),
+                "wrist_to_tcp_m": float(wrist_to_tcp_m),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,
@@ -1169,6 +1262,12 @@ class SceneQueries:
         use_merged_region_memory: bool = True,
         parallax_correction: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        base_xy_m: Sequence[float] | None = None,
+        r_vertical_max_m: float | None = None,
+        max_approach_tilt_rad: float = 0.0,
+        open_jaw_span_m: float | None = None,
+        finger_pad_length_m: float = 0.045,
+        wrist_to_tcp_m: float = 0.125,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         **kwargs: Any,
@@ -1185,6 +1284,12 @@ class SceneQueries:
                 "use_merged_region_memory": bool(use_merged_region_memory),
                 "parallax_correction": bool(parallax_correction),
                 "robot_link_capsules_world": _capsules_opt(robot_link_capsules_world),
+                "base_xy_m": [float(base_xy_m[0]), float(base_xy_m[1])] if base_xy_m is not None else None,
+                "r_vertical_max_m": float(r_vertical_max_m) if r_vertical_max_m is not None else None,
+                "max_approach_tilt_rad": float(max_approach_tilt_rad),
+                "open_jaw_span_m": float(open_jaw_span_m) if open_jaw_span_m is not None else None,
+                "finger_pad_length_m": float(finger_pad_length_m),
+                "wrist_to_tcp_m": float(wrist_to_tcp_m),
                 "at_cursor": _cursor_opt(at_cursor),
                 "expected_cursor": _cursor_opt(expected_cursor),
                 **kwargs,

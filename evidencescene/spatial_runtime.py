@@ -461,6 +461,7 @@ class EvidenceSceneRuntime:
         self._rgbd_total_stored_obs = 0
         self._rgbd_evicted_any = False
         self._pinned_cursors: dict[tuple[int, int], dict[str, Any]] = {}
+        self._ephemeral_cursor_keys: set[tuple[int, int]] = set()
         self._evidence_source = "unknown"
 
     def _peek_rgbd_depth_digest_locked(
@@ -756,6 +757,25 @@ class EvidenceSceneRuntime:
                 return (ep, cap_rev)
         return None
 
+    def is_ephemeral_cursor(self, cursor: SceneCursor | Mapping[str, Any] | None) -> bool:
+        """Return True if ``cursor`` came from a non-retained ephemeral substep (e.g., ``track_step_fast(retain_frames=False)``)."""
+        if cursor is None:
+            return False
+        if isinstance(cursor, Mapping):
+            if str(cursor.get("cursor_kind", "")).strip().lower() == "ephemeral_substep":
+                return True
+            if cursor.get("pinnable") is False:
+                return True
+            raw = cursor.get("cursor", cursor)
+        else:
+            raw = cursor
+        try:
+            q_cur = self._parse_cursor(raw)
+        except Exception:
+            return False
+        with self._lock:
+            return (int(q_cur.epoch), int(q_cur.revision)) in self._ephemeral_cursor_keys
+
     def pin_cursor(
         self,
         cursor: SceneCursor | Mapping[str, Any],
@@ -763,15 +783,31 @@ class EvidenceSceneRuntime:
         label: str | None = None,
     ) -> dict[str, Any]:
         """Pin a retained milestone cursor against snapshot, RGB-D, and clearance-field eviction."""
-        q_cur = self._parse_cursor(cursor)
+        is_ephem_hint = isinstance(cursor, Mapping) and (
+            str(cursor.get("cursor_kind", "")).strip().lower() == "ephemeral_substep"
+            or cursor.get("pinnable") is False
+        )
+        raw_cur = cursor.get("cursor", cursor) if isinstance(cursor, Mapping) else cursor
+        q_cur = self._parse_cursor(raw_cur)
         with self._lock:
             head = self._store.snapshot()
             if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
                 raise RevisionConflict("Cannot pin cursor from a different or reset scene epoch", cursor=head.cursor)
+            key = (int(q_cur.epoch), int(q_cur.revision))
+            if is_ephem_hint or key in self._ephemeral_cursor_keys:
+                return {
+                    "pinned": False,
+                    "cursor": self._cursor_dict(q_cur),
+                    "label": str(label) if label is not None else None,
+                    "cursor_kind": "ephemeral_substep",
+                    "pinnable": False,
+                    "reason": "ephemeral_substep_cursor_not_pinnable",
+                    "pinned_count": len(self._pinned_cursors),
+                    "max_pinned_cursors": self._max_pinned_cursors,
+                }
             snap = self._store.snapshot_at(q_cur)
             if snap is None:
                 raise RevisionConflict("Cannot pin cursor: snapshot has been evicted from SceneStore", cursor=head.cursor)
-            key = (int(q_cur.epoch), int(q_cur.revision))
             if key in self._pinned_cursors:
                 entry = self._pinned_cursors[key]
                 if label is not None:
@@ -781,6 +817,9 @@ class EvidenceSceneRuntime:
                     "pinned": True,
                     "cursor": self._cursor_dict(q_cur),
                     "label": entry["label"],
+                    "cursor_kind": "full_observation",
+                    "pinnable": True,
+                    "reason": "cursor_pinned",
                     "pinned_count": len(self._pinned_cursors),
                     "max_pinned_cursors": self._max_pinned_cursors,
                 }
@@ -820,6 +859,9 @@ class EvidenceSceneRuntime:
                 "pinned": True,
                 "cursor": self._cursor_dict(q_cur),
                 "label": self._pinned_cursors[key]["label"],
+                "cursor_kind": "full_observation",
+                "pinnable": True,
+                "reason": "cursor_pinned",
                 "pinned_count": len(self._pinned_cursors),
                 "max_pinned_cursors": self._max_pinned_cursors,
             }
@@ -3692,6 +3734,37 @@ class EvidenceSceneRuntime:
                 raise RevisionConflict("before_cursor belongs to a different or reset scene epoch", cursor=snap.cursor)
             if a_cur.scene_id != snap.cursor.scene_id or a_cur.epoch != snap.cursor.epoch:
                 raise RevisionConflict("after_cursor belongs to a different or reset scene epoch", cursor=snap.cursor)
+            b_ephem = (int(b_cur.epoch), int(b_cur.revision)) in self._ephemeral_cursor_keys or (
+                isinstance(before_cursor, Mapping)
+                and (
+                    str(before_cursor.get("cursor_kind", "")).strip().lower() == "ephemeral_substep"
+                    or before_cursor.get("pinnable") is False
+                )
+            )
+            a_ephem = (int(a_cur.epoch), int(a_cur.revision)) in self._ephemeral_cursor_keys or (
+                isinstance(after_cursor, Mapping)
+                and (
+                    str(after_cursor.get("cursor_kind", "")).strip().lower() == "ephemeral_substep"
+                    or after_cursor.get("pinnable") is False
+                )
+            )
+            if b_ephem or a_ephem:
+                return {
+                    "decision": "unknown",
+                    "roi_center_xyz_m": [float(v) for v in np.asarray(roi_center_xyz_m, dtype=np.float64).reshape(3)],
+                    "radius_m": float(radius_m),
+                    "before_cursor": self._cursor_dict(b_cur),
+                    "after_cursor": self._cursor_dict(a_cur),
+                    "before_visibility": "unknown",
+                    "after_visibility": "unknown",
+                    "reason": "ephemeral_substep_cursor_frames_not_retained",
+                    "missing_evidence": ["retained_rgbd_frames_for_cursor"],
+                    "metrics": {
+                        "ephemeral_cursor_used": True,
+                        "before_cursor_ephemeral": bool(b_ephem),
+                        "after_cursor_ephemeral": bool(a_ephem),
+                    },
+                }
             b_views = self._lookup_rgbd_views_locked(b_cur)
             a_views = self._lookup_rgbd_views_locked(a_cur)
             if not b_views or not a_views:
@@ -3820,6 +3893,14 @@ class EvidenceSceneRuntime:
         out-of-FOV at ``after_cursor`` report ``delta_class="occluded_unknown"`` and are
         never misclassified as disappeared.
         """
+        b_ephem_hint = isinstance(before_cursor, Mapping) and (
+            str(before_cursor.get("cursor_kind", "")).strip().lower() == "ephemeral_substep"
+            or before_cursor.get("pinnable") is False
+        )
+        a_ephem_hint = isinstance(after_cursor, Mapping) and (
+            str(after_cursor.get("cursor_kind", "")).strip().lower() == "ephemeral_substep"
+            or after_cursor.get("pinnable") is False
+        )
         if isinstance(before_cursor, Mapping):
             before_cursor = before_cursor.get("cursor", before_cursor)
         if isinstance(after_cursor, Mapping):
@@ -3832,6 +3913,8 @@ class EvidenceSceneRuntime:
                 raise RevisionConflict("before_cursor belongs to a different or reset scene epoch", cursor=head.cursor)
             if a_cur.scene_id != head.cursor.scene_id or a_cur.epoch != head.cursor.epoch:
                 raise RevisionConflict("after_cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+            b_ephem = b_ephem_hint or ((int(b_cur.epoch), int(b_cur.revision)) in self._ephemeral_cursor_keys)
+            a_ephem = a_ephem_hint or ((int(a_cur.epoch), int(a_cur.revision)) in self._ephemeral_cursor_keys)
             b_snap = self._store.snapshot_at(b_cur)
             a_snap = self._store.snapshot_at(a_cur)
             if b_snap is None or a_snap is None:
@@ -3843,7 +3926,7 @@ class EvidenceSceneRuntime:
                 after_views_copy = dict(after_views_raw) if after_views_raw else None
 
         vol_after_views = self._to_volumetric_views(after_views_copy) if after_views_copy else None
-        return _compute_scene_delta_impl(
+        diff = _compute_scene_delta_impl(
             b_snap.entity_states_3d,
             a_snap.entity_states_3d,
             before_cursor=b_cur,
@@ -3856,6 +3939,21 @@ class EvidenceSceneRuntime:
             rotation_threshold_deg=rotation_threshold_deg,
             lift_threshold_m=lift_threshold_m,
         )
+        if b_ephem or a_ephem:
+            from dataclasses import replace as _dc_replace
+
+            ephem_warns: list[str] = []
+            if b_ephem:
+                ephem_warns.append("before_cursor_is_ephemeral_substep")
+            if a_ephem:
+                ephem_warns.append("after_cursor_is_ephemeral_substep")
+            diff = _dc_replace(
+                diff,
+                warnings=tuple(ephem_warns),
+                ephemeral_cursor_used=True,
+                reason="ephemeral_substep_cursor_warning",
+            )
+        return diff
 
     # ------------------------------------------------------------------
     # EvidenceScene v4 Pillars 2 & 3: 3D Swept Clearance Field &
@@ -4845,10 +4943,14 @@ class EvidenceSceneRuntime:
                         cause=cause,
                     )
                     self._concurrency_counters["track_commits"] += 1
+                    if not retain_frames:
+                        self._ephemeral_cursor_keys.add((int(snap.cursor.epoch), int(snap.cursor.revision)))
                 else:
                     snap = cur_head
                 if retain_frames:
                     self._last_volumetric_views = list(vol_views)
+                cursor_kind = "full_observation" if bool(retain_frames) else "ephemeral_substep"
+                is_pinnable = bool(retain_frames)
                 if eff_ns is not None:
                     self._last_track_obs_ns_by_clock[eff_clock] = eff_ns
                     self._last_obs_ns = max(self._last_obs_ns, eff_ns) if eff_clock == self._last_clock_id else eff_ns
@@ -4877,6 +4979,8 @@ class EvidenceSceneRuntime:
             }
         return {
             "cursor": self._cursor_dict(snap.cursor),
+            "cursor_kind": cursor_kind,
+            "pinnable": is_pinnable,
             "events": [e.to_dict() for e in step_res["events"]],
             "tracked_entities": tracked_summary,
             "tracks": {eid: tr.to_dict() for eid, tr in (tracks_commit or {}).items()},
@@ -4884,6 +4988,8 @@ class EvidenceSceneRuntime:
             "latency_ms": round(float(total_ms), 4),
             "metrics": {
                 "fast_path": True,
+                "cursor_kind": cursor_kind,
+                "pinnable": is_pinnable,
                 "empty_scene_noop": not has_mutation,
                 "cause": cause,
                 "tracked_entity_count": len(tracked_summary),
@@ -4909,22 +5015,34 @@ class EvidenceSceneRuntime:
         update_entity_graph: bool = True,
         update_clearance_field: bool = True,
         unmerge_crowded_clusters: bool = True,
+        plane_z_m: float | None = None,
+        dedup_radius_m: float = 0.045,
         clock_id: str | None = None,
         observation_ns: int | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Fuse close-up/wrist calibrated RGB-D frames into persistent interior memory for ``region_id``.
+        """Fuse close-up/wrist calibrated RGB-D or RGB-only frames into persistent interior memory for ``region_id``.
 
-        Preserves interior cavity heightfields, calibrated close-up views, interior 3D entities, and
-        non-robot clearance voxels inside a registered ``ReceptacleModel3D`` so subsequent retracted
-        fixed-camera frames that cannot see past tall rims do NOT carve or overwrite the occluded cavity.
-        Any newer view that directly observes the cavity unobstructed automatically overwrites/carves it.
+        - For calibrated RGB-D frames: fuses interior heightfields, views, 3D entities, and non-robot
+          clearance voxels into ``RegionInteriorMemory3D`` & ``VolumetricClearanceField``.
+        - For calibrated RGB-only frames (all-zero/missing ``depth_m`` + ``mask_hints``): projects 2D
+          masks onto ``plane_z_m`` (defaulting to receptacle ``floor_z_m``) via calibrated ray-plane
+          intersection with explicit provenance ``depth_source="calibrated_rgb_ray_plane"`` and
+          ``fabricated_depth=False`` (NEVER injecting synthetic depth into voxels or heightfields!).
+        - Applies label-agnostic cross-camera 3D cavity deduplication (``<= dedup_radius_m``, default 4.5 cm).
         """
         from dataclasses import replace as _dc_replace
-        from evidencescene.spatial_relations import CalibratedCameraObservation
+        from evidencescene.spatial_relations import CalibratedCameraObservation, _points_in_polygon_and_edge_dist
+        from evidencescene.volumetric.entity_graph import (
+            HeightDistribution3D,
+            ObjectState3D,
+            OrientedBox3D,
+            deduplicate_cavity_entities_3d,
+            project_rgb_mask_to_plane,
+        )
 
         if not frames:
-            raise ValueError("merge_region_observation requires at least one calibrated RGB-D frame")
+            raise ValueError("merge_region_observation requires at least one calibrated frame")
         rid = str(region_id)
         coerced_frames = [_coerce_rectified_frame(fr) for fr in frames]
         norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
@@ -4948,6 +5066,11 @@ class EvidenceSceneRuntime:
                     "interior_entity_ids": [],
                     "observation_revision": None,
                     "replaced": bool(replace),
+                    "depth_source": "none",
+                    "fabricated_depth": False,
+                    "rgb_only_frame_count": 0,
+                    "rgb_ray_plane_entity_ids": [],
+                    "deduplicated_count": 0,
                     "reason": f"region_or_receptacle_not_registered:{rid}",
                 }
             eff_clock = str(clock_id or self._last_clock_id)
@@ -4960,9 +5083,11 @@ class EvidenceSceneRuntime:
         rim_z = float(receptacle.rim_z_m)
         z_lo = floor_z - 0.025
         z_hi = max(rim_z + 0.14, floor_z + 0.22)
+        eff_plane_z = float(plane_z_m) if plane_z_m is not None else floor_z
 
         views_by_cam: dict[str, CalibratedCameraObservation] = {}
         vol_views: list[CalibratedViewAdapter] = []
+        rgb_only_frames_by_cam: dict[str, tuple[Any, np.ndarray, np.ndarray, np.ndarray]] = {}
         interior_pts_chunks: list[np.ndarray] = []
 
         for fr in coerced_frames:
@@ -4976,10 +5101,23 @@ class EvidenceSceneRuntime:
             raw_max_d = float(getattr(fr, "max_depth_m", 4.00))
             cam_min_d = max(0.025, min(raw_min_d, 0.05)) if is_wrist else max(0.03, raw_min_d)
             cam_max_d = min(raw_max_d, 1.20) if is_wrist else raw_max_d
-            qx, qy, qz, qw = _ScipyRotation.from_matrix(T[:3, :3]).as_quat()
             vm_b = np.asarray(fr.valid_mask, dtype=np.bool_) if fr.valid_mask is not None else None
             em_b = np.asarray(fr.exclude_mask, dtype=np.bool_) if fr.exclude_mask is not None else None
 
+            # Check whether frame carries valid metric depth or is RGB-only (all-zero/invalid depth_m)
+            st = 1 if max(depth_f32.shape[:2]) <= 240 else 2
+            d_sub = depth_f32[::st, ::st].astype(np.float64, copy=False)
+            val = np.isfinite(d_sub) & (d_sub >= cam_min_d) & (d_sub <= cam_max_d)
+            if vm_b is not None:
+                val &= vm_b[::st, ::st]
+            if em_b is not None:
+                val &= ~em_b[::st, ::st]
+            vs, us = np.nonzero(val)
+            if len(vs) == 0:
+                rgb_only_frames_by_cam[str(fr.camera_id)] = (fr, K, T, rgb_u8)
+                continue
+
+            qx, qy, qz, qw = _ScipyRotation.from_matrix(T[:3, :3]).as_quat()
             views_by_cam[str(fr.camera_id)] = CalibratedCameraObservation(
                 camera_id=str(fr.camera_id),
                 observation_id=f"region_merge_{rid}_{eff_ns}_{fr.camera_id}",
@@ -5011,30 +5149,20 @@ class EvidenceSceneRuntime:
                     camera_role=str(fr.mount),
                 )
             )
-            # Extract cavity-cropped 3D points for ClearanceField fusion
-            st = 1 if max(depth_f32.shape[:2]) <= 240 else 2
-            d_sub = depth_f32[::st, ::st].astype(np.float64, copy=False)
-            val = np.isfinite(d_sub) & (d_sub >= cam_min_d) & (d_sub <= cam_max_d)
-            if vm_b is not None:
-                val &= vm_b[::st, ::st]
-            if em_b is not None:
-                val &= ~em_b[::st, ::st]
-            vs, us = np.nonzero(val)
-            if len(vs) > 0:
-                zs = d_sub[vs, us]
-                xc = (us.astype(np.float64) * st - K[0, 2]) * zs / K[0, 0]
-                yc = (vs.astype(np.float64) * st - K[1, 2]) * zs / K[1, 1]
-                pts_w = np.column_stack((xc, yc, zs)) @ T[:3, :3].T + T[:3, 3]
-                in_cav = (
-                    (pts_w[:, 0] >= in_x0)
-                    & (pts_w[:, 0] <= in_x1)
-                    & (pts_w[:, 1] >= in_y0)
-                    & (pts_w[:, 1] <= in_y1)
-                    & (pts_w[:, 2] >= z_lo)
-                    & (pts_w[:, 2] <= z_hi)
-                )
-                if np.any(in_cav):
-                    interior_pts_chunks.append(pts_w[in_cav])
+            zs = d_sub[vs, us]
+            xc = (us.astype(np.float64) * st - K[0, 2]) * zs / K[0, 0]
+            yc = (vs.astype(np.float64) * st - K[1, 2]) * zs / K[1, 1]
+            pts_w = np.column_stack((xc, yc, zs)) @ T[:3, :3].T + T[:3, 3]
+            in_cav = (
+                (pts_w[:, 0] >= in_x0)
+                & (pts_w[:, 0] <= in_x1)
+                & (pts_w[:, 1] >= in_y0)
+                & (pts_w[:, 1] <= in_y1)
+                & (pts_w[:, 2] >= z_lo)
+                & (pts_w[:, 2] <= z_hi)
+            )
+            if np.any(in_cav):
+                interior_pts_chunks.append(pts_w[in_cav])
 
         interior_pts = (
             np.vstack(interior_pts_chunks)
@@ -5042,10 +5170,130 @@ class EvidenceSceneRuntime:
             else np.empty((0, 3), dtype=np.float64)
         )
 
+        # Calibrated RGB-only ray-plane projection (zero fabricated depth!)
+        rgb_plane_states: dict[str, ObjectState3D] = {}
+        rgb_seq_offset = 0
+        if rgb_only_frames_by_cam and mask_hints:
+            next_cur_rgb = SceneCursor(
+                base_head.cursor.scene_id,
+                base_head.cursor.epoch,
+                base_head.cursor.revision + 1,
+            )
+            for mh in mask_hints:
+                mh_cid = str(mh.get("camera_id") if isinstance(mh, Mapping) else getattr(mh, "camera_id", ""))
+                if not mh_cid and len(rgb_only_frames_by_cam) == 1:
+                    mh_cid = next(iter(rgb_only_frames_by_cam.keys()))
+                if mh_cid not in rgb_only_frames_by_cam:
+                    continue
+                _, K_r, T_r, rgb_r = rgb_only_frames_by_cam[mh_cid]
+                m_mask = mh.get("mask_bool_hw") if isinstance(mh, Mapping) else getattr(mh, "mask_bool_hw", None)
+                m_bbox = mh.get("bbox_xyxy") if isinstance(mh, Mapping) else getattr(mh, "bbox_xyxy", None)
+                m_eid_hint = mh.get("entity_id_hint") if isinstance(mh, Mapping) else getattr(mh, "entity_id_hint", None)
+                proj = project_rgb_mask_to_plane(
+                    K_r,
+                    T_r,
+                    eff_plane_z,
+                    mask_bool_hw=m_mask,
+                    bbox_xyxy=m_bbox,
+                    rgb_u8=rgb_r,
+                )
+                if not proj.get("valid", False):
+                    continue
+                px_w, py_w = proj["center_xy_m"]
+                if receptacle.interior_polygon_xy_m is not None and len(receptacle.interior_polygon_xy_m) >= 3:
+                    in_p, ed_p = _points_in_polygon_and_edge_dist(
+                        np.array([[px_w, py_w]], dtype=np.float64),
+                        receptacle.interior_polygon_xy_m,
+                    )
+                    if not (bool(in_p[0]) or float(ed_p[0]) <= 0.012):
+                        continue
+                else:
+                    if not ((in_x0 - 0.010) <= px_w <= (in_x1 + 0.010) and (in_y0 - 0.010) <= py_w <= (in_y1 + 0.010)):
+                        continue
+                cand_eid = str(m_eid_hint).strip() if m_eid_hint is not None and str(m_eid_hint).strip() else ""
+                if not cand_eid or cand_eid in rgb_plane_states:
+                    cand_eid = f"ent_{min_next_entity_seq + rgb_seq_offset:04d}"
+                    while cand_eid in rgb_plane_states:
+                        rgb_seq_offset += 1
+                        cand_eid = f"ent_{min_next_entity_seq + rgb_seq_offset:04d}"
+                    rgb_seq_offset += 1
+                dx_p, dy_p = proj["extents_xy_m"]
+                yaw_p = float(proj["yaw_rad"])
+                cy_r, sy_r = math.cos(yaw_p), math.sin(yaw_p)
+                rot_3x3 = (
+                    (cy_r, -sy_r, 0.0),
+                    (sy_r, cy_r, 0.0),
+                    (0.0, 0.0, 1.0),
+                )
+                rgb_obb = OrientedBox3D(
+                    center_xyz_m=(px_w, py_w, eff_plane_z),
+                    extents_xyz_m=(dx_p, dy_p, 0.0),
+                    rotation_3x3=rot_3x3,
+                    principal_axis_xyz=(cy_r, sy_r, 0.0),
+                    up_alignment_cos=1.0,
+                )
+                rgb_h = HeightDistribution3D(
+                    z_min_m=eff_plane_z,
+                    z_p10_m=eff_plane_z,
+                    z_p50_m=eff_plane_z,
+                    z_p90_m=eff_plane_z,
+                    z_max_m=eff_plane_z,
+                    support_plane_z_m=floor_z,
+                    clearance_above_support_m=round(max(0.0, eff_plane_z - floor_z), 5),
+                )
+                rgb_plane_states[cand_eid] = ObjectState3D(
+                    entity_id=cand_eid,
+                    obb=rgb_obb,
+                    height=rgb_h,
+                    surface_ref=None,
+                    voxel_count=0,
+                    mean_lab=proj["mean_lab"],
+                    lab_hist=proj["lab_hist"],
+                    supported_by=(rid,),
+                    contained_in=(rid,),
+                    visibility="partial",
+                    observing_camera_ids=(mh_cid,),
+                    last_verified_cursor=next_cur_rgb,
+                    provenance_sources=("calibrated_rgb_ray_plane", "merged_region_observation", f"region:{rid}"),
+                    metrics={
+                        "depth_source": "calibrated_rgb_ray_plane",
+                        "fabricated_depth": False,
+                        "assumed_plane_z_m": round(eff_plane_z, 5),
+                        "ray_plane_pixel_count": int(proj["pixel_count"]),
+                        "merged_region_id": rid,
+                        "entity_id_hint": str(m_eid_hint) if m_eid_hint is not None else None,
+                    },
+                    base_contact_xy_m=(px_w, py_w),
+                    standing_axis_xyz=(0.0, 0.0, 1.0),
+                    parallax_corrected=False,
+                )
+
+        # Fail closed cleanly when ONLY RGB-only frames were passed with no valid mask projection (zero depth fabrication!)
+        if not views_by_cam and not rgb_plane_states:
+            return {
+                "ok": False,
+                "decision": "no_valid_observation",
+                "cursor": self._cursor_dict(base_head.cursor),
+                "region_id": rid,
+                "visible_cavity_fraction": 0.0,
+                "observed_cells": 0,
+                "total_cells": 0,
+                "merged_voxel_count": 0,
+                "interior_entity_ids": [],
+                "observation_revision": None,
+                "replaced": bool(replace),
+                "depth_source": "calibrated_rgb_ray_plane" if rgb_only_frames_by_cam else "none",
+                "fabricated_depth": False,
+                "rgb_only_frame_count": len(rgb_only_frames_by_cam),
+                "rgb_ray_plane_entity_ids": [],
+                "deduplicated_count": 0,
+                "reason": "rgb_only_frame_missing_valid_mask_or_plane_projection",
+            }
+
         with self._mapping_lock:
             merged_vox_cnt = 0
             clearance_ref: GeometryRef | object = _UNSET
-            if update_clearance_field:
+            if update_clearance_field and vol_views:
                 cf_ver, merged_vox_cnt = self._clearance_field.integrate_region_points(
                     rid,
                     interior_pts,
@@ -5058,6 +5306,7 @@ class EvidenceSceneRuntime:
 
             interior_states_tagged: dict[str, Any] = {}
             existing_interior_ids: set[str] = set()
+            dedup_merges: list[dict[str, Any]] = []
             if update_entity_graph:
                 cav_dx = max(1e-3, in_x1 - in_x0)
                 cav_dy = max(1e-3, in_y1 - in_y0)
@@ -5080,40 +5329,64 @@ class EvidenceSceneRuntime:
                         existing_interior[str(peid)] = pst
                         existing_interior_ids.add(str(peid))
 
-                next_cur = SceneCursor(
-                    base_head.cursor.scene_id,
-                    base_head.cursor.epoch,
-                    base_head.cursor.revision + 1,
-                )
-                roi_cav = ((in_x0, in_x1), (in_y0, in_y1), (z_lo, z_hi))
-                vol_res = build_volumetric_entity_graph(
-                    vol_views,
-                    mask_hints=mask_hints,
-                    support_plane_z_m=floor_z,
-                    prev_states=None if replace else (existing_interior or None),
-                    cursor=next_cur,
-                    voxel_size_m=0.006,
-                    stride=1,
-                    min_cluster_points=10,
-                    max_entities=16,
-                    min_next_entity_seq=min_next_entity_seq,
-                    roi_bounds_m=roi_cav,
-                    clustering_mode="hybrid" if mask_hints else "mask_free",
-                    robot_link_capsules_world=norm_robot_capsules or None,
-                    unmerge_crowded_clusters="always" if bool(unmerge_crowded_clusters) else "off",
-                    receptacle_bounds_xy=(receptacle.interior_bounds_xy_m,),
-                )
-                for ieid, ist in vol_res.entity_states_3d.items():
-                    if getattr(ist, "visibility", "unknown") not in ("verified", "partial"):
-                        continue
-                    new_contained = tuple(sorted(set((*ist.contained_in, rid))))
-                    new_prov = tuple(dict.fromkeys((*ist.provenance_sources, "merged_region_observation", f"region:{rid}")))
-                    new_metrics = {**dict(ist.metrics), "merged_region_id": rid}
-                    interior_states_tagged[str(ieid)] = _dc_replace(
-                        ist,
-                        contained_in=new_contained,
-                        provenance_sources=new_prov,
-                        metrics=new_metrics,
+                if vol_views:
+                    depth_cam_set = {v.camera_id for v in vol_views}
+                    depth_masks = [
+                        m
+                        for m in (mask_hints or ())
+                        if str(m.get("camera_id") if isinstance(m, Mapping) else getattr(m, "camera_id", "")) in depth_cam_set
+                    ]
+                    next_cur = SceneCursor(
+                        base_head.cursor.scene_id,
+                        base_head.cursor.epoch,
+                        base_head.cursor.revision + 1,
+                    )
+                    roi_cav = ((in_x0, in_x1), (in_y0, in_y1), (z_lo, z_hi))
+                    vol_res = build_volumetric_entity_graph(
+                        vol_views,
+                        mask_hints=depth_masks,
+                        support_plane_z_m=floor_z,
+                        prev_states=None if replace else (existing_interior or None),
+                        cursor=next_cur,
+                        voxel_size_m=0.006,
+                        stride=1,
+                        min_cluster_points=10,
+                        max_entities=16,
+                        min_next_entity_seq=min_next_entity_seq,
+                        roi_bounds_m=roi_cav,
+                        clustering_mode="hybrid" if depth_masks else "mask_free",
+                        robot_link_capsules_world=norm_robot_capsules or None,
+                        unmerge_crowded_clusters="always" if bool(unmerge_crowded_clusters) else "off",
+                        receptacle_bounds_xy=(receptacle.interior_bounds_xy_m,),
+                    )
+                    for ieid, ist in vol_res.entity_states_3d.items():
+                        if getattr(ist, "visibility", "unknown") not in ("verified", "partial"):
+                            continue
+                        new_contained = tuple(sorted(set((*ist.contained_in, rid))))
+                        new_prov = tuple(dict.fromkeys((*ist.provenance_sources, "merged_region_observation", f"region:{rid}")))
+                        new_metrics = {**dict(ist.metrics), "merged_region_id": rid}
+                        interior_states_tagged[str(ieid)] = _dc_replace(
+                            ist,
+                            contained_in=new_contained,
+                            provenance_sources=new_prov,
+                            metrics=new_metrics,
+                        )
+                elif not replace:
+                    # RGB-only merge preserves existing verified interior entities and deduplicates against them!
+                    interior_states_tagged.update(existing_interior)
+
+                # Merge RGB-only ray-plane detections & run label-agnostic cross-camera 3D cavity deduplication
+                for reid, rst in rgb_plane_states.items():
+                    if reid not in interior_states_tagged:
+                        interior_states_tagged[reid] = rst
+                    else:
+                        alt_id = f"{reid}_rgb"
+                        interior_states_tagged[alt_id] = _dc_replace(rst, entity_id=alt_id)
+
+                if len(interior_states_tagged) > 1 and float(dedup_radius_m) > 0.0:
+                    interior_states_tagged, dedup_merges = deduplicate_cavity_entities_3d(
+                        interior_states_tagged,
+                        dedup_radius_m=float(dedup_radius_m),
                     )
 
             with self._lock:
@@ -5147,25 +5420,60 @@ class EvidenceSceneRuntime:
                     snap = cur_head
 
                 if interior_states_tagged:
-                    with self._tracking_lock:
-                        self._tracker_4d.sync_from_entity_states(
-                            interior_states_tagged,
-                            support_plane_z_m=floor_z,
-                        )
+                    depth_backed_for_tracker = {
+                        k: v
+                        for k, v in interior_states_tagged.items()
+                        if str(v.metrics.get("depth_source", "")) != "calibrated_rgb_ray_plane"
+                    }
+                    if depth_backed_for_tracker:
+                        with self._tracking_lock:
+                            self._tracker_4d.sync_from_entity_states(
+                                depth_backed_for_tracker,
+                                support_plane_z_m=floor_z,
+                            )
 
-                mem, vis_frac, obs_cells, total_cells = ev.record_region_interior_memory(
-                    rid,
-                    receptacle,
-                    views_by_cam,
-                    cursor=snap.cursor,
-                    observation_ns=eff_ns,
-                    replace=bool(replace),
-                    max_age_revisions=max_age_revisions,
-                    robot_link_capsules_world=norm_robot_capsules or None,
-                    interior_entity_ids=sorted(interior_states_tagged.keys()),
-                    merged_voxel_count=merged_vox_cnt,
-                )
+                if views_by_cam:
+                    mem, vis_frac, obs_cells, total_cells = ev.record_region_interior_memory(
+                        rid,
+                        receptacle,
+                        views_by_cam,
+                        cursor=snap.cursor,
+                        observation_ns=eff_ns,
+                        replace=bool(replace),
+                        max_age_revisions=max_age_revisions,
+                        robot_link_capsules_world=norm_robot_capsules or None,
+                        interior_entity_ids=sorted(interior_states_tagged.keys()),
+                        merged_voxel_count=merged_vox_cnt,
+                    )
+                    obs_rev: int | None = int(mem.observation_cursor.revision)
+                else:
+                    vis_frac, obs_cells, total_cells = 0.0, 0, 0
+                    obs_rev = int(snap.cursor.revision)
 
+        if views_by_cam and rgb_plane_states:
+            d_source = "hybrid_rgbd_and_rgb_ray_plane"
+        elif rgb_plane_states:
+            d_source = "calibrated_rgb_ray_plane"
+        else:
+            d_source = "rgbd"
+
+        cavity_detections = [
+            {
+                "entity_id": str(eid_c),
+                "center_xyz_m": [round(float(v), 5) for v in st_c.obb.center_xyz_m],
+                "center_xy_m": [round(float(st_c.obb.center_xyz_m[0]), 5), round(float(st_c.obb.center_xyz_m[1]), 5)],
+                "observing_camera_ids": list(st_c.observing_camera_ids),
+                "depth_source": str(st_c.metrics.get("depth_source", "rgbd")),
+                "fabricated_depth": False,
+                "deduplicated_entity_ids": list(st_c.metrics.get("deduplicated_entity_ids", [])),
+            }
+            for eid_c, st_c in sorted(interior_states_tagged.items())
+        ]
+        rgb_surviving_ids = sorted(
+            eid_c
+            for eid_c, st_c in interior_states_tagged.items()
+            if str(st_c.metrics.get("depth_source", "")) == "calibrated_rgb_ray_plane"
+        )
         return {
             "ok": True,
             "decision": "merged",
@@ -5176,9 +5484,256 @@ class EvidenceSceneRuntime:
             "total_cells": int(total_cells),
             "merged_voxel_count": int(merged_vox_cnt),
             "interior_entity_ids": sorted(interior_states_tagged.keys()),
-            "observation_revision": int(mem.observation_cursor.revision),
+            "observation_revision": obs_rev,
             "replaced": bool(replace),
-            "reason": "region_interior_merged",
+            "depth_source": d_source,
+            "fabricated_depth": False,
+            "assumed_plane_z_m": round(eff_plane_z, 5) if rgb_plane_states else None,
+            "rgb_only_frame_count": len(rgb_only_frames_by_cam),
+            "rgb_ray_plane_entity_ids": rgb_surviving_ids,
+            "deduplicated_count": len(dedup_merges),
+            "deduplicated_merges": dedup_merges,
+            "cavity_detections": cavity_detections,
+            "reason": "region_interior_merged_rgb_ray_plane" if d_source == "calibrated_rgb_ray_plane" else "region_interior_merged",
+        }
+
+    def refine_entity_xy_from_overhead_rgb(
+        self,
+        frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
+        *,
+        mask_hints: Sequence[Any] = (),
+        plane_z_m: float | None = None,
+        region_id: str | None = None,
+        entity_id: str | None = None,
+        dedup_radius_m: float = 0.045,
+        evaluator: Any | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Read-only calibrated RGB-only overhead ray-plane XY refinement with label-agnostic 3D cavity deduplication.
+
+        Accepts calibrated RGB frames (including all-zero/missing ``depth_m``) and 2D ``mask_hints``,
+        intersects rays with ``z = plane_z_m`` (explicit or inferred from ``entity_id`` / ``region_id`` /
+        support plane), deduplicates cross-camera detections within ``dedup_radius_m`` (default 4.5 cm)
+        regardless of label, and NEVER fabricates depth or mutates ``SceneStore`` / ``ClearanceField``.
+        """
+        from evidencescene.spatial_relations import _points_in_polygon_and_edge_dist
+        from evidencescene.volumetric.entity_graph import project_rgb_mask_to_plane
+
+        if not frames:
+            raise ValueError("refine_entity_xy_from_overhead_rgb requires at least one calibrated frame")
+        coerced_frames = [_coerce_rectified_frame(fr) for fr in frames]
+        ev = evaluator if evaluator is not None else self.create_relation_evaluator()
+
+        with self._lock:
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if cursor is not None:
+                q_cur = self._parse_cursor(cursor)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Queried cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+                snap = self._store.snapshot_at(q_cur)
+                if snap is None:
+                    raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+            else:
+                snap = head
+            fallback_plane_z = float(self._last_support_plane_z_m)
+
+        receptacle = ev.get_receptacle(str(region_id)) if region_id is not None else None
+        if region_id is not None and receptacle is None:
+            return {
+                "decision": "unknown_region",
+                "cursor": self._cursor_dict(snap.cursor),
+                "entity_id": entity_id,
+                "region_id": str(region_id),
+                "assumed_plane_z_m": None,
+                "depth_source": "calibrated_rgb_ray_plane",
+                "fabricated_depth": False,
+                "refined_xy_m": None,
+                "refined_xyz_m": None,
+                "detections": [],
+                "deduplicated_count": 0,
+                "rejected_count": 0,
+                "reason": f"region_or_receptacle_not_registered:{region_id}",
+            }
+
+        target_st = snap.entity_states_3d.get(str(entity_id)) if entity_id is not None else None
+        if plane_z_m is not None:
+            eff_plane_z = float(plane_z_m)
+        elif target_st is not None and hasattr(target_st, "height") and target_st.height is not None:
+            eff_plane_z = float(target_st.height.z_max_m)
+        elif receptacle is not None:
+            eff_plane_z = float(receptacle.floor_z_m)
+        else:
+            eff_plane_z = fallback_plane_z
+
+        frames_by_cam: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        for fr in coerced_frames:
+            K = np.asarray(fr.intrinsics_3x3, dtype=np.float64).reshape(3, 3)
+            T = _normalize_se3(fr.world_from_camera_4x4)
+            rgb = np.asarray(fr.rgb_u8, dtype=np.uint8) if fr.rgb_u8 is not None else np.zeros((1, 1, 3), dtype=np.uint8)
+            frames_by_cam[str(fr.camera_id)] = (K, T, rgb)
+
+        raw_dets: list[dict[str, Any]] = []
+        rejected_count = 0
+        for idx_h, mh in enumerate(mask_hints or ()):
+            mh_cid = str(mh.get("camera_id") if isinstance(mh, Mapping) else getattr(mh, "camera_id", ""))
+            if not mh_cid and len(frames_by_cam) == 1:
+                mh_cid = next(iter(frames_by_cam.keys()))
+            if mh_cid not in frames_by_cam:
+                rejected_count += 1
+                continue
+            K_c, T_c, rgb_c = frames_by_cam[mh_cid]
+            m_mask = mh.get("mask_bool_hw") if isinstance(mh, Mapping) else getattr(mh, "mask_bool_hw", None)
+            m_bbox = mh.get("bbox_xyxy") if isinstance(mh, Mapping) else getattr(mh, "bbox_xyxy", None)
+            m_label = mh.get("entity_id_hint") if isinstance(mh, Mapping) else getattr(mh, "entity_id_hint", None)
+            m_conf = float(mh.get("confidence", 1.0) if isinstance(mh, Mapping) else getattr(mh, "confidence", 1.0))
+            proj = project_rgb_mask_to_plane(
+                K_c,
+                T_c,
+                eff_plane_z,
+                mask_bool_hw=m_mask,
+                bbox_xyxy=m_bbox,
+                rgb_u8=rgb_c,
+            )
+            if not proj.get("valid", False):
+                rejected_count += 1
+                continue
+            px, py = proj["center_xy_m"]
+            if receptacle is not None:
+                in_x0, in_x1, in_y0, in_y1 = receptacle.interior_bounds_xy_m
+                if receptacle.interior_polygon_xy_m is not None and len(receptacle.interior_polygon_xy_m) >= 3:
+                    in_p, ed_p = _points_in_polygon_and_edge_dist(
+                        np.array([[px, py]], dtype=np.float64),
+                        receptacle.interior_polygon_xy_m,
+                    )
+                    if not (bool(in_p[0]) or float(ed_p[0]) <= 0.012):
+                        rejected_count += 1
+                        continue
+                elif not ((in_x0 - 0.010) <= px <= (in_x1 + 0.010) and (in_y0 - 0.010) <= py <= (in_y1 + 0.010)):
+                    rejected_count += 1
+                    continue
+            raw_dets.append(
+                {
+                    "det_index": idx_h,
+                    "camera_id": mh_cid,
+                    "label": str(m_label) if m_label is not None and str(m_label).strip() else None,
+                    "confidence": m_conf,
+                    "center_xy_m": [px, py],
+                    "center_xyz_m": [px, py, round(eff_plane_z, 5)],
+                    "extents_xy_m": list(proj["extents_xy_m"]),
+                    "yaw_rad": proj["yaw_rad"],
+                    "pixel_count": int(proj["pixel_count"]),
+                }
+            )
+
+        # Label-agnostic spatial deduplication across all cameras/detections (<= dedup_radius_m)
+        rad = max(0.0, float(dedup_radius_m))
+        raw_dets.sort(key=lambda d: (-int(d["pixel_count"]), -float(d["confidence"]), int(d["det_index"])))
+        clusters: list[dict[str, Any]] = []
+        dedup_count = 0
+        for det in raw_dets:
+            dx_d, dy_d = float(det["center_xy_m"][0]), float(det["center_xy_m"][1])
+            hit_idx: int | None = None
+            best_d = rad + 1e-9
+            for ci, cl in enumerate(clusters):
+                dist_c = math.hypot(dx_d - float(cl["center_xy_m"][0]), dy_d - float(cl["center_xy_m"][1]))
+                if dist_c <= rad and dist_c < best_d:
+                    best_d = dist_c
+                    hit_idx = ci
+            if hit_idx is None:
+                clusters.append(
+                    {
+                        "center_xy_m": [dx_d, dy_d],
+                        "center_xyz_m": [dx_d, dy_d, round(eff_plane_z, 5)],
+                        "extents_xy_m": list(det["extents_xy_m"]),
+                        "yaw_rad": float(det["yaw_rad"]),
+                        "pixel_count": int(det["pixel_count"]),
+                        "observing_camera_ids": [det["camera_id"]],
+                        "source_labels": [det["label"]] if det["label"] is not None else [],
+                        "entity_id_hint": det["label"],
+                        "depth_source": "calibrated_rgb_ray_plane",
+                        "fabricated_depth": False,
+                    }
+                )
+            else:
+                dedup_count += 1
+                cl = clusters[hit_idx]
+                w0 = float(max(1, int(cl["pixel_count"])))
+                w1 = float(max(1, int(det["pixel_count"])))
+                mx = (w0 * cl["center_xy_m"][0] + w1 * dx_d) / (w0 + w1)
+                my = (w0 * cl["center_xy_m"][1] + w1 * dy_d) / (w0 + w1)
+                cl["center_xy_m"] = [round(mx, 5), round(my, 5)]
+                cl["center_xyz_m"] = [round(mx, 5), round(my, 5), round(eff_plane_z, 5)]
+                cl["pixel_count"] = int(w0 + w1)
+                if det["camera_id"] not in cl["observing_camera_ids"]:
+                    cl["observing_camera_ids"].append(det["camera_id"])
+                if det["label"] is not None and det["label"] not in cl["source_labels"]:
+                    cl["source_labels"].append(det["label"])
+
+        # Cross-link surviving detections against existing scene entities in cavity (label-agnostic <= dedup_radius_m)
+        if snap.entity_states_3d:
+            for cl in clusters:
+                cx_c, cy_c = cl["center_xy_m"]
+                best_eid: str | None = None
+                best_ed = rad + 1e-9
+                for se_id, se_st in snap.entity_states_3d.items():
+                    if receptacle is not None and str(se_id) == (receptacle.source_entity_id or ""):
+                        continue
+                    if not hasattr(se_st, "obb") or se_st.obb is None:
+                        continue
+                    sc = se_st.obb.center_xyz_m
+                    ed = math.hypot(cx_c - float(sc[0]), cy_c - float(sc[1]))
+                    if ed <= rad and ed < best_ed:
+                        best_ed = ed
+                        best_eid = str(se_id)
+                cl["matched_entity_id"] = best_eid
+
+        if not clusters:
+            return {
+                "decision": "no_valid_projection",
+                "cursor": self._cursor_dict(snap.cursor),
+                "entity_id": entity_id,
+                "region_id": region_id,
+                "assumed_plane_z_m": round(eff_plane_z, 5),
+                "depth_source": "calibrated_rgb_ray_plane",
+                "fabricated_depth": False,
+                "refined_xy_m": None,
+                "refined_xyz_m": None,
+                "detections": [],
+                "deduplicated_count": 0,
+                "rejected_count": int(rejected_count),
+                "reason": "no_valid_calibrated_rgb_ray_plane_projection",
+            }
+
+        # Pick best detection for requested entity_id (if supplied), else highest-evidence cluster
+        chosen_det = clusters[0]
+        if entity_id is not None:
+            eid_s = str(entity_id)
+            by_label = [c for c in clusters if eid_s in c.get("source_labels", []) or c.get("matched_entity_id") == eid_s]
+            if by_label:
+                chosen_det = by_label[0]
+            elif target_st is not None and hasattr(target_st, "obb") and target_st.obb is not None:
+                tc = target_st.obb.center_xyz_m
+                chosen_det = min(
+                    clusters,
+                    key=lambda c: math.hypot(c["center_xy_m"][0] - float(tc[0]), c["center_xy_m"][1] - float(tc[1])),
+                )
+
+        return {
+            "decision": "refined",
+            "cursor": self._cursor_dict(snap.cursor),
+            "entity_id": entity_id,
+            "region_id": region_id,
+            "assumed_plane_z_m": round(eff_plane_z, 5),
+            "depth_source": "calibrated_rgb_ray_plane",
+            "fabricated_depth": False,
+            "refined_xy_m": list(chosen_det["center_xy_m"]),
+            "refined_xyz_m": list(chosen_det["center_xyz_m"]),
+            "detections": clusters,
+            "deduplicated_count": int(dedup_count),
+            "rejected_count": int(rejected_count),
+            "reason": "calibrated_rgb_ray_plane_xy_refined",
         }
 
     def clear_region_observation(

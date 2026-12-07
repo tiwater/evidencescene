@@ -218,12 +218,12 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                     scene_id, query_name = parts[2], parts[4]
                     if ctype == BINARY_FRAMES_MIME:
                         raw = self._read_body()
-                        frames, _, meta = decode_binary_envelope(raw)
-                        res = service.dispatch_query(scene_id, query_name, meta, frames=frames)
+                        frames, masks, meta = decode_binary_envelope(raw)
+                        res = service.dispatch_query(scene_id, query_name, meta, frames=frames, mask_hints=masks)
                     elif ctype == SHM_FRAMES_MIME:
                         raw = self._read_body()
-                        frames, _, meta = decode_shm_envelope(raw)
-                        res = service.dispatch_query(scene_id, query_name, meta, frames=frames)
+                        frames, masks, meta = decode_shm_envelope(raw)
+                        res = service.dispatch_query(scene_id, query_name, meta, frames=frames, mask_hints=masks)
                     else:
                         body = self._read_json_body()
                         res = service.dispatch_query(scene_id, query_name, body)
