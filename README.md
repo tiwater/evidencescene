@@ -90,6 +90,6 @@ delta = scene.queries.scene_delta(before["cursor"], after["cursor"])
 | License | Intended Use | Terms |
 | :--- | :--- | :--- |
 | **[GNU AGPL-3.0](LICENSE)** | Universities, research institutions, personal study, and AGPL-3.0 open-source projects | Free to use, modify, and distribute under the copyleft terms of GNU AGPL-3.0 |
-| **[Tiwater Commercial License](LICENSING.md)** | Closed-source commercial robots, hardware shipping, proprietary production deployments, OEM/SDK integration, and hosted services | Commercial agreement without AGPL-3.0 source-disclosure obligations — contact [research@tiwater.com](mailto:research@tiwater.com) |
+| **[Tiwater Commercial License](LICENSING.md)** | Closed-source commercial robots, hardware shipping, proprietary production deployments, OEM/SDK integration, and hosted services | Commercial agreement without AGPL-3.0 source-disclosure obligations — contact [sales@tiwater.com](mailto:sales@tiwater.com) |
 
 Copyright © 2026 Tiwater.

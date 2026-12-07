@@ -29,7 +29,7 @@ A **Tiwater Commercial License** is required if you wish to use EvidenceScene wi
 - Offering EvidenceScene (or a derivative spatial engine) as a **commercial hosted API, cloud service, or proprietary SDK**;
 - Enterprise support, SLA, custom sensor/hardware bring-up, or indemnification.
 
-To request a **Tiwater Commercial License**, contact **[research@tiwater.com](mailto:research@tiwater.com)**.
+To request a **Tiwater Commercial License**, contact **[sales@tiwater.com](mailto:sales@tiwater.com)**.
 
 ---
 
