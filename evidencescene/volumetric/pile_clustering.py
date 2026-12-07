@@ -1,0 +1,1015 @@
+"""Crowded-pile unmerging, mask-free 3D connected-component clustering, and mask proposal extraction."""
+
+from __future__ import annotations
+
+import heapq
+import math
+import time
+from typing import Any, Mapping, Sequence
+
+import cv2
+import numpy as np
+from scipy import ndimage
+
+from evidencescene.volumetric.geometry_ops import (
+    _backproject_view_points,
+    _backproject_view_points_with_rc,
+    _detect_cavity_and_interior_split,
+    _is_cluster_receptacle_body,
+    _is_underside_gap_observed_free,
+    _is_vertical_gap_solid_bridge,
+    _normalize_unmerge_mode,
+    _points_in_receptacle_xy,
+    _resolve_local_support_plane,
+    _split_vertical_air_gap_3d,
+    _xy_pca_extents,
+    fit_oriented_box_3d,
+)
+from evidencescene.volumetric.graph_types import (
+    CalibratedViewAdapter,
+    EntityMaskHint2D,
+    OrientedBox3D,
+    _fast_lab_signature,
+    _fast_quantiles_1d,
+    _lab_similarity,
+)
+
+
+def _unmerge_crowded_pile_cluster(
+    pts_w: np.ndarray,
+    rgb_u8: np.ndarray,
+    cam_indices: np.ndarray,
+    *,
+    cell_m: float = 0.006,
+    min_cluster_points: int = 16,
+    min_span_m: float = 0.072,
+    max_span_m: float | None = None,
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None:
+    """Split a merged crowded-pile 3D cluster into individual touching objects without over-splitting single solids.
+
+    Combines two physical cues on a fine top-surface 2D XY height + CIE-Lab grid:
+      1. Core-seeded chromatic + height-step separation (splits touching objects of distinct Lab chroma
+         or distinct flat top elevations while remaining immune to side-wall shading and anti-aliased seams);
+      2. Same-color height-valley / multi-dome downhill watershed (splits touching same-color rounded/domed
+         objects separated by an explicit >= 8 mm vertical valley or XY pinch).
+
+    Strict anti-over-segmentation guards reject any split that yields thin strips (< 18 mm minor extent),
+    concentric caps/necks (< 22 mm XY centroid separation), or noisy low-contrast textures.
+    """
+    eff_min_pts = max(10, int(min_cluster_points))
+    if len(pts_w) < max(24, 2 * eff_min_pts):
+        return None
+    xy = pts_w[:, :2]
+    z = pts_w[:, 2]
+    x_min, y_min = float(xy[:, 0].min()), float(xy[:, 1].min())
+    x_max, y_max = float(xy[:, 0].max()), float(xy[:, 1].max())
+    span_x = x_max - x_min
+    span_y = y_max - y_min
+    max_s = max(span_x, span_y)
+    if max_s < float(min_span_m) or min(span_x, span_y) < 0.022:
+        return None
+    if max_span_m is not None and max_s > float(max_span_m):
+        return None
+
+    pitch = max(0.0055, min(0.006, float(cell_m)), max_s / 44.0)
+    nx = max(4, min(48, int(math.floor(span_x / pitch)) + 1))
+    ny = max(4, min(48, int(math.floor(span_y / pitch)) + 1))
+    ix = np.clip(np.floor((xy[:, 0] - x_min) / pitch).astype(np.int32), 0, nx - 1)
+    iy = np.clip(np.floor((xy[:, 1] - y_min) / pitch).astype(np.int32), 0, ny - 1)
+
+    z_grid = np.full((ny, nx), -np.inf, dtype=np.float64)
+    np.maximum.at(z_grid, (iy, ix), z)
+    occ_raw = np.isfinite(z_grid)
+    if int(occ_raw.sum()) < 10:
+        return None
+
+    # Compute top-surface CIE-Lab mean per cell (within 12 mm of local z_max to avoid dark side-wall shadows)
+    pt_zmax = z_grid[iy, ix]
+    top_sel = (pt_zmax - z) <= 0.012
+    if not np.any(top_sel):
+        top_sel = np.ones(len(pts_w), dtype=bool)
+    lab_top = cv2.cvtColor(
+        np.ascontiguousarray(rgb_u8[top_sel], dtype=np.uint8).reshape(1, -1, 3),
+        cv2.COLOR_RGB2LAB,
+    ).reshape(-1, 3).astype(np.float64)
+    lab_sum = np.zeros((ny, nx, 3), dtype=np.float64)
+    lab_cnt = np.zeros((ny, nx), dtype=np.int32)
+    np.add.at(lab_sum, (iy[top_sel], ix[top_sel]), lab_top)
+    np.add.at(lab_cnt, (iy[top_sel], ix[top_sel]), 1)
+    has_lab = lab_cnt > 0
+    lab_mean = np.zeros((ny, nx, 3), dtype=np.float64)
+    lab_mean[has_lab] = lab_sum[has_lab] / lab_cnt[has_lab, None]
+
+    # Close 1-cell interior stride subsampling holes via vectorized 3x3 neighbor average (zero Python per-hole loop!)
+    occ = ndimage.binary_closing(occ_raw, structure=np.ones((3, 3), dtype=bool))
+    holes = occ & (~occ_raw)
+    if np.any(holes):
+        k3 = np.ones((3, 3), dtype=np.float64)
+        occ_f = occ_raw.astype(np.float64)
+        cnt_z = ndimage.convolve(occ_f, k3, mode="constant", cval=0.0)
+        sum_z = ndimage.convolve(np.where(occ_raw, z_grid, 0.0), k3, mode="constant", cval=0.0)
+        fill_ok = holes & (cnt_z > 0.5)
+        if np.any(fill_ok):
+            z_grid[fill_ok] = sum_z[fill_ok] / cnt_z[fill_ok]
+            has_l_f = has_lab.astype(np.float64)
+            cnt_l = ndimage.convolve(has_l_f, k3, mode="constant", cval=0.0)
+            fill_l = fill_ok & (cnt_l > 0.5)
+            if np.any(fill_l):
+                for ch_i in range(3):
+                    sum_l = ndimage.convolve(np.where(has_lab, lab_mean[:, :, ch_i], 0.0), k3, mode="constant", cval=0.0)
+                    lab_mean[fill_l, ch_i] = sum_l[fill_l] / cnt_l[fill_l]
+                has_lab[fill_l] = True
+        bad_h = holes & (~fill_ok)
+        if np.any(bad_h):
+            occ[bad_h] = False
+
+    # Reject hollow annular rings (bowls/cups/bins whose interior floor is below foreground threshold)
+    filled_occ = ndimage.binary_fill_holes(occ)
+    interior_void = filled_occ & (~occ)
+    if int(np.sum(interior_void)) >= max(4, int(0.18 * int(np.sum(filled_occ)))):
+        return None
+
+    # Cue 1: 4-neighbor top-surface chroma-Lab & height-step boundary detection
+    max_dlab = np.zeros((ny, nx), dtype=np.float64)
+    max_dz = np.zeros((ny, nx), dtype=np.float64)
+    for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        r0_s, r1_s = max(0, -dr), ny - max(0, dr)
+        c0_s, c1_s = max(0, -dc), nx - max(0, dc)
+        r0_n, r1_n = max(0, dr), ny - max(0, -dr)
+        c0_n, c1_n = max(0, dc), nx - max(0, -dc)
+        both = occ[r0_s:r1_s, c0_s:c1_s] & occ[r0_n:r1_n, c0_n:c1_n]
+        if not np.any(both):
+            continue
+        z_s = z_grid[r0_s:r1_s, c0_s:c1_s]
+        z_n = z_grid[r0_n:r1_n, c0_n:c1_n]
+        dz_b = np.abs(z_s[both] - z_n[both])
+        l_s = lab_mean[r0_s:r1_s, c0_s:c1_s]
+        l_n = lab_mean[r0_n:r1_n, c0_n:c1_n]
+        dl_b = l_s[both] - l_n[both]
+        # OpenCV Lab uint8: L_u8 = 2.55*L_cie; weight L lightly for shadow invariance
+        dlab_b = np.sqrt(0.06 * (dl_b[:, 0] ** 2) + (dl_b[:, 1] ** 2) + (dl_b[:, 2] ** 2))
+        cur_dz = max_dz[r0_s:r1_s, c0_s:c1_s]
+        cur_dlab = max_dlab[r0_s:r1_s, c0_s:c1_s]
+        cur_dz[both] = np.maximum(cur_dz[both], dz_b)
+        cur_dlab[both] = np.maximum(cur_dlab[both], dlab_b)
+
+    core = occ & (max_dlab < 18.0) & (max_dz < 0.012)
+    struct4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=np.int32)
+    core_lbl, n_core = ndimage.label(core, structure=struct4)
+
+    reg_grid = np.zeros((ny, nx), dtype=np.int32)
+    valid_cores: list[int] = []
+    if n_core >= 2:
+        c_counts = np.bincount(core_lbl.ravel())
+        valid_cores = [int(cid) for cid in range(1, len(c_counts)) if int(c_counts[cid]) >= 3]
+        if len(valid_cores) > 16:
+            valid_cores.sort(key=lambda cid: int(c_counts[cid]), reverse=True)
+            valid_cores = valid_cores[:16]
+
+    if len(valid_cores) >= 2:
+        # Multi-source priority expansion seeded ONLY from core frontier cells adjacent to unassigned `occ` (~5x faster!)
+        seed_lab: dict[int, np.ndarray] = {}
+        seed_z: dict[int, float] = {}
+        heap: list[tuple[float, int, int, int]] = []
+        best_cost = np.full((ny, nx), np.inf, dtype=np.float64)
+        non_core_occ = occ & (~core)
+        has_non_core_nbr = ndimage.binary_dilation(non_core_occ, structure=np.ones((3, 3), dtype=bool))
+        for new_id, old_cid in enumerate(valid_cores, start=1):
+            cmask = core_lbl == old_cid
+            reg_grid[cmask] = new_id
+            seed_lab[new_id] = lab_mean[cmask].mean(axis=0)
+            seed_z[new_id] = float(np.median(z_grid[cmask]))
+            best_cost[cmask] = 0.0
+            frontier = cmask & has_non_core_nbr
+            rs, cs = np.nonzero(frontier)
+            for r_i, c_i in zip(rs.tolist(), cs.tolist()):
+                heapq.heappush(heap, (0.0, new_id, r_i, c_i))
+
+        nbrs8 = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0), (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
+        while heap:
+            cost, lid, r_i, c_i = heapq.heappop(heap)
+            if cost > best_cost[r_i, c_i] + 1e-12:
+                continue
+            s_lab = seed_lab[lid]
+            s_z = seed_z[lid]
+            for dr, dc, step_w in nbrs8:
+                nr, nc = r_i + dr, c_i + dc
+                if not (0 <= nr < ny and 0 <= nc < nx) or not occ[nr, nc]:
+                    continue
+                if reg_grid[nr, nc] == lid and best_cost[nr, nc] == 0.0:
+                    continue
+                dl_v = lab_mean[nr, nc] - s_lab
+                dlab_v = math.sqrt(0.06 * dl_v[0] * dl_v[0] + dl_v[1] * dl_v[1] + dl_v[2] * dl_v[2])
+                dz_v = abs(float(z_grid[nr, nc]) - s_z)
+                ncost = cost + 0.35 * step_w + (dlab_v / 14.0) + (dz_v / 0.014)
+                if ncost < best_cost[nr, nc]:
+                    best_cost[nr, nc] = ncost
+                    reg_grid[nr, nc] = lid
+                    heapq.heappush(heap, (ncost, lid, nr, nc))
+
+        # Validate & merge adjacent Cue-1 regions that lack genuine chromatic/height separation or real 2D extent
+        reg_ids = sorted(int(v) for v in np.unique(reg_grid) if int(v) > 0)
+        parent: dict[int, int] = {rid: rid for rid in reg_ids}
+        cluster_z_min = float(z.min())
+
+        def _find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def _reg_stats(rid_set: set[int]) -> dict[str, Any]:
+            gmask = np.isin(reg_grid, list(rid_set)) if len(rid_set) > 1 else (reg_grid == next(iter(rid_set)))
+            pmask = gmask[iy, ix]
+            p_xy = xy[pmask]
+            n_pts = int(np.sum(pmask))
+            if n_pts < 3:
+                return {"n_pts": n_pts, "minor": 0.0, "major": 0.0, "cx": 0.0, "cy": 0.0, "lab_mean": np.zeros(3), "lab_std": 99.0, "z_med": 0.0, "z_iqr": 99.0, "z_min": 0.0}
+            e_min, e_maj = _xy_pca_extents(p_xy, pad_m=pitch)
+            cx_r, cy_r = float(np.median(p_xy[:, 0])), float(np.median(p_xy[:, 1]))
+            l_cells = lab_mean[gmask & has_lab]
+            if len(l_cells) > 0:
+                l_mu = l_cells.mean(axis=0)
+                dl_c = l_cells - l_mu[None, :]
+                l_std = float(np.sqrt(np.mean(0.06 * dl_c[:, 0] ** 2 + dl_c[:, 1] ** 2 + dl_c[:, 2] ** 2)))
+            else:
+                l_mu = np.zeros(3)
+                l_std = 99.0
+            z_cells = z_grid[gmask]
+            q25, q50, q75 = _fast_quantiles_1d(z_cells, (0.25, 0.50, 0.75))
+            return {
+                "n_pts": n_pts,
+                "minor": e_min,
+                "major": e_maj,
+                "cx": cx_r,
+                "cy": cy_r,
+                "lab_mean": l_mu,
+                "lab_std": l_std,
+                "z_med": q50,
+                "z_iqr": q75 - q25,
+                "z_min": float(np.min(z[pmask])),
+            }
+
+        # Iteratively merge pairs that fail contrast / minimum extent / centroid separation guards (cached per root!)
+        stats_cache: dict[int, tuple[frozenset[int], dict[str, Any]]] = {}
+        for _ in range(len(reg_ids)):
+            groups: dict[int, set[int]] = {}
+            for rid in reg_ids:
+                groups.setdefault(_find(rid), set()).add(rid)
+            roots = sorted(groups.keys())
+            if len(roots) <= 1:
+                break
+            stats: dict[int, dict[str, Any]] = {}
+            for rt in roots:
+                key_s = frozenset(groups[rt])
+                cached = stats_cache.get(rt)
+                if cached is not None and cached[0] == key_s:
+                    stats[rt] = cached[1]
+                else:
+                    st_val = _reg_stats(groups[rt])
+                    stats_cache[rt] = (key_s, st_val)
+                    stats[rt] = st_val
+            merged_any = False
+            # First merge any undersized fragment into its closest neighbor
+            for rt in roots:
+                st = stats[rt]
+                if st["n_pts"] < eff_min_pts or st["minor"] < 0.018 or st["major"] < 0.020:
+                    best_other = min(
+                        (o for o in roots if o != rt),
+                        key=lambda o: math.hypot(st["cx"] - stats[o]["cx"], st["cy"] - stats[o]["cy"]),
+                    )
+                    parent[_find(rt)] = _find(best_other)
+                    merged_any = True
+                    break
+            if merged_any:
+                continue
+            # Then verify pairwise separation between every remaining pair
+            for i in range(len(roots)):
+                for j in range(i + 1, len(roots)):
+                    ra, rb = roots[i], roots[j]
+                    sa, sb = stats[ra], stats[rb]
+                    cdist = math.hypot(sa["cx"] - sb["cx"], sa["cy"] - sb["cy"])
+                    dl_ab = sa["lab_mean"] - sb["lab_mean"]
+                    dlab_ab = math.sqrt(0.06 * dl_ab[0] ** 2 + dl_ab[1] ** 2 + dl_ab[2] ** 2)
+                    color_sep = (dlab_ab >= 24.0) and (dlab_ab >= 1.5 * max(sa["lab_std"], sb["lab_std"], 5.0))
+                    dz_ab = abs(sa["z_med"] - sb["z_med"])
+                    tall_s, short_s = (sa, sb) if sa["z_med"] >= sb["z_med"] else (sb, sa)
+                    # Reject splitting a cantilevered upper branch off a same-color tall post (`short.z_min >> tall.z_min`)
+                    not_cantilever_arm = (short_s["z_min"] - tall_s["z_min"]) <= 0.035
+                    rel_h = max(tall_s["z_med"] - cluster_z_min, 0.05)
+                    height_sep = (
+                        (dz_ab >= max(0.018, 0.18 * rel_h))
+                        and not_cantilever_arm
+                        and (sa["z_iqr"] <= 0.025)
+                        and (sb["z_iqr"] <= 0.025)
+                    )
+                    if cdist < 0.022 or not (color_sep or height_sep):
+                        parent[_find(rb)] = _find(ra)
+                        merged_any = True
+                        break
+                if merged_any:
+                    break
+            if not merged_any:
+                break
+
+        # Compact final Cue-1 labels (recover all occupied cells if Cue 1 merged back to a single region)
+        remap: dict[int, int] = {}
+        new_grid = np.zeros_like(reg_grid)
+        for rid in reg_ids:
+            root = _find(rid)
+            if root not in remap:
+                remap[root] = len(remap) + 1
+            new_grid[reg_grid == rid] = remap[root]
+        if len(remap) <= 1:
+            new_grid[occ] = 1
+        else:
+            unassigned = occ & (new_grid == 0)
+            if np.any(unassigned):
+                urs, ucs = np.nonzero(unassigned)
+                assigned_rs, assigned_cs = np.nonzero(new_grid > 0)
+                if len(assigned_rs) > 0:
+                    a_rc = np.column_stack([assigned_rs, assigned_cs]).astype(np.float64)
+                    u_rc = np.column_stack([urs, ucs]).astype(np.float64)
+                    d2 = np.sum((u_rc[:, None, :] - a_rc[None, :, :]) ** 2, axis=2)
+                    nearest_a = np.argmin(d2, axis=1)
+                    new_grid[urs, ucs] = new_grid[assigned_rs[nearest_a], assigned_cs[nearest_a]]
+        reg_grid = new_grid
+    else:
+        reg_grid[occ] = 1
+
+    # Cue 2: Same-color multi-dome / height-valley downhill watershed on any still-large sub-region
+    final_masks: list[np.ndarray] = []
+    cue1_ids = sorted(int(v) for v in np.unique(reg_grid) if int(v) > 0)
+    nbrs8 = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0), (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
+
+    for cid in cue1_ids:
+        sub_occ = reg_grid == cid
+        sub_pmask = sub_occ[iy, ix]
+        n_sub_pts = int(np.sum(sub_pmask))
+        if n_sub_pts < max(24, 2 * eff_min_pts):
+            final_masks.append(sub_occ)
+            continue
+        sub_xy = xy[sub_pmask]
+        sub_span = max(float(sub_xy[:, 0].max() - sub_xy[:, 0].min()), float(sub_xy[:, 1].max() - sub_xy[:, 1].min()))
+        if sub_span < float(min_span_m):
+            final_masks.append(sub_occ)
+            continue
+
+        # Normalized Gaussian smoothing of heightfield inside `sub_occ`
+        z_fill = np.where(sub_occ, z_grid, 0.0)
+        w_num = ndimage.gaussian_filter(z_fill, sigma=0.75, mode="nearest")
+        w_den = ndimage.gaussian_filter(sub_occ.astype(np.float64), sigma=0.75, mode="nearest")
+        z_smooth = np.where(sub_occ & (w_den > 1e-6), w_num / np.maximum(w_den, 1e-6), -np.inf)
+
+        win = max(3, int(round(0.026 / pitch)) | 1)
+        z_dil = ndimage.maximum_filter(z_smooth, size=win, mode="constant", cval=-np.inf)
+        is_peak = sub_occ & np.isfinite(z_smooth) & (z_smooth >= (z_dil - 1e-6))
+        pk_lbl, n_pk = ndimage.label(is_peak, structure=np.ones((3, 3), dtype=np.int32))
+        if n_pk < 2:
+            final_masks.append(sub_occ)
+            continue
+
+        raw_peaks: list[tuple[float, int, int]] = []
+        for pid in range(1, n_pk + 1):
+            prs, pcs = np.nonzero(pk_lbl == pid)
+            pr = int(round(float(np.mean(prs))))
+            pc = int(round(float(np.mean(pcs))))
+            if not sub_occ[pr, pc]:
+                best_k = int(np.argmax(z_smooth[prs, pcs]))
+                pr, pc = int(prs[best_k]), int(pcs[best_k])
+            raw_peaks.append((float(z_smooth[pr, pc]), pr, pc))
+        raw_peaks.sort(key=lambda item: item[0], reverse=True)
+
+        kept_peaks: list[tuple[float, int, int]] = []
+        for pz, pr, pc in raw_peaks:
+            ok_peak = True
+            for qz, qr, qc in kept_peaks:
+                dist_m = math.hypot((pr - qr) * pitch, (pc - qc) * pitch)
+                if dist_m < 0.026:
+                    ok_peak = False
+                    break
+                n_samp = max(10, int(round(2.5 * math.hypot(pr - qr, pc - qc))))
+                ts = np.linspace(0.0, 1.0, n_samp)
+                srs = np.clip(np.rint(pr + ts * (qr - pr)).astype(np.int32), 0, ny - 1)
+                scs = np.clip(np.rint(pc + ts * (qc - pc)).astype(np.int32), 0, nx - 1)
+                mid_occ = sub_occ[srs[1:-1], scs[1:-1]]
+                # Require a continuously observed surface bridge with a genuine >= 9 mm height valley
+                # (never split flat boxes across sparse subsampling holes or hollow annular rims!)
+                if float(np.mean(mid_occ)) < 0.65:
+                    ok_peak = False
+                    break
+                mid_zs = z_smooth[srs[1:-1][mid_occ], scs[1:-1][mid_occ]]
+                if len(mid_zs) < 2:
+                    ok_peak = False
+                    break
+                z_saddle = float(np.min(mid_zs))
+                valley_depth = min(pz, qz) - z_saddle
+                if valley_depth < 0.009:
+                    ok_peak = False
+                    break
+            if ok_peak:
+                kept_peaks.append((pz, pr, pc))
+            if len(kept_peaks) >= 12:
+                break
+
+        if len(kept_peaks) < 2:
+            final_masks.append(sub_occ)
+            continue
+
+        # Downhill watershed from surviving dome peaks
+        ws_lbl = np.zeros((ny, nx), dtype=np.int32)
+        ws_cost = np.full((ny, nx), np.inf, dtype=np.float64)
+        ws_heap: list[tuple[float, int, int, int]] = []
+        for pid, (_, pr, pc) in enumerate(kept_peaks, start=1):
+            ws_lbl[pr, pc] = pid
+            ws_cost[pr, pc] = 0.0
+            heapq.heappush(ws_heap, (0.0, pid, pr, pc))
+        while ws_heap:
+            cost, pid, r_i, c_i = heapq.heappop(ws_heap)
+            if cost > ws_cost[r_i, c_i] + 1e-12:
+                continue
+            zc = float(z_smooth[r_i, c_i])
+            for dr, dc, step_w in nbrs8:
+                nr, nc = r_i + dr, c_i + dc
+                if not (0 <= nr < ny and 0 <= nc < nx) or not sub_occ[nr, nc]:
+                    continue
+                zn = float(z_smooth[nr, nc])
+                uphill = max(0.0, zn - zc)
+                ncost = cost + 12.0 * uphill + 0.0015 * step_w
+                if ncost < ws_cost[nr, nc]:
+                    ws_cost[nr, nc] = ncost
+                    ws_lbl[nr, nc] = pid
+                    heapq.heappush(ws_heap, (ncost, pid, nr, nc))
+
+        valid_pids: list[int] = []
+        for pid in range(1, len(kept_peaks) + 1):
+            bmask = ws_lbl == pid
+            bpmask = bmask[iy, ix]
+            if int(np.sum(bpmask)) < eff_min_pts:
+                continue
+            e_min, e_maj = _xy_pca_extents(xy[bpmask], pad_m=pitch)
+            if e_min >= 0.018 and e_maj >= 0.020:
+                valid_pids.append(pid)
+
+        if len(valid_pids) < 2:
+            final_masks.append(sub_occ)
+            continue
+
+        # Reassign any unassigned/invalid cells in `sub_occ` to nearest valid peak
+        valid_set = set(valid_pids)
+        orphans = sub_occ & (~np.isin(ws_lbl, valid_pids))
+        if np.any(orphans):
+            ors, ocs = np.nonzero(orphans)
+            pk_rc = np.array([(kept_peaks[p - 1][1], kept_peaks[p - 1][2]) for p in valid_pids], dtype=np.float64)
+            o_rc = np.column_stack([ors, ocs]).astype(np.float64)
+            d2 = np.sum((o_rc[:, None, :] - pk_rc[None, :, :]) ** 2, axis=2)
+            nearest = np.argmin(d2, axis=1)
+            for k_i, (r_o, c_o) in enumerate(zip(ors.tolist(), ocs.tolist())):
+                ws_lbl[r_o, c_o] = valid_pids[int(nearest[k_i])]
+
+        for pid in valid_pids:
+            final_masks.append(ws_lbl == pid)
+
+    if len(final_masks) < 2:
+        return None
+
+    parts: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    for fmask in final_masks:
+        psel = fmask[iy, ix]
+        if int(np.sum(psel)) >= eff_min_pts:
+            parts.append((pts_w[psel], rgb_u8[psel], cam_indices[psel]))
+    if len(parts) < 2:
+        return None
+    return parts
+
+
+
+def _cluster_mask_free_3d(
+    pts_w: np.ndarray,
+    rgb_u8: np.ndarray,
+    cam_indices: np.ndarray,
+    *,
+    voxel_size_m: float = 0.008,
+    min_cluster_points: int = 16,
+    max_entities: int = 32,
+    views: Sequence[CalibratedViewAdapter] | None = None,
+    sub_rc: np.ndarray | None = None,
+    view_sub_shapes: Sequence[tuple[int, int]] | None = None,
+    unmerge_crowded_clusters: str | bool = "auto",
+    receptacle_bounds_xy: Sequence[tuple[float, float, float, float]] = (),
+) -> list[dict[str, Any]]:
+    """Fast 2D-XY column connected-component clustering with vertical air-gap & concave-cavity splitting.
+
+    Grouping in 2D XY avoids splitting steep vertical box walls or concave bowl rims caused by
+    oblique RGB-D depth stepping, while image-space scanline bridging prevents oblique viewing
+    angles from slicing a continuous flat/sloped top face into thin parallel strips without ever
+    bridging across background gaps or vertical air gaps.
+    """
+    if len(pts_w) < min_cluster_points:
+        return []
+    xy = pts_w[:, :2]
+    xy_min = xy.min(axis=0)
+    xy_max = xy.max(axis=0)
+    span_xy = np.maximum(xy_max - xy_min, 1e-4)
+    eff_cell = max(float(voxel_size_m), float(span_xy[0]) / 160.0, float(span_xy[1]) / 160.0)
+
+    ix = np.floor((xy[:, 0] - xy_min[0]) / eff_cell).astype(np.int32)
+    iy = np.floor((xy[:, 1] - xy_min[1]) / eff_cell).astype(np.int32)
+    nx = int(ix.max()) + 1
+    ny = int(iy.max()) + 1
+    grid_2d = np.zeros((ny, nx), dtype=bool)
+    grid_2d[iy, ix] = True
+
+    # Image-space oblique scanline bridging: connect consecutive foreground pixels in the
+    # same camera grid whose 3D horizontal step exceeds `eff_cell` (<= 30 mm) while remaining
+    # vertically smooth (|dz| <= 18 mm). Never bridges across background tabletop pixels or Z air gaps.
+    if sub_rc is not None and view_sub_shapes is not None and len(sub_rc) == len(pts_w):
+        max_bridge_xy = min(0.032, max(0.024, eff_cell * 3.5))
+        min_bridge_xy = eff_cell * 0.90
+        max_bridge_dz = 0.018
+        for cidx, (hs, ws) in enumerate(view_sub_shapes):
+            if hs < 2 or ws < 2:
+                continue
+            sel = np.flatnonzero(cam_indices == cidx)
+            if len(sel) < 2:
+                continue
+            rc_c = sub_rc[sel]
+            idx_map = np.full((hs, ws), -1, dtype=np.int32)
+            idx_map[rc_c[:, 0], rc_c[:, 1]] = sel
+            for a_mat, b_mat in (
+                (idx_map[:-1, :], idx_map[1:, :]),
+                (idx_map[:, :-1], idx_map[:, 1:]),
+            ):
+                both = (a_mat >= 0) & (b_mat >= 0)
+                if not np.any(both):
+                    continue
+                ia = a_mat[both]
+                ib = b_mat[both]
+                dp = pts_w[ib] - pts_w[ia]
+                abs_dz = np.abs(dp[:, 2])
+                dist_xy = np.hypot(dp[:, 0], dp[:, 1])
+                ok = (dist_xy > min_bridge_xy) & (dist_xy <= max_bridge_xy) & (abs_dz <= max_bridge_dz)
+                if not np.any(ok):
+                    continue
+                pa = xy[ia[ok]]
+                pb = xy[ib[ok]]
+                for alpha in (0.25, 0.50, 0.75):
+                    mid = pa + alpha * (pb - pa)
+                    mx = np.clip(np.floor((mid[:, 0] - xy_min[0]) / eff_cell).astype(np.int32), 0, nx - 1)
+                    my = np.clip(np.floor((mid[:, 1] - xy_min[1]) / eff_cell).astype(np.int32), 0, ny - 1)
+                    grid_2d[my, mx] = True
+
+    lbl_2d, n_comp = ndimage.label(grid_2d, structure=np.ones((3, 3), dtype=np.int32))
+    if n_comp == 0:
+        return []
+
+    pt_labels = lbl_2d[iy, ix]
+    counts = np.bincount(pt_labels)
+    valid_ids = [int(cid) for cid in range(1, len(counts)) if int(counts[cid]) >= int(min_cluster_points)]
+    valid_ids.sort(key=lambda cid: int(counts[cid]), reverse=True)
+    valid_ids = valid_ids[:max_entities]
+    if not valid_ids:
+        return []
+
+    # Single O(N log N) sort partitions all candidate clusters without N_clusters full scans
+    order = np.argsort(pt_labels, kind="mergesort")
+    sorted_lbl = pt_labels[order]
+    starts = np.searchsorted(sorted_lbl, valid_ids, side="left")
+    ends = np.searchsorted(sorted_lbl, valid_ids, side="right")
+
+    unmerge_mode = _normalize_unmerge_mode(unmerge_crowded_clusters)
+    rec_boxes = tuple(tuple(float(v) for v in b[:4]) for b in (receptacle_bounds_xy or ()))
+
+    def _in_any_receptacle(sub_pts: np.ndarray) -> bool:
+        if not rec_boxes or len(sub_pts) == 0:
+            return False
+        mx = float(np.median(sub_pts[:, 0]))
+        my = float(np.median(sub_pts[:, 1]))
+        for rx0, rx1, ry0, ry1 in rec_boxes:
+            if (rx0 - 0.005) <= mx <= (rx1 + 0.005) and (ry0 - 0.005) <= my <= (ry1 + 0.005):
+                return True
+        return False
+
+    def _maybe_unmerge_span_bounds(sub_pts: np.ndarray, *, inside_cavity: bool = False) -> tuple[float, float | None] | None:
+        if unmerge_mode == "off":
+            return None
+        in_rec = inside_cavity or _in_any_receptacle(sub_pts)
+        if unmerge_mode == "receptacles":
+            return (0.062, 0.85) if in_rec else None
+        if unmerge_mode == "always":
+            return (0.062, 0.85)
+        # "auto": tight threshold inside receptacles/cavities, conservative tabletop span cap (skip giant room walls!)
+        return (0.062, 0.70) if in_rec else (0.075, 0.45)
+
+    unmerge_t0 = time.perf_counter()
+    unmerge_auto_budget_s = 0.022
+    unmerge_calls_done = 0
+
+    def _run_unmerge_guarded(
+        sub_pts: np.ndarray,
+        sub_rgb: np.ndarray,
+        sub_cam_idx: np.ndarray,
+        *,
+        min_pts: int,
+        inside_cavity: bool,
+    ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None:
+        nonlocal unmerge_calls_done
+        bounds = _maybe_unmerge_span_bounds(sub_pts, inside_cavity=inside_cavity)
+        if bounds is None:
+            return None
+        if unmerge_mode == "auto":
+            elapsed_u = time.perf_counter() - unmerge_t0
+            budget_u = unmerge_auto_budget_s * (1.5 if inside_cavity else 1.0)
+            if unmerge_calls_done >= 1 and elapsed_u >= budget_u:
+                return None
+        unmerge_calls_done += 1
+        min_sp, max_sp = bounds
+        return _unmerge_crowded_pile_cluster(
+            sub_pts,
+            sub_rgb,
+            sub_cam_idx,
+            cell_m=eff_cell,
+            min_cluster_points=min_pts,
+            min_span_m=min_sp,
+            max_span_m=max_sp,
+        )
+
+    def _emit_with_cavity(
+        sub_pts: np.ndarray,
+        sub_rgb: np.ndarray,
+        sub_cam_idx: np.ndarray,
+        *,
+        base_prov: tuple[str, ...],
+        precomputed_cavity: tuple[dict[str, Any], list[tuple[np.ndarray, np.ndarray]]] | None = None,
+    ) -> None:
+        c_cams = np.unique(sub_cam_idx)
+        if precomputed_cavity is not None:
+            cavity, children = precomputed_cavity
+        else:
+            cavity, children = _detect_cavity_and_interior_split(sub_pts, sub_rgb, cell_m=max(0.008, eff_cell))
+        keep_mask = cavity.pop("_container_keep_mask", None)
+        if keep_mask is not None and int(np.sum(keep_mask)) >= min_cluster_points:
+            clusters.append(
+                {
+                    "pts_w": sub_pts[keep_mask],
+                    "rgb_u8": sub_rgb[keep_mask],
+                    "cam_indices": c_cams,
+                    "entity_id_hint": None,
+                    "provenance": base_prov,
+                    "cavity": cavity,
+                }
+            )
+            for ch_pts, ch_rgb in children:
+                unm_parts = _run_unmerge_guarded(
+                    ch_pts,
+                    ch_rgb,
+                    np.zeros(len(ch_pts), dtype=np.int32),
+                    min_pts=min(min_cluster_points, 12),
+                    inside_cavity=True,
+                )
+                if unm_parts is not None:
+                    for up_pts, up_rgb, _ in unm_parts:
+                        clusters.append(
+                            {
+                                "pts_w": up_pts,
+                                "rgb_u8": up_rgb,
+                                "cam_indices": c_cams,
+                                "entity_id_hint": None,
+                                "provenance": ("rgbd_cavity_split", "rgbd_pile_unmerged"),
+                                "cavity": {"is_concave_container": False, "pile_unmerged": True},
+                            }
+                        )
+                else:
+                    clusters.append(
+                        {
+                            "pts_w": ch_pts,
+                            "rgb_u8": ch_rgb,
+                            "cam_indices": c_cams,
+                            "entity_id_hint": None,
+                            "provenance": ("rgbd_cavity_split",),
+                            "cavity": {"is_concave_container": False},
+                        }
+                    )
+        else:
+            is_cav = bool(cavity.get("is_concave_container", False))
+            unm_parts = (
+                None
+                if is_cav
+                else _run_unmerge_guarded(
+                    sub_pts,
+                    sub_rgb,
+                    sub_cam_idx,
+                    min_pts=min_cluster_points,
+                    inside_cavity=False,
+                )
+            )
+            if unm_parts is not None:
+                unm_prov = tuple(dict.fromkeys((*base_prov, "rgbd_pile_unmerged")))
+                for up_pts, up_rgb, up_cams in unm_parts:
+                    clusters.append(
+                        {
+                            "pts_w": up_pts,
+                            "rgb_u8": up_rgb,
+                            "cam_indices": np.unique(up_cams),
+                            "entity_id_hint": None,
+                            "provenance": unm_prov,
+                            "cavity": {"is_concave_container": False, "pile_unmerged": True},
+                        }
+                    )
+            else:
+                clusters.append(
+                    {
+                        "pts_w": sub_pts,
+                        "rgb_u8": sub_rgb,
+                        "cam_indices": c_cams,
+                        "entity_id_hint": None,
+                        "provenance": base_prov,
+                        "cavity": cavity,
+                    }
+                )
+
+    clusters: list[dict[str, Any]] = []
+    for cid_idx, cid in enumerate(valid_ids):
+        idx_slice = order[int(starts[cid_idx]) : int(ends[cid_idx])]
+        c_pts = pts_w[idx_slice]
+        c_rgb = rgb_u8[idx_slice]
+        c_cam_arr = cam_indices[idx_slice]
+
+        # Check concave container first so steep-walled bowl floors are never torn from their rims;
+        # airborne layers strictly above the rim (or open-sided overhanging tiers where rays penetrate
+        # the underside gap!) split cleanly in 3D!
+        cavity0, children0 = _detect_cavity_and_interior_split(c_pts, c_rgb, cell_m=max(0.008, eff_cell))
+        is_closed_bowl = bool(cavity0.get("is_concave_container", False))
+        if is_closed_bowl and views:
+            c_xy_med = np.median(c_pts[:, :2], axis=0)
+            if _is_underside_gap_observed_free(
+                float(c_xy_med[0]),
+                float(c_xy_med[1]),
+                float(cavity0["interior_floor_z_m"]),
+                float(cavity0["rim_z_m"]),
+                views,
+            ):
+                # Rays penetrate sideways underneath -> open-sided overhang/tier, NOT a closed bowl!
+                is_closed_bowl = False
+        if is_closed_bowl:
+            rim_z = float(cavity0["rim_z_m"])
+            above_mask = c_pts[:, 2] >= (rim_z + 0.026)
+            if int(np.sum(above_mask)) >= min_cluster_points and int(np.sum(~above_mask)) >= min_cluster_points:
+                below_max_z = float(c_pts[~above_mask, 2].max())
+                above_min_z = float(c_pts[above_mask, 2].min())
+                if (above_min_z - below_max_z) >= 0.022:
+                    # Emit container below + recursively Z-split overhanging airborne layer above
+                    _emit_with_cavity(c_pts[~above_mask], c_rgb[~above_mask], c_cam_arr[~above_mask], base_prov=("rgbd_cluster",))
+                    for sp_pts, sp_rgb, sp_cams, _ in _split_vertical_air_gap_3d(
+                        c_pts[above_mask],
+                        c_rgb[above_mask],
+                        c_cam_arr[above_mask],
+                        xy_cell_m=eff_cell,
+                        min_cluster_points=min_cluster_points,
+                        views=views,
+                    ):
+                        _emit_with_cavity(sp_pts, sp_rgb, sp_cams, base_prov=("rgbd_z_gap_split",))
+                    continue
+            _emit_with_cavity(
+                c_pts,
+                c_rgb,
+                c_cam_arr,
+                base_prov=("rgbd_cluster",),
+                precomputed_cavity=(cavity0, children0),
+            )
+            continue
+
+        z_parts = _split_vertical_air_gap_3d(
+            c_pts,
+            c_rgb,
+            c_cam_arr,
+            xy_cell_m=eff_cell,
+            min_cluster_points=min_cluster_points,
+            views=views,
+        )
+        if len(z_parts) == 1:
+            _emit_with_cavity(
+                c_pts,
+                c_rgb,
+                c_cam_arr,
+                base_prov=("rgbd_cluster",),
+                precomputed_cavity=(cavity0, children0),
+            )
+        else:
+            for sp_pts, sp_rgb, sp_cams, _ in z_parts:
+                _emit_with_cavity(sp_pts, sp_rgb, sp_cams, base_prov=("rgbd_z_gap_split",))
+
+    # Keep deterministic largest-first ordering capped at max_entities
+    clusters.sort(key=lambda item: int(len(item["pts_w"])), reverse=True)
+    return clusters[:max_entities]
+
+
+
+def _estimate_monocular_2d_table_contacts(
+    views_by_id: Mapping[str, CalibratedViewAdapter],
+    mask_hints: Sequence[EntityMaskHint2D],
+    covered_hint_indices: set[int],
+    *,
+    support_plane_z_m: float,
+    roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None,
+) -> list[dict[str, Any]]:
+    """Honest calibrated 2D-ray tabletop contact fallback for sparse/missing stereo depth masks.
+
+    When stereo depth is missing or too sparse inside an external 2D mask/box cue, intersects
+    the calibrated ray through the bottom edge of the 2D mask with ``z = support_plane_z_m``
+    without EVER fabricating 3D object height Z or emitting a fake verified ``ObjectState3D``.
+    """
+    contacts: list[dict[str, Any]] = []
+    for idx, hint in enumerate(mask_hints):
+        if idx in covered_hint_indices:
+            continue
+        view = views_by_id.get(hint.camera_id)
+        if view is None:
+            continue
+        h, w = view.height, view.width
+        if hint.mask_bool_hw is not None:
+            m = np.asarray(hint.mask_bool_hw, dtype=np.bool_)
+            if m.shape != (h, w):
+                continue
+        else:
+            x0, y0, x1, y1 = hint.bbox_xyxy  # type: ignore[misc]
+            u0 = max(0, min(w, int(math.floor(x0))))
+            u1 = max(0, min(w, int(math.ceil(x1))))
+            v0 = max(0, min(h, int(math.floor(y0))))
+            v1 = max(0, min(h, int(math.ceil(y1))))
+            m = np.zeros((h, w), dtype=np.bool_)
+            m[v0:v1, u0:u1] = True
+        if view.exclude_mask is not None:
+            m = m & (~np.asarray(view.exclude_mask, dtype=np.bool_))
+        vs, us = np.nonzero(m)
+        if len(vs) < 12:
+            continue
+        n_valid_depth = int(np.sum(view.effective_valid_mask() & m))
+        v_cut = float(np.percentile(vs, 95))
+        bot = vs >= (v_cut - 1.5)
+        u_bot = float(np.median(us[bot]))
+        v_bot = float(np.median(vs[bot]))
+        K = view.intrinsics_3x3
+        fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+        d_cam = np.array([(u_bot - cx) / max(fx, 1e-6), (v_bot - cy) / max(fy, 1e-6), 1.0], dtype=np.float64)
+        R = view.world_from_camera_4x4[:3, :3]
+        o_w = view.world_from_camera_4x4[:3, 3]
+        d_w = R @ d_cam
+        if float(d_w[2]) >= -0.05:
+            continue
+        t_hit = (float(support_plane_z_m) - float(o_w[2])) / float(d_w[2])
+        if not (view.min_depth_m <= t_hit <= view.max_depth_m):
+            continue
+        p_hit = o_w + t_hit * d_w
+        if roi_bounds_m is not None:
+            (rx0, rx1), (ry0, ry1), (rz0, rz1) = roi_bounds_m
+            if not (float(rx0) <= p_hit[0] <= float(rx1) and float(ry0) <= p_hit[1] <= float(ry1)):
+                continue
+            if not (float(rz0) - 0.05 <= p_hit[2] <= float(rz1) + 0.05):
+                continue
+        w_px = float(np.percentile(us, 95) - np.percentile(us, 5))
+        approx_w_m = max(0.005, w_px * t_hit / max(fx, 1e-6))
+        contacts.append(
+            {
+                "entity_id_hint": hint.entity_id_hint,
+                "hint_id": hint.hint_id or str(idx),
+                "source_id": hint.source_id,
+                "camera_id": hint.camera_id,
+                "provenance": "monocular_2d_table_contact",
+                "observability": "monocular_2d_table_contact",
+                "contact_xyz_m": [round(float(p_hit[0]), 5), round(float(p_hit[1]), 5), round(float(p_hit[2]), 5)],
+                "support_plane_z_m": round(float(support_plane_z_m), 5),
+                "height_z_observed": False,
+                "approx_width_m": round(approx_w_m, 5),
+                "ray_depth_m": round(float(t_hit), 5),
+                "mask_pixel_count": int(len(vs)),
+                "valid_depth_pixel_count": n_valid_depth,
+                "bottom_pixel_uv": [round(u_bot, 2), round(v_bot, 2)],
+            }
+        )
+    return contacts
+
+
+
+def _extract_mask_proposals_3d(
+    views_by_id: Mapping[str, CalibratedViewAdapter],
+    mask_hints: Sequence[EntityMaskHint2D],
+    *,
+    support_plane_z_m: float,
+    min_cluster_points: int = 12,
+    voxel_size_m: float = 0.008,
+) -> list[dict[str, Any]]:
+    """Back-project external 2D masks/boxes with MAD denoising and multi-view 3D corroboration merging."""
+    raw_props: list[dict[str, Any]] = []
+    for idx, hint in enumerate(mask_hints):
+        view = views_by_id.get(hint.camera_id)
+        if view is None:
+            continue
+        h, w = view.height, view.width
+        if hint.mask_bool_hw is not None:
+            m = np.asarray(hint.mask_bool_hw, dtype=np.bool_)
+            if m.shape != (h, w):
+                raise ValueError(f"Mask shape {m.shape} mismatches camera {view.camera_id!r} {(h, w)}")
+        else:
+            x0, y0, x1, y1 = hint.bbox_xyxy  # type: ignore[misc]
+            u0 = max(0, min(w, int(math.floor(x0))))
+            u1 = max(0, min(w, int(math.ceil(x1))))
+            v0 = max(0, min(h, int(math.floor(y0))))
+            v1 = max(0, min(h, int(math.ceil(y1))))
+            m = np.zeros((h, w), dtype=np.bool_)
+            m[v0:v1, u0:u1] = True
+
+        # Use stride=1 inside small masks (<= 4000 px), stride=2 for large masks to stay < 6 ms!
+        m_count = int(np.sum(m))
+        st = 1 if m_count <= 4000 else 2
+        pts_w, rgb = _backproject_view_points(view, stride=st, pixel_mask=m)
+        if len(pts_w) < min_cluster_points:
+            continue
+
+        # Remove tabletop pixels inside loose bounding boxes if object rises above support plane
+        fg_sel = pts_w[:, 2] >= (support_plane_z_m + 0.006)
+        if int(np.sum(fg_sel)) >= min_cluster_points:
+            pts_w = pts_w[fg_sel]
+            rgb = rgb[fg_sel]
+
+        # 3D MAD spatial outlier rejection strips flying boundary / background pixels
+        med = np.median(pts_w, axis=0)
+        dists = np.linalg.norm(pts_w - med[None, :], axis=1)
+        mad = float(np.median(np.abs(dists - float(np.median(dists)))))
+        cutoff = max(0.06, float(np.median(dists)) + 3.5 * max(mad, 0.012))
+        inliers = dists <= cutoff
+        if int(np.sum(inliers)) >= min_cluster_points:
+            pts_w = pts_w[inliers]
+            rgb = rgb[inliers]
+
+        mean_lab, lab_hist = _fast_lab_signature(rgb)
+        vox = np.unique(np.floor(pts_w / voxel_size_m).astype(np.int64), axis=0)
+        vox_set = {(int(r[0]), int(r[1]), int(r[2])) for r in vox}
+        raw_props.append(
+            {
+                "pts_w": pts_w,
+                "rgb_u8": rgb,
+                "cameras": [view.camera_id],
+                "entity_id_hint": hint.entity_id_hint,
+                "hint_indices": [idx],
+                "provenance": [f"mask:{hint.source_id}:{hint.hint_id or idx}"],
+                "mean_lab": mean_lab,
+                "lab_hist": lab_hist,
+                "centroid": pts_w.mean(axis=0),
+                "radius": max(0.015, float(np.percentile(np.linalg.norm(pts_w - pts_w.mean(axis=0), axis=1), 85))),
+                "vox_set": vox_set,
+            }
+        )
+
+    # Multi-view merge of matching proposals from distinct cameras
+    merged: list[dict[str, Any]] = []
+    for prop in raw_props:
+        matched_idx: int | None = None
+        for midx, mitem in enumerate(merged):
+            h_a, h_b = mitem["entity_id_hint"], prop["entity_id_hint"]
+            if h_a is not None and h_b is not None:
+                if h_a == h_b:
+                    matched_idx = midx
+                    break
+                continue  # Never merge two explicitly distinct caller entity IDs!
+            if prop["cameras"][0] in mitem["cameras"]:
+                continue  # Two masks in the same camera stay distinct!
+            inter = len(mitem["vox_set"] & prop["vox_set"])
+            union = max(1, len(mitem["vox_set"] | prop["vox_set"]))
+            iou = inter / float(union)
+            cdist = float(np.linalg.norm(mitem["centroid"] - prop["centroid"]))
+            lsim = _lab_similarity(mitem["mean_lab"], mitem["lab_hist"], prop["mean_lab"], prop["lab_hist"])
+            if iou >= 0.15 or (cdist <= 0.55 * (mitem["radius"] + prop["radius"]) and lsim >= 0.55):
+                matched_idx = midx
+                break
+        if matched_idx is None:
+            merged.append(prop)
+        else:
+            mitem = merged[matched_idx]
+            mitem["pts_w"] = np.vstack([mitem["pts_w"], prop["pts_w"]])
+            mitem["rgb_u8"] = np.vstack([mitem["rgb_u8"], prop["rgb_u8"]])
+            mitem["cameras"].extend(c for c in prop["cameras"] if c not in mitem["cameras"])
+            mitem["hint_indices"].extend(prop["hint_indices"])
+            mitem["provenance"].extend(prop["provenance"])
+            mitem["vox_set"] |= prop["vox_set"]
+            mitem["centroid"] = mitem["pts_w"].mean(axis=0)
+            if mitem["entity_id_hint"] is None:
+                mitem["entity_id_hint"] = prop["entity_id_hint"]
+
+    out: list[dict[str, Any]] = []
+    for mitem in merged:
+        cavity, _ = _detect_cavity_and_interior_split(mitem["pts_w"], mitem["rgb_u8"], cell_m=max(0.008, voxel_size_m))
+        cavity.pop("_container_keep_mask", None)
+        out.append(
+            {
+                "pts_w": mitem["pts_w"],
+                "rgb_u8": mitem["rgb_u8"],
+                "camera_ids": tuple(mitem["cameras"]),
+                "entity_id_hint": mitem["entity_id_hint"],
+                "hint_indices": tuple(mitem["hint_indices"]),
+                "provenance": tuple(mitem["provenance"]),
+                "cavity": cavity,
+            }
+        )
+    return out
+
