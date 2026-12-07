@@ -59,6 +59,7 @@ class WireFrame:
     observation_ns: int | None = None
     min_depth_m: float = 0.05
     max_depth_m: float = 5.0
+    far_plane_is_free_space: bool = False
 
 
 @dataclass(frozen=True)
@@ -154,6 +155,7 @@ def _extract_frame_fields(frame: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         ),
         "min_depth_m": float(_get(frame, "min_depth_m", default=0.05)),
         "max_depth_m": float(_get(frame, "max_depth_m", default=5.0)),
+        "far_plane_is_free_space": bool(_get(frame, "far_plane_is_free_space", default=False)),
     }
     return meta, arrays
 
@@ -297,6 +299,7 @@ def _decode_from_buffer(header: Mapping[str, Any], buf: memoryview, *, copy_arra
                 observation_ns=int(f["observation_ns"]) if f.get("observation_ns") is not None else None,
                 min_depth_m=float(f.get("min_depth_m", 0.05)),
                 max_depth_m=float(f.get("max_depth_m", 5.0)),
+                far_plane_is_free_space=bool(f.get("far_plane_is_free_space", False)),
             )
         )
 

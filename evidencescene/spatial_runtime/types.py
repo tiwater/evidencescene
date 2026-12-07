@@ -35,6 +35,7 @@ class RGBDFrameInput:
     pose_source: str = "calibrated_known"  # "calibrated_known" | "noisy_odometry" | "unknown"
     distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
     already_rectified: bool = False
+    far_plane_is_free_space: bool = False
 
     def to_calibrated_frame(self) -> CalibratedRGBDFrame:
         return CalibratedRGBDFrame(
@@ -52,6 +53,7 @@ class RGBDFrameInput:
             fovy_deg=self.fovy_deg,
             aspect=self.aspect,
             pose_source=self.pose_source,
+            far_plane_is_free_space=bool(self.far_plane_is_free_space),
         )
 
     @classmethod
@@ -72,6 +74,7 @@ class RGBDFrameInput:
             pose_source=cf.pose_source,
             distortion_coeffs=(),
             already_rectified=True,
+            far_plane_is_free_space=bool(cf.far_plane_is_free_space),
         )
 
 
@@ -105,6 +108,7 @@ def _coerce_rectified_frame(fr: Any) -> RGBDFrameInput:
             pose_source=fr.pose_source,
             distortion_coeffs=(),
             already_rectified=True,
+            far_plane_is_free_space=bool(fr.far_plane_is_free_space),
         )
     return RGBDFrameInput.from_calibrated_frame(fr)
 

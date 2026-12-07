@@ -85,6 +85,7 @@ class SceneWriter:
         drop_stale_observation: bool = False,
         camera_fusion_policy: str = "auto",
         unmerge_crowded_clusters: str | bool = "auto",
+        far_plane_is_free_space: bool | None = None,
         transaction_id: str | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -112,6 +113,7 @@ class SceneWriter:
             "drop_stale_observation": drop_stale_observation,
             "camera_fusion_policy": str(camera_fusion_policy),
             "unmerge_crowded_clusters": unmerge_crowded_clusters,
+            "far_plane_is_free_space": bool(far_plane_is_free_space) if far_plane_is_free_space is not None else None,
             "transaction_id": transaction_id,
         }
         return self._transport.write(

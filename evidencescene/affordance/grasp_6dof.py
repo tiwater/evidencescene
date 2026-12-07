@@ -447,7 +447,7 @@ def _synthesize_reach_aware_6dof_proposals(
             is_elongated_reach = bool(
                 geom.major_length_m >= 0.085 and geom.major_length_m >= 1.6 * max(0.010, geom.minor_width_m)
             )
-            prox_sel = er_all <= (r_vmax - 0.004)
+            prox_sel = er_all <= (r_vmax - 0.0015)
             if np.any(prox_sel):
                 prox_idx = np.flatnonzero(prox_sel)
                 order_p = prox_idx[np.argsort(er_all[prox_idx])[::-1]]
@@ -466,8 +466,15 @@ def _synthesize_reach_aware_6dof_proposals(
                     loc_pts = pts_ent_xy[loc_mask]
                     px_m = float(np.mean(loc_pts[:, 0]))
                     py_m = float(np.mean(loc_pts[:, 1]))
-                    if math.hypot(px_m - bx_r, py_m - by_r) > (r_vmax - 0.002):
-                        continue
+                    if math.hypot(px_m - bx_r, py_m - by_r) > (r_vmax - 0.001):
+                        in_reach_loc = loc_mask & (er_all <= (r_vmax - 0.001))
+                        if int(np.sum(in_reach_loc)) < 3:
+                            continue
+                        loc_pts = pts_ent_xy[in_reach_loc]
+                        px_m = float(np.mean(loc_pts[:, 0]))
+                        py_m = float(np.mean(loc_pts[:, 1]))
+                        if math.hypot(px_m - bx_r, py_m - by_r) > (r_vmax - 0.0005):
+                            continue
                     off_ctr_p = math.hypot(px_m - float(geom.centroid_xyz_m[0]), py_m - float(geom.centroid_xyz_m[1]))
                     if not is_elongated_reach and off_ctr_p > 0.35 * max(0.02, float(geom.major_length_m)):
                         continue
@@ -599,10 +606,25 @@ def _synthesize_reach_aware_6dof_proposals(
                             round(max_tilt, 4),
                         }
                     )
-                    jaw_cands = [
-                        (u_ortho, True),
-                        (min_u, False),
+                    jaw_cands: list[tuple[np.ndarray, bool, float]] = [
+                        (u_ortho, True, 0.0),
+                        (min_u, False, 0.0),
                     ]
+                    is_thin_local = (loc_top_a - support_z) <= 0.035
+                    if is_thin_local and abs(float(np.dot(min_u, u_rad))) > 0.65:
+                        # On thin utensils whose narrow axis aligns with radial tilt, also probe oblique jaw angles
+                        # (+/-20..35 deg off min_u) to reduce lower-finger Z excursion while keeping narrow grip span.
+                        for deg_off in (20.0, -20.0, 30.0, -30.0, 35.0, -35.0):
+                            rad_off = math.radians(deg_off)
+                            c_o, s_o = math.cos(rad_off), math.sin(rad_off)
+                            j_obl = np.array(
+                                [
+                                    c_o * float(min_u[0]) - s_o * float(min_u[1]),
+                                    s_o * float(min_u[0]) + c_o * float(min_u[1]),
+                                ],
+                                dtype=np.float64,
+                            )
+                            jaw_cands.append((j_obl, False, abs(deg_off)))
                     found_tilt_for_anchor = False
                     for theta in theta_grid:
                         if found_tilt_for_anchor:
@@ -615,42 +637,55 @@ def _synthesize_reach_aware_6dof_proposals(
                         if r_wrist > r_vmax + 1e-4:
                             continue
 
-                        for j_xy, is_ortho_jaw in jaw_cands:
+                        for j_xy, is_ortho_jaw, obl_deg in jaw_cands:
                             loc_w_j = _local_cross_width(np.array([ax_c, ay_c], dtype=np.float64), j_xy)
                             if loc_w_j > eff_max_jaw_m - 0.004:
                                 continue
                             gz_cands = [gz_a]
-                            if (loc_top_a - support_z) <= 0.035:
+                            if is_thin_local:
                                 z_pad_lift = support_z + 0.0025 + 0.007 * abs(st_h) + 0.002 * abs(ct_h)
                                 gz_alt = min(loc_top_a - 0.0015, max(gz_a, z_pad_lift))
                                 if gz_alt > gz_a + 0.0005 and gz_alt <= loc_top_a - 0.001:
                                     gz_cands.append(float(gz_alt))
+                                gz_top = float(loc_top_a - 0.0015)
+                                if gz_top > gz_cands[-1] + 0.0005 and gz_top >= support_z + 0.003:
+                                    gz_cands.append(gz_top)
+                            # Try full open_jaw_span_m first; on thin objects where full open span grazes the table,
+                            # also try an object-fitted pre-close open jaw span (>= loc_w_j + 14 mm clearance).
+                            open_span_cands = [eff_open_span]
+                            if is_thin_local:
+                                fitted_open = float(min(eff_open_span, max(loc_w_j + 0.014, 0.026)))
+                                if fitted_open < eff_open_span - 0.004:
+                                    open_span_cands.append(fitted_open)
                             pad_hit = None
-                            for gz_try in gz_cands:
-                                if near_forbidden((ax_c, ay_c, gz_try)):
-                                    continue
-                                pad_ok, pad_sup_clr, pad_nb_clr, x_u, z_u, _ = _evaluate_6dof_finger_pads_world(
-                                    (ax_c, ay_c, gz_try),
-                                    z_ax_c,
-                                    (float(j_xy[0]), float(j_xy[1]), 0.0),
-                                    open_jaw_span_m=eff_open_span,
-                                    closed_jaw_span_m=loc_w_j,
-                                    finger_thickness_m=finger_thickness_m,
-                                    finger_pad_length_m=eff_pad_len,
-                                    support_plane_z_m=support_z,
-                                    entity_mask=entity_mask,
-                                    zmax=zmax,
-                                    gx0=gx0,
-                                    gy0=gy0,
-                                    pitch_m=pitch,
-                                    obs_xy=obs_xy,
-                                )
-                                if pad_ok:
-                                    pad_hit = (gz_try, pad_sup_clr, pad_nb_clr, x_u, z_u)
+                            for open_span_try in open_span_cands:
+                                for gz_try in gz_cands:
+                                    if near_forbidden((ax_c, ay_c, gz_try)):
+                                        continue
+                                    pad_ok, pad_sup_clr, pad_nb_clr, x_u, z_u, _ = _evaluate_6dof_finger_pads_world(
+                                        (ax_c, ay_c, gz_try),
+                                        z_ax_c,
+                                        (float(j_xy[0]), float(j_xy[1]), 0.0),
+                                        open_jaw_span_m=open_span_try,
+                                        closed_jaw_span_m=loc_w_j,
+                                        finger_thickness_m=finger_thickness_m,
+                                        finger_pad_length_m=eff_pad_len,
+                                        support_plane_z_m=support_z,
+                                        entity_mask=entity_mask,
+                                        zmax=zmax,
+                                        gx0=gx0,
+                                        gy0=gy0,
+                                        pitch_m=pitch,
+                                        obs_xy=obs_xy,
+                                    )
+                                    if pad_ok:
+                                        pad_hit = (gz_try, pad_sup_clr, pad_nb_clr, x_u, z_u, open_span_try)
+                                        break
+                                if pad_hit is not None:
                                     break
                             if pad_hit is None:
                                 continue
-                            gz_sel, pad_sup_clr, pad_nb_clr, x_u, z_u = pad_hit
+                            gz_sel, pad_sup_clr, pad_nb_clr, x_u, z_u, sel_open_span = pad_hit
                             end_dist = max(0.025, (loc_top_a + 0.022 - gz_sel) / max(0.25, -z_u[2]))
                             pre_dist = max(float(approach_height_m), end_dist + 0.045)
                             pre_t = (
@@ -682,6 +717,8 @@ def _synthesize_reach_aware_6dof_proposals(
                             p_pose_t = _build_grasp_pose_4x4(pre_t, z_u, x_u)
                             ortho_bonus = 0.06 if is_ortho_jaw else 0.0
                             center_bonus = 0.04 if is_center_anchor else 0.0
+                            obl_pen = 0.0005 * float(obl_deg)
+                            req_jaw_w = float(min(eff_max_jaw_m, min(sel_open_span, max(loc_w_j + 0.012, 0.024))))
                             proposals.append(
                                 AffordanceProposal(
                                     affordance_type="grasp_body",
@@ -691,7 +728,7 @@ def _synthesize_reach_aware_6dof_proposals(
                                     safe_top_reference_xyz_m=(round(ax_c, 5), round(ay_c, 5), round(loc_top_a, 5)),
                                     pregrasp_xyz_m=(round(pre_t[0], 5), round(pre_t[1], 5), round(pre_t[2], 5)),
                                     jaw_yaw_rad=float(math.atan2(x_u[1], x_u[0])),
-                                    required_jaw_width_m=float(min(eff_max_jaw_m, loc_w_j + 0.012)),
+                                    required_jaw_width_m=req_jaw_w,
                                     clearance_m=float(pad_nb_clr),
                                     table_clearance_m=float(gz_sel - support_z),
                                     score=float(
@@ -700,6 +737,7 @@ def _synthesize_reach_aware_6dof_proposals(
                                         + center_bonus
                                         + 0.10
                                         - 0.08 * theta
+                                        - obl_pen
                                         + ext_scores.get("body", 0.0) * 0.20
                                     ),
                                     reason="reach_aware_tilted_6dof_grasp_certified",

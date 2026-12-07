@@ -148,6 +148,8 @@ class CalibratedViewAdapter:
     distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
     already_rectified: bool = False
     camera_role: str = "fixed_world"
+    far_plane_is_free_space: bool = False
+    _finite_fg_count_cache: int | None = field(default=None, init=False, repr=False, compare=False)
 
     @property
     def is_mobile_wrist(self) -> bool:
@@ -202,6 +204,7 @@ class CalibratedViewAdapter:
             valid_mask=self.valid_mask,
             exclude_mask=self.exclude_mask,
             mount=self.camera_role,
+            far_plane_is_free_space=bool(self.far_plane_is_free_space),
         )
 
     @classmethod
@@ -223,6 +226,7 @@ class CalibratedViewAdapter:
             distortion_coeffs=(),
             already_rectified=True,
             camera_role=str(cf.camera_role),
+            far_plane_is_free_space=bool(cf.far_plane_is_free_space),
         )
 
     @property
@@ -261,6 +265,36 @@ class CalibratedViewAdapter:
         if self.exclude_mask is not None:
             mask &= ~np.asarray(self.exclude_mask[vi, ui], dtype=np.bool_)
         return mask, z
+
+    def has_verified_finite_foreground_depth(self, min_finite_pixels: int = 16) -> bool:
+        """Return True iff this view declares open-backdrop far-plane free space AND has non-dropout finite depth."""
+        if not self.far_plane_is_free_space:
+            return False
+        cnt = self._finite_fg_count_cache
+        if cnt is None:
+            cnt = int(np.count_nonzero(self.effective_valid_mask()))
+            object.__setattr__(self, "_finite_fg_count_cache", cnt)
+        return cnt >= int(min_finite_pixels)
+
+    def far_plane_free_at(self, vi: np.ndarray, ui: np.ndarray) -> np.ndarray:
+        """Classify ``(vi, ui)`` pixels as ``observed_free_far_plane`` (zero fabricated depth).
+
+        Strictly requires:
+          1. ``far_plane_is_free_space=True`` on this calibrated frame;
+          2. Verified finite workspace foreground depth in this frame (not a dead/dropped depth stream);
+          3. Raw pixel depth is strictly ``NaN`` or ``+inf`` (distinct from ``0.0`` dropout or finite surfaces);
+          4. Pixel is NOT masked out by ``exclude_mask`` (robot/arm) or ``valid_mask == False`` (warped border).
+        """
+        n = int(len(vi))
+        if n == 0 or not self.has_verified_finite_foreground_depth():
+            return np.zeros((n,), dtype=np.bool_)
+        z_raw = np.asarray(self.depth_m[vi, ui], dtype=np.float64)
+        fp = np.isnan(z_raw) | np.isposinf(z_raw)
+        if self.valid_mask is not None:
+            fp &= np.asarray(self.valid_mask[vi, ui], dtype=np.bool_)
+        if self.exclude_mask is not None:
+            fp &= ~np.asarray(self.exclude_mask[vi, ui], dtype=np.bool_)
+        return fp
 
     def camera_from_world(self) -> tuple[np.ndarray, np.ndarray]:
         R = self.world_from_camera_4x4[:3, :3]

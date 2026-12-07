@@ -1089,6 +1089,10 @@ def run_entity_affordance_query(
                 "radial_inward_normal_xyz": (
                     list(top_prop.radial_inward_normal_xyz) if top_prop.radial_inward_normal_xyz is not None else None
                 ),
+                "far_plane_free_space_used": bool(
+                    best_approach is not None and bool(best_approach.metrics.get("far_plane_free_space_used", False))
+                ),
+                "fabricated_depth": False,
                 **reach_metrics,
                 **isolation_metrics,
                 **rejections.to_metrics(),

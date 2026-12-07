@@ -81,8 +81,9 @@ def _coerce_frame(raw: Any) -> CalibratedRGBDFrame:
                 observation_ns=raw.observation_ns,
                 min_depth_m=raw.min_depth_m,
                 max_depth_m=raw.max_depth_m,
+                far_plane_is_free_space=raw.far_plane_is_free_space,
             )
-        return CalibratedRGBDFrame.from_pose_quaternion(
+        return CalibratedRGBDFrame.from_pose_quat(
             camera_id=raw.camera_id,
             rgb_u8=raw.rgb_u8,
             depth_m=raw.depth_m,
@@ -95,14 +96,13 @@ def _coerce_frame(raw: Any) -> CalibratedRGBDFrame:
             mount=raw.mount,
             valid_mask=raw.valid_mask,
             exclude_mask=raw.exclude_mask,
-            fovy_deg=raw.fovy_deg,
-            aspect=raw.aspect,
             pose_source=raw.pose_source,
-            observation_id=raw.observation_id,
-            sensor_clock_id=raw.sensor_clock_id,
+            observation_id=raw.observation_id or "",
+            sensor_clock_id=raw.sensor_clock_id or "evidencescene-clock",
             observation_ns=raw.observation_ns,
             min_depth_m=raw.min_depth_m,
             max_depth_m=raw.max_depth_m,
+            far_plane_is_free_space=raw.far_plane_is_free_space,
         )
     if isinstance(raw, Mapping):
         rgb_arr = np.asarray(raw["rgb_u8"], dtype=np.uint8) if raw.get("rgb_u8") is not None else None
@@ -133,6 +133,7 @@ def _coerce_frame(raw: Any) -> CalibratedRGBDFrame:
                 observation_ns=int(raw["observation_ns"]) if raw.get("observation_ns") is not None else None,
                 min_depth_m=float(raw.get("min_depth_m", 0.05)),
                 max_depth_m=float(raw.get("max_depth_m", 5.0)),
+                far_plane_is_free_space=bool(raw.get("far_plane_is_free_space", False)),
             )
     return CalibratedRGBDFrame.from_any(raw)
 
@@ -702,6 +703,9 @@ class SceneService:
                     drop_stale_observation=bool(p.get("drop_stale_observation", False)),
                     camera_fusion_policy=str(p.get("camera_fusion_policy", "auto")),
                     unmerge_crowded_clusters=p.get("unmerge_crowded_clusters", "auto"),
+                    far_plane_is_free_space=(
+                        bool(p["far_plane_is_free_space"]) if p.get("far_plane_is_free_space") is not None else None
+                    ),
                 )
                 return json_sanitize(res)
 

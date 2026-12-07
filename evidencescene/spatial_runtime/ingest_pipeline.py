@@ -90,6 +90,7 @@ class IngestPipelineMixin:
         drop_stale_observation: bool = False,
         camera_fusion_policy: str = "auto",
         unmerge_crowded_clusters: str | bool = "auto",
+        far_plane_is_free_space: bool | None = None,
     ) -> dict[str, Any]:
         """Commit a synchronized acquisition. Timestamped frames can supply the bundle clock and time."""
         if clock_id is None or observation_ns is None:
@@ -131,6 +132,7 @@ class IngestPipelineMixin:
             drop_stale_observation=drop_stale_observation,
             camera_fusion_policy=camera_fusion_policy,
             unmerge_crowded_clusters=unmerge_crowded_clusters,
+            far_plane_is_free_space=far_plane_is_free_space,
         )
 
 
@@ -163,6 +165,7 @@ class IngestPipelineMixin:
         drop_stale_observation: bool = False,
         camera_fusion_policy: str = "auto",
         unmerge_crowded_clusters: str | bool = "auto",
+        far_plane_is_free_space: bool | None = None,
     ) -> dict[str, Any]:
         """Ingest one calibrated multi-camera RGB-D bundle and atomically commit one ``revision + 1``."""
         t0 = time.monotonic()
@@ -171,6 +174,9 @@ class IngestPipelineMixin:
             raise ValueError("At least one calibrated RGB-D frame is required")
 
         frames = [_coerce_rectified_frame(fr) for fr in frames]
+        if far_plane_is_free_space is not None:
+            fp_flag = bool(far_plane_is_free_space)
+            frames = [_dc_replace(fr, far_plane_is_free_space=fp_flag) for fr in frames]
         norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
 
         if len({frame.camera_id for frame in frames}) != len(frames):
@@ -344,6 +350,7 @@ class IngestPipelineMixin:
                     "camera_role": str(fr.mount),
                     "min_depth_m": cam_min_d,
                     "max_depth_m": cam_max_d,
+                    "far_plane_is_free_space": bool(getattr(fr, "far_plane_is_free_space", False)),
                 }
             )
             world_from_cam_map[cam_idx] = T
@@ -840,6 +847,7 @@ class IngestPipelineMixin:
                         valid_mask=pf["valid_mask"],
                         exclude_mask=pf["exclude_mask"],
                         camera_role=str(pf.get("camera_role", "fixed_world")),
+                        far_plane_is_free_space=bool(pf.get("far_plane_is_free_space", False)),
                     )
                     for pf in prepared_frames
                 ]
@@ -1124,8 +1132,6 @@ class IngestPipelineMixin:
                         commit_cause = "physical_motion"
                     tracks_commit = dict(track_step_res["tracks"]) if track_step_res["tracks"] else None
                     if rebased and tracks_commit and track_prov_next_cur is not None:
-                        from dataclasses import replace as _dc_replace
-
                         for eid, tr in list(tracks_commit.items()):
                             if isinstance(tr, EntityTrack4D) and tr.samples and int(tr.samples[-1].revision) == int(track_prov_next_cur.revision):
                                 new_samples = (*tr.samples[:-1], _dc_replace(tr.samples[-1], revision=int(final_next_cur.revision)))
@@ -1211,6 +1217,7 @@ class IngestPipelineMixin:
                         valid_mask=pf["vm_b"],
                         exclude_mask=pf["em_b"],
                         camera_role=pf["camera_role"],
+                        far_plane_is_free_space=bool(pf.get("far_plane_is_free_space", False)),
                         precomputed_sig=pf["sig"],
                         precomputed_depth_mm_bytes=pf["depth_mm_bytes"],
                         precomputed_depth_mm_sha256=pf["depth_mm_sha256"],

@@ -382,6 +382,7 @@ class TrackingVoMixin:
             valid_mask=frame.valid_mask,
             exclude_mask=frame.exclude_mask,
             camera_role=str(getattr(frame, "mount", "fixed_world")),
+            far_plane_is_free_space=bool(getattr(frame, "far_plane_is_free_space", False)),
         )
         with self._vo_lock:
             if (self._vo_adapter.static_map_size == 0 or self._vo_last_ref_cursor != snap.cursor) and vo_ref_views:
@@ -512,6 +513,7 @@ class TrackingVoMixin:
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
                         camera_role=str(getattr(fr, "mount", "fixed_world")),
+                        far_plane_is_free_space=bool(getattr(fr, "far_plane_is_free_space", False)),
                     )
                     if psrc != "calibrated_known":
                         al = self._vo_adapter.align_frame(
@@ -539,6 +541,7 @@ class TrackingVoMixin:
                                 valid_mask=fr.valid_mask,
                                 exclude_mask=fr.exclude_mask,
                                 camera_role=v_ad.camera_role,
+                                far_plane_is_free_space=bool(v_ad.far_plane_is_free_space),
                             )
                     vol_views.append(v_ad)
             with self._lock:
@@ -560,6 +563,7 @@ class TrackingVoMixin:
                         valid_mask=fr.valid_mask,
                         exclude_mask=fr.exclude_mask,
                         camera_role=str(getattr(fr, "mount", "fixed_world")),
+                        far_plane_is_free_space=bool(getattr(fr, "far_plane_is_free_space", False)),
                     )
                 )
 
@@ -778,6 +782,7 @@ class TrackingVoMixin:
                     valid_mask=fr.valid_mask,
                     exclude_mask=fr.exclude_mask,
                     camera_role=str(getattr(fr, "mount", "fixed_world")),
+                    far_plane_is_free_space=bool(getattr(fr, "far_plane_is_free_space", False)),
                 )
             )
 

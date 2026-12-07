@@ -166,6 +166,7 @@ class RegionOpsMixin:
                 valid_mask=vm_b,
                 exclude_mask=em_b,
                 camera_role=str(fr.mount),
+                far_plane_is_free_space=bool(getattr(fr, "far_plane_is_free_space", False)),
             )
             vol_views.append(
                 CalibratedViewAdapter(
@@ -179,6 +180,7 @@ class RegionOpsMixin:
                     valid_mask=vm_b,
                     exclude_mask=em_b,
                     camera_role=str(fr.mount),
+                    far_plane_is_free_space=bool(getattr(fr, "far_plane_is_free_space", False)),
                 )
             )
             zs = d_sub[vs, us]

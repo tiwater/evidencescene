@@ -436,21 +436,26 @@ def _box_sdf_points(pts_world: np.ndarray, obb_center_w: np.ndarray, obb_rot_w: 
     return np.linalg.norm(excess, axis=1)
 
 
-def _classify_probes_observed_free(
+def _classify_probes_observed_free_detailed(
     probes_w: np.ndarray,
     views: Sequence[CalibratedViewAdapter],
     *,
     ray_free_margin_m: float = 0.012,
-) -> np.ndarray:
-    """Return boolean mask ``(M,)`` where True iff >=1 valid camera depth ray positively carves the probe free.
+) -> tuple[np.ndarray, int]:
+    """Return ``(free_mask, far_plane_free_count)`` where ``free_mask[i]`` is True iff >=1 calibrated view
+    positively certifies probe ``i`` as free space via either:
+      1. Finite measured depth endpoint strictly behind probe (``z_obs > z_exp + ray_free_margin_m``); or
+      2. Explicit open-backdrop far-plane air (``view.far_plane_is_free_space=True``, verified finite
+         foreground present in frame, raw pixel is ``NaN``/``+inf``, and not in ``exclude_mask``).
 
-    A point behind an occluding surface, inside an ``exclude_mask``, or outside all camera
-    frustums returns ``False`` (unobserved — NEVER assumed free!).
+    A point behind an occluding surface, on ``0.0`` dropout, inside an ``exclude_mask``, or outside
+    all camera frustums returns ``False`` (unobserved — NEVER assumed free!).
     """
     n = len(probes_w)
     if n == 0 or not views:
-        return np.zeros((n,), dtype=bool)
+        return np.zeros((n,), dtype=bool), 0
     free_mask = np.zeros((n,), dtype=bool)
+    far_plane_free_count = 0
     for view in views:
         # Only test points not already positively verified free
         rem_idx = np.flatnonzero(~free_mask)
@@ -472,14 +477,36 @@ def _classify_probes_observed_free(
         ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
         vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
         val, z_sampled = view.effective_valid_at(vi, ui)
-        if not np.any(val):
-            continue
-        z_obs = z_sampled[val]
-        z_e = z_exp[in_fov][val]
-        # Positive free-space carving: measured depth endpoint lies strictly BEHIND probe!
-        carved = z_obs > (z_e + float(ray_free_margin_m))
-        if np.any(carved):
-            free_mask[sub_idx[val][carved]] = True
+        if np.any(val):
+            z_obs = z_sampled[val]
+            z_e = z_exp[in_fov][val]
+            # Positive free-space carving: measured depth endpoint lies strictly BEHIND probe!
+            carved = z_obs > (z_e + float(ray_free_margin_m))
+            if np.any(carved):
+                free_mask[sub_idx[val][carved]] = True
+        if view.far_plane_is_free_space:
+            unval = ~val
+            if np.any(unval):
+                fp_free = view.far_plane_free_at(vi[unval], ui[unval])
+                if np.any(fp_free):
+                    newly_free = sub_idx[unval][fp_free]
+                    free_mask[newly_free] = True
+                    far_plane_free_count += int(len(newly_free))
+    return free_mask, far_plane_free_count
+
+
+def _classify_probes_observed_free(
+    probes_w: np.ndarray,
+    views: Sequence[CalibratedViewAdapter],
+    *,
+    ray_free_margin_m: float = 0.012,
+) -> np.ndarray:
+    """Return boolean mask ``(M,)`` where True iff >=1 calibrated view certifies the probe free."""
+    free_mask, _ = _classify_probes_observed_free_detailed(
+        probes_w,
+        views,
+        ray_free_margin_m=ray_free_margin_m,
+    )
     return free_mask
 
 
@@ -558,7 +585,9 @@ def _classify_probes_in_localized_exclude_mask(
 def _view_calibration_sig(view: CalibratedViewAdapter) -> bytes:
     """Fast 16-byte fingerprint of camera intrinsics, pose, resolution, and valid depth range."""
     h = hashlib.blake2b(digest_size=16)
-    h.update(f"{view.camera_id}:{view.height}x{view.width}:{view.min_depth_m:.6f}:{view.max_depth_m:.6f}".encode("utf-8"))
+    h.update(
+        f"{view.camera_id}:{view.height}x{view.width}:{view.min_depth_m:.6f}:{view.max_depth_m:.6f}:fp={int(bool(view.far_plane_is_free_space))}".encode("utf-8")
+    )
     k = np.ascontiguousarray(view.intrinsics_3x3, dtype=np.float64)
     t = np.ascontiguousarray(view.world_from_camera_4x4, dtype=np.float64)
     h.update(k.data)
@@ -621,6 +650,8 @@ def _freeze_view_adapter(view: CalibratedViewAdapter) -> CalibratedViewAdapter:
         max_depth_m=view.max_depth_m,
         valid_mask=vm,
         exclude_mask=em,
+        camera_role=view.camera_role,
+        far_plane_is_free_space=bool(view.far_plane_is_free_space),
     )
 
 
@@ -1401,7 +1432,7 @@ class VolumetricClearanceField:
         probes_all = np.einsum("pij,kj->pki", rots_all, all_probes_local) + trans_all[:, None, :]  # (P_tot, Q, 3)
         n_q = probes_all.shape[1]
         probes_flat = probes_all.reshape(-1, 3)
-        free_flat_all = _classify_probes_observed_free(
+        free_flat_all, far_plane_free_probes = _classify_probes_observed_free_detailed(
             probes_flat,
             active_views,
             ray_free_margin_m=ray_free_margin_m,
@@ -1620,6 +1651,9 @@ class VolumetricClearanceField:
             ),
             "excluded_support_voxel_count": int(excluded_support_voxels),
             "self_masked_start_probe_count": int(self_masked_start_probes),
+            "observed_free_far_plane_probes": int(far_plane_free_probes),
+            "far_plane_free_space_used": bool(far_plane_free_probes > 0),
+            "fabricated_depth": False,
             "denoised_isolated_voxel_count": int(snap.denoised_isolated_voxel_count) if snap is not None else 0,
             "exclude_support_plane_m": float(exclude_support_plane_m) if exclude_support_plane_m is not None else None,
             "excluded_entity_ids": list(all_exclude_ids),

@@ -224,6 +224,7 @@ class GraspApproachMixin:
         free_any = self_held_sample.copy()
         blocked_any = np.zeros(len(all_pts), dtype=bool)
         held_hits_ignored = 0
+        far_plane_free_samples = 0
         is_vertical_corridor = abs(float(axis[2])) > 0.70
         if is_vertical_corridor:
             u_hit_tol = max(0.085, ru_corridor + 0.065)
@@ -256,6 +257,41 @@ class GraspApproachMixin:
             )
             fx, fy, cx_k, cy_k = view.intrinsics_tuple
             h_c, w_c = view.image_height, view.image_width
+            cam_min_d = max(0.05, view.min_depth_m)
+            cam_fp_ok = view.has_verified_finite_foreground_depth()
+
+            def _surface_pixel_blocks(u_px: int, v_px: int, sample_idx: int) -> bool:
+                nonlocal held_hits_ignored
+                surf_xyz = view.backproject_pixel(u_px, v_px)
+                if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
+                    held_hits_ignored += 1
+                    return False
+                p_cur = all_pts[sample_idx]
+                xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
+                # When entering a registered receptacle with merged interior memory, an oblique
+                # ray grazing the container's outer rim/wall outside the interior cavity must not
+                # false-block a corridor that clears the wall by >= corridor_radius + 12 mm!
+                if region_mem is not None:
+                    rx0, rx1, ry0, ry1 = region_mem.interior_bounds_xy_m
+                    p_in_cav = (rx0 <= float(p_cur[0]) <= rx1) and (ry0 <= float(p_cur[1]) <= ry1)
+                    s_outside_cav = not ((rx0 <= float(surf_xyz[0]) <= rx1) and (ry0 <= float(surf_xyz[1]) <= ry1))
+                    if p_in_cav and s_outside_cav and xy_dist >= (eff_corridor_radius + 0.012):
+                        return False
+                # 1) Anisotropic 3D distance to swept corridor cross-section (catches overhanging shelves
+                #    and narrow side walls without false-blocking on wide adjacent shelf walls!)
+                rel_s = surf_xyz - start
+                along = float(np.dot(rel_s, axis))
+                perp_s = rel_s - np.clip(along, 0.0, total_dist) * axis
+                near_3d = (
+                    -0.04 <= along <= total_dist + 0.02
+                    and abs(float(np.dot(perp_s, u_vec))) <= u_hit_tol
+                    and abs(float(np.dot(perp_s, v_vec))) <= v_hit_tol
+                )
+                # 2) Directly above corridor footprint (catches solid pillars seen from overhead
+                #    while rejecting distant foreground occluders like a robot arm along an oblique ray!)
+                above_pillar = xy_dist <= pillar_xy_tol and float(surf_xyz[2]) >= float(p_cur[2]) - 0.015
+                return bool(near_3d or above_pillar)
+
             for idx, sample in enumerate(fs["samples"]):
                 if sample["status"] == "observed_free":
                     free_any[idx] = True
@@ -265,36 +301,38 @@ class GraspApproachMixin:
                         u_i = int(round(float(opt_pts[idx, 0]) * fx / oz + cx_k))
                         v_i = int(round(float(opt_pts[idx, 1]) * fy / oz + cy_k))
                         if 0 <= u_i < w_c and 0 <= v_i < h_c and view.is_pixel_valid(u_i, v_i):
-                            surf_xyz = view.backproject_pixel(u_i, v_i)
-                            if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
-                                held_hits_ignored += 1
-                                continue
-                            p_cur = all_pts[idx]
-                            xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
-                            # When entering a registered receptacle with merged interior memory, an oblique
-                            # ray grazing the container's outer rim/wall outside the interior cavity must not
-                            # false-block a corridor that clears the wall by >= corridor_radius + 12 mm!
-                            if region_mem is not None:
-                                rx0, rx1, ry0, ry1 = region_mem.interior_bounds_xy_m
-                                p_in_cav = (rx0 <= float(p_cur[0]) <= rx1) and (ry0 <= float(p_cur[1]) <= ry1)
-                                s_outside_cav = not ((rx0 <= float(surf_xyz[0]) <= rx1) and (ry0 <= float(surf_xyz[1]) <= ry1))
-                                if p_in_cav and s_outside_cav and xy_dist >= (eff_corridor_radius + 0.012):
-                                    continue
-                            # 1) Anisotropic 3D distance to swept corridor cross-section (catches overhanging shelves
-                            #    and narrow side walls without false-blocking on wide adjacent shelf walls!)
-                            rel_s = surf_xyz - start
-                            along = float(np.dot(rel_s, axis))
-                            perp_s = rel_s - np.clip(along, 0.0, total_dist) * axis
-                            near_3d = (
-                                -0.04 <= along <= total_dist + 0.02
-                                and abs(float(np.dot(perp_s, u_vec))) <= u_hit_tol
-                                and abs(float(np.dot(perp_s, v_vec))) <= v_hit_tol
-                            )
-                            # 2) Directly above corridor footprint (catches solid pillars seen from overhead
-                            #    while rejecting distant foreground occluders like a robot arm along an oblique ray!)
-                            above_pillar = xy_dist <= pillar_xy_tol and float(surf_xyz[2]) >= float(p_cur[2]) - 0.015
-                            if near_3d or above_pillar:
+                            if _surface_pixel_blocks(u_i, v_i, idx):
                                 blocked_any[idx] = True
+                elif cam_fp_ok and sample["depth_margin_m"] is None:
+                    # Open-backdrop far-plane free space (explicitly opted-in & verified finite foreground present):
+                    # inspect all 4 surrounding bilinear pixels matching `measured_free_space_margin` so any
+                    # real finite foreground obstacle pixel along a silhouette edge still strictly blocks,
+                    # while raw NaN/+inf backdrop pixels (distinct from 0.0 dropout & exclude_mask) certify
+                    # `observed_free_far_plane` with zero fabricated depth.
+                    oz = float(opt_pts[idx, 2])
+                    if cam_min_d <= oz <= view.max_depth_m:
+                        u_f = float(opt_pts[idx, 0]) * fx / oz + cx_k
+                        v_f = float(opt_pts[idx, 1]) * fy / oz + cy_k
+                        if 0.0 <= u_f < float(w_c - 1) and 0.0 <= v_f < float(h_c - 1):
+                            x0 = int(np.floor(u_f))
+                            y0 = int(np.floor(v_f))
+                            all_four_free = True
+                            any_fp_pixel = False
+                            for py, px in ((y0, x0), (y0, x0 + 1), (y0 + 1, x0), (y0 + 1, x0 + 1)):
+                                if view.is_pixel_valid(px, py):
+                                    z_p = float(view.depth_m[py, px])
+                                    if z_p <= oz + 0.015:
+                                        all_four_free = False
+                                        if _surface_pixel_blocks(px, py, idx):
+                                            blocked_any[idx] = True
+                                elif view.is_far_plane_free_pixel(px, py):
+                                    any_fp_pixel = True
+                                else:
+                                    all_four_free = False
+                            if all_four_free and any_fp_pixel:
+                                if not free_any[idx]:
+                                    far_plane_free_samples += 1
+                                free_any[idx] = True
 
         # Certify interior cavity corridor points via persisted close-up region views when available
         if region_mem is not None and region_mem.views:
@@ -302,13 +340,20 @@ class GraspApproachMixin:
                 opt_m = mem_view.world_to_optical(all_pts)
                 fx_m, fy_m, cx_m, cy_m = mem_view.intrinsics_tuple
                 hm, wm = mem_view.image_height, mem_view.image_width
+                mem_fp_ok = mem_view.has_verified_finite_foreground_depth()
                 for idx in range(len(all_pts)):
                     oz = float(opt_m[idx, 2])
                     if not (max(0.03, mem_view.min_depth_m) <= oz <= mem_view.max_depth_m):
                         continue
                     u_i = int(round(float(opt_m[idx, 0]) * fx_m / oz + cx_m))
                     v_i = int(round(float(opt_m[idx, 1]) * fy_m / oz + cy_m))
-                    if not (0 <= u_i < wm and 0 <= v_i < hm and mem_view.is_pixel_valid(u_i, v_i)):
+                    if not (0 <= u_i < wm and 0 <= v_i < hm):
+                        continue
+                    if not mem_view.is_pixel_valid(u_i, v_i):
+                        if mem_fp_ok and mem_view.is_far_plane_free_pixel(u_i, v_i):
+                            if not free_any[idx]:
+                                far_plane_free_samples += 1
+                            free_any[idx] = True
                         continue
                     z_obs = float(mem_view.depth_m[v_i, u_i])
                     if z_obs > (oz + 0.015):
@@ -326,6 +371,9 @@ class GraspApproachMixin:
             "excluded_held_entity_ids": sorted(effective_held_ids),
             "excluded_held_hit_count": int(held_hits_ignored),
             "effective_corridor_radius_m": round(eff_corridor_radius, 5),
+            "observed_free_far_plane_samples": int(far_plane_free_samples),
+            "far_plane_free_space_used": bool(far_plane_free_samples > 0),
+            "fabricated_depth": False,
         }
         max_safe = 0.0
         for step_i, d in enumerate(dists):

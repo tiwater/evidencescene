@@ -58,6 +58,7 @@ class VolumetricQueriesMixin:
                     valid_mask=v.valid_mask,
                     exclude_mask=v.exclude_mask,
                     camera_role=str(getattr(v, "camera_role", "fixed_world")),
+                    far_plane_is_free_space=bool(getattr(v, "far_plane_is_free_space", False)),
                 )
             )
         return out

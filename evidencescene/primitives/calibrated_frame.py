@@ -269,6 +269,7 @@ class CalibratedRGBDFrame:
     fovy_deg: float = 60.0
     aspect: float = 1.7778
     pose_source: str = "calibrated_known"
+    far_plane_is_free_space: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.camera_id, str) or not self.camera_id.strip():
@@ -314,6 +315,7 @@ class CalibratedRGBDFrame:
         object.__setattr__(self, "max_depth_m", float(self.max_depth_m))
         object.__setattr__(self, "valid_mask", vm)
         object.__setattr__(self, "exclude_mask", em)
+        object.__setattr__(self, "far_plane_is_free_space", bool(self.far_plane_is_free_space))
 
     @classmethod
     def from_pose_quat(
@@ -337,6 +339,7 @@ class CalibratedRGBDFrame:
         sensor_clock_id: str = "evidencescene-clock",
         observation_ns: int | None = None,
         pose_source: str = "calibrated_known",
+        far_plane_is_free_space: bool = False,
     ) -> CalibratedRGBDFrame:
         T = np.eye(4, dtype=np.float64)
         T[:3, :3] = _quat_wxyz_to_rot(camera_quaternion_wxyz)
@@ -359,6 +362,7 @@ class CalibratedRGBDFrame:
             sensor_clock_id=sensor_clock_id,
             observation_ns=observation_ns,
             pose_source=pose_source,
+            far_plane_is_free_space=bool(far_plane_is_free_space),
         )
 
     @classmethod
@@ -386,6 +390,7 @@ class CalibratedRGBDFrame:
         pose_src = str(getattr(frame, "pose_source", "calibrated_known"))
         fovy = float(getattr(frame, "fovy_deg", 60.0))
         aspect = float(getattr(frame, "aspect", 1.7778))
+        fp_free = bool(getattr(frame, "far_plane_is_free_space", False))
 
         if hasattr(frame, "world_from_camera_4x4"):
             return cls(
@@ -408,6 +413,7 @@ class CalibratedRGBDFrame:
                 fovy_deg=fovy,
                 aspect=aspect,
                 pose_source=pose_src,
+                far_plane_is_free_space=fp_free,
             )
         if hasattr(frame, "camera_position_m") and hasattr(frame, "camera_quaternion_wxyz"):
             return cls.from_pose_quat(
@@ -429,6 +435,7 @@ class CalibratedRGBDFrame:
                 sensor_clock_id=clk_id,
                 observation_ns=obs_ns,
                 pose_source=pose_src,
+                far_plane_is_free_space=fp_free,
             )
         raise TypeError(f"Cannot convert {type(frame).__name__} to CalibratedRGBDFrame")
 
@@ -466,6 +473,7 @@ class CalibratedRGBDFrame:
             fovy_deg=self.fovy_deg,
             aspect=self.aspect,
             pose_source=self.pose_source,
+            far_plane_is_free_space=self.far_plane_is_free_space,
         )
 
     @property

@@ -63,6 +63,8 @@ class CalibratedCameraObservation:
     exclude_mask: np.ndarray | None = None  # True = excluded pixel (e.g., robot arm/gripper mask)
     distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
     already_rectified: bool = False
+    far_plane_is_free_space: bool = False
+    _finite_fg_count_cache: int | None = field(default=None, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         rgb = np.asarray(self.rgb, dtype=np.uint8)
@@ -147,6 +149,7 @@ class CalibratedCameraObservation:
         object.__setattr__(self, "exclude_mask", excl_copy)
         object.__setattr__(self, "distortion_coeffs", dist_out)
         object.__setattr__(self, "already_rectified", rect_flag)
+        object.__setattr__(self, "far_plane_is_free_space", bool(self.far_plane_is_free_space))
 
     def to_calibrated_frame(self) -> Any:
         from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
@@ -169,6 +172,7 @@ class CalibratedCameraObservation:
             observation_id=self.observation_id,
             sensor_clock_id=self.sensor_clock_id,
             observation_ns=self.observation_ns,
+            far_plane_is_free_space=bool(self.far_plane_is_free_space),
         )
 
     @classmethod
@@ -195,6 +199,7 @@ class CalibratedCameraObservation:
             exclude_mask=cf.exclude_mask,
             distortion_coeffs=(),
             already_rectified=True,
+            far_plane_is_free_space=bool(cf.far_plane_is_free_space),
         )
 
     @classmethod
@@ -216,6 +221,7 @@ class CalibratedCameraObservation:
         valid_mask: np.ndarray | None = None,
         camera_role: str = "general",
         exclude_mask: np.ndarray | None = None,
+        far_plane_is_free_space: bool = False,
     ) -> CalibratedCameraObservation:
         """Construct an immutable observation reusing already-pinned read-only image buffers without copying."""
         if rgb.flags.writeable or depth_m.flags.writeable or intrinsics_matrix.flags.writeable:
@@ -235,6 +241,7 @@ class CalibratedCameraObservation:
                 valid_mask=valid_mask,
                 camera_role=camera_role,
                 exclude_mask=exclude_mask,
+                far_plane_is_free_space=bool(far_plane_is_free_space),
             )
         if valid_mask is not None and valid_mask.flags.writeable:
             valid_mask = valid_mask.copy()
@@ -260,6 +267,8 @@ class CalibratedCameraObservation:
         object.__setattr__(obj, "exclude_mask", exclude_mask)
         object.__setattr__(obj, "distortion_coeffs", ())
         object.__setattr__(obj, "already_rectified", True)
+        object.__setattr__(obj, "far_plane_is_free_space", bool(far_plane_is_free_space))
+        object.__setattr__(obj, "_finite_fg_count_cache", None)
         return obj
 
     @property
@@ -495,6 +504,29 @@ class CalibratedCameraObservation:
         """Fast single-pixel validity check without allocating a full-frame mask."""
         z = float(self.depth_m[v, u])
         if not (math.isfinite(z) and self.min_depth_m <= z <= self.max_depth_m):
+            return False
+        if self.valid_mask is not None and not bool(self.valid_mask[v, u]):
+            return False
+        if self.exclude_mask is not None and bool(self.exclude_mask[v, u]):
+            return False
+        return True
+
+    def has_verified_finite_foreground_depth(self, min_finite_pixels: int = 16) -> bool:
+        """Return True iff this view declares open-backdrop far-plane free space AND has non-dropout finite depth."""
+        if not self.far_plane_is_free_space:
+            return False
+        cnt = self._finite_fg_count_cache
+        if cnt is None:
+            cnt = int(np.count_nonzero(self.effective_valid_mask()))
+            object.__setattr__(self, "_finite_fg_count_cache", cnt)
+        return cnt >= int(min_finite_pixels)
+
+    def is_far_plane_free_pixel(self, u: int, v: int) -> bool:
+        """Return True iff pixel ``(u, v)`` is verified open-backdrop far-plane air (raw NaN/+inf, zero fabricated depth)."""
+        if not self.has_verified_finite_foreground_depth():
+            return False
+        z_raw = float(self.depth_m[v, u])
+        if not (math.isnan(z_raw) or (math.isinf(z_raw) and z_raw > 0.0)):
             return False
         if self.valid_mask is not None and not bool(self.valid_mask[v, u]):
             return False

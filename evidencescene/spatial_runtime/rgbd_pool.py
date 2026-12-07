@@ -74,6 +74,7 @@ class RgbdPoolMixin:
         camera_convention: str = "opencv",
         min_depth_m: float = 0.04,
         max_depth_m: float = 2.60,
+        far_plane_is_free_space: bool = False,
         precomputed_sig: tuple[Any, ...] | None = None,
         precomputed_depth_mm_bytes: bytes | None = None,
         precomputed_depth_mm_sha256: str | None = None,
@@ -124,6 +125,7 @@ class RgbdPoolMixin:
                     valid_mask=entry["valid_mask"],
                     exclude_mask=entry["exclude_mask"],
                     camera_role=camera_role,
+                    far_plane_is_free_space=bool(far_plane_is_free_space),
                 )
                 mm_bytes = entry.get("depth_mm_bytes")
                 mm_sha = entry.get("depth_mm_sha256")
@@ -163,6 +165,7 @@ class RgbdPoolMixin:
             valid_mask=vm_b,
             exclude_mask=em_b,
             camera_role=camera_role,
+            far_plane_is_free_space=bool(far_plane_is_free_space),
         )
         if precomputed_depth_mm_bytes is not None and precomputed_depth_mm_sha256 is not None:
             mm_bytes = precomputed_depth_mm_bytes
@@ -751,6 +754,7 @@ class RgbdPoolMixin:
                     camera_convention=str(getattr(v, "camera_convention", "opencv")),
                     min_depth_m=float(getattr(v, "min_depth_m", 0.04)),
                     max_depth_m=float(getattr(v, "max_depth_m", 2.60)),
+                    far_plane_is_free_space=bool(getattr(v, "far_plane_is_free_space", False)),
                     precomputed_sig=item["sig"],
                     precomputed_depth_mm_bytes=item["mm_bytes"],
                     precomputed_depth_mm_sha256=item["mm_sha"],
