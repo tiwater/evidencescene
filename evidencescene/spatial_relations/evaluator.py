@@ -85,7 +85,21 @@ class SpatialRelationEvaluator(
         self.depth_tolerance_m = float(depth_tolerance_m)
         self.freshness_audit = FreshnessAudit()
         self._max_retained_revisions = max(1, int(max_retained_revisions))
-        self._history_verdicts: list[SpatialRelationVerdict] = []
+        self._history_verdicts: deque[SpatialRelationVerdict] = deque(maxlen=2048)
+        self._history_epoch: int = int(self.store.snapshot().cursor.epoch)
+
+    def clear_local_caches(self) -> None:
+        """Clear epoch-local verdict history and freshness audit counters."""
+        self._history_verdicts.clear()
+        self.freshness_audit = FreshnessAudit()
+        self._history_epoch = int(self.store.snapshot().cursor.epoch)
+
+    def _sync_local_epoch(self) -> None:
+        cur_ep = int(self.store.snapshot().cursor.epoch)
+        if cur_ep != self._history_epoch:
+            self._history_verdicts.clear()
+            self.freshness_audit = FreshnessAudit()
+            self._history_epoch = cur_ep
 
 
     @staticmethod
@@ -247,6 +261,7 @@ class SpatialRelationEvaluator(
 
     @property
     def verdict_history(self) -> tuple[SpatialRelationVerdict, ...]:
+        self._sync_local_epoch()
         return tuple(self._history_verdicts)
 
 
@@ -582,8 +597,10 @@ class SpatialRelationEvaluator(
         """Reset the underlying SceneStore epoch (and attached runtime if any), invalidating prior queries."""
         if self._runtime is not None and hasattr(self._runtime, "reset"):
             self._runtime.reset(reason="evaluator_reset")
+            self.clear_local_caches()
             return self.store.snapshot().cursor
         snap = self.store.reset(self.store.snapshot().cursor)
+        self.clear_local_caches()
         return snap.cursor
 
 
@@ -740,6 +757,10 @@ class SpatialRelationEvaluator(
             return "unknown", "entity_not_bound", None, None, None, {}
 
         # Path A: Fast, sub-millimeter stationary registered RGB-D patch check when calibration matches!
+        # If the bound camera is masked/occluded and alternate cameras exist, fall through to Path B.
+        path_a_fallback: (
+            tuple[str, str, str | None, tuple[int, int] | None, tuple[float, float, float] | None, dict[str, Any]] | None
+        ) = None
         view = rec.views.get(bound.camera_id)
         if view is not None and view.calibration_id == bound.calibration_id:
             self._verify_registered_depths(rec, [bound.camera_id])
@@ -751,43 +772,49 @@ class SpatialRelationEvaluator(
                 cur_d = view.depth_m[v - r : v + r + 1, u - r : u + r + 1]
                 cur_val = view.effective_valid_mask()[v - r : v + r + 1, u - r : u + r + 1]
                 if not cur_val.all():
-                    return "occluded", "invalid_or_masked_current_depth", bound.camera_id, None, None, {}
-                color_err = np.max(np.abs(cur_rgb.astype(np.float64) - bound.patch_rgb.astype(np.float64)), axis=-1)
-                depth_err = np.abs(cur_d - bound.patch_depth_m)
-                agrees = (color_err <= self.color_tolerance) & (depth_err <= self.depth_tolerance_m)
-                agree_frac = float(np.mean(agrees))
-                center_ok = bool(agrees[r, r])
-                receded_frac = float(np.mean((cur_d - bound.patch_depth_m) > 0.012))
-                occluded_frac = float(np.mean((bound.patch_depth_m - cur_d) > 0.015))
-                metrics = {
-                    "continuity_mode": "stationary_registered_patch",
-                    "agree_fraction": agree_frac,
-                    "center_ok": center_ok,
-                    "receded_fraction": receded_frac,
-                    "occluded_fraction": occluded_frac,
-                }
-                if center_ok and agree_frac >= 0.85:
-                    pw = view.depth_to_world()
-                    return (
-                        "stationary",
-                        "stationary_surface_confirmed",
-                        bound.camera_id,
-                        (u, v),
-                        tuple(float(c) for c in pw[v, u]),
-                        metrics,
-                    )
-                if receded_frac >= 0.60:
-                    return "vacated", "source_surface_vacated", bound.camera_id, (u, v), None, metrics
-                if occluded_frac >= 0.50:
-                    return "occluded", "source_surface_occluded", bound.camera_id, (u, v), None, metrics
-                return "changed", "target_appearance_or_depth_changed", bound.camera_id, (u, v), None, metrics
+                    path_a_fallback = ("occluded", "invalid_or_masked_current_depth", bound.camera_id, None, None, {})
+                else:
+                    color_err = np.max(np.abs(cur_rgb.astype(np.float64) - bound.patch_rgb.astype(np.float64)), axis=-1)
+                    depth_err = np.abs(cur_d - bound.patch_depth_m)
+                    agrees = (color_err <= self.color_tolerance) & (depth_err <= self.depth_tolerance_m)
+                    agree_frac = float(np.mean(agrees))
+                    center_ok = bool(agrees[r, r])
+                    receded_frac = float(np.mean((cur_d - bound.patch_depth_m) > 0.012))
+                    occluded_frac = float(np.mean((bound.patch_depth_m - cur_d) > 0.015))
+                    metrics = {
+                        "continuity_mode": "stationary_registered_patch",
+                        "agree_fraction": agree_frac,
+                        "center_ok": center_ok,
+                        "receded_fraction": receded_frac,
+                        "occluded_fraction": occluded_frac,
+                    }
+                    if center_ok and agree_frac >= 0.85:
+                        pw = view.depth_to_world()
+                        return (
+                            "stationary",
+                            "stationary_surface_confirmed",
+                            bound.camera_id,
+                            (u, v),
+                            tuple(float(c) for c in pw[v, u]),
+                            metrics,
+                        )
+                    if receded_frac >= 0.60:
+                        return "vacated", "source_surface_vacated", bound.camera_id, (u, v), None, metrics
+                    if occluded_frac >= 0.50:
+                        path_a_fallback = ("occluded", "source_surface_occluded", bound.camera_id, (u, v), None, metrics)
+                    else:
+                        return "changed", "target_appearance_or_depth_changed", bound.camera_id, (u, v), None, metrics
+            if path_a_fallback is not None and len(rec.views) <= 1:
+                return path_a_fallback
 
-        # Path B: Camera moved or alternate calibrated view — reproject bound world_xyz_m into all active views!
+        # Path B: Camera moved or alternate calibrated view — reproject bound world_xyz_m into active views!
         target_xyz = np.asarray(bound.world_xyz_m, dtype=np.float64)
         best_stationary: tuple[float, str, tuple[int, int], tuple[float, float, float], dict[str, Any]] | None = None
         saw_vacated: tuple[str, dict[str, Any]] | None = None
         saw_occluded: tuple[str, dict[str, Any]] | None = None
         for cam_id, cam_view in rec.views.items():
+            if path_a_fallback is not None and cam_id == bound.camera_id:
+                continue
             proj = cam_view.project_world_to_pixel(target_xyz)
             if proj is None:
                 continue
@@ -847,6 +874,21 @@ class SpatialRelationEvaluator(
                             },
                         )
 
+        if best_stationary is not None and saw_vacated is not None:
+            return (
+                "unknown",
+                "multi_view_continuity_conflict",
+                best_stationary[1],
+                None,
+                None,
+                {
+                    "continuity_mode": "world_reprojection",
+                    "stationary_camera_id": best_stationary[1],
+                    "vacated_camera_id": saw_vacated[0],
+                    "stationary_metrics": best_stationary[4],
+                    "vacated_metrics": saw_vacated[1],
+                },
+            )
         if best_stationary is not None:
             _, cam_id, uv, xyz, m = best_stationary
             return "stationary", "world_reprojection_surface_confirmed", cam_id, uv, xyz, m
@@ -854,5 +896,7 @@ class SpatialRelationEvaluator(
             return "vacated", "world_reprojection_surface_vacated", saw_vacated[0], None, None, saw_vacated[1]
         if saw_occluded is not None:
             return "occluded", "world_reprojection_surface_occluded", saw_occluded[0], None, None, saw_occluded[1]
+        if path_a_fallback is not None:
+            return path_a_fallback
         return "unknown", "bound_entity_out_of_view_or_changed", None, None, None, {"continuity_mode": "world_reprojection"}
 

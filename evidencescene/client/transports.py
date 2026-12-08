@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 import http.client
 import json
+import math
 import socket
 import threading
 from typing import Any
@@ -149,6 +150,16 @@ class HttpTransport:
         # Default to zero-copy POSIX SHM for same-host RGB-D transfers; binary framing for remote hosts.
         self._use_shm = bool(is_local_host) if use_shm is None else bool(use_shm)
         self._closed = threading.Event()
+        self._active_conns_lock = threading.Lock()
+        self._active_conns: set[http.client.HTTPConnection] = set()
+
+    def _register_conn(self, conn: http.client.HTTPConnection) -> None:
+        with self._active_conns_lock:
+            self._active_conns.add(conn)
+
+    def _unregister_conn(self, conn: http.client.HTTPConnection) -> None:
+        with self._active_conns_lock:
+            self._active_conns.discard(conn)
 
     @property
     def is_local(self) -> bool:
@@ -188,15 +199,17 @@ class HttpTransport:
             headers["Content-Type"] = content_type
             headers["Content-Length"] = str(len(body))
         conn = self._open_conn(timeout_s=timeout_s)
+        self._register_conn(conn)
         try:
             conn.request(method, path, body=body, headers=headers)
             resp = conn.getresponse()
             raw = resp.read()
             status = int(resp.status)
             server_proto = (resp.getheader("X-EvidenceScene-Protocol") or "").strip()
-        except OSError as exc:
+        except (OSError, http.client.HTTPException) as exc:
             raise ServiceTransportError(f"Transport error talking to {self._base_url}: {exc}") from exc
         finally:
+            self._unregister_conn(conn)
             conn.close()
 
         if server_proto and server_proto != PROTOCOL_VERSION:
@@ -300,7 +313,12 @@ class HttpTransport:
         return ChangeEventBatch.from_dict(raw)
 
     def wait_for_changes(self, scene_id: str, cursor: SceneCursor, *, timeout_s: float | None = 5.0) -> ChangeEventBatch:
-        wait_val = 5.0 if timeout_s is None else max(0.0, float(timeout_s))
+        if timeout_s is None:
+            wait_val = 5.0
+        else:
+            wait_val = float(timeout_s)
+            if not math.isfinite(wait_val) or wait_val < 0.0:
+                raise ValueError(f"timeout_s must be finite and >= 0 (got {timeout_s})")
         qs = urlencode({"epoch": cursor.epoch, "revision": cursor.revision, "wait_s": wait_val})
         raw = self._send_json(
             "GET",
@@ -318,15 +336,22 @@ class HttpTransport:
         poll_interval_s: float = 0.5,
         stop_event: Any = None,
     ) -> Iterator[ChangeEventBatch]:
-        params: dict[str, Any] = {"poll_s": max(0.05, float(poll_interval_s))}
+        poll_val = float(poll_interval_s)
+        if not math.isfinite(poll_val) or poll_val < 0.0:
+            raise ValueError(f"poll_interval_s must be finite and >= 0 (got {poll_interval_s})")
+        params: dict[str, Any] = {"poll_s": max(0.05, poll_val)}
         if from_cursor is not None:
             params["epoch"] = from_cursor.epoch
             params["revision"] = from_cursor.revision
         if timeout_s is not None:
-            params["timeout_s"] = max(0.05, float(timeout_s))
+            t_val = float(timeout_s)
+            if not math.isfinite(t_val) or t_val < 0.0:
+                raise ValueError(f"timeout_s must be finite and >= 0 (got {timeout_s})")
+            params["timeout_s"] = max(0.05, t_val)
         path = f"{self._scene_path(scene_id, 'watch')}?{urlencode(params)}"
-        sock_timeout = max(5.0, float(poll_interval_s) * 4.0 + 2.0)
+        sock_timeout = max(5.0, poll_val * 4.0 + 2.0)
         conn = self._open_conn(timeout_s=sock_timeout)
+        self._register_conn(conn)
         try:
             conn.request(
                 "GET",
@@ -334,10 +359,20 @@ class HttpTransport:
                 headers={"Accept": "text/event-stream", "X-EvidenceScene-Protocol": PROTOCOL_VERSION},
             )
             resp = conn.getresponse()
+            server_proto = (resp.getheader("X-EvidenceScene-Protocol") or "").strip()
+            if server_proto and server_proto != PROTOCOL_VERSION:
+                raise ServiceTransportError(
+                    f"Protocol version mismatch with {self._base_url}: server={server_proto!r}, client={PROTOCOL_VERSION!r}"
+                )
             if resp.status >= 400:
                 raw = resp.read()
-                parsed = json.loads(raw.decode("utf-8")) if raw else None
-                raise error_from_payload(int(resp.status), parsed)
+                parsed: Any = None
+                if raw:
+                    try:
+                        parsed = json.loads(raw.decode("utf-8"))
+                    except json.JSONDecodeError:
+                        parsed = {"error": {"message": raw.decode("utf-8", errors="replace")}}
+                raise error_from_payload(int(resp.status), parsed if isinstance(parsed, Mapping) else None)
 
             event_name: str | None = None
             data_lines: list[str] = []
@@ -359,11 +394,25 @@ class HttpTransport:
                     event_name = line[6:].strip()
                 elif line.startswith("data:"):
                     data_lines.append(line[5:].lstrip())
-        except OSError as exc:
+        except (OSError, http.client.HTTPException) as exc:
             if not self._closed.is_set() and (stop_event is None or not stop_event.is_set()):
                 raise ServiceTransportError(f"Watch stream interrupted on {self._base_url}: {exc}") from exc
         finally:
+            self._unregister_conn(conn)
             conn.close()
 
     def close(self) -> None:
         self._closed.set()
+        with self._active_conns_lock:
+            conns = list(self._active_conns)
+        for conn in conns:
+            try:
+                sock = getattr(conn, "sock", None)
+                if sock is not None:
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                conn.close()
+            except Exception:
+                pass

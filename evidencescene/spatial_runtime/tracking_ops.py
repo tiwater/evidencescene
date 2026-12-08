@@ -206,6 +206,76 @@ class TrackingVoMixin:
         return new_rev, new_pri
 
 
+    def _commit_entity_held_with_cursor(
+        self,
+        entity_id: str,
+        *,
+        effector_id: str = "default",
+        robot_id: str = "default",
+        effector_pose_se3: np.ndarray | Sequence[Any] | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> tuple[EntityLifecycleRecord, SceneCursor]:
+        """Atomically record ``entity_id`` as ``held_by_effector`` and return ``(record, committed_cursor)``."""
+        req_cursor = expected_cursor if expected_cursor is not None else cursor
+        eid = str(entity_id)
+        rid = str(robot_id or "default")
+        eff_id = str(effector_id or "default")
+        pending_rel: list[tuple[str, tuple[float, float, float] | None]] = []
+        with self._tracking_lock:
+            with self._lock:
+                head = self._store.snapshot()
+                self._require_cursor(head, req_cursor)
+                eff_pose = effector_pose_se3
+                if eff_pose is None:
+                    eff_pose = self._snapshot_effector_pose_locked(head, robot_id=rid, effector_id=eff_id)
+                rec = self._build_held_lifecycle_locked(
+                    head,
+                    eid,
+                    effector_id=eff_id,
+                    robot_id=rid,
+                    effector_pose_se3=eff_pose,
+                )
+                lc_updates: dict[str, EntityLifecycleRecord] = {eid: rec}
+                # Release any OTHER entity previously held on the exact same (robot_id, effector_id)
+                prev_r_st = head.robot_states.get(rid)
+                if isinstance(prev_r_st, Mapping) and isinstance(prev_r_st.get("effectors"), Mapping):
+                    prev_e_st = prev_r_st["effectors"].get(eff_id)
+                    prev_held = prev_e_st.get("held_entity_id") if isinstance(prev_e_st, Mapping) else None
+                    if prev_held and str(prev_held) != eid:
+                        prev_lc = head.entity_lifecycles.get(str(prev_held))
+                        rel_xyz = prev_lc.world_xyz_m if prev_lc is not None else None
+                        lc_updates[str(prev_held)] = EntityLifecycleRecord(
+                            entity_id=str(prev_held),
+                            state="post_release_settling",
+                            world_xyz_m=rel_xyz,
+                            last_verified_cursor=prev_lc.last_verified_cursor if prev_lc is not None else head.cursor,
+                            last_station_xyyaw=head.station_xyyaw,
+                            age_revisions=0,
+                            fov_status="in_fov" if rel_xyz is not None else "unknown",
+                            observing_camera_id=None,
+                            effector_id=None,
+                            reason="effector_replaced_held_entity",
+                        )
+                        pending_rel.append((str(prev_held), rel_xyz))
+                robot_states_upd = self._sync_held_into_robot_states_locked(
+                    head,
+                    eid,
+                    held=True,
+                    effector_id=eff_id,
+                    robot_id=rid,
+                    effector_pose_se3=eff_pose,
+                )
+                snap = self._store.commit_bundle(
+                    head.cursor,
+                    entity_lifecycles=lc_updates,
+                    robot_states=robot_states_upd,
+                    cause="physical_motion",
+                )
+            for rel_eid, rel_xyz in pending_rel:
+                self._tracker_4d.notify_released(rel_eid, anchor_xyz_m=rel_xyz)
+            return rec, snap.cursor
+
     def mark_entity_held(
         self,
         entity_id: str,
@@ -217,36 +287,88 @@ class TrackingVoMixin:
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> EntityLifecycleRecord:
         """Atomically record ``entity_id`` as ``held_by_effector`` and sync MVCC ``robot_states``."""
+        rec, _ = self._commit_entity_held_with_cursor(
+            entity_id,
+            effector_id=effector_id,
+            robot_id=robot_id,
+            effector_pose_se3=effector_pose_se3,
+            expected_cursor=expected_cursor,
+            cursor=cursor,
+        )
+        return rec
+
+    def _commit_entity_released_with_cursor(
+        self,
+        entity_id: str,
+        *,
+        release_xyz_m: Sequence[float] | None = None,
+        settling: bool = True,
+        robot_id: str | None = None,
+        effector_id: str | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> tuple[EntityLifecycleRecord, SceneCursor]:
+        """Atomically transition ``entity_id`` out of ``held_by_effector`` and return ``(record, committed_cursor)``."""
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eid = str(entity_id)
-        with self._tracking_lock, self._lock:
-            head = self._store.snapshot()
-            self._require_cursor(head, req_cursor)
-            eff_pose = effector_pose_se3
-            if eff_pose is None:
-                eff_pose = self._snapshot_effector_pose_locked(head, robot_id=robot_id, effector_id=effector_id)
-            rec = self._build_held_lifecycle_locked(
-                head,
-                eid,
-                effector_id=effector_id,
-                effector_pose_se3=eff_pose,
-            )
-            robot_states_upd = self._sync_held_into_robot_states_locked(
-                head,
-                eid,
-                held=True,
-                effector_id=effector_id,
-                robot_id=robot_id,
-                effector_pose_se3=eff_pose,
-            )
-            self._store.commit_bundle(
-                head.cursor,
-                entity_lifecycles={eid: rec},
-                robot_states=robot_states_upd,
-                cause="physical_motion",
-            )
-            return rec
-
+        with self._tracking_lock:
+            with self._lock:
+                head = self._store.snapshot()
+                self._require_cursor(head, req_cursor)
+                prev = head.entity_lifecycles.get(eid)
+                prev_st = head.entity_states_3d.get(eid)
+                if release_xyz_m is not None:
+                    arr = np.asarray(release_xyz_m, dtype=np.float64).reshape(3)
+                    rel_xyz: tuple[float, float, float] | None = (float(arr[0]), float(arr[1]), float(arr[2]))
+                elif prev is not None and prev.world_xyz_m is not None:
+                    rel_xyz = prev.world_xyz_m
+                elif prev_st is not None and hasattr(prev_st, "obb"):
+                    rel_xyz = tuple(float(v) for v in prev_st.obb.center_xyz_m)
+                else:
+                    rel_xyz = None
+                new_state = "post_release_settling" if settling else "unknown"
+                rec = EntityLifecycleRecord(
+                    entity_id=eid,
+                    state=new_state,
+                    world_xyz_m=rel_xyz,
+                    last_verified_cursor=prev.last_verified_cursor if prev is not None else head.cursor,
+                    last_station_xyyaw=head.station_xyyaw,
+                    age_revisions=0,
+                    fov_status="in_fov" if rel_xyz is not None else "unknown",
+                    observing_camera_id=None,
+                    effector_id=None,
+                    reason="entity_released_entering_post_release_settling" if settling else "entity_released_pending_observation",
+                )
+                prev_tr = head.entity_tracks_4d.get(eid)
+                tracks_upd = None
+                if prev_tr is not None and isinstance(prev_tr, EntityTrack4D):
+                    tracks_upd = {
+                        eid: EntityTrack4D(
+                            entity_id=eid,
+                            samples=prev_tr.samples,
+                            current_velocity_xyz_mps=prev_tr.current_velocity_xyz_mps,
+                            is_settling=bool(settling),
+                            recent_events=prev_tr.recent_events,
+                            metrics=prev_tr.metrics,
+                        )
+                    }
+                robot_states_upd = self._sync_held_into_robot_states_locked(
+                    head,
+                    eid,
+                    held=False,
+                    scope_robot_id=robot_id,
+                    scope_effector_id=effector_id,
+                )
+                snap = self._store.commit_bundle(
+                    head.cursor,
+                    entity_lifecycles={eid: rec},
+                    entity_tracks_4d=tracks_upd,
+                    robot_states=robot_states_upd,
+                    cause="physical_motion",
+                )
+            if settling:
+                self._tracker_4d.notify_released(eid, anchor_xyz_m=rel_xyz)
+            return rec, snap.cursor
 
     def mark_entity_released(
         self,
@@ -254,63 +376,22 @@ class TrackingVoMixin:
         *,
         release_xyz_m: Sequence[float] | None = None,
         settling: bool = True,
+        robot_id: str | None = None,
+        effector_id: str | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> EntityLifecycleRecord:
         """Atomically transition ``entity_id`` out of ``held_by_effector`` into ``post_release_settling`` (or ``unknown``)."""
-        req_cursor = expected_cursor if expected_cursor is not None else cursor
-        eid = str(entity_id)
-        with self._tracking_lock, self._lock:
-            head = self._store.snapshot()
-            self._require_cursor(head, req_cursor)
-            prev = head.entity_lifecycles.get(eid)
-            prev_st = head.entity_states_3d.get(eid)
-            if release_xyz_m is not None:
-                arr = np.asarray(release_xyz_m, dtype=np.float64).reshape(3)
-                rel_xyz: tuple[float, float, float] | None = (float(arr[0]), float(arr[1]), float(arr[2]))
-            elif prev is not None and prev.world_xyz_m is not None:
-                rel_xyz = prev.world_xyz_m
-            elif prev_st is not None and hasattr(prev_st, "obb"):
-                rel_xyz = tuple(float(v) for v in prev_st.obb.center_xyz_m)
-            else:
-                rel_xyz = None
-            new_state = "post_release_settling" if settling else "unknown"
-            rec = EntityLifecycleRecord(
-                entity_id=eid,
-                state=new_state,
-                world_xyz_m=rel_xyz,
-                last_verified_cursor=prev.last_verified_cursor if prev is not None else head.cursor,
-                last_station_xyyaw=head.station_xyyaw,
-                age_revisions=0,
-                fov_status="in_fov" if rel_xyz is not None else "unknown",
-                observing_camera_id=None,
-                effector_id=None,
-                reason="entity_released_entering_post_release_settling" if settling else "entity_released_pending_observation",
-            )
-            if settling:
-                self._tracker_4d.notify_released(eid, anchor_xyz_m=rel_xyz)
-            prev_tr = head.entity_tracks_4d.get(eid)
-            tracks_upd = None
-            if prev_tr is not None and isinstance(prev_tr, EntityTrack4D):
-                tracks_upd = {
-                    eid: EntityTrack4D(
-                        entity_id=eid,
-                        samples=prev_tr.samples,
-                        current_velocity_xyz_mps=prev_tr.current_velocity_xyz_mps,
-                        is_settling=bool(settling),
-                        recent_events=prev_tr.recent_events,
-                        metrics=prev_tr.metrics,
-                    )
-                }
-            robot_states_upd = self._sync_held_into_robot_states_locked(head, eid, held=False)
-            self._store.commit_bundle(
-                head.cursor,
-                entity_lifecycles={eid: rec},
-                entity_tracks_4d=tracks_upd,
-                robot_states=robot_states_upd,
-                cause="physical_motion",
-            )
-            return rec
+        rec, _ = self._commit_entity_released_with_cursor(
+            entity_id,
+            release_xyz_m=release_xyz_m,
+            settling=settling,
+            robot_id=robot_id,
+            effector_id=effector_id,
+            expected_cursor=expected_cursor,
+            cursor=cursor,
+        )
+        return rec
 
 
     def align_vo_frame(
@@ -323,12 +404,11 @@ class TrackingVoMixin:
     ) -> VOFrameAlignment:
         """Run read-only Schur-gated RGB-D visual odometry alignment for a single frame (lock-free w.r.t. `_lock`)."""
         frame = _coerce_rectified_frame(frame)
-        req_cursor = expected_cursor if expected_cursor is not None else cursor
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, req_cursor)
-            vo_ref_views = list(self._last_volumetric_views)
-            vo_cam_views_fallback = None if vo_ref_views else dict(self._last_camera_views)
+            snap, vo_ref_views, vo_cam_views_fallback = self._resolve_volumetric_views_for_query_locked(
+                expected_cursor=expected_cursor,
+                cursor=cursor,
+            )
             dyn = dynamic_entities if dynamic_entities is not None else snap.entity_states_3d
             prev_ep_vo_views = list(self._prev_epoch_vo_ref_views) if not vo_ref_views and not vo_cam_views_fallback else []
             prev_ep_vo_dyn = dict(self._prev_epoch_vo_dyn) if prev_ep_vo_views else {}
@@ -676,14 +756,13 @@ class TrackingVoMixin:
                             if ceid not in base_head.entity_states_3d and ceid not in states_commit and ceid not in lc_commit:
                                 states_commit[ceid] = cst
 
-                rs_delta_t = None
-                rs_station_t: tuple[float, float, float] | object = _UNSET
-                if robot_state is not None:
-                    rs_delta_t, rs_lc_t, rs_tr_t, rs_station_t, _, _ = self._prepare_robot_state_commit_locked(cur_head, robot_state)
-                    if rs_lc_t:
-                        lc_commit.update(rs_lc_t)
-                    if rs_tr_t:
-                        tracks_commit = {**(tracks_commit or {}), **rs_tr_t}
+                rs_delta_t, rs_lc_t, rs_tr_t, rs_station_t, pending_rel_t = (
+                    self._reconcile_tracker_drops_and_robot_state_locked(cur_head, lc_commit, robot_state)
+                )
+                if rs_lc_t:
+                    lc_commit.update(rs_lc_t)
+                if rs_tr_t:
+                    tracks_commit = {**(tracks_commit or {}), **rs_tr_t}
 
                 (
                     states_for_commit,
@@ -714,7 +793,9 @@ class TrackingVoMixin:
                     robot_states=rs_delta_t,
                     cause=cause,
                 )
-                if norm_robot_capsules:
+                if snap.robot_states:
+                    self._last_robot_link_capsules_world = self._snapshot_robot_capsules_locked(snap)
+                elif norm_robot_capsules:
                     self._last_robot_link_capsules_world = norm_robot_capsules
                 self._last_volumetric_views = list(vol_views)
                 if eff_ns is not None:
@@ -722,6 +803,11 @@ class TrackingVoMixin:
                     self._last_obs_ns = max(self._last_obs_ns, eff_ns) if eff_clock == self._last_clock_id else eff_ns
                 self._last_clock_id = eff_clock
                 self._concurrency_counters["track_commits"] += 1
+
+            for rel_eid, rel_xyz in pending_rel_t:
+                self._tracker_4d.notify_released(rel_eid, anchor_xyz_m=rel_xyz)
+            if evicted_auto_ids:
+                self._tracker_4d.evict_entities(evicted_auto_ids)
 
             total_ms = (time.perf_counter() - t_wall0) * 1000.0
             return TrackingStepReceipt(
@@ -832,6 +918,13 @@ class TrackingVoMixin:
                     self._require_cursor(cur_head, req_cursor)
                 final_next_cur = SceneCursor(cur_head.cursor.scene_id, cur_head.cursor.epoch, cur_head.cursor.revision + 1)
                 tracks_commit = dict(step_res["tracks"]) if step_res["tracks"] else None
+                if cur_head.cursor != base_head.cursor and tracks_commit:
+                    from dataclasses import replace as _dc_replace
+
+                    for eid, tr in list(tracks_commit.items()):
+                        if isinstance(tr, EntityTrack4D) and tr.samples and int(tr.samples[-1].revision) == int(prov_next_cur.revision):
+                            new_samples = (*tr.samples[:-1], _dc_replace(tr.samples[-1], revision=int(final_next_cur.revision)))
+                            tracks_commit[eid] = _dc_replace(tr, samples=new_samples)
                 lc_commit: dict[str, EntityLifecycleRecord] = {}
                 for eid, upd in step_res["lifecycle_updates"].items():
                     prev_lc = cur_head.entity_lifecycles.get(eid)
@@ -856,14 +949,13 @@ class TrackingVoMixin:
                 if step_res["states_3d"]:
                     states_commit = dict(cur_head.entity_states_3d)
                     states_commit.update(step_res["states_3d"])
-                rs_delta_f = None
-                rs_station_f: tuple[float, float, float] | object = _UNSET
-                if robot_state is not None:
-                    rs_delta_f, rs_lc_f, rs_tr_f, rs_station_f, _, _ = self._prepare_robot_state_commit_locked(cur_head, robot_state)
-                    if rs_lc_f:
-                        lc_commit.update(rs_lc_f)
-                    if rs_tr_f:
-                        tracks_commit = {**(tracks_commit or {}), **rs_tr_f}
+                rs_delta_f, rs_lc_f, rs_tr_f, rs_station_f, pending_rel_f = (
+                    self._reconcile_tracker_drops_and_robot_state_locked(cur_head, lc_commit, robot_state)
+                )
+                if rs_lc_f:
+                    lc_commit.update(rs_lc_f)
+                if rs_tr_f:
+                    tracks_commit = {**(tracks_commit or {}), **rs_tr_f}
                 has_mutation = bool(lc_commit) or (states_commit is not None) or (tracks_commit is not None) or (rs_delta_f is not None)
                 evicted_fast_ids: tuple[str, ...] = ()
                 if has_mutation:
@@ -896,7 +988,9 @@ class TrackingVoMixin:
                         cursor_kind="full_observation" if bool(retain_frames) else "ephemeral_substep",
                         cause=cause,
                     )
-                    if norm_robot_capsules:
+                    if snap.robot_states:
+                        self._last_robot_link_capsules_world = self._snapshot_robot_capsules_locked(snap)
+                    elif norm_robot_capsules:
                         self._last_robot_link_capsules_world = norm_robot_capsules
                     self._concurrency_counters["track_commits"] += 1
                     if not retain_frames:
@@ -911,6 +1005,11 @@ class TrackingVoMixin:
                     self._last_track_obs_ns_by_clock[eff_clock] = eff_ns
                     self._last_obs_ns = max(self._last_obs_ns, eff_ns) if eff_clock == self._last_clock_id else eff_ns
                 self._last_clock_id = eff_clock
+
+            for rel_eid, rel_xyz in pending_rel_f:
+                self._tracker_4d.notify_released(rel_eid, anchor_xyz_m=rel_xyz)
+            if evicted_fast_ids:
+                self._tracker_4d.evict_entities(evicted_fast_ids)
 
         total_ms = (time.perf_counter() - t_wall0) * 1000.0
         tracked_summary: dict[str, dict[str, Any]] = {}
@@ -968,10 +1067,21 @@ class TrackingVoMixin:
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> EntityTrack4D | None:
         """Read the authoritative 4D trajectory track for ``entity_id`` from ``SceneStore``."""
-        req_cursor = expected_cursor if expected_cursor is not None else cursor
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, req_cursor)
+            head = self._store.snapshot()
+            self._require_cursor(head, expected_cursor)
+            if cursor is not None:
+                q_cur = SceneCursor.from_any(cursor, default_scene_id=head.cursor.scene_id)
+                if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                    raise RevisionConflict("Requested cursor belongs to a different or reset epoch", cursor=head.cursor)
+                snap = self._store.snapshot_at(q_cur)
+                if snap is None:
+                    raise RevisionConflict(
+                        f"Requested historical cursor revision {q_cur.revision} has been evicted",
+                        cursor=head.cursor,
+                    )
+            else:
+                snap = head
             tr = snap.entity_tracks_4d.get(str(entity_id))
             return tr if isinstance(tr, EntityTrack4D) else None
 

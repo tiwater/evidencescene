@@ -833,7 +833,23 @@ class VolumetricClearanceField:
         trans_chunks: list[np.ndarray] = []
         cursor_p = 0
         total_length = 0.0
-        eff_r_rot = max(held_bound_r, max(cap_radii))
+        held_rot_r = (
+            (float(np.linalg.norm(held_c_local)) + held_bound_r)
+            if held_c_local is not None
+            else held_bound_r
+        )
+        cap_max_reach = max(
+            (
+                max(
+                    float(np.linalg.norm(np.asarray(c.p0_local_m, dtype=np.float64))),
+                    float(np.linalg.norm(np.asarray(c.p1_local_m, dtype=np.float64))),
+                )
+                + float(c.radius_m)
+                for c in capsules
+            ),
+            default=0.0,
+        )
+        eff_r_rot = max(held_rot_r, cap_max_reach, max(cap_radii))
         for seg_idx, (T0, T1) in enumerate(seg_pairs):
             rots_s, trans_s, alphas_s, seg_len = _interpolate_se3_segment(
                 T0,
@@ -923,9 +939,21 @@ class VolumetricClearanceField:
         # when opt-in `exclude_initial_tool_volume=True` actually excluded self-voxels there — never clearing
         # an unobserved blind pocket where 0 self-voxels existed!) are self-cleared so carrying an object or
         # unmasked close-up gripper pixels never trigger a false 0-step `unknown`.
-        if (excl_obbs or excl_spheres or (excl_tool_capsules and excluded_tool_voxels > 0) or (goal_excl_r > 0.0 and excluded_goal_voxels > 0)) and np.any(~free_flat_all):
+        if (
+            active_views
+            and (
+                ((excl_obbs or excl_spheres) and excluded_held_voxels > 0)
+                or (excl_tool_capsules and excluded_tool_voxels > 0)
+                or (goal_excl_r > 0.0 and excluded_goal_voxels > 0)
+            )
+            and np.any(~free_flat_all)
+        ):
             unfree_idx = np.flatnonzero(~free_flat_all)
-            self_occ = _mask_in_held_excluded_volumes(probes_flat[unfree_idx])
+            self_occ = (
+                _mask_in_held_excluded_volumes(probes_flat[unfree_idx])
+                if ((excl_obbs or excl_spheres) and excluded_held_voxels > 0)
+                else np.zeros((len(unfree_idx),), dtype=bool)
+            )
             if excl_tool_capsules and excluded_tool_voxels > 0:
                 self_occ |= _mask_in_tool_excluded_volumes(probes_flat[unfree_idx])
             if goal_excl_r > 0.0 and excluded_goal_voxels > 0:
@@ -933,8 +961,8 @@ class VolumetricClearanceField:
             if np.any(self_occ):
                 free_flat_all[unfree_idx[self_occ]] = True
         # Start-pose robot self-masking: probes strictly inside V_tool(T0) that project onto a localized
-        # robot `exclude_mask` OR lie inside caller-supplied `robot_link_capsules_world` (confirmed by
-        # measured robot-body points at T0) are self-cleared without touching downstream blind pockets.
+        # robot `exclude_mask` are self-cleared without touching downstream blind pockets (robot-capsule
+        # self-clearing below enforces calibrated per-probe ray verification!).
         self_masked_start_probes = 0
         if start_tool_capsules and active_views and np.any(~free_flat_all):
             unfree_idx = np.flatnonzero(~free_flat_all)
@@ -948,15 +976,6 @@ class VolumetricClearanceField:
                         active_views,
                         max_depth_behind_m=max(0.05, max(cap_radii) + 0.03),
                         ray_free_margin_m=ray_free_margin_m,
-                    )
-                if active_robot_caps and (
-                    excluded_robot_capsule_voxels > 0
-                    or (snap is not None and snap.robot_capsule_filtered_points > 0)
-                ):
-                    t0_cleared |= mask_points_in_world_capsules(
-                        probes_flat[t0_idx],
-                        active_robot_caps,
-                        pad_m=max(0.022, self.voxel_size_m + 0.014),
                     )
                 if np.any(t0_cleared):
                     free_flat_all[t0_idx[t0_cleared]] = True
@@ -1140,19 +1159,20 @@ class VolumetricClearanceField:
                 safe_dist = min(first_collision_dist, first_unknown_dist)
             else:
                 safe_dist = first_collision_dist
-        elif unknown_policy == "conservative" and (
-            first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)
+        elif (
+            (unknown_policy == "conservative" and (first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)))
+            or (unknown_policy == "allow_unknown_with_ratio" and overall_free_ratio < float(min_observed_free_ratio))
         ):
             overall_decision = "unknown"
             overall_reason = (
                 "swept_corridor_enters_unobserved_or_occluded_space"
-                if first_unknown_seg is not None
+                if (unknown_policy == "conservative" and first_unknown_seg is not None)
                 else "insufficient_observed_free_coverage"
             )
-            first_block_seg = first_unknown_seg
+            first_block_seg = first_unknown_seg if unknown_policy == "conservative" else None
             first_block_xyz = None
             blocking_eid = None
-            safe_dist = first_unknown_dist if first_unknown_dist is not None else 0.0
+            safe_dist = first_unknown_dist if (unknown_policy == "conservative" and first_unknown_dist is not None) else 0.0
         else:
             overall_decision = "clear"
             overall_reason = "swept_corridor_verified_observed_free"
@@ -1401,13 +1421,14 @@ class VolumetricClearanceField:
             probes_all[pi, 6] = mid_app
             probes_all[pi, 7] = p_xyz
 
+        half_vox = 0.5 * self.voxel_size_m
         if tree is not None:
             all_dists, _ = tree.query(probes_all.reshape(-1, 3), k=1)
-            min_clrs = all_dists.reshape(n_prop, 8).min(axis=1) - f_rads
+            min_clrs = all_dists.reshape(n_prop, 8).min(axis=1) - f_rads - half_vox
         else:
             min_clrs = np.full((n_prop,), 0.25, dtype=np.float64)
 
-        free_ratios = np.ones((n_prop,), dtype=np.float64)
+        free_ratios = np.zeros((n_prop,), dtype=np.float64)
         unblocked = np.flatnonzero(min_clrs >= float(safety_margin_m))
         if active_views and len(unblocked) > 0:
             sub_probes = probes_all[unblocked].reshape(-1, 3)
@@ -1424,8 +1445,8 @@ class VolumetricClearanceField:
             min_clr = float(min_clrs[pi])
             if min_clr < s_margin:
                 results.append(("blocked", max(0.0, min_clr)))
-            elif active_views and float(free_ratios[pi]) < 0.45:
-                results.append(("unknown", min_clr))
+            elif not active_views or float(free_ratios[pi]) < 0.45:
+                results.append(("unknown", None if tree is None else min_clr))
             else:
                 results.append(("clear", min_clr))
         return results

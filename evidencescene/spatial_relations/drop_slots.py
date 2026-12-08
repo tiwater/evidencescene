@@ -470,6 +470,7 @@ class DropSlotsMixin:
         use_merged_region_memory: bool = True,
         reachable_xy_bounds_m: Sequence[float] | None = None,
         reachable_circles_xy_m: Sequence[Mapping[str, Any]] | None = None,
+        region_override: WorkspaceRegion3D | None = None,
     ) -> DropSlotProposalVerdict:
         """Propose ranked, collision-free interior drop slots inside a registered receptacle or region.
 
@@ -488,7 +489,29 @@ class DropSlotsMixin:
         rec = self._resolve_record(cursor)
         cur = rec.cursor if rec is not None else self.store.snapshot().cursor
         rid = str(region_id)
-        receptacle = self.get_receptacle(rid)
+        if region_override is not None:
+            receptacle: ReceptacleModel3D | None = ReceptacleModel3D(
+                receptacle_id=str(region_override.region_id),
+                mode="container" if str(region_override.mode).lower() in ("container", "concave_container") else "surface",
+                outer_bounds_xy_m=region_override.outer_bounds_xy_m,
+                interior_bounds_xy_m=region_override.interior_bounds_xy_m,
+                center_xy_m=region_override.center_xy_m,
+                floor_z_m=float(region_override.floor_z_m),
+                rim_z_m=float(region_override.rim_z_m),
+                support_plane_z_m=float(region_override.support_plane_z_m),
+                wall_thickness_m=max(
+                    0.0,
+                    0.5
+                    * (
+                        (region_override.outer_bounds_xy_m[1] - region_override.outer_bounds_xy_m[0])
+                        - (region_override.interior_bounds_xy_m[1] - region_override.interior_bounds_xy_m[0])
+                    ),
+                ),
+                source_observation=region_override.source_observation,
+            )
+            rid = str(region_override.region_id)
+        else:
+            receptacle = self.get_receptacle(rid)
         auto_derived_from_entity = False
         if receptacle is None and rec is not None:
             receptacle = self._derive_ephemeral_receptacle_from_entity(
@@ -554,6 +577,18 @@ class DropSlotsMixin:
                 ext = st.obb.extents_array()
                 item_dx = max(0.014, float(ext[0]))
                 item_dy = max(0.014, float(ext[1]))
+            else:
+                lc_item = rec.snapshot.entity_lifecycles.get(str(item_entity_id))
+                held_loc = (
+                    (lc_item.metrics or {}).get("held_obb_tool_local")
+                    if lc_item is not None and isinstance(lc_item.metrics, Mapping)
+                    else None
+                )
+                if isinstance(held_loc, Mapping) and held_loc.get("extents_xyz_m") is not None:
+                    ext_h = held_loc["extents_xyz_m"]
+                    if len(ext_h) >= 2:
+                        item_dx = max(0.014, abs(float(ext_h[0])))
+                        item_dy = max(0.014, abs(float(ext_h[1])))
         item_r = max(0.008, 0.5 * max(item_dx, item_dy))
         item_min_half = max(0.006, 0.5 * min(item_dx, item_dy))
         item_hx = 0.5 * item_dx
@@ -802,13 +837,26 @@ class DropSlotsMixin:
         tight_min_sep = max(min(item_dx, item_dy) + 0.006, 0.022)
         tight_obs_pen_cap = min(0.010, 0.45 * item_min_half)
 
+        # Require visibility across the item's footprint disk (not just center pixel!) so slots
+        # adjacent to occluded cavity halves cannot silently overhang unobserved volume.
+        fp_vis_r = max(pitch, 0.75 * item_min_half)
+        fp_r_cells = max(1, int(round(fp_vis_r / pitch)))
+        fdr = np.arange(-fp_r_cells, fp_r_cells + 1)
+        fgx, fgy = np.meshgrid(fdr, fdr, indexing="ij")
+        fp_vis_disk = ((fgx * pitch) ** 2 + (fgy * pitch) ** 2 <= (fp_vis_r * fp_vis_r + 1e-9)).astype(np.float64)
+        vis_2d_f = (vis_mask & in_poly_mask).reshape(nx, ny).astype(np.float64)
+        in_2d_f = in_poly_mask.reshape(nx, ny).astype(np.float64)
+        fp_vis_num = ndimage.convolve(vis_2d_f, fp_vis_disk, mode="constant", cval=0.0)
+        fp_vis_den = np.maximum(1.0, ndimage.convolve(in_2d_f, fp_vis_disk, mode="constant", cval=0.0))
+        fp_vis_ok = vis_mask & ((fp_vis_num / fp_vis_den).ravel() >= 0.80)
+
         if pack_mode == "tight":
             eff_wall_req = tight_wall_req
             req_clr = tight_req_clr
             min_slot_sep = tight_min_sep
             unconstrained_floor_feasible = (
                 in_poly_mask
-                & vis_mask
+                & fp_vis_ok
                 & wall_fp_ok
                 & (wall_margins >= tight_wall_req)
                 & ((dists >= tight_req_clr) | (best_fp_obs >= 0.0))
@@ -820,7 +868,7 @@ class DropSlotsMixin:
             min_slot_sep = bal_min_sep
             unconstrained_floor_feasible = (
                 in_poly_mask
-                & vis_mask
+                & fp_vis_ok
                 & wall_fp_ok
                 & (best_fp_wall >= bal_fp_wall_req - 1e-6)
                 & (wall_margins >= bal_wall_req)
@@ -833,7 +881,7 @@ class DropSlotsMixin:
 
         tight_fb_unconstrained = (
             in_poly_mask
-            & vis_mask
+            & fp_vis_ok
             & wall_fp_ok
             & (wall_margins >= tight_wall_req)
             & ((dists >= tight_req_clr) | (best_fp_obs >= 0.0))
@@ -1129,21 +1177,47 @@ class DropSlotsMixin:
             is_unreachable = bool(
                 reach_filter_applied and (filtered_out_by_reach_count > 0 or reachable_cell_count == 0)
             )
-            fail_reason = (
-                "item_footprint_exceeds_receptacle_interior"
-                if (receptacle.mode == "container" and footprint_exceeds_receptacle)
-                else (
-                    "no_reachable_interior_drop_slot_available"
-                    if is_unreachable
-                    else (
-                        "no_collision_free_or_stable_stack_drop_slot_available"
-                        if bool(allow_stable_stacking)
-                        else "no_collision_free_interior_drop_slot_available"
-                    )
+            too_big = bool(receptacle.mode == "container" and footprint_exceeds_receptacle)
+            partially_occluded = bool(not too_big and not is_unreachable and vis_frac < 0.75)
+            if too_big:
+                fail_decision = "full"
+                fail_reason = "item_footprint_exceeds_receptacle_interior"
+            elif is_unreachable:
+                fail_decision = "unreachable"
+                fail_reason = "no_reachable_interior_drop_slot_available"
+            elif partially_occluded:
+                fail_decision = "occluded_unknown"
+                fail_reason = "receptacle_partially_occluded_cannot_certify_full"
+            else:
+                fail_decision = "full"
+                fail_reason = (
+                    "no_collision_free_or_stable_stack_drop_slot_available"
+                    if bool(allow_stable_stacking)
+                    else "no_collision_free_interior_drop_slot_available"
                 )
+            fail_missing: tuple[str, ...] = (f"unoccluded_cavity_view:{rid}",) if partially_occluded else ()
+            fail_reobs = (
+                ReobservationHint(
+                    missing_evidence=(f"unoccluded_cavity_view:{rid}",),
+                    target_entity_id=None,
+                    region_id=rid,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        receptacle.center_xy_m[0],
+                        receptacle.center_xy_m[1],
+                        rim_z + 0.32,
+                    ),
+                    reason=(
+                        f"Only {vis_frac * 100.0:.0f}% of '{rid}' cavity is visible; acquire an unoccluded "
+                        "view before concluding the receptacle is full."
+                    ),
+                )
+                if partially_occluded
+                else None
             )
             return DropSlotProposalVerdict(
-                decision="unreachable" if (is_unreachable and not (receptacle.mode == "container" and footprint_exceeds_receptacle)) else "full",
+                decision=fail_decision,
                 region_id=rid,
                 slots=(),
                 visible_cavity_fraction=round(vis_frac, 4),
@@ -1151,6 +1225,8 @@ class DropSlotsMixin:
                 scene_cursor=rec.cursor,
                 supporting_observations=supporting,
                 reason=fail_reason,
+                missing_evidence=fail_missing,
+                reobservation_hint=fail_reobs,
                 metrics={
                     "occupied_interior_cells": int(len(occ_xy)),
                     "visible_cavity_fraction": round(vis_frac, 4),

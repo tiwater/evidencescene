@@ -16,8 +16,13 @@ from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 import json
+import math
 from multiprocessing import shared_memory
+import re
+import secrets
 import struct
+import sys
+import threading
 from typing import Any, Iterator
 
 from evidencescene.protocol.types import json_sanitize
@@ -26,6 +31,22 @@ BINARY_FRAMES_MIME = "application/vnd.evidencescene.frames+bin"
 SHM_FRAMES_MIME = "application/vnd.evidencescene.frames+shm+json"
 _MAGIC = b"ESF1"
 _HEADER_STRUCT = struct.Struct(">4sI")
+_OWNED_SHM_LOCK = threading.Lock()
+_OWNED_SHM_NAMES: set[str] = set()
+_ALLOWED_WIRE_DTYPES = frozenset({
+    "bool",
+    "uint8",
+    "int8",
+    "uint16",
+    "int16",
+    "uint32",
+    "int32",
+    "int64",
+    "float16",
+    "float32",
+    "float64",
+})
+_SHM_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 def _import_numpy() -> Any:
@@ -246,31 +267,89 @@ def encode_binary_envelope(
     data_start = _HEADER_STRUCT.size + len(header_bytes)
     out[_HEADER_STRUCT.size : data_start] = header_bytes
     for offset, arr in buffers:
-        raw = memoryview(arr).cast("B")
-        out[data_start + offset : data_start + offset + len(raw)] = raw
+        mv = memoryview(arr)
+        raw = mv.cast("B")
+        try:
+            out[data_start + offset : data_start + offset + len(raw)] = raw
+        finally:
+            raw.release()
+            mv.release()
     return bytes(out)
 
 
 def _decode_from_buffer(header: Mapping[str, Any], buf: memoryview, *, copy_arrays: bool) -> tuple[list[WireFrame], list[WireMaskHint], dict[str, Any]]:
+    if not isinstance(header, Mapping):
+        raise ValueError("Wire frame header must be a JSON object")
     np = _import_numpy()
+    buf_len = len(buf)
 
     def _read_arr(spec: Mapping[str, Any]) -> Any:
+        if not isinstance(spec, Mapping):
+            raise ValueError("Wire array spec must be an object")
         off = int(spec["offset"])
         nbytes = int(spec["nbytes"])
-        shape = tuple(int(d) for d in spec["shape"])
-        dtype = np.dtype(str(spec["dtype"]))
-        arr = np.frombuffer(buf[off : off + nbytes], dtype=dtype).reshape(shape)
-        return np.array(arr, copy=True) if copy_arrays else arr
+        if off < 0 or nbytes < 0 or off + nbytes > buf_len:
+            raise ValueError(
+                f"Wire array bounds out of range: offset={off}, nbytes={nbytes}, buffer_len={buf_len}"
+            )
+        raw_shape = spec["shape"]
+        if not isinstance(raw_shape, Sequence) or isinstance(raw_shape, (str, bytes)):
+            raise ValueError("Wire array shape must be a sequence of non-negative integers")
+        shape = tuple(int(d) for d in raw_shape)
+        if any(d < 0 for d in shape):
+            raise ValueError(f"Wire array shape must be non-negative: {shape}")
+        dtype_name = str(spec["dtype"])
+        if dtype_name not in _ALLOWED_WIRE_DTYPES:
+            raise ValueError(f"Unsupported wire array dtype: {dtype_name!r}")
+        dtype = np.dtype(dtype_name)
+        expected_nbytes = math.prod(shape) * int(dtype.itemsize)
+        if expected_nbytes != nbytes:
+            raise ValueError(
+                f"Wire array byte size mismatch: shape={shape} dtype={dtype_name} expects {expected_nbytes} bytes, got {nbytes}"
+            )
+        arr_slice = buf[off : off + nbytes]
+        raw_arr: Any = None
+        arr: Any = None
+        try:
+            raw_arr = np.frombuffer(arr_slice, dtype=dtype)
+            arr = raw_arr.reshape(shape)
+            if copy_arrays:
+                out = np.array(arr, copy=True)
+                arr = None
+                raw_arr = None
+                arr_slice.release()
+                return out
+            return arr
+        except BaseException:
+            arr = None
+            raw_arr = None
+            arr_slice.release()
+            raise
+
+    raw_frames = header.get("frames", ())
+    if not isinstance(raw_frames, Sequence) or isinstance(raw_frames, (str, bytes)):
+        raise ValueError("Wire frame header 'frames' must be a list")
 
     frames_out: list[WireFrame] = []
-    for f in header.get("frames", ()):
+    for f in raw_frames:
+        if not isinstance(f, Mapping):
+            raise ValueError("Each wire frame entry must be an object")
         arr_specs = f.get("arrays", {})
+        if not isinstance(arr_specs, Mapping):
+            raise ValueError("Wire frame 'arrays' must be an object")
         T_raw = f.get("world_from_camera_4x4")
         pos_raw = f.get("camera_position_m")
         quat_raw = f.get("camera_quaternion_wxyz")
+        if pos_raw is not None and len(pos_raw) != 3:
+            raise ValueError("Wire frame camera_position_m must have length 3")
+        if quat_raw is not None and len(quat_raw) != 4:
+            raise ValueError("Wire frame camera_quaternion_wxyz must have length 4")
+        cam_id = str(f["camera_id"])
+        if not cam_id:
+            raise ValueError("Wire frame camera_id must be non-empty")
         frames_out.append(
             WireFrame(
-                camera_id=str(f["camera_id"]),
+                camera_id=cam_id,
                 rgb_u8=_read_arr(arr_specs["rgb_u8"]),
                 depth_m=_read_arr(arr_specs["depth_m"]),
                 intrinsics_3x3=np.asarray(f["intrinsics_3x3"], dtype=np.float64).reshape(3, 3),
@@ -303,10 +382,20 @@ def _decode_from_buffer(header: Mapping[str, Any], buf: memoryview, *, copy_arra
             )
         )
 
+    raw_masks = header.get("mask_hints", ())
+    if not isinstance(raw_masks, Sequence) or isinstance(raw_masks, (str, bytes)):
+        raise ValueError("Wire frame header 'mask_hints' must be a list")
+
     masks_out: list[WireMaskHint] = []
-    for m in header.get("mask_hints", ()):
+    for m in raw_masks:
+        if not isinstance(m, Mapping):
+            raise ValueError("Each wire mask_hint entry must be an object")
         arr_specs = m.get("arrays", {})
+        if not isinstance(arr_specs, Mapping):
+            raise ValueError("Wire mask_hint 'arrays' must be an object")
         bbox = m.get("bbox_xyxy")
+        if bbox is not None and len(bbox) != 4:
+            raise ValueError("Wire mask_hint bbox_xyxy must have length 4")
         masks_out.append(
             WireMaskHint(
                 camera_id=str(m["camera_id"]),
@@ -321,25 +410,39 @@ def _decode_from_buffer(header: Mapping[str, Any], buf: memoryview, *, copy_arra
             )
         )
 
-    return frames_out, masks_out, dict(header.get("meta", {}))
+    meta_raw = header.get("meta", {})
+    if not isinstance(meta_raw, Mapping):
+        raise ValueError("Wire frame header 'meta' must be an object")
+    return frames_out, masks_out, dict(meta_raw)
 
 
 def decode_binary_envelope(payload: bytes | bytearray | memoryview) -> tuple[list[WireFrame], list[WireMaskHint], dict[str, Any]]:
     """Decode a binary RGB-D wire envelope."""
     view = memoryview(payload)
-    if len(view) < _HEADER_STRUCT.size:
-        raise ValueError("Truncated EvidenceScene binary frame envelope")
-    magic, header_len = _HEADER_STRUCT.unpack_from(view, 0)
-    if magic != _MAGIC:
-        raise ValueError(f"Invalid binary frame envelope magic: {magic!r}")
-    data_start = _HEADER_STRUCT.size + header_len
-    if len(view) < data_start:
-        raise ValueError("Truncated EvidenceScene binary frame header")
-    header = json.loads(bytes(view[_HEADER_STRUCT.size : data_start]).decode("utf-8"))
-    total_bytes = int(header.get("total_bytes", 0))
-    if len(view) - data_start < total_bytes:
-        raise ValueError("Truncated EvidenceScene binary frame data payload")
-    return _decode_from_buffer(header, view[data_start : data_start + total_bytes], copy_arrays=True)
+    try:
+        if len(view) < _HEADER_STRUCT.size:
+            raise ValueError("Truncated EvidenceScene binary frame envelope")
+        magic, header_len = _HEADER_STRUCT.unpack_from(view, 0)
+        if magic != _MAGIC:
+            raise ValueError(f"Invalid binary frame envelope magic: {magic!r}")
+        data_start = _HEADER_STRUCT.size + header_len
+        if len(view) < data_start:
+            raise ValueError("Truncated EvidenceScene binary frame header")
+        header = json.loads(bytes(view[_HEADER_STRUCT.size : data_start]).decode("utf-8"))
+        if not isinstance(header, Mapping):
+            raise ValueError("Binary frame envelope header must be a JSON object")
+        total_bytes = int(header.get("total_bytes", 0))
+        if total_bytes < 0:
+            raise ValueError(f"Invalid negative total_bytes in binary frame envelope: {total_bytes}")
+        if len(view) - data_start < total_bytes:
+            raise ValueError("Truncated EvidenceScene binary frame data payload")
+        data_view = view[data_start : data_start + total_bytes]
+        try:
+            return _decode_from_buffer(header, data_view, copy_arrays=True)
+        finally:
+            data_view.release()
+    finally:
+        view.release()
 
 
 @contextmanager
@@ -351,15 +454,25 @@ def open_shm_envelope(
 ) -> Iterator[bytes]:
     """Allocate a transient POSIX SharedMemory block holding the frame arrays and yield the JSON manifest."""
     header, buffers, total_bytes = _prepare_bundle_layout(frames, meta, mask_hints=mask_hints)
-    shm = shared_memory.SharedMemory(create=True, size=max(1, total_bytes))
+    shm_name = f"es_shm_{secrets.token_hex(8)}"
+    shm = shared_memory.SharedMemory(name=shm_name, create=True, size=max(1, total_bytes))
+    with _OWNED_SHM_LOCK:
+        _OWNED_SHM_NAMES.add(shm.name)
     try:
         shm_buf = shm.buf
         for offset, arr in buffers:
-            raw = memoryview(arr).cast("B")
-            shm_buf[offset : offset + len(raw)] = raw
+            mv = memoryview(arr)
+            raw = mv.cast("B")
+            try:
+                shm_buf[offset : offset + len(raw)] = raw
+            finally:
+                raw.release()
+                mv.release()
         header["shm_name"] = shm.name
         yield json.dumps(header, separators=(",", ":"), allow_nan=False).encode("utf-8")
     finally:
+        with _OWNED_SHM_LOCK:
+            _OWNED_SHM_NAMES.discard(shm.name)
         try:
             shm.close()
         finally:
@@ -367,6 +480,12 @@ def open_shm_envelope(
                 shm.unlink()
             except FileNotFoundError:
                 pass
+
+
+def _validate_shm_name(shm_name: str) -> str:
+    if not shm_name or ".." in shm_name or not _SHM_NAME_RE.match(shm_name):
+        raise ValueError(f"Invalid SHM segment name: {shm_name!r}")
+    return shm_name
 
 
 def decode_shm_envelope(manifest_bytes: bytes | str | Mapping[str, Any]) -> tuple[list[WireFrame], list[WireMaskHint], dict[str, Any]]:
@@ -377,14 +496,35 @@ def decode_shm_envelope(manifest_bytes: bytes | str | Mapping[str, Any]) -> tupl
         header = json.loads(manifest_bytes)
     else:
         header = dict(manifest_bytes)
-    shm_name = str(header.get("shm_name") or "")
-    if not shm_name:
-        raise ValueError("SHM frame manifest missing shm_name")
+    if not isinstance(header, Mapping):
+        raise ValueError("SHM frame manifest must be a JSON object")
+    shm_name = _validate_shm_name(str(header.get("shm_name") or ""))
     total_bytes = int(header.get("total_bytes", 0))
-    shm = shared_memory.SharedMemory(name=shm_name, create=False)
+    if total_bytes < 0:
+        raise ValueError(f"Invalid negative total_bytes in SHM manifest: {total_bytes}")
+    try:
+        if sys.version_info >= (3, 13):
+            shm = shared_memory.SharedMemory(name=shm_name, create=False, track=False)
+        else:
+            shm = shared_memory.SharedMemory(name=shm_name, create=False)
+            with _OWNED_SHM_LOCK:
+                is_locally_owned = shm.name in _OWNED_SHM_NAMES
+            if not is_locally_owned:
+                try:
+                    from multiprocessing import resource_tracker
+
+                    resource_tracker.unregister(getattr(shm, "_name", f"/{shm_name}"), "shared_memory")
+                except Exception:
+                    pass
+    except FileNotFoundError as exc:
+        raise ValueError(f"SHM segment not found: {shm_name!r}") from exc
     try:
         if shm.size < total_bytes:
             raise ValueError("SHM segment smaller than declared total_bytes")
-        return _decode_from_buffer(header, shm.buf[:total_bytes], copy_arrays=True)
+        shm_slice = shm.buf[:total_bytes]
+        try:
+            return _decode_from_buffer(header, shm_slice, copy_arrays=True)
+        finally:
+            shm_slice.release()
     finally:
         shm.close()

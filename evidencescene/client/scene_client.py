@@ -879,7 +879,10 @@ class SceneWatcher:
         self._scene_id = str(scene_id)
 
     def changes_since(self, cursor: SceneCursor | Mapping[str, Any]) -> ChangeEventBatch:
-        return self._transport.changes_since(self._scene_id, SceneCursor.from_any(cursor))
+        return self._transport.changes_since(
+            self._scene_id,
+            SceneCursor.from_any(cursor, default_scene_id=self._scene_id),
+        )
 
     def wait_for_changes(
         self,
@@ -889,7 +892,7 @@ class SceneWatcher:
     ) -> ChangeEventBatch:
         return self._transport.wait_for_changes(
             self._scene_id,
-            SceneCursor.from_any(cursor),
+            SceneCursor.from_any(cursor, default_scene_id=self._scene_id),
             timeout_s=timeout_s,
         )
 
@@ -901,7 +904,11 @@ class SceneWatcher:
         poll_interval_s: float = 0.5,
         stop_event: Any = None,
     ) -> Iterator[ChangeEventBatch]:
-        cur = SceneCursor.from_any(from_cursor) if from_cursor is not None else None
+        cur = (
+            SceneCursor.from_any(from_cursor, default_scene_id=self._scene_id)
+            if from_cursor is not None
+            else None
+        )
         return self._transport.watch(
             self._scene_id,
             from_cursor=cur,

@@ -282,6 +282,8 @@ class VolumetricQueriesMixin:
         *,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
+        robot_id: str | None = None,
+        effector_id: str | None = None,
         step_m: float = 0.010,
         safety_margin_m: float = 0.008,
         exclude_entity_ids: Sequence[str] = (),
@@ -371,61 +373,21 @@ class VolumetricQueriesMixin:
                         cursor=head.cursor,
                     )
             entity_states = snap.entity_states_3d
-            eff_held_ids: list[str] = [str(e) for e in held_entity_ids]
-            if auto_exclude_held_lifecycle:
-                for eid, lc in snap.entity_lifecycles.items():
-                    if lc.state == "held_by_effector" and eid not in eff_held_ids:
-                        eff_held_ids.append(eid)
-            resolved_held_obb: OrientedBox3D | None = None if isinstance(held_obb, str) else held_obb
-            resolved_held_obb_frame = str(held_obb_frame)
-            auto_held_obb_entity: str | None = None
+            auto_held_ids = (
+                self._collect_auto_held_ids_locked(snap, robot_id=robot_id, effector_id=effector_id)
+                if auto_exclude_held_lifecycle
+                else []
+            )
+            eff_held_ids: list[str] = list(dict.fromkeys([*(str(e) for e in held_entity_ids), *auto_held_ids]))
             waypoints_pos_only = bool(waypoints) and all(np.asarray(wp).shape == (3,) for wp in waypoints)
-            if isinstance(held_obb, str):
-                if held_obb.strip().lower() != "auto":
-                    raise ValueError(f"Unsupported held_obb string mode {held_obb!r}; expected 'auto', OrientedBox3D, or None")
-                for cand_eid in eff_held_ids:
-                    lc = snap.entity_lifecycles.get(cand_eid)
-                    if lc is None:
-                        continue
-                    raw_local = (lc.metrics or {}).get("held_obb_tool_local")
-                    if isinstance(raw_local, Mapping):
-                        c_vec = np.asarray(raw_local["center_xyz_m"], dtype=np.float64).reshape(3)
-                        e_l = raw_local["extents_xyz_m"]
-                        rot_mat = np.asarray(
-                            raw_local.get("rotation_3x3", ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))),
-                            dtype=np.float64,
-                        ).reshape(3, 3)
-                        pa_vec = np.asarray(raw_local.get("principal_axis_xyz", (0.0, 0.0, 1.0)), dtype=np.float64).reshape(3)
-                        # Preserve the held effector world orientation R_eff when caller supplies 3D
-                        # position-only waypoints (which default to identity rotation R_wp = I) (es-2r7).
-                        if waypoints_pos_only:
-                            raw_eff_se3 = (lc.metrics or {}).get("effector_pose_se3")
-                            if raw_eff_se3 is not None:
-                                eff_arr = np.asarray(raw_eff_se3, dtype=np.float64)
-                                if eff_arr.shape == (4, 4) and np.isfinite(eff_arr).all():
-                                    R_eff = eff_arr[:3, :3]
-                                    c_vec = R_eff @ c_vec
-                                    rot_mat = R_eff @ rot_mat
-                                    pa_vec = R_eff @ pa_vec
-                                    pa_n = float(np.linalg.norm(pa_vec))
-                                    if pa_n > 1e-9:
-                                        pa_vec = pa_vec / pa_n
-                        resolved_held_obb = OrientedBox3D(
-                            center_xyz_m=(float(c_vec[0]), float(c_vec[1]), float(c_vec[2])),
-                            extents_xyz_m=(float(e_l[0]), float(e_l[1]), float(e_l[2])),
-                            rotation_3x3=tuple(tuple(float(v) for v in row) for row in rot_mat),
-                            principal_axis_xyz=(float(pa_vec[0]), float(pa_vec[1]), float(pa_vec[2])),
-                            up_alignment_cos=float(abs(pa_vec[2])),
-                        )
-                        resolved_held_obb_frame = "tool"
-                        auto_held_obb_entity = cand_eid
-                        break
-                    st_h = entity_states.get(cand_eid)
-                    if st_h is not None and hasattr(st_h, "obb"):
-                        resolved_held_obb = st_h.obb
-                        resolved_held_obb_frame = "world"
-                        auto_held_obb_entity = cand_eid
-                        break
+            resolved_held_obb, resolved_held_obb_frame, auto_held_obb_entity, _ = self._resolve_held_obb_locked(
+                snap,
+                held_obb,
+                eff_held_ids=eff_held_ids,
+                held_obb_frame=held_obb_frame,
+                waypoints_pos_only=waypoints_pos_only,
+                allow_entity_id_string=False,
+            )
             eff_support_z = (
                 float(support_plane_z_m)
                 if support_plane_z_m is not None
@@ -557,6 +519,36 @@ class VolumetricQueriesMixin:
             raise RevisionConflict(str(exc), cursor=self._store.snapshot().cursor) from exc
 
 
+    def _resolve_volumetric_views_for_query_locked(
+        self,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        cursor: SceneCursor | Mapping[str, Any] | None = None,
+    ) -> tuple[SpatialSnapshot, list[CalibratedViewAdapter], dict[str, Any] | None]:
+        """Resolve cursor-pinned snapshot & volumetric views (enforcing ``expected_cursor == head`` and supporting historical ``cursor``)."""
+        head = self._store.snapshot()
+        self._require_cursor(head, expected_cursor)
+        if cursor is not None:
+            q_cur = SceneCursor.from_any(cursor, default_scene_id=head.cursor.scene_id)
+            if q_cur.scene_id != head.cursor.scene_id or q_cur.epoch != head.cursor.epoch:
+                raise RevisionConflict("Queried cursor belongs to a different or reset scene epoch", cursor=head.cursor)
+            snap = head if q_cur == head.cursor else self._store.snapshot_at(q_cur)
+            if snap is None:
+                raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=head.cursor)
+        else:
+            snap = head
+        if snap.cursor == head.cursor:
+            vol_views = list(self._last_volumetric_views)
+            views_copy = None if vol_views else dict(self._last_camera_views)
+            return snap, vol_views, views_copy
+        hist_views = self._lookup_rgbd_views_locked(snap.cursor)
+        if not hist_views:
+            raise RevisionConflict(
+                f"Requested historical cursor revision {snap.cursor.revision} has no retained RGB-D views",
+                cursor=head.cursor,
+            )
+        return snap, [], dict(hist_views)
+
     def extract_bimodal_foreground(
         self,
         roi_center_xyz_m: Sequence[float],
@@ -570,12 +562,11 @@ class VolumetricQueriesMixin:
         occluder_margin_m: float = 0.015,
     ) -> BimodalForegroundProfile:
         """Full-resolution (stride=1) 1-15 mm bimodal foreground isolation inside a 3D ROI sphere."""
-        req_cursor = expected_cursor if expected_cursor is not None else cursor
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, req_cursor)
-            vol_views = list(self._last_volumetric_views)
-            views_copy = None if vol_views else dict(self._last_camera_views)
+            snap, vol_views, views_copy = self._resolve_volumetric_views_for_query_locked(
+                expected_cursor=expected_cursor,
+                cursor=cursor,
+            )
         if not vol_views and views_copy:
             vol_views = self._to_volumetric_views(views_copy) or []
         return _extract_bimodal_foreground_impl(
@@ -602,12 +593,11 @@ class VolumetricQueriesMixin:
         min_separation_m: float = 0.004,
     ) -> PrecisionFeature3D | None:
         """Measure a sub-centimeter (1-15 mm) thin rod, wall, rim, bore hole, or slot groove."""
-        req_cursor = expected_cursor if expected_cursor is not None else cursor
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, req_cursor)
-            vol_views = list(self._last_volumetric_views)
-            views_copy = None if vol_views else dict(self._last_camera_views)
+            snap, vol_views, views_copy = self._resolve_volumetric_views_for_query_locked(
+                expected_cursor=expected_cursor,
+                cursor=cursor,
+            )
         if not vol_views and views_copy:
             vol_views = self._to_volumetric_views(views_copy) or []
         return _measure_precision_feature_impl(
@@ -641,17 +631,16 @@ class VolumetricQueriesMixin:
 
         Hard epistemic rule: occluded mating seams unconditionally return ``decision="unknown"``.
         """
-        req_cursor = expected_cursor if expected_cursor is not None else cursor
         with self._lock:
-            snap = self._store.snapshot()
-            self._require_cursor(snap, req_cursor)
-            vol_views = list(self._last_volumetric_views)
-            views_copy = None if vol_views else dict(self._last_camera_views)
+            snap, vol_views, views_copy = self._resolve_volumetric_views_for_query_locked(
+                expected_cursor=expected_cursor,
+                cursor=cursor,
+            )
         if not vol_views and views_copy:
             vol_views = self._to_volumetric_views(views_copy) or []
         contact_verdict = None
         if contact_receipt is not None:
-            contact_verdict = self.verify_contact_event(contact_receipt, expected_cursor=snap.cursor)
+            contact_verdict = self.verify_contact_event(contact_receipt, cursor=snap.cursor)
         return _assess_mating_alignment_impl(
             vol_views,
             male_pose_or_feature,

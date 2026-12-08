@@ -468,9 +468,15 @@ class RelocationStabilityMixin:
             vis_frac = float(np.mean(vis_mask)) if len(vis_mask) > 0 else 0.0
             after_obs_frac = float(np.mean(after_obs)) if after_obs.size > 0 else 0.0
 
-        ref_z = np.where(before_obs, before_z, floor_z)
-        dz = np.where(after_obs, np.maximum(0.0, after_z - ref_z), 0.0)
-        raw_pos = after_obs & (dz >= 0.008)
+        has_before_baseline = (before_rec is not None and bool(before_rec.views)) or (archived_baseline is not None)
+        if has_before_baseline:
+            both_obs = after_obs & before_obs
+            dz = np.maximum(0.0, np.where(both_obs, after_z, 0.0) - np.where(both_obs, before_z, 0.0))
+            raw_pos = both_obs & (dz >= 0.008)
+        else:
+            ref_z = np.where(before_obs, before_z, floor_z)
+            dz = np.maximum(0.0, np.where(after_obs, after_z, floor_z) - ref_z)
+            raw_pos = after_obs & (dz >= 0.008)
 
         # Connected-component noise filter: keep added blobs >= 3 cells (0.75 cm^2)
         valid_delta = np.zeros_like(raw_pos)
@@ -534,9 +540,14 @@ class RelocationStabilityMixin:
             if has_interior_poly_v:
                 in_after_obs = in_after_obs & in_poly_grid_v
                 in_before_obs = in_before_obs & in_poly_grid_v
-            in_ref_z = np.where(in_before_obs, in_before_z, floor_z)
-            in_dz = np.where(in_after_obs, np.maximum(0.0, in_after_z - in_ref_z), 0.0)
-            in_raw_pos = in_after_obs & (in_dz >= 0.008)
+            if has_before_baseline:
+                in_both_obs = in_after_obs & in_before_obs
+                in_dz = np.maximum(0.0, np.where(in_both_obs, in_after_z, 0.0) - np.where(in_both_obs, in_before_z, 0.0))
+                in_raw_pos = in_both_obs & (in_dz >= 0.008)
+            else:
+                in_ref_z = np.where(in_before_obs, in_before_z, floor_z)
+                in_dz = np.maximum(0.0, np.where(in_after_obs, in_after_z, floor_z) - in_ref_z)
+                in_raw_pos = in_after_obs & (in_dz >= 0.008)
             if np.any(in_raw_pos):
                 in_valid = np.zeros_like(in_raw_pos)
                 in_blob_ctr: tuple[float, float, float] | None = None
@@ -597,7 +608,7 @@ class RelocationStabilityMixin:
             fresh_at_after = (st_cur is None) or (int(getattr(st_cur, "revision", after_rec.cursor.revision)) >= int(after_rec.cursor.revision))
             ec = st_e.obb.center_xyz_m
             if (
-                st_vis == "visible"
+                st_vis in ("verified", "partial", "visible")
                 and fresh_at_after
                 and vis_frac >= 0.35
                 and _xy_inside_cavity(ec[0], ec[1])
@@ -947,15 +958,18 @@ class RelocationStabilityMixin:
             all_cams_robot_blocked &= (~in_img) | rob_blk
 
             fg_blk = np.zeros(n_ref, dtype=bool)
+            valid_px = np.zeros(n_ref, dtype=bool)
             if np.any(in_img):
                 idx_v = np.flatnonzero(in_img)
                 d_meas = view.depth_m[v_p[idx_v], u_p[idx_v]].astype(np.float64)
-                valid_d = np.isfinite(d_meas) & (d_meas >= view.min_depth_m) & (d_meas <= view.max_depth_m)
+                eff_val = view.effective_valid_mask()[v_p[idx_v], u_p[idx_v]]
+                valid_d = eff_val & np.isfinite(d_meas) & (d_meas >= view.min_depth_m) & (d_meas <= view.max_depth_m)
                 closer = valid_d & (d_meas < (zp[idx_v] - 0.030))
                 fg_blk[idx_v] = closer
+                valid_px[idx_v] = valid_d
             fg_blocked_all &= (~in_img) | fg_blk
 
-            vis_c = in_img & (~rob_blk) & (~fg_blk)
+            vis_c = in_img & valid_px & (~rob_blk) & (~fg_blk)
             any_cam_visible |= vis_c
 
         robot_occ_frac = (

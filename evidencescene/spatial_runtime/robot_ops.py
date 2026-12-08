@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set as AbstractSet
+import copy
 from types import MappingProxyType
 from typing import Any
 
@@ -36,6 +37,7 @@ class RobotOpsMixin:
         entity_id: str,
         *,
         effector_id: str = "default",
+        robot_id: str = "default",
         effector_pose_se3: Any = None,
     ) -> EntityLifecycleRecord:
         """Build a ``held_by_effector`` lifecycle record with rigid tool-local OBB (caller holds ``_lock``)."""
@@ -63,7 +65,7 @@ class RobotOpsMixin:
                     best_d = d_c
                     prev_st = cand_st
 
-        rec_metrics: dict[str, Any] = {}
+        rec_metrics: dict[str, Any] = {"robot_id": str(robot_id or "default")}
         eff_world_xyz = prev_xyz
         if effector_pose_se3 is not None:
             T_eff = _normalize_se3(effector_pose_se3)
@@ -160,6 +162,8 @@ class RobotOpsMixin:
         effector_id: str = "default",
         robot_id: str = "default",
         effector_pose_se3: Any = None,
+        scope_robot_id: str | None = None,
+        scope_effector_id: str | None = None,
     ) -> dict[str, Any] | None:
         """Synchronize ``entity_lifecycles`` held transitions into ``SpatialSnapshot.robot_states``."""
         eid = str(entity_id)
@@ -186,14 +190,14 @@ class RobotOpsMixin:
                         new_other_effs[str(oeid)] = {**dict(oest), "held_entity_id": None}
                         changed_other = True
                     else:
-                        new_other_effs[str(oeid)] = dict(oest) if isinstance(oest, Mapping) else oest
+                        new_other_effs[str(oeid)] = copy.deepcopy(dict(oest)) if isinstance(oest, Mapping) else oest
                 if changed_other:
-                    updates[str(other_rid)] = {**dict(raw_st), "effectors": new_other_effs}
+                    updates[str(other_rid)] = {**copy.deepcopy(dict(raw_st)), "effectors": new_other_effs}
 
             base_raw = updates.get(rid) or head.robot_states.get(rid)
             if isinstance(base_raw, Mapping):
-                st_dict = dict(base_raw)
-                effs = {str(k): dict(v) if isinstance(v, Mapping) else v for k, v in (st_dict.get("effectors") or {}).items()}
+                st_dict = copy.deepcopy(dict(base_raw))
+                effs = {str(k): copy.deepcopy(dict(v)) if isinstance(v, Mapping) else v for k, v in (st_dict.get("effectors") or {}).items()}
             else:
                 st_dict = {
                     "robot_id": rid,
@@ -221,8 +225,10 @@ class RobotOpsMixin:
             updates[rid] = st_dict
             return updates
 
-        # Release: clear held_entity_id on whichever robot/effector currently holds eid
+        # Release: clear held_entity_id on matching robot/effector(s)
         for cur_rid, raw_st in head.robot_states.items():
+            if scope_robot_id is not None and str(cur_rid) != str(scope_robot_id):
+                continue
             if not isinstance(raw_st, Mapping):
                 continue
             cur_effs = raw_st.get("effectors")
@@ -231,19 +237,22 @@ class RobotOpsMixin:
             changed = False
             new_effs: dict[str, Any] = {}
             for ceid, cest in cur_effs.items():
-                if isinstance(cest, Mapping) and cest.get("held_entity_id") == eid:
-                    new_effs[str(ceid)] = {**dict(cest), "held_entity_id": None}
+                eff_match = scope_effector_id is None or str(ceid) == str(scope_effector_id)
+                if eff_match and isinstance(cest, Mapping) and cest.get("held_entity_id") == eid:
+                    new_effs[str(ceid)] = {**copy.deepcopy(dict(cest)), "held_entity_id": None}
                     changed = True
                 else:
-                    new_effs[str(ceid)] = dict(cest) if isinstance(cest, Mapping) else cest
+                    new_effs[str(ceid)] = copy.deepcopy(dict(cest)) if isinstance(cest, Mapping) else cest
             if changed:
-                updates[str(cur_rid)] = {**dict(raw_st), "effectors": new_effs}
+                updates[str(cur_rid)] = {**copy.deepcopy(dict(raw_st)), "effectors": new_effs}
         return updates or None
 
     def _prepare_robot_state_commit_locked(
         self,
         head: SpatialSnapshot,
         robot_state: RobotState | Mapping[str, Any],
+        *,
+        same_tick_dropped_ids: AbstractSet[str] = frozenset(),
     ) -> tuple[
         dict[str, Any],
         dict[str, EntityLifecycleRecord],
@@ -251,12 +260,18 @@ class RobotOpsMixin:
         tuple[float, float, float] | object,
         tuple[Capsule3D, ...],
         dict[str, np.ndarray],
+        list[tuple[str, tuple[float, float, float] | None]],
     ]:
-        """Normalize/merge incoming ``RobotState`` and compute atomic held-entity lifecycle sync deltas."""
+        """Normalize/merge incoming ``RobotState`` and compute atomic multi-robot held-entity sync deltas.
+
+        Returns ``(robot_states_delta, lifecycle_updates, track_updates, station_upd, all_robot_capsules,
+        effector_poses_world, pending_tracker_releases)`` — callers MUST execute ``pending_tracker_releases``
+        under ``self._tracking_lock`` OUTSIDE ``self._lock`` to preserve lock ordering.
+        """
         incoming = robot_state if isinstance(robot_state, RobotState) else RobotState.from_payload(robot_state)
         rid = incoming.robot_id
         prev_raw = head.robot_states.get(rid)
-        prev_dict = dict(prev_raw) if isinstance(prev_raw, Mapping) else None
+        prev_dict = copy.deepcopy(dict(prev_raw)) if isinstance(prev_raw, Mapping) else None
 
         if incoming.base_pose_xyyaw is not None:
             merged_base = list(incoming.base_pose_xyyaw)
@@ -279,12 +294,13 @@ class RobotOpsMixin:
         if prev_dict is not None and isinstance(prev_dict.get("effectors"), Mapping):
             for k, v in prev_dict["effectors"].items():
                 if isinstance(v, Mapping):
-                    prev_effs[str(k)] = dict(v)
+                    prev_effs[str(k)] = copy.deepcopy(dict(v))
 
-        merged_effs: dict[str, dict[str, Any]] = {k: dict(v) for k, v in prev_effs.items()}
-        lc_updates: dict[str, EntityLifecycleRecord] = {}
-        tracks_updates: dict[str, Any] = {}
+        merged_effs: dict[str, dict[str, Any]] = {k: copy.deepcopy(dict(v)) for k, v in prev_effs.items()}
 
+        # Phase 1: Merge effectors on this robot (respecting UNSET vs same-tick tracker mid_flight_drop)
+        newly_claimed_by_eff: dict[str, str] = {}
+        prev_held_entries: list[tuple[str, str, Any]] = []
         for eid, eff_st in incoming.effectors.items():
             prev_e = prev_effs.get(eid)
             prev_held = prev_e.get("held_entity_id") if prev_e is not None else None
@@ -299,7 +315,7 @@ class RobotOpsMixin:
                 else (prev_e.get("jaw_width_m") if prev_e is not None else None)
             )
             if eff_st.held_entity_id is UNSET:
-                new_held = prev_held
+                new_held = None if (prev_held and str(prev_held) in same_tick_dropped_ids) else prev_held
             else:
                 new_held = eff_st.held_entity_id
             merged_effs[eid] = {
@@ -307,67 +323,33 @@ class RobotOpsMixin:
                 "jaw_width_m": jaw_val,
                 "held_entity_id": new_held,
             }
-
             if prev_held and prev_held != new_held:
-                prev_lc = head.entity_lifecycles.get(str(prev_held))
-                prev_st = head.entity_states_3d.get(str(prev_held))
-                rel_xyz: tuple[float, float, float] | None = None
-                if pose_payload is not None:
-                    rel_xyz = (float(pose_payload[0][3]), float(pose_payload[1][3]), float(pose_payload[2][3]))
-                elif prev_lc is not None and prev_lc.world_xyz_m is not None:
-                    rel_xyz = prev_lc.world_xyz_m
-                elif prev_st is not None and hasattr(prev_st, "obb"):
-                    rel_xyz = tuple(float(v) for v in prev_st.obb.center_xyz_m)
-                lc_updates[str(prev_held)] = EntityLifecycleRecord(
-                    entity_id=str(prev_held),
-                    state="post_release_settling",
-                    world_xyz_m=rel_xyz,
-                    last_verified_cursor=prev_lc.last_verified_cursor if prev_lc is not None else head.cursor,
-                    last_station_xyyaw=incoming.base_pose_xyyaw or head.station_xyyaw,
-                    age_revisions=0,
-                    fov_status="in_fov" if rel_xyz is not None else "unknown",
-                    observing_camera_id=None,
-                    effector_id=None,
-                    reason="robot_state_effector_released_entity",
-                )
-                self._tracker_4d.notify_released(str(prev_held), anchor_xyz_m=rel_xyz)
-                prev_tr = head.entity_tracks_4d.get(str(prev_held))
-                if prev_tr is not None and isinstance(prev_tr, EntityTrack4D):
-                    tracks_updates[str(prev_held)] = EntityTrack4D(
-                        entity_id=str(prev_held),
-                        samples=prev_tr.samples,
-                        current_velocity_xyz_mps=prev_tr.current_velocity_xyz_mps,
-                        is_settling=True,
-                        recent_events=prev_tr.recent_events,
-                        metrics=prev_tr.metrics,
-                    )
-
+                prev_held_entries.append((str(prev_held), eid, pose_payload))
             if new_held:
-                cur_lc = head.entity_lifecycles.get(str(new_held))
-                if new_held != prev_held or cur_lc is None or cur_lc.state != "held_by_effector":
-                    lc_updates[str(new_held)] = self._build_held_lifecycle_locked(
-                        head,
-                        str(new_held),
-                        effector_id=eid,
-                        effector_pose_se3=pose_payload,
-                    )
-                elif pose_payload is not None:
-                    T_eff = _normalize_se3(pose_payload)
-                    new_m = dict(cur_lc.metrics)
-                    new_m["effector_pose_se3"] = T_eff.tolist()
-                    lc_updates[str(new_held)] = EntityLifecycleRecord(
-                        entity_id=cur_lc.entity_id,
-                        state="held_by_effector",
-                        world_xyz_m=(float(T_eff[0, 3]), float(T_eff[1, 3]), float(T_eff[2, 3])),
-                        last_verified_cursor=cur_lc.last_verified_cursor,
-                        last_station_xyyaw=incoming.base_pose_xyyaw or cur_lc.last_station_xyyaw,
-                        age_revisions=0,
-                        fov_status="in_fov",
-                        observing_camera_id=None,
-                        effector_id=eid,
-                        reason=cur_lc.reason,
-                        metrics=new_m,
-                    )
+                newly_claimed_by_eff[str(new_held)] = eid
+
+        # Phase 2: Enforce global single-holder invariant across ALL effectors on this robot & OTHER robots
+        rs_delta: dict[str, Any] = {}
+        for claimed_eid, winner_eff in newly_claimed_by_eff.items():
+            for oeid, oest in merged_effs.items():
+                if oeid != winner_eff and oest.get("held_entity_id") == claimed_eid:
+                    oest["held_entity_id"] = None
+            for other_rid, other_raw in head.robot_states.items():
+                if str(other_rid) == rid or not isinstance(other_raw, Mapping):
+                    continue
+                other_effs = other_raw.get("effectors")
+                if not isinstance(other_effs, Mapping):
+                    continue
+                base_other = rs_delta.get(str(other_rid)) or copy.deepcopy(dict(other_raw))
+                oe_map = {str(k): copy.deepcopy(dict(v)) if isinstance(v, Mapping) else v for k, v in (base_other.get("effectors") or {}).items()}
+                changed_o = False
+                for oeid, oest in oe_map.items():
+                    if isinstance(oest, Mapping) and oest.get("held_entity_id") == claimed_eid:
+                        oe_map[oeid] = {**dict(oest), "held_entity_id": None}
+                        changed_o = True
+                if changed_o:
+                    base_other["effectors"] = oe_map
+                    rs_delta[str(other_rid)] = base_other
 
         merged_payload: dict[str, Any] = {
             "robot_id": rid,
@@ -385,8 +367,109 @@ class RobotOpsMixin:
                 else (prev_dict.get("clock_id") if prev_dict is not None else None)
             ),
         }
+        rs_delta[rid] = merged_payload
 
-        norm_caps = normalize_world_capsules(merged_caps)
+        # Phase 3: Compute COMPLETE post-commit held set across ALL robots so bimanual / multi-robot
+        # handoffs NEVER emit spurious releases regardless of dict key order!
+        all_held_after: set[str] = set()
+        for r_k, r_v in head.robot_states.items():
+            eff_src = rs_delta.get(str(r_k), r_v)
+            if isinstance(eff_src, Mapping) and isinstance(eff_src.get("effectors"), Mapping):
+                for e_v in eff_src["effectors"].values():
+                    if isinstance(e_v, Mapping) and e_v.get("held_entity_id"):
+                        all_held_after.add(str(e_v["held_entity_id"]))
+        for e_v in merged_effs.values():
+            if isinstance(e_v, Mapping) and e_v.get("held_entity_id"):
+                all_held_after.add(str(e_v["held_entity_id"]))
+
+        lc_updates: dict[str, EntityLifecycleRecord] = {}
+        tracks_updates: dict[str, Any] = {}
+        pending_releases: list[tuple[str, tuple[float, float, float] | None]] = []
+
+        # Emit releases FIRST, and ONLY for entities no longer held by ANY robot/effector
+        for prev_held, _eid, pose_payload in prev_held_entries:
+            if prev_held in all_held_after or prev_held in same_tick_dropped_ids:
+                continue
+            prev_lc = head.entity_lifecycles.get(prev_held)
+            prev_st = head.entity_states_3d.get(prev_held)
+            rel_xyz: tuple[float, float, float] | None = None
+            if pose_payload is not None:
+                rel_xyz = (float(pose_payload[0][3]), float(pose_payload[1][3]), float(pose_payload[2][3]))
+            elif prev_lc is not None and prev_lc.world_xyz_m is not None:
+                rel_xyz = prev_lc.world_xyz_m
+            elif prev_st is not None and hasattr(prev_st, "obb"):
+                rel_xyz = tuple(float(v) for v in prev_st.obb.center_xyz_m)
+            lc_updates[prev_held] = EntityLifecycleRecord(
+                entity_id=prev_held,
+                state="post_release_settling",
+                world_xyz_m=rel_xyz,
+                last_verified_cursor=prev_lc.last_verified_cursor if prev_lc is not None else head.cursor,
+                last_station_xyyaw=incoming.base_pose_xyyaw or head.station_xyyaw,
+                age_revisions=0,
+                fov_status="in_fov" if rel_xyz is not None else "unknown",
+                observing_camera_id=None,
+                effector_id=None,
+                reason="robot_state_effector_released_entity",
+            )
+            pending_releases.append((prev_held, rel_xyz))
+            prev_tr = head.entity_tracks_4d.get(prev_held)
+            if prev_tr is not None and isinstance(prev_tr, EntityTrack4D):
+                tracks_updates[prev_held] = EntityTrack4D(
+                    entity_id=prev_held,
+                    samples=prev_tr.samples,
+                    current_velocity_xyz_mps=prev_tr.current_velocity_xyz_mps,
+                    is_settling=True,
+                    recent_events=prev_tr.recent_events,
+                    metrics=prev_tr.metrics,
+                )
+
+        # Emit holds SECOND (guarantees atomic handoff ends in held_by_effector!)
+        for eid, eff_st in incoming.effectors.items():
+            eff_post = merged_effs.get(eid) or {}
+            new_held = eff_post.get("held_entity_id")
+            if not new_held:
+                continue
+            prev_e = prev_effs.get(eid)
+            prev_held = prev_e.get("held_entity_id") if prev_e is not None else None
+            pose_payload = eff_post.get("pose_se3")
+            cur_lc = head.entity_lifecycles.get(str(new_held))
+            if new_held != prev_held or cur_lc is None or cur_lc.state != "held_by_effector" or cur_lc.effector_id != eid:
+                lc_updates[str(new_held)] = self._build_held_lifecycle_locked(
+                    head,
+                    str(new_held),
+                    effector_id=eid,
+                    robot_id=rid,
+                    effector_pose_se3=pose_payload,
+                )
+            elif pose_payload is not None:
+                T_eff = _normalize_se3(pose_payload)
+                new_m = dict(cur_lc.metrics)
+                new_m["effector_pose_se3"] = T_eff.tolist()
+                new_m["robot_id"] = rid
+                lc_updates[str(new_held)] = EntityLifecycleRecord(
+                    entity_id=cur_lc.entity_id,
+                    state="held_by_effector",
+                    world_xyz_m=(float(T_eff[0, 3]), float(T_eff[1, 3]), float(T_eff[2, 3])),
+                    last_verified_cursor=cur_lc.last_verified_cursor,
+                    last_station_xyyaw=incoming.base_pose_xyyaw or cur_lc.last_station_xyyaw,
+                    age_revisions=0,
+                    fov_status="in_fov",
+                    observing_camera_id=None,
+                    effector_id=eid,
+                    reason=cur_lc.reason,
+                    metrics=new_m,
+                )
+
+        # Collect merged capsules across ALL robots so multi-robot scenes never lose another robot's self-masking!
+        all_caps_raw: list[Any] = list(merged_caps)
+        for other_rid, other_raw in head.robot_states.items():
+            if str(other_rid) == rid:
+                continue
+            src_o = rs_delta.get(str(other_rid), other_raw)
+            if isinstance(src_o, Mapping) and src_o.get("link_capsules_world"):
+                all_caps_raw.extend(src_o["link_capsules_world"])
+        norm_caps = normalize_world_capsules(all_caps_raw)
+
         eff_poses_world: dict[str, np.ndarray] = {}
         for eid, est in merged_effs.items():
             raw_p = est.get("pose_se3")
@@ -394,13 +477,75 @@ class RobotOpsMixin:
                 eff_poses_world[eid] = _normalize_se3(raw_p)
 
         return (
-            {rid: merged_payload},
+            rs_delta,
             lc_updates,
             tracks_updates or None,
             station_upd,
             norm_caps,
             eff_poses_world,
+            pending_releases,
         )
+
+    def _reconcile_tracker_drops_and_robot_state_locked(
+        self,
+        cur_head: SpatialSnapshot,
+        lc_commit: dict[str, EntityLifecycleRecord] | None,
+        robot_state: RobotState | Mapping[str, Any] | None,
+    ) -> tuple[
+        dict[str, Any] | None,
+        dict[str, EntityLifecycleRecord] | None,
+        dict[str, Any] | None,
+        tuple[float, float, float] | object,
+        list[tuple[str, tuple[float, float, float] | None]],
+    ]:
+        """Atomically reconcile same-tick ``tracker_4d`` ``mid_flight_drop`` transitions with ``robot_states``."""
+        dropped_ids: set[str] = set()
+        if lc_commit:
+            for d_eid, d_rec in lc_commit.items():
+                prev_lc = cur_head.entity_lifecycles.get(str(d_eid))
+                if prev_lc is not None and prev_lc.state == "held_by_effector" and d_rec.state != "held_by_effector":
+                    dropped_ids.add(str(d_eid))
+
+        rs_delta: dict[str, Any] | None = None
+        if dropped_ids and cur_head.robot_states:
+            rs_work: dict[str, Any] = {}
+            for cur_rid, raw_st in cur_head.robot_states.items():
+                if not isinstance(raw_st, Mapping) or not isinstance(raw_st.get("effectors"), Mapping):
+                    continue
+                changed = False
+                new_effs: dict[str, Any] = {}
+                for ceid, cest in raw_st["effectors"].items():
+                    if isinstance(cest, Mapping) and cest.get("held_entity_id") in dropped_ids:
+                        new_effs[str(ceid)] = {**copy.deepcopy(dict(cest)), "held_entity_id": None}
+                        changed = True
+                    else:
+                        new_effs[str(ceid)] = copy.deepcopy(dict(cest)) if isinstance(cest, Mapping) else cest
+                if changed:
+                    rs_work[str(cur_rid)] = {**copy.deepcopy(dict(raw_st)), "effectors": new_effs}
+            if rs_work:
+                rs_delta = rs_work
+
+        rs_lc: dict[str, EntityLifecycleRecord] | None = None
+        rs_tr: dict[str, Any] | None = None
+        rs_station: tuple[float, float, float] | object = _UNSET
+        pending_releases: list[tuple[str, tuple[float, float, float] | None]] = []
+
+        if robot_state is not None:
+            r_delta_in, rs_lc_in, rs_tr_in, rs_station, _, _, pending_releases = self._prepare_robot_state_commit_locked(
+                cur_head,
+                robot_state,
+                same_tick_dropped_ids=dropped_ids,
+            )
+            if rs_delta is not None:
+                merged_rs = dict(rs_delta)
+                merged_rs.update(r_delta_in)
+                rs_delta = merged_rs
+            else:
+                rs_delta = r_delta_in
+            rs_lc = rs_lc_in or None
+            rs_tr = rs_tr_in
+
+        return rs_delta, rs_lc, rs_tr, rs_station, pending_releases
 
     def _resolve_ingest_robot_inputs(
         self,
@@ -413,15 +558,17 @@ class RobotOpsMixin:
         Mapping[str, np.ndarray | Sequence[float]] | None,
         tuple[float, float, float] | None,
     ]:
-        """Derive link capsules, effector poses, and base pose from ``robot_state`` (or carried-forward MVCC head)."""
-        caps = normalize_world_capsules(robot_link_capsules_world)
+        """Derive merged multi-robot link capsules, effector poses, and base pose from ``robot_state`` + MVCC head."""
+        caps_list: list[Capsule3D] = list(normalize_world_capsules(robot_link_capsules_world))
         effs = dict(effector_poses_world) if effector_poses_world is not None else None
         st = station_xyyaw
         explicit_caps = robot_link_capsules_world is not None
+        updated_rid: str | None = None
         if robot_state is not None:
             rs = robot_state if isinstance(robot_state, RobotState) else RobotState.from_payload(robot_state)
+            updated_rid = rs.robot_id
             if not explicit_caps and rs.link_capsules_world is not None:
-                caps = normalize_world_capsules(rs.link_capsules_world)
+                caps_list = list(normalize_world_capsules(rs.link_capsules_world))
                 explicit_caps = True
             if st is None and rs.base_pose_xyyaw is not None:
                 st = rs.base_pose_xyyaw
@@ -431,10 +578,21 @@ class RobotOpsMixin:
                     if est.pose_se3 is not None and eid not in eff_map:
                         eff_map[eid] = np.asarray(est.pose_se3, dtype=np.float64)
                 effs = eff_map or effs
-        if not explicit_caps:
-            with self._lock:
-                head = self._store.snapshot()
+        with self._lock:
+            head = self._store.snapshot()
+            if not explicit_caps:
                 caps = self._snapshot_robot_capsules_locked(head)
+            elif updated_rid is not None and head.robot_states:
+                # Preserve OTHER robots' link capsules alongside updated_rid's incoming capsules!
+                other_raw: list[Any] = []
+                for other_rid, other_st in head.robot_states.items():
+                    if str(other_rid) != updated_rid and isinstance(other_st, Mapping) and other_st.get("link_capsules_world"):
+                        other_raw.extend(other_st["link_capsules_world"])
+                if other_raw:
+                    caps_list.extend(normalize_world_capsules(other_raw))
+                caps = tuple(dict.fromkeys(caps_list))
+            else:
+                caps = tuple(caps_list)
         return caps, effs, st
 
     def _snapshot_robot_capsules_locked(
@@ -467,20 +625,87 @@ class RobotOpsMixin:
         robot_id: str = "default",
         effector_id: str = "default",
     ) -> np.ndarray | None:
-        raw_st = snap.robot_states.get(str(robot_id))
-        if not isinstance(raw_st, Mapping) and len(snap.robot_states) == 1:
+        rid_s = str(robot_id or "default")
+        eid_s = str(effector_id or "default")
+        raw_st = snap.robot_states.get(rid_s)
+        if not isinstance(raw_st, Mapping) and rid_s == "default" and len(snap.robot_states) == 1:
             raw_st = next(iter(snap.robot_states.values()))
         if not isinstance(raw_st, Mapping):
             return None
         effs = raw_st.get("effectors")
         if not isinstance(effs, Mapping):
             return None
-        est = effs.get(str(effector_id))
-        if not isinstance(est, Mapping) and len(effs) == 1:
+        est = effs.get(eid_s)
+        if not isinstance(est, Mapping) and eid_s == "default" and len(effs) == 1:
             est = next(iter(effs.values()))
         if not isinstance(est, Mapping) or est.get("pose_se3") is None:
             return None
         return _normalize_se3(est["pose_se3"])
+
+    def _resolve_held_obb_locked(
+        self,
+        snap: SpatialSnapshot,
+        held_obb: OrientedBox3D | str | None,
+        *,
+        eff_held_ids: Sequence[str],
+        held_obb_frame: str = "world",
+        waypoints_pos_only: bool = False,
+        allow_entity_id_string: bool = False,
+    ) -> tuple[OrientedBox3D | None, str, str | None, list[str]]:
+        """Shared canonical carried-OBB resolver for both swept-tool and whole-arm clearance queries."""
+        extra_ids: list[str] = []
+        if not isinstance(held_obb, str):
+            return held_obb, str(held_obb_frame), None, extra_ids
+
+        raw_key = held_obb.strip()
+        if raw_key.lower() == "auto":
+            cand_ids = list(eff_held_ids)
+        elif allow_entity_id_string and raw_key:
+            extra_ids.append(raw_key)
+            cand_ids = [raw_key]
+        else:
+            raise ValueError(f"Unsupported held_obb string mode {held_obb!r}; expected 'auto', OrientedBox3D, or None")
+
+        for cand_eid in cand_ids:
+            lc = snap.entity_lifecycles.get(cand_eid)
+            if lc is not None:
+                raw_local = (lc.metrics or {}).get("held_obb_tool_local")
+                if isinstance(raw_local, Mapping):
+                    c_vec = np.asarray(raw_local["center_xyz_m"], dtype=np.float64).reshape(3)
+                    e_l = raw_local["extents_xyz_m"]
+                    rot_mat = np.asarray(
+                        raw_local.get("rotation_3x3", ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))),
+                        dtype=np.float64,
+                    ).reshape(3, 3)
+                    pa_vec = np.asarray(raw_local.get("principal_axis_xyz", (0.0, 0.0, 1.0)), dtype=np.float64).reshape(3)
+                    if waypoints_pos_only:
+                        raw_eff_se3 = (lc.metrics or {}).get("effector_pose_se3")
+                        if raw_eff_se3 is not None:
+                            eff_arr = np.asarray(raw_eff_se3, dtype=np.float64)
+                            if eff_arr.shape == (4, 4) and np.isfinite(eff_arr).all():
+                                R_eff = eff_arr[:3, :3]
+                                c_vec = R_eff @ c_vec
+                                rot_mat = R_eff @ rot_mat
+                                pa_vec = R_eff @ pa_vec
+                                pa_n = float(np.linalg.norm(pa_vec))
+                                if pa_n > 1e-9:
+                                    pa_vec = pa_vec / pa_n
+                    return (
+                        OrientedBox3D(
+                            center_xyz_m=(float(c_vec[0]), float(c_vec[1]), float(c_vec[2])),
+                            extents_xyz_m=(float(e_l[0]), float(e_l[1]), float(e_l[2])),
+                            rotation_3x3=tuple(tuple(float(v) for v in row) for row in rot_mat),
+                            principal_axis_xyz=(float(pa_vec[0]), float(pa_vec[1]), float(pa_vec[2])),
+                            up_alignment_cos=float(abs(pa_vec[2])),
+                        ),
+                        "tool",
+                        cand_eid,
+                        extra_ids,
+                    )
+            st_h = snap.entity_states_3d.get(cand_eid)
+            if st_h is not None and hasattr(st_h, "obb"):
+                return st_h.obb, "world", cand_eid, extra_ids
+        return None, str(held_obb_frame), None, extra_ids
 
     def upsert_robot(
         self,
@@ -496,14 +721,14 @@ class RobotOpsMixin:
             self._require_cursor(head, expected_cursor)
             snap = self._store.commit_bundle(
                 head.cursor,
-                robot_specs={spec_obj.robot_id: payload},
+                robot_specs={spec_obj.robot_id: copy.deepcopy(payload)},
                 cause="observation",
             )
             return {
                 "cursor": self._cursor_dict(snap.cursor),
                 "status": "ok",
                 "robot_id": spec_obj.robot_id,
-                "robot_spec": payload,
+                "robot_spec": copy.deepcopy(payload),
             }
 
     def update_robot(
@@ -515,27 +740,80 @@ class RobotOpsMixin:
     ) -> dict[str, Any]:
         """Atomically commit dynamic robot Cartesian kinematics & sync held-entity lifecycles."""
         req_cursor = expected_cursor if expected_cursor is not None else cursor
-        with self._tracking_lock, self._lock:
-            head = self._store.snapshot()
-            self._require_cursor(head, req_cursor)
-            rs_delta, lc_upd, tr_upd, st_upd, norm_caps, _ = self._prepare_robot_state_commit_locked(head, state)
-            rid = next(iter(rs_delta.keys()))
-            snap = self._store.commit_bundle(
-                head.cursor,
-                robot_states=rs_delta,
-                entity_lifecycles=lc_upd or None,
-                entity_tracks_4d=tr_upd,
-                station_xyyaw=st_upd,
-                cause="physical_motion",
-            )
-            self._last_robot_link_capsules_world = norm_caps
+        incoming = state if isinstance(state, RobotState) else RobotState.from_payload(state)
+        rid = incoming.robot_id
+        with self._tracking_lock:
+            with self._lock:
+                head = self._store.snapshot()
+                self._require_cursor(head, req_cursor)
+                rs_delta, lc_upd, tr_upd, st_upd, norm_caps, _, pending_releases = self._prepare_robot_state_commit_locked(
+                    head,
+                    incoming,
+                )
+                snap = self._store.commit_bundle(
+                    head.cursor,
+                    robot_states=copy.deepcopy(rs_delta),
+                    entity_lifecycles=lc_upd or None,
+                    entity_tracks_4d=tr_upd,
+                    station_xyyaw=st_upd,
+                    cause="physical_motion",
+                )
+                self._last_robot_link_capsules_world = norm_caps
+                out_state = copy.deepcopy(rs_delta[rid])
+            for rel_eid, rel_xyz in pending_releases:
+                self._tracker_4d.notify_released(rel_eid, anchor_xyz_m=rel_xyz)
             return {
                 "cursor": self._cursor_dict(snap.cursor),
                 "status": "ok",
                 "robot_id": rid,
-                "robot_state": rs_delta[rid],
+                "robot_state": out_state,
                 "synced_entity_lifecycles": {k: v.to_dict() for k, v in lc_upd.items()},
             }
+
+    @staticmethod
+    def _collect_auto_held_ids_locked(
+        snap: SpatialSnapshot,
+        *,
+        robot_id: str | None = None,
+        effector_id: str | None = None,
+    ) -> list[str]:
+        """Collect auto-excluded held entity IDs, scoped to ``(robot_id, effector_id)`` when provided."""
+        out: list[str] = []
+        if robot_id is not None:
+            rid_s = str(robot_id or "default")
+            eid_s = str(effector_id or "default")
+            r_st = snap.robot_states.get(rid_s)
+            if not isinstance(r_st, Mapping) and rid_s == "default" and len(snap.robot_states) == 1:
+                r_st = next(iter(snap.robot_states.values()))
+            if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
+                effs = r_st["effectors"]
+                e_st = effs.get(eid_s)
+                if not isinstance(e_st, Mapping) and eid_s == "default" and len(effs) == 1:
+                    e_st = next(iter(effs.values()))
+                if isinstance(e_st, Mapping):
+                    hid = e_st.get("held_entity_id")
+                    if hid:
+                        out.append(str(hid))
+                    return out
+            for lc_eid, lc_rec in snap.entity_lifecycles.items():
+                if lc_rec.state != "held_by_effector":
+                    continue
+                lc_rid = str((lc_rec.metrics or {}).get("robot_id") or "default")
+                if lc_rid == rid_s and (lc_rec.effector_id in (None, eid_s)):
+                    out.append(str(lc_eid))
+            return out
+
+        for lc_eid, lc_rec in snap.entity_lifecycles.items():
+            if lc_rec.state == "held_by_effector":
+                out.append(str(lc_eid))
+        for r_st in snap.robot_states.values():
+            if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
+                for e_st in r_st["effectors"].values():
+                    if isinstance(e_st, Mapping) and e_st.get("held_entity_id"):
+                        hid = str(e_st["held_entity_id"])
+                        if hid not in out:
+                            out.append(hid)
+        return out
 
     def check_whole_arm_clearance(
         self,
@@ -543,6 +821,8 @@ class RobotOpsMixin:
         *,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
+        robot_id: str | None = None,
+        effector_id: str | None = None,
         held_obb: OrientedBox3D | str | None = None,
         effector_poses_world: Sequence[np.ndarray | Sequence[Any]] | None = None,
         held_entity_ids: Sequence[str] = (),
@@ -612,39 +892,24 @@ class RobotOpsMixin:
             eff_support_z = float(support_plane_z_m) if support_plane_z_m is not None else float(self._last_support_plane_z_m)
             stored_robot_capsules = self._snapshot_robot_capsules_locked(snap)
             cur = snap.cursor
-            auto_held_ids: list[str] = []
-            if bool(auto_exclude_held_lifecycle):
-                for lc_eid, lc_rec in snap.entity_lifecycles.items():
-                    if lc_rec.state == "held_by_effector":
-                        auto_held_ids.append(str(lc_eid))
-                for r_st in snap.robot_states.values():
-                    if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
-                        for e_st in r_st["effectors"].values():
-                            if isinstance(e_st, Mapping) and e_st.get("held_entity_id"):
-                                auto_held_ids.append(str(e_st["held_entity_id"]))
-            resolved_held_obb: OrientedBox3D | None = None
-            resolved_held_frame = str(held_obb_frame)
-            if isinstance(held_obb, str):
-                h_eid = str(held_obb).strip()
-                if h_eid:
-                    auto_held_ids.append(h_eid)
-                    st_h = snap.entity_states_3d.get(h_eid)
-                    if st_h is not None:
-                        resolved_held_obb = st_h.obb
-                        resolved_held_frame = "world"
-                    else:
-                        lc_h = snap.entity_lifecycles.get(h_eid)
-                        if lc_h is not None and isinstance(lc_h.metrics, Mapping) and lc_h.metrics.get("held_obb_local"):
-                            raw_ho = lc_h.metrics["held_obb_local"]
-                            resolved_held_obb = OrientedBox3D(
-                                center_xyz_m=tuple(float(v) for v in raw_ho["center_xyz_m"]),
-                                extents_xyz_m=tuple(float(v) for v in raw_ho["extents_xyz_m"]),
-                                rotation_3x3=tuple(tuple(float(x) for x in r) for r in raw_ho["rotation_3x3"]),
-                            )
-                            resolved_held_frame = "tool"
-            elif isinstance(held_obb, OrientedBox3D):
-                resolved_held_obb = held_obb
-            eff_held_ids = tuple(dict.fromkeys([*(str(e) for e in held_entity_ids), *auto_held_ids]))
+            auto_held_ids = (
+                self._collect_auto_held_ids_locked(snap, robot_id=robot_id, effector_id=effector_id)
+                if bool(auto_exclude_held_lifecycle)
+                else []
+            )
+            base_held_ids = list(dict.fromkeys([*(str(e) for e in held_entity_ids), *auto_held_ids]))
+            eff_poses_pos_only = bool(effector_poses_world) and all(
+                np.asarray(wp).shape == (3,) for wp in effector_poses_world
+            )
+            resolved_held_obb, resolved_held_frame, _, extra_obb_ids = self._resolve_held_obb_locked(
+                snap,
+                held_obb,
+                eff_held_ids=base_held_ids,
+                held_obb_frame=held_obb_frame,
+                waypoints_pos_only=eff_poses_pos_only,
+                allow_entity_id_string=True,
+            )
+            eff_held_ids = tuple(dict.fromkeys([*base_held_ids, *extra_obb_ids]))
             raw_region_mems: list[tuple[str, tuple[float, float, float, float, float, float], Mapping[str, Any]]] = []
             if bool(use_merged_region_memory) and self._store._aux_region_interiors:
                 for rid_m, hist_m in self._store._aux_region_interiors.items():
@@ -727,28 +992,34 @@ class RobotOpsMixin:
                         robot_link_capsules_world=eff_robot_capsules or None,
                     )
 
-        return self._clearance_field.check_whole_arm_clearance(
-            link_capsule_frames,
-            cursor=cur,
-            field_version=target_field_version,
-            held_obb=resolved_held_obb,
-            effector_poses_world=effector_poses_world,
-            held_entity_ids=eff_held_ids,
-            held_exclusion_radius_m=held_exclusion_radius_m,
-            exclude_initial_held_volume=exclude_initial_held_volume,
-            held_obb_frame=resolved_held_frame,
-            max_link_rotation_rad=max_link_rotation_rad,
-            step_m=step_m,
-            safety_margin_m=safety_margin_m,
-            exclude_entity_ids=exclude_entity_ids,
-            entity_states_3d=entity_states,
-            unknown_policy=unknown_policy,
-            min_observed_free_ratio=min_observed_free_ratio,
-            ray_free_margin_m=ray_free_margin_m,
-            exclude_support_plane_m=exclude_support_plane_m,
-            support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
-            robot_link_capsules_world=eff_robot_capsules or None,
-            region_free_memories=region_free_memories or None,
-            exclude_goal_radius_m=exclude_goal_radius_m,
-            exclude_target_xyz_m=exclude_target_xyz_m,
-        )
+        try:
+            return self._clearance_field.check_whole_arm_clearance(
+                link_capsule_frames,
+                cursor=cur,
+                field_version=target_field_version,
+                held_obb=resolved_held_obb,
+                effector_poses_world=effector_poses_world,
+                held_entity_ids=eff_held_ids,
+                held_exclusion_radius_m=held_exclusion_radius_m,
+                exclude_initial_held_volume=exclude_initial_held_volume,
+                held_obb_frame=resolved_held_frame,
+                max_link_rotation_rad=max_link_rotation_rad,
+                step_m=step_m,
+                safety_margin_m=safety_margin_m,
+                exclude_entity_ids=exclude_entity_ids,
+                entity_states_3d=entity_states,
+                unknown_policy=unknown_policy,
+                min_observed_free_ratio=min_observed_free_ratio,
+                ray_free_margin_m=ray_free_margin_m,
+                exclude_support_plane_m=exclude_support_plane_m,
+                support_plane_z_m=eff_support_z if exclude_support_plane_m is not None else None,
+                robot_link_capsules_world=eff_robot_capsules or None,
+                region_free_memories=region_free_memories or None,
+                exclude_goal_radius_m=exclude_goal_radius_m,
+                exclude_target_xyz_m=exclude_target_xyz_m,
+            )
+        except KeyError as exc:
+            raise RevisionConflict(
+                f"Clearance field version {target_field_version} was evicted concurrently during whole-arm clearance query",
+                cursor=self._store.snapshot().cursor,
+            ) from exc

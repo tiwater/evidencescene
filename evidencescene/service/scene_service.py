@@ -10,11 +10,14 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Iterator, Mapping, Sequence
+import copy
 import hashlib
 import json
 import threading
 import time
 from typing import Any
+
+import numpy as np
 
 from evidencescene.affordance import AffordanceAnalyzer
 from evidencescene.protocol.errors import (
@@ -54,6 +57,19 @@ _SERVICE_CAPABILITIES: tuple[str, ...] = (
 )
 
 
+class _InFlightTx:
+    """Coordination slot deduplicating concurrent duplicate ``transaction_id`` writes."""
+
+    __slots__ = ("digest", "epoch", "event", "receipt", "error")
+
+    def __init__(self, digest: str, epoch: int) -> None:
+        self.digest = digest
+        self.epoch = epoch
+        self.event = threading.Event()
+        self.receipt: Any = None
+        self.error: BaseException | None = None
+
+
 class ManagedScene:
     """Single-owner authoritative bundle of runtime, relation evaluator, and affordance analyzer."""
 
@@ -68,6 +84,7 @@ class ManagedScene:
         self._tx_lock = threading.Lock()
         self._tx_epoch: int = runtime.snapshot().cursor.epoch
         self._tx_receipts: OrderedDict[str, tuple[str, Any]] = OrderedDict()
+        self._tx_inflight: dict[str, _InFlightTx] = {}
 
     @property
     def scene_id(self) -> str:
@@ -207,22 +224,26 @@ class SceneService:
     def reset_scene(self, scene_id: str, payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
         scene = self._get_scene(scene_id)
         opts = dict(payload or {})
-        expected = opts.get("expected_cursor")
-        if expected is not None:
-            exp_cur = SceneCursor.from_any(expected)
-            head = scene.runtime.snapshot().cursor
-            if exp_cur != head:
-                raise RevisionConflict("Scene changed before reset", cursor=head)
+        exp_cur = parse_optional_cursor(opts.get("expected_cursor"), default_scene_id=scene.scene_id)
         reason = str(opts.get("reason", "explicit_reset"))
         receipt = scene.runtime.reset(
             reason=reason,
             epoch_transform_4x4=opts.get("epoch_transform_4x4"),
             preserve_fixtures=opts.get("preserve_fixtures"),
+            expected_cursor=exp_cur,
+        )
+        scene.evaluator.clear_local_caches()
+        reset_cur = (
+            SceneCursor.from_any(receipt["cursor"], default_scene_id=scene.scene_id)
+            if isinstance(receipt, Mapping) and isinstance(receipt.get("cursor"), Mapping)
+            else scene.runtime.snapshot().cursor
         )
         with scene._tx_lock:
-            scene._tx_epoch = scene.runtime.snapshot().cursor.epoch
-            scene._tx_receipts.clear()
-        return normalize_envelope(receipt, scene.runtime.snapshot().cursor, default_status="reset")
+            if scene._tx_epoch < reset_cur.epoch:
+                scene._tx_epoch = reset_cur.epoch
+                scene._tx_receipts.clear()
+                scene._tx_inflight.clear()
+        return normalize_envelope(receipt, reset_cur, default_status="reset")
 
     def close_scene(self, scene_id: str) -> dict[str, Any]:
         with self._lock:
@@ -276,7 +297,22 @@ class SceneService:
         return normalize_envelope(result, fallback_cursor, default_status=default_status)
 
     @staticmethod
-    def _request_digest(action: str, payload: Mapping[str, Any], frames: Sequence[Any] | None = None) -> str:
+    def _hash_array_into(h: Any, tag: str, arr: Any) -> None:
+        if arr is None:
+            h.update(f"|{tag}:none".encode("utf-8"))
+            return
+        np_arr = np.ascontiguousarray(arr)
+        h.update(f"|{tag}:{np_arr.shape}:{np_arr.dtype.str}:".encode("utf-8"))
+        h.update(memoryview(np_arr).cast("B"))
+
+    @classmethod
+    def _request_digest(
+        cls,
+        action: str,
+        payload: Mapping[str, Any],
+        frames: Sequence[Any] | None = None,
+        mask_hints: Sequence[Any] = (),
+    ) -> str:
         clean = {k: v for k, v in payload.items() if k != "transaction_id"}
         h = hashlib.sha256()
         h.update(action.encode("utf-8"))
@@ -284,9 +320,41 @@ class SceneService:
         h.update(json.dumps(json_sanitize(clean), sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"))
         if frames:
             for fr in frames:
-                cid = getattr(fr, "camera_id", None) or (fr.get("camera_id") if isinstance(fr, Mapping) else "")
-                obs_ns = getattr(fr, "observation_ns", None) if not isinstance(fr, Mapping) else fr.get("observation_ns")
-                h.update(f"|{cid}:{obs_ns}".encode("utf-8"))
+                is_map = isinstance(fr, Mapping)
+                get_f = (lambda k, d=None: fr.get(k, d)) if is_map else (lambda k, d=None: getattr(fr, k, d))
+                meta = {
+                    "camera_id": get_f("camera_id", ""),
+                    "observation_ns": get_f("observation_ns"),
+                    "mount": get_f("mount", ""),
+                    "world_from_camera_4x4": get_f("world_from_camera_4x4"),
+                    "camera_position_m": get_f("camera_position_m"),
+                    "camera_quaternion_wxyz": get_f("camera_quaternion_wxyz"),
+                    "intrinsics_3x3": get_f("intrinsics_3x3"),
+                    "min_depth_m": get_f("min_depth_m"),
+                    "max_depth_m": get_f("max_depth_m"),
+                    "far_plane_is_free_space": get_f("far_plane_is_free_space"),
+                }
+                h.update(b"|frame:")
+                h.update(json.dumps(json_sanitize(meta), sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+                cls._hash_array_into(h, "depth", get_f("depth_m"))
+                cls._hash_array_into(h, "rgb", get_f("rgb_u8"))
+                cls._hash_array_into(h, "valid", get_f("valid_mask"))
+                cls._hash_array_into(h, "excl", get_f("exclude_mask"))
+        if mask_hints:
+            for mh in mask_hints:
+                is_map = isinstance(mh, Mapping)
+                get_m = (lambda k, d=None: mh.get(k, d)) if is_map else (lambda k, d=None: getattr(mh, k, d))
+                m_meta = {
+                    "camera_id": get_m("camera_id", ""),
+                    "bbox_xyxy": get_m("bbox_xyxy"),
+                    "hint_id": get_m("hint_id", ""),
+                    "source_id": get_m("source_id", ""),
+                    "entity_id_hint": get_m("entity_id_hint"),
+                    "confidence": get_m("confidence", 1.0),
+                }
+                h.update(b"|mask:")
+                h.update(json.dumps(json_sanitize(m_meta), sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+                cls._hash_array_into(h, "mask_bool_hw", get_m("mask_bool_hw"))
         return h.hexdigest()
 
     def _run_idempotent(
@@ -297,38 +365,84 @@ class SceneService:
         fn: Any,
         *,
         frames: Sequence[Any] | None = None,
+        mask_hints: Sequence[Any] = (),
     ) -> Any:
         tx_id_raw = payload.get("transaction_id")
         if tx_id_raw is None or not str(tx_id_raw).strip():
             return fn()
         tx_id = str(tx_id_raw).strip()
-        digest = self._request_digest(action, payload, frames=frames)
-        cur_epoch = scene.runtime.snapshot().cursor.epoch
-        with scene._tx_lock:
-            if scene._tx_epoch != cur_epoch:
-                scene._tx_epoch = cur_epoch
-                scene._tx_receipts.clear()
-            existing = scene._tx_receipts.get(tx_id)
-            if existing is not None:
-                prev_digest, prev_receipt = existing
-                if prev_digest != digest:
-                    raise RevisionConflict(
-                        f"transaction_id {tx_id!r} was already committed with different parameters",
-                        cursor=scene.runtime.snapshot().cursor,
-                    )
-                scene._tx_receipts.move_to_end(tx_id)
-                return prev_receipt
+        digest = self._request_digest(action, payload, frames=frames, mask_hints=mask_hints)
 
-        receipt = fn()
-        with scene._tx_lock:
-            new_epoch = scene.runtime.snapshot().cursor.epoch
-            if scene._tx_epoch != new_epoch:
-                scene._tx_epoch = new_epoch
-                scene._tx_receipts.clear()
-            scene._tx_receipts[tx_id] = (digest, receipt)
-            while len(scene._tx_receipts) > _MAX_IDEMPOTENCY_ENTRIES:
-                scene._tx_receipts.popitem(last=False)
-        return receipt
+        while True:
+            cur_epoch = scene.runtime.snapshot().cursor.epoch
+            wait_entry: _InFlightTx | None = None
+            leader_entry: _InFlightTx | None = None
+            with scene._tx_lock:
+                if scene._tx_epoch != cur_epoch:
+                    scene._tx_epoch = cur_epoch
+                    scene._tx_receipts.clear()
+                    scene._tx_inflight.clear()
+                existing = scene._tx_receipts.get(tx_id)
+                if existing is not None:
+                    prev_digest, prev_receipt = existing
+                    if prev_digest != digest:
+                        raise RevisionConflict(
+                            f"transaction_id {tx_id!r} was already committed with different parameters",
+                            cursor=scene.runtime.snapshot().cursor,
+                        )
+                    scene._tx_receipts.move_to_end(tx_id)
+                    return copy.deepcopy(prev_receipt)
+                inflight = scene._tx_inflight.get(tx_id)
+                if inflight is not None:
+                    if inflight.digest != digest:
+                        raise RevisionConflict(
+                            f"transaction_id {tx_id!r} is already in flight with different parameters",
+                            cursor=scene.runtime.snapshot().cursor,
+                        )
+                    wait_entry = inflight
+                else:
+                    leader_entry = _InFlightTx(digest, cur_epoch)
+                    scene._tx_inflight[tx_id] = leader_entry
+
+            if wait_entry is not None:
+                wait_entry.event.wait()
+                if wait_entry.error is not None:
+                    raise wait_entry.error
+                return copy.deepcopy(wait_entry.receipt)
+
+            assert leader_entry is not None
+            try:
+                receipt = fn()
+            except BaseException as exc:
+                with scene._tx_lock:
+                    leader_entry.error = exc
+                    if scene._tx_inflight.get(tx_id) is leader_entry:
+                        scene._tx_inflight.pop(tx_id, None)
+                    leader_entry.event.set()
+                raise
+
+            receipt_cur = receipt.get("cursor") if isinstance(receipt, Mapping) else None
+            receipt_epoch = (
+                int(receipt_cur["epoch"])
+                if isinstance(receipt_cur, Mapping) and "epoch" in receipt_cur
+                else cur_epoch
+            )
+            stored_copy = copy.deepcopy(receipt)
+            with scene._tx_lock:
+                new_epoch = scene.runtime.snapshot().cursor.epoch
+                if scene._tx_epoch != new_epoch:
+                    scene._tx_epoch = new_epoch
+                    scene._tx_receipts.clear()
+                    scene._tx_inflight.clear()
+                if receipt_epoch == new_epoch:
+                    scene._tx_receipts[tx_id] = (digest, stored_copy)
+                    while len(scene._tx_receipts) > _MAX_IDEMPOTENCY_ENTRIES:
+                        scene._tx_receipts.popitem(last=False)
+                leader_entry.receipt = stored_copy
+                if scene._tx_inflight.get(tx_id) is leader_entry:
+                    scene._tx_inflight.pop(tx_id, None)
+                leader_entry.event.set()
+            return receipt
 
     # ------------------------------------------------------------------
     # Plane 1 & Plane 2: Closed Orthogonal Write / Query Dispatch
@@ -351,6 +465,7 @@ class SceneService:
             p,
             lambda: execute_write_action(scene, action, p, frames=frames, mask_hints=mask_hints),
             frames=frames,
+            mask_hints=mask_hints,
         )
 
     def dispatch_query(
@@ -384,13 +499,25 @@ class SceneService:
             return _wrap_view(rt.snapshot_dict(cursor=at_cur, expected_cursor=exp_cur), at_cur)
 
         if view_name == "surfels":
-            _, exp_cur = resolve_read_cursors(scene, p)
+            at_cur, exp_cur = resolve_read_cursors(scene, p)
+            head_cur = rt.snapshot().cursor
+            if at_cur is not None and at_cur != head_cur:
+                raise InvalidRequestError(
+                    "surfels view only supports the current HEAD revision",
+                    cursor=head_cur,
+                )
             return _wrap_view(rt.surfels_payload(expected_cursor=exp_cur))
 
         if view_name == "surface_target_view":
-            _, exp_cur = resolve_read_cursors(scene, p)
+            at_cur, exp_cur = resolve_read_cursors(scene, p)
+            head_cur = rt.snapshot().cursor
+            if at_cur is not None and at_cur != head_cur:
+                raise InvalidRequestError(
+                    "surface_target_view only supports the current HEAD revision",
+                    cursor=head_cur,
+                )
             res = rt.surface_target_view(str(p["entity_id"]))
-            if exp_cur is not None and SceneCursor.from_any(res["cursor"]) != exp_cur:
+            if exp_cur is not None and SceneCursor.from_any(res["cursor"], default_scene_id=scene.scene_id) != exp_cur:
                 raise RevisionConflict("Scene changed while fetching surface target view", cursor=rt.snapshot().cursor)
             return _wrap_view(res)
 
@@ -442,7 +569,7 @@ class SceneService:
 
     def changes_since(self, scene_id: str, cursor: SceneCursor | Mapping[str, Any]) -> ChangeEventBatch:
         scene = self._get_scene(scene_id)
-        parsed = SceneCursor.from_any(cursor)
+        parsed = SceneCursor.from_any(cursor, default_scene_id=scene.scene_id)
         return self._to_batch(scene.runtime.changes_since(parsed))
 
     def wait_for_changes(
@@ -454,7 +581,7 @@ class SceneService:
         stop_event: Any = None,
     ) -> ChangeEventBatch:
         scene = self._get_scene(scene_id)
-        parsed = SceneCursor.from_any(cursor)
+        parsed = SceneCursor.from_any(cursor, default_scene_id=scene.scene_id)
 
         class _CombinedStop:
             def __init__(self, a: threading.Event, b: threading.Event, c: Any) -> None:
@@ -484,7 +611,11 @@ class SceneService:
     ) -> Iterator[ChangeEventBatch]:
         """Yield live committed change batches for ``scene_id`` until stopped, closed, or timed out."""
         scene = self._get_scene(scene_id)
-        cursor = SceneCursor.from_any(from_cursor) if from_cursor is not None else scene.runtime.snapshot().cursor
+        cursor = (
+            SceneCursor.from_any(from_cursor, default_scene_id=scene.scene_id)
+            if from_cursor is not None
+            else scene.runtime.snapshot().cursor
+        )
         deadline = (time.monotonic() + float(timeout_s)) if timeout_s is not None else None
         poll_s = max(0.02, float(poll_interval_s))
 
@@ -497,7 +628,10 @@ class SceneService:
                 if rem <= 0:
                     break
                 wait_s = min(wait_s, rem)
-            batch = self.wait_for_changes(scene_id, cursor, timeout_s=wait_s, stop_event=stop_event)
+            try:
+                batch = self.wait_for_changes(scene_id, cursor, timeout_s=wait_s, stop_event=stop_event)
+            except SceneNotFoundError:
+                break
             if batch.resnapshot_required or batch.changes or batch.cursor != cursor:
                 cursor = batch.cursor
                 yield batch

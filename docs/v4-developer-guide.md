@@ -6,7 +6,7 @@ EvidenceScene is a **stateful spatial state service** (**One Spatial State, Two 
 
 Instead of wrapping a camera feed in a stateless frame-diff helper, EvidenceScene maintains a **live, versioned spatial state** (`SceneStore`) with two-level observation/substep cursors that multiple asynchronous clients share concurrently:
 - **Producers** push calibrated RGB-D frames, 4D tracking updates, robot held/released events, and operator target selections (`scene.writer`).
-- **Planning agents** (such as SIRA) issue strictly read-only, cursor-pinned spatial queries on demand (`scene.queries`).
+- **Planning agents & controllers** issue strictly read-only, cursor-pinned spatial queries on demand (`scene.queries`).
 - **Human 3D viewers** read geometry, surfels, and 2D projections at their own display rate (`scene.viewer`).
 - **Reactive subscribers** watch committed revisions and 4D physical events (`scene.watcher`).
 
@@ -52,7 +52,7 @@ evidencescene status --url http://127.0.0.1:8765
 
 | Use case | How to connect | RGB-D transport |
 | --- | --- | --- |
-| In-process simulator / SIRA / pytest | `service = SceneService(); client = SceneClient.in_process(service)` | Zero-copy in-process NumPy references |
+| In-process simulator / controller / pytest | `service = SceneService(); client = SceneClient.in_process(service)` | Zero-copy in-process NumPy references |
 | Same-host multi-process robot (camera driver + viewer + agent) | `evidencescene serve --unix-socket /tmp/es.sock` + `SceneClient.connect("unix:///tmp/es.sock")` (or `http://127.0.0.1:8765`) | Zero-copy POSIX Shared Memory (`application/vnd.evidencescene.frames+shm+json`) |
 | Cross-host workstation / remote viewer or planner | `evidencescene serve --host 0.0.0.0 --port 8765` + `SceneClient.connect("http://<host>:8765")` | Raw length-prefixed binary framing (`application/vnd.evidencescene.frames+bin`) |
 

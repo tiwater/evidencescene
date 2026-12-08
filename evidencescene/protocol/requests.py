@@ -8,7 +8,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import math
+from types import MappingProxyType
 from typing import Any
+
+
+def _freeze_mappings(obj: Any) -> Any:
+    if isinstance(obj, Mapping):
+        return MappingProxyType({str(k): _freeze_mappings(v) for k, v in obj.items()})
+    if isinstance(obj, tuple):
+        return tuple(_freeze_mappings(v) for v in obj)
+    if isinstance(obj, list):
+        return [_freeze_mappings(v) for v in obj]
+    return obj
 
 CONTACT_MODES: frozenset[str] = frozenset(
     {
@@ -22,12 +34,42 @@ CONTACT_MODES: frozenset[str] = frozenset(
 )
 
 
+def _req_finite(name: str, val: Any) -> float:
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"{name} must be finite, got {val!r}")
+    return f
+
+
+def _req_pos(name: str, val: Any) -> float:
+    f = _req_finite(name, val)
+    if f <= 0.0:
+        raise ValueError(f"{name} must be positive, got {val!r}")
+    return f
+
+
+def _req_nonneg(name: str, val: Any) -> float:
+    f = _req_finite(name, val)
+    if f < 0.0:
+        raise ValueError(f"{name} must be non-negative, got {val!r}")
+    return f
+
+
 def _opt_float(val: Any) -> float | None:
-    return float(val) if val is not None else None
+    if val is None:
+        return None
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"Expected finite float, got {val!r}")
+    return f
 
 
 def _opt_int(val: Any) -> int | None:
-    return int(val) if val is not None else None
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        raise ValueError(f"Expected integer, got bool {val!r}")
+    return int(val)
 
 
 def _opt_str(val: Any) -> str | None:
@@ -37,18 +79,30 @@ def _opt_str(val: Any) -> str | None:
 def _opt_xy(val: Sequence[Any] | None) -> tuple[float, float] | None:
     if val is None:
         return None
-    return (float(val[0]), float(val[1]))
+    if len(val) != 2:
+        raise ValueError(f"Expected 2-element XY vector, got {val!r}")
+    x, y = float(val[0]), float(val[1])
+    if not (math.isfinite(x) and math.isfinite(y)):
+        raise ValueError(f"XY vector must be finite, got {val!r}")
+    return (x, y)
 
 
 def _opt_xyz(val: Sequence[Any] | None) -> tuple[float, float, float] | None:
     if val is None:
         return None
-    return (float(val[0]), float(val[1]), float(val[2]))
+    if len(val) != 3:
+        raise ValueError(f"Expected 3-element XYZ vector, got {val!r}")
+    x, y, z = float(val[0]), float(val[1]), float(val[2])
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+        raise ValueError(f"XYZ vector must be finite, got {val!r}")
+    return (x, y, z)
 
 
 def _opt_uv(val: Sequence[Any] | None) -> tuple[int, int] | None:
     if val is None:
         return None
+    if len(val) != 2:
+        raise ValueError(f"Expected 2-element pixel UV, got {val!r}")
     return (int(val[0]), int(val[1]))
 
 
@@ -57,7 +111,10 @@ def _opt_bounds4(val: Sequence[Any] | None) -> tuple[float, float, float, float]
         return None
     if len(val) != 4:
         raise ValueError(f"Expected 4-element XY bounds, got {val!r}")
-    return (float(val[0]), float(val[1]), float(val[2]), float(val[3]))
+    out = (float(val[0]), float(val[1]), float(val[2]), float(val[3]))
+    if not all(math.isfinite(v) for v in out):
+        raise ValueError(f"XY bounds must be finite, got {val!r}")
+    return out
 
 
 def _opt_se3(val: Any) -> tuple[tuple[float, float, float, float], ...] | None:
@@ -66,7 +123,15 @@ def _opt_se3(val: Any) -> tuple[tuple[float, float, float, float], ...] | None:
     rows = val.tolist() if hasattr(val, "tolist") and callable(val.tolist) else list(val)
     if len(rows) != 4:
         raise ValueError(f"Expected 4x4 SE(3) matrix, got {len(rows)} rows")
-    return tuple((float(r[0]), float(r[1]), float(r[2]), float(r[3])) for r in rows)
+    out: list[tuple[float, float, float, float]] = []
+    for r in rows:
+        if len(r) != 4:
+            raise ValueError(f"Expected 4x4 SE(3) matrix row of length 4, got {len(r)}")
+        vals = (float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+        if not all(math.isfinite(v) for v in vals):
+            raise ValueError("SE(3) matrix must contain finite entries")
+        out.append(vals)
+    return tuple(out)
 
 
 @dataclass(frozen=True)
@@ -86,6 +151,19 @@ class IngestConfig:
     entity_graph_mode: str = "auto"
     far_plane_is_free_space: bool | None = None
     drop_stale_observation: bool = False
+
+    def __post_init__(self) -> None:
+        if isinstance(self.stride, bool) or int(self.stride) < 1:
+            raise ValueError(f"IngestConfig.stride must be an integer >= 1, got {self.stride!r}")
+        object.__setattr__(self, "stride", int(self.stride))
+        if self.tracking_entity_ids is not None:
+            object.__setattr__(self, "tracking_entity_ids", tuple(str(x) for x in self.tracking_entity_ids))
+        egm = str(self.entity_graph_mode or "auto").strip().lower()
+        if egm not in ("auto", "hybrid", "mask_free", "mask_assisted"):
+            raise ValueError(
+                f"Unsupported entity_graph_mode {egm!r}; expected 'auto', 'hybrid', 'mask_free', or 'mask_assisted'"
+            )
+        object.__setattr__(self, "entity_graph_mode", egm)
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -140,6 +218,14 @@ class TrackConfig:
     stride: int = 4
     retain_frames: bool = False
 
+    def __post_init__(self) -> None:
+        if self.entity_ids is not None:
+            object.__setattr__(self, "entity_ids", tuple(str(x) for x in self.entity_ids))
+        object.__setattr__(self, "roi_radius_m", _req_pos("roi_radius_m", self.roi_radius_m))
+        if isinstance(self.stride, bool) or int(self.stride) < 1:
+            raise ValueError(f"TrackConfig.stride must be an integer >= 1, got {self.stride!r}")
+        object.__setattr__(self, "stride", int(self.stride))
+
     @property
     def effective_detect_intruders(self) -> bool:
         if self.detect_intruders is not None:
@@ -151,7 +237,7 @@ class TrackConfig:
             "clock_id": self.clock_id,
             "observation_ns": _opt_int(self.observation_ns),
             "entity_ids": list(self.entity_ids) if self.entity_ids is not None else None,
-            "detect_intruders": self.effective_detect_intruders,
+            "detect_intruders": bool(self.detect_intruders) if self.detect_intruders is not None else None,
             "fast": bool(self.fast),
             "roi_radius_m": float(self.roi_radius_m),
             "stride": int(self.stride),
@@ -167,7 +253,7 @@ class TrackConfig:
             clock_id=_opt_str(payload.get("clock_id")),
             observation_ns=_opt_int(payload.get("observation_ns")),
             entity_ids=tuple(str(x) for x in eids) if eids is not None else None,
-            detect_intruders=bool(raw_di) if raw_di is not None else (not fast),
+            detect_intruders=bool(raw_di) if raw_di is not None else None,
             fast=fast,
             roi_radius_m=float(payload.get("roi_radius_m", 0.18)),
             stride=int(payload.get("stride", 4)),
@@ -323,6 +409,8 @@ class LifecycleUpdate:
             object.__setattr__(self, "world_xyz_m", _opt_xyz(self.world_xyz_m))
         if self.station_xyyaw is not None:
             object.__setattr__(self, "station_xyyaw", _opt_xyz(self.station_xyyaw))
+        if self.metrics is not None:
+            object.__setattr__(self, "metrics", _freeze_mappings(self.metrics))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -396,16 +484,33 @@ class ReceptacleSpec:
     expand_footprint: bool = False
 
     def __post_init__(self) -> None:
+        rid = str(self.receptacle_id).strip()
+        if not rid:
+            raise ValueError("ReceptacleSpec.receptacle_id must be a non-empty string")
+        object.__setattr__(self, "receptacle_id", rid)
         if self.bounds_xy_m is not None:
             object.__setattr__(self, "bounds_xy_m", _opt_bounds4(self.bounds_xy_m))
         if self.center_world_xyz_m is not None:
             object.__setattr__(self, "center_world_xyz_m", _opt_xyz(self.center_world_xyz_m))
         if self.half_extents_xy_m is not None:
-            object.__setattr__(self, "half_extents_xy_m", _opt_xy(self.half_extents_xy_m))
+            he = _opt_xy(self.half_extents_xy_m)
+            assert he is not None
+            if he[0] <= 0.0 or he[1] <= 0.0:
+                raise ValueError(f"half_extents_xy_m must be positive, got {he!r}")
+            object.__setattr__(self, "half_extents_xy_m", he)
+        if self.floor_z_m is not None:
+            object.__setattr__(self, "floor_z_m", _req_finite("floor_z_m", self.floor_z_m))
+        if self.rim_z_m is not None:
+            object.__setattr__(self, "rim_z_m", _req_finite("rim_z_m", self.rim_z_m))
+        if self.support_plane_z_m is not None:
+            object.__setattr__(self, "support_plane_z_m", _req_finite("support_plane_z_m", self.support_plane_z_m))
+        if self.wall_peel_m is not None:
+            object.__setattr__(self, "wall_peel_m", _req_nonneg("wall_peel_m", self.wall_peel_m))
         if self.seed_world_xyz_m is not None:
             object.__setattr__(self, "seed_world_xyz_m", _opt_xyz(self.seed_world_xyz_m))
         if self.polygon_xy_m is not None:
-            object.__setattr__(self, "polygon_xy_m", tuple((float(p[0]), float(p[1])) for p in self.polygon_xy_m))
+            pts = tuple(_opt_xy(p) for p in self.polygon_xy_m)
+            object.__setattr__(self, "polygon_xy_m", pts)
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -466,6 +571,21 @@ class RegionMergeParams:
     dedup_radius_m: float = 0.045
     clock_id: str | None = None
     observation_ns: int | None = None
+
+    def __post_init__(self) -> None:
+        rid = str(self.region_id).strip()
+        if not rid:
+            raise ValueError("RegionMergeParams.region_id must be a non-empty string")
+        object.__setattr__(self, "region_id", rid)
+        if self.max_age_revisions is not None:
+            mar = _opt_int(self.max_age_revisions)
+            assert mar is not None
+            if mar < 0:
+                raise ValueError(f"max_age_revisions must be non-negative, got {mar!r}")
+            object.__setattr__(self, "max_age_revisions", mar)
+        if self.plane_z_m is not None:
+            object.__setattr__(self, "plane_z_m", _req_finite("plane_z_m", self.plane_z_m))
+        object.__setattr__(self, "dedup_radius_m", _req_nonneg("dedup_radius_m", self.dedup_radius_m))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -682,6 +802,17 @@ class PixelQueryItem:
     v: float
     patch_radius_px: int = 2
 
+    def __post_init__(self) -> None:
+        cid = str(self.camera_id).strip()
+        if not cid:
+            raise ValueError("PixelQueryItem.camera_id must be a non-empty string")
+        object.__setattr__(self, "camera_id", cid)
+        object.__setattr__(self, "u", _req_finite("u", self.u))
+        object.__setattr__(self, "v", _req_finite("v", self.v))
+        if isinstance(self.patch_radius_px, bool) or int(self.patch_radius_px) < 0:
+            raise ValueError(f"patch_radius_px must be a non-negative integer, got {self.patch_radius_px!r}")
+        object.__setattr__(self, "patch_radius_px", int(self.patch_radius_px))
+
     def to_payload(self) -> dict[str, Any]:
         return {
             "camera_id": str(self.camera_id),
@@ -707,16 +838,36 @@ class RoiChangeQuery:
     center_xyz_m: tuple[float, float, float]
     radius_m: float
     camera_ids: tuple[str, ...] | None = None
-    depth_change_threshold_m: float = 0.008
-    appearance_change_threshold: float = 8.0
-    normal_change_threshold_deg: float = 18.0
-    min_visible_pixels: int = 12
+    depth_change_threshold_m: float = 0.006
+    appearance_change_threshold: float = 0.14
+    normal_change_threshold_deg: float = 12.0
+    min_visible_pixels: int = 8
     occluder_margin_m: float = 0.015
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "center_xyz_m", _opt_xyz(self.center_xyz_m))
+        object.__setattr__(self, "radius_m", _req_pos("radius_m", self.radius_m))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
+        object.__setattr__(
+            self,
+            "depth_change_threshold_m",
+            _req_nonneg("depth_change_threshold_m", self.depth_change_threshold_m),
+        )
+        app_thr = _req_nonneg("appearance_change_threshold", self.appearance_change_threshold)
+        if app_thr > 1.0:
+            raise ValueError(
+                f"appearance_change_threshold must be in [0.0, 1.0] (1 - Lab similarity), got {app_thr!r}"
+            )
+        object.__setattr__(self, "appearance_change_threshold", app_thr)
+        norm_thr = _req_nonneg("normal_change_threshold_deg", self.normal_change_threshold_deg)
+        if norm_thr > 180.0:
+            raise ValueError(f"normal_change_threshold_deg must be in [0.0, 180.0], got {norm_thr!r}")
+        object.__setattr__(self, "normal_change_threshold_deg", norm_thr)
+        if isinstance(self.min_visible_pixels, bool) or int(self.min_visible_pixels) < 1:
+            raise ValueError(f"min_visible_pixels must be >= 1, got {self.min_visible_pixels!r}")
+        object.__setattr__(self, "min_visible_pixels", int(self.min_visible_pixels))
+        object.__setattr__(self, "occluder_margin_m", _req_nonneg("occluder_margin_m", self.occluder_margin_m))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -739,10 +890,10 @@ class RoiChangeQuery:
             center_xyz_m=c,
             radius_m=float(payload["radius_m"]),
             camera_ids=tuple(str(x) for x in cams) if cams is not None else None,
-            depth_change_threshold_m=float(payload.get("depth_change_threshold_m", 0.008)),
-            appearance_change_threshold=float(payload.get("appearance_change_threshold", 8.0)),
-            normal_change_threshold_deg=float(payload.get("normal_change_threshold_deg", 18.0)),
-            min_visible_pixels=int(payload.get("min_visible_pixels", 12)),
+            depth_change_threshold_m=float(payload.get("depth_change_threshold_m", 0.006)),
+            appearance_change_threshold=float(payload.get("appearance_change_threshold", 0.14)),
+            normal_change_threshold_deg=float(payload.get("normal_change_threshold_deg", 12.0)),
+            min_visible_pixels=int(payload.get("min_visible_pixels", 8)),
             occluder_margin_m=float(payload.get("occluder_margin_m", 0.015)),
         )
 
@@ -771,12 +922,36 @@ class DropSlotQueryParams:
 
     def __post_init__(self) -> None:
         if self.item_footprint_xy_m is not None:
-            object.__setattr__(self, "item_footprint_xy_m", _opt_xy(self.item_footprint_xy_m))
+            fp = _opt_xy(self.item_footprint_xy_m)
+            assert fp is not None
+            if fp[0] <= 0.0 or fp[1] <= 0.0:
+                raise ValueError(f"item_footprint_xy_m must be positive, got {fp!r}")
+            object.__setattr__(self, "item_footprint_xy_m", fp)
+        if self.item_yaw_rad is not None:
+            object.__setattr__(self, "item_yaw_rad", _req_finite("item_yaw_rad", self.item_yaw_rad))
+        if isinstance(self.max_slots, bool) or int(self.max_slots) < 1:
+            raise ValueError(f"max_slots must be an integer >= 1, got {self.max_slots!r}")
+        object.__setattr__(self, "max_slots", int(self.max_slots))
+        object.__setattr__(self, "min_wall_margin_m", _req_nonneg("min_wall_margin_m", self.min_wall_margin_m))
+        object.__setattr__(self, "min_clearance_m", _req_nonneg("min_clearance_m", self.min_clearance_m))
+        if self.max_stack_height_m is not None:
+            object.__setattr__(self, "max_stack_height_m", _req_pos("max_stack_height_m", self.max_stack_height_m))
         if self.reachable_xy_bounds_m is not None:
             object.__setattr__(self, "reachable_xy_bounds_m", _opt_bounds4(self.reachable_xy_bounds_m))
         if self.reachable_circles_xy_m is not None:
             norm_c = self.normalize_circles(self.reachable_circles_xy_m)
-            object.__setattr__(self, "reachable_circles_xy_m", tuple(norm_c) if norm_c is not None else None)
+            object.__setattr__(
+                self,
+                "reachable_circles_xy_m",
+                tuple(_freeze_mappings(c) for c in norm_c) if norm_c is not None else None,
+            )
+        if self.direction is not None:
+            d_norm = str(self.direction).strip().lower()
+            if d_norm not in ("front", "back", "left", "right", "center"):
+                raise ValueError(
+                    f"Unsupported direction {d_norm!r}; expected 'front', 'back', 'left', 'right', or 'center'"
+                )
+            object.__setattr__(self, "direction", d_norm)
         pack_mode = str(self.packing_mode or "balanced").strip().lower()
         if pack_mode not in ("balanced", "tight", "auto"):
             raise ValueError(f"Unsupported packing_mode {pack_mode!r}; expected 'balanced', 'tight', or 'auto'")

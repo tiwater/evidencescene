@@ -258,7 +258,7 @@ def test_protocol_layer0_pure_stdlib_and_roundtrip_all_specs():
 
     # Algebraic query unions: Clearance, Verification, Precision
     for cq in (
-        SweptPathQuery(waypoints=([0.0, 0.0, 0.1], [0.1, 0.0, 0.1]), step_m=0.012, unknown_policy="optimistic"),
+        SweptPathQuery(waypoints=([0.0, 0.0, 0.1], [0.1, 0.0, 0.1]), step_m=0.012, unknown_policy="allow_unknown_with_ratio"),
         CorridorQuery(start_xyz_m=(0.0, 0.0, 0.2), target_xyz_m=(0.0, 0.0, 0.05), corridor_radius_m=0.03),
         ToolTipQuery(tool_center_xyz_m=(0.0, 0.0, 0.05), jaw_span_m=0.06),
         WholeArmTrajectoryQuery(

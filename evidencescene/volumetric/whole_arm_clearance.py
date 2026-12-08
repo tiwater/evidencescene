@@ -25,6 +25,7 @@ from scipy.spatial.transform import Rotation, Slerp
 
 from evidencescene.volumetric.clearance_primitives import (
     HELD_OBB_FRAMES,
+    UNKNOWN_POLICIES,
     Capsule3D,
     SweptCollisionVerdict,
     SweptSegmentResult,
@@ -121,8 +122,10 @@ def evaluate_whole_arm_clearance(
 ) -> SweptCollisionVerdict:
     """Evaluate tri-state 3D whole-arm swept clearance against a snapshot's occupied field & views."""
     t0 = time.perf_counter()
-    if unknown_policy not in ("conservative", "optimistic"):
-        raise ValueError(f"Unsupported unknown_policy {unknown_policy!r}; expected 'conservative' or 'optimistic'")
+    if unknown_policy not in UNKNOWN_POLICIES:
+        raise ValueError(
+            f"Unsupported unknown_policy {unknown_policy!r}; expected one of {sorted(UNKNOWN_POLICIES)}"
+        )
     if held_obb_frame not in HELD_OBB_FRAMES:
         raise ValueError(f"Unsupported held_obb_frame {held_obb_frame!r}; expected 'world' or 'tool'")
     max_rot_limit = float(max_link_rotation_rad)
@@ -352,15 +355,23 @@ def evaluate_whole_arm_clearance(
                     seg_chord_exceeded = True
 
         eff_disp = max_disp
+        n_rot_min = 1
         if eff_wps is not None:
             T0_s = eff_wps[seg_idx]
             T1_s = eff_wps[seg_idx + 1] if len(eff_wps) > 1 else eff_wps[0]
             t_len = float(np.linalg.norm(T1_s[:3, 3] - T0_s[:3, 3]))
             dR_s = T0_s[:3, :3].T @ T1_s[:3, :3]
             ang_s = float(math.acos(float(np.clip(0.5 * (dR_s[0, 0] + dR_s[1, 1] + dR_s[2, 2] - 1.0), -1.0, 1.0))))
-            eff_disp = max(eff_disp, t_len, ang_s * held_bound_r)
+            held_rot_r = (
+                (float(np.linalg.norm(held_c_local)) + held_bound_r)
+                if held_c_local is not None
+                else held_bound_r
+            )
+            eff_disp = max(eff_disp, t_len, ang_s * held_rot_r)
+            if held_obb is not None and ang_s > 1e-6:
+                n_rot_min = max(2, int(math.ceil(ang_s / 0.12)) + 1)
 
-        n_sub = 1 if eff_disp <= 1e-9 else max(2, int(math.ceil(eff_disp / eff_step)) + 1)
+        n_sub = 1 if (eff_disp <= 1e-9 and n_rot_min <= 1) else max(2, n_rot_min, int(math.ceil(eff_disp / eff_step)) + 1)
         alphas = np.linspace(0.0, 1.0, n_sub, dtype=np.float64)
         for a in alphas:
             a_f = float(a)
@@ -402,7 +413,8 @@ def evaluate_whole_arm_clearance(
 
     spine_chunks: list[np.ndarray] = []
     spine_rads: list[np.ndarray] = []
-    spine_pose_ids: list[np.ndarray] = []
+    spine_ranges: list[tuple[int, int]] = []
+    spine_cursor = 0
     probe_chunks: list[np.ndarray] = []
     probe_ranges: list[tuple[int, int]] = []
     probe_cursor = 0
@@ -410,13 +422,15 @@ def evaluate_whole_arm_clearance(
 
     for pi, caps in enumerate(pose_slices):
         p_probes: list[np.ndarray] = []
+        sp_start = spine_cursor
         for c in caps:
             max_rad = max(max_rad, float(c.radius_m))
             sp = c.spine_samples_local(step_m=spine_step)
             spine_chunks.append(sp)
             spine_rads.append(np.full((len(sp),), float(c.radius_m), dtype=np.float64))
-            spine_pose_ids.append(np.full((len(sp),), pi, dtype=np.int32))
+            spine_cursor += len(sp)
             p_probes.append(c.shell_probes_local(step_m=probe_step))
+        spine_ranges.append((sp_start, spine_cursor))
         if len(held_probes_local) and rots_all is not None and trans_all is not None:
             p_probes.append((rots_all[pi] @ held_probes_local.T).T + trans_all[pi][None, :])
         pr_cat = np.vstack(p_probes)
@@ -427,16 +441,15 @@ def evaluate_whole_arm_clearance(
     if tree is not None and spine_chunks:
         all_spine = np.vstack(spine_chunks)
         all_rads = np.concatenate(spine_rads)
-        all_pids = np.concatenate(spine_pose_ids)
         dub = max(0.12, max_rad + float(safety_margin_m) + half_vox + 0.05)
         dists, idxs = tree.query(all_spine, k=1, distance_upper_bound=dub)
         clrs = dists - all_rads - half_vox
         for pi in range(p_tot):
-            mask_p = all_pids == pi
-            if not np.any(mask_p):
+            sp0, sp1 = spine_ranges[pi]
+            if sp1 <= sp0:
                 continue
-            c_p = clrs[mask_p]
-            i_p = idxs[mask_p]
+            c_p = clrs[sp0:sp1]
+            i_p = idxs[sp0:sp1]
             arg_m = int(np.argmin(c_p))
             c_min = float(c_p[arg_m])
             pose_min_clear[pi] = c_min
@@ -490,9 +503,17 @@ def evaluate_whole_arm_clearance(
         active_views,
         ray_free_margin_m=ray_free_margin_m,
     )
-    if (excl_obbs or excl_spheres or (goal_excl_r > 0.0 and excluded_goal_voxels > 0)) and np.any(~free_flat_all):
+    if (
+        active_views
+        and (((excl_obbs or excl_spheres) and excluded_held_voxels > 0) or (goal_excl_r > 0.0 and excluded_goal_voxels > 0))
+        and np.any(~free_flat_all)
+    ):
         unfree_idx = np.flatnonzero(~free_flat_all)
-        self_occ = _mask_in_held_excluded_volumes(probes_flat[unfree_idx])
+        self_occ = (
+            _mask_in_held_excluded_volumes(probes_flat[unfree_idx])
+            if ((excl_obbs or excl_spheres) and excluded_held_voxels > 0)
+            else np.zeros((len(unfree_idx),), dtype=bool)
+        )
         if goal_excl_r > 0.0 and excluded_goal_voxels > 0:
             self_occ |= np.sum((probes_flat[unfree_idx] - goal_ref_xyz[None, :]) ** 2, axis=1) <= ((goal_excl_r + 0.010) ** 2)
         if np.any(self_occ):
@@ -627,11 +648,18 @@ def evaluate_whole_arm_clearance(
             prev_alpha = max(0.0, stop_alpha - (1.0 / max(1, n_poses - 1)))
             first_unknown_seg = seg_idx
             first_unknown_dist = seg_start_dist + prev_alpha * seg_len
-        if unknown_policy == "conservative" and seg_chord_exceeded and first_chord_seg is None:
+        if seg_chord_exceeded and first_chord_seg is None:
             first_chord_seg = seg_idx
             first_chord_dist = seg_start_dist
 
     overall_free_ratio = free_probes_all / float(max(1, total_probes_all))
+    unk_candidates: list[float] = []
+    if unknown_policy == "conservative" and first_unknown_dist is not None:
+        unk_candidates.append(first_unknown_dist)
+    if first_chord_dist is not None:
+        unk_candidates.append(first_chord_dist)
+    earliest_unk_dist: float | None = min(unk_candidates) if unk_candidates else None
+
     if first_collision_seg is not None:
         overall_decision = "blocked"
         overall_reason = "whole_arm_collision_with_measured_surface"
@@ -639,27 +667,35 @@ def evaluate_whole_arm_clearance(
         first_block_xyz: tuple[float, float, float] | None = first_collision_xyz
         blocking_eid: str | None = first_collision_eid
         assert first_collision_dist is not None
-        safe_dist = (
-            min(first_collision_dist, first_unknown_dist)
-            if (unknown_policy == "conservative" and first_unknown_dist is not None)
-            else first_collision_dist
-        )
-    elif unknown_policy == "conservative" and (
-        first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)
+        safe_dist = min(first_collision_dist, earliest_unk_dist) if earliest_unk_dist is not None else first_collision_dist
+    elif (
+        (unknown_policy == "conservative" and (first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)))
+        or (unknown_policy == "allow_unknown_with_ratio" and overall_free_ratio < float(min_observed_free_ratio))
+        or first_chord_seg is not None
     ):
         overall_decision = "unknown"
-        overall_reason = "whole_arm_trajectory_enters_unobserved_space"
-        first_block_seg = first_unknown_seg
+        has_obs_unk = (
+            (unknown_policy == "conservative" and (first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)))
+            or (unknown_policy == "allow_unknown_with_ratio" and overall_free_ratio < float(min_observed_free_ratio))
+        )
+        obs_unk_d = first_unknown_dist if (unknown_policy == "conservative" and first_unknown_dist is not None) else 0.0
+        chord_earlier = first_chord_seg is not None and (
+            not has_obs_unk or (first_chord_dist is not None and first_chord_dist <= obs_unk_d)
+        )
+        if chord_earlier:
+            overall_reason = "whole_arm_keyframe_rotation_exceeds_chord_bound"
+            first_block_seg = first_chord_seg
+            safe_dist = first_chord_dist if first_chord_dist is not None else 0.0
+        else:
+            overall_reason = (
+                "whole_arm_trajectory_enters_unobserved_space"
+                if (unknown_policy == "conservative" and first_unknown_seg is not None)
+                else "insufficient_observed_free_coverage"
+            )
+            first_block_seg = first_unknown_seg if unknown_policy == "conservative" else None
+            safe_dist = first_unknown_dist if (unknown_policy == "conservative" and first_unknown_dist is not None) else 0.0
         first_block_xyz = None
         blocking_eid = None
-        safe_dist = first_unknown_dist if first_unknown_dist is not None else 0.0
-    elif unknown_policy == "conservative" and first_chord_seg is not None:
-        overall_decision = "unknown"
-        overall_reason = "whole_arm_keyframe_rotation_exceeds_chord_bound"
-        first_block_seg = first_chord_seg
-        first_block_xyz = None
-        blocking_eid = None
-        safe_dist = first_chord_dist if first_chord_dist is not None else 0.0
     else:
         overall_decision = "clear"
         overall_reason = "whole_arm_trajectory_verified_observed_free"
@@ -729,6 +765,8 @@ def evaluate_whole_arm_clearance(
         reobservation_hint=reobs_hint,
         latency_ms=float(elapsed_ms),
         reason=overall_reason,
+        collision_phase=collision_phase,
+        distance_to_goal_m=round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
         metrics=MappingProxyType(
             {
                 "query_kind": "whole_arm",

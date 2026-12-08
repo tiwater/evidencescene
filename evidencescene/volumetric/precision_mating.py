@@ -510,19 +510,21 @@ def extract_bimodal_foreground(
         for v_other in vis_view_objs:
             u_o, v_o, z_o = v_other.project_world_points(fused_pts)
             ho, wo = v_other.height, v_other.width
+            u_center = np.rint(u_o)
+            v_center = np.rint(v_o)
             in_o = (
                 (z_o >= v_other.min_depth_m)
                 & (z_o <= v_other.max_depth_m)
-                & (u_o >= 1.0)
-                & (u_o < float(wo - 1))
-                & (v_o >= 1.0)
-                & (v_o < float(ho - 1))
+                & (u_center >= 1)
+                & (u_center < wo - 1)
+                & (v_center >= 1)
+                & (v_center < ho - 1)
             )
             if not np.any(in_o):
                 continue
             idx_o = np.flatnonzero(in_o)
-            ui = np.rint(u_o[idx_o]).astype(np.int32)
-            vi = np.rint(v_o[idx_o]).astype(np.int32)
+            ui = u_center[idx_o].astype(np.intp)
+            vi = v_center[idx_o].astype(np.intp)
             # Check 3x3 neighborhood minimum observed depth so sub-pixel thin edges are never falsely carved
             z_min_3x3 = np.full((len(idx_o),), np.inf, dtype=np.float64)
             any_val = np.zeros((len(idx_o),), dtype=bool)

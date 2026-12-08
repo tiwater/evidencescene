@@ -52,7 +52,10 @@ class SerializationObservabilityMixin:
         if expected is None:
             return
         if isinstance(expected, Mapping):
-            expected = SceneCursor(**expected)
+            try:
+                expected = SceneCursor.from_any(expected, default_scene_id=snap.cursor.scene_id)
+            except (TypeError, ValueError, KeyError) as exc:
+                raise RevisionConflict("Refresh the scene before using this revision", cursor=snap.cursor) from exc
         if (not isinstance(expected, SceneCursor) or type(expected.epoch) is not int
                 or type(expected.revision) is not int or expected != snap.cursor):
             raise RevisionConflict("Refresh the scene before using this revision", cursor=snap.cursor)

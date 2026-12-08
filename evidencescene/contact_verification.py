@@ -248,6 +248,7 @@ class SpatialContactVerification:
     evidence_source: str
     contract_version: str = CONTACT_VERIFICATION_CONTRACT_VERSION
     hardware_approval: bool = False
+    reobservation_hint: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -279,6 +280,7 @@ class SpatialContactVerification:
             "cursor": self.cursor,
             "evidence_source": self.evidence_source,
             "hardware_approval": False,
+            "reobservation_hint": dict(self.reobservation_hint) if self.reobservation_hint is not None else None,
         }
 
 
@@ -702,7 +704,7 @@ def verify_contact_against_snapshot(
                 corroborating_cameras=conflict_cams,
                 recommended_action="reconcile_multiview_calibration_or_transient_occluder",
                 detail=(
-                    f"Conflicting multi-view depth rays at {list(np.round(query_xyz, 4))}: "
+                    f"Conflicting multi-view depth rays at {np.round(query_xyz, 4).tolist()}: "
                     f"surface_cameras={list(ray_info['surface_cameras'])} vs "
                     f"free_cameras={list(ray_info['free_cameras'])}."
                 ),
@@ -725,7 +727,7 @@ def verify_contact_against_snapshot(
                 corroborating_cameras=ray_info["free_cameras"],
                 recommended_action="reconcile_sensor_or_unseen_snag",
                 detail=(
-                    f"Host reported `{obs.post_stop_state}` at {list(np.round(query_xyz, 4))}, "
+                    f"Host reported `{obs.post_stop_state}` at {np.round(query_xyz, 4).tolist()}, "
                     f"but calibrated depth ray(s) {list(ray_info['free_cameras'])} observed free space{stale_note}."
                 ),
                 cursor=cur_dict,
@@ -747,7 +749,7 @@ def verify_contact_against_snapshot(
                     corroborating_cameras=corroborating_cams,
                     recommended_action="verify_contact_frame_and_force_direction",
                     detail=(
-                        f"Contact at {list(np.round(query_xyz, 4))} is near `{nearest_id or 'depth_ray'}`, "
+                        f"Contact at {np.round(query_xyz, 4).tolist()} is near `{nearest_id or 'depth_ray'}`, "
                         f"but push direction points away from outward surface normal (opp_cos={opp_cos:.3f})."
                     ),
                     cursor=cur_dict,
@@ -766,7 +768,7 @@ def verify_contact_against_snapshot(
                 corroborating_cameras=corroborating_cams,
                 recommended_action="proceed_compliant_stage",
                 detail=(
-                    f"Contact at {list(np.round(query_xyz, 4))} corroborated by measured surface "
+                    f"Contact at {np.round(query_xyz, 4).tolist()} corroborated by measured surface "
                     f"{nearest_id or 'depth_ray'} (d={nearest_dist if nearest_dist is not None else 0.0:.4f} m)."
                 ),
                 cursor=cur_dict,
@@ -785,11 +787,24 @@ def verify_contact_against_snapshot(
             corroborating_cameras=corroborating_cams,
             recommended_action="acquire_unoccluded_view_or_operator_review",
             detail=(
-                f"Contact reported at {list(np.round(query_xyz, 4))} lies in an occluded or uninspected "
+                f"Contact reported at {np.round(query_xyz, 4).tolist()} lies in an occluded or uninspected "
                 "region (`observability=unknown`); abstaining from surface fabrication."
             ),
             cursor=cur_dict,
             evidence_source=ev_src,
+            reobservation_hint={
+                "missing_evidence": ["unoccluded_contact_point_view"],
+                "target_entity_id": obs.expected_target_id or nearest_id,
+                "region_id": None,
+                "recommended_camera_role": "mobile",
+                "recommended_camera_id": None,
+                "recommended_viewpoint_xyz_m": [
+                    round(float(query_xyz[0]), 4),
+                    round(float(query_xyz[1]), 4),
+                    round(float(query_xyz[2]) + 0.25, 4),
+                ],
+                "reason": "Contact point lies in occluded or unobserved space; acquire an unoccluded calibrated view.",
+            },
         )
 
     if obs.post_stop_state == "contact_lost":
@@ -845,7 +860,7 @@ def verify_contact_against_snapshot(
             corroborating_cameras=corroborating_cams,
             recommended_action="verify_contact_sensor_and_refresh_surface",
             detail=(
-                f"Host reported `free_space` at {list(np.round(query_xyz, 4))}, penetrating "
+                f"Host reported `free_space` at {np.round(query_xyz, 4).tolist()}, penetrating "
                 f"{behind_m:.4f} m past measured surface `{nearest_id}`."
             ),
             cursor=cur_dict,
@@ -853,13 +868,73 @@ def verify_contact_against_snapshot(
         )
 
     if ray_status == "multi_view_conflict":
-        obs_free_label = "multi_view_conflict"
-    elif ray_status == "observed_free":
-        obs_free_label = "observed_free"
-    elif near_surface:
-        obs_free_label = "observed_surface"
-    else:
-        obs_free_label = "unknown"
+        return SpatialContactVerification(
+            verdict="multi_view_ray_conflict",
+            consistent=False,
+            observability="multi_view_conflict",
+            post_stop_state=obs.post_stop_state,
+            nearest_entity_id=nearest_id,
+            nearest_surface_distance_m=nearest_dist,
+            estimated_surface_normal_xyz=surf_normal,
+            normal_opposition_cos=opp_cos,
+            ray_free_contradiction=False,
+            corroborating_cameras=corroborating_cams,
+            recommended_action="acquire_unoccluded_view_or_operator_review",
+            detail=(
+                f"Free-space motion at {np.round(query_xyz, 4).tolist()} cannot be certified because "
+                "calibrated cameras disagree (`multi_view_conflict`)."
+            ),
+            cursor=cur_dict,
+            evidence_source=ev_src,
+            reobservation_hint={
+                "missing_evidence": ["consistent_multi_view_free_space"],
+                "target_entity_id": obs.expected_target_id or nearest_id,
+                "region_id": None,
+                "recommended_camera_role": "mobile",
+                "recommended_camera_id": None,
+                "recommended_viewpoint_xyz_m": [
+                    round(float(query_xyz[0]), 4),
+                    round(float(query_xyz[1]), 4),
+                    round(float(query_xyz[2]) + 0.25, 4),
+                ],
+                "reason": "Calibrated cameras disagree on free-space vs surface occupancy; acquire a disambiguating view.",
+            },
+        )
+    if ray_status in ("unknown", "occluded_unknown"):
+        return SpatialContactVerification(
+            verdict="unobserved_free_motion",
+            consistent=None,
+            observability="unknown",
+            post_stop_state=obs.post_stop_state,
+            nearest_entity_id=nearest_id,
+            nearest_surface_distance_m=nearest_dist,
+            estimated_surface_normal_xyz=surf_normal,
+            normal_opposition_cos=opp_cos,
+            ray_free_contradiction=False,
+            corroborating_cameras=corroborating_cams,
+            recommended_action="acquire_unoccluded_view_or_operator_review",
+            detail=(
+                f"Free-space motion reported at {np.round(query_xyz, 4).tolist()} lies in occluded or "
+                "unobserved space (`observability=unknown`); refusing to certify free motion."
+            ),
+            cursor=cur_dict,
+            evidence_source=ev_src,
+            reobservation_hint={
+                "missing_evidence": ["unoccluded_free_space_view"],
+                "target_entity_id": obs.expected_target_id or nearest_id,
+                "region_id": None,
+                "recommended_camera_role": "mobile",
+                "recommended_camera_id": None,
+                "recommended_viewpoint_xyz_m": [
+                    round(float(query_xyz[0]), 4),
+                    round(float(query_xyz[1]), 4),
+                    round(float(query_xyz[2]) + 0.25, 4),
+                ],
+                "reason": "Free-space motion point is occluded or out of FOV; acquire an unoccluded view.",
+            },
+        )
+
+    obs_free_label = "observed_free" if ray_status == "observed_free" else "observed_surface"
     return SpatialContactVerification(
         verdict="consistent_free_motion",
         consistent=True,

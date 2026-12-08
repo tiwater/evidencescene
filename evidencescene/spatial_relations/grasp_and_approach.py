@@ -129,24 +129,8 @@ class GraspApproachMixin:
 
         self._verify_registered_depths(rec, active_cams)
 
-        if total_dist <= 1e-4:
-            return ApproachClearanceVerdict(
-                decision="clear",
-                start_xyz_m=tuple(float(v) for v in start),
-                target_xyz_m=tuple(float(v) for v in target),
-                requested_distance_m=0.0,
-                max_safe_distance_m=0.0,
-                first_obstacle_xyz_m=None,
-                scene_cursor=rec.cursor,
-                supporting_observations=supporting,
-                decision_ns=decision_ns,
-                decision_clock_id=decision_clock_id,
-                freshness_status=fresh_status,
-                reason="zero_length_approach_corridor",
-                metrics=fresh_metrics,
-            )
-
-        axis = delta / total_dist
+        zero_length = total_dist <= 1e-4
+        axis = np.array([0.0, 0.0, -1.0], dtype=np.float64) if zero_length else (delta / total_dist)
         # Build two orthonormal vectors perpendicular to corridor axis
         ref_vec = np.array([0.0, 0.0, 1.0]) if abs(axis[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
         u_vec = np.cross(axis, ref_vec)
@@ -252,8 +236,9 @@ class GraspApproachMixin:
         )
 
         # Evaluate across all active cameras: distinguish TRUE external 3D obstacles inside the corridor
-        # from held-object/self-robot points and distant foreground occluders along oblique rays!
-        free_any = self_held_sample | self_robot_sample
+        # from held-object/self-robot points and distant foreground occluders along oblique rays.
+        # Samples inside held/robot volumes require calibrated ray confirmation (never fabricated clear!).
+        free_any = np.zeros(len(all_pts), dtype=bool)
         blocked_any = np.zeros(len(all_pts), dtype=bool)
         robot_occluded_any = np.zeros(len(all_pts), dtype=bool)
         held_hits_ignored = 0
@@ -301,10 +286,15 @@ class GraspApproachMixin:
                     return False
                 if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
                     held_hits_ignored += 1
+                    if self_held_sample[sample_idx]:
+                        free_any[sample_idx] = True
                     return False
                 if norm_robot_caps and _point_in_robot_capsules(surf_xyz):
                     robot_hits_ignored += 1
-                    robot_occluded_any[sample_idx] = True
+                    if self_robot_sample[sample_idx]:
+                        free_any[sample_idx] = True
+                    else:
+                        robot_occluded_any[sample_idx] = True
                     return False
                 p_cur = all_pts[sample_idx]
                 xy_dist = float(np.hypot(surf_xyz[0] - p_cur[0], surf_xyz[1] - p_cur[1]))
@@ -340,9 +330,24 @@ class GraspApproachMixin:
                     if oz > 1e-4:
                         u_i = int(round(float(opt_pts[idx, 0]) * fx / oz + cx_k))
                         v_i = int(round(float(opt_pts[idx, 1]) * fy / oz + cy_k))
-                        if 0 <= u_i < w_c and 0 <= v_i < h_c and view.is_pixel_valid(u_i, v_i):
-                            if _surface_pixel_blocks(u_i, v_i, idx):
-                                blocked_any[idx] = True
+                        if 0 <= u_i < w_c and 0 <= v_i < h_c:
+                            if view.is_pixel_valid(u_i, v_i):
+                                if _surface_pixel_blocks(u_i, v_i, idx):
+                                    blocked_any[idx] = True
+                            elif (
+                                (self_held_sample[idx] or self_robot_sample[idx])
+                                and view.exclude_mask is not None
+                                and bool(view.exclude_mask[v_i, u_i])
+                            ):
+                                z_raw = float(view.depth_m[v_i, u_i])
+                                vm_ok = view.valid_mask is None or bool(view.valid_mask[v_i, u_i])
+                                if (
+                                    vm_ok
+                                    and math.isfinite(z_raw)
+                                    and cam_min_d <= z_raw <= view.max_depth_m
+                                    and (oz - 0.06) <= z_raw <= (oz + 0.08)
+                                ):
+                                    free_any[idx] = True
                 elif cam_fp_ok and sample["depth_margin_m"] is None:
                     # Open-backdrop far-plane free space (explicitly opted-in & verified finite foreground present):
                     # inspect all 4 surrounding bilinear pixels matching `measured_free_space_margin` so any
@@ -813,6 +818,39 @@ class GraspApproachMixin:
                     and hasattr(st_p1, "obb")
                 ):
                     raw_seed = tuple(float(v) for v in st_p1.obb.center_xyz_m)
+                elif st_p1 is not None and hasattr(st_p1, "obb"):
+                    c_occ = tuple(float(v) for v in st_p1.obb.center_xyz_m)
+                    hint_xyz = (c_occ[0], c_occ[1], c_occ[2] + 0.22)
+                    return GraspGeometryVerdict(
+                        decision="unknown",
+                        entity_id=entity_id,
+                        entity_geometry=None,
+                        grasp_xyz_m=None,
+                        safe_top_reference_xyz_m=None,
+                        pregrasp_xyz_m=None,
+                        grasp_yaw_rad=None,
+                        table_clearance_m=None,
+                        jaw_clearance_m=None,
+                        refinement_shift_m=None,
+                        approach_clearance=None,
+                        scene_cursor=rec.cursor,
+                        supporting_observations=supporting,
+                        decision_ns=decision_ns,
+                        decision_clock_id=decision_clock_id,
+                        freshness_status=fresh_status,
+                        reason=f"entity_{p1_vis}_requires_reobservation",
+                        missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                        reobservation_hint=ReobservationHint(
+                            missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                            target_entity_id=entity_id,
+                            region_id=None,
+                            recommended_camera_role="wrist",
+                            recommended_camera_id=self._select_mobile_camera_id(rec),
+                            recommended_viewpoint_xyz_m=hint_xyz,
+                            reason=f"Entity '{entity_id}' is currently {p1_vis}; acquire an unoccluded calibrated view.",
+                        ),
+                        metrics=fresh_metrics,
+                    )
                 else:
                     return GraspGeometryVerdict(
                         decision="unknown",

@@ -40,6 +40,7 @@ class RegionOpsMixin:
         frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
         *,
         evaluator: Any | None = None,
+        robot_state: Any | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         replace: bool = False,
         max_age_revisions: int | None = None,
@@ -77,7 +78,12 @@ class RegionOpsMixin:
             raise ValueError("merge_region_observation requires at least one calibrated frame")
         rid = str(region_id)
         coerced_frames = [_coerce_rectified_frame(fr) for fr in frames]
-        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
+        norm_robot_capsules, _, _ = self._resolve_ingest_robot_inputs(
+            robot_state,
+            robot_link_capsules_world,
+            None,
+            None,
+        )
         ev = evaluator if evaluator is not None else self.create_relation_evaluator()
 
         with self._lock:
@@ -426,6 +432,7 @@ class RegionOpsMixin:
                         dedup_radius_m=float(dedup_radius_m),
                     )
 
+            pending_robot_releases: list[tuple[str, tuple[float, float, float] | None]] = []
             with self._lock:
                 cur_head = self._store.snapshot()
                 if cur_head.cursor.epoch != base_head.cursor.epoch:
@@ -444,30 +451,42 @@ class RegionOpsMixin:
                     states_commit = merged_states
                     self._advance_entity_seq_locked(interior_states_tagged.keys())
 
-                has_mutation = (states_commit is not None) or (clearance_ref is not _UNSET)
+                rs_delta: dict[str, Any] | None = None
+                rs_lc: dict[str, Any] | None = None
+                rs_tr: dict[str, Any] | None = None
+                rs_station: tuple[float, float, float] | object = _UNSET
+                if robot_state is not None:
+                    (
+                        rs_delta,
+                        rs_lc_in,
+                        rs_tr,
+                        rs_station,
+                        merged_caps,
+                        _,
+                        pending_robot_releases,
+                    ) = self._prepare_robot_state_commit_locked(cur_head, robot_state)
+                    rs_lc = rs_lc_in or None
+                    self._last_robot_link_capsules_world = merged_caps
+
+                has_mutation = (
+                    (states_commit is not None)
+                    or (clearance_ref is not _UNSET)
+                    or (rs_delta is not None)
+                )
                 if has_mutation:
                     snap = self._store.commit_bundle(
                         cur_head.cursor,
                         entity_states_3d=states_commit,
                         replace_entity_states_3d=bool(states_commit is not None),
+                        entity_lifecycles=rs_lc,
+                        entity_tracks_4d=rs_tr,
+                        robot_states=rs_delta,
+                        station_xyyaw=rs_station,
                         clearance_field_ref=clearance_ref,
                         cause="observation",
                     )
                 else:
                     snap = cur_head
-
-                if interior_states_tagged:
-                    depth_backed_for_tracker = {
-                        k: v
-                        for k, v in interior_states_tagged.items()
-                        if str(v.metrics.get("depth_source", "")) != "calibrated_rgb_ray_plane"
-                    }
-                    if depth_backed_for_tracker:
-                        with self._tracking_lock:
-                            self._tracker_4d.sync_from_entity_states(
-                                depth_backed_for_tracker,
-                                support_plane_z_m=floor_z,
-                            )
 
                 if views_by_cam:
                     mem, vis_frac, obs_cells, total_cells = ev.record_region_interior_memory(
@@ -486,6 +505,24 @@ class RegionOpsMixin:
                 else:
                     vis_frac, obs_cells, total_cells = 0.0, 0, 0
                     obs_rev = int(snap.cursor.revision)
+
+            # Sync 4D tracker OUTSIDE `self._lock` to preserve lock order `_mapping_lock -> _tracking_lock -> _lock`.
+            if pending_robot_releases:
+                with self._tracking_lock:
+                    for rel_eid, rel_xyz in pending_robot_releases:
+                        self._tracker_4d.notify_released(rel_eid, anchor_xyz_m=rel_xyz)
+            if interior_states_tagged:
+                depth_backed_for_tracker = {
+                    k: v
+                    for k, v in interior_states_tagged.items()
+                    if str(v.metrics.get("depth_source", "")) != "calibrated_rgb_ray_plane"
+                }
+                if depth_backed_for_tracker:
+                    with self._tracking_lock:
+                        self._tracker_4d.sync_from_entity_states(
+                            depth_backed_for_tracker,
+                            support_plane_z_m=floor_z,
+                        )
 
         if views_by_cam and rgb_plane_states:
             d_source = "hybrid_rgbd_and_rgb_ray_plane"
@@ -785,22 +822,21 @@ class RegionOpsMixin:
         """Explicitly clear persisted interior memory and region clearance voxels for ``region_id``."""
         rid = str(region_id)
         ev = evaluator if evaluator is not None else self.create_relation_evaluator()
-        with self._mapping_lock:
+        with self._mapping_lock, self._lock:
+            cur_head = self._store.snapshot()
+            if expected_cursor is not None:
+                self._require_cursor(cur_head, expected_cursor)
             prev_ver = self._clearance_field.version
             new_ver = self._clearance_field.clear_region_voxels(rid)
-            with self._lock:
-                cur_head = self._store.snapshot()
-                if expected_cursor is not None:
-                    self._require_cursor(cur_head, expected_cursor)
-                cleared_mem = ev.clear_region_interior_memory(rid)
-                if new_ver != prev_ver:
-                    snap = self._store.commit_bundle(
-                        cur_head.cursor,
-                        clearance_field_ref=GeometryRef("clearance-field", self._geom_epoch, new_ver),
-                        cause="observation",
-                    )
-                else:
-                    snap = cur_head
+            cleared_mem = ev.clear_region_interior_memory(rid)
+            if new_ver != prev_ver:
+                snap = self._store.commit_bundle(
+                    cur_head.cursor,
+                    clearance_field_ref=GeometryRef("clearance-field", self._geom_epoch, new_ver),
+                    cause="observation",
+                )
+            else:
+                snap = cur_head
         return {
             "ok": True,
             "cursor": self._cursor_dict(snap.cursor),

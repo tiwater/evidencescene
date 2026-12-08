@@ -348,21 +348,51 @@ def resolve_read_cursors(scene: Any, payload: Mapping[str, Any]) -> tuple[SceneC
     return at_cur, exp_cur
 
 
+def pin_read_snapshot(scene: Any, payload: Mapping[str, Any]) -> tuple[Any, SceneCursor, SceneCursor | None]:
+    """Atomically pin ONE ``SpatialSnapshot`` for a multi-step read query (zero MVCC read tearing)."""
+    rt = scene.runtime
+    at_cur = parse_optional_cursor(
+        payload.get("at_cursor", payload.get("cursor")),
+        default_scene_id=scene.scene_id,
+    )
+    exp_cur = parse_optional_cursor(
+        payload.get("expected_cursor"),
+        default_scene_id=scene.scene_id,
+    )
+    head_snap = rt.snapshot()
+    if at_cur is not None and exp_cur is not None and at_cur != exp_cur:
+        raise InvalidRequestError(
+            "at_cursor and expected_cursor cannot refer to different revisions",
+            cursor=head_snap.cursor,
+        )
+    if exp_cur is not None and exp_cur != head_snap.cursor:
+        raise RevisionConflict(
+            f"Expected cursor {exp_cur.to_dict()} does not match head {head_snap.cursor.to_dict()}",
+            cursor=head_snap.cursor,
+        )
+    if at_cur is not None and at_cur != head_snap.cursor:
+        pinned_snap = rt.snapshot_at(at_cur)
+        return pinned_snap, pinned_snap.cursor, exp_cur
+    return head_snap, head_snap.cursor, exp_cur
+
+
 def resolve_robot_context(
     scene: Any,
     at_cur: SceneCursor | None,
     *,
     robot_id: str = "default",
     effector_id: str = "default",
+    snap: Any | None = None,
 ) -> ResolvedRobotContext:
-    """Resolve cursor-pinned MVCC ``RobotSpec`` & ``RobotState`` at ``at_cur`` (zero mutable shadow state)."""
+    """Resolve cursor-pinned MVCC ``RobotSpec`` & ``RobotState`` at ``snap``/``at_cur`` (zero mutable shadow state)."""
     rt = scene.runtime
-    snap = rt.snapshot_at(at_cur) if at_cur is not None else rt.snapshot()
+    if snap is None:
+        snap = rt.snapshot_at(at_cur) if at_cur is not None else rt.snapshot()
     rid = str(robot_id or "default")
     eid = str(effector_id or "default")
 
     raw_spec = snap.robot_specs.get(rid)
-    if raw_spec is None and len(snap.robot_specs) == 1:
+    if raw_spec is None and rid == "default" and len(snap.robot_specs) == 1:
         raw_spec = next(iter(snap.robot_specs.values()))
     rspec = (
         raw_spec
@@ -371,7 +401,7 @@ def resolve_robot_context(
     )
 
     raw_state = snap.robot_states.get(rid)
-    if raw_state is None and len(snap.robot_states) == 1:
+    if raw_state is None and rid == "default" and len(snap.robot_states) == 1:
         raw_state = next(iter(snap.robot_states.values()))
     rstate = (
         raw_state
@@ -382,18 +412,16 @@ def resolve_robot_context(
     eff_spec = rspec.effector(eid) if rspec is not None else None
     eff_state = rstate.effector(eid) if rstate is not None else None
 
+    # Merge link capsules across ALL robots in `snap.robot_states` so self-masking never drops sibling robots!
     caps: tuple[Capsule3D, ...] | None = None
     if snap.robot_states:
-        if rstate is not None and rstate.link_capsules_world is not None:
-            caps = coerce_world_capsules(rstate.link_capsules_world)
-        else:
-            all_caps: list[Capsule3D] = []
-            for st_v in snap.robot_states.values():
-                if isinstance(st_v, Mapping) and st_v.get("link_capsules_world"):
-                    coerced = coerce_world_capsules(st_v["link_capsules_world"])
-                    if coerced:
-                        all_caps.extend(coerced)
-            caps = tuple(all_caps)
+        all_caps: list[Capsule3D] = []
+        for st_v in snap.robot_states.values():
+            if isinstance(st_v, Mapping) and st_v.get("link_capsules_world"):
+                coerced = coerce_world_capsules(st_v["link_capsules_world"])
+                if coerced:
+                    all_caps.extend(coerced)
+        caps = tuple(dict.fromkeys(all_caps))
     elif snap.cursor == rt.snapshot().cursor and rt._last_robot_link_capsules_world:
         caps = tuple(rt._last_robot_link_capsules_world)
 
@@ -404,17 +432,21 @@ def resolve_robot_context(
     )
     base_xy = (float(base_xyyaw[0]), float(base_xyyaw[1])) if base_xyyaw is not None else None
 
-    raw_held = eff_state.held_entity_id if eff_state is not None else None
-    held_id: str | None = raw_held if isinstance(raw_held, str) and raw_held else None
-    if held_id is None:
+    # Never steal another arm/robot's held entity when this effector explicitly has `held_entity_id=None`!
+    held_id: str | None = None
+    if eff_state is not None:
+        raw_held = eff_state.held_entity_id
+        held_id = raw_held if isinstance(raw_held, str) and raw_held else None
+    else:
         for lc_eid, lc in snap.entity_lifecycles.items():
-            if lc.state == "held_by_effector" and (lc.effector_id in (None, eid) or len(snap.entity_lifecycles) == 1):
+            if lc.state != "held_by_effector":
+                continue
+            lc_rid = str((lc.metrics or {}).get("robot_id") or "default")
+            rid_ok = (lc_rid == rid) or (rid == "default" and not snap.robot_states)
+            eff_ok = lc.effector_id in (None, eid) or (eid == "default" and not snap.robot_states)
+            if rid_ok and eff_ok:
                 held_id = str(lc_eid)
                 break
-        if held_id is None:
-            held_all = [str(k) for k, v in snap.entity_lifecycles.items() if v.state == "held_by_effector"]
-            if len(held_all) == 1:
-                held_id = held_all[0]
 
     reach_circles: list[dict[str, Any]] | None = None
     reach_bounds: tuple[float, float, float, float] | None = None

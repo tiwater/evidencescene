@@ -884,9 +884,13 @@ class ContainmentMixin:
             self._history_verdicts.append(verdict)
             return verdict
 
-        # Case 2: Region has NO new interior height gain AND no object departed support plane -> NO!
-        if eff_in_area_cm2 < 3.0 and wf_in_area_cm2 < 6.0 and len(vacated_clusters) == 0 and (
-            not overhead_sees_region or w_delta_area_cm2 < 10.0
+        # Case 2: Region is OBSERVED and has NO new interior height gain AND no object departed support plane -> NO!
+        if (
+            overhead_sees_region
+            and eff_in_area_cm2 < 3.0
+            and wf_in_area_cm2 < 6.0
+            and len(vacated_clusters) == 0
+            and w_delta_area_cm2 < 10.0
         ):
             verdict = SpatialRelationVerdict(
                 relation=relation_name,
@@ -1154,6 +1158,7 @@ class ContainmentMixin:
         min_clearance_m: float = 0.025,
         require_post_baseline: bool = True,
         packing_slots: int = 1,
+        region_override: WorkspaceRegion3D | None = None,
     ) -> RegionClearanceVerdict:
         """Find a freshly certified free-space interior point inside ``region_id``.
 
@@ -1162,7 +1167,7 @@ class ContainmentMixin:
         guesses when occluded, stale, or without a fresh post-baseline observation.
         """
         rec = self._resolve_record(cursor)
-        region = self._regions.get(region_id)
+        region = region_override if region_override is not None else self._regions.get(region_id)
         if rec is None or region is None:
             cur = self.store.snapshot().cursor
             return RegionClearanceVerdict(

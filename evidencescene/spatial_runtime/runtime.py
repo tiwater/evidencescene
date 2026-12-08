@@ -225,6 +225,7 @@ class EvidenceSceneRuntime(
         reason: str = "explicit_reset",
         epoch_transform_4x4: Any | None = None,
         preserve_fixtures: bool | None = None,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Atomically advance scene epoch and clear persistent surface + assessment caches.
 
@@ -236,7 +237,10 @@ class EvidenceSceneRuntime(
         """
         with self._mapping_lock, self._vo_lock, self._tracking_lock, self._lock:
             old_head = self._store.snapshot()
+            if expected_cursor is not None:
+                self._require_cursor(old_head, expected_cursor)
             old_epoch = int(old_head.cursor.epoch)
+            next_epoch = old_epoch + 1
             old_rev = dict(self._store._aux_revolute_baselines)
             old_pri = dict(self._store._aux_prismatic_baselines)
             old_vo_views = list(self._last_volumetric_views)
@@ -254,7 +258,56 @@ class EvidenceSceneRuntime(
             else:
                 keep_fixtures = bool(epoch_transform_4x4 is not None or bridge_matches or is_base_move_reason)
 
-            snap = self._store.reset(old_head.cursor)
+            fixture_bridge_status = "cleared"
+            preserved_fixture_ids: list[str] = []
+            pre_rev: dict[str, Any] = {}
+            pre_pri: dict[str, Any] = {}
+            pending_vo_views: list[Any] = []
+            pending_vo_dyn: dict[str, Any] = {}
+            pending_ep_snap: dict[str, Any] | None = None
+            if keep_fixtures and (old_rev or old_pri):
+                if epoch_transform_4x4 is not None:
+                    T_exp = _normalize_se3(epoch_transform_4x4)
+                    pre_rev, pre_pri = self._transform_fixture_baselines_se3(
+                        old_rev, old_pri, T_exp, next_epoch, vo_aligned=True
+                    )
+                    fixture_bridge_status = "transformed_explicit_se3"
+                    preserved_fixture_ids = sorted(set(pre_rev.keys()) | set(pre_pri.keys()))
+                elif bridge_matches and bridge is not None and bool(bridge.get("admitted")) and bridge.get("T_new_from_old") is not None:
+                    pre_rev, pre_pri = self._transform_fixture_baselines_se3(
+                        old_rev, old_pri, bridge["T_new_from_old"], next_epoch, vo_aligned=True
+                    )
+                    pending_vo_views = old_vo_views
+                    pending_vo_dyn = old_dyn
+                    pending_ep_snap = {
+                        "old_rev": old_rev,
+                        "old_pri": old_pri,
+                        "vo_camera_id": bridge.get("camera_id"),
+                        "T_old_from_cam": bridge.get("T_old_from_cam"),
+                        "T_in_vo": bridge.get("T_in"),
+                        "vo_abstained": False,
+                        "refined": False,
+                    }
+                    fixture_bridge_status = "transformed_vo_admitted"
+                    preserved_fixture_ids = sorted(set(pre_rev.keys()) | set(pre_pri.keys()))
+                else:
+                    pre_rev, pre_pri = self._mark_fixture_baselines_vo_abstained(old_rev, old_pri, next_epoch)
+                    pending_vo_views = old_vo_views
+                    pending_vo_dyn = old_dyn
+                    pending_ep_snap = {
+                        "old_rev": old_rev,
+                        "old_pri": old_pri,
+                        "vo_abstained": True,
+                        "refined": False,
+                    }
+                    fixture_bridge_status = "epoch_reset_vo_abstained"
+                    preserved_fixture_ids = sorted(set(pre_rev.keys()) | set(pre_pri.keys()))
+
+            snap = self._store.reset(
+                old_head.cursor,
+                preserved_revolute_baselines=pre_rev or None,
+                preserved_prismatic_baselines=pre_pri or None,
+            )
             new_epoch = int(snap.cursor.epoch)
             self._planar.reset(reason=reason)
             self._clearance_field.reset()
@@ -269,53 +322,11 @@ class EvidenceSceneRuntime(
             self._entity_measured_primitives.clear()
             self._clear_observation_metadata()
             self._last_vo_epoch_bridge = None
-
-            fixture_bridge_status = "cleared"
-            preserved_fixture_ids: list[str] = []
-            if keep_fixtures and (old_rev or old_pri):
-                self._prev_epoch_vo_ref_views = old_vo_views
-                self._prev_epoch_vo_dyn = old_dyn
-                if epoch_transform_4x4 is not None:
-                    T_exp = _normalize_se3(epoch_transform_4x4)
-                    t_rev, t_pri = self._transform_fixture_baselines_se3(
-                        old_rev, old_pri, T_exp, new_epoch, vo_aligned=True
-                    )
-                    self._store._aux_revolute_baselines.update(t_rev)
-                    self._store._aux_prismatic_baselines.update(t_pri)
-                    fixture_bridge_status = "transformed_explicit_se3"
-                    preserved_fixture_ids = sorted(set(t_rev.keys()) | set(t_pri.keys()))
-                elif bridge_matches and bridge is not None and bool(bridge.get("admitted")) and bridge.get("T_new_from_old") is not None:
-                    t_rev, t_pri = self._transform_fixture_baselines_se3(
-                        old_rev, old_pri, bridge["T_new_from_old"], new_epoch, vo_aligned=True
-                    )
-                    self._store._aux_revolute_baselines.update(t_rev)
-                    self._store._aux_prismatic_baselines.update(t_pri)
-                    self._epoch_fixture_snapshots[new_epoch] = {
-                        "old_rev": old_rev,
-                        "old_pri": old_pri,
-                        "vo_camera_id": bridge.get("camera_id"),
-                        "T_old_from_cam": bridge.get("T_old_from_cam"),
-                        "T_in_vo": bridge.get("T_in"),
-                        "vo_abstained": False,
-                        "refined": False,
-                    }
-                    fixture_bridge_status = "transformed_vo_admitted"
-                    preserved_fixture_ids = sorted(set(t_rev.keys()) | set(t_pri.keys()))
-                else:
-                    a_rev, a_pri = self._mark_fixture_baselines_vo_abstained(old_rev, old_pri, new_epoch)
-                    self._store._aux_revolute_baselines.update(a_rev)
-                    self._store._aux_prismatic_baselines.update(a_pri)
-                    self._epoch_fixture_snapshots[new_epoch] = {
-                        "old_rev": old_rev,
-                        "old_pri": old_pri,
-                        "vo_abstained": True,
-                        "refined": False,
-                    }
-                    fixture_bridge_status = "epoch_reset_vo_abstained"
-                    preserved_fixture_ids = sorted(set(a_rev.keys()) | set(a_pri.keys()))
-            else:
-                self._prev_epoch_vo_ref_views = []
-                self._prev_epoch_vo_dyn = {}
+            self._prev_epoch_vo_ref_views = pending_vo_views
+            self._prev_epoch_vo_dyn = pending_vo_dyn
+            if pending_ep_snap is not None:
+                self._epoch_fixture_snapshots[new_epoch] = pending_ep_snap
+            elif not keep_fixtures:
                 self._epoch_fixture_snapshots.clear()
 
             return {

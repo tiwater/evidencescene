@@ -236,9 +236,53 @@ class LifecycleRoiMixin:
                             new_edges.append(edge)
                     promoted_edges = tuple(new_edges)
 
-        # Keep MVCC robot_states held_entity_id strictly synchronized when lifecycle leaves held_by_effector.
+        # Keep MVCC robot_states held_entity_id strictly synchronized in BOTH directions.
         robot_states_upd: dict[str, Any] | None = None
-        if committed.state != "held_by_effector" and head.robot_states:
+        if committed.state == "held_by_effector":
+            eff_id = str(committed.effector_id or "default")
+            rid_t = str((committed.metrics or {}).get("robot_id") or "default")
+            updates_rs: dict[str, Any] = {}
+            for other_rid, rstate_r in head.robot_states.items():
+                if not isinstance(rstate_r, Mapping):
+                    continue
+                effs_r = rstate_r.get("effectors")
+                if not isinstance(effs_r, Mapping):
+                    continue
+                changed_other = False
+                new_effs_o: dict[str, Any] = {}
+                for oeid, oest in effs_r.items():
+                    if (
+                        isinstance(oest, Mapping)
+                        and oest.get("held_entity_id") == eid_str
+                        and (str(other_rid) != rid_t or str(oeid) != eff_id)
+                    ):
+                        new_effs_o[str(oeid)] = {**dict(oest), "held_entity_id": None}
+                        changed_other = True
+                    else:
+                        new_effs_o[str(oeid)] = dict(oest) if isinstance(oest, Mapping) else oest
+                if changed_other:
+                    updates_rs[str(other_rid)] = {**dict(rstate_r), "effectors": new_effs_o}
+            base_raw = updates_rs.get(rid_t) or head.robot_states.get(rid_t)
+            if isinstance(base_raw, Mapping):
+                st_dict = dict(base_raw)
+                effs_m = {str(k): dict(v) if isinstance(v, Mapping) else v for k, v in (st_dict.get("effectors") or {}).items()}
+            else:
+                st_dict = {
+                    "robot_id": rid_t,
+                    "base_pose_xyyaw": None,
+                    "link_capsules_world": [],
+                    "effectors": {},
+                    "timestamp_ns": None,
+                    "clock_id": None,
+                }
+                effs_m = {}
+            prev_e = dict(effs_m.get(eff_id) or {"pose_se3": None, "jaw_width_m": None, "held_entity_id": None})
+            prev_e["held_entity_id"] = eid_str
+            effs_m[eff_id] = prev_e
+            st_dict["effectors"] = effs_m
+            updates_rs[rid_t] = st_dict
+            robot_states_upd = updates_rs
+        elif head.robot_states:
             for rid_r, rstate_r in head.robot_states.items():
                 if not isinstance(rstate_r, Mapping):
                     continue
@@ -788,7 +832,7 @@ class LifecycleRoiMixin:
                 return committed
             draft = EntityLifecycleRecord(
                 entity_id=eid,
-                state="occluded" if v_rel.decision == "occluded_unknown" else "unknown",
+                state="unknown",
                 world_xyz_m=prev_xyz,
                 last_verified_cursor=prev_cur,
                 last_station_xyyaw=prev_station,
@@ -1154,7 +1198,10 @@ class LifecycleRoiMixin:
         pinned = self.store.snapshot_at(q_cur)
         if pinned is not None:
             return pinned
-        return head
+        raise RevisionConflict(
+            f"Requested snapshot revision {q_cur.revision} has been evicted from SceneStore",
+            cursor=head.cursor,
+        )
 
 
     def get_entity_lifecycle(

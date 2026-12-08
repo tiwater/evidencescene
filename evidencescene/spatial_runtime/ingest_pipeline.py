@@ -61,176 +61,6 @@ from evidencescene.volumetric import (
 class IngestPipelineMixin:
     """Mixin implementing calibrated RGB-D frame and multi-camera bundle ingestion."""
 
-    @staticmethod
-    def _is_auto_generated_entity_id(entity_id: str) -> bool:
-        """Return True iff ``entity_id`` is an auto-assigned cluster/residual ID (``obj_<N>`` or ``res_<N>``)."""
-        s = str(entity_id)
-        return (s.startswith("obj_") and s[4:].isdigit()) or (s.startswith("res_") and s[4:].isdigit())
-
-    def _compact_auto_entities_locked(
-        self,
-        cur_head: Any,
-        *,
-        entity_states_3d: Mapping[str, Any] | None,
-        replace_entity_states_3d: bool,
-        entity_lifecycles: Mapping[str, EntityLifecycleRecord] | None,
-        entity_tracks_4d: Mapping[str, Any] | None,
-        relation_edges: Sequence[Any] | None = None,
-    ) -> tuple[
-        Mapping[str, Any] | None,
-        bool,
-        Mapping[str, EntityLifecycleRecord] | None,
-        bool,
-        Mapping[str, Any] | None,
-        bool,
-        tuple[Any, ...] | None,
-        tuple[str, ...],
-    ]:
-        """Deterministically LRU-evict stale unbound auto-entities before ``commit_bundle`` exceeds ``max_entities``.
-
-        Strictly protects all user-named entities, user-bound entities, held entities, fixture/receptacle-linked
-        entities, and currently visible in-FOV entities. Caller must hold ``self._lock``.
-        """
-        cap = int(self._store.max_entities)
-        eff_states: dict[str, Any] = (
-            dict(entity_states_3d or {})
-            if replace_entity_states_3d
-            else {**dict(cur_head.entity_states_3d), **dict(entity_states_3d or {})}
-        )
-        eff_lc: dict[str, EntityLifecycleRecord] = {**dict(cur_head.entity_lifecycles), **dict(entity_lifecycles or {})}
-        eff_tracks: dict[str, Any] = {**dict(cur_head.entity_tracks_4d), **dict(entity_tracks_4d or {})}
-
-        if len(eff_states) <= cap and len(eff_lc) <= cap and len(eff_tracks) <= cap:
-            return (
-                entity_states_3d,
-                replace_entity_states_3d,
-                entity_lifecycles,
-                False,
-                entity_tracks_4d,
-                False,
-                tuple(relation_edges) if relation_edges is not None else None,
-                (),
-            )
-
-        protected: set[str] = set()
-        protected.update(str(k) for k in self._store._aux_bound_entities.keys())
-        protected.update(str(k) for k in self._store._aux_revolute_baselines.keys())
-        protected.update(str(k) for k in self._store._aux_prismatic_baselines.keys())
-        protected.update(str(k) for k in self._store._aux_receptacles.keys())
-        for rec_m in self._store._aux_receptacles.values():
-            src_eid = getattr(rec_m, "source_entity_id", None)
-            if src_eid:
-                protected.add(str(src_eid))
-        for anc in cur_head.affordance_anchors.values():
-            anc_eid = getattr(anc, "entity_id", None)
-            if anc_eid:
-                protected.add(str(anc_eid))
-
-        all_ids = set(eff_states.keys()) | set(eff_lc.keys()) | set(eff_tracks.keys())
-        for eid in all_ids:
-            if not self._is_auto_generated_entity_id(eid):
-                protected.add(eid)
-                continue
-            lc = eff_lc.get(eid)
-            if lc is not None:
-                if lc.state == "held_by_effector" or lc.effector_id is not None:
-                    protected.add(eid)
-                    continue
-                if (
-                    lc.state in ("in_fov_verified", "relocated_verified", "post_release_settling")
-                    and lc.fov_status == "in_fov"
-                    and int(lc.age_revisions) == 0
-                ):
-                    protected.add(eid)
-                    continue
-            st = eff_states.get(eid)
-            if st is not None:
-                vis = str(getattr(st, "visibility", "")).lower()
-                if vis in ("held", "verified", "partial"):
-                    protected.add(eid)
-                    continue
-
-        def _evict_sort_key(eid: str) -> tuple[int, int, str]:
-            st = eff_states.get(eid)
-            lc = eff_lc.get(eid)
-            tr = eff_tracks.get(eid)
-            vis = str(getattr(st, "visibility", "")).lower() if st is not None else ""
-            lc_state = str(lc.state).lower() if lc is not None else ""
-            lc_fov = str(lc.fov_status).lower() if lc is not None else ""
-            if st is None or lc_state in ("absent", "lost", "missing", "disappeared"):
-                prio = 0
-            elif vis == "out_of_fov" or lc_fov == "out_of_fov" or lc_state in ("out_of_fov_stale", "out_of_fov"):
-                prio = 1
-            elif vis in ("occluded", "unknown") or lc_state in ("occluded", "occluded_unknown"):
-                prio = 2
-            else:
-                prio = 3
-            revs: list[int] = []
-            if st is not None and getattr(st, "last_verified_cursor", None) is not None:
-                revs.append(int(st.last_verified_cursor.revision))
-            if lc is not None and lc.last_verified_cursor is not None:
-                revs.append(int(lc.last_verified_cursor.revision))
-            if tr is not None and getattr(tr, "samples", None):
-                revs.append(int(tr.samples[-1].revision))
-            last_rev = max(revs) if revs else -1
-            return (prio, last_rev, eid)
-
-        candidates = sorted(
-            (eid for eid in all_ids if eid not in protected and self._is_auto_generated_entity_id(eid)),
-            key=_evict_sort_key,
-        )
-        evicted: list[str] = []
-        for eid in candidates:
-            if len(eff_states) <= cap and len(eff_lc) <= cap and len(eff_tracks) <= cap:
-                break
-            removed_any = False
-            if eff_states.pop(eid, None) is not None:
-                removed_any = True
-            if eff_lc.pop(eid, None) is not None:
-                removed_any = True
-            if eff_tracks.pop(eid, None) is not None:
-                removed_any = True
-            if removed_any:
-                evicted.append(eid)
-                self._published_entity_xyz.pop(eid, None)
-                self._entity_measured_primitives.pop(eid, None)
-
-        if not evicted:
-            return (
-                entity_states_3d,
-                replace_entity_states_3d,
-                entity_lifecycles,
-                False,
-                entity_tracks_4d,
-                False,
-                tuple(relation_edges) if relation_edges is not None else None,
-                (),
-            )
-
-        evicted_set = set(evicted)
-        self._tracker_4d.evict_entities(evicted)
-        self._concurrency_counters["evicted_auto_entities"] = (
-            int(self._concurrency_counters.get("evicted_auto_entities", 0)) + len(evicted)
-        )
-        out_edges: tuple[Any, ...] | None = None
-        if relation_edges is not None:
-            out_edges = tuple(
-                e
-                for e in relation_edges
-                if str(getattr(e, "subject_id", "")) not in evicted_set
-                and str(getattr(e, "object_id", "")) not in evicted_set
-            )
-        return (
-            eff_states,
-            True,
-            eff_lc,
-            True,
-            eff_tracks,
-            True,
-            out_edges,
-            tuple(evicted),
-        )
-
     def ingest_frames(
         self,
         frames: Sequence[RGBDFrameInput | CalibratedRGBDFrame],
@@ -722,7 +552,7 @@ class IngestPipelineMixin:
                 published_xyz_snap = dict(self._published_entity_xyz)
                 receptacle_bounds_snap: list[tuple[float, float, float, float]] = []
                 registered_receptacles_snap: list[dict[str, Any]] = []
-                for rec_id, rec_obj in self._store._aux_receptacles.items():
+                for rec_id, rec_obj in list(self._store._aux_receptacles.items()):
                     ib = getattr(rec_obj, "interior_bounds_xy_m", None)
                     ob = getattr(rec_obj, "outer_bounds_xy_m", None) or ib
                     if ib is not None and len(ib) == 4 and ob is not None and len(ob) == 4:
@@ -743,7 +573,7 @@ class IngestPipelineMixin:
                                 "wall_thickness_m": float(getattr(rec_obj, "wall_thickness_m", 0.0)),
                             }
                         )
-                for reg_id, reg_obj in self._store._aux_regions.items():
+                for reg_id, reg_obj in list(self._store._aux_regions.items()):
                     if reg_id not in self._store._aux_receptacles:
                         ib = getattr(reg_obj, "interior_bounds_xy_m", None)
                         ob = getattr(reg_obj, "outer_bounds_xy_m", None) or ib
@@ -1339,6 +1169,15 @@ class IngestPipelineMixin:
                     lc_map: dict[str, EntityLifecycleRecord] = {}
                     for eid, upd in track_step_res["lifecycle_updates"].items():
                         prev_lc = cur_head.entity_lifecycles.get(eid)
+                        base_lc = base_head.entity_lifecycles.get(eid)
+                        # Preserve fresher held/release lifecycle transitions committed concurrently during rebase.
+                        if (
+                            rebased
+                            and prev_lc is not None
+                            and prev_lc.state in ("held_by_effector", "post_release_settling")
+                            and (base_lc is None or base_lc.state != prev_lc.state)
+                        ):
+                            continue
                         newly_ver = bool(
                             upd.get(
                                 "newly_verified",
@@ -1377,13 +1216,15 @@ class IngestPipelineMixin:
                         )
                     )
 
-                rs_delta = None
-                if robot_state is not None:
-                    rs_delta, rs_lc, rs_tr, _, _, _ = self._prepare_robot_state_commit_locked(cur_head, robot_state)
-                    if rs_lc:
-                        lc_commit = {**(lc_commit or {}), **rs_lc}
-                    if rs_tr:
-                        tracks_commit = {**(tracks_commit or {}), **rs_tr}
+                rs_delta, rs_lc, rs_tr, _, pending_releases = self._reconcile_tracker_drops_and_robot_state_locked(
+                    cur_head,
+                    lc_commit,
+                    robot_state,
+                )
+                if rs_lc:
+                    lc_commit = {**(lc_commit or {}), **rs_lc}
+                if rs_tr:
+                    tracks_commit = {**(tracks_commit or {}), **rs_tr}
 
                 (
                     states_for_commit,
@@ -1510,7 +1351,9 @@ class IngestPipelineMixin:
                     self._last_volumetric_views = list(vol_views)
                 else:
                     self._last_volumetric_views = []
-                self._last_robot_link_capsules_world = norm_robot_capsules
+                self._last_robot_link_capsules_world = (
+                    self._snapshot_robot_capsules_locked(snap) if snap.robot_states else norm_robot_capsules
+                )
                 ref_poses_xyz: dict[str, tuple[float, float, float]] = {}
                 if effector_poses_world:
                     for ref_id, raw_pose in effector_poses_world.items():
@@ -1557,6 +1400,13 @@ class IngestPipelineMixin:
                     self._last_corroborated,
                     self._last_wall_ms,
                 )
+            # Execute DynamicTracker4D mutations OUTSIDE `_lock` under `_tracking_lock` (strict lock order).
+            if pending_releases or evicted_auto_ids:
+                with self._tracking_lock:
+                    for rel_eid, rel_xyz in pending_releases:
+                        self._tracker_4d.notify_released(rel_eid, anchor_xyz_m=rel_xyz)
+                    if evicted_auto_ids:
+                        self._tracker_4d.evict_entities(evicted_auto_ids)
             # Serialize JSON snapshot OUTSIDE `_lock` so concurrent `track_step` & readers never wait!
             out_dict = self._serialize_snapshot_with_meta(snap, ser_meta)
             out_dict["support_plane_z_m"] = float(self._last_support_plane_z_m)

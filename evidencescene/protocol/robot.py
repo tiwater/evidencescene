@@ -18,8 +18,6 @@ from typing import Any
 
 
 def _freeze_mappings(obj: Any) -> Any:
-    if isinstance(obj, MappingProxyType):
-        return obj
     if isinstance(obj, Mapping):
         return MappingProxyType({str(k): _freeze_mappings(v) for k, v in obj.items()})
     if isinstance(obj, tuple):
@@ -44,12 +42,45 @@ class _UnsetType:
 UNSET = _UnsetType()
 
 
+def _req_finite(name: str, val: Any) -> float:
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"{name} must be finite, got {val!r}")
+    return f
+
+
+def _req_pos(name: str, val: Any) -> float:
+    f = _req_finite(name, val)
+    if f <= 0.0:
+        raise ValueError(f"{name} must be positive, got {val!r}")
+    return f
+
+
+def _req_nonneg(name: str, val: Any) -> float:
+    f = _req_finite(name, val)
+    if f < 0.0:
+        raise ValueError(f"{name} must be non-negative, got {val!r}")
+    return f
+
+
+def _opt_pos(name: str, val: Any) -> float | None:
+    return _req_pos(name, val) if val is not None else None
+
+
+def _opt_nonneg(name: str, val: Any) -> float | None:
+    return _req_nonneg(name, val) if val is not None else None
+
+
 def _opt_float(val: Any) -> float | None:
     return float(val) if val is not None else None
 
 
 def _opt_int(val: Any) -> int | None:
-    return int(val) if val is not None else None
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        raise ValueError(f"Expected integer, got bool {val!r}")
+    return int(val)
 
 
 def _opt_str(val: Any) -> str | None:
@@ -59,13 +90,23 @@ def _opt_str(val: Any) -> str | None:
 def _opt_xy(val: Sequence[Any] | None) -> tuple[float, float] | None:
     if val is None:
         return None
-    return (float(val[0]), float(val[1]))
+    if len(val) != 2:
+        raise ValueError(f"Expected 2-element XY coordinate, got {val!r}")
+    x, y = float(val[0]), float(val[1])
+    if not (math.isfinite(x) and math.isfinite(y)):
+        raise ValueError(f"XY coordinates must be finite, got {val!r}")
+    return (x, y)
 
 
 def _opt_xyz(val: Sequence[Any] | None) -> tuple[float, float, float] | None:
     if val is None:
         return None
-    return (float(val[0]), float(val[1]), float(val[2]))
+    if len(val) != 3:
+        raise ValueError(f"Expected 3-element XYZ/XYYaw vector, got {val!r}")
+    x, y, z = float(val[0]), float(val[1]), float(val[2])
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+        raise ValueError(f"3D vector must be finite, got {val!r}")
+    return (x, y, z)
 
 
 def _opt_bounds4(val: Sequence[Any] | None) -> tuple[float, float, float, float] | None:
@@ -73,7 +114,10 @@ def _opt_bounds4(val: Sequence[Any] | None) -> tuple[float, float, float, float]
         return None
     if len(val) != 4:
         raise ValueError(f"Expected 4-element XY bounds, got {val!r}")
-    return (float(val[0]), float(val[1]), float(val[2]), float(val[3]))
+    out = (float(val[0]), float(val[1]), float(val[2]), float(val[3]))
+    if not all(math.isfinite(v) for v in out):
+        raise ValueError(f"XY bounds must be finite, got {val!r}")
+    return out
 
 
 def _opt_range(val: Sequence[Any] | None) -> tuple[float, float] | None:
@@ -82,8 +126,8 @@ def _opt_range(val: Sequence[Any] | None) -> tuple[float, float] | None:
     if len(val) != 2:
         raise ValueError(f"preferred_reach_range_m must have length 2, got {val!r}")
     lo, hi = float(val[0]), float(val[1])
-    if lo < 0.0 or hi < lo:
-        raise ValueError(f"preferred_reach_range_m must satisfy 0 <= min <= max, got {(lo, hi)!r}")
+    if not (math.isfinite(lo) and math.isfinite(hi)) or lo < 0.0 or hi < lo:
+        raise ValueError(f"preferred_reach_range_m must satisfy 0 <= min <= max (finite), got {(lo, hi)!r}")
     return (lo, hi)
 
 
@@ -131,8 +175,13 @@ class GripperSpec:
     tool_capsules_local: tuple[Any, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.tool_capsules_local:
-            object.__setattr__(self, "tool_capsules_local", _serialize_capsules_tuple(self.tool_capsules_local))
+        object.__setattr__(self, "max_jaw_width_m", _opt_pos("max_jaw_width_m", self.max_jaw_width_m))
+        object.__setattr__(self, "open_jaw_span_m", _opt_pos("open_jaw_span_m", self.open_jaw_span_m))
+        object.__setattr__(self, "finger_thickness_m", _req_pos("finger_thickness_m", self.finger_thickness_m))
+        object.__setattr__(self, "finger_pad_length_m", _req_nonneg("finger_pad_length_m", self.finger_pad_length_m))
+        object.__setattr__(self, "min_grasp_depth_m", _req_nonneg("min_grasp_depth_m", self.min_grasp_depth_m))
+        object.__setattr__(self, "wrist_to_tcp_m", _req_nonneg("wrist_to_tcp_m", self.wrist_to_tcp_m))
+        object.__setattr__(self, "tool_capsules_local", _serialize_capsules_tuple(self.tool_capsules_local))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -169,6 +218,20 @@ class ReachCapabilitySpec:
     open_jaw_span_m: float | None = None
     finger_pad_length_m: float = 0.045
     wrist_to_tcp_m: float = 0.125
+
+    def __post_init__(self) -> None:
+        if self.base_xy_m is not None:
+            object.__setattr__(self, "base_xy_m", _opt_xy(self.base_xy_m))
+        object.__setattr__(self, "r_vertical_max_m", _opt_pos("r_vertical_max_m", self.r_vertical_max_m))
+        if self.preferred_reach_range_m is not None:
+            object.__setattr__(self, "preferred_reach_range_m", _opt_range(self.preferred_reach_range_m))
+        tilt = _req_nonneg("max_approach_tilt_rad", self.max_approach_tilt_rad)
+        if tilt > math.pi + 1e-6:
+            raise ValueError(f"max_approach_tilt_rad must be in [0, pi], got {tilt!r}")
+        object.__setattr__(self, "max_approach_tilt_rad", tilt)
+        object.__setattr__(self, "open_jaw_span_m", _opt_pos("open_jaw_span_m", self.open_jaw_span_m))
+        object.__setattr__(self, "finger_pad_length_m", _req_nonneg("finger_pad_length_m", self.finger_pad_length_m))
+        object.__setattr__(self, "wrist_to_tcp_m", _req_nonneg("wrist_to_tcp_m", self.wrist_to_tcp_m))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -217,10 +280,26 @@ class EffectorSpec:
     reachable_xy_bounds_local_m: tuple[float, float, float, float] | None = None
 
     def __post_init__(self) -> None:
-        if self.tool_capsules_local:
-            object.__setattr__(self, "tool_capsules_local", _serialize_capsules_tuple(self.tool_capsules_local))
+        object.__setattr__(self, "tool_capsules_local", _serialize_capsules_tuple(self.tool_capsules_local))
+        object.__setattr__(self, "max_jaw_width_m", _opt_pos("max_jaw_width_m", self.max_jaw_width_m))
+        object.__setattr__(self, "open_jaw_span_m", _opt_pos("open_jaw_span_m", self.open_jaw_span_m))
+        object.__setattr__(self, "finger_thickness_m", _req_pos("finger_thickness_m", self.finger_thickness_m))
+        object.__setattr__(self, "finger_pad_length_m", _req_nonneg("finger_pad_length_m", self.finger_pad_length_m))
+        object.__setattr__(self, "min_grasp_depth_m", _req_nonneg("min_grasp_depth_m", self.min_grasp_depth_m))
+        object.__setattr__(self, "wrist_to_tcp_m", _req_nonneg("wrist_to_tcp_m", self.wrist_to_tcp_m))
+        object.__setattr__(self, "r_vertical_max_m", _opt_pos("r_vertical_max_m", self.r_vertical_max_m))
         if self.preferred_reach_range_m is not None:
             object.__setattr__(self, "preferred_reach_range_m", _opt_range(self.preferred_reach_range_m))
+        tilt = _req_nonneg("max_approach_tilt_rad", self.max_approach_tilt_rad)
+        if tilt > math.pi + 1e-6:
+            raise ValueError(f"max_approach_tilt_rad must be in [0, pi], got {tilt!r}")
+        object.__setattr__(self, "max_approach_tilt_rad", tilt)
+        rmax = _opt_pos("reachable_radius_m", self.reachable_radius_m)
+        rmin = _opt_nonneg("min_reach_radius_m", self.min_reach_radius_m)
+        if rmax is not None and rmin is not None and rmin > rmax:
+            raise ValueError(f"min_reach_radius_m ({rmin}) cannot exceed reachable_radius_m ({rmax})")
+        object.__setattr__(self, "reachable_radius_m", rmax)
+        object.__setattr__(self, "min_reach_radius_m", rmin)
         if self.reachable_xy_bounds_local_m is not None:
             object.__setattr__(self, "reachable_xy_bounds_local_m", _opt_bounds4(self.reachable_xy_bounds_local_m))
 
@@ -311,7 +390,7 @@ class RobotSpec:
     def effector(self, effector_id: str = "default") -> EffectorSpec | None:
         if effector_id in self.effectors:
             return self.effectors[effector_id]
-        if len(self.effectors) == 1:
+        if effector_id == "default" and len(self.effectors) == 1:
             return next(iter(self.effectors.values()))
         return None
 
@@ -348,10 +427,12 @@ class EffectorState:
         if self.pose_se3 is not None:
             object.__setattr__(self, "pose_se3", _normalize_se3_opt(self.pose_se3))
         if self.jaw_width_m is not None:
-            object.__setattr__(self, "jaw_width_m", float(self.jaw_width_m))
+            object.__setattr__(self, "jaw_width_m", _req_nonneg("jaw_width_m", self.jaw_width_m))
         if self.held_entity_id is not UNSET and self.held_entity_id is not None:
             hid = str(self.held_entity_id).strip()
-            object.__setattr__(self, "held_entity_id", hid or None)
+            if not hid:
+                raise ValueError("held_entity_id must be a non-empty string, None (to release), or UNSET (to preserve)")
+            object.__setattr__(self, "held_entity_id", hid)
 
     @property
     def position_xyz_m(self) -> tuple[float, float, float] | None:
@@ -422,12 +503,14 @@ class RobotState:
                 norm[str(eid)] = EffectorState.from_payload(st)
             else:
                 raise TypeError(f"Unsupported effector state for {eid!r}: {type(st).__name__}")
+        if self.timestamp_ns is not None:
+            object.__setattr__(self, "timestamp_ns", _opt_int(self.timestamp_ns))
         object.__setattr__(self, "effectors", MappingProxyType(norm))
 
     def effector(self, effector_id: str = "default") -> EffectorState | None:
         if effector_id in self.effectors:
             return self.effectors[effector_id]
-        if len(self.effectors) == 1:
+        if effector_id == "default" and len(self.effectors) == 1:
             return next(iter(self.effectors.values()))
         return None
 

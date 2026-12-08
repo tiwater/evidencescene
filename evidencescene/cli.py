@@ -11,45 +11,12 @@ import sys
 import time
 from typing import Any
 
-import numpy as np
-
 import evidencescene
-from evidencescene._accel import native_enabled
-from evidencescene.datasets import generate_synthetic_manipulation_sequence
-from evidencescene.metrics import (
-    compute_trajectory_determinism_spread,
-    evaluate_pose_sequence,
-    evaluate_surface_reconstruction,
-)
-from evidencescene.observability import (
-    FeatureBirthLedger,
-    build_se3_landmark_jacobians,
-    evaluate_prior_connected_admission,
-    evaluate_schur_observability_gate,
-)
-from evidencescene.primitives import (
-    backproject_masked_depth_points,
-    decode_mask_rle,
-    rle_area,
-    rle_iou,
-)
-from evidencescene.runtime import rle_mask_box_and_centroid
-from evidencescene.surface import (
-    RevisableSurfelMap,
-    build_prepared_scene_object_prior,
-    fuse_prior_with_measured_surface,
-    select_existing_points_shadow,
-)
-from evidencescene.teleop import (
-    CausalSe3TrajectoryPredictor,
-    MeasuredPointFeature3D,
-    fit_circular_aperture_3d,
-    propagate_feature_uncertainty_se3,
-    verify_l2_pouring_safety_envelope,
-)
 
 
-def _invert_se3(pose: np.ndarray) -> np.ndarray:
+def _invert_se3(pose: Any) -> Any:
+    import numpy as np
+
     inv = np.eye(4, dtype=np.float64)
     r_t = pose[:3, :3].T
     inv[:3, :3] = r_t
@@ -59,6 +26,42 @@ def _invert_se3(pose: np.ndarray) -> np.ndarray:
 
 def run_end_to_end_demo(*, num_frames: int = 24, seed: int = 42) -> dict[str, Any]:
     """Execute the complete EvidenceScene pipeline on a synthetic manipulation sequence."""
+    import numpy as np
+
+    from evidencescene.datasets import generate_synthetic_manipulation_sequence
+    from evidencescene.metrics import (
+        compute_trajectory_determinism_spread,
+        evaluate_pose_sequence,
+        evaluate_surface_reconstruction,
+    )
+    from evidencescene.observability import (
+        FeatureBirthLedger,
+        build_se3_landmark_jacobians,
+        evaluate_prior_connected_admission,
+        evaluate_schur_observability_gate,
+    )
+    from evidencescene.primitives import (
+        backproject_masked_depth_points,
+        decode_mask_rle,
+        encode_mask_rle,
+        rle_area,
+        rle_iou,
+    )
+    from evidencescene.runtime import rle_mask_box_and_centroid
+    from evidencescene.surface import (
+        RevisableSurfelMap,
+        build_prepared_scene_object_prior,
+        fuse_prior_with_measured_surface,
+        select_existing_points_shadow,
+    )
+    from evidencescene.teleop import (
+        CausalSe3TrajectoryPredictor,
+        MeasuredPointFeature3D,
+        fit_circular_aperture_3d,
+        propagate_feature_uncertainty_se3,
+        verify_l2_pouring_safety_envelope,
+    )
+
     scenario = generate_synthetic_manipulation_sequence(
         num_frames=num_frames, seed=seed
     )
@@ -86,8 +89,8 @@ def run_end_to_end_demo(*, num_frames: int = 24, seed: int = 42) -> dict[str, An
     mask_480p_a[90:390, 140:500] = True
     mask_480p_b = np.zeros((480, 640), dtype=bool)
     mask_480p_b[96:396, 148:508] = True
-    rle_480p_a = evidencescene.primitives.encode_mask_rle(mask_480p_a)
-    rle_480p_b = evidencescene.primitives.encode_mask_rle(mask_480p_b)
+    rle_480p_a = encode_mask_rle(mask_480p_a)
+    rle_480p_b = encode_mask_rle(mask_480p_b)
 
     t0_rle = time.perf_counter()
     for _ in range(10):
@@ -526,7 +529,7 @@ def _print_human_report(report: dict[str, Any]) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="evidencescene",
-        description="EvidenceScene: Observability-Conditioned 3D Scene Reconstruction CLI",
+        description="EvidenceScene: The Spatial Engine for Robot Agents CLI",
     )
     sub = parser.add_subparsers(dest="command")
 
@@ -583,10 +586,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status":
         from evidencescene.client import SceneClient
+        from evidencescene.protocol.errors import SceneStateError, ServiceTransportError
 
-        with SceneClient.connect(args.url) as client:
-            health = client.health()
-            scenes = [s.to_dict() for s in client.list_scenes()]
+        try:
+            with SceneClient.connect(args.url) as client:
+                health = client.health()
+                scenes = [s.to_dict() for s in client.list_scenes()]
+        except (ServiceTransportError, SceneStateError) as exc:
+            print(f"Error querying EvidenceScene service at {args.url}: {exc}", file=sys.stderr)
+            return 1
         report = {"url": args.url, "health": health, "scenes": scenes}
         if args.json:
             print(json.dumps(report, indent=2))
@@ -609,7 +617,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "info":
+        import numpy as np
         import scipy
+
+        from evidencescene._accel import native_enabled
 
         info = {
             "package": "evidencescene",

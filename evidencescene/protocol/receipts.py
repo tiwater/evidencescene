@@ -28,10 +28,10 @@ class _FrozenReceiptBase:
     def __post_init__(self) -> None:
         for f in fields(self):  # type: ignore[arg-type]
             val = getattr(self, f.name)
-            if isinstance(val, Mapping) and not isinstance(val, MappingProxyType):
+            if isinstance(val, Mapping):
                 object.__setattr__(self, f.name, freeze_mappings(val))
             elif isinstance(val, tuple) and val:
-                if any(isinstance(item, Mapping) and not isinstance(item, MappingProxyType) for item in val):
+                if any(isinstance(item, (Mapping, list, tuple)) for item in val):
                     object.__setattr__(self, f.name, tuple(freeze_mappings(item) for item in val))
 
 
@@ -167,6 +167,7 @@ class IngestReceipt(_FrozenReceiptBase):
     ingest_timing_ms: Mapping[str, Any] = field(default_factory=_empty_mapping)
     reference_poses_xyz_m: Mapping[str, Any] = field(default_factory=_empty_mapping)
     evicted_auto_entity_count: int = 0
+    reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
@@ -183,6 +184,7 @@ class IngestReceipt(_FrozenReceiptBase):
             "ingest_timing_ms": json_sanitize(self.ingest_timing_ms),
             "reference_poses_xyz_m": json_sanitize(self.reference_poses_xyz_m),
             "evicted_auto_entity_count": int(self.evicted_auto_entity_count),
+            "reason": str(self.reason),
             "metrics": json_sanitize(self.metrics),
         }
 
@@ -193,8 +195,6 @@ class IngestReceipt(_FrozenReceiptBase):
         status = str(payload.get("status") or ("stale_dropped" if stale else "ok"))
         edges_raw = payload.get("relation_edges") or ()
         metrics = dict(payload.get("metrics") or {})
-        if stale:
-            metrics["stale_dropped"] = True
         for extra_k in (
             "total_surfels",
             "corroborated_surfels",
@@ -222,6 +222,7 @@ class IngestReceipt(_FrozenReceiptBase):
             ingest_timing_ms=dict(payload.get("ingest_timing_ms") or {}),
             reference_poses_xyz_m=dict(payload.get("reference_poses_xyz_m") or {}),
             evicted_auto_entity_count=int(payload.get("evicted_auto_entity_count", 0) or 0),
+            reason=str(payload.get("reason", "")),
             metrics=metrics,
         )
 
@@ -238,6 +239,7 @@ class TrackReceipt(_FrozenReceiptBase):
     cursor_kind: str = "full_observation"
     pinnable: bool = True
     latency_ms: float = 0.0
+    reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
@@ -250,6 +252,7 @@ class TrackReceipt(_FrozenReceiptBase):
             "cursor_kind": str(self.cursor_kind),
             "pinnable": bool(self.pinnable),
             "latency_ms": float(self.latency_ms),
+            "reason": str(self.reason),
             "metrics": json_sanitize(self.metrics),
         }
 
@@ -277,6 +280,7 @@ class TrackReceipt(_FrozenReceiptBase):
             cursor_kind=ckind,
             pinnable=pinnable,
             latency_ms=float(lat or 0.0),
+            reason=str(payload.get("reason", "")),
             metrics=metrics,
         )
 
@@ -289,6 +293,7 @@ class ReceptacleReceipt(_FrozenReceiptBase):
     status: str = "ok"
     receptacle_id: str = ""
     receptacle: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
@@ -297,6 +302,7 @@ class ReceptacleReceipt(_FrozenReceiptBase):
             "status": str(self.status),
             "receptacle_id": str(self.receptacle_id),
             "receptacle": json_sanitize(self.receptacle),
+            "reason": str(self.reason),
             "metrics": json_sanitize(self.metrics),
         }
 
@@ -312,6 +318,7 @@ class ReceptacleReceipt(_FrozenReceiptBase):
             status=_extract_status(payload, default="ok"),
             receptacle_id=rid,
             receptacle=rec_d,
+            reason=str(payload.get("reason", "")),
             metrics=metrics,
         )
 
@@ -515,6 +522,7 @@ class PixelsReceipt(_FrozenReceiptBase):
     query_count: int = 0
     support_plane_z_m: float | None = None
     latency_ms: float = 0.0
+    reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
@@ -526,6 +534,7 @@ class PixelsReceipt(_FrozenReceiptBase):
             "query_count": int(self.query_count),
             "support_plane_z_m": self.support_plane_z_m,
             "latency_ms": float(self.latency_ms),
+            "reason": str(self.reason),
             "metrics": json_sanitize(self.metrics),
         }
 
@@ -541,6 +550,7 @@ class PixelsReceipt(_FrozenReceiptBase):
             query_count=int(payload.get("query_count", len(results))),
             support_plane_z_m=_opt_float(payload.get("support_plane_z_m")),
             latency_ms=float(payload.get("latency_ms", 0.0) or 0.0),
+            reason=str(payload.get("reason", "")),
             metrics=dict(payload.get("metrics") or {}),
         )
 
@@ -563,6 +573,7 @@ class RoiObservationReceipt(_FrozenReceiptBase):
     available_camera_ids: tuple[str, ...] = ()
     rgb_png_b64: str | None = None
     latency_ms: float = 0.0
+    reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
@@ -581,6 +592,7 @@ class RoiObservationReceipt(_FrozenReceiptBase):
             "available_camera_ids": list(self.available_camera_ids),
             "rgb_png_b64": self.rgb_png_b64,
             "latency_ms": float(self.latency_ms),
+            "reason": str(self.reason),
             "metrics": json_sanitize(self.metrics),
         }
 
@@ -595,13 +607,14 @@ class RoiObservationReceipt(_FrozenReceiptBase):
         ents = payload.get("entities_in_roi")
         if ents is None:
             ents = payload.get("entities") or ()
+        raw_zoom = payload.get("zoom")
         return cls(
             cursor=cur,
             status=_extract_status(payload, default="ok"),
             camera_id=str(payload.get("camera_id", "")),
             image_size_hw=_opt_hw(payload.get("image_size_hw")),
             bbox_px=bb_t,
-            zoom=float(payload.get("zoom", 1.0) or 1.0),
+            zoom=float(raw_zoom) if raw_zoom is not None else 1.0,
             crop_size_hw=_opt_hw(payload.get("crop_size_hw")),
             crop_intrinsics_3x3=km_t,
             valid_depth_fraction=float(payload.get("valid_depth_fraction", 0.0) or 0.0),
@@ -610,6 +623,7 @@ class RoiObservationReceipt(_FrozenReceiptBase):
             available_camera_ids=tuple(str(c) for c in (payload.get("available_camera_ids") or ())),
             rgb_png_b64=payload.get("rgb_png_b64"),
             latency_ms=float(payload.get("latency_ms", 0.0) or 0.0),
+            reason=str(payload.get("reason", "")),
             metrics=dict(payload.get("metrics") or {}),
         )
 
@@ -671,10 +685,11 @@ class ContactProposalsReceipt(_FrozenReceiptBase):
         if raw_cands is None:
             raw_cands = payload.get("proposals") or ()
         cands = tuple(dict(c) for c in raw_cands)
+        has_best_key = "best_candidate" in payload or "best_proposal" in payload
         best = payload.get("best_candidate")
         if best is None:
             best = payload.get("best_proposal")
-        if best is None and cands:
+        if not has_best_key and best is None and cands:
             best = cands[0]
         bm = payload.get("bimanual_candidates")
         if bm is None:
@@ -719,6 +734,7 @@ class DropSlotsReceipt(_FrozenReceiptBase):
     best_slot: Mapping[str, Any] | None = None
     slots: tuple[Mapping[str, Any], ...] = ()
     free_space: Mapping[str, Any] | None = None
+    missing_evidence: tuple[str, ...] = ()
     reobservation_hint: Mapping[str, Any] | None = None
     reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
@@ -732,6 +748,7 @@ class DropSlotsReceipt(_FrozenReceiptBase):
             "best_slot": json_sanitize(self.best_slot),
             "slots": [json_sanitize(s) for s in self.slots],
             "free_space": json_sanitize(self.free_space),
+            "missing_evidence": list(self.missing_evidence),
             "reobservation_hint": json_sanitize(self.reobservation_hint),
             "reason": str(self.reason),
             "metrics": json_sanitize(self.metrics),
@@ -743,7 +760,7 @@ class DropSlotsReceipt(_FrozenReceiptBase):
         status = _extract_status(payload, default="unknown")
         slots = tuple(dict(s) for s in (payload.get("slots") or ()))
         best = payload.get("best_slot")
-        if best is None and slots:
+        if "best_slot" not in payload and best is None and slots:
             best = slots[0]
         rec = payload.get("receptacle")
         fs = payload.get("free_space")
@@ -756,6 +773,7 @@ class DropSlotsReceipt(_FrozenReceiptBase):
             best_slot=dict(best) if isinstance(best, Mapping) else None,
             slots=slots,
             free_space=dict(fs) if isinstance(fs, Mapping) else None,
+            missing_evidence=tuple(str(m) for m in (payload.get("missing_evidence") or ())),
             reobservation_hint=dict(rh) if isinstance(rh, Mapping) else None,
             reason=str(payload.get("reason", "")),
             metrics=dict(payload.get("metrics") or {}),
@@ -831,7 +849,11 @@ class ClearanceReceipt(_FrozenReceiptBase):
                 "data",
             }
         )
-        data = dict(payload["data"]) if isinstance(payload.get("data"), Mapping) else _clean_data_dict(payload, drop_keys=known)
+        data = (
+            dict(payload["data"])
+            if isinstance(payload.get("data"), Mapping) and set(payload.keys()) <= (known | {"cursor", "scene_cursor"})
+            else _clean_data_dict(payload, drop_keys=known)
+        )
         metrics = dict(payload.get("metrics") or {})
         col_phase = payload.get("collision_phase")
         if col_phase is None:
@@ -913,7 +935,7 @@ class ArticulationReceipt(_FrozenReceiptBase):
     def from_dict(cls, payload: Mapping[str, Any], *, default_scene_id: str = "") -> ArticulationReceipt:
         cur = _parse_cursor(payload, default_scene_id=default_scene_id)
         status = _extract_status(payload, default="unknown")
-        state = str(payload.get("state") or status)
+        state = str(payload["state"]) if payload.get("state") is not None else status
         rad = _opt_float(payload.get("opening_angle_rad"))
         deg = _opt_float(
             payload.get("opening_angle_deg") if payload.get("opening_angle_deg") is not None else payload.get("angle_deg")

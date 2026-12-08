@@ -851,11 +851,13 @@ def _enrich_and_rank_proposals(
                         "grasp_mode": pr.grasp_mode,
                     }
                 )
+            bx0, bx1, by0, by1, bz0, bz1 = (float(v) for v in geom.bounds_xyz_m)
+            excl_bounds_xyz = (bx0, bx1, by0, by1, min(bz0, float(support_z)), bz1)
             cf_results = clearance_field.evaluate_grasp_proposals_clearance(
                 cf_inputs,
                 field_version=clearance_field_version,
                 exclude_entity_obb=resolved_obb,
-                exclude_bounds_xyz=geom.bounds_xyz_m,
+                exclude_bounds_xyz=excl_bounds_xyz,
                 support_plane_z_m=support_z,
                 support_clearance_margin_m=min(0.012, max(0.004, float(min_support_clearance_m) - 0.002)),
                 robot_link_capsules_world=robot_link_capsules_world,

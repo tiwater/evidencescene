@@ -528,7 +528,8 @@ def _classify_probes_in_localized_exclude_mask(
         valid_raw = np.isfinite(z_raw) & (z_raw >= view.min_depth_m) & (z_raw <= view.max_depth_m)
         if view.valid_mask is not None:
             valid_raw &= np.asarray(view.valid_mask[vi[in_em], ui[in_em]], dtype=np.bool_)
-        core_robot = (~valid_raw) | (z_raw <= (z_e + float(max_depth_behind_m)))
+        front_tol = max(0.06, float(max_depth_behind_m))
+        core_robot = valid_raw & (z_raw >= (z_e - front_tol)) & (z_raw <= (z_e + float(max_depth_behind_m)))
         if not np.any(core_robot):
             continue
         border_bg = valid_raw & (z_raw > (z_e + float(ray_free_margin_m)))

@@ -19,9 +19,11 @@ from scipy.spatial.transform import Rotation as _Rot
 from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
 from evidencescene.spatial_state import EntityLifecycleRecord, RevisionConflict
 from evidencescene.volumetric import (
+    CalibratedViewAdapter,
     Capsule3D,
     OrientedBox3D,
     PrecisionFeature3D,
+    extract_bimodal_foreground,
 )
 from evidencescene.affordance import AffordanceAnalyzer
 from evidencescene.client import SceneClient
@@ -313,6 +315,35 @@ def _se3(xyz: Sequence[float], rot: np.ndarray | None = None) -> np.ndarray:
         T[:3, :3] = rot
     T[:3, 3] = np.asarray(xyz, dtype=np.float64)
     return T
+
+
+@pytest.mark.parametrize("axis", [0, 1], ids=["right_edge", "bottom_edge"])
+def test_foreground_contradiction_requires_a_complete_pixel_window(axis: int) -> None:
+    height, width = 16, 24
+    intrinsics = np.array([[100.0, 0.0, 12.0], [0.0, 100.0, 8.0], [0.0, 0.0, 1.0]])
+    front = CalibratedViewAdapter(
+        camera_id="front",
+        rgb_u8=np.zeros((height, width, 3), dtype=np.uint8),
+        depth_m=np.ones((height, width), dtype=np.float32),
+        intrinsics_3x3=intrinsics,
+        world_from_camera_4x4=np.eye(4),
+    )
+    edge_intrinsics = intrinsics.copy()
+    edge_intrinsics[axis, 2] = (width, height)[axis] - 1.2
+    edge = replace(
+        front, camera_id="edge", intrinsics_3x3=edge_intrinsics,
+        depth_m=np.full((height, width), 1.04, dtype=np.float32),
+    )
+    center = np.array([0.0, 0.0, 1.0])
+    profile = extract_bimodal_foreground([front, edge], center, 0.06)
+    points = profile.foreground_points_xyz_m
+
+    # The second camera's rounded center is on its last pixel. One pixel
+    # inward, the same deeper surface supplies a complete contradiction.
+    interior = center.copy()
+    interior[axis] -= 1.0 / intrinsics[axis, axis]
+    assert np.isclose(points, center).all(axis=1).any()
+    assert not np.isclose(points, interior).all(axis=1).any()
 
 
 def test_bimodal_foreground_4mm_rod_and_3mm_rim_background_shift_immunity() -> None:

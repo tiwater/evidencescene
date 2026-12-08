@@ -13,7 +13,7 @@
 Manipulation systems have **multiple asynchronous producers and consumers operating at decoupled rates** over one physical scene:
 
 - **Producers (Write side)**: multi-camera RGB-D drivers (15–30 Hz), fast 4D ROI trackers (30 Hz), asynchronous external 2D/VLM mask or semantic hints (1–3 Hz), robot/skill-runtime lifecycle & contact reports (event-driven), and human operator selections/corrections (interactive).
-- **Consumers (Read & Watch side)**: human 3D viewers / teleop consoles (30–60 Hz rendering & picking), planning orchestrators such as SIRA (on-demand cursor-pinned spatial queries & plan revalidation), and reactive safety monitors (subscribing to `SceneChange` and `DynamicEvent4D` events).
+- **Consumers (Read & Watch side)**: human 3D viewers / teleop consoles (30–60 Hz rendering & picking), planning orchestrators, TAMP planners, and robot agents (on-demand cursor-pinned spatial queries & plan revalidation), and reactive safety monitors (subscribing to `SceneChange` and `DynamicEvent4D` events).
 
 Because of this, pull-style stateless wrappers (such as hiding a private runtime inside a single-consumer `for update in observe_rgbd(camera_stream)` generator) are **architecturally invalid**:
 1. They trap authoritative state inside one loop, making multi-producer ingestion, operator edits, and on-demand agent spatial queries impossible.
@@ -27,7 +27,7 @@ Because of this, pull-style stateless wrappers (such as hiding a private runtime
 ES separates **stateful service semantics** from **transport deployment**, sharing one canonical client interface (`SceneClient`) across both modes:
 
 ```text
-  Camera Drivers (C++/Python)   Human 3D Viewer (Browser/UI)   Orchestrator (SIRA / Planner)
+  Camera Drivers (C++/Python)   Human 3D Viewer (Browser/UI)   Robot Agents & Planners
               │                              │                               │
               └──────────────────────────────┼───────────────────────────────┘
                                              ▼
@@ -52,7 +52,7 @@ ES separates **stateful service semantics** from **transport deployment**, shari
 ```
 
 ### Bandwidth-Aware Transport Rule
-- **Embedded in-process (`LocalTransport`)**: Direct reference passing for `CalibratedRGBDFrame` NumPy buffers — zero copy, sub-millisecond overhead (ideal for SIRA/RoboCasa simulator evaluation and unit tests).
+- **Embedded in-process (`LocalTransport`)**: Direct reference passing for `CalibratedRGBDFrame` NumPy buffers — zero copy, sub-millisecond overhead (ideal for robot simulators, controllers, and unit tests).
 - **Same-host out-of-process (`HttpTransport` over TCP loopback or Unix Domain Socket)**:
   - High-rate RGB-D bundles (`ingest_frames`, `track_step`) use **POSIX Shared Memory (`shm`)** or **length-prefixed raw binary framing (`application/vnd.evidencescene.frames+bin`)** — never base64/text-encoded depth arrays.
   - Queries, operator mutations, and viewer metadata use JSON over HTTP/1.1 (`/v2/scenes/{scene_id}/...`, protocol `es.service.v2`).
@@ -81,16 +81,16 @@ Every `SceneHandle` (`client.scene(scene_id)` or `client.open_scene(...)`) expos
 | --- | --- | --- | --- |
 | **L0: Wire Contracts** | `evidencescene.protocol/` (9 mods, ≤1,600L: pure-stdlib `robot.py`, `requests.py`, `queries.py`, `receipts.py`) | *(none)* | `cv2`, `scipy`, `torch`, `PIL`, `numpy` (except `frame_wire`), all server/perception modules |
 | **L1: Thin Client** | `evidencescene.client/` (3 mods) | `client`, `protocol` | `cv2`, `scipy`, `torch`, `PIL`, `service`, `spatial_runtime`, `spatial_state`, `spatial_relations`, `volumetric`, `surface`, `tracking`, `affordance` |
-| **L2A: Leaf Primitives & Volumetric Engine** | `primitives/` (`-> _accel`), `volumetric/` (12 mods, ≤2,000L: `graph_types`, `geometry_ops`, `standing_and_rgb`, `pile_clustering`, `scene_delta`, `entity_graph`, `clearance_primitives`, `clearance_field`, `precision_mating`, `tracking_4d`, `visual_odometry`) | `primitives -> _accel`; `volumetric -> primitives` (zero intra-package cycles) | all higher state/service subpackages |
-| **L2B / L3: Stateful MVCC Core & Manipulation Grounding** | `observability/`, `surface/`, `tracking/`, `spatial_state`, `contact_verification`, `spatial_relations/` (13 mods, ≤1,600L), `affordance/` (9 mods, ≤1,600L), `spatial_runtime/` (11 mods, ≤1,600L) | Strict inter+intra DAG; zero-breaking same-name package façades (`__init__.py`) | cycles, `benchmarks`, `examples`, `sira`, `tests`, `tools` |
-| **L4: Service Host** | `evidencescene.service/` (3 mods) | `protocol`, core state & perception layers | `benchmarks`, `examples`, `sira`, `tests`, `tools` |
+| **L2A: Leaf Primitives & Volumetric Engine** | `primitives/` (`-> _accel`), `volumetric/` (13 mods, ≤2,000L: `graph_types`, `geometry_ops`, `standing_and_rgb`, `pile_clustering`, `scene_delta`, `entity_graph`, `clearance_primitives`, `clearance_field`, `whole_arm_clearance`, `precision_mating`, `tracking_4d`, `visual_odometry`) | `primitives -> _accel`; `volumetric -> primitives` (zero intra-package cycles) | all higher state/service subpackages |
+| **L2B / L3: Stateful MVCC Core & Manipulation Grounding** | `observability/`, `surface/`, `tracking/`, `spatial_state`, `contact_verification`, `spatial_relations/` (13 mods, ≤1,600L), `affordance/` (9 mods, ≤1,600L), `spatial_runtime/` (11 mods, ≤1,600L) | Strict inter+intra DAG; zero-breaking same-name package façades (`__init__.py`) | cycles, `benchmarks`, `examples`, `tests`, `tools`, downstream consumer repos |
+| **L4: Service Host** | `evidencescene.service/` (6 mods: `scene_service`, `http_server`, `_coercion`, `_query_dispatch`, `_write_dispatch`) | `protocol`, core state & perception layers | `benchmarks`, `examples`, `tests`, `tools`, downstream consumer repos |
 
 ### Dual-Resolution Geometry Principle (Layer 2A vs. Layer 2B)
 - **Layer 2A (`volumetric/`)** operates at workspace scale (centimeter voxel OBB graphs, zone-tagged residuals, tri-state swept clearance, 48-capsule robot self-exclusion, 30 Hz 4D tracking & Schur VO) with zero dependency on `SceneStore`.
 - **Layer 2B (`spatial_relations/` + `affordance/`)** operates over `SceneStore` using tight 3 mm local-ROI heightfields projected into calibrated views for fine manipulation geometry (`rim_pinch`, standing-shaft parallax, reach-aware Stage A/B finger-pad validation, cavity drop slots, and receptacle stability).
 
 ### Two-Level MVCC Cursor Model
-Every committed `SpatialSnapshot` records `cursor_kind` (`"full_observation"` vs. `"ephemeral_substep"`) and an O(1) `last_full_observation_cursor` pointer. High-frequency pose substeps (`track_step_fast`, `bind_entity`) advance `revision` cleanly without duplicating depth buffers, while depth- and clearance-dependent queries (`assess_grasp_geometry`, `entity_affordances`, `ClearanceField` neighbor checks) resolve depth deterministically via `last_full_observation_cursor` (zero OBB-vs-depth skew, zero linear history walks).
+Every committed `SpatialSnapshot` records `cursor_kind` (`"full_observation"` vs. `"ephemeral_substep"`) and an O(1) `last_full_observation_cursor` pointer. High-frequency pose substeps (`track_step(TrackConfig(fast=True))`, `bind_entity`) advance `revision` cleanly without duplicating depth buffers, while depth- and clearance-dependent queries (`propose_contacts`, `propose_drop_slots`, `ClearanceField` neighbor checks) resolve depth deterministically via `last_full_observation_cursor` (zero OBB-vs-depth skew, zero linear history walks).
 
 In addition, `evidencescene/__init__.py` uses PEP 562 lazy attribute loading (`__getattr__`) so importing `evidencescene.protocol` or `evidencescene.client` never pulls in heavy server/perception dependencies.
 

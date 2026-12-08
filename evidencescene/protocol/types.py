@@ -14,8 +14,6 @@ PROTOCOL_VERSION = "es.service.v2"
 
 def freeze_mappings(obj: Any) -> Any:
     """Recursively wrap nested mappings in read-only ``MappingProxyType`` views."""
-    if isinstance(obj, MappingProxyType):
-        return obj
     if isinstance(obj, Mapping):
         return MappingProxyType({str(k): freeze_mappings(v) for k, v in obj.items()})
     if isinstance(obj, tuple):

@@ -328,6 +328,36 @@ def run_entity_affordance_query(
                 and hasattr(st_p1, "obb")
             ):
                 raw_seed = tuple(float(v) for v in st_p1.obb.center_xyz_m)
+            elif st_p1 is not None and hasattr(st_p1, "obb"):
+                c_occ = tuple(float(v) for v in st_p1.obb.center_xyz_m)
+                hint_xyz = (c_occ[0], c_occ[1], c_occ[2] + 0.22)
+                return AffordanceQueryVerdict(
+                    decision="unknown",
+                    entity_id=entity_id,
+                    contact_mode=mode_norm,
+                    entity_geometry=None,
+                    hollow_rim=None,
+                    prior_consistency=empty_prior,
+                    proposals=(),
+                    approach_clearance=None,
+                    scene_cursor=rec.cursor,
+                    supporting_observations=supporting,
+                    decision_ns=decision_ns,
+                    decision_clock_id=decision_clock_id,
+                    freshness_status=fresh_status,
+                    reason=f"entity_{p1_vis}_requires_reobservation",
+                    missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                    reobservation_hint=ReobservationHint(
+                        missing_evidence=(f"unoccluded_entity_surface:{entity_id}",),
+                        target_entity_id=entity_id,
+                        region_id=None,
+                        recommended_camera_role="wrist",
+                        recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                        recommended_viewpoint_xyz_m=hint_xyz,
+                        reason=f"Entity '{entity_id}' is currently {p1_vis}; acquire an unoccluded calibrated view.",
+                    ),
+                    metrics={**fresh_metrics, **mode_metrics},
+                )
             else:
                 return AffordanceQueryVerdict(
                     decision="unknown",
@@ -939,12 +969,36 @@ def run_entity_affordance_query(
             if elev_clr >= (finger_thickness_m + 0.005) and (float(geom.height_m) + 0.008) <= eff_max_jaw_m:
                 cx_t, cy_t = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
                 minor_yaw = float(geom.principal_axis_yaw_rad + 0.5 * math.pi)
-                ux, uy = math.cos(minor_yaw), math.sin(minor_yaw)
-                edge_x = cx_t + 0.5 * float(geom.minor_width_m) * ux
-                edge_y = cy_t + 0.5 * float(geom.minor_width_m) * uy
                 edge_z = float(0.5 * (geom.base_z_m + geom.top_z_m))
-                if not _near_forbidden((edge_x, edge_y, edge_z)):
+                for side_sign in (1.0, -1.0):
+                    ux = side_sign * math.cos(minor_yaw)
+                    uy = side_sign * math.sin(minor_yaw)
+                    edge_x = cx_t + 0.5 * float(geom.minor_width_m) * ux
+                    edge_y = cy_t + 0.5 * float(geom.minor_width_m) * uy
+                    if _near_forbidden((edge_x, edge_y, edge_z)):
+                        continue
+                    if len(obs_xy) > 0:
+                        probe_xy = np.array([edge_x + 0.015 * ux, edge_y + 0.015 * uy], dtype=np.float64)
+                        side_clr = float(np.min(np.linalg.norm(obs_xy - probe_xy, axis=1))) - 0.5 * finger_thickness_m
+                        if side_clr < 0.003:
+                            continue
                     pre_xyz = (float(edge_x + approach_height_m * ux), float(edge_y + approach_height_m * uy), edge_z)
+                    app_side = self.evaluator.assess_approach_clearance(
+                        pre_xyz,
+                        (float(edge_x + 0.015 * ux), float(edge_y + 0.015 * uy), edge_z),
+                        cursor=rec.cursor,
+                        decision_ns=decision_ns,
+                        decision_clock_id=decision_clock_id,
+                        maximum_age_ns=maximum_age_ns,
+                        corridor_radius_m=0.018,
+                        step_m=0.020,
+                        safety_margin_m=0.010,
+                        robot_link_capsules_world=eff_robot_caps,
+                    )
+                    if app_side.decision != "clear":
+                        continue
+                    if best_approach is None:
+                        best_approach = app_side
                     proposals.append(
                         AffordanceProposal(
                             affordance_type="grasp_body",
@@ -968,6 +1022,7 @@ def run_entity_affordance_query(
                             grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, edge_z)) - float(edge_z)), 6),
                         )
                     )
+                    break
             else:
                 saw_jaw_width_overflow = True
         else:

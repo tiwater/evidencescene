@@ -1531,10 +1531,11 @@ class SceneStore:
             head = self._head
             if cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch:
                 return False
-            existed = self._pinned_revisions.pop(int(cursor.revision), None) is not None or (
-                int(cursor.revision) in self._pinned_revisions
-            )
-            return existed
+            rev = int(cursor.revision)
+            if rev not in self._pinned_revisions:
+                return False
+            self._pinned_revisions.pop(rev, None)
+            return True
 
     def is_revision_pinned(self, revision: int) -> bool:
         with self._lock:
@@ -2396,6 +2397,8 @@ class SceneStore:
                 for eid, tr_obj in entity_tracks_4d.items():
                     tr_map[str(eid)] = tr_obj
                     changes.append(SceneChange(cursor, "entity_track_4d", str(eid), cause))
+            if replace_entity_tracks_4d and not entity_tracks_4d and head.entity_tracks_4d:
+                changes.append(SceneChange(cursor, "entity_track_4d", "*", cause))
             if len(tr_map) > self._max_entities:
                 raise SceneCapacityError("4D entity track count exceeds scene capacity", cursor=head.cursor)
             new_tracks_4d = MappingProxyType(tr_map)
@@ -2483,7 +2486,13 @@ class SceneStore:
             last_full_observation_cursor=last_full_observation_cursor,
         )
 
-    def reset(self, expected: SceneCursor) -> SpatialSnapshot:
+    def reset(
+        self,
+        expected: SceneCursor,
+        *,
+        preserved_revolute_baselines: Mapping[str, Any] | None = None,
+        preserved_prismatic_baselines: Mapping[str, Any] | None = None,
+    ) -> SpatialSnapshot:
         head = self.snapshot()
         if expected != head.cursor:
             raise RevisionConflict("Scene changed before reset", cursor=head.cursor)
@@ -2507,6 +2516,8 @@ class SceneStore:
             robot_specs=head.robot_specs,
             robot_states=MappingProxyType({}),
             change=None,
+            preserved_revolute_baselines=preserved_revolute_baselines,
+            preserved_prismatic_baselines=preserved_prismatic_baselines,
         )
 
     def _commit(
@@ -2529,6 +2540,8 @@ class SceneStore:
         robot_states: Mapping[str, Any] | None = None,
         cursor_kind: str = "full_observation",
         last_full_observation_cursor: SceneCursor | None | object = _UNSET,
+        preserved_revolute_baselines: Mapping[str, Any] | None = None,
+        preserved_prismatic_baselines: Mapping[str, Any] | None = None,
     ) -> SpatialSnapshot:
         change_batch: tuple[SceneChange, ...] | None
         if changes is not None:
@@ -2631,6 +2644,10 @@ class SceneStore:
                 self._aux_view_order.clear()
                 self._aux_prismatic_baselines.clear()
                 self._aux_revolute_baselines.clear()
+                if preserved_prismatic_baselines:
+                    self._aux_prismatic_baselines.update(preserved_prismatic_baselines)
+                if preserved_revolute_baselines:
+                    self._aux_revolute_baselines.update(preserved_revolute_baselines)
                 self._pinned_revisions.clear()
             else:
                 self._history.append((cursor.revision, change_batch, id_bytes))

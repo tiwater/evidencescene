@@ -52,6 +52,8 @@ class VerificationLifecycleMixin:
 
         with self._lock:
             head = self._store.snapshot()
+            if cursor is not None and expected_cursor is not None:
+                self._require_cursor(head, expected_cursor)
             if q_cur is None:
                 snap = head
                 rec = self._get_retained_record_for_snapshot_locked(head)
@@ -154,6 +156,8 @@ class VerificationLifecycleMixin:
 
         with self._lock:
             head = self._store.snapshot()
+            if expected_cursor is not None:
+                self._require_cursor(head, expected_cursor)
             ev_src = self._evidence_source
             if q_cur is None:
                 snap = head
@@ -495,6 +499,8 @@ class VerificationLifecycleMixin:
         req_cursor = cursor if cursor is not None else expected_cursor
         with self._lock:
             head = self._store.snapshot()
+            if expected_cursor is not None:
+                self._require_cursor(head, expected_cursor)
             if req_cursor is None:
                 snap = head
             else:

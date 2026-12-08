@@ -142,6 +142,7 @@ class AffordanceAnalyzer(ArticulationMixin):
         *,
         observer_camera_id: str | None = None,
         cursor: SceneCursor | None = None,
+        register: bool = True,
     ) -> WorkspaceRegion3D | None:
         """Partition a registered 3D region into a canonical directional sub-region.
 
@@ -194,7 +195,8 @@ class AffordanceAnalyzer(ArticulationMixin):
             center_xy_m=(sub_cx, sub_cy),
             source_observation=base.source_observation,
         )
-        self.evaluator.register_region(sub, cursor=rec.cursor)
+        if register:
+            self.evaluator.register_region(sub, cursor=rec.cursor)
         return sub
 
     def find_free_space_in_subregion(
@@ -209,10 +211,15 @@ class AffordanceAnalyzer(ArticulationMixin):
         maximum_age_ns: int | None = None,
         min_clearance_m: float = 0.015,
         require_post_baseline: bool = False,
+        register: bool = False,
     ) -> RegionClearanceVerdict:
         """Find certified free placement clearance inside a named directional sub-compartment."""
         sub = self.resolve_directional_subregion(
-            region_id, direction, observer_camera_id=observer_camera_id, cursor=cursor
+            region_id,
+            direction,
+            observer_camera_id=observer_camera_id,
+            cursor=cursor,
+            register=register,
         )
         if sub is None:
             cur = self.evaluator.store.snapshot().cursor
@@ -240,6 +247,7 @@ class AffordanceAnalyzer(ArticulationMixin):
             maximum_age_ns=maximum_age_ns,
             min_clearance_m=min_clearance_m,
             require_post_baseline=require_post_baseline,
+            region_override=sub,
         )
 
 

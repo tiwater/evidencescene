@@ -57,13 +57,13 @@
 <text x="604.0" y="75.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.0" font-weight="bold" fill="#1B5E7A" text-anchor="middle">ingest_frames (wide-room ~113 ms)</text>
 <text x="604.0" y="88.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.0" font-weight="normal" fill="#334155" text-anchor="middle">runs outside _lock → clean rebase</text>
 <rect x="398.0" y="120.0" width="92.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
-<text x="444.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step_fast</text>
+<text x="444.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step(fast)</text>
 <text x="444.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.5" font-weight="normal" fill="#334155" text-anchor="middle">ephemeral 1.2 ms</text>
 <rect x="504.0" y="120.0" width="96.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
-<text x="552.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step_fast</text>
+<text x="552.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step(fast)</text>
 <text x="552.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.5" font-weight="normal" fill="#334155" text-anchor="middle">1.2 ms (no stall!)</text>
 <rect x="610.0" y="120.0" width="92.0" height="34.0" rx="5" fill="#F0FDF4" stroke="#15803D" stroke-width="1.2"/>
-<text x="656.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step_fast</text>
+<text x="656.0" y="134.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.1" font-weight="bold" fill="#15803D" text-anchor="middle">track_step(fast)</text>
 <text x="656.0" y="147.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.5" font-weight="normal" fill="#334155" text-anchor="middle">ephemeral 1.2 ms</text>
 <rect x="372.0" y="180.0" width="122.0" height="34.0" rx="5" fill="#EEF2FF" stroke="#3730A3" stroke-width="1.2"/>
 <text x="433.0" y="194.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="8.8" font-weight="bold" fill="#3730A3" text-anchor="middle">align_vo_frame</text>
@@ -94,7 +94,7 @@
 <text x="278.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#15803D" text-anchor="middle">pin_cursor(rev 1)</text>
 <text x="278.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">shields RGB-D + clearance</text>
 <rect x="372.0" y="298.0" width="168.0" height="40.0" rx="5" fill="#FFFBEB" stroke="#B45309" stroke-width="1.1"/>
-<text x="456.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#B45309" text-anchor="middle">affordances(rev 2 → f:1)</text>
+<text x="456.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#B45309" text-anchor="middle">contacts(rev 2 → f:1)</text>
 <text x="456.0" y="329.0" font-family="'DejaVu Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="7.8" font-weight="normal" fill="#334155" text-anchor="middle">O(1) depth-aligned read</text>
 <rect x="556.0" y="298.0" width="164.0" height="40.0" rx="5" fill="#EEF2FF" stroke="#3730A3" stroke-width="1.1"/>
 <text x="638.0" y="314.0" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="8.5" font-weight="bold" fill="#3730A3" text-anchor="middle">watcher SSE stream</text>

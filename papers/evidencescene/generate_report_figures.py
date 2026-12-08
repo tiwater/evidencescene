@@ -2,9 +2,9 @@
 
 Generates five crisp, publication-grade SVG + PDF figures under ``papers/figures/``:
   1. ``fig_v4_spatial_engine_teaser.pdf``  — Live 4D workspace twin + synchronized agent grounding card
-  2. ``fig_v4_spatial_engine_arch.pdf``    — Full Spatial Engine architecture in the Robot-Agent (RUA) stack
+  2. ``fig_v4_spatial_engine_arch.pdf``    — Full Spatial Engine architecture in the Robot-Agent stack
   3. ``fig_v4_mvcc_concurrency.pdf``       — Stateful MVCC concurrency, decoupled locks, cursor consistency & pinning
-  4. ``fig_v4_four_pillars_live.pdf``      — Live outputs executed directly by the EvidenceScene v4.0.0 engine
+  4. ``fig_v4_four_pillars_live.pdf``      — Live outputs executed directly by the EvidenceScene engine
   5. ``fig_v4_benchmarks.pdf``             — External tracking Pareto frontier + single-CPU service latency & ROI speedup
 
 Uses pure Python SVG generation + ``rsvg-convert -f pdf`` (zero matplotlib dependency).
@@ -237,8 +237,8 @@ def build_fig2_architecture() -> None:
     # Top title bar
     p.append(_rect(0, 0, W, 38, fill=DARK_BG, stroke="none", rx=10))
     p.append(f'<rect x="0" y="28" width="{W}" height="10" fill="{DARK_BG}"/>')
-    p.append(_text(18, 24, "EVIDENCESCENE v4.5 SPATIAL ENGINE ARCHITECTURE IN THE ROBOT-AGENT (RUA) STACK", size=11.3, weight="bold", fill="#F8FAFC"))
-    p.append(_text(W - 18, 24, "Strict Inter+Intra DAG · Pure-Protocol Client · Zero VLM / Actuation Ownership", size=9.8, fill="#94A3B8", anchor="end"))
+    p.append(_text(18, 24, "EVIDENCESCENE v0.13.0 SPATIAL ENGINE ARCHITECTURE IN THE ROBOT-AGENT STACK", size=11.3, weight="bold", fill="#F8FAFC"))
+    p.append(_text(W - 18, 24, "Strict Inter+Intra DAG · Closed Layer-0 SDK · Zero VLM / Actuation Ownership", size=9.8, fill="#94A3B8", anchor="end"))
 
     # Column 1: Physical Sensors & Inputs (x=18..196)
     c1x, c1w = 18, 178
@@ -248,8 +248,8 @@ def build_fig2_architecture() -> None:
 
     in_boxes = [
         ("Calibrated RGB-D", "Multi-cam 15–30 Hz\n640×400 → 1280×1056\nCached undistortion\nStation + wrist views", TEAL_BG, TEAL_BORDER, TEAL),
-        ("Robot Kinematics", "48-capsule FK (~0.7 ms)\neffector_poses_world\ncontact_receipts\nreach envelope specs", EMERALD_BG, EMERALD_BORDER, EMERALD),
-        ("Optional 2D Hints", "Upstream SAM2 / GDINO\nmasks & part hints\nRGB overhead masks\n(zero VLM inside ES)", INDIGO_BG, INDIGO_BORDER, INDIGO),
+        ("Robot Geometry (FK)", "First-class MVCC RobotSpec\nRobotState (link capsules)\neffector_poses_world\njaw widths & held entities", EMERALD_BG, EMERALD_BORDER, EMERALD),
+        ("Optional 2D Hints", "Upstream 2D detectors\nmasks & part hints\nRGB overhead masks\n(zero VLM inside ES)", INDIGO_BG, INDIGO_BORDER, INDIGO),
     ]
     by = 106
     for title, desc, bg, bd, tc in in_boxes:
@@ -288,7 +288,7 @@ def build_fig2_architecture() -> None:
     p.append(_text(c2x + 22, 191, "Layer 2A · Pure Volumetric Pillars  (volumetric/ → primitives · leaf DAG)", size=9.6, weight="bold", fill=INK))
     pillars = [
         (c2x + 22, 198, "P1 · 3D Entity Graph & Diff", "Hybrid OBBs · zone residuals\npile unmerge · scene_delta", TEAL_BG, TEAL_BORDER, TEAL),
-        (c2x + 216, 198, "P2 · Tri-State Clearance", "occupied / free / unknown pockets\n48-capsule self-excl · O(N) denoise", EMERALD_BG, EMERALD_BORDER, EMERALD),
+        (c2x + 216, 198, "P2 · Tri-State Clearance", "occupied / free / unknown pockets\nWholeArmTrajectory · 48-capsule", EMERALD_BG, EMERALD_BORDER, EMERALD),
         (c2x + 22, 250, "P3 · Sub-cm Precision", "1–15 mm bimodal Otsu isolation\nplanar_ledge · wrist-core masking", AMBER_BG, AMBER_BORDER, AMBER),
         (c2x + 216, 250, "P4 · 4D Track & Schur VO", "30 Hz events (1.2 ms) · wide-base\nVO (6.95 ms) · strict rank-6 abstain", INDIGO_BG, INDIGO_BORDER, INDIGO),
     ]
@@ -300,10 +300,10 @@ def build_fig2_architecture() -> None:
 
     # Layer 2B inside Core: Modular Manipulation Grounding (spatial_relations/ & affordance/)
     p.append(_rect(c2x + 12, 312, c2w - 24, 76, fill=CARD_BG, stroke=AMBER_BORDER, sw=1.1, rx=6))
-    p.append(_text(c2x + 22, 328, "Layer 2B · Manipulation Grounding  (spatial_relations/ 13 · affordance/ 8)", size=9.6, weight="bold", fill=AMBER))
+    p.append(_text(c2x + 22, 328, "Layer 2B · Manipulation Grounding  (spatial_relations/ 13 · affordance/ 9)", size=9.6, weight="bold", fill=AMBER))
     l2b_boxes = [
-        (c2x + 22, 335, "Receptacles & Placement (3 mm ROI)", "merge_region · RGB ray-plane\nreach slot_tier · stability check", AMBER_BG, AMBER_BORDER, AMBER),
-        (c2x + 216, 335, "6-DoF Grasp & Articulation", "rim_pinch · parallax · Stage A/B\nrejection lattice · VO SE(3) fixtures", ROSE_BG, ROSE_BORDER, ROSE),
+        (c2x + 22, 335, "Receptacles & Placement (3 mm ROI)", "update_region_memory · RGB ray\npropose_drop_slots · stability", AMBER_BG, AMBER_BORDER, AMBER),
+        (c2x + 216, 335, "6-DoF Contacts & Articulation", "propose_contacts (Top-K batch-IK)\nrim_pinch · Stage A/B · fixtures", ROSE_BG, ROSE_BORDER, ROSE),
     ]
     for px, py, pt, pd, bg, bd, tc in l2b_boxes:
         p.append(_rect(px, py, 186, 46, fill=bg, stroke=bd, sw=0.9, rx=5))
@@ -313,20 +313,20 @@ def build_fig2_architecture() -> None:
 
     # Layer 3 inside Core: MVCC SceneStore + spatial_runtime/
     p.append(_rect(c2x + 12, 395, c2w - 24, 73, fill=DARK_BG, stroke=DARK_BORDER, sw=1.2, rx=6))
-    p.append(_text(c2x + 22, 413, "Layer 3 · Single-Owner MVCC SceneStore + spatial_runtime/ (10 mods)", size=9.6, weight="bold", fill="#38BDF8"))
+    p.append(_text(c2x + 22, 413, "Layer 3 · Single-Owner MVCC SceneStore + spatial_runtime/ (11 mods)", size=9.6, weight="bold", fill="#38BDF8"))
     p.append(_text(c2x + 22, 430, "• Two-level cursors: full_observation vs. ephemeral_substep + O(1) last_full pointer", size=8.3, fill="#E2E8F0"))
-    p.append(_text(c2x + 22, 444, "• Deduplicated RGB-D pool · bounded pin_cursor · decoupled map / track / VO locks", size=8.3, fill="#CBD5E1"))
+    p.append(_text(c2x + 22, 444, "• Cursor-pinned RobotSpec/RobotState · deduplicated RGB-D pool · decoupled locks", size=8.3, fill="#CBD5E1"))
     p.append(_text(c2x + 22, 458, "• Monotonic SceneCursor(scene_id, epoch, rev) · zero per-client shadow state", size=8.3, fill="#94A3B8"))
 
     # Column 3: Four Orthogonal Client Planes (x=676..864)
     c3x, c3w = 676, 188
     p.append(_rect(c3x, 54, c3w, 422, fill=LIGHT_BG, stroke=BORDER, sw=1.1, rx=8))
     p.append(_text(c3x + c3w / 2, 75, "Thin SceneClient", size=11, weight="bold", fill=INK, anchor="middle"))
-    p.append(_text(c3x + c3w / 2, 90, "(client → protocol/requests)", size=8.6, fill=MUTED, anchor="middle", font=FONT_MONO))
+    p.append(_text(c3x + c3w / 2, 90, "(client → protocol Layer-0)", size=8.6, fill=MUTED, anchor="middle", font=FONT_MONO))
 
     planes = [
-        ("scene.writer", "ingest · track_step_fast\nmerge_region · CAS · pin", TEAL_BG, TEAL_BORDER, TEAL),
-        ("scene.queries", "Strictly read-only & lock-free\nlatest | at_cursor | expected", EMERALD_BG, EMERALD_BORDER, EMERALD),
+        ("scene.writer", "upsert_robot · ingest_frames\ntrack_step · region · CAS", TEAL_BG, TEAL_BORDER, TEAL),
+        ("scene.queries", "12 closed read-only queries\nlatest | at_cursor | expected", EMERALD_BG, EMERALD_BORDER, EMERALD),
         ("scene.viewer", "Rate-decoupled surfels\nmeshes & 2D overlays", AMBER_BG, AMBER_BORDER, AMBER),
         ("scene.watcher", "Revision & 4D events\nwait_for_changes / SSE", INDIGO_BG, INDIGO_BORDER, INDIGO),
     ]
@@ -345,7 +345,7 @@ def build_fig2_architecture() -> None:
     p.append(_text(c4x + c4w / 2, 90, "(Upper Layers)", size=9.2, fill=MUTED, anchor="middle"))
 
     cons = [
-        ("Robot Agents\n(RUA / SIRA)", "Long-horizon plans\npre/post grounding\nfailure recovery", EMERALD_BG, EMERALD_BORDER, EMERALD),
+        ("Robot Agents &\nTAMP Planners", "Long-horizon plans\npre/post grounding\nfailure recovery", EMERALD_BG, EMERALD_BORDER, EMERALD),
         ("Motion & Safety\nControllers", "Swept clearance\ncontact verification\n(owns actuation)", ROSE_BG, ROSE_BORDER, ROSE),
         ("Human 3D Twin\n& Operator UI", "Live 3D inspection\ntarget retargeting\nrevision-pinned", AMBER_BG, AMBER_BORDER, AMBER),
     ]
@@ -418,7 +418,7 @@ def build_fig3_mvcc() -> None:
     p.append(_text(604, 88, "runs outside _lock → clean rebase", size=8.0, fill=SLATE, anchor="middle"))
 
     # Fast 30Hz tracking blocks (running CONCURRENTLY with slow mapping!)
-    for tx, lbl in ((398, "track_step_fast\nephemeral 1.2 ms"), (504, "track_step_fast\n1.2 ms (no stall!)"), (610, "track_step_fast\nephemeral 1.2 ms")):
+    for tx, lbl in ((398, "track_step(fast)\nephemeral 1.2 ms"), (504, "track_step(fast)\n1.2 ms (no stall!)"), (610, "track_step(fast)\nephemeral 1.2 ms")):
         w_t = 96 if "stall" in lbl else 92
         p.append(_rect(tx, 120, w_t, 34, fill=EMERALD_BG, stroke=EMERALD, sw=1.2, rx=5))
         a, b = lbl.split("\n")
@@ -456,7 +456,7 @@ def build_fig3_mvcc() -> None:
     # Reader / Watcher operations (y=318)
     ops = [
         (204, 148, "pin_cursor(rev 1)", "shields RGB-D + clearance", EMERALD_BG, EMERALD),
-        (372, 168, "affordances(rev 2 → f:1)", "O(1) depth-aligned read", AMBER_BG, AMBER),
+        (372, 168, "contacts(rev 2 → f:1)", "O(1) depth-aligned read", AMBER_BG, AMBER),
         (556, 164, "watcher SSE stream", "pushes rev 2 → 3 → 4", INDIGO_BG, INDIGO),
         (738, 146, "queries(at_cursor=1)", "pinned milestone OK!", EMERALD_BG, EMERALD),
         (898, 124, "stale pick(exp=2)", "RevisionConflict!", ROSE_BG, ROSE),

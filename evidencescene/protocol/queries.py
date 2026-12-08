@@ -9,15 +9,76 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import math
+from types import MappingProxyType
 from typing import Any
 
 
+def _freeze_mappings(obj: Any) -> Any:
+    if isinstance(obj, Mapping):
+        return MappingProxyType({str(k): _freeze_mappings(v) for k, v in obj.items()})
+    if isinstance(obj, tuple):
+        return tuple(_freeze_mappings(v) for v in obj)
+    if isinstance(obj, list):
+        return [_freeze_mappings(v) for v in obj]
+    return obj
+
+_ALLOWED_UNKNOWN_POLICIES: frozenset[str] = frozenset({"conservative", "allow_unknown_with_ratio"})
+_DEFAULT_LIFT_FIXED_ROLES: tuple[str, ...] = (
+    "fixed",
+    "fixed_world",
+    "head",
+    "overhead",
+    "static",
+    "overview",
+    "side",
+    "third_person",
+)
+_DEFAULT_TOOL_TIP_ROLES: tuple[str, ...] = ("tool_facing", "wrist", "eye_in_hand")
+
+
+def _req_finite(name: str, val: Any) -> float:
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"{name} must be finite, got {val!r}")
+    return f
+
+
+def _req_pos(name: str, val: Any) -> float:
+    f = _req_finite(name, val)
+    if f <= 0.0:
+        raise ValueError(f"{name} must be positive, got {val!r}")
+    return f
+
+
+def _req_nonneg(name: str, val: Any) -> float:
+    f = _req_finite(name, val)
+    if f < 0.0:
+        raise ValueError(f"{name} must be non-negative, got {val!r}")
+    return f
+
+
+def _req_ratio(name: str, val: Any) -> float:
+    f = _req_finite(name, val)
+    if f < 0.0 or f > 1.0:
+        raise ValueError(f"{name} must be in [0.0, 1.0], got {val!r}")
+    return f
+
+
 def _opt_float(val: Any) -> float | None:
-    return float(val) if val is not None else None
+    if val is None:
+        return None
+    f = float(val)
+    if not math.isfinite(f):
+        raise ValueError(f"Expected finite float, got {val!r}")
+    return f
 
 
 def _opt_int(val: Any) -> int | None:
-    return int(val) if val is not None else None
+    if val is None:
+        return None
+    if isinstance(val, bool):
+        raise ValueError(f"Expected integer, got bool {val!r}")
+    return int(val)
 
 
 def _opt_str(val: Any) -> str | None:
@@ -27,7 +88,20 @@ def _opt_str(val: Any) -> str | None:
 def _opt_xyz(val: Sequence[Any] | None) -> tuple[float, float, float] | None:
     if val is None:
         return None
-    return (float(val[0]), float(val[1]), float(val[2]))
+    if len(val) != 3:
+        raise ValueError(f"Expected 3-element XYZ vector, got {val!r}")
+    x, y, z = float(val[0]), float(val[1]), float(val[2])
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+        raise ValueError(f"XYZ vector must be finite, got {val!r}")
+    return (x, y, z)
+
+
+def _norm_capsule(item: Any) -> Mapping[str, Any]:
+    if hasattr(item, "to_dict") and callable(item.to_dict):
+        return _freeze_mappings(dict(item.to_dict()))
+    if isinstance(item, Mapping):
+        return _freeze_mappings(dict(item))
+    raise TypeError(f"Unsupported capsule type: {type(item).__name__}")
 
 
 def _ser_capsule(item: Any) -> dict[str, Any]:
@@ -38,12 +112,36 @@ def _ser_capsule(item: Any) -> dict[str, Any]:
     raise TypeError(f"Unsupported capsule type: {type(item).__name__}")
 
 
+def _norm_tool_capsule(val: Any) -> Any:
+    if val is None:
+        return None
+    if isinstance(val, (list, tuple)):
+        if len(val) == 0:
+            raise ValueError("tool_capsule cannot be an empty sequence; pass None to auto-resolve from RobotSpec")
+        if not isinstance(val[0], (int, float)):
+            return tuple(_norm_capsule(c) for c in val)
+    return _norm_capsule(val)
+
+
 def _ser_tool_capsule(val: Any) -> Any:
     if val is None:
         return None
-    if isinstance(val, (list, tuple)) and val and not isinstance(val[0], (int, float)):
-        return [_ser_capsule(c) for c in val]
+    if isinstance(val, (list, tuple)):
+        if not val:
+            return []
+        if not isinstance(val[0], (int, float)):
+            return [_ser_capsule(c) for c in val]
     return _ser_capsule(val)
+
+
+def _norm_obb(val: Any) -> Any:
+    if val is None or isinstance(val, str):
+        return val
+    if hasattr(val, "to_dict") and callable(val.to_dict):
+        return _freeze_mappings(dict(val.to_dict()))
+    if isinstance(val, Mapping):
+        return _freeze_mappings(dict(val))
+    return val
 
 
 def _ser_obb(val: Any) -> Any:
@@ -56,6 +154,16 @@ def _ser_obb(val: Any) -> Any:
     return val
 
 
+def _norm_opt_cursor(val: Any) -> Any:
+    if val is None:
+        return None
+    if hasattr(val, "to_dict") and callable(val.to_dict):
+        return _freeze_mappings(dict(val.to_dict()))
+    if isinstance(val, Mapping):
+        return _freeze_mappings(dict(val))
+    raise TypeError(f"Unsupported cursor type: {type(val).__name__}")
+
+
 def _ser_cursor(val: Any) -> dict[str, Any] | None:
     if val is None:
         return None
@@ -64,6 +172,26 @@ def _ser_cursor(val: Any) -> dict[str, Any] | None:
     if isinstance(val, Mapping):
         return dict(val)
     raise TypeError(f"Unsupported cursor type: {type(val).__name__}")
+
+
+def _norm_se3_or_xyz(val: Any) -> Any:
+    raw = val.tolist() if hasattr(val, "tolist") and callable(val.tolist) else val
+    if isinstance(raw, (list, tuple)) and len(raw) == 4 and isinstance(raw[0], (list, tuple)):
+        rows: list[tuple[float, float, float, float]] = []
+        for row in raw:
+            if not isinstance(row, (list, tuple)) or len(row) != 4:
+                raise ValueError(f"Expected 4x4 SE(3) matrix with 4-element rows, got {val!r}")
+            vals = (float(row[0]), float(row[1]), float(row[2]), float(row[3]))
+            if not all(math.isfinite(v) for v in vals):
+                raise ValueError("SE(3) matrix must contain finite entries")
+            rows.append(vals)
+        return tuple(rows)
+    if isinstance(raw, (list, tuple)) and len(raw) == 3:
+        vals3 = (float(raw[0]), float(raw[1]), float(raw[2]))
+        if not all(math.isfinite(v) for v in vals3):
+            raise ValueError(f"3D waypoint must be finite, got {val!r}")
+        return vals3
+    raise ValueError(f"Expected 4x4 SE(3) matrix or 3D xyz waypoint, got {val!r}")
 
 
 def _ser_waypoints(waypoints: Sequence[Any]) -> list[Any]:
@@ -112,7 +240,41 @@ class SweptPathQuery:
     exclude_target_xyz_m: tuple[float, float, float] | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "waypoints", tuple(self.waypoints))
+        norm_wps = tuple(_norm_se3_or_xyz(wp) for wp in self.waypoints)
+        object.__setattr__(self, "waypoints", norm_wps)
+        if self.tool_capsule is not None:
+            object.__setattr__(self, "tool_capsule", _norm_tool_capsule(self.tool_capsule))
+        if self.held_obb is not None:
+            object.__setattr__(self, "held_obb", _norm_obb(self.held_obb))
+        object.__setattr__(self, "step_m", _req_pos("step_m", self.step_m))
+        object.__setattr__(self, "safety_margin_m", _req_nonneg("safety_margin_m", self.safety_margin_m))
+        if str(self.held_obb_frame) not in ("world", "tool"):
+            raise ValueError(f"Unsupported held_obb_frame {self.held_obb_frame!r}; expected 'world' or 'tool'")
+        if str(self.unknown_policy) not in _ALLOWED_UNKNOWN_POLICIES:
+            raise ValueError(
+                f"Unsupported unknown_policy {self.unknown_policy!r}; expected one of {sorted(_ALLOWED_UNKNOWN_POLICIES)}"
+            )
+        object.__setattr__(
+            self,
+            "min_observed_free_ratio",
+            _req_ratio("min_observed_free_ratio", self.min_observed_free_ratio),
+        )
+        object.__setattr__(self, "ray_free_margin_m", _req_nonneg("ray_free_margin_m", self.ray_free_margin_m))
+        if self.held_exclusion_radius_m is not None:
+            object.__setattr__(
+                self,
+                "held_exclusion_radius_m",
+                _req_nonneg("held_exclusion_radius_m", self.held_exclusion_radius_m),
+            )
+        if self.exclude_support_plane_m is not None:
+            object.__setattr__(
+                self,
+                "exclude_support_plane_m",
+                _req_nonneg("exclude_support_plane_m", self.exclude_support_plane_m),
+            )
+        if self.support_plane_z_m is not None:
+            object.__setattr__(self, "support_plane_z_m", _req_finite("support_plane_z_m", self.support_plane_z_m))
+        object.__setattr__(self, "exclude_goal_radius_m", _req_nonneg("exclude_goal_radius_m", self.exclude_goal_radius_m))
         object.__setattr__(self, "held_entity_ids", tuple(str(x) for x in self.held_entity_ids))
         object.__setattr__(self, "exclude_entity_ids", tuple(str(x) for x in self.exclude_entity_ids))
         if self.exclude_target_xyz_m is not None:
@@ -172,12 +334,12 @@ class CorridorQuery:
     start_xyz_m: tuple[float, float, float]
     target_xyz_m: tuple[float, float, float]
     corridor_radius_m: float = 0.025
-    step_m: float = 0.015
-    safety_margin_m: float = 0.010
+    step_m: float = 0.020
+    safety_margin_m: float = 0.030
     held_entity_ids: tuple[str, ...] = ()
     exclude_entity_ids: tuple[str, ...] = ()
     held_obb: Any = None
-    held_exclusion_radius_m: float = 0.02
+    held_exclusion_radius_m: float | None = None
     auto_exclude_held_lifecycle: bool = True
     decision_ns: int | None = None
     decision_clock_id: str | None = None
@@ -186,6 +348,17 @@ class CorridorQuery:
     def __post_init__(self) -> None:
         object.__setattr__(self, "start_xyz_m", _opt_xyz(self.start_xyz_m))
         object.__setattr__(self, "target_xyz_m", _opt_xyz(self.target_xyz_m))
+        object.__setattr__(self, "corridor_radius_m", _req_nonneg("corridor_radius_m", self.corridor_radius_m))
+        object.__setattr__(self, "step_m", _req_pos("step_m", self.step_m))
+        object.__setattr__(self, "safety_margin_m", _req_nonneg("safety_margin_m", self.safety_margin_m))
+        if self.held_obb is not None:
+            object.__setattr__(self, "held_obb", _norm_obb(self.held_obb))
+        if self.held_exclusion_radius_m is not None:
+            object.__setattr__(
+                self,
+                "held_exclusion_radius_m",
+                _req_nonneg("held_exclusion_radius_m", self.held_exclusion_radius_m),
+            )
         object.__setattr__(self, "held_entity_ids", tuple(str(x) for x in self.held_entity_ids))
         object.__setattr__(self, "exclude_entity_ids", tuple(str(x) for x in self.exclude_entity_ids))
 
@@ -200,7 +373,7 @@ class CorridorQuery:
             "held_entity_ids": list(self.held_entity_ids),
             "exclude_entity_ids": list(self.exclude_entity_ids),
             "held_obb": _ser_obb(self.held_obb),
-            "held_exclusion_radius_m": float(self.held_exclusion_radius_m),
+            "held_exclusion_radius_m": _opt_float(self.held_exclusion_radius_m),
             "auto_exclude_held_lifecycle": bool(self.auto_exclude_held_lifecycle),
             "decision_ns": _opt_int(self.decision_ns),
             "decision_clock_id": _opt_str(self.decision_clock_id),
@@ -216,12 +389,12 @@ class CorridorQuery:
             start_xyz_m=s,
             target_xyz_m=t,
             corridor_radius_m=float(payload.get("corridor_radius_m", 0.025)),
-            step_m=float(payload.get("step_m", 0.015)),
-            safety_margin_m=float(payload.get("safety_margin_m", 0.010)),
+            step_m=float(payload.get("step_m", 0.020)),
+            safety_margin_m=float(payload.get("safety_margin_m", 0.030)),
             held_entity_ids=tuple(str(x) for x in (payload.get("held_entity_ids") or ())),
             exclude_entity_ids=tuple(str(x) for x in (payload.get("exclude_entity_ids") or ())),
             held_obb=payload.get("held_obb"),
-            held_exclusion_radius_m=float(payload.get("held_exclusion_radius_m", 0.02)),
+            held_exclusion_radius_m=_opt_float(payload.get("held_exclusion_radius_m")),
             auto_exclude_held_lifecycle=bool(payload.get("auto_exclude_held_lifecycle", True)),
             decision_ns=_opt_int(payload.get("decision_ns")),
             decision_clock_id=_opt_str(payload.get("decision_clock_id")),
@@ -236,11 +409,11 @@ class ToolTipQuery:
     tool_center_xyz_m: tuple[float, float, float] | None = None
     camera_ids: tuple[str, ...] | None = None
     patch_radius_px: int = 2
-    surface_tol_m: float = 0.015
-    free_gap_threshold_m: float = 0.015
-    occluder_tol_m: float = 0.015
-    min_valid_fraction: float = 0.35
-    prefer_camera_roles: tuple[str, ...] = ("wrist", "eye_in_hand")
+    surface_tol_m: float = 0.030
+    free_gap_threshold_m: float = 0.035
+    occluder_tol_m: float = 0.025
+    min_valid_fraction: float = 0.50
+    prefer_camera_roles: tuple[str, ...] = _DEFAULT_TOOL_TIP_ROLES
     foreground_occupancy_mode: str = "center_median"
     jaw_span_m: float | None = None
     jaw_axis_world: tuple[float, float, float] | None = None
@@ -251,9 +424,21 @@ class ToolTipQuery:
             object.__setattr__(self, "tool_center_xyz_m", _opt_xyz(self.tool_center_xyz_m))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
+        if isinstance(self.patch_radius_px, bool) or int(self.patch_radius_px) < 0:
+            raise ValueError(f"patch_radius_px must be a non-negative integer, got {self.patch_radius_px!r}")
+        object.__setattr__(self, "patch_radius_px", int(self.patch_radius_px))
+        object.__setattr__(self, "surface_tol_m", _req_nonneg("surface_tol_m", self.surface_tol_m))
+        object.__setattr__(self, "free_gap_threshold_m", _req_nonneg("free_gap_threshold_m", self.free_gap_threshold_m))
+        object.__setattr__(self, "occluder_tol_m", _req_nonneg("occluder_tol_m", self.occluder_tol_m))
+        object.__setattr__(self, "min_valid_fraction", _req_ratio("min_valid_fraction", self.min_valid_fraction))
         object.__setattr__(self, "prefer_camera_roles", tuple(str(r) for r in self.prefer_camera_roles))
+        if self.jaw_span_m is not None:
+            object.__setattr__(self, "jaw_span_m", _req_pos("jaw_span_m", self.jaw_span_m))
         if self.jaw_axis_world is not None:
             object.__setattr__(self, "jaw_axis_world", _opt_xyz(self.jaw_axis_world))
+        if isinstance(self.min_foreground_pixels, bool) or int(self.min_foreground_pixels) < 1:
+            raise ValueError(f"min_foreground_pixels must be >= 1, got {self.min_foreground_pixels!r}")
+        object.__setattr__(self, "min_foreground_pixels", int(self.min_foreground_pixels))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -279,11 +464,11 @@ class ToolTipQuery:
             tool_center_xyz_m=_opt_xyz(payload.get("tool_center_xyz_m")),
             camera_ids=tuple(str(c) for c in cams) if cams is not None else None,
             patch_radius_px=int(payload.get("patch_radius_px", 2)),
-            surface_tol_m=float(payload.get("surface_tol_m", 0.015)),
-            free_gap_threshold_m=float(payload.get("free_gap_threshold_m", 0.015)),
-            occluder_tol_m=float(payload.get("occluder_tol_m", 0.015)),
-            min_valid_fraction=float(payload.get("min_valid_fraction", 0.35)),
-            prefer_camera_roles=tuple(str(r) for r in payload.get("prefer_camera_roles", ("wrist", "eye_in_hand"))),
+            surface_tol_m=float(payload.get("surface_tol_m", 0.030)),
+            free_gap_threshold_m=float(payload.get("free_gap_threshold_m", 0.035)),
+            occluder_tol_m=float(payload.get("occluder_tol_m", 0.025)),
+            min_valid_fraction=float(payload.get("min_valid_fraction", 0.50)),
+            prefer_camera_roles=tuple(str(r) for r in payload.get("prefer_camera_roles", _DEFAULT_TOOL_TIP_ROLES)),
             foreground_occupancy_mode=str(payload.get("foreground_occupancy_mode", "center_median")),
             jaw_span_m=_opt_float(payload.get("jaw_span_m")),
             jaw_axis_world=_opt_xyz(payload.get("jaw_axis_world")),
@@ -292,12 +477,7 @@ class ToolTipQuery:
 
 
 def _ser_se3_or_xyz(val: Any) -> Any:
-    raw = val.tolist() if hasattr(val, "tolist") and callable(val.tolist) else val
-    if isinstance(raw, (list, tuple)) and len(raw) == 4 and isinstance(raw[0], (list, tuple)):
-        return tuple(tuple(float(v) for v in row) for row in raw)
-    if isinstance(raw, (list, tuple)) and len(raw) == 3:
-        return (float(raw[0]), float(raw[1]), float(raw[2]))
-    raise ValueError(f"Expected 4x4 SE(3) matrix or 3D xyz waypoint, got {val!r}")
+    return _norm_se3_or_xyz(val)
 
 
 @dataclass(frozen=True)
@@ -319,7 +499,7 @@ class WholeArmTrajectoryQuery:
         from static occupancy when ``auto_exclude_held_lifecycle=True``.
     """
 
-    link_capsule_frames: tuple[tuple[dict[str, Any], ...], ...]
+    link_capsule_frames: tuple[tuple[Mapping[str, Any], ...], ...]
     held_obb: Any = None
     effector_poses_world: tuple[Any, ...] | None = None
     held_entity_ids: tuple[str, ...] = ()
@@ -340,7 +520,7 @@ class WholeArmTrajectoryQuery:
     exclude_target_xyz_m: tuple[float, float, float] | None = None
 
     def __post_init__(self) -> None:
-        norm_frames = tuple(tuple(_ser_capsule(c) for c in frame) for frame in self.link_capsule_frames)
+        norm_frames = tuple(tuple(_norm_capsule(c) for c in frame) for frame in self.link_capsule_frames)
         if not norm_frames:
             raise ValueError("WholeArmTrajectoryQuery requires at least one link_capsule_frames entry")
         n_links = len(norm_frames[0])
@@ -354,7 +534,7 @@ class WholeArmTrajectoryQuery:
                 )
         object.__setattr__(self, "link_capsule_frames", norm_frames)
         if self.held_obb is not None:
-            object.__setattr__(self, "held_obb", _ser_obb(self.held_obb))
+            object.__setattr__(self, "held_obb", _norm_obb(self.held_obb))
         if self.effector_poses_world is not None:
             norm_poses = tuple(_ser_se3_or_xyz(p) for p in self.effector_poses_world)
             if len(norm_poses) != len(norm_frames):
@@ -370,10 +550,25 @@ class WholeArmTrajectoryQuery:
             )
         if str(self.held_obb_frame) not in ("world", "tool"):
             raise ValueError(f"Unsupported held_obb_frame {self.held_obb_frame!r}; expected 'world' or 'tool'")
-        max_rot = float(self.max_link_rotation_rad)
-        if not math.isfinite(max_rot) or max_rot <= 0.0:
-            raise ValueError("max_link_rotation_rad must be finite and positive")
-        object.__setattr__(self, "max_link_rotation_rad", max_rot)
+        if str(self.unknown_policy) not in _ALLOWED_UNKNOWN_POLICIES:
+            raise ValueError(
+                f"Unsupported unknown_policy {self.unknown_policy!r}; expected one of {sorted(_ALLOWED_UNKNOWN_POLICIES)}"
+            )
+        object.__setattr__(self, "held_exclusion_radius_m", _req_nonneg("held_exclusion_radius_m", self.held_exclusion_radius_m))
+        object.__setattr__(self, "max_link_rotation_rad", _req_pos("max_link_rotation_rad", self.max_link_rotation_rad))
+        object.__setattr__(self, "safety_margin_m", _req_nonneg("safety_margin_m", self.safety_margin_m))
+        object.__setattr__(self, "step_m", _req_pos("step_m", self.step_m))
+        object.__setattr__(self, "min_observed_free_ratio", _req_ratio("min_observed_free_ratio", self.min_observed_free_ratio))
+        object.__setattr__(self, "ray_free_margin_m", _req_nonneg("ray_free_margin_m", self.ray_free_margin_m))
+        if self.exclude_support_plane_m is not None:
+            object.__setattr__(
+                self,
+                "exclude_support_plane_m",
+                _req_nonneg("exclude_support_plane_m", self.exclude_support_plane_m),
+            )
+        if self.support_plane_z_m is not None:
+            object.__setattr__(self, "support_plane_z_m", _req_finite("support_plane_z_m", self.support_plane_z_m))
+        object.__setattr__(self, "exclude_goal_radius_m", _req_nonneg("exclude_goal_radius_m", self.exclude_goal_radius_m))
         object.__setattr__(self, "held_entity_ids", tuple(str(x) for x in self.held_entity_ids))
         object.__setattr__(self, "exclude_entity_ids", tuple(str(x) for x in self.exclude_entity_ids))
         if self.exclude_target_xyz_m is not None:
@@ -383,7 +578,7 @@ class WholeArmTrajectoryQuery:
         return {
             "query_kind": "whole_arm",
             "link_capsule_frames": [[dict(c) for c in frame] for frame in self.link_capsule_frames],
-            "held_obb": self.held_obb,
+            "held_obb": _ser_obb(self.held_obb),
             "effector_poses_world": (
                 [[list(r) for r in p] if isinstance(p[0], tuple) else list(p) for p in self.effector_poses_world]
                 if self.effector_poses_world is not None
@@ -462,8 +657,19 @@ class ContactCheck:
     surface_tol_m: float = 0.022
     free_margin_m: float = 0.028
 
+    def __post_init__(self) -> None:
+        if isinstance(self.contact, Mapping):
+            object.__setattr__(self, "contact", _freeze_mappings(self.contact))
+        object.__setattr__(self, "surface_tol_m", _req_nonneg("surface_tol_m", self.surface_tol_m))
+        object.__setattr__(self, "free_margin_m", _req_nonneg("free_margin_m", self.free_margin_m))
+
     def to_payload(self) -> dict[str, Any]:
-        c = self.contact.to_dict() if hasattr(self.contact, "to_dict") and callable(self.contact.to_dict) else self.contact
+        if hasattr(self.contact, "to_dict") and callable(self.contact.to_dict):
+            c: Any = dict(self.contact.to_dict())
+        elif isinstance(self.contact, Mapping):
+            c = dict(self.contact)
+        else:
+            c = self.contact
         return {
             "kind": "contact",
             "contact": c,
@@ -494,6 +700,9 @@ class RelocationCheck:
     def __post_init__(self) -> None:
         if self.target_xyz_m is not None:
             object.__setattr__(self, "target_xyz_m", _opt_xyz(self.target_xyz_m))
+        if self.before_cursor is not None:
+            object.__setattr__(self, "before_cursor", _norm_opt_cursor(self.before_cursor))
+        object.__setattr__(self, "min_added_volume_cm3", _req_nonneg("min_added_volume_cm3", self.min_added_volume_cm3))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -512,7 +721,7 @@ class RelocationCheck:
             entity_id=str(payload["entity_id"]),
             region_id=_opt_str(payload.get("region_id")),
             target_xyz_m=_opt_xyz(payload.get("target_xyz_m")),
-            before_cursor=payload.get("before_cursor"),
+            before_cursor=_norm_opt_cursor(payload.get("before_cursor")),
             min_added_volume_cm3=float(payload.get("min_added_volume_cm3", 3.0)),
             allow_cross_id_association=bool(payload.get("allow_cross_id_association", True)),
         )
@@ -528,6 +737,23 @@ class StabilityCheck:
     displacement_threshold_m: float = 0.020
     min_visible_envelope_fraction: float = 0.65
     min_extent_consistency_ratio: float = 0.72
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "displacement_threshold_m",
+            _req_nonneg("displacement_threshold_m", self.displacement_threshold_m),
+        )
+        object.__setattr__(
+            self,
+            "min_visible_envelope_fraction",
+            _req_ratio("min_visible_envelope_fraction", self.min_visible_envelope_fraction),
+        )
+        object.__setattr__(
+            self,
+            "min_extent_consistency_ratio",
+            _req_ratio("min_extent_consistency_ratio", self.min_extent_consistency_ratio),
+        )
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -559,11 +785,15 @@ class ContainmentCheck:
     entity_id: str
     region_id: str
     compare_against_cursor: Any = None
-    require_post_baseline: bool = False
+    require_post_baseline: bool = True
     supersedes_revision: int | None = None
     decision_ns: int | None = None
     decision_clock_id: str | None = None
     maximum_age_ns: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.compare_against_cursor is not None:
+            object.__setattr__(self, "compare_against_cursor", _norm_opt_cursor(self.compare_against_cursor))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -583,8 +813,8 @@ class ContainmentCheck:
         return cls(
             entity_id=str(payload["entity_id"]),
             region_id=str(payload["region_id"]),
-            compare_against_cursor=payload.get("compare_against_cursor"),
-            require_post_baseline=bool(payload.get("require_post_baseline", False)),
+            compare_against_cursor=_norm_opt_cursor(payload.get("compare_against_cursor")),
+            require_post_baseline=bool(payload.get("require_post_baseline", True)),
             supersedes_revision=_opt_int(payload.get("supersedes_revision")),
             decision_ns=_opt_int(payload.get("decision_ns")),
             decision_clock_id=_opt_str(payload.get("decision_clock_id")),
@@ -608,6 +838,8 @@ class GraspRetentionCheck:
     def __post_init__(self) -> None:
         if self.reference_pose_xyz_m is not None:
             object.__setattr__(self, "reference_pose_xyz_m", _opt_xyz(self.reference_pose_xyz_m))
+        if self.compare_against_cursor is not None:
+            object.__setattr__(self, "compare_against_cursor", _norm_opt_cursor(self.compare_against_cursor))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -629,7 +861,7 @@ class GraspRetentionCheck:
             reference_id=_opt_str(payload.get("reference_id")),
             reference_pose_xyz_m=_opt_xyz(payload.get("reference_pose_xyz_m")),
             region_id=_opt_str(payload.get("region_id")),
-            compare_against_cursor=payload.get("compare_against_cursor"),
+            compare_against_cursor=_norm_opt_cursor(payload.get("compare_against_cursor")),
             decision_ns=_opt_int(payload.get("decision_ns")),
             decision_clock_id=_opt_str(payload.get("decision_clock_id")),
             maximum_age_ns=_opt_int(payload.get("maximum_age_ns")),
@@ -653,6 +885,8 @@ class SeparationCheck:
     def __post_init__(self) -> None:
         if self.reference_pose_xyz_m is not None:
             object.__setattr__(self, "reference_pose_xyz_m", _opt_xyz(self.reference_pose_xyz_m))
+        if self.compare_against_cursor is not None:
+            object.__setattr__(self, "compare_against_cursor", _norm_opt_cursor(self.compare_against_cursor))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -675,7 +909,7 @@ class SeparationCheck:
             reference_id=_opt_str(payload.get("reference_id")),
             reference_pose_xyz_m=_opt_xyz(payload.get("reference_pose_xyz_m")),
             region_id=_opt_str(payload.get("region_id")),
-            compare_against_cursor=payload.get("compare_against_cursor"),
+            compare_against_cursor=_norm_opt_cursor(payload.get("compare_against_cursor")),
             supersedes_revision=_opt_int(payload.get("supersedes_revision")),
             decision_ns=_opt_int(payload.get("decision_ns")),
             decision_clock_id=_opt_str(payload.get("decision_clock_id")),
@@ -691,22 +925,33 @@ class LiftEvacuationCheck:
     before_cursor: Any = None
     after_cursor: Any = None
     camera_ids: tuple[str, ...] | None = None
-    fixed_camera_roles: tuple[str, ...] = ("head", "overhead", "fixed_world", "side", "third_person")
+    fixed_camera_roles: tuple[str, ...] = _DEFAULT_LIFT_FIXED_ROLES
     wrist_camera_id: str | None = None
     tool_center_after_xyz_m: tuple[float, float, float] | None = None
     patch_radius_px: int = 2
-    evacuation_threshold_m: float = 0.018
-    stay_tolerance_m: float = 0.012
-    occlusion_threshold_m: float = 0.015
-    min_valid_fraction: float = 0.35
+    evacuation_threshold_m: float = 0.025
+    stay_tolerance_m: float = 0.018
+    occlusion_threshold_m: float = 0.025
+    min_valid_fraction: float = 0.50
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "reference_point_xyz_m", _opt_xyz(self.reference_point_xyz_m))
+        if self.before_cursor is not None:
+            object.__setattr__(self, "before_cursor", _norm_opt_cursor(self.before_cursor))
+        if self.after_cursor is not None:
+            object.__setattr__(self, "after_cursor", _norm_opt_cursor(self.after_cursor))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
         object.__setattr__(self, "fixed_camera_roles", tuple(str(r) for r in self.fixed_camera_roles))
         if self.tool_center_after_xyz_m is not None:
             object.__setattr__(self, "tool_center_after_xyz_m", _opt_xyz(self.tool_center_after_xyz_m))
+        if isinstance(self.patch_radius_px, bool) or int(self.patch_radius_px) < 0:
+            raise ValueError(f"patch_radius_px must be a non-negative integer, got {self.patch_radius_px!r}")
+        object.__setattr__(self, "patch_radius_px", int(self.patch_radius_px))
+        object.__setattr__(self, "evacuation_threshold_m", _req_nonneg("evacuation_threshold_m", self.evacuation_threshold_m))
+        object.__setattr__(self, "stay_tolerance_m", _req_nonneg("stay_tolerance_m", self.stay_tolerance_m))
+        object.__setattr__(self, "occlusion_threshold_m", _req_nonneg("occlusion_threshold_m", self.occlusion_threshold_m))
+        object.__setattr__(self, "min_valid_fraction", _req_ratio("min_valid_fraction", self.min_valid_fraction))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -732,19 +977,17 @@ class LiftEvacuationCheck:
         cams = payload.get("camera_ids")
         return cls(
             reference_point_xyz_m=rp,
-            before_cursor=payload.get("before_cursor"),
-            after_cursor=payload.get("after_cursor"),
+            before_cursor=_norm_opt_cursor(payload.get("before_cursor")),
+            after_cursor=_norm_opt_cursor(payload.get("after_cursor")),
             camera_ids=tuple(str(c) for c in cams) if cams is not None else None,
-            fixed_camera_roles=tuple(
-                str(r) for r in payload.get("fixed_camera_roles", ("head", "overhead", "fixed_world", "side", "third_person"))
-            ),
+            fixed_camera_roles=tuple(str(r) for r in payload.get("fixed_camera_roles", _DEFAULT_LIFT_FIXED_ROLES)),
             wrist_camera_id=_opt_str(payload.get("wrist_camera_id")),
             tool_center_after_xyz_m=_opt_xyz(payload.get("tool_center_after_xyz_m")),
             patch_radius_px=int(payload.get("patch_radius_px", 2)),
-            evacuation_threshold_m=float(payload.get("evacuation_threshold_m", 0.018)),
-            stay_tolerance_m=float(payload.get("stay_tolerance_m", 0.012)),
-            occlusion_threshold_m=float(payload.get("occlusion_threshold_m", 0.015)),
-            min_valid_fraction=float(payload.get("min_valid_fraction", 0.35)),
+            evacuation_threshold_m=float(payload.get("evacuation_threshold_m", 0.025)),
+            stay_tolerance_m=float(payload.get("stay_tolerance_m", 0.018)),
+            occlusion_threshold_m=float(payload.get("occlusion_threshold_m", 0.025)),
+            min_valid_fraction=float(payload.get("min_valid_fraction", 0.50)),
         )
 
 
@@ -825,8 +1068,14 @@ class ForegroundQuery:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "roi_center_xyz_m", _opt_xyz(self.roi_center_xyz_m))
+        object.__setattr__(self, "radius_m", _req_pos("radius_m", self.radius_m))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
+        object.__setattr__(self, "min_separation_m", _req_nonneg("min_separation_m", self.min_separation_m))
+        if isinstance(self.min_foreground_pixels, bool) or int(self.min_foreground_pixels) < 1:
+            raise ValueError(f"min_foreground_pixels must be >= 1, got {self.min_foreground_pixels!r}")
+        object.__setattr__(self, "min_foreground_pixels", int(self.min_foreground_pixels))
+        object.__setattr__(self, "occluder_margin_m", _req_nonneg("occluder_margin_m", self.occluder_margin_m))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -866,8 +1115,10 @@ class PrecisionFeatureQuery:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "roi_center_xyz_m", _opt_xyz(self.roi_center_xyz_m))
+        object.__setattr__(self, "radius_m", _req_pos("radius_m", self.radius_m))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
+        object.__setattr__(self, "min_separation_m", _req_nonneg("min_separation_m", self.min_separation_m))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -908,22 +1159,48 @@ class MatingAlignmentQuery:
     occluder_margin_m: float = 0.015
     stationary_anchor_shift_tol_m: float = 0.008
 
+    def __post_init__(self) -> None:
+        if isinstance(self.male_pose_or_feature, Mapping):
+            object.__setattr__(self, "male_pose_or_feature", _freeze_mappings(self.male_pose_or_feature))
+        if isinstance(self.female_feature_or_roi, Mapping):
+            object.__setattr__(self, "female_feature_or_roi", _freeze_mappings(self.female_feature_or_roi))
+        if isinstance(self.contact_receipt, Mapping):
+            object.__setattr__(self, "contact_receipt", _freeze_mappings(self.contact_receipt))
+        object.__setattr__(self, "max_radial_error_m", _req_nonneg("max_radial_error_m", self.max_radial_error_m))
+        object.__setattr__(self, "max_tilt_deg", _req_nonneg("max_tilt_deg", self.max_tilt_deg))
+        if self.target_insertion_depth_m is not None:
+            object.__setattr__(
+                self,
+                "target_insertion_depth_m",
+                _req_finite("target_insertion_depth_m", self.target_insertion_depth_m),
+            )
+        object.__setattr__(self, "depth_tolerance_m", _req_nonneg("depth_tolerance_m", self.depth_tolerance_m))
+        object.__setattr__(self, "occluder_margin_m", _req_nonneg("occluder_margin_m", self.occluder_margin_m))
+        object.__setattr__(
+            self,
+            "stationary_anchor_shift_tol_m",
+            _req_nonneg("stationary_anchor_shift_tol_m", self.stationary_anchor_shift_tol_m),
+        )
+
     def to_payload(self) -> dict[str, Any]:
-        m = (
-            self.male_pose_or_feature.to_dict()
-            if hasattr(self.male_pose_or_feature, "to_dict") and callable(self.male_pose_or_feature.to_dict)
-            else self.male_pose_or_feature
-        )
-        f = (
-            self.female_feature_or_roi.to_dict()
-            if hasattr(self.female_feature_or_roi, "to_dict") and callable(self.female_feature_or_roi.to_dict)
-            else self.female_feature_or_roi
-        )
-        cr = (
-            self.contact_receipt.to_dict()
-            if hasattr(self.contact_receipt, "to_dict") and callable(self.contact_receipt.to_dict)
-            else self.contact_receipt
-        )
+        if hasattr(self.male_pose_or_feature, "to_dict") and callable(self.male_pose_or_feature.to_dict):
+            m: Any = dict(self.male_pose_or_feature.to_dict())
+        elif isinstance(self.male_pose_or_feature, Mapping):
+            m = dict(self.male_pose_or_feature)
+        else:
+            m = self.male_pose_or_feature
+        if hasattr(self.female_feature_or_roi, "to_dict") and callable(self.female_feature_or_roi.to_dict):
+            f: Any = dict(self.female_feature_or_roi.to_dict())
+        elif isinstance(self.female_feature_or_roi, Mapping):
+            f = dict(self.female_feature_or_roi)
+        else:
+            f = self.female_feature_or_roi
+        if hasattr(self.contact_receipt, "to_dict") and callable(self.contact_receipt.to_dict):
+            cr: Any = dict(self.contact_receipt.to_dict())
+        elif isinstance(self.contact_receipt, Mapping):
+            cr = dict(self.contact_receipt)
+        else:
+            cr = self.contact_receipt
         return {
             "kind": "alignment",
             "male_pose_or_feature": m,

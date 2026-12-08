@@ -25,21 +25,31 @@ from evidencescene.protocol.requests import (
     parse_fixture_spec,
     parse_region_memory,
 )
-from evidencescene.protocol.robot import RobotState
-from evidencescene.protocol.types import json_sanitize
+from evidencescene.protocol.types import SceneCursor, json_sanitize
 from evidencescene.service._coercion import (
     coerce_entity_hint,
     coerce_frame,
     coerce_mask_hint,
     coerce_plane_hint,
     coerce_roi_bounds,
-    coerce_world_capsules,
     normalize_envelope,
     parse_optional_cursor,
+    pin_read_snapshot,
     resolve_read_cursors,
     resolve_robot_context,
     serialize_bound_entity,
 )
+
+
+def _parse_write_cursors(scene: Any, p: Mapping[str, Any]) -> tuple[SceneCursor | None, SceneCursor | None]:
+    at_cur = parse_optional_cursor(p.get("at_cursor", p.get("cursor")), default_scene_id=scene.scene_id)
+    exp_cur = parse_optional_cursor(p.get("expected_cursor"), default_scene_id=scene.scene_id)
+    if at_cur is not None and exp_cur is not None and at_cur != exp_cur:
+        raise InvalidRequestError(
+            "at_cursor and expected_cursor cannot refer to different revisions",
+            cursor=scene.runtime.snapshot().cursor,
+        )
+    return at_cur, exp_cur
 
 
 def execute_write_action(
@@ -60,18 +70,20 @@ def execute_write_action(
 
     if action == "upsert_robot":
         raw_spec = p.get("robot_spec", p)
+        _, exp_cur = _parse_write_cursors(scene, p)
         res = rt.upsert_robot(
             raw_spec,
-            expected_cursor=parse_optional_cursor(p.get("expected_cursor")),
+            expected_cursor=exp_cur,
         )
         return _wrap_write(res)
 
     if action == "update_robot":
         raw_state = p.get("robot_state", p)
+        at_cur, exp_cur = _parse_write_cursors(scene, p)
         res = rt.update_robot(
             raw_state,
-            expected_cursor=parse_optional_cursor(p.get("expected_cursor")),
-            cursor=parse_optional_cursor(p.get("at_cursor", p.get("cursor"))),
+            expected_cursor=exp_cur,
+            cursor=at_cur,
         )
         return _wrap_write(res)
 
@@ -100,7 +112,7 @@ def execute_write_action(
             tracking_entity_ids=cfg.tracking_entity_ids,
             entity_graph_mode=cfg.entity_graph_mode,
             observation_tag=cfg.observation_tag,
-            expected_cursor=parse_optional_cursor(p.get("expected_cursor")),
+            expected_cursor=parse_optional_cursor(p.get("expected_cursor"), default_scene_id=scene.scene_id),
             drop_stale_observation=cfg.drop_stale_observation,
             far_plane_is_free_space=cfg.far_plane_is_free_space,
         )
@@ -110,8 +122,7 @@ def execute_write_action(
         cfg = TrackConfig.from_payload(p)
         raw_frames = frames if frames is not None else p.get("frames", ())
         coerced_frames = [coerce_frame(f) for f in raw_frames]
-        at_cur = parse_optional_cursor(p.get("at_cursor", p.get("cursor")))
-        exp_cur = parse_optional_cursor(p.get("expected_cursor"))
+        at_cur, exp_cur = _parse_write_cursors(scene, p)
         if cfg.fast:
             res = rt.track_step_fast(
                 coerced_frames,
@@ -141,7 +152,7 @@ def execute_write_action(
 
     if action == "update_region_memory":
         spec = parse_region_memory(p)
-        exp_cur = parse_optional_cursor(p.get("expected_cursor"))
+        exp_cur = parse_optional_cursor(p.get("expected_cursor"), default_scene_id=scene.scene_id)
         if isinstance(spec, RegionClearParams):
             res = rt.clear_region_observation(
                 spec.region_id,
@@ -154,20 +165,11 @@ def execute_write_action(
         coerced_frames = [coerce_frame(f) for f in raw_frames]
         raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
         coerced_masks = [coerce_mask_hint(m) for m in raw_masks]
-        rs_raw = p.get("robot_state")
-        if rs_raw is not None:
-            rs_obj = rs_raw if isinstance(rs_raw, RobotState) else RobotState.from_payload(rs_raw)
-            if rs_obj.link_capsules_world is not None:
-                rcaps = coerce_world_capsules(rs_obj.link_capsules_world)
-            else:
-                rcaps = resolve_robot_context(scene, None).link_capsules_world
-        else:
-            rcaps = resolve_robot_context(scene, None).link_capsules_world
         res = rt.merge_region_observation(
             spec.region_id,
             coerced_frames,
             evaluator=ev,
-            robot_link_capsules_world=rcaps,
+            robot_state=p.get("robot_state"),
             replace=spec.replace,
             max_age_revisions=spec.max_age_revisions,
             mask_hints=coerced_masks,
@@ -197,12 +199,11 @@ def execute_write_action(
     if action == "update_entity":
         eid = str(p["entity_id"])
         upd = parse_entity_update(p)
-        at_cur = parse_optional_cursor(p.get("at_cursor", p.get("cursor")), default_scene_id=scene.scene_id)
-        exp_cur = parse_optional_cursor(p.get("expected_cursor"), default_scene_id=scene.scene_id)
+        at_cur, exp_cur = _parse_write_cursors(scene, p)
 
         if isinstance(upd, HoldEntity):
             eff_pose = np.asarray(upd.effector_pose_se3, dtype=np.float64) if upd.effector_pose_se3 is not None else None
-            rec = rt.mark_entity_held(
+            rec, commit_cur = rt._commit_entity_held_with_cursor(
                 eid,
                 effector_id=upd.effector_id,
                 robot_id=upd.robot_id,
@@ -210,21 +211,33 @@ def execute_write_action(
                 expected_cursor=exp_cur,
                 cursor=at_cur,
             )
-            return _wrap_write({"cursor": rt.snapshot().cursor.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)})
+            return normalize_envelope(
+                {"cursor": commit_cur.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)},
+                commit_cur,
+            )
 
         if isinstance(upd, ReleaseEntity):
-            rec = rt.mark_entity_released(
+            rec, commit_cur = rt._commit_entity_released_with_cursor(
                 eid,
                 release_xyz_m=upd.release_xyz_m,
                 settling=upd.settling,
                 expected_cursor=exp_cur,
                 cursor=at_cur,
             )
-            return _wrap_write({"cursor": rt.snapshot().cursor.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)})
+            return normalize_envelope(
+                {"cursor": commit_cur.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)},
+                commit_cur,
+            )
 
         if isinstance(upd, RelocateEntity):
-            r_at_cur, _ = resolve_read_cursors(scene, p)
-            rctx = resolve_robot_context(scene, r_at_cur, robot_id=upd.robot_id, effector_id=upd.effector_id)
+            pinned_snap, r_at_cur, _ = pin_read_snapshot(scene, p)
+            rctx = resolve_robot_context(
+                scene,
+                r_at_cur,
+                robot_id=upd.robot_id,
+                effector_id=upd.effector_id,
+                snap=pinned_snap,
+            )
             rec = ev.mark_entity_relocated(
                 eid,
                 upd.world_xyz_m,
@@ -256,7 +269,7 @@ def execute_write_action(
             reason=upd.reason,
             metrics=upd.metrics,
             cause=upd.cause,
-            expected_cursor=exp_cur,
+            expected_cursor=exp_cur if exp_cur is not None else at_cur,
         )
         return _wrap_write(res)
 
@@ -354,7 +367,7 @@ def execute_write_action(
             target_xyz_m=p.get("target_xyz_m"),
             reviewer_id=str(p.get("reviewer_id", "operator")),
             reason=str(p.get("reason", "operator_selection")),
-            expected_cursor=parse_optional_cursor(p.get("expected_cursor")),
+            expected_cursor=parse_optional_cursor(p.get("expected_cursor"), default_scene_id=scene.scene_id),
         )
         return _wrap_write(res)
 
