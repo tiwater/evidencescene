@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 import time
 from types import MappingProxyType
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -91,6 +91,173 @@ def _interpolate_se3_at_alphas(
 
     trans = (1.0 - alphas[:, None]) * p0[None, :] + alphas[:, None] * p1[None, :]
     return rots, trans, seg_len, ang
+
+
+def _lerp_capsule(c0: Capsule3D, c1: Capsule3D, u: float) -> Capsule3D:
+    """Linearly interpolate a world-frame ``Capsule3D`` at ``u in [0, 1]``."""
+    return Capsule3D(
+        p0_local_m=(
+            float(c0.p0_local_m[0] + u * (c1.p0_local_m[0] - c0.p0_local_m[0])),
+            float(c0.p0_local_m[1] + u * (c1.p0_local_m[1] - c0.p0_local_m[1])),
+            float(c0.p0_local_m[2] + u * (c1.p0_local_m[2] - c0.p0_local_m[2])),
+        ),
+        p1_local_m=(
+            float(c0.p1_local_m[0] + u * (c1.p1_local_m[0] - c0.p1_local_m[0])),
+            float(c0.p1_local_m[1] + u * (c1.p1_local_m[1] - c0.p1_local_m[1])),
+            float(c0.p1_local_m[2] + u * (c1.p1_local_m[2] - c0.p1_local_m[2])),
+        ),
+        radius_m=float(c0.radius_m + u * (c1.radius_m - c0.radius_m)),
+    )
+
+
+def _capsule_motion_lipschitz_bound(c0: Capsule3D, c1: Capsule3D) -> float:
+    """Exact upper bound on Hausdorff displacement of any point on ``lerp(c0, c1, u)`` over ``u in [0, 1]``."""
+    dp0 = math.sqrt(
+        (float(c1.p0_local_m[0]) - float(c0.p0_local_m[0])) ** 2
+        + (float(c1.p0_local_m[1]) - float(c0.p0_local_m[1])) ** 2
+        + (float(c1.p0_local_m[2]) - float(c0.p0_local_m[2])) ** 2
+    )
+    dp1 = math.sqrt(
+        (float(c1.p1_local_m[0]) - float(c0.p1_local_m[0])) ** 2
+        + (float(c1.p1_local_m[1]) - float(c0.p1_local_m[1])) ** 2
+        + (float(c1.p1_local_m[2]) - float(c0.p1_local_m[2])) ** 2
+    )
+    return max(dp0, dp1) + abs(float(c1.radius_m) - float(c0.radius_m))
+
+
+def _capsule_points_clearance_3d(
+    cap: Capsule3D,
+    pts: np.ndarray,
+    half_vox: float,
+) -> tuple[float, np.ndarray]:
+    """Exact minimum surface clearance from ``cap`` to 3D voxel centers ``pts`` (N, 3)."""
+    p0 = np.asarray(cap.p0_local_m, dtype=np.float64)
+    p1 = np.asarray(cap.p1_local_m, dtype=np.float64)
+    ab = p1 - p0
+    ab2 = float(np.dot(ab, ab))
+    if ab2 <= 1e-18:
+        diff = pts - p0[None, :]
+    else:
+        t = np.clip(((pts - p0[None, :]) @ ab) / ab2, 0.0, 1.0)
+        closest = p0[None, :] + t[:, None] * ab[None, :]
+        diff = pts - closest
+    dists = np.linalg.norm(diff, axis=1) - float(cap.radius_m) - float(half_vox)
+    idx = int(np.argmin(dists))
+    return float(dists[idx]), pts[idx]
+
+
+def _verify_continuous_capsule_interval(
+    c0: Capsule3D,
+    c1: Capsule3D,
+    d0: float,
+    d1: float,
+    eval_fn: Callable[[Capsule3D], tuple[float, np.ndarray]],
+    safety_margin_m: float,
+    *,
+    tol_m: float = 1e-4,
+    max_evals: int = 128,
+) -> tuple[str, float, float | None, tuple[float, float, float] | None, int]:
+    """Verify continuous clearance along ``lerp(c0, c1, u)`` for ``u in [0, 1]`` using 1-Lipschitz bounds.
+
+    Since signed distance ``d(C(u), O)`` is 1-Lipschitz in Hausdorff displacement ``L``,
+    ``min_{u in [u_lo, u_hi]} d(C(u), O) >= 0.5 * (d_lo + d_hi - (u_hi - u_lo) * L)``.
+    Returns ``(status, min_clear, hit_u, hit_xyz, eval_count)`` with ``status in {"clear", "blocked", "unproven"}``.
+    """
+    L_total = _capsule_motion_lipschitz_bound(c0, c1)
+    min_c = min(float(d0), float(d1))
+    if L_total <= 1e-12 or 0.5 * (float(d0) + float(d1) - L_total) >= float(safety_margin_m):
+        return "clear", min_c, None, None, 0
+
+    # DFS pushing right child first explores smallest u (earliest trajectory time) first.
+    stack: list[tuple[float, float, Capsule3D, Capsule3D, float, float]] = [
+        (0.0, 1.0, c0, c1, float(d0), float(d1))
+    ]
+    evals = 0
+    any_unproven = False
+    while stack:
+        u_lo, u_hi, c_lo, c_hi, d_lo, d_hi = stack.pop()
+        L_sub = (u_hi - u_lo) * L_total
+        if 0.5 * (d_lo + d_hi - L_sub) >= float(safety_margin_m):
+            continue
+        if L_sub <= tol_m or evals >= max_evals:
+            any_unproven = True
+            continue
+        u_mid = 0.5 * (u_lo + u_hi)
+        c_mid = _lerp_capsule(c_lo, c_hi, 0.5)
+        d_mid, w_mid = eval_fn(c_mid)
+        evals += 1
+        d_mid_f = float(d_mid)
+        if d_mid_f < min_c:
+            min_c = d_mid_f
+        if d_mid_f < float(safety_margin_m):
+            return (
+                "blocked",
+                d_mid_f,
+                u_mid,
+                (float(w_mid[0]), float(w_mid[1]), float(w_mid[2])),
+                evals,
+            )
+        stack.append((u_mid, u_hi, c_mid, c_hi, d_mid_f, d_hi))
+        stack.append((u_lo, u_mid, c_lo, c_mid, d_lo, d_mid_f))
+    return ("unproven" if any_unproven else "clear"), min_c, None, None, evals
+
+
+def _verify_continuous_obb_interval(
+    T0: np.ndarray,
+    T1: np.ndarray,
+    held_c_local: np.ndarray,
+    held_R_local: np.ndarray,
+    held_rot_bound_r: float,
+    d0: float,
+    d1: float,
+    eval_fn: Callable[[np.ndarray, np.ndarray], tuple[float, np.ndarray]],
+    safety_margin_m: float,
+    *,
+    tol_m: float = 1e-4,
+    max_evals: int = 128,
+) -> tuple[str, float, float | None, tuple[float, float, float] | None, int]:
+    """Verify continuous clearance of a rigidly carried OBB along SE(3) geodesic ``T0 -> T1``."""
+    trans_len = float(np.linalg.norm(T1[:3, 3] - T0[:3, 3]))
+    dR = T0[:3, :3].T @ T1[:3, :3]
+    tr = float(np.clip(0.5 * (dR[0, 0] + dR[1, 1] + dR[2, 2] - 1.0), -1.0, 1.0))
+    ang_total = float(math.acos(tr))
+    L_full = trans_len + 2.0 * float(held_rot_bound_r) * math.sin(0.5 * min(math.pi, ang_total))
+    min_c = min(float(d0), float(d1))
+    if L_full <= 1e-12 or 0.5 * (float(d0) + float(d1) - L_full) >= float(safety_margin_m):
+        return "clear", min_c, None, None, 0
+
+    stack: list[tuple[float, float, float, float]] = [(0.0, 1.0, float(d0), float(d1))]
+    evals = 0
+    any_unproven = False
+    while stack:
+        u_lo, u_hi, d_lo, d_hi = stack.pop()
+        du = u_hi - u_lo
+        L_sub = du * trans_len + 2.0 * float(held_rot_bound_r) * math.sin(0.5 * min(math.pi, du * ang_total))
+        if 0.5 * (d_lo + d_hi - L_sub) >= float(safety_margin_m):
+            continue
+        if L_sub <= tol_m or evals >= max_evals:
+            any_unproven = True
+            continue
+        u_mid = 0.5 * (u_lo + u_hi)
+        rots_m, trans_m, _, _ = _interpolate_se3_at_alphas(T0, T1, np.array([u_mid], dtype=np.float64))
+        c_w_m = rots_m[0] @ held_c_local + trans_m[0]
+        R_w_m = rots_m[0] @ held_R_local
+        d_mid, w_mid = eval_fn(c_w_m, R_w_m)
+        evals += 1
+        d_mid_f = float(d_mid)
+        if d_mid_f < min_c:
+            min_c = d_mid_f
+        if d_mid_f < float(safety_margin_m):
+            return (
+                "blocked",
+                d_mid_f,
+                u_mid,
+                (float(w_mid[0]), float(w_mid[1]), float(w_mid[2])),
+                evals,
+            )
+        stack.append((u_mid, u_hi, d_mid_f, d_hi))
+        stack.append((u_lo, u_mid, d_lo, d_mid_f))
+    return ("unproven" if any_unproven else "clear"), min_c, None, None, evals
 
 
 def evaluate_whole_arm_clearance(
@@ -422,6 +589,7 @@ def evaluate_whole_arm_clearance(
     spine_chunks: list[np.ndarray] = []
     spine_rads: list[np.ndarray] = []
     spine_ranges: list[tuple[int, int]] = []
+    link_spine_ranges: list[list[tuple[int, int]]] = []
     spine_cursor = 0
     probe_chunks: list[np.ndarray] = []
     probe_ranges: list[tuple[int, int]] = []
@@ -431,14 +599,18 @@ def evaluate_whole_arm_clearance(
     for pi, caps in enumerate(pose_slices):
         p_probes: list[np.ndarray] = []
         sp_start = spine_cursor
+        per_link_sp: list[tuple[int, int]] = []
         for c in caps:
             max_rad = max(max_rad, float(c.radius_m))
+            l_sp0 = spine_cursor
             sp = c.spine_samples_local(step_m=spine_step)
             spine_chunks.append(sp)
             spine_rads.append(np.full((len(sp),), float(c.radius_m), dtype=np.float64))
             spine_cursor += len(sp)
+            per_link_sp.append((l_sp0, spine_cursor))
             p_probes.append(c.shell_probes_local(step_m=probe_step))
         spine_ranges.append((sp_start, spine_cursor))
+        link_spine_ranges.append(per_link_sp)
         if len(held_probes_local) and rots_all is not None and trans_all is not None:
             p_probes.append((rots_all[pi] @ held_probes_local.T).T + trans_all[pi][None, :])
         pr_cat = np.vstack(p_probes)
@@ -446,14 +618,26 @@ def evaluate_whole_arm_clearance(
         probe_ranges.append((probe_cursor, probe_cursor + len(pr_cat)))
         probe_cursor += len(pr_cat)
 
+    link_vox_lb: list[list[float]] = []
+    dub = max(0.12, max_rad + float(safety_margin_m) + half_vox + 0.05)
     if tree is not None and spine_chunks:
         all_spine = np.vstack(spine_chunks)
         all_rads = np.concatenate(spine_rads)
-        dub = max(0.12, max_rad + float(safety_margin_m) + half_vox + 0.05)
         dists, idxs = tree.query(all_spine, k=1, distance_upper_bound=dub)
         clrs = dists - all_rads - half_vox
         for pi in range(p_tot):
             sp0, sp1 = spine_ranges[pi]
+            per_l_lb: list[float] = []
+            for li_c, (ls0, ls1) in enumerate(link_spine_ranges[pi]):
+                c_rad = float(pose_slices[pi][li_c].radius_m)
+                cap_upper = float(dub - c_rad - half_vox)
+                if ls1 > ls0:
+                    raw_min = float(np.min(clrs[ls0:ls1]))
+                    lb_val = min(raw_min, cap_upper) - 0.5 * float(spine_step)
+                else:
+                    lb_val = cap_upper
+                per_l_lb.append(lb_val)
+            link_vox_lb.append(per_l_lb)
             if sp1 <= sp0:
                 continue
             c_p = clrs[sp0:sp1]
@@ -511,12 +695,28 @@ def evaluate_whole_arm_clearance(
         (str(oid), obb.center_array(), obb.rotation_matrix(), 0.5 * obb.extents_array())
         for oid, obb in (collision_obstacle_obbs or ())
     ]
+    has_swept_held = bool(
+        held_obb is not None
+        and held_half_ext is not None
+        and held_c_local is not None
+        and held_R_local is not None
+        and rots_all is not None
+        and trans_all is not None
+    )
+    link_obs_cap_d: list[list[list[float]]] = []
+    link_obs_obb_d: list[list[list[float]]] = []
+    held_obs_cap_d: list[list[float]] = []
+    held_obs_obb_d: list[list[float]] = []
+    s_margin = float(safety_margin_m)
     if obs_cap_list or obs_obb_parts:
-        s_margin = float(safety_margin_m)
         for pi, caps in enumerate(pose_slices):
+            pi_l_cap: list[list[float]] = []
+            pi_l_obb: list[list[float]] = []
             for c_arm in caps:
+                l_cap_ds: list[float] = []
                 for oid, obs_cap in obs_cap_list:
                     clr_cc, w_pt = _capsule_capsule_clearance_3d(c_arm, obs_cap)
+                    l_cap_ds.append(float(clr_cc))
                     if clr_cc < float(pose_min_clear[pi]):
                         pose_min_clear[pi] = clr_cc
                     if clr_cc < s_margin:
@@ -529,8 +729,11 @@ def evaluate_whole_arm_clearance(
                                 oid,
                                 "sibling_robot",
                             )
+                pi_l_cap.append(l_cap_ds)
+                l_obb_ds: list[float] = []
                 for oid, oc, oR, oh in obs_obb_parts:
                     clr_co, w_pt = _capsule_obb_clearance_3d(c_arm, oc, oR, oh)
+                    l_obb_ds.append(float(clr_co))
                     if clr_co < float(pose_min_clear[pi]):
                         pose_min_clear[pi] = clr_co
                     if clr_co < s_margin:
@@ -543,18 +746,19 @@ def evaluate_whole_arm_clearance(
                                 oid,
                                 "sibling_payload",
                             )
-            if (
-                held_obb is not None
-                and held_half_ext is not None
-                and held_c_local is not None
-                and held_R_local is not None
-                and rots_all is not None
-                and trans_all is not None
-            ):
+                pi_l_obb.append(l_obb_ds)
+            link_obs_cap_d.append(pi_l_cap)
+            link_obs_obb_d.append(pi_l_obb)
+            h_cap_ds: list[float] = []
+            h_obb_ds: list[float] = []
+            if has_swept_held:
+                assert held_c_local is not None and held_R_local is not None and held_half_ext is not None
+                assert rots_all is not None and trans_all is not None
                 obb_c_w = rots_all[pi] @ held_c_local + trans_all[pi]
                 obb_R_w = rots_all[pi] @ held_R_local
                 for oid, obs_cap in obs_cap_list:
                     clr_hc, w_pt = _capsule_obb_clearance_3d(obs_cap, obb_c_w, obb_R_w, held_half_ext)
+                    h_cap_ds.append(float(clr_hc))
                     if clr_hc < float(pose_min_clear[pi]):
                         pose_min_clear[pi] = clr_hc
                     if clr_hc < s_margin:
@@ -569,6 +773,7 @@ def evaluate_whole_arm_clearance(
                             )
                 for oid, oc, oR, oh in obs_obb_parts:
                     clr_hh, w_pt = _obb_obb_clearance_3d(obb_c_w, obb_R_w, held_half_ext, oc, oR, oh)
+                    h_obb_ds.append(float(clr_hh))
                     if clr_hh < float(pose_min_clear[pi]):
                         pose_min_clear[pi] = clr_hh
                     if clr_hh < s_margin:
@@ -581,6 +786,8 @@ def evaluate_whole_arm_clearance(
                                 oid,
                                 "sibling_payload",
                             )
+            held_obs_cap_d.append(h_cap_ds)
+            held_obs_obb_d.append(h_obb_ds)
 
     probes_flat = np.vstack(probe_chunks) if probe_chunks else np.zeros((0, 3), dtype=np.float64)
     free_flat_all, far_plane_free_probes = _classify_probes_observed_free_detailed(
@@ -657,11 +864,35 @@ def evaluate_whole_arm_clearance(
     first_unknown_dist: float | None = None
     first_chord_seg: int | None = None
     first_chord_dist: float | None = None
+    first_unproven_seg: int | None = None
+    first_unproven_dist: float | None = None
+    first_unproven_detail: str | None = None
+    continuous_bisection_evals = 0
+    continuous_unproven_segments: list[int] = []
     global_min_clear: float | None = float(pose_min_clear.min()) if np.isfinite(pose_min_clear).any() else None
     total_probes_all = int(free_flat_all.size)
     free_probes_all = int(np.sum(free_flat_all))
     unobserved_pocket_pts: list[np.ndarray] = []
     seg_results: list[SweptSegmentResult] = []
+    held_rot_bound_r = (
+        (float(np.linalg.norm(held_c_local)) + float(held_bound_r))
+        if held_c_local is not None
+        else float(held_bound_r)
+    )
+
+    def _eval_cap_vs_tree(cm: Capsule3D) -> tuple[float, np.ndarray]:
+        assert tree is not None
+        p0_v = np.asarray(cm.p0_local_m, dtype=np.float64)
+        p1_v = np.asarray(cm.p1_local_m, dtype=np.float64)
+        mid_v = 0.5 * (p0_v + p1_v)
+        hl_v = 0.5 * float(np.linalg.norm(p1_v - p0_v))
+        q_r = hl_v + float(cm.radius_m) + s_margin + half_vox + 0.015
+        cands = tree.query_ball_point(mid_v, r=q_r)
+        if cands:
+            return _capsule_points_clearance_3d(cm, occ_xyz[cands], half_vox)
+        d_nn, idx_nn = tree.query(mid_v, k=1)
+        nn_pt = occ_xyz[int(idx_nn)] if int(idx_nn) < len(occ_xyz) else mid_v
+        return float(d_nn - hl_v - float(cm.radius_m) - half_vox), nn_pt
 
     for seg_idx, p0_i, p1_i, alphas, seg_start_dist, seg_len, seg_chord_exceeded in seg_meta:
         n_poses = p1_i - p0_i
@@ -694,6 +925,211 @@ def evaluate_whole_arm_clearance(
                 seg_block_eid = a_hit[2]
                 seg_collision_source = a_hit[3]
 
+        # Continuous Lipschitz-conservative verification across every sub-interval [alphas[loc_i], alphas[loc_i+1]]
+        # so coarse default step_m NEVER tunnels through thin sibling arms, payloads, or measured obstacles.
+        seg_cont_unproven_alpha: float | None = None
+        seg_cont_unproven_detail: str | None = None
+        seg_safe_pre_alpha: float | None = None
+
+        def _record_cont_min(val: float) -> None:
+            nonlocal seg_min_clear, global_min_clear
+            if seg_min_clear is None or val < seg_min_clear:
+                seg_min_clear = val
+            if global_min_clear is None or val < global_min_clear:
+                global_min_clear = val
+
+        def _record_cont_hit(
+            alpha_hit: float,
+            pre_alpha: float,
+            clr_hit: float,
+            xyz_hit: tuple[float, float, float],
+            oid_hit: str | None,
+            src_hit: str,
+        ) -> None:
+            nonlocal seg_blocked_alpha, seg_safe_pre_alpha, seg_first_contact, seg_block_eid, seg_collision_source, seg_occ_hits
+            seg_occ_hits += 1
+            _record_cont_min(clr_hit)
+            if seg_blocked_alpha is None or alpha_hit < seg_blocked_alpha - 1e-9:
+                seg_blocked_alpha = alpha_hit
+                seg_safe_pre_alpha = pre_alpha
+                seg_first_contact = xyz_hit
+                seg_block_eid = oid_hit
+                seg_collision_source = src_hit
+
+        def _record_cont_unproven(alpha_u: float, detail_u: str) -> None:
+            nonlocal seg_cont_unproven_alpha, seg_cont_unproven_detail
+            if seg_cont_unproven_alpha is None or alpha_u < seg_cont_unproven_alpha:
+                seg_cont_unproven_alpha = alpha_u
+                seg_cont_unproven_detail = detail_u
+
+        for loc_i in range(max(0, n_poses - 1)):
+            a0 = float(alphas[loc_i])
+            a1 = float(alphas[loc_i + 1])
+            if seg_blocked_alpha is not None and seg_blocked_alpha <= a0 + 1e-9:
+                break
+            pi0 = p0_i + loc_i
+            pi1 = pi0 + 1
+            caps0 = pose_slices[pi0]
+            caps1 = pose_slices[pi1]
+
+            # (a) Continuous check against analytic sibling arm capsules & sibling held payload OBBs
+            if obs_cap_list or obs_obb_parts:
+                for li in range(len(caps0)):
+                    c0_l = caps0[li]
+                    c1_l = caps1[li]
+                    for oi, (oid, obs_cap) in enumerate(obs_cap_list):
+                        d0_c = link_obs_cap_d[pi0][li][oi]
+                        d1_c = link_obs_cap_d[pi1][li][oi]
+                        if d0_c < s_margin or d1_c < s_margin:
+                            continue
+                        st_c, mc_c, hu_c, hw_c, ev_c = _verify_continuous_capsule_interval(
+                            c0_l,
+                            c1_l,
+                            d0_c,
+                            d1_c,
+                            lambda cm, _oc=obs_cap: _capsule_capsule_clearance_3d(cm, _oc),
+                            s_margin,
+                        )
+                        continuous_bisection_evals += ev_c
+                        _record_cont_min(mc_c)
+                        if st_c == "blocked" and hu_c is not None and hw_c is not None:
+                            _record_cont_hit(a0 + hu_c * (a1 - a0), a0, mc_c, hw_c, oid, "sibling_robot")
+                        elif st_c == "unproven":
+                            _record_cont_unproven(a0, f"sibling_robot:{oid}")
+
+                    for oi, (oid, oc, oR, oh) in enumerate(obs_obb_parts):
+                        d0_o = link_obs_obb_d[pi0][li][oi]
+                        d1_o = link_obs_obb_d[pi1][li][oi]
+                        if d0_o < s_margin or d1_o < s_margin:
+                            continue
+                        st_o, mc_o, hu_o, hw_o, ev_o = _verify_continuous_capsule_interval(
+                            c0_l,
+                            c1_l,
+                            d0_o,
+                            d1_o,
+                            lambda cm, _c=oc, _r=oR, _h=oh: _capsule_obb_clearance_3d(cm, _c, _r, _h),
+                            s_margin,
+                        )
+                        continuous_bisection_evals += ev_o
+                        _record_cont_min(mc_o)
+                        if st_o == "blocked" and hu_o is not None and hw_o is not None:
+                            _record_cont_hit(a0 + hu_o * (a1 - a0), a0, mc_o, hw_o, oid, "sibling_payload")
+                        elif st_o == "unproven":
+                            _record_cont_unproven(a0, f"sibling_payload:{oid}")
+
+                if has_swept_held:
+                    assert held_c_local is not None and held_R_local is not None and held_half_ext is not None
+                    assert rots_all is not None and trans_all is not None
+                    T_sub0 = np.eye(4, dtype=np.float64)
+                    T_sub0[:3, :3] = rots_all[pi0]
+                    T_sub0[:3, 3] = trans_all[pi0]
+                    T_sub1 = np.eye(4, dtype=np.float64)
+                    T_sub1[:3, :3] = rots_all[pi1]
+                    T_sub1[:3, 3] = trans_all[pi1]
+                    for oi, (oid, obs_cap) in enumerate(obs_cap_list):
+                        d0_hc = held_obs_cap_d[pi0][oi]
+                        d1_hc = held_obs_cap_d[pi1][oi]
+                        if d0_hc < s_margin or d1_hc < s_margin:
+                            continue
+                        st_hc, mc_hc, hu_hc, hw_hc, ev_hc = _verify_continuous_obb_interval(
+                            T_sub0,
+                            T_sub1,
+                            held_c_local,
+                            held_R_local,
+                            held_rot_bound_r,
+                            d0_hc,
+                            d1_hc,
+                            lambda cw, rw, _oc=obs_cap, _he=held_half_ext: _capsule_obb_clearance_3d(_oc, cw, rw, _he),
+                            s_margin,
+                        )
+                        continuous_bisection_evals += ev_hc
+                        _record_cont_min(mc_hc)
+                        if st_hc == "blocked" and hu_hc is not None and hw_hc is not None:
+                            _record_cont_hit(a0 + hu_hc * (a1 - a0), a0, mc_hc, hw_hc, oid, "sibling_robot")
+                        elif st_hc == "unproven":
+                            _record_cont_unproven(a0, f"held_vs_sibling_robot:{oid}")
+
+                    for oi, (oid, oc, oR, oh) in enumerate(obs_obb_parts):
+                        d0_hh = held_obs_obb_d[pi0][oi]
+                        d1_hh = held_obs_obb_d[pi1][oi]
+                        if d0_hh < s_margin or d1_hh < s_margin:
+                            continue
+                        st_hh, mc_hh, hu_hh, hw_hh, ev_hh = _verify_continuous_obb_interval(
+                            T_sub0,
+                            T_sub1,
+                            held_c_local,
+                            held_R_local,
+                            held_rot_bound_r,
+                            d0_hh,
+                            d1_hh,
+                            lambda cw, rw, _c=oc, _r=oR, _h=oh, _he=held_half_ext: _obb_obb_clearance_3d(
+                                cw, rw, _he, _c, _r, _h
+                            ),
+                            s_margin,
+                        )
+                        continuous_bisection_evals += ev_hh
+                        _record_cont_min(mc_hh)
+                        if st_hh == "blocked" and hu_hh is not None and hw_hh is not None:
+                            _record_cont_hit(a0 + hu_hh * (a1 - a0), a0, mc_hh, hw_hh, oid, "sibling_payload")
+                        elif st_hh == "unproven":
+                            _record_cont_unproven(a0, f"held_vs_sibling_payload:{oid}")
+
+            # (b) Continuous check against measured depth voxels (`tree`) when Lipschitz bound cannot prove clear
+            if tree is not None and link_vox_lb:
+                for li in range(len(caps0)):
+                    c0_l = caps0[li]
+                    c1_l = caps1[li]
+                    L_vox = _capsule_motion_lipschitz_bound(c0_l, c1_l)
+                    d0_lb = link_vox_lb[pi0][li]
+                    d1_lb = link_vox_lb[pi1][li]
+                    if 0.5 * (d0_lb + d1_lb - L_vox) >= s_margin:
+                        continue
+                    d0_ex, p0_ex = _eval_cap_vs_tree(c0_l)
+                    d1_ex, p1_ex = _eval_cap_vs_tree(c1_l)
+                    continuous_bisection_evals += 2
+                    _record_cont_min(min(d0_ex, d1_ex))
+                    if d0_ex < s_margin:
+                        _record_cont_hit(
+                            a0,
+                            a0,
+                            d0_ex,
+                            (float(p0_ex[0]), float(p0_ex[1]), float(p0_ex[2])),
+                            _owner_of_point(p0_ex),
+                            "measured_surface",
+                        )
+                        continue
+                    if d1_ex < s_margin:
+                        _record_cont_hit(
+                            a1,
+                            a0,
+                            d1_ex,
+                            (float(p1_ex[0]), float(p1_ex[1]), float(p1_ex[2])),
+                            _owner_of_point(p1_ex),
+                            "measured_surface",
+                        )
+                        continue
+                    st_v, mc_v, hu_v, hw_v, ev_v = _verify_continuous_capsule_interval(
+                        c0_l,
+                        c1_l,
+                        d0_ex,
+                        d1_ex,
+                        _eval_cap_vs_tree,
+                        s_margin,
+                    )
+                    continuous_bisection_evals += ev_v
+                    _record_cont_min(mc_v)
+                    if st_v == "blocked" and hu_v is not None and hw_v is not None:
+                        _record_cont_hit(
+                            a0 + hu_v * (a1 - a0),
+                            a0,
+                            mc_v,
+                            hw_v,
+                            _owner_of_point(np.asarray(hw_v, dtype=np.float64)),
+                            "measured_surface",
+                        )
+                    elif st_v == "unproven":
+                        _record_cont_unproven(a0, "measured_surface")
+
         seg_free_count = 0
         seg_total_probes = 0
         seg_unobs_alpha: float | None = None
@@ -713,7 +1149,12 @@ def evaluate_whole_arm_clearance(
         seg_free_ratio = seg_free_count / float(max(1, seg_total_probes))
         if seg_blocked_alpha is not None:
             seg_status = "blocked"
-        elif seg_free_ratio < float(min_observed_free_ratio) or seg_unobs_alpha is not None or seg_chord_exceeded:
+        elif (
+            seg_free_ratio < float(min_observed_free_ratio)
+            or seg_unobs_alpha is not None
+            or seg_chord_exceeded
+            or seg_cont_unproven_alpha is not None
+        ):
             seg_status = "unknown"
         else:
             seg_status = "clear"
@@ -731,7 +1172,11 @@ def evaluate_whole_arm_clearance(
             )
         )
         if seg_blocked_alpha is not None and first_collision_seg is None:
-            prev_alpha = max(0.0, seg_blocked_alpha - (1.0 / max(1, n_poses - 1)))
+            prev_alpha = (
+                seg_safe_pre_alpha
+                if seg_safe_pre_alpha is not None
+                else max(0.0, seg_blocked_alpha - (1.0 / max(1, n_poses - 1)))
+            )
             first_collision_seg = seg_idx
             first_collision_dist = seg_start_dist + prev_alpha * seg_len
             first_collision_xyz = seg_first_contact
@@ -749,6 +1194,12 @@ def evaluate_whole_arm_clearance(
         if seg_chord_exceeded and first_chord_seg is None:
             first_chord_seg = seg_idx
             first_chord_dist = seg_start_dist
+        if seg_cont_unproven_alpha is not None:
+            continuous_unproven_segments.append(seg_idx)
+            if first_unproven_seg is None:
+                first_unproven_seg = seg_idx
+                first_unproven_dist = seg_start_dist + seg_cont_unproven_alpha * seg_len
+                first_unproven_detail = seg_cont_unproven_detail
 
     overall_free_ratio = free_probes_all / float(max(1, total_probes_all))
     unk_candidates: list[float] = []
@@ -756,6 +1207,8 @@ def evaluate_whole_arm_clearance(
         unk_candidates.append(first_unknown_dist)
     if first_chord_dist is not None:
         unk_candidates.append(first_chord_dist)
+    if first_unproven_dist is not None:
+        unk_candidates.append(first_unproven_dist)
     earliest_unk_dist: float | None = min(unk_candidates) if unk_candidates else None
 
     if first_collision_seg is not None:
@@ -775,6 +1228,7 @@ def evaluate_whole_arm_clearance(
         (unknown_policy == "conservative" and (first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)))
         or (unknown_policy == "allow_unknown_with_ratio" and overall_free_ratio < float(min_observed_free_ratio))
         or first_chord_seg is not None
+        or first_unproven_seg is not None
     ):
         overall_decision = "unknown"
         has_obs_unk = (
@@ -782,21 +1236,21 @@ def evaluate_whole_arm_clearance(
             or (unknown_policy == "allow_unknown_with_ratio" and overall_free_ratio < float(min_observed_free_ratio))
         )
         obs_unk_d = first_unknown_dist if (unknown_policy == "conservative" and first_unknown_dist is not None) else 0.0
-        chord_earlier = first_chord_seg is not None and (
-            not has_obs_unk or (first_chord_dist is not None and first_chord_dist <= obs_unk_d)
-        )
-        if chord_earlier:
-            overall_reason = "whole_arm_keyframe_rotation_exceeds_chord_bound"
-            first_block_seg = first_chord_seg
-            safe_dist = first_chord_dist if first_chord_dist is not None else 0.0
-        else:
-            overall_reason = (
+        unk_sources: list[tuple[float, str, int | None]] = []
+        if first_chord_seg is not None:
+            unk_sources.append((first_chord_dist if first_chord_dist is not None else 0.0, "whole_arm_keyframe_rotation_exceeds_chord_bound", first_chord_seg))
+        if first_unproven_seg is not None:
+            unk_sources.append((first_unproven_dist if first_unproven_dist is not None else 0.0, "whole_arm_continuous_clearance_unproven", first_unproven_seg))
+        if has_obs_unk:
+            unk_sources.append((
+                obs_unk_d,
                 "whole_arm_trajectory_enters_unobserved_space"
                 if (unknown_policy == "conservative" and first_unknown_seg is not None)
-                else "insufficient_observed_free_coverage"
-            )
-            first_block_seg = first_unknown_seg if unknown_policy == "conservative" else None
-            safe_dist = first_unknown_dist if (unknown_policy == "conservative" and first_unknown_dist is not None) else 0.0
+                else "insufficient_observed_free_coverage",
+                first_unknown_seg if unknown_policy == "conservative" else None,
+            ))
+        unk_sources.sort(key=lambda item: item[0])
+        safe_dist, overall_reason, first_block_seg = unk_sources[0]
         first_block_xyz = None
         blocking_eid = None
     else:
@@ -828,6 +1282,23 @@ def evaluate_whole_arm_clearance(
                     f"Consecutive FK keyframes rotated a link by {math.degrees(max_link_rot_obs):.1f} deg "
                     f"(limit {math.degrees(max_rot_limit):.1f} deg, est. chord error {max_chord_err_obs * 1000.0:.1f} mm). "
                     "Densify FK keyframes along rotational arcs before certifying clearance."
+                ),
+                "unknown_cause": unknown_cause,
+                "camera_repositioning_supported": can_reposition,
+            }
+        elif overall_reason == "whole_arm_continuous_clearance_unproven":
+            unknown_cause = "unproven_continuous_clearance"
+            reobs_hint = {
+                "missing_evidence": [f"continuous_segment_clearance_proof:{first_unproven_detail or 'trajectory'}"],
+                "target_entity_id": None,
+                "region_id": None,
+                "recommended_camera_role": None,
+                "recommended_camera_id": None,
+                "recommended_viewpoint_xyz_m": None,
+                "reason": (
+                    f"Continuous segment clearance against {first_unproven_detail or 'obstacle'} could not be "
+                    "mathematically proven within bisection tolerance/budget (near-grazing safety margin). "
+                    "Densify trajectory keyframes, reduce step_m, or increase clearance margin before certifying clear."
                 ),
                 "unknown_cause": unknown_cause,
                 "camera_repositioning_supported": can_reposition,
@@ -895,6 +1366,8 @@ def evaluate_whole_arm_clearance(
         "depth_self_mask_capsule_count": len(active_robot_caps),
         "analytic_obstacle_capsule_count": len(obs_cap_list),
         "analytic_obstacle_obb_count": len(obs_obb_parts),
+        "continuous_bisection_evals": int(continuous_bisection_evals),
+        "continuous_unproven_segments": list(continuous_unproven_segments),
         "collision_source": first_collision_source if overall_decision == "blocked" else None,
         "excluded_support_voxel_count": int(excluded_support_voxels),
         "excluded_goal_voxel_count": int(excluded_goal_voxels),

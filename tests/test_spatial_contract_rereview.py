@@ -1026,3 +1026,359 @@ def test_clearance_multi_robot_and_explicit_self_mask_vs_obstacle_ownership() ->
             assert v_sib_stale.reobservation_hint is not None
     finally:
         service.shutdown()
+
+
+def test_clearance_partial_update_preserves_stale_sibling_fk_until_refreshed() -> None:
+    """Partial update_robot refreshing only left arm MUST preserve right arm's historical timestamp
+    so whole-arm clearance stays unknown until right arm FK is also refreshed to the new camera time.
+    """
+    from dataclasses import replace as _dc_replace
+
+    t0 = 10_000_000_000
+    t1 = t0 + 2_000_000_000
+    cfg = IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False)
+    cap_l = {"p0_xyz_m": [-0.04, -0.15, 0.09], "p1_xyz_m": [0.04, -0.15, 0.09], "radius_m": 0.02}
+    cap_r = {"p0_xyz_m": [-0.04, 0.16, 0.09], "p1_xyz_m": [0.04, 0.16, 0.09], "radius_m": 0.02}
+    f0, _ = _render_box_scene_frame(
+        "cam_front",
+        cam_pos=(0.0, -0.10, 0.90),
+        target=(0.0, 0.0, 0.04),
+        boxes=(),
+        observation_ns=t0,
+        clock_id="rig_clock",
+        observation_id="obs_t0",
+    )
+    f1 = _dc_replace(f0, observation_ns=t1, observation_id="obs_t1")
+    q_left = WholeArmTrajectoryQuery(
+        link_capsule_frames=(
+            ({"p0_xyz_m": [-0.04, -0.14, 0.09], "p1_xyz_m": [0.04, -0.14, 0.09], "radius_m": 0.02},),
+            ({"p0_xyz_m": [-0.04, -0.08, 0.09], "p1_xyz_m": [0.04, -0.08, 0.09], "radius_m": 0.02},),
+        )
+    )
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            sc = client.open_scene(
+                "partial_fk_timestamp",
+                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
+            )
+            sc.writer.ingest_frames(
+                [f0],
+                config=cfg,
+                plane_hint=PlaneHint.horizontal(0.0),
+                robot_state=RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t0,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(cap_l,)),
+                        "right": EffectorState(link_capsules_world=(cap_r,)),
+                    },
+                ),
+            )
+            # Advance camera to t1 = 12s -> both arms stale -> unknown
+            sc.writer.ingest_frames([f1], config=cfg, plane_hint=PlaneHint.horizontal(0.0))
+            v_both_stale = sc.queries.check_clearance(q_left, robot_id="pair", effector_id="left")
+            assert v_both_stale.status == "unknown", v_both_stale
+            assert v_both_stale.metrics.get("unknown_cause") == "robot_state_unsynchronized"
+            sync_both = v_both_stale.metrics["robot_sync_status"]["pair"]
+            assert sync_both["status"] == "stale" and sync_both["skew_ns"] == 2_000_000_000
+            assert set(sync_both.get("stale_components", ())) == {"left", "right"}
+
+            # Partial update refreshing ONLY left arm at t1 -> right arm remains 10s -> MUST stay unknown!
+            sc.writer.update_robot(
+                RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t1,
+                    clock_id="rig_clock",
+                    effectors={"left": EffectorState(link_capsules_world=(cap_l,))},
+                )
+            )
+            v_partial = sc.queries.check_clearance(q_left, robot_id="pair", effector_id="left")
+            assert v_partial.status == "unknown", v_partial
+            assert v_partial.metrics.get("unknown_cause") == "robot_state_unsynchronized"
+            assert v_partial.reobservation_hint is not None
+            sync_part = v_partial.metrics["robot_sync_status"]["pair"]
+            assert sync_part["status"] == "stale" and sync_part["skew_ns"] == 2_000_000_000
+            assert list(sync_part.get("stale_components", ())) == ["right"]
+            assert sync_part["effectors"]["left"]["status"] == "synchronized"
+            assert sync_part["effectors"]["right"]["status"] == "stale"
+
+            # Non-capsule update on right arm (jaw_width_m only at t1) MUST NOT forge fresh right capsules!
+            sc.writer.update_robot(
+                RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t1,
+                    clock_id="rig_clock",
+                    effectors={"right": EffectorState(jaw_width_m=0.05)},
+                )
+            )
+            v_jaw_only = sc.queries.check_clearance(q_left, robot_id="pair", effector_id="left")
+            assert v_jaw_only.status == "unknown", v_jaw_only
+            assert v_jaw_only.metrics.get("unknown_cause") == "robot_state_unsynchronized"
+
+            # Positive control: refreshing right arm capsules at t1 -> BOTH synchronized -> clear!
+            sc.writer.update_robot(
+                RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t1,
+                    clock_id="rig_clock",
+                    effectors={"right": EffectorState(link_capsules_world=(cap_r,))},
+                )
+            )
+            v_refreshed = sc.queries.check_clearance(q_left, robot_id="pair", effector_id="left")
+            assert v_refreshed.status == "clear", v_refreshed
+            sync_ok = v_refreshed.metrics["robot_sync_status"]["pair"]
+            assert sync_ok["status"] == "synchronized" and sync_ok["skew_ns"] == 0
+    finally:
+        service.shutdown()
+
+
+def test_clearance_untagged_multi_arm_capsules_fail_closed_and_preserve_attributed_blocked() -> None:
+    """Untagged top-level capsules on a multi-arm robot MUST fail closed to unknown (never clear),
+    tagging them as effector_id='right' or owner_role='base' enables collision checks, and
+    confirmed collisions with attributed sibling obstacles strictly dominate unknown.
+    """
+    t0 = 10_000_000_000
+    cfg = IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False)
+    cap_l = {"p0_xyz_m": [-0.04, -0.15, 0.09], "p1_xyz_m": [0.04, -0.15, 0.09], "radius_m": 0.02}
+    cap_r = {"p0_xyz_m": [-0.04, 0.16, 0.09], "p1_xyz_m": [0.04, 0.16, 0.09], "radius_m": 0.02}
+    extra_cap = {"p0_xyz_m": [-0.04, -0.08, 0.09], "p1_xyz_m": [0.04, -0.08, 0.09], "radius_m": 0.02}
+    f0, _ = _render_box_scene_frame(
+        "cam_front",
+        cam_pos=(0.0, -0.10, 0.90),
+        target=(0.0, 0.0, 0.04),
+        boxes=(),
+        observation_ns=t0,
+        clock_id="rig_clock",
+        salt=11,
+    )
+    q_extra = WholeArmTrajectoryQuery(
+        link_capsule_frames=(
+            ({"p0_xyz_m": [-0.04, -0.14, 0.09], "p1_xyz_m": [0.04, -0.14, 0.09], "radius_m": 0.02},),
+            ({"p0_xyz_m": [-0.04, -0.08, 0.09], "p1_xyz_m": [0.04, -0.08, 0.09], "radius_m": 0.02},),
+        )
+    )
+    q_hit_right = WholeArmTrajectoryQuery(
+        link_capsule_frames=(
+            ({"p0_xyz_m": [-0.04, -0.14, 0.09], "p1_xyz_m": [0.04, -0.14, 0.09], "radius_m": 0.02},),
+            ({"p0_xyz_m": [-0.04, 0.16, 0.09], "p1_xyz_m": [0.04, 0.16, 0.09], "radius_m": 0.02},),
+        )
+    )
+    q_clear_far = WholeArmTrajectoryQuery(
+        link_capsule_frames=(
+            ({"p0_xyz_m": [-0.04, -0.16, 0.09], "p1_xyz_m": [0.04, -0.16, 0.09], "radius_m": 0.02},),
+            ({"p0_xyz_m": [-0.04, -0.14, 0.09], "p1_xyz_m": [0.04, -0.14, 0.09], "radius_m": 0.02},),
+        )
+    )
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            # 1. Untagged top-level extra capsule alongside attributed left & right -> fails closed unknown!
+            sc_mix = client.open_scene(
+                "untagged_mix",
+                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
+            )
+            sc_mix.writer.ingest_frames(
+                [f0],
+                config=cfg,
+                plane_hint=PlaneHint.horizontal(0.0),
+                robot_state=RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t0,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(cap_l,)),
+                        "right": EffectorState(link_capsules_world=(cap_r,)),
+                    },
+                    link_capsules_world=(extra_cap,),
+                ),
+            )
+            v_mix = sc_mix.queries.check_clearance(q_extra, robot_id="pair", effector_id="left")
+            assert v_mix.status == "unknown", v_mix
+            assert v_mix.reason == "unattributed_multi_arm_robot_capsules", v_mix
+            assert v_mix.metrics.get("unknown_cause") == "missing_sibling_robot_geometry"
+            assert v_mix.reobservation_hint is not None
+            assert dict(v_mix.metrics["capsule_ownership"]["untagged_capsule_counts"]) == {"pair": 1}
+
+            # 2. Attributed collision priority preserved even when an untagged capsule is also present -> blocked!
+            v_prio = sc_mix.queries.check_clearance(q_hit_right, robot_id="pair", effector_id="left")
+            assert v_prio.status == "blocked", v_prio
+            assert v_prio.reason == "whole_arm_collision_with_sibling_robot"
+            assert v_prio.blocking_entity_id == "robot:pair:right"
+
+            # 3. Same extra capsule tagged effector_id='right' -> blocked as robot:pair:right (2 obstacle capsules)
+            sc_tag = client.open_scene(
+                "tagged_right",
+                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
+            )
+            sc_tag.writer.ingest_frames(
+                [f0],
+                config=cfg,
+                plane_hint=PlaneHint.horizontal(0.0),
+                robot_state=RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t0,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(cap_l,)),
+                        "right": EffectorState(link_capsules_world=(cap_r,)),
+                    },
+                    link_capsules_world=({**extra_cap, "effector_id": "right"},),
+                ),
+            )
+            v_tag = sc_tag.queries.check_clearance(q_extra, robot_id="pair", effector_id="left")
+            assert v_tag.status == "blocked", v_tag
+            assert v_tag.reason == "whole_arm_collision_with_sibling_robot"
+            assert v_tag.blocking_entity_id == "robot:pair:right"
+            assert v_tag.metrics["capsule_ownership"]["collision_obstacle_capsule_count"] == 2
+
+            # 4. Same extra capsule tagged owner_role='base' -> obstacle when hit, clear when avoided!
+            sc_base = client.open_scene(
+                "tagged_base",
+                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
+            )
+            sc_base.writer.ingest_frames(
+                [f0],
+                config=cfg,
+                plane_hint=PlaneHint.horizontal(0.0),
+                robot_state=RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t0,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(cap_l,)),
+                        "right": EffectorState(link_capsules_world=(cap_r,)),
+                    },
+                    link_capsules_world=({**extra_cap, "owner_role": "base"},),
+                ),
+            )
+            v_base_hit = sc_base.queries.check_clearance(q_extra, robot_id="pair", effector_id="left")
+            assert v_base_hit.status == "blocked" and v_base_hit.blocking_entity_id == "robot:pair:base"
+            v_base_clear = sc_base.queries.check_clearance(q_clear_far, robot_id="pair", effector_id="left")
+            assert v_base_clear.status == "clear", v_base_clear
+    finally:
+        service.shutdown()
+
+
+def test_clearance_continuous_segment_prevents_midpoint_tunneling_and_fails_closed_when_unproven() -> None:
+    """Continuous 1-Lipschitz verification catches thin-capsule intersections between default step_m=0.025
+    endpoints, proves genuinely clear near-miss passes clear, and fails closed to unknown when near-grazing
+    clearance cannot be mathematically proven within bisection tolerance.
+    """
+    t0 = 10_000_000_000
+    cfg = IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False)
+    cap_l_init = {"p0_xyz_m": [-0.04, -0.15, 0.09], "p1_xyz_m": [0.04, -0.15, 0.09], "radius_m": 0.02}
+    thin_right = {"p0_xyz_m": [-0.04, 0.0, 0.09], "p1_xyz_m": [0.04, 0.0, 0.09], "radius_m": 0.001}
+    f0, _ = _render_box_scene_frame(
+        "cam_front",
+        cam_pos=(0.0, -0.10, 0.90),
+        target=(0.0, 0.0, 0.04),
+        boxes=(),
+        observation_ns=t0,
+        clock_id="rig_clock",
+        salt=12,
+    )
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            sc = client.open_scene(
+                "continuous_tunneling",
+                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
+            )
+            sc.writer.ingest_frames(
+                [f0],
+                config=cfg,
+                plane_hint=PlaneHint.horizontal(0.0),
+                robot_state=RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t0,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(cap_l_init,)),
+                        "right": EffectorState(link_capsules_world=(thin_right,)),
+                    },
+                ),
+            )
+
+            # 1. Negative (midpoint tunneling): BOTH default step_m=0.025 AND fine step_m=0.008 return blocked!
+            for step_val in (0.025, 0.008):
+                q_mid = WholeArmTrajectoryQuery(
+                    link_capsule_frames=(
+                        ({"p0_xyz_m": [-0.04, -0.012, 0.09], "p1_xyz_m": [0.04, -0.012, 0.09], "radius_m": 0.001},),
+                        ({"p0_xyz_m": [-0.04, 0.012, 0.09], "p1_xyz_m": [0.04, 0.012, 0.09], "radius_m": 0.001},),
+                    ),
+                    step_m=step_val,
+                )
+                v_mid = sc.queries.check_clearance(q_mid, robot_id="pair", effector_id="left")
+                assert v_mid.status == "blocked", (step_val, v_mid)
+                assert v_mid.reason == "whole_arm_collision_with_sibling_robot"
+                assert v_mid.blocking_entity_id == "robot:pair:right"
+                assert v_mid.min_clearance_m is not None and v_mid.min_clearance_m < 0.008
+
+            # 2. Negative (off-center asymmetric tunneling with large step_m=0.10 and small safety_margin_m=0.001)
+            sc_asym = client.open_scene(
+                "continuous_asymmetric",
+                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
+            )
+            sc_asym.writer.ingest_frames(
+                [f0],
+                config=cfg,
+                plane_hint=PlaneHint.horizontal(0.0),
+                robot_state=RobotState(
+                    robot_id="pair",
+                    timestamp_ns=t0,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(cap_l_init,)),
+                        "right": EffectorState(
+                            link_capsules_world=(
+                                {"p0_xyz_m": [-0.04, 0.017, 0.09], "p1_xyz_m": [0.04, 0.017, 0.09], "radius_m": 0.001},
+                            )
+                        ),
+                    },
+                ),
+            )
+            q_asym = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.04, -0.050, 0.09], "p1_xyz_m": [0.04, -0.050, 0.09], "radius_m": 0.001},),
+                    ({"p0_xyz_m": [-0.04, 0.050, 0.09], "p1_xyz_m": [0.04, 0.050, 0.09], "radius_m": 0.001},),
+                ),
+                step_m=0.10,
+                safety_margin_m=0.001,
+            )
+            v_asym = sc_asym.queries.check_clearance(q_asym, robot_id="pair", effector_id="left")
+            assert v_asym.status == "blocked", v_asym
+            assert v_asym.reason == "whole_arm_collision_with_sibling_robot"
+
+            # 3. Positive (genuinely clear pass 1 mm above safety_margin_m=0.008 at z=0.101 with default step_m=0.025)
+            q_near_clear = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.04, -0.012, 0.101], "p1_xyz_m": [0.04, -0.012, 0.101], "radius_m": 0.001},),
+                    ({"p0_xyz_m": [-0.04, 0.012, 0.101], "p1_xyz_m": [0.04, 0.012, 0.101], "radius_m": 0.001},),
+                ),
+                step_m=0.025,
+                safety_margin_m=0.008,
+            )
+            v_near_clear = sc.queries.check_clearance(q_near_clear, robot_id="pair", effector_id="left")
+            assert v_near_clear.status == "clear", v_near_clear
+
+            # 4. Negative fail-closed (unproven near-grazing pass 0.01 mm above safety_margin_m=0.008 at z=0.10001)
+            q_graze = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.04, -0.012, 0.10001], "p1_xyz_m": [0.04, -0.012, 0.10001], "radius_m": 0.001},),
+                    ({"p0_xyz_m": [-0.04, 0.012, 0.10001], "p1_xyz_m": [0.04, 0.012, 0.10001], "radius_m": 0.001},),
+                ),
+                step_m=0.025,
+                safety_margin_m=0.008,
+            )
+            v_graze = sc.queries.check_clearance(q_graze, robot_id="pair", effector_id="left")
+            assert v_graze.status == "unknown", v_graze
+            assert v_graze.reason == "whole_arm_continuous_clearance_unproven", v_graze
+            assert v_graze.unknown_cause == "unproven_continuous_clearance", v_graze
+            assert v_graze.reobservation_hint is not None
+    finally:
+        service.shutdown()

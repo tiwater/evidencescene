@@ -31,6 +31,7 @@ CLEARANCE_UNKNOWN_CAUSES = frozenset(
         "no_observation",
         "robot_state_unsynchronized",
         "missing_sibling_robot_geometry",
+        "unproven_continuous_clearance",
     }
 )
 UNKNOWN_POLICIES = frozenset({"conservative", "allow_unknown_with_ratio"})

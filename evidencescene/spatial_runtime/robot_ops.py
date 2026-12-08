@@ -13,6 +13,7 @@ from evidencescene.protocol.robot import UNSET, EffectorState, RobotSpec, RobotS
 from evidencescene.spatial_runtime.robot_ownership import (
     apply_ownership_fail_closed,
     collect_robot_capsules_from_state,
+    collect_synchronized_robot_capsules,
     evaluate_robot_sync_against_views,
     resolve_clearance_ownership,
 )
@@ -291,18 +292,55 @@ class RobotOpsMixin:
             merged_base = None
             station_upd = _UNSET
 
+        if incoming.timestamp_ns is not None or incoming.clock_id is not None:
+            upd_ts: int | None = int(incoming.timestamp_ns) if incoming.timestamp_ns is not None else None
+            upd_clk: str | None = str(incoming.clock_id) if incoming.clock_id is not None else None
+        elif bundle_clock_id is not None and bundle_observation_ns is not None:
+            # Atomic frame-synced ingest/track/region bundle without explicit overrides -> stamp frame provenance
+            upd_ts = int(bundle_observation_ns)
+            upd_clk = str(bundle_clock_id)
+        else:
+            upd_ts = None
+            upd_clk = None
+
+        if prev_dict is not None:
+            prev_top_ts = (
+                prev_dict["top_level_capsules_timestamp_ns"]
+                if "top_level_capsules_timestamp_ns" in prev_dict
+                else prev_dict.get("timestamp_ns")
+            )
+            prev_top_clk = (
+                prev_dict["top_level_capsules_clock_id"]
+                if "top_level_capsules_clock_id" in prev_dict
+                else prev_dict.get("clock_id")
+            )
+        else:
+            prev_top_ts = None
+            prev_top_clk = None
+
         if incoming.link_capsules_world is not None:
             merged_caps = [dict(c) for c in incoming.link_capsules_world]
+            top_ts_out = upd_ts
+            top_clk_out = upd_clk
         elif prev_dict is not None and prev_dict.get("link_capsules_world") is not None:
             merged_caps = [dict(c) for c in prev_dict["link_capsules_world"]]
+            top_ts_out = prev_top_ts
+            top_clk_out = prev_top_clk
         else:
             merged_caps = []
+            top_ts_out = None
+            top_clk_out = None
 
         prev_effs: dict[str, dict[str, Any]] = {}
         if prev_dict is not None and isinstance(prev_dict.get("effectors"), Mapping):
             for k, v in prev_dict["effectors"].items():
                 if isinstance(v, Mapping):
-                    prev_effs[str(k)] = copy.deepcopy(dict(v))
+                    pe_copy = copy.deepcopy(dict(v))
+                    # Preserve historical capsule sampling provenance on untouched effectors
+                    if pe_copy.get("link_capsules_world") and "link_capsules_timestamp_ns" not in pe_copy:
+                        pe_copy["link_capsules_timestamp_ns"] = prev_dict.get("timestamp_ns")
+                        pe_copy["link_capsules_clock_id"] = prev_dict.get("clock_id")
+                    prev_effs[str(k)] = pe_copy
 
         merged_effs: dict[str, dict[str, Any]] = {k: copy.deepcopy(dict(v)) for k, v in prev_effs.items()}
 
@@ -342,6 +380,19 @@ class RobotOpsMixin:
             }
             if eff_caps is not None:
                 eff_entry["link_capsules_world"] = eff_caps
+                if eff_st.link_capsules_world is not None:
+                    eff_entry["link_capsules_timestamp_ns"] = upd_ts
+                    eff_entry["link_capsules_clock_id"] = upd_clk
+                elif prev_e is not None and "link_capsules_timestamp_ns" in prev_e:
+                    eff_entry["link_capsules_timestamp_ns"] = prev_e.get("link_capsules_timestamp_ns")
+                    eff_entry["link_capsules_clock_id"] = prev_e.get("link_capsules_clock_id")
+                else:
+                    eff_entry["link_capsules_timestamp_ns"] = (
+                        prev_dict.get("timestamp_ns") if prev_dict is not None else None
+                    )
+                    eff_entry["link_capsules_clock_id"] = (
+                        prev_dict.get("clock_id") if prev_dict is not None else None
+                    )
             merged_effs[eid] = eff_entry
             if prev_held and prev_held != new_held:
                 prev_held_entries.append((str(prev_held), eid, pose_payload))
@@ -393,6 +444,8 @@ class RobotOpsMixin:
             "robot_id": rid,
             "base_pose_xyyaw": merged_base,
             "link_capsules_world": merged_caps,
+            "top_level_capsules_timestamp_ns": top_ts_out,
+            "top_level_capsules_clock_id": top_clk_out,
             "effectors": merged_effs,
             "timestamp_ns": eff_ts_out,
             "clock_id": eff_clk_out,
@@ -621,16 +674,50 @@ class RobotOpsMixin:
             }
             if rs_obj is not None:
                 prev_r = preview_states.get(rs_obj.robot_id)
-                merged_r_caps = (
-                    [dict(c) for c in rs_obj.link_capsules_world]
-                    if rs_obj.link_capsules_world is not None
-                    else ([dict(c) for c in prev_r.get("link_capsules_world", ())] if prev_r is not None else [])
-                )
-                merged_e_map: dict[str, dict[str, Any]] = (
-                    {str(k): copy.deepcopy(dict(v)) for k, v in (prev_r.get("effectors") or {}).items() if isinstance(v, Mapping)}
-                    if prev_r is not None
-                    else {}
-                )
+                if rs_obj.timestamp_ns is not None or rs_obj.clock_id is not None:
+                    r_ts = int(rs_obj.timestamp_ns) if rs_obj.timestamp_ns is not None else None
+                    r_clk = str(rs_obj.clock_id) if rs_obj.clock_id is not None else None
+                elif bundle_clock_id is not None and bundle_observation_ns is not None:
+                    r_ts = int(bundle_observation_ns)
+                    r_clk = str(bundle_clock_id)
+                else:
+                    r_ts = None
+                    r_clk = None
+
+                if prev_r is not None:
+                    p_top_ts = (
+                        prev_r["top_level_capsules_timestamp_ns"]
+                        if "top_level_capsules_timestamp_ns" in prev_r
+                        else prev_r.get("timestamp_ns")
+                    )
+                    p_top_clk = (
+                        prev_r["top_level_capsules_clock_id"]
+                        if "top_level_capsules_clock_id" in prev_r
+                        else prev_r.get("clock_id")
+                    )
+                else:
+                    p_top_ts = None
+                    p_top_clk = None
+
+                if rs_obj.link_capsules_world is not None:
+                    merged_r_caps = [dict(c) for c in rs_obj.link_capsules_world]
+                    pv_top_ts, pv_top_clk = r_ts, r_clk
+                elif prev_r is not None:
+                    merged_r_caps = [dict(c) for c in prev_r.get("link_capsules_world", ())]
+                    pv_top_ts, pv_top_clk = p_top_ts, p_top_clk
+                else:
+                    merged_r_caps = []
+                    pv_top_ts, pv_top_clk = None, None
+
+                merged_e_map: dict[str, dict[str, Any]] = {}
+                if prev_r is not None:
+                    for k, v in (prev_r.get("effectors") or {}).items():
+                        if isinstance(v, Mapping):
+                            ecopy = copy.deepcopy(dict(v))
+                            if ecopy.get("link_capsules_world") and "link_capsules_timestamp_ns" not in ecopy:
+                                ecopy["link_capsules_timestamp_ns"] = prev_r.get("timestamp_ns")
+                                ecopy["link_capsules_clock_id"] = prev_r.get("clock_id")
+                            merged_e_map[str(k)] = ecopy
                 for eid, est in rs_obj.effectors.items():
                     pe = merged_e_map.get(eid) or {}
                     ec = (
@@ -641,22 +728,21 @@ class RobotOpsMixin:
                     ent_e = dict(pe)
                     if ec is not None:
                         ent_e["link_capsules_world"] = ec
+                        if est.link_capsules_world is not None:
+                            ent_e["link_capsules_timestamp_ns"] = r_ts
+                            ent_e["link_capsules_clock_id"] = r_clk
+                        elif "link_capsules_timestamp_ns" not in ent_e:
+                            ent_e["link_capsules_timestamp_ns"] = prev_r.get("timestamp_ns") if prev_r is not None else None
+                            ent_e["link_capsules_clock_id"] = prev_r.get("clock_id") if prev_r is not None else None
                     merged_e_map[eid] = ent_e
-                if rs_obj.timestamp_ns is not None or rs_obj.clock_id is not None:
-                    r_ts = int(rs_obj.timestamp_ns) if rs_obj.timestamp_ns is not None else None
-                    r_clk = str(rs_obj.clock_id) if rs_obj.clock_id is not None else None
-                elif bundle_clock_id is not None and bundle_observation_ns is not None:
-                    r_ts = int(bundle_observation_ns)
-                    r_clk = str(bundle_clock_id)
-                else:
-                    r_ts = prev_r.get("timestamp_ns") if prev_r is not None else None
-                    r_clk = prev_r.get("clock_id") if prev_r is not None else None
                 preview_states[rs_obj.robot_id] = {
                     "robot_id": rs_obj.robot_id,
                     "link_capsules_world": merged_r_caps,
+                    "top_level_capsules_timestamp_ns": pv_top_ts,
+                    "top_level_capsules_clock_id": pv_top_clk,
                     "effectors": merged_e_map,
-                    "timestamp_ns": r_ts,
-                    "clock_id": r_clk,
+                    "timestamp_ns": r_ts if (r_ts is not None or r_clk is not None) else (prev_r.get("timestamp_ns") if prev_r is not None else None),
+                    "clock_id": r_clk if (r_ts is not None or r_clk is not None) else (prev_r.get("clock_id") if prev_r is not None else None),
                 }
             if not preview_states:
                 return (), effs, st
@@ -676,8 +762,7 @@ class RobotOpsMixin:
                 )
             synced_raw: list[Any] = []
             for r_id, r_st in preview_states.items():
-                if sync_info.get(r_id, {}).get("status") == "synchronized":
-                    synced_raw.extend(collect_robot_capsules_from_state(r_st))
+                synced_raw.extend(collect_synchronized_robot_capsules(r_st, sync_info.get(r_id)))
             caps = normalize_world_capsules(synced_raw)
         return caps, effs, st
 
