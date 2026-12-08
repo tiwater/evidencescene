@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import math
 from typing import Any
 
 import numpy as np
@@ -141,8 +142,15 @@ class AffordanceProposal:
     radial_inward_normal_xyz: tuple[float, float, float] | None = None
 
     def __post_init__(self) -> None:
+        if not math.isfinite(float(self.jaw_yaw_rad)):
+            raise ValueError("AffordanceProposal.jaw_yaw_rad must be finite")
+        z_vec = np.asarray(self.approach_axis_xyz, dtype=np.float64).reshape(3)
+        if not np.isfinite(z_vec).all():
+            raise ValueError("AffordanceProposal.approach_axis_xyz must contain finite values")
         if self.jaw_axis_xyz is not None:
             j = np.asarray(self.jaw_axis_xyz, dtype=np.float64).reshape(3)
+            if not np.isfinite(j).all():
+                raise ValueError("AffordanceProposal.jaw_axis_xyz must contain finite values")
             jn = float(np.linalg.norm(j))
             if jn > 1e-6:
                 j = j / jn
@@ -152,11 +160,10 @@ class AffordanceProposal:
             gp = self.grasp_pose_4x4
             j = np.array([float(gp[0][0]), float(gp[1][0]), float(gp[2][0])], dtype=np.float64)
             jn = float(np.linalg.norm(j))
-            if jn > 1e-6:
+            if np.isfinite(j).all() and jn > 1e-6:
                 j = j / jn
                 object.__setattr__(self, "jaw_axis_xyz", (round(float(j[0]), 6), round(float(j[1]), 6), round(float(j[2]), 6)))
                 return
-        z_vec = np.asarray(self.approach_axis_xyz, dtype=np.float64).reshape(3)
         zn = float(np.linalg.norm(z_vec))
         z_ax = (z_vec / zn) if zn > 1e-6 else np.array([0.0, 0.0, -1.0], dtype=np.float64)
         if self.approach_mode == "side_radial" and abs(float(z_ax[2])) < 0.2:

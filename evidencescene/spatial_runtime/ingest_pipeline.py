@@ -197,13 +197,58 @@ class IngestPipelineMixin:
         if safe_obs_ns < 0:
             raise ValueError("RGB-D observation predates the last committed time on its clock")
 
+        # Up-front strict validation of poses, intrinsics, image shapes & depth bounds BEFORE mutating any subsystem!
+        for fr in frames:
+            _normalize_se3(fr.world_from_camera_4x4)
+            k_chk = np.asarray(fr.intrinsics_3x3, dtype=np.float64)
+            if k_chk.shape != (3, 3) or not np.isfinite(k_chk).all() or k_chk[0, 0] <= 0.0 or k_chk[1, 1] <= 0.0:
+                raise ValueError(f"Invalid 3x3 camera intrinsics matrix for camera {fr.camera_id!r}")
+            rgb_chk = np.asarray(fr.rgb_u8)
+            dep_chk = np.asarray(fr.depth_m)
+            if rgb_chk.ndim != 3 or rgb_chk.shape[2] != 3 or dep_chk.ndim != 2 or dep_chk.shape != rgb_chk.shape[:2]:
+                raise ValueError(f"RGB and depth shapes must match for camera {fr.camera_id!r}")
+            r_min = float(getattr(fr, "min_depth_m", 0.03))
+            r_max = float(getattr(fr, "max_depth_m", 4.00))
+            if not (math.isfinite(r_min) and math.isfinite(r_max) and 0.0 < r_min < r_max):
+                raise ValueError(f"Invalid depth range bounds for camera {fr.camera_id!r}")
+
+        eff_clock_id = str(clock_id)
+        # Early stale-clock & expected_cursor check BEFORE VO alignment or any stateful subsystem mutation
+        with self._lock:
+            pre_head = self._store.snapshot()
+            if expected_cursor is not None:
+                try:
+                    self._require_cursor(pre_head, expected_cursor)
+                except RevisionConflict:
+                    self._concurrency_counters["revision_conflicts"] += 1
+                    raise
+            prev_map_ns_pre = self._last_mapping_obs_ns_by_clock.get(eff_clock_id)
+            store_clk_ns = [
+                int(sem.observation_ns)
+                for sem in pre_head.semantic_views.values()
+                if sem.sensor_clock_id == eff_clock_id and sem.observation_ns is not None
+            ]
+            max_known_ns = max(
+                [*([] if prev_map_ns_pre is None else [int(prev_map_ns_pre)]), *store_clk_ns],
+                default=None,
+            )
+            if max_known_ns is not None and safe_obs_ns < max_known_ns:
+                if drop_stale_observation:
+                    self._concurrency_counters["stale_mapping_dropped"] += 1
+                    stale_out = self._serialize_snapshot_locked(pre_head)
+                    stale_out["stale_dropped"] = True
+                    return stale_out
+                raise ValueError("RGB-D observation predates the last committed time on its clock")
+
         # Pillar 4: Schur-observability-gated RGB-D VO alignment for any non-calibrated frame!
         # Runs under `_vo_lock` WITHOUT holding `_lock`, and has zero VO overhead when all frames are calibrated.
         vo_alignments_commit: dict[str, VOFrameAlignment] | None = None
+        vo_epoch: int | None = None
         if any(getattr(fr, "pose_source", "calibrated_known") != "calibrated_known" for fr in frames):
             with self._lock:
                 snap_vo = self._store.snapshot()
                 self._require_cursor(snap_vo, expected_cursor)
+                vo_epoch = int(snap_vo.cursor.epoch)
                 vo_ref_views = list(self._last_volumetric_views)
                 vo_cam_views_fallback = None if vo_ref_views else dict(self._last_camera_views)
             if not vo_ref_views and vo_cam_views_fallback:
@@ -247,17 +292,9 @@ class IngestPipelineMixin:
                         continue
                     T_eff = al.pose_matrix() if al.pose_matrix() is not None else T_in
                     aligned_frames.append(
-                        RGBDFrameInput(
-                            camera_id=fr.camera_id,
-                            rgb_u8=fr.rgb_u8,
-                            depth_m=fr.depth_m,
-                            intrinsics_3x3=fr.intrinsics_3x3,
+                        _dc_replace(
+                            fr,
                             world_from_camera_4x4=T_eff,
-                            mount=fr.mount,
-                            fovy_deg=fr.fovy_deg,
-                            aspect=fr.aspect,
-                            valid_mask=fr.valid_mask,
-                            exclude_mask=fr.exclude_mask,
                             pose_source=psrc,
                         )
                     )
@@ -291,7 +328,7 @@ class IngestPipelineMixin:
                 raise ValueError("station_xyyaw must contain finite (x, y, yaw) values")
             norm_station = (float(st_arr[0]), float(st_arr[1]), float(st_arr[2]))
 
-        ingest_epoch = self._store.snapshot().cursor.epoch
+        ingest_epoch = vo_epoch if vo_epoch is not None else int(pre_head.cursor.epoch)
         t_bp0 = time.perf_counter()
         step = max(1, int(stride))
         fusion_policy = str(camera_fusion_policy or "auto").strip().lower()
@@ -538,7 +575,16 @@ class IngestPipelineMixin:
                         self._concurrency_counters["revision_conflicts"] += 1
                         raise
                 prev_map_ns = self._last_mapping_obs_ns_by_clock.get(eff_clock_id)
-                if prev_map_ns is not None and safe_obs_ns < prev_map_ns:
+                store_clk_ns_in = [
+                    int(sem.observation_ns)
+                    for sem in base_head.semantic_views.values()
+                    if sem.sensor_clock_id == eff_clock_id and sem.observation_ns is not None
+                ]
+                max_known_in = max(
+                    [*([] if prev_map_ns is None else [int(prev_map_ns)]), *store_clk_ns_in],
+                    default=None,
+                )
+                if max_known_in is not None and safe_obs_ns < max_known_in:
                     if drop_stale_observation:
                         self._concurrency_counters["stale_mapping_dropped"] += 1
                         stale_out = self._serialize_snapshot_locked(base_head)
@@ -1024,7 +1070,11 @@ class IngestPipelineMixin:
 
             # Precompute coarse RGB-D signatures & RegisteredDepth digests outside `_lock` so `_lock` hold stays <0.2 ms!
             t_commit0 = time.perf_counter()
-            from evidencescene.spatial_relations import SupportingObservation, depth_m_to_uint16_mm
+            from evidencescene.spatial_relations import SupportingObservation
+            from evidencescene.spatial_relations.camera import (
+                compute_camera_calibration_id,
+                masked_depth_m_to_uint16_mm,
+            )
 
             for pf in prepared_frames:
                 pf["observation_id"] = f"{observation_tag or 'rgbd'}_{next_ingest_seq}_{safe_obs_ns}_{pf['camera_id']}"
@@ -1043,6 +1093,8 @@ class IngestPipelineMixin:
                         vm_b=pf["vm_b"],
                         em_b=pf["em_b"],
                         sig=pf["sig"],
+                        min_depth_m=pf["min_depth_m"],
+                        max_depth_m=pf["max_depth_m"],
                     )
                     if hit_mm is not None:
                         pf["depth_mm_bytes"], pf["depth_mm_sha256"] = hit_mm
@@ -1053,21 +1105,27 @@ class IngestPipelineMixin:
             sem_obs_list: list[SemanticObservation] = []
             for pf in prepared_frames:
                 if pf["depth_mm_bytes"] is None or pf["depth_mm_sha256"] is None:
-                    mm_bytes = depth_m_to_uint16_mm(pf["depth_f32"]).tobytes()
+                    mm_bytes = masked_depth_m_to_uint16_mm(
+                        pf["depth_f32"],
+                        min_depth_m=pf["min_depth_m"],
+                        max_depth_m=pf["max_depth_m"],
+                        valid_mask=pf["vm_b"],
+                        exclude_mask=pf["em_b"],
+                    ).tobytes()
                     mm_sha = hashlib.sha256(mm_bytes).hexdigest()
                     pf["depth_mm_bytes"] = mm_bytes
                     pf["depth_mm_sha256"] = mm_sha
                 K_mat = pf["K"]
-                cal_payload = np.concatenate(
-                    [
-                        K_mat.ravel(),
-                        np.asarray(pf["pos"], dtype=np.float64),
-                        np.asarray(pf["quat_wxyz"], dtype=np.float64),
-                    ]
-                )
-                cal_id = hashlib.sha256(cal_payload.tobytes()).hexdigest()
-                pf["cal_id"] = cal_id
                 h_fr, w_fr = pf["depth_f32"].shape[:2]
+                cal_id = compute_camera_calibration_id(
+                    K_mat,
+                    pf["pos"],
+                    pf["quat_wxyz"],
+                    image_height=int(h_fr),
+                    image_width=int(w_fr),
+                    camera_convention="opencv",
+                )
+                pf["cal_id"] = cal_id
                 sem_obs_list.append(
                     SemanticObservation(
                         source_id=pf["camera_id"],
@@ -1121,8 +1179,10 @@ class IngestPipelineMixin:
 
                 final_next_cur = SceneCursor(cur_head.cursor.scene_id, cur_head.cursor.epoch, cur_head.cursor.revision + 1)
 
-                # Reconcile VO-bridged fixture baselines against actual first-frame extrinsics in a new epoch (es-pnh)
+                # Stage VO-bridged fixture baseline refinement (applied ONLY after commit_bundle succeeds)
                 ep_snap_info = self._epoch_fixture_snapshots.get(int(cur_head.cursor.epoch))
+                staged_rev_e: dict[str, Any] | None = None
+                staged_pri_e: dict[str, Any] | None = None
                 if ep_snap_info is not None and not ep_snap_info.get("refined"):
                     if (
                         not ep_snap_info.get("vo_abstained")
@@ -1138,19 +1198,13 @@ class IngestPipelineMixin:
                                 T_exact = T_actual_new @ np.linalg.inv(
                                     np.asarray(ep_snap_info["T_old_from_cam"], dtype=np.float64).reshape(4, 4)
                                 )
-                                t_rev_e, t_pri_e = self._transform_fixture_baselines_se3(
+                                staged_rev_e, staged_pri_e = self._transform_fixture_baselines_se3(
                                     ep_snap_info["old_rev"],
                                     ep_snap_info["old_pri"],
                                     T_exact,
                                     int(cur_head.cursor.epoch),
                                     vo_aligned=True,
                                 )
-                                self._store._aux_revolute_baselines.update(t_rev_e)
-                                self._store._aux_prismatic_baselines.update(t_pri_e)
-                    ep_snap_info["refined"] = True
-                if self._prev_epoch_vo_ref_views:
-                    self._prev_epoch_vo_ref_views = []
-                    self._prev_epoch_vo_dyn = {}
 
                 # Prepare optional atomic 4D tracking updates for the exact same commit revision!
                 tracks_commit: dict[str, Any] | None = None
@@ -1160,9 +1214,26 @@ class IngestPipelineMixin:
                     if track_step_res["events"]:
                         commit_cause = "physical_motion"
                     tracks_commit = dict(track_step_res["tracks"]) if track_step_res["tracks"] else None
-                    if rebased and tracks_commit and track_prov_next_cur is not None:
+                    if rebased and tracks_commit:
                         for eid, tr in list(tracks_commit.items()):
-                            if isinstance(tr, EntityTrack4D) and tr.samples and int(tr.samples[-1].revision) == int(track_prov_next_cur.revision):
+                            head_tr = cur_head.entity_tracks_4d.get(eid)
+                            if (
+                                isinstance(head_tr, EntityTrack4D)
+                                and head_tr.samples
+                                and int(head_tr.samples[-1].revision) > int(base_head.cursor.revision)
+                                and (
+                                    not isinstance(tr, EntityTrack4D)
+                                    or not tr.samples
+                                    or int(head_tr.samples[-1].observation_ns) >= int(tr.samples[-1].observation_ns)
+                                )
+                            ):
+                                tracks_commit[eid] = head_tr
+                            elif (
+                                track_prov_next_cur is not None
+                                and isinstance(tr, EntityTrack4D)
+                                and tr.samples
+                                and int(tr.samples[-1].revision) == int(track_prov_next_cur.revision)
+                            ):
                                 new_samples = (*tr.samples[:-1], _dc_replace(tr.samples[-1], revision=int(final_next_cur.revision)))
                                 tracks_commit[eid] = _dc_replace(tr, samples=new_samples)
                     eff_st_commit = norm_station if norm_station is not _UNSET else cur_head.station_xyyaw
@@ -1170,14 +1241,16 @@ class IngestPipelineMixin:
                     for eid, upd in track_step_res["lifecycle_updates"].items():
                         prev_lc = cur_head.entity_lifecycles.get(eid)
                         base_lc = base_head.entity_lifecycles.get(eid)
-                        # Preserve fresher held/release lifecycle transitions committed concurrently during rebase.
-                        if (
-                            rebased
-                            and prev_lc is not None
-                            and prev_lc.state in ("held_by_effector", "post_release_settling")
-                            and (base_lc is None or base_lc.state != prev_lc.state)
-                        ):
-                            continue
+                        # Preserve fresher lifecycle transitions committed concurrently during rebase.
+                        if rebased and prev_lc is not None and prev_lc != base_lc:
+                            head_tr = cur_head.entity_tracks_4d.get(eid)
+                            head_tr_newer = (
+                                isinstance(head_tr, EntityTrack4D)
+                                and bool(head_tr.samples)
+                                and int(head_tr.samples[-1].observation_ns) > safe_obs_ns
+                            )
+                            if prev_lc.state in ("held_by_effector", "post_release_settling") or head_tr_newer:
+                                continue
                         newly_ver = bool(
                             upd.get(
                                 "newly_verified",
@@ -1263,6 +1336,16 @@ class IngestPipelineMixin:
                     robot_states=rs_delta,
                     cause=commit_cause,
                 )
+                self._apply_evicted_auto_entities_locked(evicted_auto_ids)
+                if ep_snap_info is not None and not ep_snap_info.get("refined"):
+                    if staged_rev_e is not None:
+                        self._store._aux_revolute_baselines.update(staged_rev_e)
+                    if staged_pri_e is not None:
+                        self._store._aux_prismatic_baselines.update(staged_pri_e)
+                    ep_snap_info["refined"] = True
+                if self._prev_epoch_vo_ref_views:
+                    self._prev_epoch_vo_ref_views = []
+                    self._prev_epoch_vo_dyn = {}
                 if self._store.baseline_cursor() is None:
                     self._store.set_baseline_cursor(snap.cursor)
                 pub_ns = int(snap.published_monotonic_ns)
@@ -1272,48 +1355,60 @@ class IngestPipelineMixin:
                 pub_ns_bundle: dict[str, int] = {}
                 supporting_bundle: dict[str, SupportingObservation] = {}
                 cam_stations_bundle: dict[str, Any] = {}
-                for pf in prepared_frames:
-                    obs_obj, bid, vbuf = self._dedup_pin_rgbd_view_locked(
-                        camera_id=pf["camera_id"],
-                        observation_id=pf["observation_id"],
-                        rgb_u8=pf["rgb_u8"],
-                        depth_f32=pf["depth_f32"],
-                        intrinsics_3x3=pf["K"],
-                        camera_position_m=pf["pos"],
-                        camera_quaternion_wxyz=pf["quat_wxyz"],
-                        sensor_clock_id=eff_clock_id,
-                        observation_ns=safe_obs_ns,
-                        valid_mask=pf["vm_b"],
-                        exclude_mask=pf["em_b"],
-                        camera_role=pf["camera_role"],
-                        far_plane_is_free_space=bool(pf.get("far_plane_is_free_space", False)),
-                        precomputed_sig=pf["sig"],
-                        precomputed_depth_mm_bytes=pf["depth_mm_bytes"],
-                        precomputed_depth_mm_sha256=pf["depth_mm_sha256"],
-                    )
-                    cid = pf["camera_id"]
-                    cal_views_bundle[cid] = obs_obj
-                    buf_ids_bundle[cid] = bid
-                    vbufs_bundle[cid] = vbuf
-                    pub_ns_bundle[cid] = pub_ns
-                    cam_stations_bundle[cid] = snap.station_xyyaw
-                    supporting_bundle[cid] = SupportingObservation(
-                        camera_id=cid,
-                        observation_id=pf["observation_id"],
-                        sensor_clock_id=eff_clock_id,
-                        observation_ns=safe_obs_ns,
-                        publication_ns=pub_ns,
-                        revision=int(snap.cursor.revision),
-                        epoch=int(snap.cursor.epoch),
-                    )
+                try:
+                    for pf in prepared_frames:
+                        obs_obj, bid, vbuf = self._dedup_pin_rgbd_view_locked(
+                            camera_id=pf["camera_id"],
+                            observation_id=pf["observation_id"],
+                            rgb_u8=pf["rgb_u8"],
+                            depth_f32=pf["depth_f32"],
+                            intrinsics_3x3=pf["K"],
+                            camera_position_m=pf["pos"],
+                            camera_quaternion_wxyz=pf["quat_wxyz"],
+                            sensor_clock_id=eff_clock_id,
+                            observation_ns=safe_obs_ns,
+                            valid_mask=pf["vm_b"],
+                            exclude_mask=pf["em_b"],
+                            camera_role=pf["camera_role"],
+                            min_depth_m=pf["min_depth_m"],
+                            max_depth_m=pf["max_depth_m"],
+                            far_plane_is_free_space=bool(pf.get("far_plane_is_free_space", False)),
+                            precomputed_sig=pf["sig"],
+                            precomputed_depth_mm_bytes=pf["depth_mm_bytes"],
+                            precomputed_depth_mm_sha256=pf["depth_mm_sha256"],
+                        )
+                        cid = pf["camera_id"]
+                        cal_views_bundle[cid] = obs_obj
+                        buf_ids_bundle[cid] = bid
+                        vbufs_bundle[cid] = vbuf
+                        pub_ns_bundle[cid] = pub_ns
+                        cam_stations_bundle[cid] = snap.station_xyyaw
+                        supporting_bundle[cid] = SupportingObservation(
+                            camera_id=cid,
+                            observation_id=pf["observation_id"],
+                            sensor_clock_id=eff_clock_id,
+                            observation_ns=safe_obs_ns,
+                            publication_ns=pub_ns,
+                            revision=int(snap.cursor.revision),
+                            epoch=int(snap.cursor.epoch),
+                        )
+                except Exception:
+                    self._release_buf_ids_locked(buf_ids_bundle)
+                    raise
 
                 self._ingest_seq = next_ingest_seq
                 self._geom_version = geom_version_cursor
                 prev_clock_id = self._last_clock_id
                 self._last_clock_id = eff_clock_id
-                self._last_mapping_obs_ns_by_clock[eff_clock_id] = safe_obs_ns
+                self._last_mapping_obs_ns_by_clock[eff_clock_id] = max(
+                    int(self._last_mapping_obs_ns_by_clock.get(eff_clock_id, -1)),
+                    safe_obs_ns,
+                )
                 if track_step_res is not None:
-                    self._last_track_obs_ns_by_clock[eff_clock_id] = safe_obs_ns
+                    self._last_track_obs_ns_by_clock[eff_clock_id] = max(
+                        int(self._last_track_obs_ns_by_clock.get(eff_clock_id, -1)),
+                        safe_obs_ns,
+                    )
                     self._concurrency_counters["track_commits"] += 1
                     tr_receipt = TrackingStepReceipt(
                         cursor=snap.cursor,
@@ -1370,6 +1465,7 @@ class IngestPipelineMixin:
                     snap.cursor,
                     cal_views_bundle,
                     observation_ns=safe_obs_ns,
+                    sensor_clock_id=eff_clock_id,
                     buf_ids=buf_ids_bundle,
                     record_meta={
                         "verified_depth": vbufs_bundle,

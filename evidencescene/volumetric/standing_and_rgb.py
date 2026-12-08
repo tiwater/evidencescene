@@ -377,17 +377,25 @@ def project_rgb_mask_to_plane(
             if rgb_arr.ndim == 3 and rgb_arr.shape[:2] == m_arr.shape:
                 rgb_samples = rgb_arr[vs_i, us_i]
     elif pixel_uv is not None and len(pixel_uv) >= 2:
-        us = np.array([float(pixel_uv[0])], dtype=np.float64)
-        vs = np.array([float(pixel_uv[1])], dtype=np.float64)
+        pu, pv = float(pixel_uv[0]), float(pixel_uv[1])
+        if not (math.isfinite(pu) and math.isfinite(pv)):
+            return {
+                "valid": False,
+                "reason": "non_finite_pixel_uv",
+                "depth_source": "calibrated_rgb_ray_plane",
+                "fabricated_depth": False,
+            }
+        us = np.array([pu], dtype=np.float64)
+        vs = np.array([pv], dtype=np.float64)
         if rgb_u8 is not None:
             rgb_arr = np.asarray(rgb_u8, dtype=np.uint8)
-            if rgb_arr.ndim == 3:
+            if rgb_arr.ndim == 3 and rgb_arr.shape[0] > 0 and rgb_arr.shape[1] > 0:
                 vi = int(np.clip(round(vs[0]), 0, rgb_arr.shape[0] - 1))
                 ui = int(np.clip(round(us[0]), 0, rgb_arr.shape[1] - 1))
                 rgb_samples = rgb_arr[vi : vi + 1, ui : ui + 1].reshape(-1, 3)
     elif bbox_xyxy is not None and len(bbox_xyxy) == 4:
         x0, y0, x1, y1 = (float(v) for v in bbox_xyxy)
-        if x1 <= x0 or y1 <= y0:
+        if not (math.isfinite(x0) and math.isfinite(y0) and math.isfinite(x1) and math.isfinite(y1)) or x1 <= x0 or y1 <= y0:
             return {
                 "valid": False,
                 "reason": "degenerate_bbox",
@@ -401,7 +409,7 @@ def project_rgb_mask_to_plane(
         vs = vg.ravel()
         if rgb_u8 is not None:
             rgb_arr = np.asarray(rgb_u8, dtype=np.uint8)
-            if rgb_arr.ndim == 3:
+            if rgb_arr.ndim == 3 and rgb_arr.shape[0] > 0 and rgb_arr.shape[1] > 0:
                 ui_b = np.clip(np.round(us).astype(int), 0, rgb_arr.shape[1] - 1)
                 vi_b = np.clip(np.round(vs).astype(int), 0, rgb_arr.shape[0] - 1)
                 rgb_samples = rgb_arr[vi_b, ui_b]

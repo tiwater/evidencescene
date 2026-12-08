@@ -870,9 +870,16 @@ def _evaluate_obb_ray_visibility(
         if (n_pres / n_ok) >= 0.40:
             present_cams.append(view.camera_id)
             continue
-        # Clear ray penetrating strictly behind the OBB (observed free!)
-        if (n_free / n_ok) >= 0.70:
+        # Clear ray penetrating strictly behind the OBB (observed free!) — require majority core frustum coverage
+        if (
+            int(np.sum(in_fov)) >= 4
+            and bool(in_fov[0])
+            and (n_free / n_ok) >= 0.70
+            and (n_free / float(len(sample_pts))) >= 0.55
+        ):
             free_cams.append(view.camera_id)
+            continue
+        if int(np.sum(in_fov)) < 4 or not bool(in_fov[0]):
             continue
         occluded_cams.append(view.camera_id)
 

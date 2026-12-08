@@ -684,9 +684,13 @@ def build_volumetric_entity_graph(
     for idx, cand in enumerate(candidates):
         hint_eid = cand["entity_id_hint"]
         if hint_eid is not None and str(hint_eid).strip():
-            eid = str(hint_eid).strip()
+            base_eid = str(hint_eid).strip()
+            eid = base_eid
             if eid in used_all_ids:
-                eid = f"{eid}_{idx}"
+                suffix = idx
+                while f"{base_eid}_{suffix}" in used_all_ids:
+                    suffix += 1
+                eid = f"{base_eid}_{suffix}"
             assigned_eids[idx] = eid
             used_all_ids.add(eid)
             if prev_states and eid in prev_states:

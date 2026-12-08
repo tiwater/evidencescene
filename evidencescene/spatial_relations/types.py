@@ -431,6 +431,7 @@ class BoundEntitySurface:
     lab_hist: tuple[float, ...]
     cluster: SurfaceCluster3D | None
     source_observation: SupportingObservation
+    has_rgb: bool = True
 
 
 

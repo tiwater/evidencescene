@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace as _dc_replace
 import math
 from typing import Any, Mapping, Sequence
 
@@ -37,6 +38,34 @@ from evidencescene.spatial_relations.types import (
     _normalize_receptacle_modes,
 )
 from evidencescene.spatial_state import EntityLifecycleRecord, SceneCursor
+
+
+def _estimate_concentric_wall_peel_m(
+    zs: np.ndarray,
+    eds: np.ndarray,
+    fl_z: float,
+    rm_z: float,
+    span_min: float,
+    pitch: float,
+    *,
+    max_peel_cap: float,
+    max_peel_frac: float,
+    fallback_cap: float,
+) -> float:
+    w_thr = fl_z + max(0.015, 0.35 * max(0.0, rm_z - fl_z))
+    max_peel = min(max_peel_cap, max_peel_frac * span_min)
+    w_rings = 0
+    for rk in range(max(1, int(math.floor(max_peel / pitch)))):
+        r_sel = (eds >= rk * pitch) & (eds < (rk + 1) * pitch)
+        if int(np.sum(r_sel)) < 3:
+            continue
+        if float(np.mean(zs[r_sel] >= w_thr)) >= 0.35:
+            w_rings += 1
+        else:
+            break
+    if w_rings > 0:
+        return float(np.clip(w_rings * pitch + 0.004, 0.010, max_peel))
+    return float(min(fallback_cap, 0.14 * span_min))
 
 
 class ReceptacleRegistryMixin:
@@ -124,7 +153,12 @@ class ReceptacleRegistryMixin:
         new_vis = new_vis_flat.reshape(nx, ny)
 
         prev_mem = None if replace else self.get_region_interior_memory(rid, target_cursor=cursor)
-        if prev_mem is not None and prev_mem.zmax_grid.shape == (nx, ny):
+        if (
+            prev_mem is not None
+            and prev_mem.zmax_grid.shape == (nx, ny)
+            and tuple(prev_mem.interior_bounds_xy_m) == (in_x0, in_x1, in_y0, in_y1)
+            and abs(float(prev_mem.pitch_m) - pitch) <= 1e-9
+        ):
             # Live unobstructed incoming cells overwrite/carve; occluded cells preserve prior interior!
             merged_z = np.where(new_vis, new_z, prev_mem.zmax_grid)
             merged_obs = np.where(new_vis, new_obs, prev_mem.obs_mask)
@@ -267,6 +301,9 @@ class ReceptacleRegistryMixin:
                     h_img, w_img = view.depth_m.shape
                     if not (0 <= u < w_img and 0 <= v < h_img):
                         continue
+                    if view.is_far_plane_free_pixel(u, v):
+                        carved_empty = True
+                        break
                     z_m = float(view.depth_m[v, u])
                     if not (np.isfinite(z_m) and view.min_depth_m <= z_m <= view.max_depth_m):
                         continue
@@ -331,16 +368,16 @@ class ReceptacleRegistryMixin:
         prep_supp: dict[str, SupportingObservation] = prep["supporting"]
         eff_station = prep["station_xyyaw"]
 
-        self._regions.clear()
-        self._receptacles.clear()
-        self._region_baseline_heightfields.clear()
-        self._region_cursor_baselines.clear()
-        self._bound_entities.clear()
-
-        if self._explicit_workspace_bounds is not None:
-            self._workspace_bounds_xy_m = self._explicit_workspace_bounds
-        else:
-            self._workspace_bounds_xy_m = infer_workspace_bounds_xy(prep_views)
+        staged_regions: dict[str, WorkspaceRegion3D] = {}
+        staged_receptacles: dict[str, ReceptacleModel3D] = {}
+        staged_bhf: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        staged_cb: dict[tuple[str, int, int], dict[str, Any]] = {}
+        staged_bound: dict[str, BoundEntitySurface] = {}
+        staged_ws_bounds = (
+            self._explicit_workspace_bounds
+            if self._explicit_workspace_bounds is not None
+            else infer_workspace_bounds_xy(prep_views)
+        )
 
         preview_rec = _PublishedRevisionRecord(
             cursor=next_cur,
@@ -371,15 +408,13 @@ class ReceptacleRegistryMixin:
                         mode=str(spec.get("mode", "concave_container")),
                         seed_world_xyz=spec.get("seed_world_xyz"),
                         seed_pixel_uv=spec.get("seed_pixel_uv"),
-                        workspace_bounds_xy_m=self._workspace_bounds_xy_m,
+                        workspace_bounds_xy_m=staged_ws_bounds,
                         wall_inset_m=float(spec.get("wall_inset_m", 0.025)),
                     )
                 if geom is not None:
-                    self._regions[str(region_id)] = geom
-                    self._receptacles[str(region_id)] = self._receptacle_from_workspace_region(
-                        geom,
-                        baseline_cursor=next_cur,
-                    )
+                    rid_k = str(region_id)
+                    staged_regions[rid_k] = geom
+                    staged_receptacles[rid_k] = self._receptacle_from_workspace_region(geom, baseline_cursor=next_cur)
                     bz_reg, bo_reg = build_world_heightfield(
                         list(prep_views.values()),
                         bounds_xy_m=geom.outer_bounds_xy_m,
@@ -387,61 +422,64 @@ class ReceptacleRegistryMixin:
                         z_max_m=max(geom.rim_z_m + 0.14, geom.floor_z_m + 0.22),
                         pitch_m=0.005,
                     )
-                    self._region_baseline_heightfields[str(region_id)] = (bz_reg, bo_reg)
+                    staged_bhf[rid_k] = (bz_reg, bo_reg)
                     bz_f32 = np.asarray(bz_reg, dtype=np.float32)
                     bo_b = np.asarray(bo_reg, dtype=bool)
                     bz_f32.setflags(write=False)
                     bo_b.setflags(write=False)
-                    self._region_cursor_baselines[(str(region_id), int(next_cur.epoch), int(next_cur.revision))] = {
+                    staged_cb[(rid_k, int(next_cur.epoch), int(next_cur.revision))] = {
                         "z_m": bz_f32,
                         "obs": bo_b,
                         "outer_bounds_xy_m": tuple(float(v) for v in geom.outer_bounds_xy_m),
                         "pitch_m": 0.005,
                         "entity_ids_in_cavity": (),
-                        "observation_ids": {
-                            str(cid): str(getattr(v, "observation_id", "")) for cid, v in prep_views.items()
-                        },
+                        "observation_ids": {str(cid): str(getattr(v, "observation_id", "")) for cid, v in prep_views.items()},
                         "cursor": next_cur,
                     }
 
-        first_region = next(iter(self._regions.values()), None)
+        first_region = next(iter(staged_regions.values()), None)
         support_z = (
             first_region.support_plane_z_m
             if first_region is not None
             else estimate_support_plane_z(
                 prep_views[primary_cam].depth_to_world()[prep_views[primary_cam].effective_valid_mask()],
-                workspace_xy=self._workspace_bounds_xy_m,
+                workspace_xy=staged_ws_bounds,
                 open_backdrop=bool(getattr(prep_views[primary_cam], "far_plane_is_free_space", False)),
             )
         )
-        self._baseline_clusters = extract_surface_clusters(
+        staged_clusters = extract_surface_clusters(
             prep_views[primary_cam],
             support_plane_z_m=support_z,
-            workspace_bounds_xy_m=self._workspace_bounds_xy_m,
+            workspace_bounds_xy_m=staged_ws_bounds,
             exclude_xy_bounds=first_region.outer_bounds_xy_m if first_region is not None else None,
         )
 
         init_lifecycles: dict[str, EntityLifecycleRecord] = {}
         if entity_bindings:
-            for entity_id, (cam_id, pixel_uv) in entity_bindings.items():
-                bound = self._build_bound_entity_from_views(entity_id, cam_id, pixel_uv, prep_views, prep_supp)
-                if bound is None:
-                    continue
-                self._bound_entities[bound.entity_id] = bound
-                init_lifecycles[bound.entity_id] = EntityLifecycleRecord(
-                    entity_id=bound.entity_id,
-                    state="in_fov_verified",
-                    world_xyz_m=bound.world_xyz_m,
-                    last_verified_cursor=next_cur,
-                    last_station_xyyaw=eff_station,
-                    age_revisions=0,
-                    fov_status="in_fov",
-                    observing_camera_id=cam_id,
-                    reason="entity_bound_in_fov",
-                    metrics={"pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]], "displacement_m": 0.0},
-                )
+            prev_clusters_ref = self._baseline_clusters
+            self._baseline_clusters = staged_clusters
+            try:
+                for entity_id, (cam_id, pixel_uv) in entity_bindings.items():
+                    bound = self._build_bound_entity_from_views(entity_id, cam_id, pixel_uv, prep_views, prep_supp)
+                    if bound is None:
+                        continue
+                    staged_bound[bound.entity_id] = bound
+                    init_lifecycles[bound.entity_id] = EntityLifecycleRecord(
+                        entity_id=bound.entity_id,
+                        state="in_fov_verified",
+                        world_xyz_m=bound.world_xyz_m,
+                        last_verified_cursor=next_cur,
+                        last_station_xyyaw=eff_station,
+                        age_revisions=0,
+                        fov_status="in_fov",
+                        observing_camera_id=cam_id,
+                        reason="entity_bound_in_fov",
+                        metrics={"pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]], "displacement_m": 0.0},
+                    )
+            finally:
+                self._baseline_clusters = prev_clusters_ref
 
-        # Single atomic SceneStore commit (`revision + 1`) for all cameras + lifecycles + station!
+        # Single atomic SceneStore commit (`revision + 1`) BEFORE mutating evaluator auxiliary state!
         snap = self.store.commit_bundle(
             head.cursor,
             semantic_views=prep["sem_obs_list"],
@@ -451,6 +489,18 @@ class ReceptacleRegistryMixin:
             station_xyyaw=eff_station,
             cause="observation",
         )
+        for dst, src in (
+            (self._regions, staged_regions),
+            (self._receptacles, staged_receptacles),
+            (self._region_baseline_heightfields, staged_bhf),
+            (self._region_cursor_baselines, staged_cb),
+            (self._bound_entities, staged_bound),
+        ):
+            dst.clear()
+            dst.update(src)
+        self._region_interiors.clear()
+        self._workspace_bounds_xy_m = staged_ws_bounds
+        self._baseline_clusters = staged_clusters
         self._publish_retained_views(snap, prep, is_baseline=True)
         return snap.cursor
 
@@ -531,6 +581,8 @@ class ReceptacleRegistryMixin:
                                 insets.append(w_cells * pitch + 0.004)
                         peel = float(np.clip(np.median(insets) if insets else min(0.018, 0.14 * min(dx, dy)), 0.010, max_peel))
                         auto_peeled = True
+                    else:
+                        peel = float(min(0.018, 0.14 * min(dx, dy)))
                 else:
                     peel = float(min(0.018, 0.14 * min(dx, dy)))
                 ix0, ix1 = ox0 + peel, ox1 - peel
@@ -577,9 +629,7 @@ class ReceptacleRegistryMixin:
             return rec_model
         reg = self._regions.get(rid)
         if reg is not None:
-            rec_model = self._receptacle_from_workspace_region(reg, baseline_cursor=self.store.baseline_cursor())
-            self._receptacles[rid] = rec_model
-            return rec_model
+            return self._receptacle_from_workspace_region(reg, baseline_cursor=self.store.baseline_cursor())
         return None
 
 
@@ -878,13 +928,12 @@ class ReceptacleRegistryMixin:
                 z_q02, z_q98 = np.percentile(mask_pts[:, 2], (2.0, 98.0))
                 in_z_m = (mask_pts[:, 2] >= z_q02 - 0.15) & (mask_pts[:, 2] <= z_q98 + 0.15)
                 clean_pts = mask_pts[in_z_m] if int(np.sum(in_z_m)) >= 12 else mask_pts
-                cc_cell = 0.010
-                cx0_m = float(clean_pts[:, 0].min())
-                cy0_m = float(clean_pts[:, 1].min())
+                cx0_m, cy0_m = float(clean_pts[:, 0].min()), float(clean_pts[:, 1].min())
+                span_cc = max(float(clean_pts[:, 0].max()) - cx0_m, float(clean_pts[:, 1].max()) - cy0_m)
+                cc_cell = max(0.010, span_cc / 380.0) if span_cc > 3.8 else 0.010
                 cix = np.floor((clean_pts[:, 0] - cx0_m) / cc_cell).astype(int)
                 ciy = np.floor((clean_pts[:, 1] - cy0_m) / cc_cell).astype(int)
-                nx_m = int(cix.max()) + 1
-                ny_m = int(ciy.max()) + 1
+                nx_m, ny_m = int(cix.max()) + 1, int(ciy.max()) + 1
                 if nx_m <= 400 and ny_m <= 400:
                     occ_m = np.zeros((nx_m, ny_m), dtype=bool)
                     occ_m[cix, ciy] = True
@@ -988,12 +1037,12 @@ class ReceptacleRegistryMixin:
                             inferred_floor = float(np.percentile(clean_pts[:, 2], 50.0))
                     elif int(np.sum(core_sel)) >= 8:
                         inferred_floor = float(np.percentile(clean_pts[core_sel, 2], 12.0))
-                    elif rec_mode == "container" and support_plane_z_m is not None:
+                    elif (rec_mode == "container" or auto_rim_mode) and support_plane_z_m is not None:
                         inferred_floor = min(float(support_plane_z_m), float(np.percentile(clean_pts[:, 2], 10.0)))
                         interior_depth_unobserved = True
                     else:
                         inferred_floor = float(np.percentile(clean_pts[:, 2], 10.0))
-                        if rec_mode == "container":
+                        if rec_mode == "container" or auto_rim_mode:
                             interior_depth_unobserved = True
                 if inferred_rim is None:
                     if rec_mode == "surface" and not auto_rim_mode:
@@ -1156,21 +1205,21 @@ class ReceptacleRegistryMixin:
                 )
                 footprint_expanded = True
 
-        # For polygon / mask receptacles (or auto/tray mode over bounds), refine floor/rim and concentric-ring
-        # wall peel directly from calibrated 3D depth so rimmed trays infer "container" and flat trays infer "surface".
-        if (outer_poly_xy is not None or auto_rim_mode) and views_list:
+        # Refine floor/rim and concentric-ring wall peel directly from calibrated 3D depth whenever views exist.
+        if views_list and (
+            outer_poly_xy is not None
+            or auto_rim_mode
+            or inferred_floor is None
+            or inferred_rim is None
+            or inferred_sup is None
+        ):
             span_min_p = max(1e-3, min(outer_xy[1] - outer_xy[0], outer_xy[3] - outer_xy[2]))
-            z_lo_p = min(
-                float(inferred_sup) if inferred_sup is not None else -0.5,
-                float(inferred_floor) if inferred_floor is not None else -0.5,
-            ) - (0.65 if ((rec_mode == "container" or auto_rim_mode) and floor_z_m is None) else 0.05)
-            z_hi_p = max(
-                float(inferred_rim) if inferred_rim is not None else 0.6,
-                float(inferred_floor) if inferred_floor is not None else 0.6,
-                float(inferred_sup) if inferred_sup is not None else 0.6,
-            ) + 0.16
-            if inferred_sup is None and inferred_floor is None and inferred_rim is None:
-                z_lo_p, z_hi_p = -0.5, 1.5
+            known_zs = [float(z) for z in (inferred_sup, inferred_floor, inferred_rim) if z is not None]
+            if known_zs:
+                z_lo_p = min(known_zs) - (0.65 if ((rec_mode == "container" or auto_rim_mode) and floor_z_m is None) else 0.05)
+                z_hi_p = max(known_zs) + 0.25
+            else:
+                z_lo_p, z_hi_p = -1.0, 3.0
             pitch_p = 0.005
             zm_p, ob_p = build_world_heightfield(
                 views_list,
@@ -1199,14 +1248,21 @@ class ReceptacleRegistryMixin:
                     eds_p = ed_p[sel_p]
                     core_p = eds_p > min(0.030, 0.20 * span_min_p)
                     perim_p = eds_p <= min(0.035, 0.25 * span_min_p)
-                    if floor_z_m is None and int(np.sum(core_p)) >= 8:
+                    has_core_p = int(np.sum(core_p)) >= 8
+                    if support_plane_z_m is None and inferred_sup is None:
+                        inferred_sup = float(np.percentile(zs_p, 5.0))
+                    if floor_z_m is None and has_core_p:
                         fl_pct = 35.0 if (rec_mode == "surface" and not auto_rim_mode) else 15.0
                         inferred_floor = float(np.percentile(zs_p[core_p], fl_pct))
+                    elif not has_core_p and (rec_mode == "container" or auto_rim_mode):
+                        interior_depth_unobserved = True
+                        if floor_z_m is None and inferred_sup is not None:
+                            inferred_floor = float(inferred_sup)
+                        elif inferred_floor is None:
+                            inferred_floor = float(np.percentile(zs_p, 12.0))
                     elif inferred_floor is None:
                         fl_pct = 50.0 if (rec_mode == "surface" and not auto_rim_mode) else 12.0
                         inferred_floor = float(np.percentile(zs_p, fl_pct))
-                    if support_plane_z_m is None and inferred_sup is None:
-                        inferred_sup = float(np.percentile(zs_p, 5.0))
                     if rim_z_m is None and rec_mode == "surface" and not auto_rim_mode:
                         inferred_rim = float(inferred_floor if inferred_floor is not None else 0.0)
                     elif rim_z_m is None and int(np.sum(perim_p)) >= 8:
@@ -1218,33 +1274,24 @@ class ReceptacleRegistryMixin:
                     if auto_rim_mode:
                         fl_chk = float(inferred_floor if inferred_floor is not None else 0.0)
                         rm_chk = float(inferred_rim if inferred_rim is not None else fl_chk)
-                        if (rm_chk - fl_chk) >= 0.015:
+                        sup_chk = float(inferred_sup) if inferred_sup is not None else fl_chk
+                        if (rm_chk - fl_chk) >= 0.015 or (not has_core_p and (rm_chk - sup_chk) >= 0.015):
                             rec_mode, ws_mode = ("container", "concave_container")
+                            if not has_core_p and floor_z_m is None:
+                                inferred_floor = sup_chk
                         else:
                             rec_mode, ws_mode = ("surface", "support_surface")
-                            if floor_z_m is None and int(np.sum(core_p)) >= 8:
+                            if floor_z_m is None and has_core_p:
                                 inferred_floor = float(np.percentile(zs_p[core_p], 35.0))
                             if rim_z_m is None:
                                 inferred_rim = float(inferred_floor if inferred_floor is not None else fl_chk)
                     if rec_mode == "container" and wall_peel_m is None and outer_poly_xy is not None:
                         fl_tmp = float(inferred_floor if inferred_floor is not None else 0.0)
                         rm_tmp = float(inferred_rim if inferred_rim is not None else fl_tmp + 0.05)
-                        w_thr_p = fl_tmp + max(0.015, 0.35 * max(0.0, rm_tmp - fl_tmp))
-                        max_peel_p = min(0.045, 0.26 * span_min_p)
-                        n_rings = max(1, int(math.floor(max_peel_p / pitch_p)))
-                        w_rings = 0
-                        for rk in range(n_rings):
-                            r_sel = (eds_p >= rk * pitch_p) & (eds_p < (rk + 1) * pitch_p)
-                            if int(np.sum(r_sel)) < 3:
-                                continue
-                            if float(np.mean(zs_p[r_sel] >= w_thr_p)) >= 0.35:
-                                w_rings += 1
-                            else:
-                                break
-                        if w_rings > 0:
-                            poly_peel_est = float(np.clip(w_rings * pitch_p + 0.004, 0.010, max_peel_p))
-                        else:
-                            poly_peel_est = float(min(0.018, 0.14 * span_min_p))
+                        poly_peel_est = _estimate_concentric_wall_peel_m(
+                            zs_p, eds_p, fl_tmp, rm_tmp, span_min_p, pitch_p,
+                            max_peel_cap=0.045, max_peel_frac=0.26, fallback_cap=0.018,
+                        )
 
         if auto_rim_mode and inferred_floor is not None and inferred_rim is not None:
             if (float(inferred_rim) - float(inferred_floor)) >= 0.015:
@@ -1318,63 +1365,56 @@ class ReceptacleRegistryMixin:
             preserve_rim_z=(rim_z_m is not None),
         )
 
-        interior_poly_xy: tuple[tuple[float, float], ...] | None = None
+        base_meta = {
+            **dict(receptacle.metrics),
+            "holes_filled_pixels": int(holes_filled_pixels),
+            "bounds_unioned": bool(bounds_unioned),
+            "footprint_expanded": bool(footprint_expanded),
+            "partial_3d_coverage": bool(partial_3d_coverage),
+            "mask_projection_fused": bool(mask_projection_fused),
+            "recessed_container": bool(rec_mode == "container" and fl_z < sup_z - 0.005),
+            "requested_mode": raw_mode_norm,
+            "inferred_mode_from_rim_height": bool(auto_rim_mode),
+            "reobservation_hint": receptacle_reobs_hint,
+            "fabricated_depth": False,
+        }
+        src_eid = str(entity_id) if entity_id is not None else receptacle.source_entity_id
         if outer_poly_xy is not None:
             peel_use = float(receptacle.wall_thickness_m) if rec_mode == "container" else max(0.0, float(eff_peel_arg or 0.0))
-            interior_poly_xy = _inward_inset_polygon_xy(outer_poly_xy, peel_use)
-            if interior_poly_xy is None and peel_use > 0.0:
-                interior_poly_xy = _inward_inset_polygon_xy(outer_poly_xy, 0.5 * peel_use)
-            if interior_poly_xy is None:
-                interior_poly_xy = outer_poly_xy
+            interior_poly_xy = (
+                _inward_inset_polygon_xy(outer_poly_xy, peel_use)
+                or (peel_use > 0.0 and _inward_inset_polygon_xy(outer_poly_xy, 0.5 * peel_use))
+                or outer_poly_xy
+            )
             if footprint_expanded and prev_receptacle is not None and prev_receptacle.interior_polygon_xy_m is not None:
                 exp_in_h = _convex_hull_2d_ccw(
-                    np.vstack(
-                        [
-                            np.asarray(interior_poly_xy, dtype=np.float64),
-                            np.asarray(prev_receptacle.interior_polygon_xy_m, dtype=np.float64),
-                        ]
-                    )
+                    np.vstack([np.asarray(interior_poly_xy, dtype=np.float64), np.asarray(prev_receptacle.interior_polygon_xy_m, dtype=np.float64)])
                 )
                 if exp_in_h is not None:
                     interior_poly_xy = exp_in_h
-            ixs_p = [p[0] for p in interior_poly_xy]
-            iys_p = [p[1] for p in interior_poly_xy]
+            ixs_p, iys_p = [p[0] for p in interior_poly_xy], [p[1] for p in interior_poly_xy]
             in_bounds_poly = (float(min(ixs_p)), float(max(ixs_p)), float(min(iys_p)), float(max(iys_p)))
-            poly_ctr = _polygon_centroid_xy(interior_poly_xy)
             rec_metrics = {
-                **dict(receptacle.metrics),
+                **base_meta,
                 "fit_source": fit_source,
                 "polygon_vertex_count": len(outer_poly_xy),
                 "interior_polygon_vertex_count": len(interior_poly_xy),
                 "auto_peeled": bool(rec_mode == "container" and wall_peel_m is None),
-                "holes_filled_pixels": int(holes_filled_pixels),
-                "bounds_unioned": bool(bounds_unioned),
-                "footprint_expanded": bool(footprint_expanded),
-                "partial_3d_coverage": bool(partial_3d_coverage),
-                "mask_projection_fused": bool(mask_projection_fused),
                 "mask_3d_depth_coverage": round(float(mask_3d_depth_coverage), 4) if mask_3d_depth_coverage is not None else None,
                 "mask_3d_hull_coverage": round(float(min(1.0, mask_3d_hull_coverage)), 4) if mask_3d_hull_coverage is not None else None,
                 "mask_projection_z_m": round(float(mask_projection_z_m), 5) if mask_projection_z_m is not None else None,
-                "recessed_container": bool(rec_mode == "container" and fl_z < sup_z - 0.005),
-                "requested_mode": raw_mode_norm,
-                "inferred_mode_from_rim_height": bool(auto_rim_mode),
-                "reobservation_hint": receptacle_reobs_hint,
-                "fabricated_depth": False,
             }
-            receptacle = ReceptacleModel3D(
-                receptacle_id=receptacle.receptacle_id,
-                mode=receptacle.mode,
+            receptacle = _dc_replace(
+                receptacle,
                 outer_bounds_xy_m=outer_xy,
                 interior_bounds_xy_m=in_bounds_poly,
-                center_xy_m=poly_ctr,
+                center_xy_m=_polygon_centroid_xy(interior_poly_xy),
                 wall_thickness_m=round(float(peel_use), 5),
                 floor_z_m=round(float(fl_z), 5),
                 rim_z_m=round(float(rm_z), 5),
                 support_plane_z_m=round(float(sup_z), 5),
                 cavity_height_m=round(max(0.0, float(rm_z - fl_z)), 5),
-                open_top=receptacle.open_top,
-                baseline_cursor=receptacle.baseline_cursor,
-                source_entity_id=str(entity_id) if entity_id is not None else receptacle.source_entity_id,
+                source_entity_id=src_eid,
                 metrics=rec_metrics,
                 outer_polygon_xy_m=outer_poly_xy,
                 interior_polygon_xy_m=interior_poly_xy,
@@ -1400,37 +1440,7 @@ class ReceptacleRegistryMixin:
             or auto_rim_mode
             or (rec_mode == "container" and fl_z < sup_z - 0.005)
         ):
-            rec_meta = {
-                **dict(receptacle.metrics),
-                "holes_filled_pixels": int(holes_filled_pixels),
-                "bounds_unioned": bool(bounds_unioned),
-                "footprint_expanded": bool(footprint_expanded),
-                "partial_3d_coverage": bool(partial_3d_coverage),
-                "mask_projection_fused": bool(mask_projection_fused),
-                "recessed_container": bool(rec_mode == "container" and fl_z < sup_z - 0.005),
-                "requested_mode": raw_mode_norm,
-                "inferred_mode_from_rim_height": bool(auto_rim_mode),
-                "reobservation_hint": receptacle_reobs_hint,
-                "fabricated_depth": False,
-            }
-            receptacle = ReceptacleModel3D(
-                receptacle_id=receptacle.receptacle_id,
-                mode=receptacle.mode,
-                outer_bounds_xy_m=receptacle.outer_bounds_xy_m,
-                interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
-                center_xy_m=receptacle.center_xy_m,
-                wall_thickness_m=receptacle.wall_thickness_m,
-                floor_z_m=receptacle.floor_z_m,
-                rim_z_m=receptacle.rim_z_m,
-                support_plane_z_m=receptacle.support_plane_z_m,
-                cavity_height_m=receptacle.cavity_height_m,
-                open_top=receptacle.open_top,
-                baseline_cursor=receptacle.baseline_cursor,
-                source_entity_id=str(entity_id) if entity_id is not None else receptacle.source_entity_id,
-                metrics=rec_meta,
-                outer_polygon_xy_m=receptacle.outer_polygon_xy_m,
-                interior_polygon_xy_m=receptacle.interior_polygon_xy_m,
-            )
+            receptacle = _dc_replace(receptacle, source_entity_id=src_eid, metrics=base_meta)
             self._receptacles[receptacle.receptacle_id] = receptacle
         return receptacle
 
@@ -1502,28 +1512,20 @@ class ReceptacleRegistryMixin:
                     eds = ed_p[sel]
                     core = eds > min(0.028, 0.20 * span_min)
                     perim = eds <= min(0.032, 0.25 * span_min)
-                    core_fl = float(np.percentile(zs[core], 15.0)) if int(np.sum(core)) >= 6 else float(np.percentile(zs, 15.0))
+                    has_core = int(np.sum(core)) >= 6
+                    core_fl = float(np.percentile(zs[core], 15.0)) if has_core else sup_z
                     perim_rm = float(np.percentile(zs[perim], 90.0)) if int(np.sum(perim)) >= 6 else float(np.percentile(zs, 90.0))
                     if (perim_rm - core_fl) >= 0.015:
                         mode = "container"
                         fl_z = core_fl
                         rm_z = perim_rm
-                        w_thr = fl_z + max(0.015, 0.35 * max(0.0, rm_z - fl_z))
-                        max_peel = min(0.040, 0.24 * span_min)
-                        n_rings = max(1, int(math.floor(max_peel / pitch)))
-                        w_rings = 0
-                        for rk in range(n_rings):
-                            r_sel = (eds >= rk * pitch) & (eds < (rk + 1) * pitch)
-                            if int(np.sum(r_sel)) < 3:
-                                continue
-                            if float(np.mean(zs[r_sel] >= w_thr)) >= 0.35:
-                                w_rings += 1
-                            else:
-                                break
-                        wall_t = float(np.clip(w_rings * pitch + 0.004, 0.010, max_peel)) if w_rings > 0 else float(min(0.016, 0.14 * span_min))
+                        wall_t = _estimate_concentric_wall_peel_m(
+                            zs, eds, fl_z, rm_z, span_min, pitch,
+                            max_peel_cap=0.040, max_peel_frac=0.24, fallback_cap=0.016,
+                        )
                     else:
                         mode = "surface"
-                        fl_z = float(np.percentile(zs[core], 35.0)) if int(np.sum(core)) >= 6 else float(np.percentile(zs, 50.0))
+                        fl_z = float(np.percentile(zs[core], 35.0)) if has_core else float(np.percentile(zs, 50.0))
                         rm_z = fl_z
                         wall_t = 0.0
         if outer_poly is not None:

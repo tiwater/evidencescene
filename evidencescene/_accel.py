@@ -65,6 +65,21 @@ def _load_extension_from_path(path: Path) -> ModuleType | None:
         return None
 
 
+def _cpu_isa_tag() -> str:
+    """Return a short host CPU ISA fingerprint so -march=native caches never cross incompatible CPUs."""
+    if sys.platform.startswith("linux"):
+        try:
+            with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as fh:
+                for line in fh:
+                    if line.startswith(("flags", "Features")):
+                        _, _, val = line.partition(":")
+                        tokens = sorted(set(val.strip().split()))
+                        return hashlib.sha256(" ".join(tokens).encode("utf-8")).hexdigest()[:12]
+        except OSError:
+            pass
+    return hashlib.sha256(f"{platform.machine()}:{platform.processor()}".encode("utf-8")).hexdigest()[:12]
+
+
 def _compile_and_load_native() -> ModuleType | None:
     src_path = Path(__file__).with_name("_native.c")
     if not src_path.is_file():
@@ -83,7 +98,9 @@ def _compile_and_load_native() -> ModuleType | None:
         return None
 
     src_bytes = src_path.read_bytes()
-    tag = f"{sys.version_info.major}.{sys.version_info.minor}:{platform.machine()}:{sys.platform}"
+    arch_flag = "-march=native" if platform.machine().lower() in {"x86_64", "amd64", "aarch64", "arm64"} else None
+    isa_tag = _cpu_isa_tag() if arch_flag else "generic"
+    tag = f"{sys.version_info.major}.{sys.version_info.minor}:{platform.machine()}:{sys.platform}:{isa_tag}"
     digest = hashlib.sha256(src_bytes + b"|" + tag.encode("utf-8")).hexdigest()[:20]
 
     suffix = _ext_suffix()
@@ -114,7 +131,6 @@ def _compile_and_load_native() -> ModuleType | None:
         str(tmp_out),
     ]
     # Try -march=native first for local AVX2/AVX-512 codegen, then generic.
-    arch_flag = "-march=native" if platform.machine().lower() in {"x86_64", "amd64", "aarch64", "arm64"} else None
     attempts = ([base_cmd[0], arch_flag, *base_cmd[1:]], base_cmd) if arch_flag else (base_cmd,)
     compiled = False
     for cmd in attempts:
@@ -146,13 +162,24 @@ def _compile_and_load_native() -> ModuleType | None:
 def _load_native() -> ModuleType | None:
     if os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1":
         return None
+    src_path = Path(__file__).with_name("_native.c")
+    try:
+        from evidencescene import _native  # type: ignore[attr-defined]
+
+        native_file = getattr(_native, "__file__", None)
+        if not src_path.is_file() or not native_file or Path(native_file).stat().st_mtime >= src_path.stat().st_mtime:
+            return _native
+    except (ImportError, OSError):
+        pass
+    compiled = _compile_and_load_native()
+    if compiled is not None:
+        return compiled
     try:
         from evidencescene import _native  # type: ignore[attr-defined]
 
         return _native
     except ImportError:
-        pass
-    return _compile_and_load_native()
+        return None
 
 
 NATIVE: ModuleType | None = _load_native()

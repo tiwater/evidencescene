@@ -33,13 +33,19 @@ class RgbdPoolMixin:
         vm_b: np.ndarray | None,
         em_b: np.ndarray | None,
         sig: tuple[Any, ...],
+        min_depth_m: float = 0.04,
+        max_depth_m: float = 2.60,
     ) -> tuple[bytes, str] | None:
         cand_ids = self._rgbd_buf_by_sig.get(sig)
         if not cand_ids:
             return None
+        d_range = (round(float(min_depth_m), 6), round(float(max_depth_m), 6))
         for bid in cand_ids:
             entry = self._rgbd_buf_pool.get(bid)
-            if entry is None or "depth_mm_bytes" not in entry or "depth_mm_sha256" not in entry:
+            if entry is None:
+                continue
+            mm_hit = entry.get("depth_mm_by_range", {}).get(d_range)
+            if mm_hit is None:
                 continue
             if not np.array_equal(entry["depth_m"], depth_f32, equal_nan=True):
                 continue
@@ -53,7 +59,7 @@ class RgbdPoolMixin:
                 continue
             if em_b is not None and not np.array_equal(entry["exclude_mask"], em_b):
                 continue
-            return entry["depth_mm_bytes"], entry["depth_mm_sha256"]
+            return mm_hit
         return None
 
 
@@ -81,11 +87,12 @@ class RgbdPoolMixin:
         precomputed_depth_mm_sha256: str | None = None,
     ) -> tuple[Any, int, VerifiedDepthBuffer]:
         """Deduplicate identical immutable RGB-D arrays across revisions via fast signature + exact check."""
-        from evidencescene.spatial_relations import CalibratedCameraObservation, depth_m_to_uint16_mm
+        from evidencescene.spatial_relations.camera import CalibratedCameraObservation, masked_depth_m_to_uint16_mm
 
         vm_b = np.asarray(valid_mask, dtype=np.bool_) if valid_mask is not None else None
         em_b = np.asarray(exclude_mask, dtype=np.bool_) if exclude_mask is not None else None
         sig = precomputed_sig if precomputed_sig is not None else _rgbd_buffer_sample_sig(rgb_u8, depth_f32, vm_b, em_b)
+        d_range = (round(float(min_depth_m), 6), round(float(max_depth_m), 6))
 
         cand_ids = self._rgbd_buf_by_sig.get(sig)
         if cand_ids:
@@ -105,9 +112,7 @@ class RgbdPoolMixin:
                     continue
                 if em_b is not None and not np.array_equal(entry["exclude_mask"], em_b):
                     continue
-                # Exact content match: share pinned read-only arrays at zero extra byte cost!
-                entry["refcount"] += 1
-                self._rgbd_shared_hits += 1
+                # Construct & validate observation BEFORE mutating refcount so failures never leak!
                 k_ro = np.array(intrinsics_3x3, dtype=np.float64, copy=True)
                 k_ro.setflags(write=False)
                 obs = CalibratedCameraObservation.from_shared_buffers(
@@ -128,17 +133,34 @@ class RgbdPoolMixin:
                     camera_role=camera_role,
                     far_plane_is_free_space=bool(far_plane_is_free_space),
                 )
-                mm_bytes = entry.get("depth_mm_bytes")
-                mm_sha = entry.get("depth_mm_sha256")
-                if mm_bytes is None or mm_sha is None:
+                mm_map = entry.setdefault("depth_mm_by_range", {})
+                mm_cached = mm_map.get(d_range)
+                if mm_cached is not None:
+                    mm_bytes, mm_sha = mm_cached
+                else:
                     if precomputed_depth_mm_bytes is not None and precomputed_depth_mm_sha256 is not None:
                         mm_bytes = precomputed_depth_mm_bytes
                         mm_sha = precomputed_depth_mm_sha256
                     else:
-                        mm_bytes = depth_m_to_uint16_mm(entry["depth_m"]).tobytes()
+                        mm_bytes = masked_depth_m_to_uint16_mm(
+                            entry["depth_m"],
+                            min_depth_m=min_depth_m,
+                            max_depth_m=max_depth_m,
+                            valid_mask=entry["valid_mask"],
+                            exclude_mask=entry["exclude_mask"],
+                        ).tobytes()
                         mm_sha = hashlib.sha256(mm_bytes).hexdigest()
-                    entry["depth_mm_bytes"] = mm_bytes
-                    entry["depth_mm_sha256"] = mm_sha
+                    # Only charge extra bytes if the quantized bytes differ from an already-cached range
+                    already_stored = any(existing_b == mm_bytes for existing_b, _ in mm_map.values())
+                    if already_stored:
+                        for existing_b, existing_s in mm_map.values():
+                            if existing_b == mm_bytes:
+                                mm_bytes, mm_sha = existing_b, existing_s
+                                break
+                    else:
+                        entry["nbytes"] = int(entry["nbytes"]) + len(mm_bytes)
+                        self._retained_rgbd_bytes += len(mm_bytes)
+                    mm_map[d_range] = (mm_bytes, mm_sha)
                 vbuf = VerifiedDepthBuffer(
                     camera_frame=camera_id,
                     calibration_id=obs.calibration_id,
@@ -147,6 +169,8 @@ class RgbdPoolMixin:
                     _data=mm_bytes,
                     observation_id=observation_id,
                 )
+                entry["refcount"] += 1
+                self._rgbd_shared_hits += 1
                 return obs, bid, vbuf
 
         # Novel frame: copy once into immutable read-only buffers and charge bytes once in pool
@@ -172,24 +196,14 @@ class RgbdPoolMixin:
             mm_bytes = precomputed_depth_mm_bytes
             mm_sha = precomputed_depth_mm_sha256
         else:
-            mm_bytes = depth_m_to_uint16_mm(obs.depth_m).tobytes()
+            mm_bytes = masked_depth_m_to_uint16_mm(
+                obs.depth_m,
+                min_depth_m=min_depth_m,
+                max_depth_m=max_depth_m,
+                valid_mask=obs.valid_mask,
+                exclude_mask=obs.exclude_mask,
+            ).tobytes()
             mm_sha = hashlib.sha256(mm_bytes).hexdigest()
-        self._rgbd_buf_seq += 1
-        bid = self._rgbd_buf_seq
-        nbytes = obs.payload_bytes
-        self._rgbd_buf_pool[bid] = {
-            "sig": sig,
-            "rgb": obs.rgb,
-            "depth_m": obs.depth_m,
-            "valid_mask": obs.valid_mask,
-            "exclude_mask": obs.exclude_mask,
-            "depth_mm_bytes": mm_bytes,
-            "depth_mm_sha256": mm_sha,
-            "nbytes": nbytes,
-            "refcount": 1,
-        }
-        self._rgbd_buf_by_sig.setdefault(sig, []).append(bid)
-        self._retained_rgbd_bytes += nbytes
         vbuf = VerifiedDepthBuffer(
             camera_frame=camera_id,
             calibration_id=obs.calibration_id,
@@ -198,6 +212,21 @@ class RgbdPoolMixin:
             _data=mm_bytes,
             observation_id=observation_id,
         )
+        self._rgbd_buf_seq += 1
+        bid = self._rgbd_buf_seq
+        nbytes = int(obs.payload_bytes) + len(mm_bytes)
+        self._rgbd_buf_pool[bid] = {
+            "sig": sig,
+            "rgb": obs.rgb,
+            "depth_m": obs.depth_m,
+            "valid_mask": obs.valid_mask,
+            "exclude_mask": obs.exclude_mask,
+            "depth_mm_by_range": {d_range: (mm_bytes, mm_sha)},
+            "nbytes": nbytes,
+            "refcount": 1,
+        }
+        self._rgbd_buf_by_sig.setdefault(sig, []).append(bid)
+        self._retained_rgbd_bytes += nbytes
         return obs, bid, vbuf
 
 
@@ -268,13 +297,7 @@ class RgbdPoolMixin:
                 archive.pop(drop_k, None)
 
 
-    def _release_rgbd_revision_locked(self, rev_key: tuple[int, int]) -> None:
-        self._rgbd_views_by_cursor.pop(rev_key, None)
-        self._rgbd_record_meta_by_cursor.pop(rev_key, None)
-        meta = self._rgbd_meta_by_cursor.pop(rev_key, None)
-        if meta is None:
-            return
-        _, buf_ids = meta
+    def _release_buf_ids_locked(self, buf_ids: Mapping[str, int]) -> None:
         for bid in buf_ids.values():
             entry = self._rgbd_buf_pool.get(bid)
             if entry is None:
@@ -294,12 +317,23 @@ class RgbdPoolMixin:
                         self._rgbd_buf_by_sig.pop(sig, None)
 
 
+    def _release_rgbd_revision_locked(self, rev_key: tuple[int, int]) -> None:
+        self._rgbd_views_by_cursor.pop(rev_key, None)
+        self._rgbd_record_meta_by_cursor.pop(rev_key, None)
+        meta = self._rgbd_meta_by_cursor.pop(rev_key, None)
+        if meta is None:
+            return
+        buf_ids = meta[1]
+        self._release_buf_ids_locked(buf_ids)
+
+
     def _store_rgbd_views_locked(
         self,
         cursor: SceneCursor,
         views: Mapping[str, Any],
         *,
         observation_ns: int | None = None,
+        sensor_clock_id: str | None = None,
         buf_ids: Mapping[str, int] | None = None,
         record_meta: Mapping[str, Any] | None = None,
     ) -> None:
@@ -307,21 +341,26 @@ class RgbdPoolMixin:
             return
         key = (int(cursor.epoch), int(cursor.revision))
         obs_ns_val = int(observation_ns) if observation_ns is not None else int(self._last_obs_ns)
+        if sensor_clock_id is None:
+            first_v = next(iter(views.values()), None)
+            clk_val = str(getattr(first_v, "sensor_clock_id", self._last_clock_id) or self._last_clock_id)
+        else:
+            clk_val = str(sensor_clock_id)
         if key in self._rgbd_views_by_cursor:
             self._release_rgbd_revision_locked(key)
         else:
             self._rgbd_view_order.append(key)
         self._rgbd_views_by_cursor[key] = dict(views)
-        self._rgbd_meta_by_cursor[key] = (obs_ns_val, dict(buf_ids) if buf_ids is not None else {})
+        self._rgbd_meta_by_cursor[key] = (obs_ns_val, dict(buf_ids) if buf_ids is not None else {}, clk_val)
         if record_meta is not None:
             self._rgbd_record_meta_by_cursor[key] = dict(record_meta)
         self._rgbd_total_stored_obs += len(views)
 
         # Deterministic oldest-first eviction honoring:
         #   1) max_retained_rgbd_revisions
-        #   2) max_retained_rgbd_window_ns (if configured)
+        #   2) max_retained_rgbd_window_ns (same-clock time window, if configured)
         #   3) max_retained_rgbd_bytes (never evicting the newest committed revision or pinned cursors)
-        self._evict_rgbd_views_locked(protect_key=key, newest_obs_ns=obs_ns_val)
+        self._evict_rgbd_views_locked(protect_key=key, newest_obs_ns=obs_ns_val, newest_clock_id=clk_val)
 
 
     def _evict_rgbd_views_locked(
@@ -329,6 +368,7 @@ class RgbdPoolMixin:
         *,
         protect_key: tuple[int, int] | None = None,
         newest_obs_ns: int | None = None,
+        newest_clock_id: str | None = None,
     ) -> None:
         pinned_rgbd_keys = {
             entry["rgbd_key"]
@@ -336,6 +376,7 @@ class RgbdPoolMixin:
             if entry.get("rgbd_key") is not None
         }
         obs_ns_val = int(newest_obs_ns) if newest_obs_ns is not None else int(self._last_obs_ns)
+        eff_clk = str(newest_clock_id) if newest_clock_id is not None else str(self._last_clock_id)
         while len(self._rgbd_views_by_cursor) > 1 and self._rgbd_view_order:
             # Find oldest unpinned, unprotected retained RGB-D key
             evict_idx: int | None = None
@@ -361,8 +402,10 @@ class RgbdPoolMixin:
                 evict_reason = "count"
             elif self._max_retained_rgbd_window_ns is not None:
                 oldest_meta = self._rgbd_meta_by_cursor.get(oldest)
-                if oldest_meta is not None and (obs_ns_val - oldest_meta[0]) > self._max_retained_rgbd_window_ns:
-                    evict_reason = "window"
+                if oldest_meta is not None:
+                    oldest_clk = str(oldest_meta[2]) if len(oldest_meta) >= 3 else eff_clk
+                    if oldest_clk == eff_clk and (obs_ns_val - oldest_meta[0]) > self._max_retained_rgbd_window_ns:
+                        evict_reason = "window"
             if evict_reason is None and self._retained_rgbd_bytes > self._max_retained_rgbd_bytes:
                 evict_reason = "bytes"
             if evict_reason is None:
@@ -481,6 +524,17 @@ class RgbdPoolMixin:
             snap = self._store.snapshot_at(q_cur)
             if snap is None:
                 raise RevisionConflict("Cannot pin cursor: snapshot has been evicted from SceneStore", cursor=head.cursor)
+            if getattr(snap, "cursor_kind", None) == "ephemeral_substep":
+                return {
+                    "pinned": False,
+                    "cursor": self._cursor_dict(q_cur),
+                    "label": str(label) if label is not None else None,
+                    "cursor_kind": "ephemeral_substep",
+                    "pinnable": False,
+                    "reason": "ephemeral_substep_cursor_not_pinnable",
+                    "pinned_count": len(self._pinned_cursors),
+                    "max_pinned_cursors": self._max_pinned_cursors,
+                }
             if key in self._pinned_cursors:
                 entry = self._pinned_cursors[key]
                 if label is not None:
@@ -599,8 +653,14 @@ class RgbdPoolMixin:
     def rgbd_retention_stats(self) -> dict[str, Any]:
         """Return live RGB-D history retention budget, sharing, time-window, and eviction metrics."""
         with self._lock:
-            obs_times = [m[0] for m in self._rgbd_meta_by_cursor.values()]
-            window_span = (max(obs_times) - min(obs_times)) if len(obs_times) >= 2 else 0
+            obs_by_clk: dict[str, list[int]] = {}
+            for m in self._rgbd_meta_by_cursor.values():
+                clk = str(m[2]) if len(m) >= 3 else str(self._last_clock_id)
+                obs_by_clk.setdefault(clk, []).append(int(m[0]))
+            cur_clk_times = obs_by_clk.get(str(self._last_clock_id)) or (
+                max(obs_by_clk.values(), key=len) if obs_by_clk else []
+            )
+            window_span = (max(cur_clk_times) - min(cur_clk_times)) if len(cur_clk_times) >= 2 else 0
             return {
                 "retained_revisions": len(self._rgbd_views_by_cursor),
                 "max_retained_revisions": int(self._max_retained_rgbd_revisions),
@@ -815,33 +875,37 @@ class RgbdPoolMixin:
             pooled_views: dict[str, Any] = {}
             pooled_buf_ids: dict[str, int] = {}
             pooled_vbufs: dict[str, VerifiedDepthBuffer] = {}
-            for item in prepped:
-                cid = item["cid"]
-                v = item["view"]
-                obs_obj, bid, vbuf = self._dedup_pin_rgbd_view_locked(
-                    camera_id=cid,
-                    observation_id=str(v.observation_id),
-                    rgb_u8=item["rgb_u8"],
-                    depth_f32=item["depth_f32"],
-                    intrinsics_3x3=np.asarray(v.intrinsics_matrix, dtype=np.float64),
-                    camera_position_m=tuple(float(x) for x in v.camera_position_m[:3]),
-                    camera_quaternion_wxyz=tuple(float(x) for x in v.camera_quaternion_wxyz[:4]),
-                    sensor_clock_id=str(v.sensor_clock_id),
-                    observation_ns=int(v.observation_ns),
-                    valid_mask=item["vm_b"],
-                    exclude_mask=item["em_b"],
-                    camera_role=str(getattr(v, "camera_role", "fixed_world")),
-                    camera_convention=str(getattr(v, "camera_convention", "opencv")),
-                    min_depth_m=float(getattr(v, "min_depth_m", 0.04)),
-                    max_depth_m=float(getattr(v, "max_depth_m", 2.60)),
-                    far_plane_is_free_space=bool(getattr(v, "far_plane_is_free_space", False)),
-                    precomputed_sig=item["sig"],
-                    precomputed_depth_mm_bytes=item["mm_bytes"],
-                    precomputed_depth_mm_sha256=item["mm_sha"],
-                )
-                pooled_views[cid] = obs_obj
-                pooled_buf_ids[cid] = bid
-                pooled_vbufs[cid] = vbuf
+            try:
+                for item in prepped:
+                    cid = item["cid"]
+                    v = item["view"]
+                    obs_obj, bid, vbuf = self._dedup_pin_rgbd_view_locked(
+                        camera_id=cid,
+                        observation_id=str(v.observation_id),
+                        rgb_u8=item["rgb_u8"],
+                        depth_f32=item["depth_f32"],
+                        intrinsics_3x3=np.asarray(v.intrinsics_matrix, dtype=np.float64),
+                        camera_position_m=tuple(float(x) for x in v.camera_position_m[:3]),
+                        camera_quaternion_wxyz=tuple(float(x) for x in v.camera_quaternion_wxyz[:4]),
+                        sensor_clock_id=str(v.sensor_clock_id),
+                        observation_ns=int(v.observation_ns),
+                        valid_mask=item["vm_b"],
+                        exclude_mask=item["em_b"],
+                        camera_role=str(getattr(v, "camera_role", "fixed_world")),
+                        camera_convention=str(getattr(v, "camera_convention", "opencv")),
+                        min_depth_m=float(getattr(v, "min_depth_m", 0.04)),
+                        max_depth_m=float(getattr(v, "max_depth_m", 2.60)),
+                        far_plane_is_free_space=bool(getattr(v, "far_plane_is_free_space", False)),
+                        precomputed_sig=item["sig"],
+                        precomputed_depth_mm_bytes=item["mm_bytes"],
+                        precomputed_depth_mm_sha256=item["mm_sha"],
+                    )
+                    pooled_views[cid] = obs_obj
+                    pooled_buf_ids[cid] = bid
+                    pooled_vbufs[cid] = vbuf
+            except Exception:
+                self._release_buf_ids_locked(pooled_buf_ids)
+                raise
             record_meta = {
                 "verified_depth": pooled_vbufs,
                 "publication_ns": dict(publication_ns),
@@ -1034,8 +1098,6 @@ class RgbdPoolMixin:
                 removed_any = True
             if removed_any:
                 evicted.append(eid)
-                self._published_entity_xyz.pop(eid, None)
-                self._entity_measured_primitives.pop(eid, None)
 
         if not evicted:
             return (
@@ -1050,9 +1112,6 @@ class RgbdPoolMixin:
             )
 
         evicted_set = set(evicted)
-        self._concurrency_counters["evicted_auto_entities"] = (
-            int(self._concurrency_counters.get("evicted_auto_entities", 0)) + len(evicted)
-        )
         out_edges: tuple[Any, ...] | None = None
         if relation_edges is not None:
             out_edges = tuple(
@@ -1070,5 +1129,16 @@ class RgbdPoolMixin:
             True,
             out_edges,
             tuple(evicted),
+        )
+
+    def _apply_evicted_auto_entities_locked(self, evicted_ids: Sequence[str]) -> None:
+        """Apply runtime-cache eviction side effects strictly AFTER SceneStore.commit_bundle succeeds."""
+        if not evicted_ids:
+            return
+        for eid in evicted_ids:
+            self._published_entity_xyz.pop(eid, None)
+            self._entity_measured_primitives.pop(eid, None)
+        self._concurrency_counters["evicted_auto_entities"] = (
+            int(self._concurrency_counters.get("evicted_auto_entities", 0)) + len(evicted_ids)
         )
 

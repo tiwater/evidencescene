@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 import json
+import math
 from pathlib import Path
 import re
 from typing import Any, Mapping
@@ -73,7 +74,7 @@ class ObjectAffordanceSpec:
             if len(v) != 2:
                 raise ValueError(f"{key} must be a 2-element [min, max] sequence")
             lo, hi = float(v[0]), float(v[1])
-            if (not allow_negative and lo < 0) or hi < lo:
+            if not (math.isfinite(lo) and math.isfinite(hi)) or (not allow_negative and lo < 0) or hi < lo:
                 raise ValueError(f"Invalid range for {key}: {(lo, hi)}")
             return (lo, hi)
 
@@ -97,7 +98,7 @@ class ObjectAffordanceSpec:
             articulation_range=_rng("articulation_range", allow_negative=True),
             avoid_parts=tuple(str(p).strip().lower() for p in data.get("avoid_parts", ()) if str(p).strip()),
             affordances=tuple(AffordanceSpec.from_dict(a) for a in data.get("affordances", ())),
-            provenance=dict(data.get("provenance", {})),
+            provenance=dict(data.get("provenance") or {}),
         )
 
 
@@ -205,13 +206,18 @@ def check_prior_consistency(
     conflicts: list[str] = []
     pose_state = "upright"
 
-    # Check if the object might be tipped on its side (height matches width range, major length matches height range!)
+    # Check if the object might be tipped on its side (while validating cross-sectional width so
+    # oversized blocks never pass as tipped slender objects, and without rejecting tipped cylinders
+    # whose diameter overlaps their upright height range).
     tipped_match = False
     if spec.height_range_m is not None and spec.minor_width_range_m is not None:
         h_lo, h_hi = spec.height_range_m
         w_lo, w_hi = spec.minor_width_range_m
-        if (w_lo - tolerance_m <= geom.height_m <= w_hi + tolerance_m) and (
-            h_lo - tolerance_m <= geom.major_length_m <= h_hi + tolerance_m
+        w_max_tipped = float(spec.major_length_range_m[1]) if spec.major_length_range_m is not None else w_hi
+        if (
+            (w_lo - tolerance_m <= geom.height_m <= w_hi + tolerance_m)
+            and (h_lo - tolerance_m <= geom.major_length_m <= h_hi + tolerance_m)
+            and (w_lo - tolerance_m <= geom.minor_width_m <= w_max_tipped + tolerance_m)
         ):
             tipped_match = True
 

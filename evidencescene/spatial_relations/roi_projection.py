@@ -113,7 +113,7 @@ def project_snapshot_entities(
         v0, v1 = max(0, vi - r), min(h, vi + r + 1)
         u0, u1 = max(0, ui - r), min(w, ui + r + 1)
         patch_val = eff_val[v0:v1, u0:u1]
-        if not patch_val.any():
+        if not bool(eff_val[vi, ui]) or int(np.sum(patch_val)) < (patch_val.size + 1) // 2:
             return ProjectedPoint2D(
                 point_id=point_id,
                 kind=kind,
@@ -542,7 +542,9 @@ def evaluate_local_roi_change_views(
             return float(-rad)
         return 0.0
 
-    def _eval_pair_3d(bi: dict[str, Any], ai: dict[str, Any]) -> tuple[float, float, float, float, float | None]:
+    def _eval_pair_3d(
+        bi: dict[str, Any], ai: dict[str, Any], *, use_rgb: bool = True
+    ) -> tuple[float, float, float, float, float | None]:
         sp_b, sp_a = bi["sphere_pts"], ai["sphere_pts"]
         h_val = _signed_world_height_delta(bi, ai)
         if len(sp_b) >= 4 and len(sp_a) >= 4:
@@ -553,12 +555,12 @@ def evaluate_local_roi_change_views(
             d_a2b = float(np.percentile(d_mat.min(axis=0), 80))
             z_top_shift = abs(float(np.percentile(sp_a[:, 2], 95)) - float(np.percentile(sp_b[:, 2], 95)))
             d_val = max(min(d_b2a, d_a2b), z_top_shift)
-            s_val = float(np.percentile(sp_a[:, 2], 95) - np.percentile(sp_b[:, 2], 95))
-            a_val = float(1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"]))
+            s_val = float(np.percentile(sp_a[:, 2], 95) - float(np.percentile(sp_b[:, 2], 95)))
+            a_val = float(1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])) if use_rgb else 0.0
         elif (len(sp_b) >= 4) != (len(sp_a) >= 4):
             d_val = rad
             s_val = rad if len(sp_a) >= 4 else -rad
-            a_val = float(1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"]))
+            a_val = float(1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])) if use_rgb else 0.0
         else:
             d_val = 0.0
             s_val = 0.0
@@ -574,7 +576,7 @@ def evaluate_local_roi_change_views(
         a_view = after_views[cid]
         bi = before_insp[cid]
         ai = after_insp[cid]
-        corroborating.append(cid)
+        use_rgb = bool(getattr(b_view, "has_rgb", True)) and bool(getattr(a_view, "has_rgb", True))
         cam_mode = "world_3d"
         n_cam: float | None = None
         d_p15_cam: float | None = None
@@ -601,27 +603,37 @@ def evaluate_local_roi_change_views(
                 s_cam = float(np.median(d_diff))
                 d_p15_cam = float(np.percentile(d_diff, 15))
                 d_p85_cam = float(np.percentile(d_diff, 85))
-                rgb_b = bi["rgb_sub"][fg_union].astype(np.float64)
-                rgb_a = ai["rgb_sub"][fg_union].astype(np.float64)
-                rgb_p85 = float(np.percentile(np.max(np.abs(rgb_a - rgb_b), axis=-1), 85)) / 255.0
-                if b_bi != a_bi:
-                    # Compare appearance on the exact same aligned foreground pixels when only one side is bimodal
-                    b_mlab, b_lhist = compute_lab_signature(bi["rgb_sub"][fg_union])
-                    a_mlab, a_lhist = compute_lab_signature(ai["rgb_sub"][fg_union])
-                    lab_d = 1.0 - lab_appearance_similarity(b_mlab, b_lhist, a_mlab, a_lhist)
+                if use_rgb:
+                    rgb_b = bi["rgb_sub"][fg_union].astype(np.float64)
+                    rgb_a = ai["rgb_sub"][fg_union].astype(np.float64)
+                    rgb_p85 = float(np.percentile(np.max(np.abs(rgb_a - rgb_b), axis=-1), 85)) / 255.0
+                    if b_bi != a_bi:
+                        # Compare appearance on the exact same aligned foreground pixels when only one side is bimodal
+                        b_mlab, b_lhist = compute_lab_signature(bi["rgb_sub"][fg_union])
+                        a_mlab, a_lhist = compute_lab_signature(ai["rgb_sub"][fg_union])
+                        lab_d = 1.0 - lab_appearance_similarity(b_mlab, b_lhist, a_mlab, a_lhist)
+                    else:
+                        lab_d = 1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])
+                    a_cam = max(float(lab_d), 0.75 * rgb_p85)
                 else:
-                    lab_d = 1.0 - lab_appearance_similarity(bi["mean_lab"], bi["lab_hist"], ai["mean_lab"], ai["lab_hist"])
-                a_cam = max(float(lab_d), 0.75 * rgb_p85)
+                    a_cam = 0.0
                 if bi["normal_3d"] is not None and ai["normal_3d"] is not None:
                     cos_n = float(np.clip(np.dot(bi["normal_3d"], ai["normal_3d"]), -1.0, 1.0))
                     n_cam = float(np.degrees(np.arccos(cos_n)))
-            else:
+            elif (
+                int(np.sum(common)) >= int(min_visible_pixels)
+                and int(np.sum(bi["in_sphere_mask"])) < 4
+                and int(np.sum(ai["in_sphere_mask"])) < 4
+            ):
                 d_cam, s_cam, a_cam, n_cam = 0.0, 0.0, 0.0, None
+            else:
+                continue
         else:
-            d_cam, s_cam, h_cam, a_cam, n_cam = _eval_pair_3d(bi, ai)
+            d_cam, s_cam, h_cam, a_cam, n_cam = _eval_pair_3d(bi, ai, use_rgb=use_rgb)
 
+        corroborating.append(cid)
         c_d = d_cam >= float(depth_change_threshold_m)
-        c_a = a_cam >= float(appearance_change_threshold)
+        c_a = bool(use_rgb and a_cam >= float(appearance_change_threshold))
         c_n = n_cam is not None and n_cam >= float(normal_change_threshold_deg)
         per_cam_results.append(
             {
@@ -632,7 +644,8 @@ def evaluate_local_roi_change_views(
                 "signed_depth_delta_p15_m": d_p15_cam,
                 "signed_depth_delta_p85_m": d_p85_cam,
                 "signed_height_delta_m": h_cam,
-                "appearance_delta": a_cam,
+                "appearance_delta": a_cam if use_rgb else None,
+                "appearance_checked": use_rgb,
                 "normal_delta_deg": n_cam,
                 "changed_depth": c_d,
                 "changed_appearance": c_a,
@@ -641,15 +654,16 @@ def evaluate_local_roi_change_views(
             }
         )
 
-    if not corroborating:
+    if not shared_vis:
         mode_used = "cross_camera_world_3d"
         b_best = max(b_vis_cams, key=lambda c: before_insp[c]["valid_pixels"])
         a_best = max(a_vis_cams, key=lambda c: after_insp[c]["valid_pixels"])
         bi, ai = before_insp[b_best], after_insp[a_best]
+        use_rgb_cc = bool(getattr(before_views[b_best], "has_rgb", True)) and bool(getattr(after_views[a_best], "has_rgb", True))
         corroborating = list(dict.fromkeys([b_best, a_best]))
-        d_cam, s_cam, h_cam, a_cam, n_cam = _eval_pair_3d(bi, ai)
+        d_cam, s_cam, h_cam, a_cam, n_cam = _eval_pair_3d(bi, ai, use_rgb=use_rgb_cc)
         c_d = d_cam >= float(depth_change_threshold_m)
-        c_a = a_cam >= float(appearance_change_threshold)
+        c_a = bool(use_rgb_cc and a_cam >= float(appearance_change_threshold))
         c_n = n_cam is not None and n_cam >= float(normal_change_threshold_deg)
         per_cam_results.append(
             {
@@ -660,13 +674,50 @@ def evaluate_local_roi_change_views(
                 "signed_depth_delta_p15_m": None,
                 "signed_depth_delta_p85_m": None,
                 "signed_height_delta_m": h_cam,
-                "appearance_delta": a_cam,
+                "appearance_delta": a_cam if use_rgb_cc else None,
+                "appearance_checked": use_rgb_cc,
                 "normal_delta_deg": n_cam,
                 "changed_depth": c_d,
                 "changed_appearance": c_a,
                 "changed_normal": c_n,
                 "changed": bool(c_d or c_a or c_n),
             }
+        )
+    elif not per_cam_results:
+        return LocalROIChangeVerdict(
+            decision="unknown",
+            roi_center_xyz_m=center_t,
+            radius_m=rad,
+            before_cursor=before_cursor,
+            after_cursor=after_cursor,
+            before_visibility="visible",
+            after_visibility="visible",
+            depth_delta_m=None,
+            appearance_delta=None,
+            normal_delta_deg=None,
+            corroborating_cameras=(),
+            supporting_observations=supporting_observations,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=freshness_status,
+            reason="local_roi_insufficient_aligned_overlap",
+            missing_evidence=("aligned_roi_foreground_overlap",),
+            reobservation_hint=ReobservationHint(
+                missing_evidence=("aligned_roi_foreground_overlap",),
+                target_entity_id=None,
+                region_id=None,
+                recommended_camera_role="mobile",
+                recommended_camera_id=recommended_mobile_camera_id,
+                recommended_viewpoint_xyz_m=(center_t[0], center_t[1], center_t[2] + max(0.20, 4.0 * rad)),
+                reason="Before/after views lacked overlapping unoccluded foreground pixels inside the 3D-ROI sphere; re-observe from an unobstructed viewpoint.",
+            ),
+            metrics={
+                **f_metrics,
+                "comparison_mode": mode_used,
+                "signed_height_delta_m": None,
+                "volume_change_direction": "unknown",
+                "geometric_change_confirmed": False,
+            },
         )
 
     n_views = len(per_cam_results)
@@ -675,7 +726,7 @@ def evaluate_local_roi_change_views(
     height_vals = [float(r["signed_height_delta_m"]) for r in per_cam_results]
     p15_vals = [float(r["signed_depth_delta_p15_m"]) for r in per_cam_results if r["signed_depth_delta_p15_m"] is not None]
     p85_vals = [float(r["signed_depth_delta_p85_m"]) for r in per_cam_results if r["signed_depth_delta_p85_m"] is not None]
-    app_vals = [float(r["appearance_delta"]) for r in per_cam_results]
+    app_vals = [float(r["appearance_delta"]) for r in per_cam_results if r["appearance_delta"] is not None]
     norm_vals = [float(r["normal_delta_deg"]) for r in per_cam_results if r["normal_delta_deg"] is not None]
 
     depth_delta = float(np.median(depth_vals)) if depth_vals else None
@@ -694,18 +745,27 @@ def evaluate_local_roi_change_views(
     multi_view_conflict = False
     if n_views == 1:
         is_changed = bool(per_cam_results[0]["changed"])
-    elif n_views == 2:
-        if n_changed == 1:
-            multi_view_conflict = True
-            is_changed = False
-        else:
-            is_changed = n_changed == 2
+    elif n_views >= 2 and n_changed * 2 == n_views:
+        multi_view_conflict = True
+        is_changed = False
     else:
         is_changed = n_changed > (n_views / 2.0)
 
+    conflict_missing: tuple[str, ...] = ()
+    conflict_hint: ReobservationHint | None = None
     if multi_view_conflict:
         decision = "unknown"
         reason = "local_roi_multi_view_conflict"
+        conflict_missing = ("multi_view_roi_consensus",)
+        conflict_hint = ReobservationHint(
+            missing_evidence=conflict_missing,
+            target_entity_id=None,
+            region_id=None,
+            recommended_camera_role="mobile",
+            recommended_camera_id=recommended_mobile_camera_id,
+            recommended_viewpoint_xyz_m=(center_t[0], center_t[1], center_t[2] + max(0.20, 4.0 * rad)),
+            reason="Cameras are evenly split on 3D-ROI micro-change; re-observe from an unobstructed viewpoint to break the tie.",
+        )
     elif is_changed:
         triggers = [name for name, flag in (("depth", changed_depth), ("appearance", changed_app), ("normal", changed_norm)) if flag]
         if not triggers:
@@ -753,6 +813,8 @@ def evaluate_local_roi_change_views(
         decision_clock_id=decision_clock_id,
         freshness_status=freshness_status,
         reason=reason,
+        missing_evidence=conflict_missing,
+        reobservation_hint=conflict_hint,
         metrics={
             **f_metrics,
             "comparison_mode": mode_used,

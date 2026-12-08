@@ -168,6 +168,8 @@ class EntityObservationHint:
 
 def _normalize_se3(mat: Any) -> np.ndarray:
     arr = np.asarray(mat, dtype=np.float64).reshape(4, 4)
+    if not np.isfinite(arr).all():
+        raise ValueError("SE(3) transform matrix must contain only finite values")
     out = np.eye(4, dtype=np.float64)
     r_in = arr[:3, :3]
     if float(np.max(np.abs(r_in.T @ r_in - np.eye(3)))) < 1e-5 and float(np.linalg.det(r_in)) > 0.0:

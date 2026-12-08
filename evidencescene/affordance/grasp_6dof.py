@@ -69,8 +69,10 @@ def _evaluate_6dof_finger_pads_world(
     z_t = (float(z_ax[0]), float(z_ax[1]), float(z_ax[2]))
 
     # 1. Check all 8 corners of BOTH open-jaw and closed-jaw left & right 3D finger-pad boxes against support plane
-    eff_open = max(float(open_jaw_span_m), float(closed_jaw_span_m) + 0.008)
     eff_closed = max(0.004, float(closed_jaw_span_m))
+    if float(open_jaw_span_m) < eff_closed + 0.004:
+        return False, 0.0, 0.0, x_t, z_t, "object_exceeds_open_jaw_span"
+    eff_open = float(open_jaw_span_m)
     f_t = max(0.004, float(finger_thickness_m))
     pad_l = max(0.015, float(finger_pad_length_m))
     half_pw = 0.5 * max(0.006, float(pad_width_m))
@@ -166,6 +168,7 @@ def _synthesize_rim_pinch_proposals(
     near_forbidden: Callable[[tuple[float, float, float]], bool],
     best_approach: ApproachClearanceVerdict | None,
     robot_link_capsules_world: Sequence[Any] | None = None,
+    on_approach_unknown: Callable[[ApproachClearanceVerdict], None] | None = None,
 ) -> tuple[list[AffordanceProposal], ApproachClearanceVerdict | None, bool]:
     """Synthesize thin-wall 6-DoF ``rim_pinch`` grasps across 16 measured angular rim sectors."""
     proposals: list[AffordanceProposal] = []
@@ -212,21 +215,17 @@ def _synthesize_rim_pinch_proposals(
         else:
             in_sec = np.zeros((0,), dtype=bool)
 
-        if int(np.sum(in_sec)) >= 3:
-            sec_r = rb_rad[in_sec]
-            sec_z = rb_wz[in_sec]
-            r_med = float(np.median(sec_r))
-            rx = float(cx_r + r_med * ux)
-            ry = float(cy_r + r_med * uy)
-            loc_rim_z = float(np.percentile(sec_z, 80.0))
-            loc_wall_t = float(
-                np.clip(float(np.percentile(sec_r, 90.0) - np.percentile(sec_r, 10.0)) + pitch, 0.005, 0.035)
-            )
-        else:
-            rx = float(cx_r + hollow.rim_radius_m * ux)
-            ry = float(cy_r + hollow.rim_radius_m * uy)
-            loc_rim_z = float(hollow.rim_z_m)
-            loc_wall_t = float(hollow.wall_thickness_m)
+        if int(np.sum(in_sec)) < 3:
+            continue
+        sec_r = rb_rad[in_sec]
+        sec_z = rb_wz[in_sec]
+        r_med = float(np.median(sec_r))
+        rx = float(cx_r + r_med * ux)
+        ry = float(cy_r + r_med * uy)
+        loc_rim_z = float(np.percentile(sec_z, 80.0))
+        loc_wall_t = float(
+            np.clip(float(np.percentile(sec_r, 90.0) - np.percentile(sec_r, 10.0)) + pitch, 0.005, 0.035)
+        )
 
         if strict_jaw_gate and (loc_wall_t + 0.006) > rim_jaw_cap:
             continue
@@ -248,13 +247,36 @@ def _synthesize_rim_pinch_proposals(
         if out_clr < 0.005:
             continue
 
-        # Verify inner cavity finger pad clears the interior (hollow below rim lip)
+        # Verify inner cavity finger pad clears the interior: either heightfield shows lower interior
+        # OR a calibrated view positively observes free space along the ray at rim lip height (fail closed if occluded!)
         inner_off = 0.5 * loc_wall_t + 0.5 * finger_thickness_m + 0.004
-        ix_in = int(math.floor((rx - inner_off * ux - gx0) / pitch))
-        iy_in = int(math.floor((ry - inner_off * uy - gy0) / pitch))
+        in_x = rx - inner_off * ux
+        in_y = ry - inner_off * uy
+        ix_in = int(math.floor((in_x - gx0) / pitch))
+        iy_in = int(math.floor((in_y - gy0) / pitch))
         if 0 <= ix_in < nx_z and 0 <= iy_in < ny_z and obs[ix_in, iy_in]:
             z_in = float(zmax[ix_in, iy_in])
-            if math.isfinite(z_in) and z_in > (loc_rim_z - 0.006):
+            if not math.isfinite(z_in) or z_in > (loc_rim_z - 0.006):
+                continue
+        else:
+            inner_ray_free = False
+            probe_in = np.array([in_x, in_y, loc_rim_z - 0.006], dtype=np.float64)
+            for vw in rec.views.values():
+                proj_in = vw.project_world_to_pixel(probe_in)
+                if proj_in is None:
+                    continue
+                uf_i, vf_i, z_exp_i = proj_in
+                if not (0.0 <= uf_i < float(vw.image_width) and 0.0 <= vf_i < float(vw.image_height)):
+                    continue
+                ui_i = min(vw.image_width - 1, max(0, int(round(uf_i))))
+                vi_i = min(vw.image_height - 1, max(0, int(round(vf_i))))
+                if vw.is_pixel_valid(ui_i, vi_i) and float(vw.depth_m[vi_i, ui_i]) > z_exp_i + 0.008:
+                    inner_ray_free = True
+                    break
+                if vw.is_far_plane_free_pixel(ui_i, vi_i):
+                    inner_ray_free = True
+                    break
+            if not inner_ray_free:
                 continue
 
         # Verify open/closed 3D finger-pad boxes strictly clear support plane
@@ -291,6 +313,8 @@ def _synthesize_rim_pinch_proposals(
             robot_link_capsules_world=robot_link_capsules_world,
         )
         if app.decision != "clear":
+            if app.decision == "unknown" and on_approach_unknown is not None:
+                on_approach_unknown(app)
             continue
         if best_approach is None:
             best_approach = app
@@ -392,6 +416,7 @@ def _synthesize_reach_aware_6dof_proposals(
     maximum_age_ns: int | None,
     best_approach: ApproachClearanceVerdict | None,
     robot_link_capsules_world: Sequence[Any] | None = None,
+    on_approach_unknown: Callable[[ApproachClearanceVerdict], None] | None = None,
 ) -> tuple[list[AffordanceProposal], ApproachClearanceVerdict | None, int, dict[str, Any], float, float]:
     """Filter standard vertical grasps by reach radius and synthesize Stage A proximal + Stage B tilted 6-DoF grasps."""
     bx_r, by_r = float(base_xy_m[0]), float(base_xy_m[1])
@@ -425,10 +450,14 @@ def _synthesize_reach_aware_6dof_proposals(
         "entity_radial_distance_m": round(ent_r_ctr, 5),
     }
 
-    # Filter standard vertical proposals by vertical reach radius
+    # Filter standard vertical proposals by vertical reach radius (preserve non-vertical side/front/push contacts)
     reach_filtered_count = 0
     in_reach_std: list[AffordanceProposal] = []
     for pr in proposals:
+        is_vertical = abs(float(pr.approach_axis_xyz[2])) >= 0.95
+        if not is_vertical:
+            in_reach_std.append(pr)
+            continue
         r_pr = math.hypot(float(pr.grasp_xyz_m[0]) - bx_r, float(pr.grasp_xyz_m[1]) - by_r)
         if r_pr <= r_vmax + 1e-4:
             in_reach_std.append(pr)
@@ -559,6 +588,8 @@ def _synthesize_reach_aware_6dof_proposals(
                         robot_link_capsules_world=robot_link_capsules_world,
                     )
                     if app_p.decision != "clear":
+                        if app_p.decision == "unknown" and on_approach_unknown is not None:
+                            on_approach_unknown(app_p)
                         continue
                     if best_approach is None:
                         best_approach = app_p
@@ -667,9 +698,9 @@ def _synthesize_reach_aware_6dof_proposals(
                                 dtype=np.float64,
                             )
                             jaw_cands.append((j_obl, False, abs(deg_off)))
-                    found_tilt_for_anchor = False
+                    tilts_for_anchor = 0
                     for theta in theta_grid:
-                        if found_tilt_for_anchor:
+                        if tilts_for_anchor >= 3:
                             break
                         st_h, ct_h = math.sin(theta), math.cos(theta)
                         z_ax_c = (float(st_h * u_rad[0]), float(st_h * u_rad[1]), float(-ct_h))
@@ -753,6 +784,8 @@ def _synthesize_reach_aware_6dof_proposals(
                                 robot_link_capsules_world=robot_link_capsules_world,
                             )
                             if app_t.decision != "clear":
+                                if app_t.decision == "unknown" and on_approach_unknown is not None:
+                                    on_approach_unknown(app_t)
                                 continue
                             if best_approach is None:
                                 best_approach = app_t
@@ -803,8 +836,9 @@ def _synthesize_reach_aware_6dof_proposals(
                                     support_clearance_m=round(float(pad_sup_clr), 5),
                                 )
                             )
-                            found_tilt_for_anchor = True
-                            break
+                            tilts_for_anchor += 1
+                            if tilts_for_anchor >= 3:
+                                break
     reach_metrics["filtered_out_by_reach_count"] = int(reach_filtered_count)
     return proposals, best_approach, reach_filtered_count, reach_metrics, ent_r_ctr, r_vmax
 
@@ -836,6 +870,8 @@ def _enrich_and_rank_proposals(
                         float(pr.grasp_pose_4x4[1][0]),
                         float(pr.grasp_pose_4x4[2][0]),
                     )
+                elif pr.jaw_axis_xyz is not None:
+                    j_ax = pr.jaw_axis_xyz
                 elif pr.approach_mode == "side_radial" and abs(pr.approach_axis_xyz[2]) < 0.2:
                     j_ax = (0.0, 0.0, 1.0)
                 else:
@@ -875,7 +911,9 @@ def _enrich_and_rank_proposals(
                 g_pose = pr.grasp_pose_4x4
                 p_pose = pr.pregrasp_pose_4x4
             else:
-                if pr.approach_mode == "side_radial" and abs(pr.approach_axis_xyz[2]) < 0.2:
+                if pr.jaw_axis_xyz is not None:
+                    j_ax = pr.jaw_axis_xyz
+                elif pr.approach_mode == "side_radial" and abs(pr.approach_axis_xyz[2]) < 0.2:
                     j_ax = (0.0, 0.0, 1.0)
                 else:
                     j_ax = (math.cos(pr.jaw_yaw_rad), math.sin(pr.jaw_yaw_rad), 0.0)
@@ -974,8 +1012,11 @@ def _synthesize_planar_push_proposal(
     """Synthesize a pure-3D planar push contact on the back face opposite ``push_target_xy_m``."""
     cx, cy = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
     if push_target_xy_m is not None and len(push_target_xy_m) >= 2:
-        dx = float(push_target_xy_m[0]) - cx
-        dy = float(push_target_xy_m[1]) - cy
+        tx_p, ty_p = float(push_target_xy_m[0]), float(push_target_xy_m[1])
+        if not (math.isfinite(tx_p) and math.isfinite(ty_p)):
+            return None, None
+        dx = tx_p - cx
+        dy = ty_p - cy
         dn = math.hypot(dx, dy)
         if dn <= 1e-4:
             return None, None
@@ -1196,10 +1237,72 @@ def _resolve_empty_grasp_verdict(
     support_z: float = 0.0,
     approach_height_m: float = 0.085,
     robot_link_capsules_world: Sequence[Any] | None = None,
+    saw_approach_unknown: bool = False,
+    unknown_approach_verdict: ApproachClearanceVerdict | None = None,
 ) -> AffordanceQueryVerdict:
     """Deterministic rejection-lattice resolver when zero grasp proposals survive all physical gates."""
     rej_m = rejections.to_metrics()
     int_m = dict(mode_metrics) if mode_metrics else {}
+
+    # 0. Epistemic fail-closed guard: unobserved approach corridors -> honest "unknown" (never "blocked" or false ungraspable!)
+    if saw_approach_unknown and rejections.neighbor_collision == 0 and (not reach_constrained or rejections.reach_envelope == 0):
+        u_hint = (
+            unknown_approach_verdict.reobservation_hint
+            if (unknown_approach_verdict is not None and unknown_approach_verdict.reobservation_hint is not None)
+            else ReobservationHint(
+                missing_evidence=(f"approach_corridor_visibility:{entity_id}",),
+                target_entity_id=entity_id,
+                region_id=None,
+                recommended_camera_role="mobile",
+                recommended_camera_id=evaluator._select_mobile_camera_id(rec),
+                recommended_viewpoint_xyz_m=(
+                    float(geom.centroid_xyz_m[0]),
+                    float(geom.centroid_xyz_m[1]),
+                    float(geom.top_z_m + 0.22),
+                ),
+                reason="Candidate grasp approach corridor is occluded or unobserved; re-observe from a clear viewpoint.",
+            )
+        )
+        u_metrics: dict[str, Any] = {
+            **fresh_metrics,
+            **prior_verdict.metrics,
+            **int_m,
+            **(g_verdict.metrics if g_verdict is not None else {}),
+            **(unknown_approach_verdict.metrics if unknown_approach_verdict is not None else {}),
+            **isolation_metrics,
+            **rej_m,
+        }
+        for _cnt_key in ("excluded_robot_capsule_hit_count", "self_robot_occluded_sample_count"):
+            _vals = [
+                int(src.metrics[_cnt_key])
+                for src in (g_verdict, unknown_approach_verdict, best_approach)
+                if src is not None and _cnt_key in src.metrics
+            ]
+            if _vals:
+                u_metrics[_cnt_key] = max(_vals)
+        return AffordanceQueryVerdict(
+            decision="unknown",
+            entity_id=entity_id,
+            contact_mode=contact_mode,
+            entity_geometry=geom,
+            hollow_rim=hollow,
+            prior_consistency=prior_verdict,
+            proposals=(),
+            approach_clearance=unknown_approach_verdict or best_approach,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason="approach_corridor_unobserved_requires_reobservation",
+            missing_evidence=u_hint.missing_evidence,
+            reobservation_hint=u_hint,
+            metrics=u_metrics,
+            protruding_handle=handle,
+            tapered_neck=neck,
+            ungraspable_exceeds_jaw_width=False,
+            grasp_frame_convention=GRASP_FRAME_CONVENTION,
+        )
 
     # 1. Reach-envelope unreachability takes precedence over incidental jaw-width flags when target fits jaw
     if (

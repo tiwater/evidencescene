@@ -745,6 +745,8 @@ def _cluster_mask_free_3d(
             ):
                 # Rays penetrate sideways underneath -> open-sided overhang/tier, NOT a closed bowl!
                 is_closed_bowl = False
+                cavity0 = {"is_concave_container": False}
+                children0 = []
         if is_closed_bowl:
             rim_z = float(cavity0["rim_z_m"])
             above_mask = c_pts[:, 2] >= (rim_z + 0.026)

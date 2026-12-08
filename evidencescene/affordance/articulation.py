@@ -280,6 +280,8 @@ class ArticulationMixin:
 
         if pull_normal_xy is not None:
             n_vec = np.asarray(pull_normal_xy, dtype=np.float64).reshape(2)
+            if not np.isfinite(n_vec).all():
+                raise ValueError("pull_normal_xy must contain 2 finite coordinates")
         else:
             # Auto-estimate true vertical front-face outward normal via local 3D plane SVD!
             svd_n = estimate_local_surface_normal_xy(
@@ -297,7 +299,8 @@ class ArticulationMixin:
         if norm < 1e-6:
             return False
         n_unit = (float(n_vec[0] / norm), float(n_vec[1] / norm))
-        self._prismatic_baselines[str(fixture_id)] = (face_xyz, n_unit, rec.cursor.epoch, baseline_state)
+        with self.evaluator.store._lock:
+            self._prismatic_baselines[str(fixture_id)] = (face_xyz, n_unit, rec.cursor.epoch, baseline_state)
         self.evaluator.register_affordance_anchor(
             f"{fixture_id}:front_face",
             face_xyz,
@@ -321,13 +324,16 @@ class ArticulationMixin:
         max_travel_m: float = 0.45,
         camera_ids: Sequence[str] | None = None,
         publish_anchors: bool = True,
+        robot_link_capsules_world: Sequence[Any] | None = None,
     ) -> PrismaticArticulationVerdict:
         """Measure signed 3D prismatic extension along a registered fixture's pull normal."""
         if not np.isfinite(max_travel_m) or float(max_travel_m) <= 0.0:
             raise ValueError("max_travel_m must be a positive finite float")
         travel = max(0.05, float(max_travel_m))
         rec = self.evaluator._resolve_record(cursor)
-        if rec is None or fixture_id not in self._prismatic_baselines:
+        with self.evaluator.store._lock:
+            pri_entry = self._prismatic_baselines.get(fixture_id)
+        if rec is None or pri_entry is None:
             cur = self.evaluator.store.snapshot().cursor
             return PrismaticArticulationVerdict(
                 decision="unavailable",
@@ -345,7 +351,6 @@ class ArticulationMixin:
                 missing_evidence=(f"prismatic_baseline:{fixture_id}",),
             )
 
-        pri_entry = self._prismatic_baselines[fixture_id]
         pri_meta: dict[str, Any] = {}
         if len(pri_entry) >= 5 and isinstance(pri_entry[4], Mapping):
             base_xyz, n_unit, base_epoch, baseline_state, raw_pm = pri_entry[:5]
@@ -410,6 +415,19 @@ class ArticulationMixin:
                 freshness_status=fresh_status,
                 reason="observation_not_fresh_for_articulation_query",
                 missing_evidence=tuple(fresh_missing),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(fresh_missing),
+                    target_entity_id=fixture_id,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        float(base_xyz[0] + 0.25 * n_unit[0]),
+                        float(base_xyz[1] + 0.25 * n_unit[1]),
+                        float(base_xyz[2] + 0.12),
+                    ),
+                    reason="Acquire a fresh calibrated observation of the prismatic fixture before assessing extension.",
+                ),
                 metrics=fresh_metrics,
             )
 
@@ -430,6 +448,12 @@ class ArticulationMixin:
             if not val.any():
                 continue
             pts = pw[val]
+            if robot_link_capsules_world and len(pts) > 0:
+                in_rob_p = _mask_points_in_capsules_local(pts, robot_link_capsules_world, pad_m=0.022)
+                if np.any(in_rob_p):
+                    pts = pts[~in_rob_p]
+                    if len(pts) == 0:
+                        continue
             dz = np.abs(pts[:, 2] - base_z)
             dxy = pts[:, :2] - base_xy
             lat = np.abs(dxy @ t_arr)
@@ -548,12 +572,16 @@ class ArticulationMixin:
         hinge_axis: str = "z",
         baseline_state: str = "closed",
         cursor: SceneCursor | None = None,
+        publish_anchors: bool = True,
     ) -> bool:
         """Register a revolute hinged fixture (cabinet/microwave door or lid) at baseline."""
         if hinge_axis not in ("z", "horizontal"):
             raise ValueError("hinge_axis must be 'z' or 'horizontal'")
         if baseline_state not in ("closed", "open"):
             raise ValueError("baseline_state must be 'closed' or 'open'")
+        h_in = np.asarray(hinge_xyz_m, dtype=np.float64).reshape(3)
+        if not np.isfinite(h_in).all():
+            raise ValueError("hinge_xyz_m must contain 3 finite coordinates")
         rec = self.evaluator._resolve_record(cursor)
         if rec is None or camera_id not in rec.views:
             return False
@@ -606,32 +634,34 @@ class ArticulationMixin:
             "baseline_static_xyz": baseline_static_xyz,
             "baseline_static_voxel_count": int(len(baseline_static_xyz)),
         }
-        self._revolute_baselines[str(fixture_id)] = (
-            hinge_t,
-            panel_xyz,
-            hinge_axis,
-            rec.cursor.epoch,
-            baseline_state,
-            door_front_xy,
-            base_plane_ang,
-            base_meta,
-        )
-        self.evaluator.register_affordance_anchor(
-            f"{fixture_id}:hinge",
-            hinge_t,
-            entity_id=str(fixture_id),
-            kind="revolute_hinge",
-            cursor=rec.cursor,
-            metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
-        )
-        self.evaluator.register_affordance_anchor(
-            f"{fixture_id}:panel_point",
-            panel_xyz,
-            entity_id=str(fixture_id),
-            kind="revolute_panel_point",
-            cursor=rec.cursor,
-            metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
-        )
+        with self.evaluator.store._lock:
+            self._revolute_baselines[str(fixture_id)] = (
+                hinge_t,
+                panel_xyz,
+                hinge_axis,
+                rec.cursor.epoch,
+                baseline_state,
+                door_front_xy,
+                base_plane_ang,
+                base_meta,
+            )
+        if publish_anchors:
+            self.evaluator.register_affordance_anchor(
+                f"{fixture_id}:hinge",
+                hinge_t,
+                entity_id=str(fixture_id),
+                kind="revolute_hinge",
+                cursor=rec.cursor,
+                metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
+            )
+            self.evaluator.register_affordance_anchor(
+                f"{fixture_id}:panel_point",
+                panel_xyz,
+                entity_id=str(fixture_id),
+                kind="revolute_panel_point",
+                cursor=rec.cursor,
+                metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
+            )
         return True
 
     def reanchor_revolute_fixture(
@@ -647,28 +677,43 @@ class ArticulationMixin:
         baseline_state: str | None = None,
         preserve_baseline_state: bool = True,
         cursor: SceneCursor | None = None,
+        publish_anchors: bool = True,
     ) -> dict[str, Any]:
         """Fast seed/plane/pixel re-anchoring of a registered revolute fixture after an unaligned epoch reset (es-pnh)."""
         fid = str(fixture_id)
+        if hinge_xyz_m is not None and not np.isfinite(np.asarray(hinge_xyz_m, dtype=np.float64).reshape(3)).all():
+            raise ValueError("hinge_xyz_m must contain 3 finite coordinates")
+        if panel_xyz_m is not None and not np.isfinite(np.asarray(panel_xyz_m, dtype=np.float64).reshape(3)).all():
+            raise ValueError("panel_xyz_m must contain 3 finite coordinates")
+        if closed_panel_normal_xyz is not None and not np.isfinite(np.asarray(closed_panel_normal_xyz, dtype=np.float64).reshape(3)).all():
+            raise ValueError("closed_panel_normal_xyz must contain 3 finite coordinates")
         rec = self.evaluator._resolve_record(cursor)
         if rec is None:
             return {"reanchored": False, "fixture_id": fid, "reason": "no_published_scene_revision"}
-        old_entry = self._revolute_baselines.get(fid)
+        with self.evaluator.store._lock:
+            old_entry = self._revolute_baselines.get(fid)
         old_hinge: tuple[float, float, float] | None = None
         old_panel: tuple[float, float, float] | None = None
         old_axis = "z"
         old_base_state = "closed"
         old_df: tuple[float, float] | None = None
         old_meta: dict[str, Any] = {}
+        same_epoch_old = False
         if old_entry is not None:
-            old_hinge = old_entry[0]
-            old_panel = old_entry[1]
             old_axis = str(old_entry[2])
             old_base_state = str(old_entry[4])
-            if len(old_entry) >= 6:
-                old_df = old_entry[5]
             if len(old_entry) >= 8 and isinstance(old_entry[7], Mapping):
                 old_meta = dict(old_entry[7])
+            same_epoch_old = (
+                int(old_entry[3]) == int(rec.cursor.epoch)
+                and old_meta.get("status") != "epoch_reset_vo_abstained"
+            )
+            # Never inherit stale prior-epoch world coordinates across an unaligned epoch reset!
+            if same_epoch_old:
+                old_hinge = old_entry[0]
+                old_panel = old_entry[1]
+                if len(old_entry) >= 6:
+                    old_df = old_entry[5]
 
         eff_axis = str(hinge_axis) if hinge_axis is not None else old_axis
         eff_state = (
@@ -684,7 +729,7 @@ class ArticulationMixin:
         if eff_hinge is None:
             return {"reanchored": False, "fixture_id": fid, "reason": "missing_hinge_xyz_m"}
 
-        # Resolve panel 3D reference from pixel UV, explicit 3D seed, or existing panel point
+        # Resolve panel 3D reference from pixel UV, explicit 3D seed, or existing same-epoch panel point
         eff_panel: tuple[float, float, float] | None = None
         base_plane_ang: float | None = None
         door_front_xy: tuple[float, float] | None = old_df
@@ -697,18 +742,24 @@ class ArticulationMixin:
                 hinge_axis=eff_axis,
                 baseline_state=eff_state,
                 cursor=rec.cursor,
+                publish_anchors=publish_anchors,
             )
             if ok_reg:
-                reg_entry = self._revolute_baselines[fid]
-                reg_meta = dict(reg_entry[7]) if (len(reg_entry) >= 8 and isinstance(reg_entry[7], Mapping)) else {}
-                reg_meta.update({"status": "active", "reanchored": True, "vo_transformed": False})
-                if closed_panel_normal_xyz is not None:
-                    cn = np.asarray(closed_panel_normal_xyz, dtype=np.float64).reshape(3)
-                    cn_n = float(np.linalg.norm(cn))
-                    if cn_n > 1e-6:
-                        cn = cn / cn_n
-                        reg_meta["closed_panel_normal_xyz"] = (round(float(cn[0]), 6), round(float(cn[1]), 6), round(float(cn[2]), 6))
-                self._revolute_baselines[fid] = (*reg_entry[:7], reg_meta)
+                with self.evaluator.store._lock:
+                    reg_entry = self._revolute_baselines[fid]
+                    reg_meta = dict(reg_entry[7]) if (len(reg_entry) >= 8 and isinstance(reg_entry[7], Mapping)) else {}
+                    reg_meta.update({"status": "active", "reanchored": True, "vo_transformed": False})
+                    reg_df = reg_entry[5]
+                    if closed_panel_normal_xyz is not None:
+                        cn = np.asarray(closed_panel_normal_xyz, dtype=np.float64).reshape(3)
+                        cn_n = float(np.linalg.norm(cn))
+                        if cn_n > 1e-6:
+                            cn = cn / cn_n
+                            reg_meta["closed_panel_normal_xyz"] = (round(float(cn[0]), 6), round(float(cn[1]), 6), round(float(cn[2]), 6))
+                            n2 = float(math.hypot(float(cn[0]), float(cn[1])))
+                            if n2 > 1e-6:
+                                reg_df = (float(cn[0] / n2), float(cn[1] / n2))
+                    self._revolute_baselines[fid] = (*reg_entry[:5], reg_df, reg_entry[6], reg_meta)
                 return {
                     "reanchored": True,
                     "fixture_id": fid,
@@ -768,24 +819,26 @@ class ArticulationMixin:
             "baseline_static_xyz": np.empty((0, 3), dtype=np.float32),
             "baseline_static_voxel_count": 0,
         }
-        self._revolute_baselines[fid] = (
-            eff_hinge,
-            eff_panel,
-            eff_axis,
-            int(rec.cursor.epoch),
-            eff_state,
-            door_front_xy,
-            base_plane_ang,
-            new_meta,
-        )
-        self.evaluator.register_affordance_anchor(
-            f"{fid}:hinge",
-            eff_hinge,
-            entity_id=fid,
-            kind="revolute_hinge",
-            cursor=rec.cursor,
-            metadata={"hinge_axis": eff_axis, "baseline_state": eff_state, "reanchored": True},
-        )
+        with self.evaluator.store._lock:
+            self._revolute_baselines[fid] = (
+                eff_hinge,
+                eff_panel,
+                eff_axis,
+                int(rec.cursor.epoch),
+                eff_state,
+                door_front_xy,
+                base_plane_ang,
+                new_meta,
+            )
+        if publish_anchors:
+            self.evaluator.register_affordance_anchor(
+                f"{fid}:hinge",
+                eff_hinge,
+                entity_id=fid,
+                kind="revolute_hinge",
+                cursor=rec.cursor,
+                metadata={"hinge_axis": eff_axis, "baseline_state": eff_state, "reanchored": True},
+            )
         return {
             "reanchored": True,
             "fixture_id": fid,
@@ -818,7 +871,9 @@ class ArticulationMixin:
     ) -> RevoluteArticulationVerdict:
         """Measure 3D swing angle of a registered revolute door/lid around its hinge axis."""
         rec = self.evaluator._resolve_record(cursor)
-        if rec is None or fixture_id not in self._revolute_baselines:
+        with self.evaluator.store._lock:
+            rev_entry = self._revolute_baselines.get(fixture_id)
+        if rec is None or rev_entry is None:
             cur = self.evaluator.store.snapshot().cursor
             return RevoluteArticulationVerdict(
                 decision="unavailable",
@@ -836,7 +891,6 @@ class ArticulationMixin:
                 missing_evidence=(f"revolute_baseline:{fixture_id}",),
             )
 
-        rev_entry = self._revolute_baselines[fixture_id]
         base_plane_ang: float | None = None
         rev_meta: dict[str, Any] = {}
         if len(rev_entry) >= 8 and isinstance(rev_entry[7], Mapping):
@@ -856,19 +910,54 @@ class ArticulationMixin:
             for v in (reanchor_hinge_xyz_m, reanchor_panel_xyz_m, reanchor_panel_pixel_uv, reanchor_closed_panel_normal_xyz)
         )
         if (rev_meta.get("status") == "epoch_reset_vo_abstained" or base_epoch != rec.cursor.epoch) and has_inline_reanchor:
-            ra_res = self.reanchor_revolute_fixture(
-                fixture_id,
-                hinge_xyz_m=reanchor_hinge_xyz_m,
-                camera_id=reanchor_camera_id,
-                panel_pixel_uv=reanchor_panel_pixel_uv,
-                panel_xyz_m=reanchor_panel_xyz_m,
-                closed_panel_normal_xyz=reanchor_closed_panel_normal_xyz,
-                cursor=rec.cursor,
-            )
-            if ra_res.get("reanchored"):
-                rev_entry = self._revolute_baselines[fixture_id]
-                hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy, base_plane_ang, raw_rm = rev_entry[:8]
-                rev_meta = dict(raw_rm)
+            if publish_anchors:
+                ra_res = self.reanchor_revolute_fixture(
+                    fixture_id,
+                    hinge_xyz_m=reanchor_hinge_xyz_m,
+                    camera_id=reanchor_camera_id,
+                    panel_pixel_uv=reanchor_panel_pixel_uv,
+                    panel_xyz_m=reanchor_panel_xyz_m,
+                    closed_panel_normal_xyz=reanchor_closed_panel_normal_xyz,
+                    cursor=rec.cursor,
+                    publish_anchors=True,
+                )
+                if ra_res.get("reanchored"):
+                    with self.evaluator.store._lock:
+                        rev_entry = self._revolute_baselines[fixture_id]
+                    hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy, base_plane_ang, raw_rm = rev_entry[:8]
+                    rev_meta = dict(raw_rm)
+            elif reanchor_hinge_xyz_m is not None and reanchor_panel_xyz_m is not None:
+                # Read-only ephemeral inline re-anchor (zero mutation to baselines or SceneStore!)
+                h_ep = np.asarray(reanchor_hinge_xyz_m, dtype=np.float64).reshape(3)
+                p_ep = np.asarray(reanchor_panel_xyz_m, dtype=np.float64).reshape(3)
+                if np.isfinite(h_ep).all() and np.isfinite(p_ep).all():
+                    lev_ep = (
+                        float(math.hypot(float(p_ep[0] - h_ep[0]), float(p_ep[1] - h_ep[1])))
+                        if hinge_axis == "z"
+                        else float(np.linalg.norm(p_ep - h_ep))
+                    )
+                    if lev_ep >= 0.03:
+                        hinge_xyz = (float(h_ep[0]), float(h_ep[1]), float(h_ep[2]))
+                        base_panel_xyz = (float(p_ep[0]), float(p_ep[1]), float(p_ep[2]))
+                        base_epoch = int(rec.cursor.epoch)
+                        door_front_xy = None
+                        base_plane_ang = None
+                        if reanchor_closed_panel_normal_xyz is not None:
+                            cn = np.asarray(reanchor_closed_panel_normal_xyz, dtype=np.float64).reshape(3)
+                            cn_n = float(np.linalg.norm(cn))
+                            if np.isfinite(cn).all() and cn_n > 1e-6:
+                                cn = cn / cn_n
+                                n2 = float(math.hypot(float(cn[0]), float(cn[1])))
+                                if n2 > 1e-6:
+                                    door_front_xy = (float(cn[0] / n2), float(cn[1] / n2))
+                        rev_meta = {
+                            **rev_meta,
+                            "status": "active",
+                            "reanchored": True,
+                            "vo_transformed": False,
+                            "baseline_static_xyz": np.empty((0, 3), dtype=np.float32),
+                            "baseline_static_voxel_count": 0,
+                        }
 
         if rev_meta.get("status") == "epoch_reset_vo_abstained":
             return RevoluteArticulationVerdict(
@@ -932,6 +1021,15 @@ class ArticulationMixin:
                 freshness_status=fresh_status,
                 reason="observation_not_fresh_for_revolute_query",
                 missing_evidence=tuple(fresh_missing),
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=tuple(fresh_missing),
+                    target_entity_id=fixture_id,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(base_panel_xyz[0], base_panel_xyz[1], base_panel_xyz[2] + 0.25),
+                    reason="Acquire a fresh calibrated observation of the revolute fixture before measuring opening angle.",
+                ),
                 metrics=fresh_metrics,
             )
 
@@ -1209,9 +1307,13 @@ class ArticulationMixin:
                 float(hinge_xyz[1] + r_lever * np.sin(cur_ang_world)),
                 float(base_panel_xyz[2]),
             )
-            # Tangent approach point 8cm off the panel along the swing tangent
-            tang_sign = 1.0 if delta_ang >= 0.0 else -1.0
-            tx, ty = -np.sin(cur_ang_world) * tang_sign, np.cos(cur_ang_world) * tang_sign
+            # Tangent approach point 8cm off the panel along the swing tangent (use door_front_xy when closed)
+            tx0, ty0 = float(-np.sin(cur_ang_world)), float(np.cos(cur_ang_world))
+            if abs(delta_ang) < float(closed_threshold_rad) and door_front_xy is not None:
+                tang_sign = 1.0 if (tx0 * float(door_front_xy[0]) + ty0 * float(door_front_xy[1])) >= 0.0 else -1.0
+            else:
+                tang_sign = 1.0 if delta_ang >= 0.0 else -1.0
+            tx, ty = tx0 * tang_sign, ty0 * tang_sign
             approach_pt = (float(cur_pt[0] + 0.08 * tx), float(cur_pt[1] + 0.08 * ty), float(cur_pt[2]))
             arc_sample_count = int(len(angles_arr))
         else:
@@ -1279,6 +1381,15 @@ class ArticulationMixin:
                     freshness_status=fresh_status,
                     reason="revolute_lid_occluded_or_missing_depth",
                     missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
+                    reobservation_hint=ReobservationHint(
+                        missing_evidence=(f"revolute_panel_depth:{fixture_id}",),
+                        target_entity_id=fixture_id,
+                        region_id=None,
+                        recommended_camera_role="mobile",
+                        recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                        recommended_viewpoint_xyz_m=(base_panel_xyz[0], base_panel_xyz[1], base_panel_xyz[2] + 0.25),
+                        reason="Re-observe horizontal-hinge lid arc around hinge axis from a clear viewpoint.",
+                    ),
                     metrics=fresh_metrics,
                 )
             delta_ang = _dominant_angular_cluster_median(angles_arr_h, half_width_rad=0.15)

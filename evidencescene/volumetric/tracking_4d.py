@@ -966,14 +966,16 @@ class DynamicTracker4D:
         for eid, st in entity_states_3d.items():
             if not hasattr(st, "obb") or not hasattr(st, "mean_lab"):
                 continue
+            mem = self._memory.get(eid)
             if st.visibility not in ("verified", "partial"):
+                if mem is not None and st.visibility in ("occluded", "out_of_fov"):
+                    mem.was_occluded_or_oof = True
                 continue
             local_sup_z = (
                 float(st.height.support_plane_z_m)
                 if (hasattr(st, "height") and st.height is not None and getattr(st.height, "support_plane_z_m", None) is not None)
                 else float(support_plane_z_m)
             )
-            mem = self._memory.get(eid)
             if mem is None:
                 self._memory[eid] = _EntityTrackMemory(
                     entity_id=eid,
@@ -984,7 +986,8 @@ class DynamicTracker4D:
                     last_centroid_xyz_m=tuple(float(v) for v in st.obb.center_xyz_m),
                 )
             else:
-                mem.last_centroid_xyz_m = tuple(float(v) for v in st.obb.center_xyz_m)
+                if mem.release_anchor_xyz_m is None:
+                    mem.last_centroid_xyz_m = tuple(float(v) for v in st.obb.center_xyz_m)
                 mem.support_plane_z_m = local_sup_z
 
     def notify_released(
@@ -1111,11 +1114,12 @@ class DynamicTracker4D:
                     mem.release_anchor_xyz_m = mem.last_centroid_xyz_m
 
             prev_sample = prev_samples[-1] if prev_samples else None
-            prev_c_arr = (
-                np.asarray(prev_sample.centroid_xyz_m, dtype=np.float64)
-                if prev_sample is not None
-                else np.asarray(mem.last_centroid_xyz_m, dtype=np.float64)
-            )
+            if is_settling and mem.release_anchor_xyz_m is not None and prev_sample is None:
+                prev_c_arr = np.asarray(mem.release_anchor_xyz_m, dtype=np.float64)
+            elif prev_sample is not None:
+                prev_c_arr = np.asarray(prev_sample.centroid_xyz_m, dtype=np.float64)
+            else:
+                prev_c_arr = np.asarray(mem.last_centroid_xyz_m, dtype=np.float64)
             dt_s = 1.0 / 30.0
             if (
                 prev_sample is not None
@@ -1173,11 +1177,34 @@ class DynamicTracker4D:
                     )
                     continue
 
-                if eff_roi["status"] in ("occluded", "out_of_fov"):
-                    # Honest: effector occluded -> do NOT hallucinate a false mid-flight drop!
+                if eff_roi["status"] != "empty_free":
+                    # Honest: only emit mid_flight_drop when effector ROI is positively observed_free!
                     continue
 
-                # Check if dropped object re-appeared on support plane below OR effector ROI is observed_free!
+                # Build other active entities' footprints so an unrelated tabletop twin is never mistaken for a dropped item
+                other_active_boxes: list[tuple[np.ndarray, np.ndarray]] = []
+                for o_eid, o_mem in self._memory.items():
+                    if o_eid == eid:
+                        continue
+                    o_lc = prev_lifecycles.get(o_eid)
+                    o_st_name = str(getattr(o_lc, "state", "")) if o_lc is not None else ""
+                    if o_st_name in ("held_by_effector", "missing_after_revisit"):
+                        continue
+                    other_active_boxes.append(
+                        (
+                            np.asarray(o_mem.last_centroid_xyz_m, dtype=np.float64),
+                            np.asarray(o_mem.extents_xyz_m, dtype=np.float64),
+                        )
+                    )
+
+                def _overlaps_other_active(c_xyz: Sequence[float]) -> bool:
+                    cx, cy = float(c_xyz[0]), float(c_xyz[1])
+                    for oc, oe in other_active_boxes:
+                        if abs(cx - float(oc[0])) <= max(0.04, 0.5 * float(oe[0]) + 0.025) and abs(cy - float(oc[1])) <= max(0.04, 0.5 * float(oe[1]) + 0.025):
+                            return True
+                    return False
+
+                # Check if dropped object re-appeared on support plane below while effector ROI is observed_free!
                 best_drop: dict[str, Any] | None = None
                 best_drop_score = -1.0
                 if fast_mode:
@@ -1201,7 +1228,7 @@ class DynamicTracker4D:
                         ref_lab_hist=mem.lab_hist,
                         ref_extents_xyz_m=mem.extents_xyz_m,
                     )
-                    if drop_roi["status"] == "cluster":
+                    if drop_roi["status"] == "cluster" and not _overlaps_other_active(drop_roi["centroid_xyz_m"]):
                         if float(np.linalg.norm(np.asarray(drop_roi["centroid_xyz_m"]) - eff_pos)) >= 0.055:
                             ls = _lab_similarity(mem.mean_lab, mem.lab_hist, drop_roi["mean_lab"], drop_roi["lab_hist"])
                             gs = obb_geometry_similarity(mem.extents_xyz_m, drop_roi["extents_xyz_m"])
@@ -1216,6 +1243,8 @@ class DynamicTracker4D:
                     for cand in _get_ws_clusters():
                         if float(np.linalg.norm(np.asarray(cand["centroid_xyz_m"]) - eff_pos)) < 0.055:
                             continue
+                        if _overlaps_other_active(cand["centroid_xyz_m"]):
+                            continue
                         c_mlab, c_lhist = _ensure_cluster_lab(cand)
                         ls = _lab_similarity(mem.mean_lab, mem.lab_hist, c_mlab, c_lhist)
                         gs = obb_geometry_similarity(mem.extents_xyz_m, cand["extents_xyz_m"])
@@ -1225,7 +1254,7 @@ class DynamicTracker4D:
                                 best_drop_score = sc
                                 best_drop = {**cand, "lab_sim": ls, "geom_sim": gs}
 
-                if eff_roi["status"] == "empty_free" or best_drop is not None:
+                if eff_roi["status"] == "empty_free":
                     drop_loc = best_drop["centroid_xyz_m"] if best_drop is not None else tuple(float(v) for v in eff_pos)
                     disp_drop = float(np.linalg.norm(np.asarray(drop_loc) - eff_pos)) if best_drop is not None else None
                     ev_drop = DynamicEvent4D(
@@ -1356,10 +1385,17 @@ class DynamicTracker4D:
             geom_sim = 0.0
             rejected_foreign = False
 
+            prev_was_occ = (
+                (prev_st is not None and getattr(prev_st, "visibility", None) in ("occluded", "out_of_fov"))
+                or (prev_lc is not None and getattr(prev_lc, "fov_status", None) in ("occluded", "out_of_fov"))
+            )
+            if prev_was_occ:
+                mem.was_occluded_or_oof = True
             is_creation_frame = (
                 len(prev_samples) == 0
                 and mem.observed_ticks == 0
                 and not mem.was_occluded_or_oof
+                and not prev_was_occ
                 and (prev_lc is None or prev_lc_state == "unknown")
             )
             if roi["status"] == "cluster":
@@ -1433,6 +1469,7 @@ class DynamicTracker4D:
                     }
                 elif roi["status"] == "empty_free":
                     updated_states_3d.pop(eid, None)
+                    self._memory.pop(eid, None)
                     lifecycle_updates[eid] = {
                         "state": "missing_after_revisit",
                         "world_xyz_m": mem.last_centroid_xyz_m,
@@ -1537,6 +1574,7 @@ class DynamicTracker4D:
                     mem.consecutive_still_steps += 1
                     if mem.consecutive_still_steps >= self.settle_consecutive_frames:
                         is_settling = False
+                        mem.release_anchor_xyz_m = None
                         new_lc_state = "relocated_verified"
                         new_reason = "post_release_settled_verified"
                         ev_s = DynamicEvent4D(
@@ -1689,14 +1727,20 @@ class DynamicTracker4D:
         intruder_list: list[dict[str, Any]] = []
         next_pending_mobile_intruders: list[tuple[np.ndarray, int]] = []
         if detect_intruders:
-            known_boxes = [
-                (
-                    eid,
-                    np.asarray(self._memory[eid].last_centroid_xyz_m, dtype=np.float64),
-                    np.asarray(self._memory[eid].extents_xyz_m, dtype=np.float64),
+            known_boxes = []
+            for eid, m_ent in self._memory.items():
+                lc_u = lifecycle_updates.get(eid)
+                lc_p = prev_lifecycles.get(eid)
+                eff_st = str(lc_u["state"]) if lc_u is not None else (str(getattr(lc_p, "state", "")) if lc_p is not None else "")
+                if eff_st in ("missing_after_revisit", "held_by_effector"):
+                    continue
+                known_boxes.append(
+                    (
+                        eid,
+                        np.asarray(m_ent.last_centroid_xyz_m, dtype=np.float64),
+                        np.asarray(m_ent.extents_xyz_m, dtype=np.float64),
+                    )
                 )
-                for eid in self._memory
-            ]
             for cand in _get_ws_clusters():
                 c_pos = np.asarray(cand["centroid_xyz_m"], dtype=np.float64)
                 c_ext = cand["extents_xyz_m"]

@@ -848,16 +848,41 @@ def _obb_xy_mask_on_grid(
     *,
     margin_xy_m: float = 0.0,
 ) -> np.ndarray:
-    """Evaluate oriented 2D XY membership on a ``(nx, ny)`` world coordinate meshgrid."""
+    """Evaluate oriented 2D XY membership on a ``(nx, ny)`` world coordinate meshgrid or 1D vectors."""
     c, ext, R = obb_spec
-    dx = gx - c[0]
-    dy = gy - c[1]
-    # Project horizontal displacement onto OBB local X/Y axes (columns 0 and 1 of R)
-    lx = dx * R[0, 0] + dy * R[1, 0]
-    ly = dx * R[0, 1] + dy * R[1, 1]
-    hx = max(1e-4, 0.5 * float(ext[0]) + float(margin_xy_m))
-    hy = max(1e-4, 0.5 * float(ext[1]) + float(margin_xy_m))
-    return (np.abs(lx) <= hx) & (np.abs(ly) <= hy)
+    m = float(margin_xy_m)
+    if abs(float(R[2, 2])) > 0.999:
+        dx = gx - c[0]
+        dy = gy - c[1]
+        lx = dx * R[0, 0] + dy * R[1, 0]
+        ly = dx * R[0, 1] + dy * R[1, 1]
+        hx = max(1e-4, 0.5 * float(ext[0]) + m)
+        hy = max(1e-4, 0.5 * float(ext[1]) + m)
+        return (np.abs(lx) <= hx) & (np.abs(ly) <= hy)
+    # 3D pitched/rolled OBB: exact 2D convex hull of all 8 projected corners with outward half-plane margin
+    hx0, hy0, hz0 = 0.5 * float(ext[0]), 0.5 * float(ext[1]), 0.5 * float(ext[2])
+    signs = np.array(
+        [[sx * hx0, sy * hy0, sz * hz0] for sx in (-1.0, 1.0) for sy in (-1.0, 1.0) for sz in (-1.0, 1.0)],
+        dtype=np.float64,
+    )
+    corners_xy = (signs @ R.T + c[None, :])[:, :2]
+    hull = _convex_hull_2d_ccw(corners_xy)
+    if hull is None:
+        hx_w = max(1e-4, 0.5 * float(np.sum(np.abs(R[0, :]) * ext)) + m)
+        hy_w = max(1e-4, 0.5 * float(np.sum(np.abs(R[1, :]) * ext)) + m)
+        return (np.abs(gx - c[0]) <= hx_w) & (np.abs(gy - c[1]) <= hy_w)
+    inside = np.ones(np.shape(gx), dtype=bool)
+    n_h = len(hull)
+    for i in range(n_h):
+        ax, ay = hull[i]
+        bx, by = hull[(i + 1) % n_h]
+        ex, ey = bx - ax, by - ay
+        elen = math.hypot(ex, ey)
+        if elen <= 1e-12:
+            continue
+        nx_e, ny_e = -ey / elen, ex / elen
+        inside &= ((gx - ax) * nx_e + (gy - ay) * ny_e) >= (-m - 1e-9)
+    return inside
 
 
 
@@ -925,11 +950,7 @@ def estimate_local_support_plane_z(
 
     if len(pts_all) > 0:
         if obb_spec is not None:
-            c, ext, R = obb_spec
-            rel_xy = pts_all[:, :2] - c[:2]
-            lx = rel_xy[:, 0] * R[0, 0] + rel_xy[:, 1] * R[1, 0]
-            ly = rel_xy[:, 0] * R[0, 1] + rel_xy[:, 1] * R[1, 1]
-            outside_obj = (np.abs(lx) > 0.5 * float(ext[0]) + 0.012) | (np.abs(ly) > 0.5 * float(ext[1]) + 0.012)
+            outside_obj = ~_obb_xy_mask_on_grid(obb_spec, pts_all[:, 0], pts_all[:, 1], margin_xy_m=0.012)
         else:
             outside_obj = np.hypot(pts_all[:, 0] - sx, pts_all[:, 1] - sy) >= float(inner_exclude_radius_m)
     else:
@@ -988,8 +1009,10 @@ def reconstruct_entity_geometry_from_rgbd(
     eff_radius = float(search_radius_m)
     grid_cx, grid_cy = sx, sy
     if obb_spec is not None:
-        c_obb, ext_obb, _ = obb_spec
-        half_diag_xy = 0.5 * float(np.hypot(ext_obb[0], ext_obb[1]))
+        c_obb, ext_obb, R_obb = obb_spec
+        half_x_w = 0.5 * float(np.sum(np.abs(R_obb[0, :]) * ext_obb))
+        half_y_w = 0.5 * float(np.sum(np.abs(R_obb[1, :]) * ext_obb))
+        half_diag_xy = float(np.hypot(half_x_w, half_y_w))
         # Ensure genuinely oversized OBBs are never truncated by the 14 cm default window
         eff_radius = min(0.35, max(eff_radius, half_diag_xy + float(obb_margin_xy_m) + 0.04))
         if float(np.hypot(c_obb[0] - sx, c_obb[1] - sy)) <= max(0.08, half_diag_xy + 0.03):
@@ -999,8 +1022,9 @@ def reconstruct_entity_geometry_from_rgbd(
     # Cap z_max relative to seed/OBB height so overhanging shelves/cabinets above a low object
     # do not overwrite the object's own 2.5D heightfield (approach corridor check catches them!).
     if obb_spec is not None:
-        obb_z_min = float(obb_spec[0][2] - 0.5 * obb_spec[1][2])
-        obb_z_max = float(obb_spec[0][2] + 0.5 * obb_spec[1][2])
+        half_z_w = 0.5 * float(np.sum(np.abs(obb_spec[2][2, :]) * obb_spec[1]))
+        obb_z_min = float(obb_spec[0][2] - half_z_w)
+        obb_z_max = float(obb_spec[0][2] + half_z_w)
         z_cap = min(support_plane_z_m + 0.35, max(support_plane_z_m + 0.10, obb_z_max + float(obb_margin_z_m), sz + 0.06))
     else:
         obb_z_min = None

@@ -339,6 +339,7 @@ class _RetainedObservation:
     cell_rgb: np.ndarray  # float32 (C, 3)
     cell_w: np.ndarray  # float64 (C,)
     pose_revision: int = 0
+    update_seq: int = 0
 
     def memory_bytes(self) -> int:
         total = self.cell_keys.nbytes + self.cell_pts.nbytes + self.cell_rgb.nbytes + self.cell_w.nbytes
@@ -475,6 +476,7 @@ class PersistentPlanarSurfaceReconstructor:
         self._base_last_ts = np.full(cap, -1, dtype=np.int64)
         self._last_ts = np.full(cap, -1, dtype=np.int64)
         self._last_update_seq = np.zeros(cap, dtype=np.int64)
+        self._slot_born_seq = np.zeros(cap, dtype=np.int64)
         self._free_space_conflicts = np.zeros(cap, dtype=np.int32)
 
         # Incrementally maintained fused cell values & dirty-tile caches
@@ -589,6 +591,7 @@ class PersistentPlanarSurfaceReconstructor:
         self._base_last_ts = np.concatenate((self._base_last_ts, np.full(pad, -1, dtype=np.int64)))
         self._last_ts = np.concatenate((self._last_ts, np.full(pad, -1, dtype=np.int64)))
         self._last_update_seq = np.concatenate((self._last_update_seq, np.zeros(pad, dtype=np.int64)))
+        self._slot_born_seq = np.concatenate((self._slot_born_seq, np.zeros(pad, dtype=np.int64)))
         self._free_space_conflicts = np.concatenate((self._free_space_conflicts, np.zeros(pad, dtype=np.int32)))
         self._fused_xyz = np.concatenate((self._fused_xyz, np.zeros((pad, 3), dtype=np.float64)), axis=0)
         self._fused_rgb = np.concatenate((self._fused_rgb, np.zeros((pad, 3), dtype=np.uint8)), axis=0)
@@ -712,6 +715,7 @@ class PersistentPlanarSurfaceReconstructor:
         self._base_last_ts[slot] = -1
         self._last_ts[slot] = -1
         self._last_update_seq[slot] = 0
+        self._slot_born_seq[slot] = 0
         self._free_space_conflicts[slot] = 0
         self._free_slots.append(slot)
 
@@ -800,6 +804,7 @@ class PersistentPlanarSurfaceReconstructor:
         self._base_last_ts[slot] = -1
         self._last_ts[slot] = -1
         self._last_update_seq[slot] = 0
+        self._slot_born_seq[slot] = int(self._update_seq)
         self._free_space_conflicts[slot] = 0
         self._key_to_slot[key] = slot
         self._ht_dirty = True
@@ -963,13 +968,15 @@ class PersistentPlanarSurfaceReconstructor:
         inlier_rgb = colors_rgb_u8[inlier_idx]
 
         uv = inlier_pts @ np.column_stack((self._basis_u, self._basis_v))
-        if self._uv_origin is None:
+        uv_origin = self._uv_origin
+        cand_plane_anchor: np.ndarray | None = None
+        if uv_origin is None:
             cell_size = self._config.mesh.cell_size_m
-            self._uv_origin = np.floor(np.median(uv, axis=0) / cell_size) * cell_size
+            uv_origin = np.floor(np.median(uv, axis=0) / cell_size) * cell_size
             mean_pt = np.mean(inlier_pts, axis=0)
-            self._plane_anchor_m = mean_pt - (float(mean_pt @ self._plane_normal) + self._plane_offset_m) * self._plane_normal
+            cand_plane_anchor = mean_pt - (float(mean_pt @ self._plane_normal) + self._plane_offset_m) * self._plane_normal
 
-        scaled = np.floor((uv - self._uv_origin[None, :]) / self._config.mesh.cell_size_m + 1e-9)
+        scaled = np.floor((uv - uv_origin[None, :]) / self._config.mesh.cell_size_m + 1e-9)
         if not np.isfinite(scaled).all() or np.any(np.abs(scaled) >= _CELL_COORD_LIMIT):
             return empty_k, empty_p, empty_c, empty_w, inlier_count, True
 
@@ -977,6 +984,11 @@ class PersistentPlanarSurfaceReconstructor:
         span = cells_i.max(axis=0) - cells_i.min(axis=0) + 1
         if int(span[0]) * int(span[1]) > self._config.mesh.maximum_grid_cells:
             return empty_k, empty_p, empty_c, empty_w, inlier_count, True
+
+        if self._uv_origin is None:
+            self._uv_origin = uv_origin
+            if cand_plane_anchor is not None:
+                self._plane_anchor_m = cand_plane_anchor
 
         # Per-sample geometric and RGB fusion weights.
         if (
@@ -1123,6 +1135,8 @@ class PersistentPlanarSurfaceReconstructor:
             slot = self._key_to_slot.get(key)
             if slot is None or not self._active[slot]:
                 continue
+            if int(self._slot_born_seq[slot]) > int(obs.update_seq):
+                continue
             w = float(obs.cell_w[i])
             self._win_obs_count[slot] = max(0, int(self._win_obs_count[slot]) - 1)
             if self._win_obs_count[slot] == 0:
@@ -1192,6 +1206,8 @@ class PersistentPlanarSurfaceReconstructor:
                 self._total_obs,
                 float(max_w),
                 int(old_obs.timestamp_ns),
+                self._slot_born_seq,
+                int(old_obs.update_seq),
             )
             if len(capped) > 0:
                 self._mark_slots_tiles_dirty(capped)
@@ -1201,6 +1217,8 @@ class PersistentPlanarSurfaceReconstructor:
         for i, key in enumerate(old_obs.cell_keys.tolist()):
             slot = self._key_to_slot.get(key)
             if slot is None or not self._active[slot]:
+                continue
+            if int(self._slot_born_seq[slot]) > int(old_obs.update_seq):
                 continue
             w = float(old_obs.cell_w[i])
             self._win_obs_count[slot] = max(0, int(self._win_obs_count[slot]) - 1)
@@ -1226,6 +1244,7 @@ class PersistentPlanarSurfaceReconstructor:
             self._base_xyz[slot] = new_base_xyz
             self._base_rgb[slot] = new_base_rgb.astype(np.float32)
             self._base_obs_count[slot] += 1
+            self._total_obs[slot] = int(self._base_obs_count[slot]) + int(self._win_obs_count[slot])
             if old_obs.timestamp_ns > self._base_last_ts[slot]:
                 self._base_last_ts[slot] = old_obs.timestamp_ns
 
@@ -1455,6 +1474,7 @@ class PersistentPlanarSurfaceReconstructor:
         obs.cell_rgb = new_rgb
         obs.cell_w = new_w
         obs.pose_revision += 1
+        obs.update_seq = int(self._update_seq)
 
         updated = self._add_window_contribution(
             new_keys,
@@ -2062,6 +2082,16 @@ class PersistentPlanarSurfaceReconstructor:
     ) -> SurfaceUpdateResult:
         assert plane_normal is not None and plane_offset_m is not None
 
+        prev_frame = self._coordinate_frame
+        prev_plane_normal = None if self._plane_normal is None else self._plane_normal.copy()
+        prev_plane_offset = self._plane_offset_m
+        prev_basis_u = None if self._basis_u is None else self._basis_u.copy()
+        prev_basis_v = None if self._basis_v is None else self._basis_v.copy()
+        prev_plane_anchor = None if self._plane_anchor_m is None else self._plane_anchor_m.copy()
+        prev_uv_origin = None if self._uv_origin is None else self._uv_origin.copy()
+        had_cam_cal = camera_id in self._camera_calibrations
+        prev_cam_cal = self._camera_calibrations.get(camera_id)
+
         if pending_reset:
             self._epoch += 1
             self._version += 1
@@ -2089,6 +2119,19 @@ class PersistentPlanarSurfaceReconstructor:
             selected_mask=selected_mask,
         )
         if budget_exceeded:
+            if not pending_reset:
+                self._coordinate_frame = prev_frame
+                self._plane_normal = prev_plane_normal
+                self._plane_offset_m = prev_plane_offset
+                self._basis_u = prev_basis_u
+                self._basis_v = prev_basis_v
+                self._plane_anchor_m = prev_plane_anchor
+                self._uv_origin = prev_uv_origin
+                if camera_calibration is not None:
+                    if had_cam_cal and prev_cam_cal is not None:
+                        self._camera_calibrations[camera_id] = prev_cam_cal
+                    else:
+                        self._camera_calibrations.pop(camera_id, None)
             committed, tentative = self._active_counts()
             return SurfaceUpdateResult(
                 accepted=False,
@@ -2137,6 +2180,7 @@ class PersistentPlanarSurfaceReconstructor:
             cell_rgb=cell_rgb,
             cell_w=cell_w,
             pose_revision=0,
+            update_seq=int(self._update_seq),
         )
         self._retained_observations[observation_id] = obs_rec
         while len(self._retained_observations) > self._config.max_retained_observations:

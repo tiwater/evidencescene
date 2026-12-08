@@ -9,9 +9,11 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from evidencescene.affordance.articulation import (
+    _extract_angular_modes,
     _fit_revolute_panel_tangent_xy,
     _mask_points_in_capsules_local,
 )
+from evidencescene.spatial_relations import ReobservationHint
 from evidencescene.spatial_state import SceneCursor
 
 
@@ -48,9 +50,8 @@ def _obb_camera_facing_face_and_normal(
     rot = np.asarray(obb.rotation_matrix(), dtype=np.float64).reshape(3, 3)
 
     if axis_hint is not None:
+        # Preserve caller's explicit signed axis direction (never flip caller's signed pull axis!)
         pull = _unit_vec3(axis_hint, (1.0, 0.0, 0.0))
-        if cam_pos is not None and float(np.dot(pull, cam_pos - c)) < 0.0:
-            pull = -pull
     else:
         # Choose horizontal face normal aligned with the camera (preferring thinner horizontal face = door/drawer front)
         cand_axes: list[tuple[float, np.ndarray]] = []
@@ -137,7 +138,7 @@ def run_unified_articulation_query(
             max_opening_angle_rad=max_opening_angle_rad,
             camera_ids=camera_ids,
             publish_anchors=publish_anchors,
-            reanchor_hinge_xyz_m=reanchor_hinge_xyz_m if reanchor_hinge_xyz_m is not None else hinge_xyz_m,
+            reanchor_hinge_xyz_m=reanchor_hinge_xyz_m,
             reanchor_panel_xyz_m=reanchor_panel_xyz_m,
             reanchor_panel_pixel_uv=reanchor_panel_pixel_uv,
             reanchor_camera_id=reanchor_camera_id,
@@ -199,6 +200,7 @@ def run_unified_articulation_query(
             max_travel_m=max_travel_m,
             camera_ids=camera_ids,
             publish_anchors=publish_anchors,
+            robot_link_capsules_world=robot_link_capsules_world,
         )
         p_dir = [round(float(pv.pull_normal_xy[0]), 6), round(float(pv.pull_normal_xy[1]), 6), 0.0] if pv.pull_normal_xy is not None else None
         return {
@@ -231,10 +233,10 @@ def run_unified_articulation_query(
     if rec is None:
         cur = self.evaluator.store.snapshot().cursor
         return {
-            "status": "ok",
+            "status": "unavailable",
             "fixture_id": fid,
             "kind": req_kind if req_kind != "auto" else "unknown",
-            "decision": "unavailable",
+            "state": "unavailable",
             "opening_angle_rad": None,
             "extension_m": None,
             "hinge_xyz_m": _round_vec3(hinge_xyz_m),
@@ -243,7 +245,7 @@ def run_unified_articulation_query(
             "pull_direction_xyz": None,
             "approach_xyz_m": None,
             "registered": False,
-            "scene_cursor": cur.to_dict(),
+            "cursor": cur.to_dict(),
             "freshness_status": "unknown",
             "reason": "no_published_scene_revision",
             "missing_evidence": ["scene_observation"],
@@ -251,10 +253,47 @@ def run_unified_articulation_query(
             "metrics": {},
         }
 
-    active_cams = list(rec.views.keys())
+    active_cams = self.evaluator._active_camera_ids_for_record(
+        rec,
+        camera_ids=camera_ids,
+        prefer_current_station=True,
+    )
     fresh_status, fresh_missing, fresh_metrics = self.evaluator._check_freshness(
         rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
     )
+    if fresh_status != "fresh":
+        return {
+            "status": "unknown",
+            "fixture_id": fid,
+            "kind": req_kind if req_kind != "auto" else "unknown",
+            "state": "unknown",
+            "opening_angle_rad": None,
+            "extension_m": None,
+            "hinge_xyz_m": _round_vec3(hinge_xyz_m),
+            "axis_xyz": _round_vec3(_unit_vec3(axis_xyz, (0.0, 0.0, 1.0))) if axis_xyz is not None else None,
+            "contact_xyz_m": None,
+            "pull_direction_xyz": None,
+            "approach_xyz_m": None,
+            "registered": False,
+            "cursor": rec.cursor.to_dict(),
+            "freshness_status": fresh_status,
+            "reason": "observation_not_fresh_for_articulation_query",
+            "missing_evidence": list(fresh_missing),
+            "reobservation_hint": asdict(
+                ReobservationHint(
+                    missing_evidence=tuple(fresh_missing),
+                    target_entity_id=fid,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=None,
+                    reason="Acquire a fresh calibrated observation before querying articulation state.",
+                )
+            ),
+            "metrics": dict(fresh_metrics),
+        }
+
+    self.evaluator._verify_registered_depths(rec, active_cams)
     snap_cur = rec.snapshot
     st_cur = (getattr(snap_cur, "entity_states_3d", None) or {}).get(fid)
     bound_ent = self.evaluator._bound_entities.get(fid)
@@ -267,10 +306,10 @@ def run_unified_articulation_query(
 
     if st_cur is None and bound_ent is None and hinge_xyz_m is None:
         return {
-            "status": "ok",
+            "status": "unavailable",
             "fixture_id": fid,
             "kind": req_kind if req_kind != "auto" else "unknown",
-            "decision": "unavailable",
+            "state": "unavailable",
             "opening_angle_rad": None,
             "extension_m": None,
             "hinge_xyz_m": None,
@@ -279,7 +318,7 @@ def run_unified_articulation_query(
             "pull_direction_xyz": None,
             "approach_xyz_m": None,
             "registered": False,
-            "scene_cursor": rec.cursor.to_dict(),
+            "cursor": rec.cursor.to_dict(),
             "freshness_status": fresh_status,
             "reason": f"articulated_entity_or_fixture_not_found:{fid}",
             "missing_evidence": [f"entity_state_or_fixture:{fid}"],
@@ -287,7 +326,46 @@ def run_unified_articulation_query(
             "metrics": dict(fresh_metrics),
         }
 
-    prim_cam = self.evaluator._select_primary_camera(rec) if active_cams else None
+    # Fail closed if the target entity is currently occluded / out_of_fov / unknown in the snapshot!
+    st_cur_vis = getattr(st_cur, "visibility", "verified") if st_cur is not None else None
+    if st_cur is not None and st_cur_vis not in ("verified", "partial"):
+        c_hint = (
+            tuple(float(v) for v in st_cur.obb.center_xyz_m)
+            if getattr(st_cur, "obb", None) is not None
+            else None
+        )
+        return {
+            "status": "unknown",
+            "fixture_id": fid,
+            "kind": req_kind if req_kind != "auto" else "unknown",
+            "state": "unknown",
+            "opening_angle_rad": None,
+            "extension_m": None,
+            "hinge_xyz_m": _round_vec3(hinge_xyz_m),
+            "axis_xyz": _round_vec3(_unit_vec3(axis_xyz, (0.0, 0.0, 1.0))) if axis_xyz is not None else None,
+            "contact_xyz_m": None,
+            "pull_direction_xyz": None,
+            "approach_xyz_m": None,
+            "registered": False,
+            "cursor": rec.cursor.to_dict(),
+            "freshness_status": fresh_status,
+            "reason": f"articulated_entity_{st_cur_vis}_requires_reobservation",
+            "missing_evidence": [f"unoccluded_entity_surface:{fid}"],
+            "reobservation_hint": asdict(
+                ReobservationHint(
+                    missing_evidence=(f"unoccluded_entity_surface:{fid}",),
+                    target_entity_id=fid,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(c_hint[0], c_hint[1], c_hint[2] + 0.25) if c_hint is not None else None,
+                    reason=f"Target articulated entity '{fid}' is currently {st_cur_vis}; acquire an unoccluded view.",
+                )
+            ),
+            "metrics": {**fresh_metrics, "entity_visibility": st_cur_vis},
+        }
+
+    prim_cam = active_cams[0] if active_cams else None
     cam_pos = np.asarray(rec.views[prim_cam].camera_position_m, dtype=np.float64).reshape(3) if prim_cam is not None else None
 
     c_cur: np.ndarray | None = None
@@ -302,9 +380,12 @@ def run_unified_articulation_query(
 
     c_bef: np.ndarray | None = None
     rot_bef: np.ndarray | None = None
-    if st_bef is not None and getattr(st_bef, "obb", None) is not None:
+    ext_bef: np.ndarray | None = None
+    st_bef_vis = getattr(st_bef, "visibility", "verified") if st_bef is not None else None
+    if st_bef is not None and st_bef_vis in ("verified", "partial") and getattr(st_bef, "obb", None) is not None:
         c_bef = np.asarray(st_bef.obb.center_array(), dtype=np.float64).reshape(3)
         rot_bef = np.asarray(st_bef.obb.rotation_matrix(), dtype=np.float64).reshape(3, 3)
+        ext_bef = np.asarray(st_bef.obb.extents_array(), dtype=np.float64).reshape(3)
 
     # Resolve articulation kind ("revolute" vs "prismatic") from hints & observed rigid motion
     d_rot_rad: float | None = None
@@ -331,7 +412,7 @@ def run_unified_articulation_query(
         if st_cur is not None and getattr(st_cur, "obb", None) is not None:
             contact_pt, _ = _obb_camera_facing_face_and_normal(st_cur.obb, cam_pos)
 
-        # Infer hinge edge from OBB if caller omitted hinge_xyz_m
+        # Infer hinge edge from OBB if caller omitted hinge_xyz_m (prefer stationary endpoint across before -> cur!)
         if h_pt is None and c_cur is not None and rot_cur is not None and ext_cur is not None:
             # Pick longest OBB axis orthogonal to rotation axis `ax`
             best_j = 0
@@ -343,7 +424,20 @@ def run_unified_articulation_query(
                 if span_j > best_span:
                     best_span = span_j
                     best_j = j
-            h_pt = c_cur - 0.5 * float(ext_cur[best_j]) * rot_cur[:, best_j]
+            end_neg = c_cur - 0.5 * float(ext_cur[best_j]) * rot_cur[:, best_j]
+            end_pos = c_cur + 0.5 * float(ext_cur[best_j]) * rot_cur[:, best_j]
+            if c_bef is not None and rot_bef is not None and ext_bef is not None:
+                best_jb = max(
+                    range(3),
+                    key=lambda j: float(np.linalg.norm(rot_bef[:, j] - float(np.dot(rot_bef[:, j], ax)) * ax)) * float(ext_bef[j]),
+                )
+                b_neg = c_bef - 0.5 * float(ext_bef[best_jb]) * rot_bef[:, best_jb]
+                b_pos = c_bef + 0.5 * float(ext_bef[best_jb]) * rot_bef[:, best_jb]
+                d_neg = min(float(np.linalg.norm(end_neg - b_neg)), float(np.linalg.norm(end_neg - b_pos)))
+                d_pos = min(float(np.linalg.norm(end_pos - b_neg)), float(np.linalg.norm(end_pos - b_pos)))
+                h_pt = end_neg if d_neg <= d_pos else end_pos
+            else:
+                h_pt = end_neg
 
         pull_vec: np.ndarray | None = None
         if h_pt is not None and c_cur is not None:
@@ -392,7 +486,7 @@ def run_unified_articulation_query(
                 float(ref_p[2] + 0.14),
             )
 
-            def _fit_views_ang(vws: Sequence[Any]) -> float | None:
+            def _fit_views_ang(vws: Sequence[Any], *, apply_robot_caps: bool) -> float | None:
                 chunks: list[np.ndarray] = []
                 for vw in vws:
                     roi = vw.project_aabb_to_pixel_roi(arc_aabb, pad_px=4)
@@ -404,14 +498,32 @@ def run_unified_articulation_query(
                 if not chunks:
                     return None
                 all_p = np.vstack(chunks)
-                if robot_link_capsules_world:
+                if apply_robot_caps and robot_link_capsules_world:
                     rob_m = _mask_points_in_capsules_local(all_p, robot_link_capsules_world, pad_m=0.020)
                     all_p = all_p[~rob_m]
-                fit = _fit_revolute_panel_tangent_xy(all_p, h_pt, ref_ang, r_lev, float(ref_p[2]))
-                return fit[0] if fit is not None else None
+                if len(all_p) < 24:
+                    return None
+                # Discover dominant panel angle around `h_pt` independently per frame so large swings (>16 deg) resolve cleanly!
+                dxy_v = all_p[:, :2] - h_pt[:2]
+                rs_v = np.hypot(dxy_v[:, 0], dxy_v[:, 1])
+                dz_v = np.abs(all_p[:, 2] - float(ref_p[2]))
+                band_v = (dz_v <= 0.12) & (rs_v >= max(0.03, 0.25 * r_lev)) & (rs_v <= r_box)
+                cand_angs: list[float] = []
+                if int(np.sum(band_v)) >= 12:
+                    ang_v = np.arctan2(dxy_v[band_v, 1], dxy_v[band_v, 0])
+                    cand_angs.extend(m[0] for m in _extract_angular_modes(ang_v, half_width_rad=0.15, min_count=6, max_modes=3))
+                cand_angs.append(ref_ang)
+                for a_try in cand_angs:
+                    fit = _fit_revolute_panel_tangent_xy(all_p, h_pt, a_try, r_lev, float(ref_p[2]))
+                    if fit is not None:
+                        return fit[0]
+                return None
 
-            ang_b = _fit_views_ang(list(rec_bef.views.values()))
-            ang_c = _fit_views_ang(list(rec.views.values()))
+            cur_views_sel = [rec.views[c] for c in active_cams if c in rec.views]
+            bef_cams_sel = self.evaluator._active_camera_ids_for_record(rec_bef, camera_ids=camera_ids, prefer_current_station=True)
+            bef_views_sel = [rec_bef.views[c] for c in bef_cams_sel if c in rec_bef.views]
+            ang_b = _fit_views_ang(bef_views_sel, apply_robot_caps=False)
+            ang_c = _fit_views_ang(cur_views_sel, apply_robot_caps=True)
             if ang_b is not None and ang_c is not None:
                 diff = abs(ang_c - ang_b)
                 if diff > math.pi:
@@ -436,11 +548,30 @@ def run_unified_articulation_query(
             missing_ev = ["before_cursor_or_registered_baseline"]
 
         approach_pt = (contact_pt + 0.08 * pull_vec) if (contact_pt is not None and pull_vec is not None) else None
+        reobs_rev = (
+            asdict(
+                ReobservationHint(
+                    missing_evidence=tuple(missing_ev),
+                    target_entity_id=fid,
+                    region_id=None,
+                    recommended_camera_role="mobile",
+                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                    recommended_viewpoint_xyz_m=(
+                        (float(contact_pt[0]), float(contact_pt[1]), float(contact_pt[2] + 0.25))
+                        if contact_pt is not None
+                        else None
+                    ),
+                    reason="Supply a baseline cursor or register the revolute fixture to measure opening angle.",
+                )
+            )
+            if decision == "unknown"
+            else None
+        )
         return {
-            "status": "ok",
+            "status": decision,
             "fixture_id": fid,
             "kind": "revolute",
-            "decision": decision,
+            "state": decision,
             "opening_angle_rad": round(float(opening_angle), 6) if opening_angle is not None else None,
             "extension_m": None,
             "hinge_xyz_m": _round_vec3(h_pt),
@@ -449,11 +580,11 @@ def run_unified_articulation_query(
             "pull_direction_xyz": _round_vec3(pull_vec),
             "approach_xyz_m": _round_vec3(approach_pt),
             "registered": False,
-            "scene_cursor": rec.cursor.to_dict(),
+            "cursor": rec.cursor.to_dict(),
             "freshness_status": fresh_status,
             "reason": reason,
             "missing_evidence": missing_ev,
-            "reobservation_hint": None,
+            "reobservation_hint": reobs_rev,
             "metrics": {
                 **fresh_metrics,
                 "measurement_method": method,
@@ -499,11 +630,30 @@ def run_unified_articulation_query(
         missing_ev = ["before_cursor_or_registered_baseline"]
 
     approach_pt = (contact_pt + 0.07 * pull_vec) if (contact_pt is not None and pull_vec is not None) else None
+    reobs_pri = (
+        asdict(
+            ReobservationHint(
+                missing_evidence=tuple(missing_ev),
+                target_entity_id=fid,
+                region_id=None,
+                recommended_camera_role="mobile",
+                recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
+                recommended_viewpoint_xyz_m=(
+                    (float(contact_pt[0]), float(contact_pt[1]), float(contact_pt[2] + 0.25))
+                    if contact_pt is not None
+                    else None
+                ),
+                reason="Supply a baseline cursor or register the prismatic fixture to measure extension.",
+            )
+        )
+        if decision == "unknown"
+        else None
+    )
     return {
-        "status": "ok",
+        "status": decision,
         "fixture_id": fid,
         "kind": "prismatic",
-        "decision": decision,
+        "state": decision,
         "opening_angle_rad": None,
         "extension_m": round(float(extension_m), 6) if extension_m is not None else None,
         "hinge_xyz_m": None,
@@ -512,11 +662,11 @@ def run_unified_articulation_query(
         "pull_direction_xyz": _round_vec3(pull_vec),
         "approach_xyz_m": _round_vec3(approach_pt),
         "registered": False,
-        "scene_cursor": rec.cursor.to_dict(),
+        "cursor": rec.cursor.to_dict(),
         "freshness_status": fresh_status,
         "reason": reason,
         "missing_evidence": missing_ev,
-        "reobservation_hint": None,
+        "reobservation_hint": reobs_pri,
         "metrics": {
             **fresh_metrics,
             "measurement_method": method,

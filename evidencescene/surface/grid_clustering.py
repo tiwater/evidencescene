@@ -71,12 +71,12 @@ def cluster_height_grid_2d(
         pts_c = (
             pts
             if (pts.flags.c_contiguous and pts.dtype in (np.float32, np.float64))
-            else np.ascontiguousarray(pts, dtype=np.float32)
+            else np.ascontiguousarray(pts, dtype=np.float32 if pts.dtype == np.float32 else np.float64)
         )
         h_c = (
             h_arr
             if (h_arr.flags.c_contiguous and h_arr.dtype in (np.float32, np.float64))
-            else np.ascontiguousarray(h_arr, dtype=np.float32)
+            else np.ascontiguousarray(h_arr, dtype=np.float32 if h_arr.dtype == np.float32 else np.float64)
         )
         exc_c = (
             None

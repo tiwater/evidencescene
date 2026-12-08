@@ -229,9 +229,9 @@ class BoundedVoxelSlotGrid:
             scene_pts = np.vstack(pts_parts) if len(pts_parts) > 1 else pts_parts[0]
             scene_rgb = np.vstack(rgb_parts) if len(rgb_parts) > 1 else rgb_parts[0]
             inv_v = 1.0 / self.voxel_size_m
-            ix = np.clip(np.floor((scene_pts[:, 0] - self.ws_min[0]) * inv_v).astype(np.int32), 0, self.nx - 1)
-            iy = np.clip(np.floor((scene_pts[:, 1] - self.ws_min[1]) * inv_v).astype(np.int32), 0, self.ny - 1)
-            iz = np.clip(np.floor((scene_pts[:, 2] - self.ws_min[2]) * inv_v).astype(np.int32), 0, self.nz - 1)
+            ix = np.clip(np.floor((scene_pts[:, 0].astype(np.float64) - float(self.ws_min[0])) * inv_v).astype(np.int32), 0, self.nx - 1)
+            iy = np.clip(np.floor((scene_pts[:, 1].astype(np.float64) - float(self.ws_min[1])) * inv_v).astype(np.int32), 0, self.ny - 1)
+            iz = np.clip(np.floor((scene_pts[:, 2].astype(np.float64) - float(self.ws_min[2])) * inv_v).astype(np.int32), 0, self.nz - 1)
             flat_idx = (ix * self.ny + iy) * self.nz + iz
 
             # Preserve exact first-seen point per voxel in cloud stream order.

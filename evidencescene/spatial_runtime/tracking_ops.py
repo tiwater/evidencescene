@@ -793,6 +793,7 @@ class TrackingVoMixin:
                     robot_states=rs_delta_t,
                     cause=cause,
                 )
+                self._apply_evicted_auto_entities_locked(evicted_auto_ids)
                 if snap.robot_states:
                     self._last_robot_link_capsules_world = self._snapshot_robot_capsules_locked(snap)
                 elif norm_robot_capsules:
@@ -988,6 +989,7 @@ class TrackingVoMixin:
                         cursor_kind="full_observation" if bool(retain_frames) else "ephemeral_substep",
                         cause=cause,
                     )
+                    self._apply_evicted_auto_entities_locked(evicted_fast_ids)
                     if snap.robot_states:
                         self._last_robot_link_capsules_world = self._snapshot_robot_capsules_locked(snap)
                     elif norm_robot_capsules:

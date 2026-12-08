@@ -140,19 +140,29 @@ def project_2d_part_hints_to_3d(
                 mask_2d = np.asarray(hint["mask"], dtype=bool)
             elif "bbox" in hint and hint["bbox"] is not None:
                 b = hint["bbox"]
-                bbox = (int(b[0]), int(b[1]), int(b[2]), int(b[3]))
+                if len(b) != 4 or not all(math.isfinite(float(x)) for x in b):
+                    continue
+                bbox = (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
             elif "point_uv" in hint and hint["point_uv"] is not None:
                 pt = hint["point_uv"]
+                if len(pt) < 2 or not (math.isfinite(float(pt[0])) and math.isfinite(float(pt[1]))):
+                    continue
                 pt_uv = (int(round(float(pt[0]))), int(round(float(pt[1]))))
             elif "normalized_point" in hint and hint["normalized_point"] is not None:
                 np_pt = hint["normalized_point"]
+                if len(np_pt) < 2 or not (math.isfinite(float(np_pt[0])) and math.isfinite(float(np_pt[1]))):
+                    continue
                 norm_pt = (float(np_pt[0]), float(np_pt[1]))
         elif isinstance(hint, np.ndarray) and hint.ndim == 2:
             mask_2d = hint.astype(bool)
         elif isinstance(hint, (tuple, list)) and len(hint) == 2:
+            if not (math.isfinite(float(hint[0])) and math.isfinite(float(hint[1]))):
+                continue
             pt_uv = (int(round(float(hint[0]))), int(round(float(hint[1]))))
         elif isinstance(hint, (tuple, list)) and len(hint) == 4:
-            bbox = (int(hint[0]), int(hint[1]), int(hint[2]), int(hint[3]))
+            if not all(math.isfinite(float(x)) for x in hint):
+                continue
+            bbox = (float(hint[0]), float(hint[1]), float(hint[2]), float(hint[3]))
         else:
             continue
 
@@ -162,6 +172,8 @@ def project_2d_part_hints_to_3d(
         view, pw, val = resolved
         h, w = view.depth_m.shape
         if norm_pt is not None:
+            if not (0.0 <= norm_pt[0] <= 1000.0 and 0.0 <= norm_pt[1] <= 1000.0):
+                continue
             pt_uv = (
                 int(np.clip(round(norm_pt[0] * (w - 1) / 1000.0), 0, w - 1)),
                 int(np.clip(round(norm_pt[1] * (h - 1) / 1000.0), 0, h - 1)),
@@ -172,14 +184,21 @@ def project_2d_part_hints_to_3d(
                 continue
             sel = val & mask_2d
         elif bbox is not None:
-            u0 = max(0, min(w - 1, bbox[0]))
-            v0 = max(0, min(h - 1, bbox[1]))
-            u1 = max(u0 + 1, min(w, bbox[2]))
-            v1 = max(v0 + 1, min(h, bbox[3]))
+            bx0, by0, bx1, by1 = bbox
+            if bx1 <= bx0 or by1 <= by0 or bx1 <= 0.0 or by1 <= 0.0 or bx0 >= float(w) or by0 >= float(h):
+                continue
+            u0 = max(0, int(math.floor(bx0)))
+            v0 = max(0, int(math.floor(by0)))
+            u1 = min(w, int(math.ceil(bx1)))
+            v1 = min(h, int(math.ceil(by1)))
+            if u0 >= u1 or v0 >= v1:
+                continue
             sel = np.zeros((h, w), dtype=bool)
             sel[v0:v1, u0:u1] = val[v0:v1, u0:u1]
         elif pt_uv is not None:
             u, v_px = pt_uv
+            if not (0 <= u < w and 0 <= v_px < h):
+                continue
             u0 = max(0, u - patch_radius_px)
             u1 = min(w, u + patch_radius_px + 1)
             v0 = max(0, v_px - patch_radius_px)
@@ -377,6 +396,8 @@ def detect_hollow_rim_geometry(
     gy0: float,
     pitch_m: float,
     support_plane_z_m: float,
+    obs: np.ndarray | None = None,
+    views: Sequence[Any] | None = None,
 ) -> HollowRimGeometry3D | None:
     """Detect whether a 3D foreground cluster is a hollow vessel and extract its 3D rim ring.
 
@@ -415,20 +436,74 @@ def detect_hollow_rim_geometry(
     perim = r_norm >= 0.60
     inner = r_norm <= 0.42
     rim_z = float(np.percentile(zs[perim], 80)) if perim.any() else float(np.percentile(zs, 85))
+    inner_observed = False
     if inner.sum() >= 6:
         center_z = float(np.percentile(zs[inner], 50))
+        inner_observed = True
+    elif obs is not None:
+        # Check whether the interior core is genuinely observed low (e.g. exposed support floor) vs occluded/unobserved
+        nx_g, ny_g = zmax.shape
+        gx_c = gx0 + (np.arange(nx_g, dtype=np.float64) + 0.5) * pitch_m
+        gy_c = gy0 + (np.arange(ny_g, dtype=np.float64) + 0.5) * pitch_m
+        dist_grid = np.hypot(gx_c[:, None] - cx, gy_c[None, :] - cy)
+        in_obs = obs & (dist_grid <= 0.42 * r_max)
+        if int(np.sum(in_obs)) >= 4:
+            in_zs = zmax[in_obs]
+            in_zs = in_zs[np.isfinite(in_zs)]
+            if len(in_zs) >= 4:
+                center_z = float(np.percentile(in_zs, 50))
+                inner_observed = True
+            else:
+                center_z = rim_z
+        else:
+            center_z = rim_z
+        # Oblique-view hollow mouth check: when the deep floor is self-shadowed by the front wall (`~obs`),
+        # positively verify hollowness if calibrated camera rays penetrate strictly behind `(cx, cy, rim_z - 14 mm)`!
+        if not inner_observed and views:
+            probe_z = float(rim_z - 0.014)
+            dr_p = 0.22 * r_max
+            mouth_probes = (
+                (cx, cy, probe_z),
+                (cx + dr_p, cy, probe_z),
+                (cx - dr_p, cy, probe_z),
+                (cx, cy + dr_p, probe_z),
+                (cx, cy - dr_p, probe_z),
+            )
+            free_hits = 0
+            for mp in mouth_probes:
+                p_arr = np.array(mp, dtype=np.float64)
+                for vw in views:
+                    pr = vw.project_world_to_pixel(p_arr)
+                    if pr is None:
+                        continue
+                    uf_m, vf_m, z_exp_m = pr
+                    if not (0.0 <= uf_m < float(vw.image_width) and 0.0 <= vf_m < float(vw.image_height)):
+                        continue
+                    ui_m = min(vw.image_width - 1, max(0, int(round(uf_m))))
+                    vi_m = min(vw.image_height - 1, max(0, int(round(vf_m))))
+                    if (vw.is_pixel_valid(ui_m, vi_m) and float(vw.depth_m[vi_m, ui_m]) > z_exp_m + 0.010) or vw.is_far_plane_free_pixel(ui_m, vi_m):
+                        free_hits += 1
+                        break
+            if free_hits >= 2:
+                center_z = float(support_plane_z_m)
+                inner_observed = True
     else:
-        # Interior cells completely below support_z + 0.008 (empty hollow hole!)
+        # Legacy fallback when caller does not supply `obs`
         center_z = support_plane_z_m
+        inner_observed = True
     depression = max(0.0, rim_z - center_z)
     rim_band = zs >= (rim_z - 0.018)
     rim_r = float(np.median(rs[rim_band])) if rim_band.any() else 0.85 * r_max
 
-    # Measure true thin-wall thickness per angular sector (immune to elliptical aspect ratio!)
+    # Measure true thin-wall thickness and angular coverage per sector (immune to elliptical aspect ratio!)
     sec_wall_ts: list[float] = []
+    rim_sectors_covered = 0
     for sid in range(n_sec):
         sm = rim_band & (sec_ids == sid)
-        if int(np.sum(sm)) >= 3:
+        cnt_s = int(np.sum(sm))
+        if cnt_s >= 2:
+            rim_sectors_covered += 1
+        if cnt_s >= 3:
             r_s = rs[sm]
             w_s = float(np.percentile(r_s, 90) - np.percentile(r_s, 10)) + float(pitch_m)
             sec_wall_ts.append(float(np.clip(w_s, 0.005, 0.040)))
@@ -438,7 +513,7 @@ def detect_hollow_rim_geometry(
         wall_t = float(np.clip(np.percentile(rs[rim_band], 90) - np.percentile(rs[rim_band], 10), 0.006, 0.030))
     else:
         wall_t = 0.012
-    is_hollow = depression >= 0.014 and r_max >= 0.042
+    is_hollow = bool(inner_observed and depression >= 0.014 and r_max >= 0.042 and rim_sectors_covered >= 10)
     return HollowRimGeometry3D(
         center_xy_m=(cx, cy),
         rim_radius_m=rim_r,

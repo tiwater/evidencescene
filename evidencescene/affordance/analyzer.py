@@ -348,30 +348,47 @@ class AffordanceAnalyzer(ArticulationMixin):
         pitch_m: float = 0.004,
         min_height_m: float = 0.020,
         max_candidates: int = 8,
+        robot_link_capsules_world: Sequence[Any] | None = None,
     ) -> list[PriorConsistentCandidate3D]:
         """Segment tabletop 3D foreground clusters and return those physically consistent with a prior.
 
-        Purely geometric and oracle-free: enables upstream orchestrators (e.g., SIRA) to
+        Purely geometric and oracle-free: enables upstream orchestrators to
         run evidence-guided visual re-verification or closed-loop recovery when an initial
         VLM grounding triggers a ``prior_consistency.status == "conflict"``.
         """
         rec = self.evaluator._resolve_record(cursor)
         spec = prior_spec if prior_spec is not None else self.registry.resolve(prior_label_or_spec_id)
-        if rec is None or spec is None:
+        if rec is None or spec is None or not rec.views:
             return []
 
+        from evidencescene.affordance.articulation import _mask_points_in_capsules_local
+
+        active_cams = list(rec.views.keys())
+        self.evaluator._verify_registered_depths(rec, active_cams)
         primary_cam = self.evaluator._select_primary_camera(rec)
         primary_view = rec.views[primary_cam]
+        eff_robot_caps = self.evaluator._resolve_effective_robot_capsules(robot_link_capsules_world)
+
         first_region = next(iter(self.evaluator._regions.values()), None)
-        support_z = (
-            first_region.support_plane_z_m
-            if first_region is not None
-            else estimate_support_plane_z(
-                primary_view.depth_to_world()[primary_view.effective_valid_mask()],
+        if first_region is not None:
+            support_z = float(first_region.support_plane_z_m)
+        else:
+            sup_chunks: list[np.ndarray] = []
+            for vw in rec.views.values():
+                val_s = vw.effective_valid_mask()
+                if val_s.any():
+                    pts_s = vw.depth_to_world()[val_s]
+                    if eff_robot_caps and len(pts_s) > 0:
+                        pts_s = pts_s[~_mask_points_in_capsules_local(pts_s, eff_robot_caps, pad_m=0.020)]
+                    if len(pts_s) > 0:
+                        sup_chunks.append(pts_s)
+            if not sup_chunks:
+                return []
+            support_z = estimate_support_plane_z(
+                np.vstack(sup_chunks),
                 workspace_xy=self.evaluator._workspace_bounds_xy_m,
-                open_backdrop=bool(getattr(primary_view, "far_plane_is_free_space", False)),
+                open_backdrop=any(bool(getattr(vw, "far_plane_is_free_space", False)) for vw in rec.views.values()),
             )
-        )
 
         x0, x1, y0, y1 = self.evaluator._workspace_bounds_xy_m
         nx = max(16, int(np.ceil((x1 - x0) / pitch_m)))
@@ -384,6 +401,10 @@ class AffordanceAnalyzer(ArticulationMixin):
             if not val.any():
                 continue
             pts = pw[val]
+            if eff_robot_caps and len(pts) > 0:
+                pts = pts[~_mask_points_in_capsules_local(pts, eff_robot_caps, pad_m=0.020)]
+                if len(pts) == 0:
+                    continue
             in_ws = (
                 (pts[:, 0] >= x0)
                 & (pts[:, 0] < x1)

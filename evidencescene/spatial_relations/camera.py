@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 import hashlib
 import math
@@ -43,6 +44,47 @@ def depth_m_to_uint16_mm(depth_m: np.ndarray) -> np.ndarray:
     return mm
 
 
+def masked_depth_m_to_uint16_mm(
+    depth_m: np.ndarray,
+    *,
+    min_depth_m: float = 0.02,
+    max_depth_m: float = 5.0,
+    valid_mask: np.ndarray | None = None,
+    exclude_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """Quantize metric depth to uint16 millimeters while zeroing masked, excluded, or out-of-range pixels."""
+    d = np.asarray(depth_m)
+    mm = depth_m_to_uint16_mm(d)
+    mask = np.isfinite(d) & (d >= float(min_depth_m)) & (d <= float(max_depth_m))
+    if valid_mask is not None:
+        mask &= np.asarray(valid_mask, dtype=bool)
+    if exclude_mask is not None:
+        mask &= ~np.asarray(exclude_mask, dtype=bool)
+    return np.where(mask, mm, np.uint16(0))
+
+
+def compute_camera_calibration_id(
+    intrinsics_matrix: np.ndarray,
+    camera_position_m: Sequence[float],
+    camera_quaternion_wxyz: Sequence[float],
+    *,
+    image_height: int,
+    image_width: int,
+    camera_convention: str = "opencv",
+) -> str:
+    """Compute a collision-resistant SHA-256 calibration fingerprint including resolution and axis convention."""
+    payload = np.concatenate(
+        [
+            np.asarray(intrinsics_matrix, dtype=np.float64).reshape(9),
+            np.asarray(camera_position_m, dtype=np.float64).reshape(3),
+            np.asarray(camera_quaternion_wxyz, dtype=np.float64).reshape(4),
+            np.asarray([float(image_height), float(image_width)], dtype=np.float64),
+        ]
+    )
+    conv_b = str(camera_convention).strip().lower().encode("ascii", errors="replace")
+    return hashlib.sha256(payload.tobytes() + b"|" + conv_b).hexdigest()
+
+
 
 @dataclass(frozen=True)
 class CalibratedCameraObservation:
@@ -66,6 +108,7 @@ class CalibratedCameraObservation:
     distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
     already_rectified: bool = False
     far_plane_is_free_space: bool = False
+    has_rgb: bool = True
     _finite_fg_count_cache: int | None = field(default=None, init=False, repr=False, compare=False)
     _rot_wc_cache: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 
@@ -153,6 +196,7 @@ class CalibratedCameraObservation:
         object.__setattr__(self, "distortion_coeffs", dist_out)
         object.__setattr__(self, "already_rectified", rect_flag)
         object.__setattr__(self, "far_plane_is_free_space", bool(self.far_plane_is_free_space))
+        object.__setattr__(self, "has_rgb", bool(self.has_rgb))
 
     def to_calibrated_frame(self) -> Any:
         from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
@@ -183,7 +227,8 @@ class CalibratedCameraObservation:
         from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 
         cf = CalibratedRGBDFrame.from_any(frame).rectified()
-        rgb = cf.rgb_u8 if cf.rgb_u8 is not None else np.zeros((cf.height, cf.width, 3), dtype=np.uint8)
+        has_rgb = cf.rgb_u8 is not None
+        rgb = cf.rgb_u8 if has_rgb else np.zeros((cf.height, cf.width, 3), dtype=np.uint8)
         return cls(
             camera_id=cf.camera_id,
             observation_id=cf.observation_id or f"{cf.camera_id}_{cf.observation_ns or 0}",
@@ -203,6 +248,7 @@ class CalibratedCameraObservation:
             distortion_coeffs=(),
             already_rectified=True,
             far_plane_is_free_space=bool(cf.far_plane_is_free_space),
+            has_rgb=has_rgb,
         )
 
     @classmethod
@@ -225,8 +271,26 @@ class CalibratedCameraObservation:
         camera_role: str = "general",
         exclude_mask: np.ndarray | None = None,
         far_plane_is_free_space: bool = False,
+        has_rgb: bool = True,
     ) -> CalibratedCameraObservation:
         """Construct an immutable observation reusing already-pinned read-only image buffers without copying."""
+        pos = tuple(float(v) for v in camera_position_m)
+        quat = tuple(float(v) for v in camera_quaternion_wxyz)
+        if len(pos) != 3 or not np.isfinite(pos).all():
+            raise ValueError("Invalid 3D camera position")
+        if len(quat) != 4 or not np.isfinite(quat).all() or float(np.linalg.norm(quat)) <= 1e-12:
+            raise ValueError("Invalid camera quaternion")
+        if (
+            intrinsics_matrix.shape != (3, 3)
+            or not np.isfinite(intrinsics_matrix).all()
+            or intrinsics_matrix[0, 0] <= 0
+            or intrinsics_matrix[1, 1] <= 0
+        ):
+            raise ValueError("Invalid 3x3 camera intrinsics matrix")
+        if camera_convention not in ("opengl", "opencv"):
+            raise ValueError("camera_convention must be 'opengl' or 'opencv'")
+        if not (np.isfinite(min_depth_m) and np.isfinite(max_depth_m) and 0.0 < float(min_depth_m) < float(max_depth_m)):
+            raise ValueError("Invalid depth range bounds")
         if rgb.flags.writeable or depth_m.flags.writeable or intrinsics_matrix.flags.writeable:
             return cls(
                 camera_id=camera_id,
@@ -234,8 +298,8 @@ class CalibratedCameraObservation:
                 rgb=rgb,
                 depth_m=depth_m,
                 intrinsics_matrix=intrinsics_matrix,
-                camera_position_m=camera_position_m,
-                camera_quaternion_wxyz=camera_quaternion_wxyz,
+                camera_position_m=pos,
+                camera_quaternion_wxyz=quat,
                 sensor_clock_id=sensor_clock_id,
                 observation_ns=observation_ns,
                 camera_convention=camera_convention,
@@ -245,6 +309,7 @@ class CalibratedCameraObservation:
                 camera_role=camera_role,
                 exclude_mask=exclude_mask,
                 far_plane_is_free_space=bool(far_plane_is_free_space),
+                has_rgb=bool(has_rgb),
             )
         if valid_mask is not None and valid_mask.flags.writeable:
             valid_mask = valid_mask.copy()
@@ -258,8 +323,8 @@ class CalibratedCameraObservation:
         object.__setattr__(obj, "rgb", rgb)
         object.__setattr__(obj, "depth_m", depth_m)
         object.__setattr__(obj, "intrinsics_matrix", intrinsics_matrix)
-        object.__setattr__(obj, "camera_position_m", tuple(float(v) for v in camera_position_m))
-        object.__setattr__(obj, "camera_quaternion_wxyz", tuple(float(v) for v in camera_quaternion_wxyz))
+        object.__setattr__(obj, "camera_position_m", pos)
+        object.__setattr__(obj, "camera_quaternion_wxyz", quat)
         object.__setattr__(obj, "sensor_clock_id", str(sensor_clock_id))
         object.__setattr__(obj, "observation_ns", int(observation_ns) if observation_ns is not None else None)
         object.__setattr__(obj, "camera_convention", str(camera_convention))
@@ -271,6 +336,7 @@ class CalibratedCameraObservation:
         object.__setattr__(obj, "distortion_coeffs", ())
         object.__setattr__(obj, "already_rectified", True)
         object.__setattr__(obj, "far_plane_is_free_space", bool(far_plane_is_free_space))
+        object.__setattr__(obj, "has_rgb", bool(has_rgb))
         object.__setattr__(obj, "_finite_fg_count_cache", None)
         object.__setattr__(obj, "_rot_wc_cache", None)
         return obj
@@ -302,18 +368,19 @@ class CalibratedCameraObservation:
 
     @property
     def depth_mm(self) -> np.ndarray:
-        return depth_m_to_uint16_mm(self.depth_m)
+        mm = depth_m_to_uint16_mm(self.depth_m)
+        return np.where(self.effective_valid_mask(), mm, np.uint16(0))
 
     @property
     def calibration_id(self) -> str:
-        payload = np.concatenate(
-            [
-                self.intrinsics_matrix.ravel(),
-                np.asarray(self.camera_position_m, dtype=np.float64),
-                np.asarray(self.camera_quaternion_wxyz, dtype=np.float64),
-            ]
+        return compute_camera_calibration_id(
+            self.intrinsics_matrix,
+            self.camera_position_m,
+            self.camera_quaternion_wxyz,
+            image_height=self.image_height,
+            image_width=self.image_width,
+            camera_convention=self.camera_convention,
         )
-        return hashlib.sha256(payload.tobytes()).hexdigest()
 
     @property
     def intrinsics_tuple(self) -> tuple[float, float, float, float]:

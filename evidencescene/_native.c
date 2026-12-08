@@ -319,7 +319,11 @@ static ThreadScratch *get_scratch(void) {
     return s;
 }
 #else
-static ThreadScratch g_win_scratch = {0};
+#if defined(_MSC_VER)
+static __declspec(thread) ThreadScratch g_win_scratch = {0};
+#else
+static _Thread_local ThreadScratch g_win_scratch = {0};
+#endif
 static ThreadScratch *get_scratch(void) {
     return &g_win_scratch;
 }
@@ -1122,6 +1126,12 @@ static PyObject *py_surfel_general_update(PyObject *self, PyObject *args) {
     got_old_sup = 1;
 
     Py_ssize_t v_old = old_sup_buf.len / (Py_ssize_t)sizeof(int64_t);
+    if (num_cams < 0 || max_voxels < 0 ||
+        old_k_buf.len < v_old * 3 * (Py_ssize_t)sizeof(int64_t) ||
+        old_s_buf.len < v_old * 3 * (Py_ssize_t)sizeof(double)) {
+        PyErr_SetString(PyExc_ValueError, "surfel_general_update buffer size mismatch");
+        goto cleanup;
+    }
     const int64_t *old_keys = (const int64_t *)old_k_buf.buf;
     const double *old_sums = (const double *)old_s_buf.buf;
     const int64_t *old_sup = (const int64_t *)old_sup_buf.buf;
@@ -1136,6 +1146,10 @@ static PyObject *py_surfel_general_update(PyObject *self, PyObject *args) {
 
     num_old_cams = PySequence_Size(old_cams_seq);
     if (num_old_cams < 0) goto cleanup;
+    if (num_old_cams > num_cams) {
+        PyErr_SetString(PyExc_ValueError, "surfel_general_update num_old_cams exceeds num_cams");
+        goto cleanup;
+    }
     if (num_old_cams > 0) {
         if (num_old_cams <= 16) {
             memset(stack_old_cam_bufs, 0, (size_t)num_old_cams * sizeof(Py_buffer));
@@ -1152,6 +1166,10 @@ static PyObject *py_surfel_general_update(PyObject *self, PyObject *args) {
             int rc = PyObject_GetBuffer(item, &old_cam_bufs[c], PyBUF_SIMPLE | PyBUF_C_CONTIGUOUS);
             Py_DECREF(item);
             if (rc < 0) goto cleanup;
+            if (old_cam_bufs[c].len < v_old * (Py_ssize_t)sizeof(int64_t)) {
+                PyErr_SetString(PyExc_ValueError, "surfel_general_update old_cam buffer shorter than v_old");
+                goto cleanup;
+            }
             old_cam_ptrs[c] = (const int64_t *)old_cam_bufs[c].buf;
         }
     }
@@ -1176,6 +1194,11 @@ static PyObject *py_surfel_general_update(PyObject *self, PyObject *args) {
             Py_DECREF(tup);
             goto cleanup;
         }
+        if (cam_slot < 0 || cam_slot >= (long)num_cams) {
+            Py_DECREF(tup);
+            PyErr_SetString(PyExc_IndexError, "surfel_general_update cam_slot out of range");
+            goto cleanup;
+        }
         events[s].cam_slot = (int)cam_slot;
         events[s].sign = (int)sign;
         int rc1 = PyObject_GetBuffer(k_obj, &events[s].k_buf, PyBUF_SIMPLE | PyBUF_C_CONTIGUOUS);
@@ -1193,6 +1216,11 @@ static PyObject *py_surfel_general_update(PyObject *self, PyObject *args) {
         events[s].keys = (const int64_t *)events[s].k_buf.buf;
         events[s].centroids = (const double *)events[s].c_buf.buf;
         events[s].n = events[s].k_buf.len / (3 * (Py_ssize_t)sizeof(int64_t));
+        if (events[s].c_buf.len < events[s].n * 3 * (Py_ssize_t)sizeof(double) ||
+            (events[s].has_rgb && events[s].r_buf.len < events[s].n * 3 * (Py_ssize_t)sizeof(float))) {
+            PyErr_SetString(PyExc_ValueError, "surfel_general_update staged event buffer size mismatch");
+            goto cleanup;
+        }
         total_keys += events[s].n;
     }
 
@@ -1764,6 +1792,14 @@ static PyObject *py_snapshot_select(PyObject *self, PyObject *args) {
     }
 
     Py_ssize_t n = sup_buf.len / (Py_ssize_t)sizeof(int64_t);
+    if (max_points < 0 ||
+        k_buf.len < n * 3 * (Py_ssize_t)sizeof(int64_t) ||
+        s_buf.len < n * 3 * (Py_ssize_t)sizeof(double) ||
+        cam_buf.len < n * (Py_ssize_t)sizeof(int64_t) ||
+        (with_rgb && rgb_buf.len < n * 3 * (Py_ssize_t)sizeof(float))) {
+        PyErr_SetString(PyExc_ValueError, "snapshot_select invalid max_points or buffer size mismatch");
+        goto cleanup;
+    }
     const int64_t *keys = (const int64_t *)k_buf.buf;
     const double *sums = (const double *)s_buf.buf;
     const int64_t *sup = (const int64_t *)sup_buf.buf;
@@ -1820,8 +1856,8 @@ static PyObject *py_snapshot_select(PyObject *self, PyObject *args) {
             if (sup[i] >= min_support) sel_indices[j++] = i;
         }
     } else {
-        uint64_t span_c = (uint64_t)(c_max - c_min) + 1ULL;
-        uint64_t span_s = (uint64_t)(s_max - s_min) + 1ULL;
+        uint64_t span_c = ((uint64_t)c_max - (uint64_t)c_min) + 1ULL;
+        uint64_t span_s = ((uint64_t)s_max - (uint64_t)s_min) + 1ULL;
         if (span_c <= 4096ULL && span_s <= 4096ULL && span_c * span_s <= 4096ULL) {
             size_t nb = (size_t)(span_c * span_s);
             Py_ssize_t hist[4096];
@@ -1829,7 +1865,7 @@ static PyObject *py_snapshot_select(PyObject *self, PyObject *args) {
             memset(hist, 0, nb * sizeof(Py_ssize_t));
             for (Py_ssize_t i = 0; i < n; i++) {
                 if (sup[i] >= min_support) {
-                    size_t b = (size_t)((uint64_t)(c_max - cams[i]) * span_s + (uint64_t)(s_max - sup[i]));
+                    size_t b = (size_t)(((uint64_t)c_max - (uint64_t)cams[i]) * span_s + ((uint64_t)s_max - (uint64_t)sup[i]));
                     hist[b]++;
                 }
             }
@@ -1847,7 +1883,7 @@ static PyObject *py_snapshot_select(PyObject *self, PyObject *args) {
             }
             for (Py_ssize_t i = 0; i < n; i++) {
                 if (sup[i] >= min_support) {
-                    size_t b = (size_t)((uint64_t)(c_max - cams[i]) * span_s + (uint64_t)(s_max - sup[i]));
+                    size_t b = (size_t)(((uint64_t)c_max - (uint64_t)cams[i]) * span_s + ((uint64_t)s_max - (uint64_t)sup[i]));
                     if (b < b_cut) {
                         sel_indices[offsets[b]++] = i;
                     } else if (b == b_cut && rem_in_cut > 0) {
@@ -2170,8 +2206,8 @@ static PyObject *py_select_existing_points_shadow(PyObject *self, PyObject *cons
     /* Build priority array only when needed (homogeneous or bucketed or qsort) */
     int homogeneous = (c_min == c_max && v_min == v_max);
     if (!homogeneous) {
-        uint64_t span_v = (uint64_t)(v_max - v_min) + 1ULL;
-        uint64_t span_c = (uint64_t)(c_max - c_min) + 1ULL;
+        uint64_t span_v = ((uint64_t)v_max - (uint64_t)v_min) + 1ULL;
+        uint64_t span_c = ((uint64_t)c_max - (uint64_t)c_min) + 1ULL;
         if (span_v <= 4096ULL && span_c <= 4096ULL && span_v * span_c <= 4096ULL) {
             Py_BEGIN_ALLOW_THREADS
             size_t nb = (size_t)(span_v * span_c);
@@ -2180,14 +2216,14 @@ static PyObject *py_select_existing_points_shadow(PyObject *self, PyObject *cons
             memset(hist, 0, nb * sizeof(Py_ssize_t));
             for (Py_ssize_t p = 0; p < n; p++) {
                 Py_ssize_t idx = strictly_lex_sorted ? p : lex[p];
-                size_t b = (size_t)((uint64_t)(v_max - views[idx]) * span_c + (uint64_t)(c_max - counts[idx]));
+                size_t b = (size_t)(((uint64_t)v_max - (uint64_t)views[idx]) * span_c + ((uint64_t)c_max - (uint64_t)counts[idx]));
                 hist[b]++;
             }
             Py_ssize_t cum = 0;
             for (size_t b = 0; b < nb; b++) { offsets[b] = cum; cum += hist[b]; }
             for (Py_ssize_t p = 0; p < n; p++) {
                 Py_ssize_t idx = strictly_lex_sorted ? p : lex[p];
-                size_t b = (size_t)((uint64_t)(v_max - views[idx]) * span_c + (uint64_t)(c_max - counts[idx]));
+                size_t b = (size_t)(((uint64_t)v_max - (uint64_t)views[idx]) * span_c + ((uint64_t)c_max - (uint64_t)counts[idx]));
                 priority[offsets[b]++] = idx;
             }
             Py_END_ALLOW_THREADS
@@ -2767,6 +2803,10 @@ static PyObject *py_rle_mask_box_and_centroid(PyObject *self, PyObject *const *a
         }
         if (total_pixels == 0) Py_RETURN_NONE;
         int64_t sum_x = sum_index - w64 * sum_y;
+        const int64_t max_exact_d = (1LL << 53);
+        if (sum_x > max_exact_d || sum_x < -max_exact_d || sum_y > max_exact_d || sum_y < -max_exact_d || total_pixels > max_exact_d) {
+            Py_RETURN_NOTIMPLEMENTED;
+        }
         double mean_x = (double)sum_x / (double)total_pixels;
         double mean_y = (double)sum_y / (double)total_pixels;
         return Py_BuildValue("((LLLL)(dd))",
@@ -3055,6 +3095,7 @@ static void circle_consensus_2d_core_avx512(
         int64_t i0 = tri[3 * j + 0];
         int64_t i1 = tri[3 * j + 1];
         int64_t i2 = tri[3 * j + 2];
+        if (i0 < 0 || i0 >= n || i1 < 0 || i1 >= n || i2 < 0 || i2 >= n) continue;
         double ax = px[i0], ay = py[i0];
         double bx = px[i1], by = py[i1];
         double cx = px[i2], cy = py[i2];
@@ -3178,6 +3219,7 @@ static void circle_consensus_2d_core_avx2(
         int64_t i0 = tri[3 * j + 0];
         int64_t i1 = tri[3 * j + 1];
         int64_t i2 = tri[3 * j + 2];
+        if (i0 < 0 || i0 >= n || i1 < 0 || i1 >= n || i2 < 0 || i2 >= n) continue;
         double ax = px[i0], ay = py[i0];
         double bx = px[i1], by = py[i1];
         double cx = px[i2], cy = py[i2];
@@ -3294,6 +3336,7 @@ static void circle_consensus_2d_core(
         int64_t i0 = tri[3 * j + 0];
         int64_t i1 = tri[3 * j + 1];
         int64_t i2 = tri[3 * j + 2];
+        if (i0 < 0 || i0 >= n || i1 < 0 || i1 >= n || i2 < 0 || i2 >= n) continue;
         double ax = px[i0], ay = py[i0];
         double bx = px[i1], by = py[i1];
         double cx = px[i2], cy = py[i2];
@@ -3372,11 +3415,23 @@ static PyObject *py_circle_consensus_2d(PyObject *self, PyObject *const *args, P
     if (PyObject_GetBuffer(fc_obj, &fc_b, PyBUF_SIMPLE | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
     got_fc = 1;
 
+    if (fc_b.len < 2 * (Py_ssize_t)sizeof(double)) {
+        PyErr_SetString(PyExc_ValueError, "circle_consensus_2d fc buffer must have at least 2 float64 values");
+        goto cleanup;
+    }
     Py_ssize_t n = pts_b.len / (2 * (Py_ssize_t)sizeof(double));
     Py_ssize_t h = tri_b.len / (3 * (Py_ssize_t)sizeof(int64_t));
     const double *pts = (const double *)pts_b.buf;
     const int64_t *tri = (const int64_t *)tri_b.buf;
     const double *fc = (const double *)fc_b.buf;
+    for (Py_ssize_t j = 0; j < h; j++) {
+        if (tri[3 * j + 0] < 0 || tri[3 * j + 0] >= n ||
+            tri[3 * j + 1] < 0 || tri[3 * j + 1] >= n ||
+            tri[3 * j + 2] < 0 || tri[3 * j + 2] >= n) {
+            PyErr_SetString(PyExc_IndexError, "circle_consensus_2d triangle index out of range");
+            goto cleanup;
+        }
+    }
 
     ThreadScratch *sc = get_scratch();
     if (!sc || ensure_dbl_tmp(sc, (size_t)n * 3 + 64) < 0) {
@@ -3891,25 +3946,48 @@ static PyObject *py_fit_circular_aperture_fast(PyObject *self, PyObject *const *
         goto cleanup;
     }
 
+    /* Copy rim_px/rim_py out of ThreadScratch BEFORE invoking Python triplets_fn to avoid re-entrancy UAF */
+    double *rim_copy = (double *)malloc((size_t)(rim_count > 0 ? rim_count : 1) * 2 * sizeof(double));
+    if (!rim_copy) { PyErr_NoMemory(); goto cleanup; }
+    if (rim_count > 0) {
+        memcpy(rim_copy, rim_px, (size_t)rim_count * sizeof(double));
+        memcpy(rim_copy + rim_count, rim_py, (size_t)rim_count * sizeof(double));
+    }
+    double *rim_px_safe = rim_copy;
+    double *rim_py_safe = rim_copy + rim_count;
+
     PyObject *tri_obj = PyObject_CallFunction(triplets_fn, "nl", rim_count, 256L);
-    if (!tri_obj) goto cleanup;
+    if (!tri_obj) { free(rim_copy); goto cleanup; }
     Py_buffer tri_b = {0};
     if (PyObject_GetBuffer(tri_obj, &tri_b, PyBUF_SIMPLE | PyBUF_C_CONTIGUOUS) < 0) {
         Py_DECREF(tri_obj);
+        free(rim_copy);
         goto cleanup;
     }
     Py_ssize_t h_tri = tri_b.len / (3 * (Py_ssize_t)sizeof(int64_t));
     const int64_t *tri_ptr = (const int64_t *)tri_b.buf;
 
+    /* Re-acquire ThreadScratch buffer after Python callback */
+    ThreadScratch *sc_post = get_scratch();
+    if (!sc_post || ensure_dbl_tmp(sc_post, (size_t)(rim_count > 0 ? rim_count : 1)) < 0) {
+        PyBuffer_Release(&tri_b);
+        Py_DECREF(tri_obj);
+        free(rim_copy);
+        PyErr_NoMemory();
+        goto cleanup;
+    }
+    double *dbl_row_safe = sc_post->dbl_tmp;
+
     int agreed = 0;
     double cc_x = kasa_cx, cc_y = kasa_cy, cc_r = radius_m;
     Py_BEGIN_ALLOW_THREADS
     circle_consensus_2d_core(
-        rim_px, rim_py, rim_count, tri_ptr, h_tri,
+        rim_px_safe, rim_py_safe, rim_count, tri_ptr, h_tri,
         kasa_cx, kasa_cy, radius_m, 0.006, 0.015, 0.015,
-        dbl_row, &agreed, &cc_x, &cc_y, &cc_r
+        dbl_row_safe, &agreed, &cc_x, &cc_y, &cc_r
     );
     Py_END_ALLOW_THREADS
+    free(rim_copy);
     PyBuffer_Release(&tri_b);
     Py_DECREF(tri_obj);
 
@@ -3978,6 +4056,13 @@ static PyObject *py_aperture_sector_rim_filter(PyObject *self, PyObject *args) {
     if (PyObject_GetBuffer(v_obj, &v_b, PyBUF_SIMPLE | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
     got_v = 1;
 
+    if (num_sectors <= 0 ||
+        cent_b.len < 3 * (Py_ssize_t)sizeof(double) ||
+        u_b.len < 3 * (Py_ssize_t)sizeof(double) ||
+        v_b.len < 3 * (Py_ssize_t)sizeof(double)) {
+        PyErr_SetString(PyExc_ValueError, "aperture_sector_rim_filter invalid num_sectors or vector buffer length");
+        goto cleanup;
+    }
     Py_ssize_t n = pts_b.len / (3 * (Py_ssize_t)sizeof(double));
     const double *pts = (const double *)pts_b.buf;
     const double *cent = (const double *)cent_b.buf;
@@ -4223,6 +4308,38 @@ static PyObject *py_build_se3_landmark_jacobians_fast(PyObject *self, PyObject *
     Py_ssize_t n_priors = prb.len / (Py_ssize_t)sizeof(int64_t);
     Py_ssize_t n_obs = opsb.len / (Py_ssize_t)sizeof(int64_t);
     Py_ssize_t n_btw = bpa.len / (Py_ssize_t)sizeof(int64_t);
+    if (olsb.len < n_obs * (Py_ssize_t)sizeof(int64_t) ||
+        owb.len < n_obs * (Py_ssize_t)sizeof(double) ||
+        bpb.len < n_btw * (Py_ssize_t)sizeof(int64_t) ||
+        bwb.len < n_btw * (Py_ssize_t)sizeof(double)) {
+        PyErr_SetString(PyExc_ValueError, "build_se3_landmark_jacobians_fast companion buffer size mismatch");
+        goto cleanup;
+    }
+    {
+        const int64_t *ps_chk = (const int64_t *)prb.buf;
+        for (Py_ssize_t i = 0; i < n_priors; i++) {
+            if (ps_chk[i] < 0 || ps_chk[i] >= n_poses) {
+                PyErr_SetString(PyExc_IndexError, "prior_slots index out of range");
+                goto cleanup;
+            }
+        }
+        const int64_t *ops_chk = (const int64_t *)opsb.buf;
+        const int64_t *ols_chk = (const int64_t *)olsb.buf;
+        for (Py_ssize_t i = 0; i < n_obs; i++) {
+            if (ops_chk[i] < 0 || ops_chk[i] >= n_poses || ols_chk[i] < 0 || ols_chk[i] >= n_lms) {
+                PyErr_SetString(PyExc_IndexError, "observation pose/landmark index out of range");
+                goto cleanup;
+            }
+        }
+        const int64_t *bpa_chk = (const int64_t *)bpa.buf;
+        const int64_t *bpb_chk = (const int64_t *)bpb.buf;
+        for (Py_ssize_t i = 0; i < n_btw; i++) {
+            if (bpa_chk[i] < 0 || bpa_chk[i] >= n_poses || bpb_chk[i] < 0 || bpb_chk[i] >= n_poses) {
+                PyErr_SetString(PyExc_IndexError, "between factor pose index out of range");
+                goto cleanup;
+            }
+        }
+    }
 
     Py_ssize_t num_rows = 6 * n_priors + 3 * n_obs + 6 * n_btw;
     Py_ssize_t ax_cols = 6 * n_poses;
@@ -4380,14 +4497,34 @@ static PyObject *py_backproject_masked_depth(PyObject *self, PyObject *args) {
     if (PyObject_GetBuffer(m_obj, &mb, PyBUF_SIMPLE | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
     gm = 1;
 
+    if (height < 0 || width < 0 || stride <= 0 || dtype_code < 0 || dtype_code > 3 ||
+        !isfinite(depth_scale) || depth_scale <= 0.0 ||
+        !isfinite(fx) || fx == 0.0 || !isfinite(fy) || fy == 0.0) {
+        PyErr_SetString(PyExc_ValueError, "backproject_masked_depth invalid dimensions, stride, dtype_code, or intrinsics");
+        goto cleanup;
+    }
+    Py_ssize_t d_elem = (dtype_code == 0) ? (Py_ssize_t)sizeof(double)
+                      : (dtype_code == 1) ? (Py_ssize_t)sizeof(float)
+                      : (dtype_code == 2) ? (Py_ssize_t)sizeof(uint16_t)
+                      : (Py_ssize_t)sizeof(int32_t);
+    if (width > 0 && height > PY_SSIZE_T_MAX / width) {
+        PyErr_SetString(PyExc_ValueError, "backproject_masked_depth image size overflow");
+        goto cleanup;
+    }
+    Py_ssize_t n_px = height * width;
+    if (mb.len < n_px || n_px > db.len / d_elem) {
+        PyErr_SetString(PyExc_ValueError, "backproject_masked_depth buffer smaller than height*width");
+        goto cleanup;
+    }
+
     const void *depth_ptr = db.buf;
     const uint8_t *mask_ptr = (const uint8_t *)mb.buf;
 
     Py_ssize_t out_count = 0;
     double depth_divisor = 1.0 / depth_scale;
-    int scaled_int = (dtype_code >= 2 && depth_scale != 1.0);
-    double z_lo = scaled_int ? min_d * depth_divisor : min_d;
-    double z_hi = scaled_int ? max_d * depth_divisor : max_d;
+    int scaled_depth = (depth_scale != 1.0);
+    double z_lo = scaled_depth ? min_d * depth_divisor : min_d;
+    double z_hi = scaled_depth ? max_d * depth_divisor : max_d;
 
     Py_BEGIN_ALLOW_THREADS
     for (Py_ssize_t r = 0; r < height; r += stride) {
@@ -4425,7 +4562,7 @@ static PyObject *py_backproject_masked_depth(PyObject *self, PyObject *args) {
             else if (dtype_code == 2) raw_z = (double)((const uint16_t *)depth_ptr)[idx];
             else raw_z = (double)((const int32_t *)depth_ptr)[idx];
             if (isfinite(raw_z) && raw_z >= z_lo && raw_z <= z_hi && raw_z > 0.0) {
-                double z = scaled_int ? (raw_z / depth_divisor) : raw_z;
+                double z = scaled_depth ? (raw_z / depth_divisor) : raw_z;
                 out[3 * k + 0] = ((double)c - cx) * z / fx;
                 out[3 * k + 1] = dy * z / fy;
                 out[3 * k + 2] = z;
@@ -4473,6 +4610,16 @@ static PyObject *py_splat_synthetic_rgbd(PyObject *self, PyObject *args) {
     grgb = 1;
 
     Py_ssize_t n = zb.len / (Py_ssize_t)sizeof(double);
+    if (height < 0 || width < 0 ||
+        (width > 0 && height > PY_SSIZE_T_MAX / width) ||
+        rb.len < n * (Py_ssize_t)sizeof(int64_t) ||
+        cb_buf.len < n * (Py_ssize_t)sizeof(int64_t) ||
+        db.len < height * width * (Py_ssize_t)sizeof(uint16_t) ||
+        mb.len < height * width ||
+        rgbb.len < height * width * 3) {
+        PyErr_SetString(PyExc_ValueError, "splat_synthetic_rgbd buffer size mismatch");
+        goto cleanup;
+    }
     const int64_t *rows = (const int64_t *)rb.buf;
     const int64_t *cols = (const int64_t *)cb_buf.buf;
     const double *zm = (const double *)zb.buf;
@@ -4485,6 +4632,7 @@ static PyObject *py_splat_synthetic_rgbd(PyObject *self, PyObject *args) {
     for (Py_ssize_t i = 0; i < n; i++) {
         int64_t r = rows[i];
         int64_t c = cols[i];
+        if (r < 0 || r + 1 >= height || c < 0 || c + 1 >= width || !isfinite(zm[i])) continue;
         /* Match Python's round(float * 1000.0) round-half-to-even via rint() */
         uint16_t z_mm = (uint16_t)(int64_t)rint(zm[i] * 1000.0);
         for (int dr = 0; dr <= 1; dr++) {
@@ -6049,6 +6197,13 @@ static PyObject *py_planar_ht_lookup_fast(PyObject *self, PyObject *args) {
     if (PyObject_GetBuffer(qk_obj, &qk_b, PyBUF_ND | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
     g_qk = 1;
 
+    if (hk_b.ndim != 1 || hs_b.ndim != 1 || qk_b.ndim != 1 ||
+        hk_b.shape[0] <= 0 || hs_b.shape[0] != hk_b.shape[0] ||
+        ((size_t)hk_b.shape[0] & ((size_t)hk_b.shape[0] - 1ULL)) != 0 ||
+        hk_b.itemsize != 8 || hs_b.itemsize != 4 || qk_b.itemsize != 8) {
+        PyErr_SetString(PyExc_ValueError, "planar_ht_lookup_fast invalid hash table dimensions or dtypes");
+        goto cleanup;
+    }
     size_t hcap = (size_t)hk_b.shape[0];
     size_t mask = hcap - 1ULL;
     Py_ssize_t nq = qk_b.shape[0];
@@ -6067,7 +6222,7 @@ static PyObject *py_planar_ht_lookup_fast(PyObject *self, PyObject *args) {
         int64_t k = qk[i];
         size_t pos = (size_t)hash_u64((uint64_t)k) & mask;
         int32_t found = -1;
-        while (1) {
+        for (size_t probe = 0; probe < hcap; probe++) {
             int64_t tk = hk[pos];
             if (tk == k) { found = hs[pos]; break; }
             if (tk == HT_EMPTY) break;
@@ -6105,6 +6260,14 @@ static PyObject *py_planar_ht_rebuild_fast(PyObject *self, PyObject *args) {
     if (PyObject_GetBuffer(hs_obj, &hs_b, PyBUF_WRITABLE | PyBUF_ND | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
     g_hs = 1;
 
+    if (hk_b.ndim != 1 || hs_b.ndim != 1 || a_b.ndim != 1 || k_b.ndim != 1 ||
+        hk_b.shape[0] <= 0 || hs_b.shape[0] != hk_b.shape[0] ||
+        ((size_t)hk_b.shape[0] & ((size_t)hk_b.shape[0] - 1ULL)) != 0 ||
+        count < 0 || count > a_b.shape[0] || count > k_b.shape[0] ||
+        hk_b.itemsize != 8 || hs_b.itemsize != 4 || a_b.itemsize != 1 || k_b.itemsize != 8) {
+        PyErr_SetString(PyExc_ValueError, "planar_ht_rebuild_fast invalid dimensions or dtypes");
+        goto cleanup;
+    }
     size_t hcap = (size_t)hk_b.shape[0];
     size_t mask = hcap - 1ULL;
     const uint8_t *act = (const uint8_t *)a_b.buf;
@@ -6113,18 +6276,26 @@ static PyObject *py_planar_ht_rebuild_fast(PyObject *self, PyObject *args) {
     int32_t *hs = (int32_t *)hs_b.buf;
 
     Py_ssize_t inserted = 0;
+    int table_full = 0;
     Py_BEGIN_ALLOW_THREADS
     for (size_t i = 0; i < hcap; i++) { hk[i] = HT_EMPTY; hs[i] = -1; }
     for (Py_ssize_t s = 0; s < count; s++) {
         if (!act[s]) continue;
+        if ((size_t)inserted >= hcap) { table_full = 1; break; }
         int64_t k = keys[s];
         size_t pos = (size_t)hash_u64((uint64_t)k) & mask;
-        while (hk[pos] != HT_EMPTY) pos = (pos + 1ULL) & mask;
+        size_t probes = 0;
+        while (hk[pos] != HT_EMPTY && probes < hcap) { pos = (pos + 1ULL) & mask; probes++; }
+        if (hk[pos] != HT_EMPTY) { table_full = 1; break; }
         hk[pos] = k;
         hs[pos] = (int32_t)s;
         inserted++;
     }
     Py_END_ALLOW_THREADS
+    if (table_full) {
+        PyErr_SetString(PyExc_RuntimeError, "planar_ht_rebuild_fast hash table capacity exceeded");
+        goto cleanup;
+    }
 
     ret = PyLong_FromSsize_t(inserted);
 
@@ -6263,15 +6434,19 @@ static PyObject *py_planar_compact_obs_fast(PyObject *self, PyObject *args) {
     PyObject *fxyz_o, *frgb_o, *tobs_o;
     double max_w;
     int64_t obs_ts;
-    if (!PyArg_ParseTuple(args, "OOOOOOOOOOOOOOOOOdL",
+    PyObject *born_seq_o = NULL;
+    int64_t obs_seq = 0;
+    if (!PyArg_ParseTuple(args, "OOOOOOOOOOOOOOOOOdL|OL",
                           &slots_o, &act_o, &cpts_o, &crgb_o, &cw_o,
                           &ww_o, &wxyz_o, &wrgb_o, &wcnt_o,
                           &bw_o, &bxyz_o, &brgb_o, &bcnt_o, &blts_o,
                           &fxyz_o, &frgb_o, &tobs_o,
-                          &max_w, &obs_ts)) {
+                          &max_w, &obs_ts, &born_seq_o, &obs_seq)) {
         return NULL;
     }
     Py_buffer b[17];
+    Py_buffer born_b = {0};
+    int has_born = 0;
     PyObject *objs[17] = {
         slots_o, act_o, cpts_o, crgb_o, cw_o,
         ww_o, wxyz_o, wrgb_o, wcnt_o,
@@ -6304,9 +6479,19 @@ static PyObject *py_planar_compact_obs_fast(PyObject *self, PyObject *args) {
         if (PyObject_GetBuffer(objs[i], &b[i], flags[i]) < 0) goto cleanup;
         got++;
     }
+    if (born_seq_o != NULL && born_seq_o != Py_None) {
+        if (PyObject_GetBuffer(born_seq_o, &born_b, PyBUF_ND | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
+        has_born = 1;
+    }
 
     Py_ssize_t n = b[0].shape[0];
     Py_ssize_t cap = b[1].shape[0];
+    if (b[2].shape[0] < n || b[3].shape[0] < n || b[4].shape[0] < n ||
+        (has_born && (born_b.shape[0] < cap || born_b.itemsize != 8))) {
+        PyErr_SetString(PyExc_ValueError, "planar_compact_obs_fast buffer shape mismatch");
+        goto cleanup;
+    }
+    const int64_t *born_seq = has_born ? (const int64_t *)born_b.buf : NULL;
     const int32_t *slots = (const int32_t *)b[0].buf;
     const uint8_t *act = (const uint8_t *)b[1].buf;
     const double *cpts = (const double *)b[2].buf;
@@ -6333,6 +6518,7 @@ static PyObject *py_planar_compact_obs_fast(PyObject *self, PyObject *args) {
     for (Py_ssize_t i = 0; i < n; i++) {
         int32_t s = slots[i];
         if (s < 0 || s >= cap || !act[s]) continue;
+        if (born_seq != NULL && born_seq[s] > obs_seq) continue;
         double w = cw[i];
         float wf = (float)w;
         int32_t nwc = wcnt[s] - 1;
@@ -6402,6 +6588,7 @@ static PyObject *py_planar_compact_obs_fast(PyObject *self, PyObject *args) {
 
 cleanup:
     free(capped);
+    if (has_born) PyBuffer_Release(&born_b);
     for (int i = 0; i < got; i++) PyBuffer_Release(&b[i]);
     return ret;
 }
@@ -7645,15 +7832,16 @@ cleanup:
  * ============================================================================ */
 
 static inline int32_t ht_probe_slot(
-    const int64_t *hk, const int32_t *hs, size_t hmask, int64_t key)
+    const int64_t *hk, const int32_t *hs, size_t hcap, size_t hmask, int64_t key)
 {
     size_t pos = (size_t)hash_u64((uint64_t)key) & hmask;
-    while (1) {
+    for (size_t probe = 0; probe < hcap; probe++) {
         int64_t tk = hk[pos];
         if (tk == key) return hs[pos];
         if (tk == HT_EMPTY) return -1;
         pos = (pos + 1ULL) & hmask;
     }
+    return -1;
 }
 
 static PyObject *py_planar_mesh_snapshot_ht_fast(PyObject *self, PyObject *args) {
@@ -7684,6 +7872,17 @@ static PyObject *py_planar_mesh_snapshot_ht_fast(PyObject *self, PyObject *args)
         got++;
     }
 
+    if (b[9].ndim != 1 || b[10].ndim != 1 || b[9].shape[0] <= 0 ||
+        b[10].shape[0] != b[9].shape[0] ||
+        ((size_t)b[9].shape[0] & ((size_t)b[9].shape[0] - 1ULL)) != 0 ||
+        b[11].len < 3 * (Py_ssize_t)sizeof(double) ||
+        count < 0 ||
+        b[0].shape[0] < count || b[1].shape[0] < count || b[2].shape[0] < count ||
+        b[3].shape[0] < count || b[4].shape[0] < count || b[5].shape[0] < count ||
+        b[6].shape[0] < count || b[7].shape[0] < count || b[8].shape[0] < count) {
+        PyErr_SetString(PyExc_ValueError, "planar_mesh_snapshot_ht_fast invalid buffer dimensions");
+        goto cleanup;
+    }
     const uint8_t *act = (const uint8_t *)b[0].buf;
     const double *bw = (const double *)b[1].buf;
     const double *ww = (const double *)b[2].buf;
@@ -7737,10 +7936,14 @@ static PyObject *py_planar_mesh_snapshot_ht_fast(PyObject *self, PyObject *args)
                             Py_None, Py_None, Py_None, Py_None, Py_None, Py_None, Py_None, Py_None);
         goto cleanup;
     }
-    if ((max_iu - min_iu + 1) * (max_iv - min_iv + 1) > (int64_t)max_grid_cells) {
-        ret = Py_BuildValue("(inOOOOOOOO)", 2, num_committed,
-                            Py_None, Py_None, Py_None, Py_None, Py_None, Py_None, Py_None, Py_None);
-        goto cleanup;
+    {
+        uint64_t span_u = ((uint64_t)max_iu - (uint64_t)min_iu) + 1ULL;
+        uint64_t span_v = ((uint64_t)max_iv - (uint64_t)min_iv) + 1ULL;
+        if (max_grid_cells <= 0 || span_u > (uint64_t)max_grid_cells / span_v) {
+            ret = Py_BuildValue("(inOOOOOOOO)", 2, num_committed,
+                                Py_None, Py_None, Py_None, Py_None, Py_None, Py_None, Py_None, Py_None);
+            goto cleanup;
+        }
     }
 
     Py_ssize_t max_tris = num_committed * 2;
@@ -7763,13 +7966,13 @@ static PyObject *py_planar_mesh_snapshot_ht_fast(PyObject *self, PyObject *args)
         int64_t u = (int64_t)iu[s00];
         int64_t v = (int64_t)iv[s00];
         int64_t k10 = ((u + 1LL + BIAS) << 32) | ((v + BIAS) & 0xFFFFFFFFLL);
-        int32_t s10 = ht_probe_slot(hk, hs, hmask, k10);
+        int32_t s10 = ht_probe_slot(hk, hs, hcap, hmask, k10);
         if (s10 < 0 || s10 >= count || !committed[s10]) continue;
         int64_t k01 = ((u + BIAS) << 32) | ((v + 1LL + BIAS) & 0xFFFFFFFFLL);
-        int32_t s01 = ht_probe_slot(hk, hs, hmask, k01);
+        int32_t s01 = ht_probe_slot(hk, hs, hcap, hmask, k01);
         if (s01 < 0 || s01 >= count || !committed[s01]) continue;
         int64_t k11 = ((u + 1LL + BIAS) << 32) | ((v + 1LL + BIAS) & 0xFFFFFFFFLL);
-        int32_t s11 = ht_probe_slot(hk, hs, hmask, k11);
+        int32_t s11 = ht_probe_slot(hk, hs, hcap, hmask, k11);
         if (s11 < 0 || s11 >= count || !committed[s11]) continue;
 
         int32_t pair[2][3] = {
@@ -7781,6 +7984,11 @@ static PyObject *py_planar_mesh_snapshot_ht_fast(PyObject *self, PyObject *args)
             const double *p0 = &fxyz[3 * (Py_ssize_t)i0];
             const double *p1 = &fxyz[3 * (Py_ssize_t)i1];
             const double *p2 = &fxyz[3 * (Py_ssize_t)i2];
+            if (!isfinite(p0[0]) || !isfinite(p0[1]) || !isfinite(p0[2]) ||
+                !isfinite(p1[0]) || !isfinite(p1[1]) || !isfinite(p1[2]) ||
+                !isfinite(p2[0]) || !isfinite(p2[1]) || !isfinite(p2[2])) {
+                continue;
+            }
 
             double e01x = p1[0] - p0[0], e01y = p1[1] - p0[1], e01z = p1[2] - p0[2];
             double e12x = p2[0] - p1[0], e12y = p2[1] - p1[1], e12z = p2[2] - p1[2];
@@ -7791,19 +7999,19 @@ static PyObject *py_planar_mesh_snapshot_ht_fast(PyObject *self, PyObject *args)
             double d20 = e20x * e20x + e20y * e20y + e20z * e20z;
             double dm = d01 > d12 ? d01 : d12;
             if (d20 > dm) dm = d20;
-            if (dm > max_e2) continue;
+            if (!(dm <= max_e2)) continue;
 
-            if (fabs(e01x * nx + e01y * ny + e01z * nz) > max_nstep) continue;
-            if (fabs(e12x * nx + e12y * ny + e12z * nz) > max_nstep) continue;
-            if (fabs(e20x * nx + e20y * ny + e20z * nz) > max_nstep) continue;
+            if (!(fabs(e01x * nx + e01y * ny + e01z * nz) <= max_nstep)) continue;
+            if (!(fabs(e12x * nx + e12y * ny + e12z * nz) <= max_nstep)) continue;
+            if (!(fabs(e20x * nx + e20y * ny + e20z * nz) <= max_nstep)) continue;
 
             double e02x = p2[0] - p0[0], e02y = p2[1] - p0[1], e02z = p2[2] - p0[2];
             double cx = e01y * e02z - e01z * e02y;
             double cy = e01z * e02x - e01x * e02z;
             double cz = e01x * e02y - e01y * e02x;
             double area2 = sqrt(cx * cx + cy * cy + cz * cz);
-            if (area2 <= 1e-12) continue;
-            if (cx * nx + cy * ny + cz * nz <= 1e-12) continue;
+            if (!(area2 > 1e-12)) continue;
+            if (!(cx * nx + cy * ny + cz * nz > 1e-12)) continue;
 
             tri_buf[3 * n_tris + 0] = i0;
             tri_buf[3 * n_tris + 1] = i1;
@@ -7939,7 +8147,7 @@ static PyObject *py_fit_cylinder_axis_fast(PyObject *self, PyObject *args) {
         double y = is_f32 ? (double)pf32[3 * i + 1] : pf64[3 * i + 1];
         double z = is_f32 ? (double)pf32[3 * i + 2] : pf64[3 * i + 2];
         if (!isfinite(x) || !isfinite(y) || !isfinite(z)) continue;
-        if (z < z_lo || z > z_hi) continue;
+        if (!(z >= z_lo && z <= z_hi)) continue;
         bx[nb] = x;
         by[nb] = y;
         if (x < min_x) min_x = x;
@@ -8151,22 +8359,35 @@ static PyObject *py_encode_coords_rle_fast(PyObject *self, PyObject *const *args
     int64_t *runs = NULL;
     PyObject *ret = NULL;
 
-    if (PyObject_GetBuffer(args[0], &rb, PyBUF_ND | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
+    if (PyObject_GetBuffer(args[0], &rb, PyBUF_ND | PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) < 0) goto cleanup;
     g_r = 1;
-    if (PyObject_GetBuffer(args[1], &cb, PyBUF_ND | PyBUF_C_CONTIGUOUS) < 0) goto cleanup;
+    if (PyObject_GetBuffer(args[1], &cb, PyBUF_ND | PyBUF_C_CONTIGUOUS | PyBUF_FORMAT) < 0) goto cleanup;
     g_c = 1;
 
+    char rf = (rb.format && rb.format[0]) ? rb.format[rb.format[0] == '@' || rb.format[0] == '=' || rb.format[0] == '<' || rb.format[0] == '>' ? 1 : 0] : '\0';
+    char cf = (cb.format && cb.format[0]) ? cb.format[cb.format[0] == '@' || cb.format[0] == '=' || cb.format[0] == '<' || cb.format[0] == '>' ? 1 : 0] : '\0';
+    int r_signed = (rf == 'h' || rf == 'i' || rf == 'l' || rf == 'q');
+    int r_unsigned = (rf == 'H' || rf == 'I' || rf == 'L' || rf == 'Q');
+    int c_signed = (cf == 'h' || cf == 'i' || cf == 'l' || cf == 'q');
+    int c_unsigned = (cf == 'H' || cf == 'I' || cf == 'L' || cf == 'Q');
     if (rb.ndim != 1 || cb.ndim != 1 || rb.shape[0] != cb.shape[0] ||
+        !(r_signed || r_unsigned) || !(c_signed || c_unsigned) ||
         (rb.itemsize != 2 && rb.itemsize != 4 && rb.itemsize != 8) ||
-        (cb.itemsize != 2 && cb.itemsize != 4 && cb.itemsize != 8)) {
+        (cb.itemsize != 2 && cb.itemsize != 4 && cb.itemsize != 8) ||
+        height < 0 || width < 0) {
         ret = Py_NotImplemented; Py_INCREF(ret); goto cleanup;
     }
 
     Py_ssize_t n = rb.shape[0];
     PyObject *size_list = PyList_New(2);
-    if (!size_list) goto cleanup;
-    PyList_SET_ITEM(size_list, 0, PyLong_FromSsize_t(height));
-    PyList_SET_ITEM(size_list, 1, PyLong_FromSsize_t(width));
+    PyObject *h_obj = PyLong_FromSsize_t(height);
+    PyObject *w_obj = PyLong_FromSsize_t(width);
+    if (!size_list || !h_obj || !w_obj) {
+        Py_XDECREF(size_list); Py_XDECREF(h_obj); Py_XDECREF(w_obj);
+        goto cleanup;
+    }
+    PyList_SET_ITEM(size_list, 0, h_obj);
+    PyList_SET_ITEM(size_list, 1, w_obj);
 
     if (n == 0) {
         PyObject *counts_list = PyList_New(0);
@@ -8182,9 +8403,17 @@ static PyObject *py_encode_coords_rle_fast(PyObject *self, PyObject *const *args
         goto cleanup;
     }
 
+    if (height == 0 || width == 0) {
+        Py_DECREF(size_list);
+        PyErr_SetString(PyExc_ValueError, "row/col coordinates out of image bounds");
+        goto cleanup;
+    }
+    if ((uint64_t)height > (uint64_t)INT64_MAX / (uint64_t)width) {
+        Py_DECREF(size_list);
+        ret = Py_NotImplemented; Py_INCREF(ret); goto cleanup;
+    }
     const int64_t h64 = (int64_t)height, w64 = (int64_t)width;
-    const uint64_t total_px = (uint64_t)height * (uint64_t)width;
-    const int use_u32 = (total_px > 0ULL && total_px <= 0xFFFFFFFFULL);
+    const int use_u32 = ((uint64_t)height <= 0xFFFFFFFFULL / (uint64_t)width);
 
     runs = (int64_t *)malloc((size_t)n * 2 * sizeof(int64_t));
     if (use_u32) {
@@ -8204,12 +8433,30 @@ static PyObject *py_encode_coords_rle_fast(PyObject *self, PyObject *const *args
         const uint32_t w32 = (uint32_t)width;
         uint32_t max_v = 0;
         for (Py_ssize_t i = 0; i < n; i++) {
-            int64_t r = (rb.itemsize == 2) ? (int64_t)((const int16_t *)rb.buf)[i]
-                      : (rb.itemsize == 4) ? (int64_t)((const int32_t *)rb.buf)[i]
-                      : ((const int64_t *)rb.buf)[i];
-            int64_t c = (cb.itemsize == 2) ? (int64_t)((const int16_t *)cb.buf)[i]
-                      : (cb.itemsize == 4) ? (int64_t)((const int32_t *)cb.buf)[i]
-                      : ((const int64_t *)cb.buf)[i];
+            int64_t r;
+            if (r_unsigned) {
+                uint64_t ur = (rb.itemsize == 2) ? (uint64_t)((const uint16_t *)rb.buf)[i]
+                            : (rb.itemsize == 4) ? (uint64_t)((const uint32_t *)rb.buf)[i]
+                            : ((const uint64_t *)rb.buf)[i];
+                if (ur >= (uint64_t)h64) { oob = 1; break; }
+                r = (int64_t)ur;
+            } else {
+                r = (rb.itemsize == 2) ? (int64_t)((const int16_t *)rb.buf)[i]
+                  : (rb.itemsize == 4) ? (int64_t)((const int32_t *)rb.buf)[i]
+                  : ((const int64_t *)rb.buf)[i];
+            }
+            int64_t c;
+            if (c_unsigned) {
+                uint64_t uc = (cb.itemsize == 2) ? (uint64_t)((const uint16_t *)cb.buf)[i]
+                            : (cb.itemsize == 4) ? (uint64_t)((const uint32_t *)cb.buf)[i]
+                            : ((const uint64_t *)cb.buf)[i];
+                if (uc >= (uint64_t)w64) { oob = 1; break; }
+                c = (int64_t)uc;
+            } else {
+                c = (cb.itemsize == 2) ? (int64_t)((const int16_t *)cb.buf)[i]
+                  : (cb.itemsize == 4) ? (int64_t)((const int32_t *)cb.buf)[i]
+                  : ((const int64_t *)cb.buf)[i];
+            }
             if (r < 0 || r >= h64 || c < 0 || c >= w64) { oob = 1; break; }
             uint32_t lv = (uint32_t)r * w32 + (uint32_t)c;
             lin32[i] = lv;
@@ -8238,12 +8485,30 @@ static PyObject *py_encode_coords_rle_fast(PyObject *self, PyObject *const *args
         }
     } else {
         for (Py_ssize_t i = 0; i < n; i++) {
-            int64_t r = (rb.itemsize == 2) ? (int64_t)((const int16_t *)rb.buf)[i]
-                      : (rb.itemsize == 4) ? (int64_t)((const int32_t *)rb.buf)[i]
-                      : ((const int64_t *)rb.buf)[i];
-            int64_t c = (cb.itemsize == 2) ? (int64_t)((const int16_t *)cb.buf)[i]
-                      : (cb.itemsize == 4) ? (int64_t)((const int32_t *)cb.buf)[i]
-                      : ((const int64_t *)cb.buf)[i];
+            int64_t r;
+            if (r_unsigned) {
+                uint64_t ur = (rb.itemsize == 2) ? (uint64_t)((const uint16_t *)rb.buf)[i]
+                            : (rb.itemsize == 4) ? (uint64_t)((const uint32_t *)rb.buf)[i]
+                            : ((const uint64_t *)rb.buf)[i];
+                if (ur >= (uint64_t)h64) { oob = 1; break; }
+                r = (int64_t)ur;
+            } else {
+                r = (rb.itemsize == 2) ? (int64_t)((const int16_t *)rb.buf)[i]
+                  : (rb.itemsize == 4) ? (int64_t)((const int32_t *)rb.buf)[i]
+                  : ((const int64_t *)rb.buf)[i];
+            }
+            int64_t c;
+            if (c_unsigned) {
+                uint64_t uc = (cb.itemsize == 2) ? (uint64_t)((const uint16_t *)cb.buf)[i]
+                            : (cb.itemsize == 4) ? (uint64_t)((const uint32_t *)cb.buf)[i]
+                            : ((const uint64_t *)cb.buf)[i];
+                if (uc >= (uint64_t)w64) { oob = 1; break; }
+                c = (int64_t)uc;
+            } else {
+                c = (cb.itemsize == 2) ? (int64_t)((const int16_t *)cb.buf)[i]
+                  : (cb.itemsize == 4) ? (int64_t)((const int32_t *)cb.buf)[i]
+                  : ((const int64_t *)cb.buf)[i];
+            }
             if (r < 0 || r >= h64 || c < 0 || c >= w64) { oob = 1; break; }
             lin[i] = r * w64 + c;
         }
@@ -8284,7 +8549,12 @@ static PyObject *py_encode_coords_rle_fast(PyObject *self, PyObject *const *args
         goto cleanup;
     }
     for (Py_ssize_t i = 0; i < 2 * n_runs; i++) {
-        PyList_SET_ITEM(counts_list, i, PyLong_FromLongLong(runs[i]));
+        PyObject *item = PyLong_FromLongLong(runs[i]);
+        if (!item) {
+            Py_DECREF(size_list); Py_DECREF(counts_list); Py_DECREF(d);
+            goto cleanup;
+        }
+        PyList_SET_ITEM(counts_list, i, item);
     }
     PyDict_SetItem(d, g_str_size, size_list);
     PyDict_SetItem(d, g_str_counts, counts_list);
@@ -8333,15 +8603,21 @@ static PyObject *py_estm_quantize_vertices_fast(PyObject *self, PyObject *const 
     if (!q_arr) goto cleanup;
     uint16_t *qo = (uint16_t *)qp;
 
+    if (!isfinite(min_q) || min_q <= 0.0) {
+        Py_DECREF(q_arr);
+        ret = Py_NotImplemented; Py_INCREF(ret); goto cleanup;
+    }
     double min_x = HUGE_VAL, min_y = HUGE_VAL, min_z = HUGE_VAL;
     double max_x = -HUGE_VAL, max_y = -HUGE_VAL, max_z = -HUGE_VAL;
     double scale = min_q;
+    int non_finite = 0;
 
     Py_BEGIN_ALLOW_THREADS
     for (Py_ssize_t i = 0; i < n; i++) {
         double x = is_f32 ? (double)vf32[3 * i + 0] : vf64[3 * i + 0];
         double y = is_f32 ? (double)vf32[3 * i + 1] : vf64[3 * i + 1];
         double z = is_f32 ? (double)vf32[3 * i + 2] : vf64[3 * i + 2];
+        if (!isfinite(x) || !isfinite(y) || !isfinite(z)) { non_finite = 1; break; }
         if (x < min_x) min_x = x;
         if (x > max_x) max_x = x;
         if (y < min_y) min_y = y;
@@ -8349,25 +8625,31 @@ static PyObject *py_estm_quantize_vertices_fast(PyObject *self, PyObject *const 
         if (z < min_z) min_z = z;
         if (z > max_z) max_z = z;
     }
-    double sx = max_x - min_x, sy = max_y - min_y, sz = max_z - min_z;
-    double span = sx > sy ? sx : sy;
-    if (sz > span) span = sz;
-    double s_span = span / 65535.0;
-    scale = (s_span > min_q) ? s_span : min_q;
-    double inv_s = 1.0 / scale;
+    if (!non_finite) {
+        double sx = max_x - min_x, sy = max_y - min_y, sz = max_z - min_z;
+        double span = sx > sy ? sx : sy;
+        if (sz > span) span = sz;
+        double s_span = span / 65535.0;
+        scale = (s_span > min_q) ? s_span : min_q;
+        double inv_s = 1.0 / scale;
 
-    for (Py_ssize_t i = 0; i < n; i++) {
-        double x = is_f32 ? (double)vf32[3 * i + 0] : vf64[3 * i + 0];
-        double y = is_f32 ? (double)vf32[3 * i + 1] : vf64[3 * i + 1];
-        double z = is_f32 ? (double)vf32[3 * i + 2] : vf64[3 * i + 2];
-        double qx = rint((x - min_x) * inv_s);
-        double qy = rint((y - min_y) * inv_s);
-        double qz = rint((z - min_z) * inv_s);
-        qo[3 * i + 0] = (uint16_t)(qx < 0.0 ? 0.0 : (qx > 65535.0 ? 65535.0 : qx));
-        qo[3 * i + 1] = (uint16_t)(qy < 0.0 ? 0.0 : (qy > 65535.0 ? 65535.0 : qy));
-        qo[3 * i + 2] = (uint16_t)(qz < 0.0 ? 0.0 : (qz > 65535.0 ? 65535.0 : qz));
+        for (Py_ssize_t i = 0; i < n; i++) {
+            double x = is_f32 ? (double)vf32[3 * i + 0] : vf64[3 * i + 0];
+            double y = is_f32 ? (double)vf32[3 * i + 1] : vf64[3 * i + 1];
+            double z = is_f32 ? (double)vf32[3 * i + 2] : vf64[3 * i + 2];
+            double qx = rint((x - min_x) * inv_s);
+            double qy = rint((y - min_y) * inv_s);
+            double qz = rint((z - min_z) * inv_s);
+            qo[3 * i + 0] = (uint16_t)(qx < 0.0 ? 0.0 : (qx > 65535.0 ? 65535.0 : qx));
+            qo[3 * i + 1] = (uint16_t)(qy < 0.0 ? 0.0 : (qy > 65535.0 ? 65535.0 : qy));
+            qo[3 * i + 2] = (uint16_t)(qz < 0.0 ? 0.0 : (qz > 65535.0 ? 65535.0 : qz));
+        }
     }
     Py_END_ALLOW_THREADS
+    if (non_finite) {
+        Py_DECREF(q_arr);
+        ret = Py_NotImplemented; Py_INCREF(ret); goto cleanup;
+    }
 
     ret = Py_BuildValue("(N(ddd)d)", q_arr, min_x, min_y, min_z, scale);
 
@@ -8451,9 +8733,15 @@ static PyObject *py_voxel_slot_grid_step_fast(PyObject *self, PyObject *args) {
         has_b[i] = 1;
     }
 
+    if (nx <= 0 || ny <= 0 || nz <= 0 ||
+        (int64_t)nx > (int64_t)INT32_MAX / (int64_t)ny ||
+        ((int64_t)nx * (int64_t)ny) > (int64_t)INT32_MAX / (int64_t)nz) {
+        ret = Py_NotImplemented; Py_INCREF(ret); goto cleanup;
+    }
     Py_ssize_t max_slots = b[5].shape[0];
     Py_ssize_t grid_len = (Py_ssize_t)nx * (Py_ssize_t)ny * (Py_ssize_t)nz;
-    if (b[0].itemsize != 4 || b[1].itemsize != 4 || b[2].itemsize != 8 || b[3].itemsize != 8 ||
+    if (b[0].itemsize != 4 || b[0].len < 3 * 4 || b[1].itemsize != 4 || b[1].len < 3 * 4 ||
+        b[2].itemsize != 8 || b[2].len < 3 * 8 || b[3].itemsize != 8 || b[3].len < 3 * 8 ||
         b[4].ndim != 1 || b[4].itemsize != 4 || b[4].shape[0] < grid_len ||
         b[5].ndim != 1 || b[5].itemsize != 4 || max_slots <= 0 || max_slots > 65535 ||
         b[6].shape[0] != max_slots || b[6].itemsize != 1 ||
@@ -8562,6 +8850,7 @@ static PyObject *py_voxel_slot_grid_step_fast(PyObject *self, PyObject *args) {
             uint8_t b8 = rgb[3 * i + 2];
 
             if (slot >= 0) {
+                if (slot >= (int32_t)max_slots) continue;
                 if (seen_stamp[slot] == stamp) continue;
                 seen_stamp[slot] = stamp;
                 slot_pos[3 * slot + 0] = px;
@@ -8575,6 +8864,7 @@ static PyObject *py_voxel_slot_grid_step_fast(PyObject *self, PyObject *args) {
             } else {
                 if (free_top <= 0) continue;
                 slot = free_slots[--free_top];
+                if (slot < 0 || slot >= (int32_t)max_slots) continue;
                 grid_to_slot[gidx] = slot;
                 slot_alive[slot] = 1;
                 slot_grid_idx[slot] = gidx;
@@ -8627,7 +8917,7 @@ static PyObject *py_voxel_slot_grid_step_fast(PyObject *self, PyObject *args) {
             slot_grid_idx[s] = -1;
             slot_lo[s] = 0;
             never_sent[s] = 1;
-            free_slots[free_top++] = (int32_t)s;
+            if (free_top < (int)max_slots) free_slots[free_top++] = (int32_t)s;
             deleted_buf[n_deleted++] = (uint16_t)s;
         } else {
             n_alive++;
@@ -9124,6 +9414,12 @@ static PyObject *py_extract_rim_annulus_fast(PyObject *self, PyObject *args) {
     const double *pf64 = is_f32 ? NULL : (const double *)pts_b.buf;
 
     if (n < 12) {
+        for (Py_ssize_t i = 0; i < 3 * n; i++) {
+            double v = is_f32 ? (double)pf32[i] : pf64[i];
+            if (!isfinite(v)) {
+                ret = Py_NotImplemented; Py_INCREF(ret); goto cleanup;
+            }
+        }
         double *out = NULL;
         PyObject *arr = alloc_fast_2d(n, 3, (Py_ssize_t)sizeof(double), g_np_float64, (void **)&out);
         if (!arr) goto cleanup;

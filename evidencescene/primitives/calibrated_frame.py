@@ -29,7 +29,11 @@ _REMAP_CACHE_MISSES = 0
 
 
 def normalize_distortion_coeffs(raw: Sequence[float] | np.ndarray | None) -> tuple[float, ...]:
-    """Validate optional OpenCV Brown-Conrady distortion coefficients (up to 8 finite values)."""
+    """Validate optional OpenCV Brown-Conrady distortion coefficients (up to 8 finite values).
+
+    Non-empty sequences are zero-padded to OpenCV-accepted lengths (4, 5, or 8) so
+    short tuples like ``(k1, k2)`` never crash ``cv2.initUndistortRectifyMap``.
+    """
     if raw is None:
         return ()
     arr = np.asarray(raw, dtype=np.float64).ravel()
@@ -39,7 +43,12 @@ def normalize_distortion_coeffs(raw: Sequence[float] | np.ndarray | None) -> tup
         raise ValueError(f"distortion_coeffs must have at most 8 values (got {arr.size})")
     if not np.isfinite(arr).all():
         raise ValueError("distortion_coeffs must contain only finite numbers")
-    return tuple(float(v) for v in arr.tolist())
+    vals = [float(v) for v in arr.tolist()]
+    if len(vals) < 4:
+        vals.extend([0.0] * (4 - len(vals)))
+    elif 5 < len(vals) < 8:
+        vals.extend([0.0] * (8 - len(vals)))
+    return tuple(vals)
 
 
 def has_nonzero_distortion(coeffs: Sequence[float] | np.ndarray | None) -> bool:
@@ -555,11 +564,12 @@ class CalibratedRGBDFrame:
         if not (math.isfinite(float(u)) and math.isfinite(float(v))):
             return {"valid": False, "reason": "non_finite_pixel"}
         r = max(0, int(patch_radius_px))
-        u0 = int(math.floor(float(u) + 0.5))
-        v0 = int(math.floor(float(v) + 0.5))
         h, w = self.height, self.width
-        if not (0 <= u0 < w and 0 <= v0 < h):
-            return {"valid": False, "reason": "pixel_out_of_bounds", "rectified_uv": [round(float(u), 3), round(float(v), 3)]}
+        uf, vf = float(u), float(v)
+        if not (0.0 <= uf < float(w) and 0.0 <= vf < float(h)):
+            return {"valid": False, "reason": "pixel_out_of_bounds", "rectified_uv": [round(uf, 3), round(vf, 3)]}
+        u0 = min(w - 1, max(0, int(math.floor(uf + 0.5))))
+        v0 = min(h - 1, max(0, int(math.floor(vf + 0.5))))
 
         v_lo, v_hi = max(0, v0 - r), min(h, v0 + r + 1)
         u_lo, u_hi = max(0, u0 - r), min(w, u0 + r + 1)
@@ -634,9 +644,9 @@ def _sample_jaw_span_foreground(
     cy = float(frame.intrinsics_3x3[1, 2])
     r_u = max(int(patch_radius_px), min(48, int(math.ceil(fx * half_span / max(exp_d, 1e-3))) + 2))
     r_v = max(int(patch_radius_px), min(48, int(math.ceil(fy * half_span / max(exp_d, 1e-3))) + 2))
-    u0 = int(math.floor(float(u_r) + 0.5))
-    v0 = int(math.floor(float(v_r) + 0.5))
     h, w = frame.height, frame.width
+    u0 = min(w - 1, max(0, int(math.floor(float(u_r) + 0.5))))
+    v0 = min(h - 1, max(0, int(math.floor(float(v_r) + 0.5))))
     v_lo, v_hi = max(0, v0 - r_v), min(h, v0 + r_v + 1)
     u_lo, u_hi = max(0, u0 - r_u), min(w, u0 + r_u + 1)
     if v_hi <= v_lo or u_hi <= u_lo:
@@ -968,8 +978,15 @@ def _assess_wrist_near_field_occupancy(
     if rect.exclude_mask is not None:
         val &= ~rect.exclude_mask[v0:v1:st, u0:u1:st]
     depths = roi_d[val]
-    if len(depths) < 20:
-        return {"valid": False, "state": "occluded_unknown", "reason": "insufficient_wrist_roi_depth", "samples": int(len(depths))}
+    valid_frac = float(len(depths)) / float(max(1, int(roi_d.size)))
+    if len(depths) < 20 or valid_frac < 0.35:
+        return {
+            "valid": False,
+            "state": "occluded_unknown",
+            "reason": "insufficient_wrist_roi_depth",
+            "samples": int(len(depths)),
+            "valid_fraction": round(valid_frac, 4),
+        }
     p10, p25, p50 = (float(x) for x in np.percentile(depths, [10, 25, 50]))
     near_frac = float(np.mean((depths >= lo_d) & (depths <= hi_d)))
     if near_frac >= float(min_present_fraction) and p10 <= exp_d + 0.080:
@@ -1067,16 +1084,18 @@ def assess_lift_site_evacuation(
 
         d_pre = float(s_pre["measured_depth_m"])
         d_post = float(s_post["measured_depth_m"])
-        delta_d = d_post - d_pre
-        if delta_d >= float(evacuation_threshold_m):
-            c_state = "observed_free"
-            evacuated_cams.append(cid)
-        elif abs(delta_d) <= float(stay_tolerance_m):
-            c_state = "occupied"
-            remained_cams.append(cid)
-        elif delta_d <= -float(occlusion_threshold_m):
+        gap_pre = d_pre - float(p_pre[2])
+        gap_post = d_post - float(p_post[2])
+        delta_d = gap_post - gap_pre
+        if delta_d <= -float(occlusion_threshold_m):
             c_state = "occluded_unknown"
             occluded_cams.append(cid)
+        elif delta_d >= float(evacuation_threshold_m) and gap_post > -float(stay_tolerance_m):
+            c_state = "observed_free"
+            evacuated_cams.append(cid)
+        elif abs(delta_d) <= float(stay_tolerance_m) and gap_post <= float(stay_tolerance_m):
+            c_state = "occupied"
+            remained_cams.append(cid)
         else:
             c_state = "occluded_unknown"
             occluded_cams.append(cid)
@@ -1085,6 +1104,8 @@ def assess_lift_site_evacuation(
             "state": c_state,
             "pre_depth_m": round(d_pre, 6),
             "post_depth_m": round(d_post, 6),
+            "pre_gap_m": round(gap_pre, 6),
+            "post_gap_m": round(gap_post, 6),
             "depth_change_m": round(delta_d, 6),
         }
 

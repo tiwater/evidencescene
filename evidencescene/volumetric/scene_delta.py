@@ -181,6 +181,28 @@ def compute_scene_delta(
                 unobserved_ids.append(eid)
             continue
 
+        if b is None and a is None:
+            deltas[eid] = ObjectStateDelta(
+                entity_id=eid,
+                before_cursor=before_cursor,
+                after_cursor=after_cursor,
+                delta_class="unknown",
+                translation_xyz_m=None,
+                translation_norm_m=None,
+                rotation_angle_deg=None,
+                tilt_change_deg=None,
+                height_p50_delta_m=None,
+                support_added=(),
+                support_removed=(),
+                containment_added=(),
+                containment_removed=(),
+                before_visibility="unknown",
+                after_visibility="unknown",
+                reason="entity_absent_in_before_and_after",
+            )
+            unobserved_ids.append(eid)
+            continue
+
         assert b is not None and a is not None
 
         # Case 3: Unobserved / occluded / out-of-FOV in either `before` or `after` -> MANDATORY `occluded_unknown`!

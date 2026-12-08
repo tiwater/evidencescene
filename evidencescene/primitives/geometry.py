@@ -93,19 +93,26 @@ def _backproject_masked_depth(
             float(intrinsics[1, 2]),
             _BACKPROJECT_DTYPE_CODE[raw_depth.dtype],
         )
-    scaled_integer_depth = (
-        np.issubdtype(raw_depth.dtype, np.integer) and depth_scale_m != 1.0
-    )
+    scaled_depth = depth_scale_m != 1.0
     if pixel_stride > 1:
         sampled_depth = raw_depth[::pixel_stride, ::pixel_stride]
         sampled_mask = selected[::pixel_stride, ::pixel_stride]
-        if scaled_integer_depth:
+        if scaled_depth:
             depth_divisor = 1.0 / float(depth_scale_m)
-            valid = (
-                sampled_mask
-                & (sampled_depth >= float(minimum_depth_m) * depth_divisor)
-                & (sampled_depth <= float(maximum_depth_m) * depth_divisor)
-            )
+            if np.issubdtype(raw_depth.dtype, np.integer):
+                valid = (
+                    sampled_mask
+                    & (sampled_depth >= float(minimum_depth_m) * depth_divisor)
+                    & (sampled_depth <= float(maximum_depth_m) * depth_divisor)
+                )
+            else:
+                depth = np.asarray(sampled_depth, dtype=np.float64)
+                valid = (
+                    sampled_mask
+                    & np.isfinite(depth)
+                    & (depth >= float(minimum_depth_m) * depth_divisor)
+                    & (depth <= float(maximum_depth_m) * depth_divisor)
+                )
         else:
             depth = np.asarray(sampled_depth, dtype=np.float64)
             valid = (
@@ -118,13 +125,22 @@ def _backproject_masked_depth(
         rows = rows * pixel_stride
         columns = columns * pixel_stride
     else:
-        if scaled_integer_depth:
+        if scaled_depth:
             depth_divisor = 1.0 / float(depth_scale_m)
-            valid = (
-                selected
-                & (raw_depth >= float(minimum_depth_m) * depth_divisor)
-                & (raw_depth <= float(maximum_depth_m) * depth_divisor)
-            )
+            if np.issubdtype(raw_depth.dtype, np.integer):
+                valid = (
+                    selected
+                    & (raw_depth >= float(minimum_depth_m) * depth_divisor)
+                    & (raw_depth <= float(maximum_depth_m) * depth_divisor)
+                )
+            else:
+                depth = np.asarray(raw_depth, dtype=np.float64)
+                valid = (
+                    selected
+                    & np.isfinite(depth)
+                    & (depth >= float(minimum_depth_m) * depth_divisor)
+                    & (depth <= float(maximum_depth_m) * depth_divisor)
+                )
         else:
             depth = np.asarray(raw_depth, dtype=np.float64)
             valid = (
@@ -136,7 +152,7 @@ def _backproject_masked_depth(
         rows, columns = np.nonzero(valid)
     if not len(columns):
         return np.empty((0, 3), dtype=np.float64)
-    if scaled_integer_depth:
+    if scaled_depth:
         z = raw_depth[rows, columns].astype(np.float64) / depth_divisor
     else:
         z = np.asarray(raw_depth[rows, columns], dtype=np.float64)

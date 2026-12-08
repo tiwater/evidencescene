@@ -222,7 +222,15 @@ class ContinuityMixin:
             return verdict
 
         ref = np.asarray(ref_xyz, dtype=np.float64).reshape(3)
-        region = self._regions.get(region_id) if region_id is not None else next(iter(self._regions.values()), None)
+        if region_id is not None:
+            region = self._regions.get(region_id)
+        else:
+            region = None
+            for cand_reg in self._regions.values():
+                bx0, bx1, by0, by1 = cand_reg.outer_bounds_xy_m
+                if (float(bx0) - 0.065) <= float(ref[0]) <= (float(bx1) + 0.065) and (float(by0) - 0.065) <= float(ref[1]) <= (float(by1) + 0.065):
+                    region = cand_reg
+                    break
         ref_rec = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else self._baseline_record
 
         # 1. Probe 3D free-space clearance directly beneath the reference pose across overview cameras
@@ -330,7 +338,15 @@ class ContinuityMixin:
                 and ref_rec.views[cam].calibration_id == view.calibration_id
             )
             if is_static_diff and ref_rec is not None:
-                added_roi = valid_roi & ((ref_rec.views[cam].depth_m[v0:v1, u0:u1] - view.depth_m[v0:v1, u0:u1]) > 0.012)
+                ref_v = ref_rec.views[cam]
+                ref_val_roi = ref_v.effective_valid_roi(v0, v1, u0, u1)
+                ref_not_excl = (~ref_v.exclude_mask[v0:v1, u0:u1]) if ref_v.exclude_mask is not None else True
+                ref_d_roi = ref_v.depth_m[v0:v1, u0:u1]
+                cur_d_roi = view.depth_m[v0:v1, u0:u1]
+                added_roi = valid_roi & (
+                    ((~ref_val_roi) & ref_not_excl)
+                    | (ref_val_roi & (np.where(ref_val_roi, ref_d_roi - cur_d_roi, 0.0) > 0.012))
+                )
                 vs_loc, us_loc = np.nonzero(added_roi)
                 if len(vs_loc) == 0:
                     continue

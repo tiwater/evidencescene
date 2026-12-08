@@ -680,11 +680,9 @@ class RgbdVisualOdometryAdapter:
                 q_v = q_v[n_ok]
                 n_q = n_q[n_ok]
                 res = np.sum((p_v - q_v) * n_q, axis=1)  # signed point-to-plane residual
-                # Left-perturbation SE(3) Jacobian row: [ (p_w x n_q)^T, n_q^T ] matching [rot_3, trans_3]
-                J = np.hstack([np.cross(p_v, n_q), n_q])
-                icp_J_final = J
-                icp_res_final = res
-                icp_inliers = int(len(res))
+                # Camera-centered SE(3) Jacobian: R' = exp(w) R, t' = t + dt => dp = w x (p_w - t_w) + dt
+                p_rel = p_v - t_w[None, :]
+                J = np.hstack([np.cross(p_rel, n_q), n_q])
 
                 # Damped Gauss-Newton step ONLY when ICP system has meaningful constraints
                 H = J.T @ J + 1e-4 * np.eye(6, dtype=np.float64)
@@ -692,16 +690,17 @@ class RgbdVisualOdometryAdapter:
                 # Also softly include SIFT 3D correspondences during joint ICP optimization when present (vectorized)
                 if len(sift_inlier_src) >= 6:
                     sp_w = sift_inlier_src @ R_w.T + t_w[None, :]
+                    sp_rel = sp_w - t_w[None, :]
                     s_res = sp_w - sift_inlier_dst
                     w_s = 1.5
                     n_s = len(sp_w)
                     Js_all = np.zeros((n_s, 3, 6), dtype=np.float64)
-                    Js_all[:, 0, 1] = sp_w[:, 2]
-                    Js_all[:, 0, 2] = -sp_w[:, 1]
-                    Js_all[:, 1, 0] = -sp_w[:, 2]
-                    Js_all[:, 1, 2] = sp_w[:, 0]
-                    Js_all[:, 2, 0] = sp_w[:, 1]
-                    Js_all[:, 2, 1] = -sp_w[:, 0]
+                    Js_all[:, 0, 1] = sp_rel[:, 2]
+                    Js_all[:, 0, 2] = -sp_rel[:, 1]
+                    Js_all[:, 1, 0] = -sp_rel[:, 2]
+                    Js_all[:, 1, 2] = sp_rel[:, 0]
+                    Js_all[:, 2, 0] = sp_rel[:, 1]
+                    Js_all[:, 2, 1] = -sp_rel[:, 0]
                     Js_all[:, 0, 3] = 1.0
                     Js_all[:, 1, 4] = 1.0
                     Js_all[:, 2, 5] = 1.0
@@ -716,15 +715,18 @@ class RgbdVisualOdometryAdapter:
                 max_trans_step = 0.40 if max_d > 0.12 else 0.20
                 if float(np.linalg.norm(dx[:3])) > max_rot_step or float(np.linalg.norm(dx[3:])) > max_trans_step:
                     break
-                T_cur = _exp_se3(dx) @ T_cur
+                T_cur = T_cur.copy()
+                T_cur[:3, :3] = _exp_se3(dx)[:3, :3] @ T_cur[:3, :3]
+                T_cur[:3, 3] = T_cur[:3, 3] + dx[3:6]
                 if float(np.linalg.norm(dx[:3])) < 1e-4 and float(np.linalg.norm(dx[3:])) < 1e-4:
                     break
 
-        # 5. Stage C: Assemble whitened 6-column pose Jacobian A_x & enforce MANDATORY SCHUR RANK GATE!
+        # 5. Stage C: Re-evaluate final-pose correspondences, assemble whitened 6-column A_x & enforce SCHUR RANK GATE!
         jac_blocks: list[np.ndarray] = []
         res_blocks: list[np.ndarray] = []
         R_f = T_cur[:3, :3]
         t_f = T_cur[:3, 3]
+        admitted_sift_inliers = 0
 
         if len(sift_inlier_src) >= 6:
             sp_w = sift_inlier_src @ R_f.T + t_f[None, :]
@@ -733,28 +735,50 @@ class RgbdVisualOdometryAdapter:
             s_in = s_err <= s_tol
             if int(np.sum(s_in)) >= 6:
                 sp_in = sp_w[s_in]
+                sp_rel_c = sp_in - t_f[None, :]
+                admitted_sift_inliers = int(len(sp_in))
                 inv_sigma_sift = 1.0 / 0.008
-                n_si = len(sp_in)
-                Js_c = np.zeros((n_si, 3, 6), dtype=np.float64)
-                Js_c[:, 0, 1] = sp_in[:, 2]
-                Js_c[:, 0, 2] = -sp_in[:, 1]
-                Js_c[:, 1, 0] = -sp_in[:, 2]
-                Js_c[:, 1, 2] = sp_in[:, 0]
-                Js_c[:, 2, 0] = sp_in[:, 1]
-                Js_c[:, 2, 1] = -sp_in[:, 0]
+                Js_c = np.zeros((admitted_sift_inliers, 3, 6), dtype=np.float64)
+                Js_c[:, 0, 1] = sp_rel_c[:, 2]
+                Js_c[:, 0, 2] = -sp_rel_c[:, 1]
+                Js_c[:, 1, 0] = -sp_rel_c[:, 2]
+                Js_c[:, 1, 2] = sp_rel_c[:, 0]
+                Js_c[:, 2, 0] = sp_rel_c[:, 1]
+                Js_c[:, 2, 1] = -sp_rel_c[:, 0]
                 Js_c[:, 0, 3] = 1.0
                 Js_c[:, 1, 4] = 1.0
                 Js_c[:, 2, 5] = 1.0
-                J_sift = Js_c.reshape(3 * n_si, 6) * inv_sigma_sift
+                J_sift = Js_c.reshape(3 * admitted_sift_inliers, 6) * inv_sigma_sift
                 jac_blocks.append(J_sift)
                 res_blocks.append(s_err[s_in])
+
+        # Re-evaluate fine-scale ICP correspondences at final pose (R_f, t_f)
+        if len(pts_icp_c) >= 12:
+            fine_d_f = max(0.025, min(0.050, 0.015 * med_z))
+            p_w_f = pts_icp_c @ R_f.T + t_f[None, :]
+            n_w_f = nrm_icp_c @ R_f.T
+            dists_f, idxs_f = self._map_tree.query(p_w_f, k=1, distance_upper_bound=fine_d_f)
+            valid_f = np.isfinite(dists_f) & (idxs_f < len(self._map_pts_w))
+            if int(np.sum(valid_f)) >= 8:
+                p_vf = p_w_f[valid_f]
+                q_vf = self._map_pts_w[idxs_f[valid_f]]
+                n_qf = self._map_normals_w[idxs_f[valid_f]]
+                n_pf = n_w_f[valid_f]
+                n_ok_f = np.sum(n_pf * n_qf, axis=1) >= 0.70
+                if int(np.sum(n_ok_f)) >= 8:
+                    p_vf = p_vf[n_ok_f]
+                    q_vf = q_vf[n_ok_f]
+                    n_qf = n_qf[n_ok_f]
+                    icp_res_final = np.sum((p_vf - q_vf) * n_qf, axis=1)
+                    icp_J_final = np.hstack([np.cross(p_vf - t_f[None, :], n_qf), n_qf])
+                    icp_inliers = int(len(icp_res_final))
 
         if len(icp_J_final) >= 8:
             sigma_icp = 0.005
             jac_blocks.append(icp_J_final / sigma_icp)
             res_blocks.append(np.abs(icp_res_final))
 
-        total_inliers = int(len(sift_inlier_src)) + icp_inliers
+        total_inliers = admitted_sift_inliers + icp_inliers
         if not jac_blocks or total_inliers < self.min_inliers:
             return VOFrameAlignment(
                 camera_id=view.camera_id,
@@ -792,7 +816,7 @@ class RgbdVisualOdometryAdapter:
                 reason=gate["reason"] if not gate["admitted"] else f"vo_residual_rmse_exceeded:{rmse_m:.4f}",
                 latency_ms=(time.perf_counter() - t0) * 1000.0,
                 metrics={
-                    "sift_inliers": int(len(sift_inlier_src)),
+                    "sift_inliers": int(admitted_sift_inliers),
                     "icp_inliers": int(icp_inliers),
                     "translational_min_sv": round(float(gate["translational_min_singular_value"]), 5),
                     "translational_cond": round(float(gate["translational_condition_number"]), 3)
@@ -802,6 +826,8 @@ class RgbdVisualOdometryAdapter:
             )
 
         # Admitted by Schur rank-6 gate!
+        if update_reference_on_success:
+            self.register_static_reference(view, T_cur, dynamic_entities=dynamic_entities)
         d_m, d_deg = _se3_delta(T_prior, T_cur)
         drift_bound = 1.0 / max(float(gate["translational_min_singular_value"]), 1e-6)
         return VOFrameAlignment(
@@ -818,7 +844,7 @@ class RgbdVisualOdometryAdapter:
             reason="schur_gated_rgbd_vo_admitted",
             latency_ms=(time.perf_counter() - t0) * 1000.0,
             metrics={
-                "sift_inliers": int(len(sift_inlier_src)),
+                "sift_inliers": int(admitted_sift_inliers),
                 "icp_inliers": int(icp_inliers),
                 "translational_min_sv": round(float(gate["translational_min_singular_value"]), 5),
                 "translational_cond": round(float(gate["translational_condition_number"]), 3),

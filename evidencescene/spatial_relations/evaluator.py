@@ -393,6 +393,7 @@ class SpatialRelationEvaluator(
             lab_hist=lab_hist,
             cluster=matched_cluster,
             source_observation=supporting[camera_id],
+            has_rgb=bool(getattr(view, "has_rgb", True)),
         )
 
 
@@ -774,9 +775,13 @@ class SpatialRelationEvaluator(
                 if not cur_val.all():
                     path_a_fallback = ("occluded", "invalid_or_masked_current_depth", bound.camera_id, None, None, {})
                 else:
-                    color_err = np.max(np.abs(cur_rgb.astype(np.float64) - bound.patch_rgb.astype(np.float64)), axis=-1)
+                    use_rgb = bool(getattr(bound, "has_rgb", True)) and bool(getattr(view, "has_rgb", True))
                     depth_err = np.abs(cur_d - bound.patch_depth_m)
-                    agrees = (color_err <= self.color_tolerance) & (depth_err <= self.depth_tolerance_m)
+                    if use_rgb:
+                        color_err = np.max(np.abs(cur_rgb.astype(np.float64) - bound.patch_rgb.astype(np.float64)), axis=-1)
+                        agrees = (color_err <= self.color_tolerance) & (depth_err <= self.depth_tolerance_m)
+                    else:
+                        agrees = depth_err <= self.depth_tolerance_m
                     agree_frac = float(np.mean(agrees))
                     center_ok = bool(agrees[r, r])
                     receded_frac = float(np.mean((cur_d - bound.patch_depth_m) > 0.012))
@@ -787,6 +792,7 @@ class SpatialRelationEvaluator(
                         "center_ok": center_ok,
                         "receded_fraction": receded_frac,
                         "occluded_fraction": occluded_frac,
+                        "appearance_checked": use_rgb,
                     }
                     if center_ok and agree_frac >= 0.85:
                         pw = view.depth_to_world()
@@ -854,15 +860,23 @@ class SpatialRelationEvaluator(
                 )
                 continue
             if abs(dz) <= 0.015:
-                patch_rgb = cam_view.rgb[v_i - r : v_i + r + 1, u_i - r : u_i + r + 1]
-                m_lab, h_lab = compute_lab_signature(patch_rgb.reshape(-1, 3))
-                sim = lab_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
-                if sim >= 0.65:
+                use_rgb_b = bool(getattr(bound, "has_rgb", True)) and bool(getattr(cam_view, "has_rgb", True))
+                if use_rgb_b:
+                    patch_rgb = cam_view.rgb[v_i - r : v_i + r + 1, u_i - r : u_i + r + 1]
+                    m_lab, h_lab = compute_lab_signature(patch_rgb.reshape(-1, 3))
+                    sim_val: float | None = lab_appearance_similarity(bound.mean_lab, bound.lab_hist, m_lab, h_lab)
+                    rank_score = float(sim_val)
+                    matched_app = sim_val >= 0.65
+                else:
+                    sim_val = None
+                    rank_score = 0.65
+                    matched_app = True
+                if matched_app:
                     pw = cam_view.depth_to_world()
                     cur_xyz = tuple(float(c) for c in pw[v_i, u_i])
-                    if best_stationary is None or sim > best_stationary[0]:
+                    if best_stationary is None or rank_score > best_stationary[0]:
                         best_stationary = (
-                            sim,
+                            rank_score,
                             cam_id,
                             (u_i, v_i),
                             cur_xyz,
@@ -870,7 +884,8 @@ class SpatialRelationEvaluator(
                                 "continuity_mode": "world_reprojection",
                                 "camera_id": cam_id,
                                 "depth_delta_m": dz,
-                                "appearance_similarity": sim,
+                                "appearance_similarity": sim_val,
+                                "appearance_checked": use_rgb_b,
                             },
                         )
 

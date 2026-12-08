@@ -718,6 +718,34 @@ ENTITY_FOV_STATUSES = frozenset(
 )
 
 
+class _FrozenList(tuple):
+    __hash__ = None  # type: ignore[assignment]
+    def __eq__(self, o: Any) -> bool: return tuple.__eq__(self, tuple(o) if isinstance(o, list) else o)
+    def __ne__(self, o: Any) -> bool: return not self.__eq__(o)
+
+def _deep_freeze_meta(v: Any) -> Any:
+    if isinstance(v, Mapping): return MappingProxyType({k: _deep_freeze_meta(x) for k, x in v.items()})
+    if isinstance(v, (list, _FrozenList)): return _FrozenList(_deep_freeze_meta(x) for x in v)
+    if isinstance(v, tuple): return tuple(_deep_freeze_meta(x) for x in v)
+    if isinstance(v, np.ndarray):
+        a = np.array(v, copy=True); a.setflags(write=False); return a
+    return v
+
+def _deep_unfreeze_meta(v: Any) -> Any:
+    if isinstance(v, Mapping): return {k: _deep_unfreeze_meta(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)): return [_deep_unfreeze_meta(x) for x in v]
+    return v.copy() if isinstance(v, np.ndarray) else v
+
+_VIEW_RECORD_DICT_KEYS = ("views", "depth_mm", "verified_depth", "publication_ns", "supporting", "reference_poses_xyz_m", "camera_stations")
+
+def _copy_view_record_shallow(record: Mapping[str, Any]) -> dict[str, Any]:
+    out = dict(record)
+    for k in _VIEW_RECORD_DICT_KEYS:
+        if isinstance(out.get(k), Mapping): out[k] = dict(out[k])
+    if isinstance(out.get("updated_cameras"), (list, tuple)): out["updated_cameras"] = tuple(out["updated_cameras"])
+    return out
+
+
 @dataclass(frozen=True)
 class EntityLifecycleRecord:
     """Epistemic lifecycle record for a tracked 3D entity across multi-station views.
@@ -762,29 +790,21 @@ class EntityLifecycleRecord:
             object.__setattr__(self, "last_station_xyyaw", (float(st_arr[0]), float(st_arr[1]), float(st_arr[2])))
         if type(self.age_revisions) is not int or self.age_revisions < 0:
             raise ValueError("age_revisions must be a non-negative integer")
-        object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
+        object.__setattr__(self, "metrics", _deep_freeze_meta(dict(self.metrics)))
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "entity_id": self.entity_id,
             "state": self.state,
             "world_xyz_m": list(self.world_xyz_m) if self.world_xyz_m is not None else None,
-            "last_verified_cursor": (
-                {
-                    "scene_id": self.last_verified_cursor.scene_id,
-                    "epoch": int(self.last_verified_cursor.epoch),
-                    "revision": int(self.last_verified_cursor.revision),
-                }
-                if self.last_verified_cursor is not None
-                else None
-            ),
+            "last_verified_cursor": self.last_verified_cursor.to_dict() if self.last_verified_cursor is not None else None,
             "last_station_xyyaw": list(self.last_station_xyyaw) if self.last_station_xyyaw is not None else None,
             "age_revisions": int(self.age_revisions),
             "fov_status": self.fov_status,
             "observing_camera_id": self.observing_camera_id,
             "effector_id": self.effector_id,
             "reason": self.reason,
-            "metrics": dict(self.metrics),
+            "metrics": _deep_unfreeze_meta(self.metrics),
         }
 
 
@@ -810,7 +830,7 @@ class MeasuredAffordanceAnchor:
         object.__setattr__(self, "world_xyz_m", (float(arr[0]), float(arr[1]), float(arr[2])))
         if self.entity_id is not None:
             object.__setattr__(self, "entity_id", str(self.entity_id))
-        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "metadata", _deep_freeze_meta(dict(self.metadata)))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -818,16 +838,8 @@ class MeasuredAffordanceAnchor:
             "entity_id": self.entity_id,
             "kind": self.kind,
             "world_xyz_m": list(self.world_xyz_m),
-            "cursor": (
-                {
-                    "scene_id": self.cursor.scene_id,
-                    "epoch": int(self.cursor.epoch),
-                    "revision": int(self.cursor.revision),
-                }
-                if self.cursor is not None
-                else None
-            ),
-            "metadata": dict(self.metadata),
+            "cursor": self.cursor.to_dict() if self.cursor is not None else None,
+            "metadata": _deep_unfreeze_meta(self.metadata),
         }
 
 
@@ -1169,17 +1181,20 @@ class SpatialSnapshot:
         uncertainty_m: float,
     ) -> list[dict[str, Any]]:
         """Evaluate multiple per-camera free-space point batches while verifying each unique observation at most once."""
-        pinned_cache: dict[tuple[str, str, int], VerifiedDepthBuffer] = {}
+        pinned_cache: dict[tuple[str, str, int], tuple[Any, VerifiedDepthBuffer]] = {}
         results: list[dict[str, Any]] = []
         for source_id, observation_id, camera_points_m, depth_mm in camera_queries:
             if isinstance(depth_mm, VerifiedDepthBuffer):
                 buf = depth_mm
             else:
                 cache_key = (str(source_id), str(observation_id), id(depth_mm))
-                buf = pinned_cache.get(cache_key)
-                if buf is None:
+                cached = pinned_cache.get(cache_key)
+                if cached is None:
                     buf = self.pin_verified_depth(source_id, observation_id, depth_mm)
-                    pinned_cache[cache_key] = buf
+                    # Hold a strong reference to depth_mm so its id() cannot be reused during this batch.
+                    pinned_cache[cache_key] = (depth_mm, buf)
+                else:
+                    buf = cached[1]
             results.append(
                 self.free_space_at_points(
                     source_id,
@@ -1389,7 +1404,7 @@ class SceneStore:
             key = (int(cursor.epoch), int(cursor.revision))
             if key not in self._aux_view_records:
                 self._aux_view_order.append(key)
-            self._aux_view_records[key] = dict(record)
+            self._aux_view_records[key] = _copy_view_record_shallow(record)
             if is_baseline or self._aux_baseline_cursor is None:
                 self._aux_baseline_cursor = cursor
                 self._aux_baseline_snapshot = self._snapshots_by_rev.get(cursor.revision)
@@ -1399,9 +1414,17 @@ class SceneStore:
                 if self._aux_baseline_cursor is not None
                 else None
             )
-            while len(self._aux_view_records) > cap and self._aux_view_order:
+            pinned_keys = {(int(self._head.cursor.epoch), int(r)) for r in self._pinned_revisions}
+            protected = {k for k in (base_key, key) if k is not None} | pinned_keys
+            scanned = 0
+            max_scans = len(self._aux_view_order)
+            while len(self._aux_view_records) > cap and self._aux_view_order and scanned < max_scans:
                 oldest = self._aux_view_order.popleft()
-                if oldest == base_key or oldest == key:
+                scanned += 1
+                if oldest not in self._aux_view_records:
+                    continue
+                if oldest in protected:
+                    self._aux_view_order.append(oldest)
                     continue
                 self._aux_view_records.pop(oldest, None)
 
@@ -1422,7 +1445,7 @@ class SceneStore:
                     cid in views and getattr(views[cid], "observation_id", None) == sem.observation_id
                     for cid, sem in snap.semantic_views.items()
                 ):
-                    return exact
+                    return _copy_view_record_shallow(exact)
             candidates = sorted(
                 (cap_rev for (c_ep, cap_rev) in self._aux_view_records.keys() if c_ep == ep and cap_rev <= rev),
                 reverse=True,
@@ -1436,7 +1459,7 @@ class SceneStore:
                 cid in l_views and getattr(l_views[cid], "observation_id", None) == sem.observation_id
                 for cid, sem in snap.semantic_views.items()
             ):
-                return latest
+                return _copy_view_record_shallow(latest)
             # Assemble across retained revisions if cameras were updated on different revisions
             merged_views: dict[str, Any] = {}
             merged_dmm: dict[str, Any] = {}
@@ -1511,6 +1534,9 @@ class SceneStore:
             if cursor.scene_id != head.cursor.scene_id or cursor.epoch != head.cursor.epoch:
                 raise RevisionConflict("Cannot pin cursor from a different or reset scene epoch", cursor=head.cursor)
             snap = self._snapshots_by_rev.get(int(cursor.revision))
+            if snap is None and self._aux_baseline_snapshot is not None and self._aux_baseline_snapshot.cursor == cursor:
+                snap = self._aux_baseline_snapshot
+                self._snapshots_by_rev[int(cursor.revision)] = snap
             if snap is None:
                 raise RevisionConflict(
                     f"Cannot pin revision {cursor.revision}: snapshot has been evicted or does not exist",

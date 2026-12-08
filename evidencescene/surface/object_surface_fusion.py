@@ -274,6 +274,7 @@ class RevisableSurfelMap:
         self._col_support = np.empty(0, dtype=np.int64)
         self._col_cameras = np.empty(0, dtype=np.int64)
         self._col_cam_counts = {}
+        self._totals_rgb_dict = None
         self._support_min = 0
         self._support_max = 0
         self._cameras_min = 0
@@ -284,6 +285,7 @@ class RevisableSurfelMap:
     def _totals(self):
         if self._totals_dict is None:
             totals = {}
+            rgb_totals = {} if self._col_rgb_sums is not None else None
             keys_list = list(zip(*self._col_keys.T.tolist())) if len(self._col_keys) else []
             sup_list = self._col_support.tolist()
             cam_items = [(cam, arr.tolist()) for cam, arr in self._col_cam_counts.items()]
@@ -294,17 +296,22 @@ class RevisableSurfelMap:
                     if cnt:
                         cams[cam] = cnt
                 totals[key] = [self._col_sums[i].copy(), sup_list[i], cams]
+                if rgb_totals is not None and self._col_rgb_sums is not None:
+                    rgb_totals[key] = self._col_rgb_sums[i].copy()
             self._totals_dict = totals
+            self._totals_rgb_dict = rgb_totals
         return self._totals_dict
 
     @_totals.setter
     def _totals(self, value):
         self._totals_dict = value
+        self._totals_rgb_dict = None
 
     def _sync_columnar_from_totals_dict(self):
         if self._totals_dict is None:
             return
         totals = self._totals_dict
+        rgb_totals = self._totals_rgb_dict
         if not totals:
             self._col_keys = np.empty((0, 3), dtype=np.int64)
             self._col_sums = np.empty((0, 3), dtype=np.float64)
@@ -317,10 +324,12 @@ class RevisableSurfelMap:
             self._cameras_min = 0
             self._cameras_max = 0
             self._totals_dict = None
+            self._totals_rgb_dict = None
             return
         n = len(totals)
+        key_list = list(totals.keys())
         keys = np.fromiter(
-            itertools.chain.from_iterable(totals.keys()),
+            itertools.chain.from_iterable(key_list),
             dtype=np.int64,
             count=n * 3,
         ).reshape(n, 3)
@@ -328,7 +337,11 @@ class RevisableSurfelMap:
         vals = list(totals.values())
         self._col_keys = keys[order]
         self._col_sums = np.array([vals[i][0] for i in order], dtype=np.float64)
-        self._col_rgb_sums = None
+        if rgb_totals is not None:
+            zero_rgb = np.zeros(3, dtype=np.float32)
+            self._col_rgb_sums = np.array([rgb_totals.get(key_list[i], zero_rgb) for i in order], dtype=np.float32)
+        else:
+            self._col_rgb_sums = None
         self._col_support = np.fromiter((vals[i][1] for i in order), dtype=np.int64, count=n)
         all_cams = set()
         for v in vals:
@@ -347,6 +360,7 @@ class RevisableSurfelMap:
         self._cameras_min = int(cam_totals.min())
         self._cameras_max = int(cam_totals.max())
         self._totals_dict = None
+        self._totals_rgb_dict = None
 
     def update(self, observations, *, retire=()):
         """Atomically replace live contributions, then retire native ownership.
@@ -672,10 +686,15 @@ class RevisableSurfelMap:
         key_dtype = np.dtype((np.void, 3 * np.dtype(np.int64).itemsize))
         target_keys = np.ascontiguousarray(list(keys), dtype=np.int64).view(key_dtype).ravel()
         retained = {key: [np.zeros(3), 0, {}] for key in keys}
+        retained_rgb = {key: np.zeros(3, dtype=np.float32) for key in keys} if self._totals_rgb_dict is not None else None
         for entry in self._live.values():
             camera, live_keys, centroids = entry[0], entry[1], entry[2]
+            live_rgb = entry[3] if len(entry) > 3 else None
             matches = np.isin(np.ascontiguousarray(live_keys, dtype=np.int64).view(key_dtype).ravel(), target_keys)
-            for raw_key, centroid in zip(live_keys[matches], centroids[matches], strict=True):
+            m_keys = live_keys[matches]
+            m_cent = centroids[matches]
+            m_rgb = live_rgb[matches] if live_rgb is not None else None
+            for idx_m, (raw_key, centroid) in enumerate(zip(m_keys, m_cent, strict=True)):
                 key = tuple(raw_key)
                 if key not in retained:
                     continue
@@ -683,13 +702,19 @@ class RevisableSurfelMap:
                 value[0] += centroid
                 value[1] += 1
                 value[2][camera] = value[2].get(camera, 0) + 1
+                if retained_rgb is not None and m_rgb is not None:
+                    retained_rgb[key] += m_rgb[idx_m].astype(np.float32)
         removed = 0
         for key, value in retained.items():
             removed += self._totals[key][1] - value[1]
             if value[1]:
                 self._totals[key] = value
+                if self._totals_rgb_dict is not None and retained_rgb is not None:
+                    self._totals_rgb_dict[key] = retained_rgb[key]
             else:
                 self._totals.pop(key)
+                if self._totals_rgb_dict is not None:
+                    self._totals_rgb_dict.pop(key, None)
         return dict(mode="offline_shadow", discarded_retired_observation_voxel_contributions=removed,
                     publication_authorized=False)
 

@@ -1059,18 +1059,19 @@ def _verify_preobserved_stationary_feature(
         v1 = min(view.height, int(math.ceil(vc)) + rv + 1)
         if u1 <= u0 or v1 <= v0:
             continue
-        # Quick center free-space check
-        ui_c = int(np.clip(round(uc), 0, view.width - 1))
-        vi_c = int(np.clip(round(vc), 0, view.height - 1))
-        val_c, z_obs_c = view.effective_valid_at(np.array([vi_c], dtype=np.int32), np.array([ui_c], dtype=np.int32))
-        if bool(val_c[0]) and float(z_obs_c[0]) > zc + 0.015:
-            any_free = True
-        elif (
-            not bool(val_c[0])
-            and view.far_plane_is_free_space
-            and bool(view.far_plane_free_at(np.array([vi_c], dtype=np.int32), np.array([ui_c], dtype=np.int32))[0])
-        ):
-            any_free = True
+        # Quick center free-space check (strictly only when feature center projects inside image bounds!)
+        if 0.0 <= uc < float(view.width) and 0.0 <= vc < float(view.height):
+            ui_c = int(np.clip(round(uc), 0, view.width - 1))
+            vi_c = int(np.clip(round(vc), 0, view.height - 1))
+            val_c, z_obs_c = view.effective_valid_at(np.array([vi_c], dtype=np.int32), np.array([ui_c], dtype=np.int32))
+            if bool(val_c[0]) and float(z_obs_c[0]) > zc + 0.015:
+                any_free = True
+            elif (
+                not bool(val_c[0])
+                and view.far_plane_is_free_space
+                and bool(view.far_plane_free_at(np.array([vi_c], dtype=np.int32), np.array([ui_c], dtype=np.int32))[0])
+            ):
+                any_free = True
         vv, uu = np.mgrid[v0:v1, u0:u1]
         v_flat = vv.ravel().astype(np.int32)
         u_flat = uu.ravel().astype(np.int32)
@@ -1147,9 +1148,22 @@ def _verify_preobserved_stationary_feature(
         if abs(sh_dz) > float(anchor_shift_tol_m):
             return False, "female_stationary_anchor_moved", {"shoulder_dz_median_m": round(sh_dz, 5)}
         cav = _sample_cavity_depth_at_center(views, f_center, 0.45 * d_prim, f_axis)
-        if cav is not None and abs(float(cav)) < 0.0035:
-            return False, "female_cavity_no_longer_verified", {"live_cavity_delta_m": round(float(cav), 5)}
-        return True, "preobserved_slot_stationary_verified", {"shoulder_dz_median_m": round(sh_dz, 5)}
+        if cav is not None:
+            if abs(float(cav)) >= 0.0035:
+                return True, "preobserved_slot_stationary_verified", {
+                    "shoulder_dz_median_m": round(sh_dz, 5),
+                    "live_cavity_delta_m": round(float(cav), 5),
+                }
+            return False, "female_cavity_no_longer_verified", {
+                "shoulder_dz_median_m": round(sh_dz, 5),
+                "live_cavity_delta_m": round(float(cav), 5),
+            }
+        inner_slot = (np.abs(lat_v) <= 0.45 * d_prim) & (np.abs(lat_u) <= 0.50 * l_sec)
+        if int(np.sum(inner_slot)) >= 4:
+            dz_in = dz[inner_slot]
+            if float(np.percentile(dz_in, 10)) <= -0.0035 or float(np.percentile(dz_in, 90)) >= 0.0035:
+                return True, "preobserved_slot_stationary_verified", {"shoulder_dz_median_m": round(sh_dz, 5)}
+        return False, "female_cavity_no_longer_verified", {"shoulder_dz_median_m": round(sh_dz, 5)}
 
     if feature.kind == "thin_rod":
         core_r = max(0.008, 0.75 * d_prim)
@@ -1216,11 +1230,14 @@ def assess_mating_alignment(
             missing = "female_opening_unverified"
         elif female.kind in ("bore_hole", "rim_ring") and not female.metrics.get("cavity_verified"):
             missing = "female_cavity_unverified"
-        elif current_cursor is not None and feat_cursor is not None and feat_cursor != current_cursor:
+        elif current_cursor is not None and (feat_cursor is None or feat_cursor != current_cursor):
             same_epoch_prior = (
-                feat_cursor["scene_id"] == current_cursor["scene_id"]
-                and feat_cursor["epoch"] == current_cursor["epoch"]
-                and feat_cursor["revision"] <= current_cursor["revision"]
+                feat_cursor is None
+                or (
+                    feat_cursor["scene_id"] == current_cursor["scene_id"]
+                    and feat_cursor["epoch"] == current_cursor["epoch"]
+                    and feat_cursor["revision"] <= current_cursor["revision"]
+                )
             )
             if not same_epoch_prior:
                 missing = "female_mating_feature_stale"
@@ -1328,10 +1345,15 @@ def assess_mating_alignment(
             # Moving ring/bore engages at its own opening center
             m_tip = m_center
         else:
-            # Tip is the end closest to female entry plane along male axis
-            cand_a = m_center + 0.5 * m_len * m_axis
-            cand_b = m_center - 0.5 * m_len * m_axis
-            m_tip = cand_a if float(np.linalg.norm(cand_a - f_center)) <= float(np.linalg.norm(cand_b - f_center)) else cand_b
+            # Select leading insertion tip along `-f_out_axis` so >50% insertion never flips to the trailing end
+            m_ax_n = m_axis / max(float(np.linalg.norm(m_axis)), 1e-9)
+            cand_a = m_center + 0.5 * m_len * m_ax_n
+            cand_b = m_center - 0.5 * m_len * m_ax_n
+            proj_dot = float(np.dot(m_ax_n, f_out_axis))
+            if abs(proj_dot) >= 0.05:
+                m_tip = cand_a if proj_dot < 0.0 else cand_b
+            else:
+                m_tip = cand_a if float(np.linalg.norm(cand_a - f_center)) <= float(np.linalg.norm(cand_b - f_center)) else cand_b
     elif isinstance(male_pose_or_feature, Mapping):
         if "tip_xyz_m" in male_pose_or_feature and male_pose_or_feature["tip_xyz_m"] is not None:
             m_tip = np.asarray(male_pose_or_feature["tip_xyz_m"], dtype=np.float64).reshape(3)
